@@ -1,0 +1,239 @@
+import GameCore
+import Testing
+
+@Suite("MatchReducer, Secrecy, Ties, and Sudden Death")
+struct MatchReducerTests {
+  @Test("Standard 5-turn match awards winner and updates history")
+  func standardFiveTurnWin() throws {
+    let prompts = Array(DebatePrompts.all.prefix(8))
+    var state = MatchState(p1Base: .radical, p2Base: .liberal, prompts: prompts)
+    #expect(state.currentTurnIndex == 0)
+    #expect(!state.isFinished)
+    #expect(state.currentPrompt == prompts[0])
+
+    for turn in 0..<5 {
+      #expect(state.currentTurnIndex == turn)
+      let (s1, res1) = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerOne, ideology: .radical)
+      )
+      #expect(res1 == nil)
+      let (s2, res2) = try MatchReducer.reduce(
+        state: s1,
+        event: .submitMove(seat: .playerTwo, ideology: .liberal)
+      )
+      let resolution = try #require(res2)
+      #expect(resolution.turnIndex == turn)
+      #expect(!resolution.isSuddenDeath)
+      #expect(resolution.p1DeltaHalfPoints == 4)
+      #expect(resolution.p2DeltaHalfPoints == 0)
+      state = s2
+    }
+
+    #expect(state.isFinished)
+    #expect(state.currentTurnIndex == nil)
+    #expect(state.currentPrompt == nil)
+    #expect(state.p1HalfPoints == 20)
+    #expect(state.p2HalfPoints == 0)
+    #expect(state.phase == .finished(.winner(.playerOne)))
+    #expect(state.history.count == 5)
+  }
+
+  @Test("PlayerTwo can win a standard 5-turn match")
+  func playerTwoWins() throws {
+    var state = MatchState(p1Base: .radical, p2Base: .liberal)
+    for _ in 0..<5 {
+      let (s1, _) = try MatchReducer.reduce(
+        state: state, event: .submitMove(seat: .playerOne, ideology: .moderate))
+      let (s2, _) = try MatchReducer.reduce(
+        state: s1, event: .submitMove(seat: .playerTwo, ideology: .liberal))
+      state = s2
+    }
+    #expect(state.phase == .finished(.winner(.playerTwo)))
+    #expect(state.p2HalfPoints == 20)
+    #expect(state.p1HalfPoints == 0)
+  }
+
+  @Test("Secrecy hides opponent pending move until both submit")
+  func secrecyUntilResolution() throws {
+    let initial = MatchState(p1Base: .radical, p2Base: .conservative)
+    let (afterP1, res1) = try MatchReducer.reduce(
+      state: initial,
+      event: .submitMove(seat: .playerOne, ideology: .liberal)
+    )
+    #expect(res1 == nil)
+
+    let p1View = afterP1.visibleState(for: .playerOne)
+    #expect(p1View.seat == .playerOne)
+    #expect(p1View.myBase == .radical)
+    #expect(p1View.opponentBase == .conservative)
+    #expect(p1View.myPendingMove == .liberal)
+    #expect(!p1View.opponentHasSubmitted)
+    #expect(p1View.history.isEmpty)
+
+    let p2View = afterP1.visibleState(for: .playerTwo)
+    #expect(p2View.seat == .playerTwo)
+    #expect(p2View.myBase == .conservative)
+    #expect(p2View.opponentBase == .radical)
+    #expect(p2View.myPendingMove == nil)
+    #expect(p2View.opponentHasSubmitted)
+    #expect(p2View.history.isEmpty)
+
+    let (afterP2, res2) = try MatchReducer.reduce(
+      state: afterP1,
+      event: .submitMove(seat: .playerTwo, ideology: .radical)
+    )
+    let resolution = try #require(res2)
+    #expect(resolution.p1Move == .liberal)
+    #expect(resolution.p2Move == .radical)
+
+    let p1Resolved = afterP2.visibleState(for: .playerOne)
+    #expect(p1Resolved.myPendingMove == nil)
+    #expect(!p1Resolved.opponentHasSubmitted)
+    #expect(p1Resolved.history.count == 1)
+    #expect(p1Resolved.myHalfPoints == 0)
+    #expect(p1Resolved.opponentHalfPoints == 1)
+
+    let p2Resolved = afterP2.visibleState(for: .playerTwo)
+    #expect(p2Resolved.myHalfPoints == 1)
+    #expect(p2Resolved.opponentHalfPoints == 0)
+  }
+
+  @Test("Duplicate submission and post-finish events throw typed MatchError")
+  func errorHandling() throws {
+    let initial = MatchState(p1Base: .radical, p2Base: .liberal)
+    let (afterP1, _) = try MatchReducer.reduce(
+      state: initial,
+      event: .submitMove(seat: .playerOne, ideology: .radical)
+    )
+
+    #expect(throws: MatchError.alreadySubmitted(.playerOne)) {
+      try MatchReducer.reduce(
+        state: afterP1,
+        event: .submitMove(seat: .playerOne, ideology: .moderate)
+      )
+    }
+
+    var state = initial
+    for _ in 0..<5 {
+      let (s1, _) = try MatchReducer.reduce(
+        state: state, event: .submitMove(seat: .playerOne, ideology: .radical))
+      let (s2, _) = try MatchReducer.reduce(
+        state: s1, event: .submitMove(seat: .playerTwo, ideology: .liberal))
+      state = s2
+    }
+    #expect(state.isFinished)
+
+    #expect(throws: MatchError.matchFinished) {
+      try MatchReducer.reduce(
+        state: state, event: .submitMove(seat: .playerOne, ideology: .radical))
+    }
+    #expect(throws: MatchError.matchFinished) {
+      try MatchReducer.reduce(state: state, event: .turnTimedOut)
+    }
+  }
+
+  @Test("Sudden death resolves on turn 6, turn 7, turn 8, or draws after 3 tied SD turns")
+  func suddenDeathAndDraws() throws {
+    func playTiedStandardTurns(rules: RuleSet = RuleSet()) throws -> MatchState {
+      var state = MatchState(p1Base: .radical, p2Base: .radical, rules: rules)
+      for _ in 0..<rules.standardTurns {
+        let (s1, _) = try MatchReducer.reduce(
+          state: state, event: .submitMove(seat: .playerOne, ideology: .radical))
+        let (s2, _) = try MatchReducer.reduce(
+          state: s1, event: .submitMove(seat: .playerTwo, ideology: .radical))
+        state = s2
+      }
+      return state
+    }
+
+    // Win on SD turn 1 (turnIndex 5)
+    var sd1 = try playTiedStandardTurns()
+    #expect(sd1.phase == .awaitingMoves(turnIndex: 5, isSuddenDeath: true))
+    (sd1, _) = try MatchReducer.reduce(
+      state: sd1, event: .submitMove(seat: .playerOne, ideology: .radical))
+    let (sd1Done, sd1Res) = try MatchReducer.reduce(
+      state: sd1, event: .submitMove(seat: .playerTwo, ideology: .liberal))
+    #expect(sd1Res?.isSuddenDeath == true)
+    #expect(sd1Done.phase == .finished(.winner(.playerOne)))
+
+    // Win on SD turn 2 (turnIndex 6)
+    var sd2 = try playTiedStandardTurns()
+    (sd2, _) = try MatchReducer.reduce(
+      state: sd2, event: .submitMove(seat: .playerOne, ideology: .radical))
+    (sd2, _) = try MatchReducer.reduce(
+      state: sd2, event: .submitMove(seat: .playerTwo, ideology: .radical))
+    #expect(sd2.phase == .awaitingMoves(turnIndex: 6, isSuddenDeath: true))
+    (sd2, _) = try MatchReducer.reduce(
+      state: sd2, event: .submitMove(seat: .playerOne, ideology: .liberal))
+    (sd2, _) = try MatchReducer.reduce(
+      state: sd2, event: .submitMove(seat: .playerTwo, ideology: .radical))
+    #expect(sd2.phase == .finished(.winner(.playerTwo)))
+
+    // Win on SD turn 3 (turnIndex 7)
+    var sd3 = try playTiedStandardTurns()
+    for _ in 0..<2 {
+      (sd3, _) = try MatchReducer.reduce(
+        state: sd3, event: .submitMove(seat: .playerOne, ideology: .radical))
+      (sd3, _) = try MatchReducer.reduce(
+        state: sd3, event: .submitMove(seat: .playerTwo, ideology: .radical))
+    }
+    #expect(sd3.phase == .awaitingMoves(turnIndex: 7, isSuddenDeath: true))
+    (sd3, _) = try MatchReducer.reduce(
+      state: sd3, event: .submitMove(seat: .playerOne, ideology: .radical))
+    (sd3, _) = try MatchReducer.reduce(
+      state: sd3, event: .submitMove(seat: .playerTwo, ideology: .liberal))
+    #expect(sd3.phase == .finished(.winner(.playerOne)))
+
+    // Draw after 3 tied SD turns
+    var drawState = try playTiedStandardTurns()
+    for _ in 0..<3 {
+      (drawState, _) = try MatchReducer.reduce(
+        state: drawState, event: .submitMove(seat: .playerOne, ideology: .radical))
+      (drawState, _) = try MatchReducer.reduce(
+        state: drawState, event: .submitMove(seat: .playerTwo, ideology: .radical))
+    }
+    #expect(drawState.phase == .finished(.draw))
+    #expect(drawState.history.count == 8)
+
+    // Immediate draw when maxSuddenDeathTurns == 0
+    let noSDRules = RuleSet(maxSuddenDeathTurns: 0)
+    let immediateDraw = try playTiedStandardTurns(rules: noSDRules)
+    #expect(immediateDraw.phase == .finished(.draw))
+  }
+
+  @Test(
+    "DebatePrompts has >= 12 distinct prompts, draws deterministically, and does not affect scoring"
+  )
+  func promptsBehavior() throws {
+    #expect(DebatePrompts.all.count >= 12)
+    let ids = Set(DebatePrompts.all.map(\.id))
+    #expect(ids.count == DebatePrompts.all.count)
+
+    var rngA = SeededRandomNumberGenerator(seed: 12345)
+    var rngB = SeededRandomNumberGenerator(seed: 12345)
+    let drawA = DebatePrompts.draw(count: 8, using: &rngA)
+    let drawB = DebatePrompts.draw(count: 8, using: &rngB)
+    #expect(drawA == drawB)
+    #expect(Set(drawA.map(\.id)).count == 8)
+
+    // Cycling when count > pool.count
+    let cycleCount = DebatePrompts.all.count + 3
+    let cycled = DebatePrompts.draw(count: cycleCount, using: &rngA)
+    #expect(cycled.count == cycleCount)
+
+    // Flavor-only: different prompts produce identical deltas
+    let sA = MatchState(p1Base: .radical, p2Base: .liberal, prompts: [DebatePrompts.all[0]])
+    let sB = MatchState(p1Base: .radical, p2Base: .liberal, prompts: [DebatePrompts.all[1]])
+    let (sA1, _) = try MatchReducer.reduce(
+      state: sA, event: .submitMove(seat: .playerOne, ideology: .radical))
+    let (_, resA) = try MatchReducer.reduce(
+      state: sA1, event: .submitMove(seat: .playerTwo, ideology: .liberal))
+    let (sB1, _) = try MatchReducer.reduce(
+      state: sB, event: .submitMove(seat: .playerOne, ideology: .radical))
+    let (_, resB) = try MatchReducer.reduce(
+      state: sB1, event: .submitMove(seat: .playerTwo, ideology: .liberal))
+    #expect(resA?.p1DeltaHalfPoints == resB?.p1DeltaHalfPoints)
+    #expect(resA?.p2DeltaHalfPoints == resB?.p2DeltaHalfPoints)
+  }
+}

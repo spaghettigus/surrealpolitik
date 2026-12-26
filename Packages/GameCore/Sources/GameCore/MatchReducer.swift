@@ -1,0 +1,130 @@
+public enum MatchReducer {
+  public static func reduce(
+    state: MatchState,
+    event: MatchEvent
+  ) throws(MatchError) -> (state: MatchState, resolution: TurnResolution?) {
+    guard case .awaitingMoves(let turnIndex, let isSuddenDeath) = state.phase else {
+      throw .matchFinished
+    }
+
+    var next = state
+    switch event {
+    case .submitMove(let seat, let ideology):
+      switch seat {
+      case .playerOne:
+        guard next.pendingP1Move == nil else {
+          throw .alreadySubmitted(.playerOne)
+        }
+        next.pendingP1Move = ideology
+      case .playerTwo:
+        guard next.pendingP2Move == nil else {
+          throw .alreadySubmitted(.playerTwo)
+        }
+        next.pendingP2Move = ideology
+      }
+
+      guard next.pendingP1Move != nil, next.pendingP2Move != nil else {
+        return (next, nil)
+      }
+      return resolveCurrentTurn(
+        state: next,
+        turnIndex: turnIndex,
+        isSuddenDeath: isSuddenDeath
+      )
+
+    case .turnTimedOut:
+      return resolveCurrentTurn(
+        state: next,
+        turnIndex: turnIndex,
+        isSuddenDeath: isSuddenDeath
+      )
+    }
+  }
+
+  private static func resolveCurrentTurn(
+    state: MatchState,
+    turnIndex: Int,
+    isSuddenDeath: Bool
+  ) -> (state: MatchState, resolution: TurnResolution?) {
+    var next = state
+    let p1Move = next.pendingP1Move
+    let p2Move = next.pendingP2Move
+    let score = Scoring.scoreTurn(
+      p1Move: p1Move,
+      p2Move: p2Move,
+      p1Base: next.p1Base,
+      p2Base: next.p2Base,
+      rules: next.rules
+    )
+
+    next.p1HalfPoints += score.p1HalfPoints
+    next.p2HalfPoints += score.p2HalfPoints
+
+    let resolution = TurnResolution(
+      turnIndex: turnIndex,
+      isSuddenDeath: isSuddenDeath,
+      prompt: next.currentPrompt,
+      p1Move: p1Move,
+      p2Move: p2Move,
+      p1DeltaHalfPoints: score.p1HalfPoints,
+      p2DeltaHalfPoints: score.p2HalfPoints,
+      p1TotalHalfPoints: next.p1HalfPoints,
+      p2TotalHalfPoints: next.p2HalfPoints
+    )
+
+    next.history.append(resolution)
+    next.pendingP1Move = nil
+    next.pendingP2Move = nil
+
+    let nextTurnIndex = turnIndex + 1
+    if !isSuddenDeath {
+      if nextTurnIndex < next.rules.standardTurns {
+        next.phase = .awaitingMoves(turnIndex: nextTurnIndex, isSuddenDeath: false)
+      } else if next.p1HalfPoints != next.p2HalfPoints {
+        let winner: PlayerSeat = next.p1HalfPoints > next.p2HalfPoints ? .playerOne : .playerTwo
+        next.phase = .finished(.winner(winner))
+      } else if next.rules.maxSuddenDeathTurns > 0 {
+        next.phase = .awaitingMoves(turnIndex: nextTurnIndex, isSuddenDeath: true)
+      } else {
+        next.phase = .finished(.draw)
+      }
+    } else {
+      if next.p1HalfPoints != next.p2HalfPoints {
+        let winner: PlayerSeat = next.p1HalfPoints > next.p2HalfPoints ? .playerOne : .playerTwo
+        next.phase = .finished(.winner(winner))
+      } else if nextTurnIndex < next.rules.maxTotalTurns {
+        next.phase = .awaitingMoves(turnIndex: nextTurnIndex, isSuddenDeath: true)
+      } else {
+        next.phase = .finished(.draw)
+      }
+    }
+
+    return (next, resolution)
+  }
+}
+
+public enum TurnTimer {
+  public static func remainingTime<C: Clock>(
+    startedAt: C.Instant,
+    clock: C,
+    rules: RuleSet
+  ) -> Duration? where C.Duration == Duration {
+    guard let limit = rules.turnTimeLimit else {
+      return nil
+    }
+    let elapsed = startedAt.duration(to: clock.now)
+    let remaining = limit - elapsed
+    return remaining > .zero ? remaining : .zero
+  }
+
+  public static func isExpired<C: Clock>(
+    startedAt: C.Instant,
+    clock: C,
+    rules: RuleSet
+  ) -> Bool where C.Duration == Duration {
+    guard let remaining = remainingTime(startedAt: startedAt, clock: clock, rules: rules) else {
+      return false
+    }
+    return remaining <= .zero
+  }
+}

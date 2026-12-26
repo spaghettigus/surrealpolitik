@@ -1,0 +1,21 @@
+# Swift Package Manager / Xcode build artifacts
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcuserstate
+*.moved-aside
+
+# Local signing config (holds Apple Team ID)
+Local.xcconfig
+
+# Secrets
+.env
+.env.*
+
+# macOS
+.DS_Store
+
+# Note: Package.resolved is intentionally committed for reproducible builds.

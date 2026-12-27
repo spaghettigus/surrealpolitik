@@ -125,12 +125,10 @@ public enum NewsprintTokens {
   }
 
   public enum Layout {
-    public static let regularMaxWidth: CGFloat = 680
+    public static let regularMaxWidth: CGFloat = 620
     public static let doubleRuleGap: CGFloat = 2
     public static let turnDotSize: CGFloat = 8
     public static let vsMedallionSize: CGFloat = 28
-    public static let ballotCardMinHeight: CGFloat = 58
-    public static let ballotSecondRowInset: CGFloat = 28
     public static let cornerMarkSize: CGFloat = 7
   }
 }

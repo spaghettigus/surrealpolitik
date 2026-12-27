@@ -5,16 +5,21 @@ import Testing
 
 @Suite("IdeologyCompass Layout & Logic")
 struct IdeologyCompassTests {
-  private static let testCases: [(width: CGFloat, compact: Bool)] = [
-    (347, true),
-    (362, false),
-    (560, false),
+  private static let testCases: [(width: CGFloat, compact: Bool, regular: Bool)] = [
+    (347, true, false),
+    (362, false, false),
+    (560, false, false),
+    (560, false, true),
   ]
 
   @Test("Circular ordering invariants hold across compact, standard, and iPad widths")
   func circularOrderingInvariants() throws {
     for testCase in Self.testCases {
-      let layout = IdeologyCompassLayout.compute(in: testCase.width, compact: testCase.compact)
+      let layout = IdeologyCompassLayout.compute(
+        in: testCase.width,
+        compact: testCase.compact,
+        regular: testCase.regular
+      )
       let radical = try #require(layout.nodeCenters[.radical])
       let liberal = try #require(layout.nodeCenters[.liberal])
       let moderate = try #require(layout.nodeCenters[.moderate])
@@ -37,7 +42,11 @@ struct IdeologyCompassTests {
   @Test("Node hit targets stay at or above 44pt across all widths")
   func minimumHitTargetSize() {
     for testCase in Self.testCases {
-      let layout = IdeologyCompassLayout.compute(in: testCase.width, compact: testCase.compact)
+      let layout = IdeologyCompassLayout.compute(
+        in: testCase.width,
+        compact: testCase.compact,
+        regular: testCase.regular
+      )
       #expect(layout.nodeDiameter >= 44)
     }
   }
@@ -45,7 +54,11 @@ struct IdeologyCompassTests {
   @Test("Zero label clipping and zero pairwise label or circle collisions across all widths")
   func zeroLabelClippingAndZeroCollisions() throws {
     for testCase in Self.testCases {
-      let layout = IdeologyCompassLayout.compute(in: testCase.width, compact: testCase.compact)
+      let layout = IdeologyCompassLayout.compute(
+        in: testCase.width,
+        compact: testCase.compact,
+        regular: testCase.regular
+      )
       let canvasBounds = CGRect(origin: .zero, size: layout.size)
       let radius = layout.nodeDiameter / 2
 
@@ -134,5 +147,48 @@ struct IdeologyCompassTests {
         #expect(IdeologyCompassView.multiplierLabel(for: pick, base: base) == expected)
       }
     }
+  }
+
+  @Test("Curved defeats arrow midpoints clear every ideology label across all widths")
+  func arrowMidpointsClearAllLabels() throws {
+    for testCase in Self.testCases {
+      let layout = IdeologyCompassLayout.compute(
+        in: testCase.width,
+        compact: testCase.compact,
+        regular: testCase.regular
+      )
+      for selected in Ideology.allCases {
+        for target in Ideology.allCases where selected.defeats(target) {
+          let midpoint = try #require(layout.arrowMidpoint(from: selected, to: target))
+          for labelOwner in Ideology.allCases {
+            let labelFrame = try #require(layout.labelFrames[labelOwner])
+            #expect(
+              !labelFrame.contains(midpoint),
+              "Arrow \(selected) -> \(target) midpoint \(midpoint) collided with \(labelOwner) label \(labelFrame) at width \(testCase.width)"
+            )
+          }
+        }
+      }
+    }
+  }
+
+  @Test("multiplierLabel honors custom RuleSet values")
+  func multiplierLabelHonorsCustomRuleSet() {
+    let customRules = RuleSet(
+      baseWinHalfPoints: 6,
+      adjacentWinHalfPoints: 3,
+      farWinHalfPoints: 2
+    )
+    #expect(
+      IdeologyCompassView.multiplierLabel(for: .radical, base: .radical, rules: customRules) == "3x"
+    )
+    #expect(
+      IdeologyCompassView.multiplierLabel(for: .liberal, base: .radical, rules: customRules)
+        == "1.5x"
+    )
+    #expect(
+      IdeologyCompassView.multiplierLabel(for: .moderate, base: .radical, rules: customRules)
+        == "1x"
+    )
   }
 }

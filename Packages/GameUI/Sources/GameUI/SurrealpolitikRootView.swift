@@ -15,12 +15,14 @@ public struct SurrealpolitikRootView: View {
     Group {
       switch model.screen {
       case .chooseBase:
-        ChooseBaseView(model: model) { compact in
+        ChooseBaseView(model: model) { compact, regular in
           IdeologyCompassView(
             selected: model.chosenBase,
             playerBase: model.chosenBase,
+            rules: model.rules,
             isEnabled: true,
-            compact: compact
+            compact: compact,
+            regular: regular
           ) { ideology in
             model.selectBase(ideology)
           }
@@ -32,5 +34,8 @@ public struct SurrealpolitikRootView: View {
       }
     }
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.screen)
+    .sensoryFeedback(.success, trigger: model.matchCompleteHapticCount) { _, _ in
+      !reduceMotion
+    }
   }
 }

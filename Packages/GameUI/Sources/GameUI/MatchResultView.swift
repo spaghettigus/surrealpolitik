@@ -7,7 +7,6 @@ public struct MatchResultView: View {
   public let model: MatchFlowModel
 
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init(model: MatchFlowModel) {
     self.model = model
@@ -22,17 +21,17 @@ public struct MatchResultView: View {
         editionBanner
         candidateSummaryCard
         turnLedgerTable
+        Spacer(minLength: 0)
         actionRow
       }
       .padding(.horizontal, NewsprintTokens.Spacing.md)
       .padding(.vertical, NewsprintTokens.Spacing.sm)
       .frame(
-        maxWidth: horizontalSizeClass == .regular ? 620 : .infinity,
+        maxWidth: horizontalSizeClass == .regular
+          ? NewsprintTokens.Layout.regularMaxWidth
+          : .infinity,
         maxHeight: .infinity
       )
-    }
-    .sensoryFeedback(.success, trigger: model.matchCompleteHapticCount) { _, _ in
-      !reduceMotion
     }
   }
 
@@ -189,7 +188,7 @@ public struct MatchResultView: View {
     .frame(width: NewsprintTokens.Layout.vsMedallionSize)
   }
 
-  // MARK: - 3. Scrolling Turn Ledger
+  // MARK: - 3. Turn Ledger
 
   private var turnLedgerTable: some View {
     let history = model.matchState?.history ?? []
@@ -197,10 +196,13 @@ public struct MatchResultView: View {
     return VStack(spacing: 0) {
       HStack(spacing: NewsprintTokens.Spacing.xs) {
         Text("TURN")
-          .frame(width: 34, alignment: .leading)
+          .lineLimit(1)
+          .frame(width: 52, alignment: .leading)
         Text("YOU")
+          .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
         Text("OPP")
+          .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
       .font(NewsprintTokens.Typography.smallCapsLabel)
@@ -214,24 +216,30 @@ public struct MatchResultView: View {
         .fill(NewsprintTokens.Colors.rule)
         .frame(height: NewsprintTokens.Border.hairline)
 
-      ScrollView {
-        LazyVStack(spacing: 0) {
-          ForEach(Array(history.enumerated()), id: \.offset) { index, resolution in
-            turnLedgerRow(for: resolution)
-            if index < history.count - 1 {
-              Rectangle()
-                .fill(NewsprintTokens.Colors.rule)
-                .frame(height: NewsprintTokens.Border.hairline)
-            }
-          }
+      ViewThatFits(in: .vertical) {
+        turnLedgerRows(history: history)
+        ScrollView {
+          turnLedgerRows(history: history)
         }
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(NewsprintTokens.Colors.paperElevated)
     }
     .overlay {
       Rectangle()
         .stroke(NewsprintTokens.Colors.rule, lineWidth: NewsprintTokens.Border.hairline)
+    }
+  }
+
+  private func turnLedgerRows(history: [TurnResolution]) -> some View {
+    VStack(spacing: 0) {
+      ForEach(Array(history.enumerated()), id: \.offset) { index, resolution in
+        turnLedgerRow(for: resolution)
+        if index < history.count - 1 {
+          Rectangle()
+            .fill(NewsprintTokens.Colors.rule)
+            .frame(height: NewsprintTokens.Border.hairline)
+        }
+      }
     }
   }
 
@@ -252,9 +260,9 @@ public struct MatchResultView: View {
             : NewsprintTokens.Colors.inkSecondary
         )
         .lineLimit(1)
-        .frame(width: 34, alignment: .leading)
+        .frame(width: 52, alignment: .leading)
 
-      Text("You: \(playerPick) (\(playerDelta))")
+      Text("\(playerPick) (\(playerDelta))")
         .font(NewsprintTokens.Typography.scoreInline)
         .monospacedDigit()
         .foregroundStyle(
@@ -266,7 +274,7 @@ public struct MatchResultView: View {
         .minimumScaleFactor(0.75)
         .frame(maxWidth: .infinity, alignment: .leading)
 
-      Text("Opp: \(opponentPick) (\(opponentDelta))")
+      Text("\(opponentPick) (\(opponentDelta))")
         .font(NewsprintTokens.Typography.scoreInline)
         .monospacedDigit()
         .foregroundStyle(

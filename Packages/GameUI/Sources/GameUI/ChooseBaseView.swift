@@ -5,7 +5,7 @@ import SwiftUI
 /// Generic over the compass component so base selection plugs directly into the 5-node compass.
 public struct ChooseBaseView<Compass: View>: View {
   public let model: MatchFlowModel
-  private let compass: (Bool) -> Compass
+  private let compass: (Bool, Bool) -> Compass
 
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -14,7 +14,7 @@ public struct ChooseBaseView<Compass: View>: View {
 
   public init(
     model: MatchFlowModel,
-    @ViewBuilder compass: @escaping (Bool) -> Compass
+    @ViewBuilder compass: @escaping (Bool, Bool) -> Compass
   ) {
     self.model = model
     self.compass = compass
@@ -23,11 +23,18 @@ public struct ChooseBaseView<Compass: View>: View {
   public var body: some View {
     GeometryReader { proxy in
       let isCompactHeight = proxy.size.height < 720
+      let isRegularWidth = horizontalSizeClass == .regular
       let horizontalPadding: CGFloat = isCompactHeight ? 10 : NewsprintTokens.Spacing.md
       let verticalPadding: CGFloat =
         isCompactHeight ? NewsprintTokens.Spacing.xs : NewsprintTokens.Spacing.sm
       let sectionSpacing: CGFloat =
-        isCompactHeight ? NewsprintTokens.Spacing.sm : NewsprintTokens.Spacing.md
+        if isCompactHeight {
+          NewsprintTokens.Spacing.sm
+        } else if isRegularWidth {
+          NewsprintTokens.Spacing.lg
+        } else {
+          NewsprintTokens.Spacing.md
+        }
 
       ZStack {
         NewsprintTokens.Colors.paper
@@ -36,14 +43,14 @@ public struct ChooseBaseView<Compass: View>: View {
         VStack(spacing: sectionSpacing) {
           mastheadBand
           strategySelectorStrip
-          compassStage(compact: isCompactHeight)
+          compassStage(compact: isCompactHeight, regular: isRegularWidth)
           actionRow(compact: isCompactHeight)
         }
         .padding(.horizontal, horizontalPadding)
         .padding(.vertical, verticalPadding)
         .frame(
-          maxWidth: horizontalSizeClass == .regular ? 620 : .infinity,
-          maxHeight: .infinity
+          maxWidth: isRegularWidth ? NewsprintTokens.Layout.regularMaxWidth : .infinity,
+          maxHeight: isRegularWidth ? nil : .infinity
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
@@ -186,9 +193,9 @@ public struct ChooseBaseView<Compass: View>: View {
 
   // MARK: - 3. Injected Compass Stage
 
-  private func compassStage(compact: Bool) -> some View {
-    compass(compact)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+  private func compassStage(compact: Bool, regular: Bool) -> some View {
+    compass(compact, regular)
+      .frame(maxWidth: .infinity, maxHeight: regular ? nil : .infinity)
   }
 
   // MARK: - 4. Trailing Primary Action Row

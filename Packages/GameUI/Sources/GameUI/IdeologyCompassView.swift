@@ -12,37 +12,45 @@ public nonisolated struct IdeologyCompassLayout: Equatable, Sendable {
   public let bottomArcControlPoint: CGPoint
 
   /// Fixed canvas height for the compass arch (independent of available width).
-  public static func canvasHeight(compact: Bool = false) -> CGFloat {
-    compact ? 216 : 240
+  public static func canvasHeight(compact: Bool = false, regular: Bool = false) -> CGFloat {
+    if compact { return 216 }
+    if regular { return 280 }
+    return 240
   }
 
   /// Computes deterministic node centers, label frames, and closing arc geometry
   /// inside `width`, preserving circular order 0...4 with zero clipping or overlap.
-  public static func compute(in width: CGFloat, compact: Bool = false) -> IdeologyCompassLayout {
+  public static func compute(
+    in width: CGFloat,
+    compact: Bool = false,
+    regular: Bool = false
+  ) -> IdeologyCompassLayout {
+    let useRegular = regular && !compact
     let safeWidth = max(width, 280)
-    let height = canvasHeight(compact: compact)
-    let nodeDiameter: CGFloat = compact ? 46 : 50
+    let height = canvasHeight(compact: compact, regular: useRegular)
+    let nodeDiameter: CGFloat = compact ? 46 : (useRegular ? 56 : 50)
     let radius = nodeDiameter / 2
     let edgeInset: CGFloat = 4
-    let outerPad: CGFloat = compact ? 32 : 36
+    let outerPad: CGFloat = compact ? 32 : (useRegular ? 44 : 36)
     let midX = safeWidth / 2
 
-    let archSpan = min(safeWidth - 2 * outerPad, 380)
+    let maxSpan: CGFloat = useRegular ? 440 : 380
+    let archSpan = min(safeWidth - 2 * outerPad, maxSpan)
     let halfSpan = archSpan / 2
     let upperDX = halfSpan * 0.62
 
-    let labelHeight: CGFloat = compact ? 18 : 20
-    let labelGap: CGFloat = compact ? 6 : 7
+    let labelHeight: CGFloat = compact ? 18 : (useRegular ? 22 : 20)
+    let labelGap: CGFloat = compact ? 6 : (useRegular ? 8 : 7)
 
     // Vertical rows with generous clearance so Row 2 labels sit cleanly below Row 1 circles
     // and Row 1 labels sit cleanly below Row 0 label.
-    let row0LabelTop: CGFloat = 4
+    let row0LabelTop: CGFloat = useRegular ? 6 : 4
     let row0NodeY = row0LabelTop + labelHeight + labelGap + radius
 
-    let row1LabelTop: CGFloat = compact ? 36 : 40
+    let row1LabelTop: CGFloat = compact ? 36 : (useRegular ? 48 : 40)
     let row1NodeY = row1LabelTop + labelHeight + labelGap + radius
 
-    let row2LabelTop: CGFloat = compact ? 120 : 132
+    let row2LabelTop: CGFloat = compact ? 120 : (useRegular ? 152 : 132)
     let row2NodeY = row2LabelTop + labelHeight + labelGap + radius
 
     let nodeCenters: [Ideology: CGPoint] = [
@@ -56,13 +64,21 @@ public nonisolated struct IdeologyCompassLayout: Equatable, Sendable {
     var labelCenters: [Ideology: CGPoint] = [:]
     var labelFrames: [Ideology: CGRect] = [:]
 
+    let sideOutwardNudge: CGFloat = useRegular ? 14 : 8
+
     for ideology in Ideology.allCases {
       guard let center = nodeCenters[ideology] else { continue }
       let estWidth = estimatedLabelWidth(for: ideology, compact: compact)
       let halfLabelWidth = estWidth / 2
       let minCenterX = edgeInset + halfLabelWidth
       let maxCenterX = safeWidth - edgeInset - halfLabelWidth
-      let clampedX = min(max(center.x, minCenterX), maxCenterX)
+      let desiredX: CGFloat =
+        switch ideology {
+        case .radical: center.x - sideOutwardNudge
+        case .reactionary: center.x + sideOutwardNudge
+        default: center.x
+        }
+      let clampedX = min(max(desiredX, minCenterX), maxCenterX)
       let labelCenterY = center.y - radius - labelGap - (labelHeight / 2)
 
       labelCenters[ideology] = CGPoint(x: clampedX, y: labelCenterY)
@@ -74,7 +90,7 @@ public nonisolated struct IdeologyCompassLayout: Equatable, Sendable {
       )
     }
 
-    let bottomArcControlPoint = CGPoint(x: midX, y: height - 4)
+    let bottomArcControlPoint = CGPoint(x: midX, y: height - (useRegular ? 6 : 4))
 
     return IdeologyCompassLayout(
       size: CGSize(width: safeWidth, height: height),
@@ -83,6 +99,61 @@ public nonisolated struct IdeologyCompassLayout: Equatable, Sendable {
       labelCenters: labelCenters,
       labelFrames: labelFrames,
       bottomArcControlPoint: bottomArcControlPoint
+    )
+  }
+
+  /// Quadratic Bezier control point curving defeats arrows cleanly into the horseshoe interior.
+  public func arrowControlPoint(from selected: Ideology, to target: Ideology) -> CGPoint? {
+    guard let origin = nodeCenters[selected], let destination = nodeCenters[target] else {
+      return nil
+    }
+    let midX = (origin.x + destination.x) / 2
+    let midY = (origin.y + destination.y) / 2
+
+    if selected == .reactionary && target == .radical {
+      return CGPoint(x: midX, y: (midY + bottomArcControlPoint.y) / 2)
+    }
+
+    let baseY = nodeCenters[.radical]?.y ?? (size.height * 0.72)
+    let interiorAnchor = CGPoint(x: size.width / 2, y: baseY + 22)
+    let toInteriorDX = interiorAnchor.x - midX
+    let toInteriorDY = interiorAnchor.y - midY
+    let toInteriorLen = hypot(toInteriorDX, toInteriorDY)
+    guard toInteriorLen > 0.001 else {
+      return CGPoint(x: midX, y: midY)
+    }
+
+    let pull: CGFloat =
+      if (selected == .radical && target == .liberal)
+        || (selected == .conservative && target == .reactionary)
+      {
+        84
+      } else if (selected == .liberal && target == .moderate)
+        || (selected == .moderate && target == .conservative)
+      {
+        44
+      } else {
+        24
+      }
+
+    return CGPoint(
+      x: midX + (toInteriorDX / toInteriorLen) * pull,
+      y: midY + (toInteriorDY / toInteriorLen) * pull
+    )
+  }
+
+  /// Evaluates the quadratic Bezier curve midpoint (t = 0.5) for a directed defeats arrow.
+  public func arrowMidpoint(from selected: Ideology, to target: Ideology) -> CGPoint? {
+    guard
+      let origin = nodeCenters[selected],
+      let destination = nodeCenters[target],
+      let control = arrowControlPoint(from: selected, to: target)
+    else {
+      return nil
+    }
+    return CGPoint(
+      x: 0.25 * origin.x + 0.5 * control.x + 0.25 * destination.x,
+      y: 0.25 * origin.y + 0.5 * control.y + 0.25 * destination.y
     )
   }
 
@@ -105,21 +176,27 @@ public struct IdeologyCompassView: View {
 
   public let selected: Ideology?
   public let playerBase: Ideology
+  public let rules: RuleSet
   public let isEnabled: Bool
   public let compact: Bool
+  public let regular: Bool
   public let onSelect: (Ideology) -> Void
 
   public init(
     selected: Ideology?,
     playerBase: Ideology,
+    rules: RuleSet = .standardOffline,
     isEnabled: Bool = true,
     compact: Bool = false,
+    regular: Bool = false,
     onSelect: @escaping (Ideology) -> Void
   ) {
     self.selected = selected
     self.playerBase = playerBase
+    self.rules = rules
     self.isEnabled = isEnabled
     self.compact = compact
+    self.regular = regular
     self.onSelect = onSelect
   }
 
@@ -137,22 +214,27 @@ public struct IdeologyCompassView: View {
   }
 
   /// Dynamic payoff multiplier label derived from `GameCore.Scoring.halfPointsForWin`.
-  public static func multiplierLabel(for ideology: Ideology, base: Ideology) -> String {
-    let halfPoints = Scoring.halfPointsForWin(pick: ideology, base: base)
-    if halfPoints.isMultiple(of: 2) {
-      return "\(halfPoints / 2)x"
-    }
-    return "\(halfPoints / 2).5x"
+  public static func multiplierLabel(
+    for ideology: Ideology,
+    base: Ideology,
+    rules: RuleSet = .standardOffline
+  ) -> String {
+    let halfPoints = Scoring.halfPointsForWin(pick: ideology, base: base, rules: rules)
+    return HalfPointFormatter.formatMultiplier(halfPoints: halfPoints)
   }
 
   public var body: some View {
     VStack(spacing: NewsprintTokens.Spacing.xs) {
       GeometryReader { proxy in
-        let layout = IdeologyCompassLayout.compute(in: proxy.size.width, compact: compact)
+        let layout = IdeologyCompassLayout.compute(
+          in: proxy.size.width,
+          compact: compact,
+          regular: regular
+        )
         compassCanvas(layout: layout)
           .frame(width: layout.size.width, height: layout.size.height)
       }
-      .frame(height: IdeologyCompassLayout.canvasHeight(compact: compact))
+      .frame(height: IdeologyCompassLayout.canvasHeight(compact: compact, regular: regular))
 
       defeatsReadoutBar
     }
@@ -173,6 +255,8 @@ public struct IdeologyCompassView: View {
       nodeLabelsLayer(layout: layout)
       interactiveNodesLayer(layout: layout)
     }
+    .compositingGroup()
+    .opacity(isEnabled ? 1.0 : 0.45)
   }
 
   // MARK: - Engraved Horseshoe Track & Closing Arc
@@ -257,13 +341,9 @@ public struct IdeologyCompassView: View {
     let distance = hypot(dx, dy)
     guard distance > startPad + endPad + 6 else { return }
 
-    let controlPoint = arrowControlPoint(
-      from: origin,
-      to: destination,
-      selected: selected,
-      target: target,
-      layout: layout
-    )
+    let controlPoint =
+      layout.arrowControlPoint(from: selected, to: target)
+      ?? CGPoint(x: (origin.x + destination.x) / 2, y: (origin.y + destination.y) / 2)
 
     let startDir = normalizedVector(from: origin, to: controlPoint)
     let endDir = normalizedVector(from: controlPoint, to: destination)
@@ -315,26 +395,6 @@ public struct IdeologyCompassView: View {
     context.fill(arrowHead, with: .color(color))
   }
 
-  /// Gently bows horizontal chords so they harmonize with the arch and clear neighboring nodes.
-  private func arrowControlPoint(
-    from origin: CGPoint,
-    to destination: CGPoint,
-    selected: Ideology,
-    target: Ideology,
-    layout: IdeologyCompassLayout
-  ) -> CGPoint {
-    let midX = (origin.x + destination.x) / 2
-    let midY = (origin.y + destination.y) / 2
-
-    if selected == .reactionary && target == .radical {
-      return CGPoint(x: midX, y: (midY + layout.bottomArcControlPoint.y) / 2)
-    }
-    if selected == .conservative && target == .liberal {
-      return CGPoint(x: midX, y: midY + 14)
-    }
-    return CGPoint(x: midX, y: midY)
-  }
-
   // MARK: - Ideology Name Labels (Above Circles)
 
   private func nodeLabelsLayer(layout: IdeologyCompassLayout) -> some View {
@@ -359,6 +419,9 @@ public struct IdeologyCompassView: View {
           .foregroundStyle(labelColor)
           .lineLimit(1)
           .minimumScaleFactor(0.8)
+          .padding(.horizontal, NewsprintTokens.Spacing.xs)
+          .padding(.vertical, 1)
+          .background(NewsprintTokens.Colors.paper, in: Capsule())
           .frame(width: labelFrame.width, height: labelFrame.height)
           .position(labelCenter)
           .allowsHitTesting(false)
@@ -381,7 +444,7 @@ public struct IdeologyCompassView: View {
   private func compassNodeButton(ideology: Ideology, diameter: CGFloat) -> some View {
     let isSelected = selected == ideology
     let isDefeatedTarget = selected?.defeats(ideology) ?? false
-    let multiplier = Self.multiplierLabel(for: ideology, base: playerBase)
+    let multiplier = Self.multiplierLabel(for: ideology, base: playerBase, rules: rules)
     let nodeInk = NewsprintTokens.Colors.ideologyInk(for: ideology)
     let selectedInk = selected.map { NewsprintTokens.Colors.ideologyInk(for: $0) } ?? nodeInk
     let readout = Self.defeatsReadout(for: ideology)
@@ -468,7 +531,6 @@ public struct IdeologyCompassView: View {
     }
     .buttonStyle(.plain)
     .disabled(!isEnabled)
-    .opacity(isEnabled ? 1 : 0.7)
     .accessibilityIdentifier("compass.node.\(ideology.rawValue)")
     .accessibilityLabel("\(ideology.displayName), \(multiplier) win payoff")
     .accessibilityValue(isSelected ? "Selected, \(readout)" : "")

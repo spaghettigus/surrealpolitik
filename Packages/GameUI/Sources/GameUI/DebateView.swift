@@ -20,9 +20,13 @@ public struct DebateView: View {
       let verticalPadding: CGFloat =
         isCompactHeight ? NewsprintTokens.Spacing.xs : NewsprintTokens.Spacing.sm
       let sectionSpacing: CGFloat =
-        isCompactHeight
-        ? NewsprintTokens.Spacing.xs + NewsprintTokens.Spacing.xxs
-        : NewsprintTokens.Spacing.sm
+        if isCompactHeight {
+          NewsprintTokens.Spacing.xs + NewsprintTokens.Spacing.xxs
+        } else if isRegularWidth {
+          NewsprintTokens.Spacing.lg
+        } else {
+          NewsprintTokens.Spacing.sm
+        }
 
       ZStack {
         NewsprintTokens.Colors.paper
@@ -31,14 +35,14 @@ public struct DebateView: View {
         VStack(spacing: sectionSpacing) {
           mastheadAndPromptBand(compact: isCompactHeight)
           portraitArena(compact: isCompactHeight, regularWidth: isRegularWidth)
-          compassSection(compact: isCompactHeight)
+          compassSection(compact: isCompactHeight, regularWidth: isRegularWidth)
           actionRow(compact: isCompactHeight)
         }
         .padding(.horizontal, horizontalPadding)
         .padding(.vertical, verticalPadding)
         .frame(
-          maxWidth: isRegularWidth ? 620 : .infinity,
-          maxHeight: .infinity
+          maxWidth: isRegularWidth ? NewsprintTokens.Layout.regularMaxWidth : .infinity,
+          maxHeight: isRegularWidth ? 900 : .infinity
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
@@ -145,7 +149,7 @@ public struct DebateView: View {
       if compact {
         CGSize(width: 94, height: 104)
       } else if regularWidth {
-        CGSize(width: 144, height: 158)
+        CGSize(width: 168, height: 184)
       } else {
         CGSize(width: 122, height: 134)
       }
@@ -159,8 +163,7 @@ public struct DebateView: View {
           shoutCount: model.playerShoutCount,
           revealedMove: model.lastResolution?.p1Move,
           revealedDelta: model.lastResolution?.p1DeltaHalfPoints,
-          portraitSize: portraitSize,
-          compact: compact
+          portraitSize: portraitSize
         )
 
         centerColumnDivider
@@ -172,8 +175,7 @@ public struct DebateView: View {
           shoutCount: model.opponentShoutCount,
           revealedMove: model.lastResolution?.p2Move,
           revealedDelta: model.lastResolution?.p2DeltaHalfPoints,
-          portraitSize: portraitSize,
-          compact: compact
+          portraitSize: portraitSize
         )
       }
       .fixedSize(horizontal: false, vertical: true)
@@ -192,11 +194,8 @@ public struct DebateView: View {
     shoutCount: Int,
     revealedMove: Ideology?,
     revealedDelta: Int?,
-    portraitSize: CGSize,
-    compact: Bool
+    portraitSize: CGSize
   ) -> some View {
-    let revealSlotHeight: CGFloat = compact ? 20 : 22
-
     return VStack(spacing: NewsprintTokens.Spacing.xxs) {
       AvatarView(look: look, shoutTriggerCount: shoutCount)
         .frame(maxWidth: portraitSize.width, maxHeight: portraitSize.height)
@@ -215,8 +214,7 @@ public struct DebateView: View {
 
       revealBadgeSlot(
         move: revealedMove,
-        deltaHalfPoints: revealedDelta,
-        height: revealSlotHeight
+        deltaHalfPoints: revealedDelta
       )
     }
     .frame(maxWidth: .infinity)
@@ -234,38 +232,38 @@ public struct DebateView: View {
 
   private func revealBadgeSlot(
     move: Ideology?,
-    deltaHalfPoints: Int?,
-    height: CGFloat
+    deltaHalfPoints: Int?
   ) -> some View {
-    ZStack {
-      if model.isRevealingTurn, let deltaHalfPoints {
-        let moveName = move?.displayName.uppercased() ?? "MISSED"
-        let deltaText = HalfPointFormatter.formatDelta(deltaHalfPoints)
-        let scored = deltaHalfPoints > 0
-        let inkColor =
-          move.map { NewsprintTokens.Colors.ideologyInk(for: $0) }
-          ?? NewsprintTokens.Colors.ink
+    let isVisible = model.isRevealingTurn && deltaHalfPoints != nil
+    let moveName = move?.displayName.uppercased() ?? "MISSED"
+    let deltaText = HalfPointFormatter.formatDelta(deltaHalfPoints ?? 0)
+    let scored = (deltaHalfPoints ?? 0) > 0
+    let inkColor =
+      move.map { NewsprintTokens.Colors.ideologyInk(for: $0) }
+      ?? NewsprintTokens.Colors.ink
 
-        Text("\(moveName) \(deltaText)")
-          .font(NewsprintTokens.Typography.payoffBadge)
-          .monospacedDigit()
-          .foregroundStyle(scored ? NewsprintTokens.Colors.inkOnDark : NewsprintTokens.Colors.ink)
-          .lineLimit(1)
-          .minimumScaleFactor(0.75)
-          .padding(.horizontal, NewsprintTokens.Spacing.xs + NewsprintTokens.Spacing.xxs)
-          .padding(.vertical, NewsprintTokens.Spacing.xxs)
-          .background(
-            scored ? inkColor : NewsprintTokens.Colors.paperInset,
-            in: RoundedRectangle(cornerRadius: NewsprintTokens.Radius.stamp)
-          )
-          .overlay {
-            RoundedRectangle(cornerRadius: NewsprintTokens.Radius.stamp)
-              .stroke(inkColor, lineWidth: NewsprintTokens.Border.hairline)
-          }
-      }
+    return ZStack {
+      Text("\(moveName) \(deltaText)")
+        .font(NewsprintTokens.Typography.payoffBadge)
+        .monospacedDigit()
+        .foregroundStyle(scored ? NewsprintTokens.Colors.inkOnDark : NewsprintTokens.Colors.ink)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .padding(.horizontal, NewsprintTokens.Spacing.xs + NewsprintTokens.Spacing.xxs)
+        .padding(.vertical, NewsprintTokens.Spacing.xxs)
+        .background(
+          scored ? inkColor : NewsprintTokens.Colors.paperInset,
+          in: RoundedRectangle(cornerRadius: NewsprintTokens.Radius.stamp)
+        )
+        .overlay {
+          RoundedRectangle(cornerRadius: NewsprintTokens.Radius.stamp)
+            .stroke(inkColor, lineWidth: NewsprintTokens.Border.hairline)
+        }
+        .opacity(isVisible ? 1 : 0)
+        .accessibilityHidden(!isVisible)
     }
     .frame(maxWidth: .infinity)
-    .frame(height: height)
+    .frame(height: 28)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: model.isRevealingTurn)
   }
 
@@ -353,7 +351,7 @@ public struct DebateView: View {
 
   // MARK: - 3. Interactive 5-Node Horseshoe Compass & Inline Reveal Readout
 
-  private func compassSection(compact: Bool) -> some View {
+  private func compassSection(compact: Bool, regularWidth: Bool) -> some View {
     VStack(spacing: NewsprintTokens.Spacing.xs) {
       Rectangle()
         .fill(NewsprintTokens.Colors.rule)
@@ -362,12 +360,24 @@ public struct DebateView: View {
       IdeologyCompassView(
         selected: model.selectedIdeology,
         playerBase: model.chosenBase,
+        rules: model.rules,
         isEnabled: !model.isRevealingTurn,
         compact: compact,
+        regular: regularWidth,
         onSelect: { model.selectIdeology($0) }
       )
       .overlay(alignment: .bottom) {
-        if model.isRevealingTurn, let revealHeadline = model.revealHeadline {
+        if let errorMessage = model.errorMessage {
+          Text(errorMessage)
+            .font(NewsprintTokens.Typography.compassReadout)
+            .foregroundStyle(NewsprintTokens.Colors.accent)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, NewsprintTokens.Spacing.xs)
+            .background(NewsprintTokens.Colors.paper)
+            .accessibilityIdentifier("debate.errorMessage")
+        } else if model.isRevealingTurn, let revealHeadline = model.revealHeadline {
           Text(revealHeadline)
             .font(NewsprintTokens.Typography.compassReadout)
             .tracking(NewsprintTokens.Tracking.editorial)
@@ -379,16 +389,6 @@ public struct DebateView: View {
             .background(NewsprintTokens.Colors.paper)
             .accessibilityIdentifier("debate.revealHeadline")
         }
-      }
-
-      if let errorMessage = model.errorMessage {
-        Text(errorMessage)
-          .font(NewsprintTokens.Typography.deck)
-          .foregroundStyle(NewsprintTokens.Colors.accent)
-          .lineLimit(2)
-          .multilineTextAlignment(.center)
-          .frame(maxWidth: .infinity)
-          .accessibilityIdentifier("debate.errorMessage")
       }
     }
   }

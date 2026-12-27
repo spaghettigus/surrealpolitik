@@ -46,22 +46,26 @@ public struct DebateStagePreviewView: View {
     VStack(spacing: 0) {
       doubleRule(heavyFirst: true)
 
+      Text("SURREALPOLITIK EXTRA")
+        .font(NewsprintTokens.Typography.mastheadStrip)
+        .tracking(NewsprintTokens.Tracking.editorial)
+        .foregroundStyle(NewsprintTokens.Colors.ink)
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, NewsprintTokens.Spacing.xs + NewsprintTokens.Spacing.xxs)
+
+      Rectangle()
+        .fill(NewsprintTokens.Colors.rule)
+        .frame(height: NewsprintTokens.Border.hairline)
+
       HStack(spacing: NewsprintTokens.Spacing.xs) {
         Text("TURN \(model.currentTurn) OF \(model.totalTurns)")
           .font(NewsprintTokens.Typography.editionStamp)
           .tracking(NewsprintTokens.Tracking.tight)
           .foregroundStyle(NewsprintTokens.Colors.accent)
           .lineLimit(1)
-          .minimumScaleFactor(0.75)
-
-        Spacer(minLength: NewsprintTokens.Spacing.xs)
-
-        Text("SURREALPOLITIK EXTRA")
-          .font(NewsprintTokens.Typography.mastheadStrip)
-          .tracking(NewsprintTokens.Tracking.editorial)
-          .foregroundStyle(NewsprintTokens.Colors.ink)
-          .lineLimit(1)
-          .minimumScaleFactor(0.72)
+          .minimumScaleFactor(0.85)
 
         Spacer(minLength: NewsprintTokens.Spacing.xs)
 
@@ -70,7 +74,7 @@ public struct DebateStagePreviewView: View {
           .monospacedDigit()
           .foregroundStyle(NewsprintTokens.Colors.inkSecondary)
           .lineLimit(1)
-          .minimumScaleFactor(0.72)
+          .minimumScaleFactor(0.85)
       }
       .padding(.vertical, NewsprintTokens.Spacing.xs + NewsprintTokens.Spacing.xxs)
       .padding(.horizontal, NewsprintTokens.Spacing.xs)
@@ -130,7 +134,6 @@ public struct DebateStagePreviewView: View {
         candidateColumn(
           role: "YOU",
           baseName: model.playerBase.displayName,
-          scoreText: "\(model.playerScoreText) pts",
           look: model.playerLook,
           shoutCount: model.playerShoutCount
         )
@@ -140,12 +143,12 @@ public struct DebateStagePreviewView: View {
         candidateColumn(
           role: "OPP",
           baseName: model.opponentBase.displayName,
-          scoreText: "\(model.opponentScoreText) pts",
           look: model.opponentLook,
           shoutCount: 0
         )
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(maxWidth: .infinity)
 
       turnProgressRail
     }
@@ -157,7 +160,6 @@ public struct DebateStagePreviewView: View {
   private func candidateColumn(
     role: String,
     baseName: String,
-    scoreText: String,
     look: AvatarLook,
     shoutCount: Int
   ) -> some View {
@@ -166,18 +168,11 @@ public struct DebateStagePreviewView: View {
         .frame(maxWidth: 138, maxHeight: 168)
 
       VStack(spacing: NewsprintTokens.Spacing.xxs) {
-        HStack(spacing: NewsprintTokens.Spacing.xs) {
-          Text(role)
-            .font(NewsprintTokens.Typography.candidateRole)
-            .tracking(NewsprintTokens.Tracking.editorial)
-            .foregroundStyle(NewsprintTokens.Colors.ink)
-
-          Text(scoreText)
-            .font(NewsprintTokens.Typography.scoreBadge)
-            .monospacedDigit()
-            .foregroundStyle(NewsprintTokens.Colors.inkSecondary)
-        }
-        .lineLimit(1)
+        Text(role)
+          .font(NewsprintTokens.Typography.candidateRole)
+          .tracking(NewsprintTokens.Tracking.editorial)
+          .foregroundStyle(NewsprintTokens.Colors.ink)
+          .lineLimit(1)
 
         Text(baseName.uppercased())
           .font(NewsprintTokens.Typography.candidateBase)
@@ -189,7 +184,7 @@ public struct DebateStagePreviewView: View {
     .frame(maxWidth: .infinity)
     .padding(.horizontal, NewsprintTokens.Spacing.xs)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel("\(role), base \(baseName), \(scoreText)")
+    .accessibilityLabel("\(role), base \(baseName)")
   }
 
   private var centerColumnDivider: some View {
@@ -197,7 +192,7 @@ public struct DebateStagePreviewView: View {
       Rectangle()
         .fill(NewsprintTokens.Colors.rule)
         .frame(width: NewsprintTokens.Border.hairline)
-        .padding(.vertical, NewsprintTokens.Spacing.sm)
+        .padding(.vertical, NewsprintTokens.Spacing.xs)
 
       Text("VS")
         .font(NewsprintTokens.Typography.medallion)
@@ -303,7 +298,7 @@ public struct DebateStagePreviewView: View {
           .font(NewsprintTokens.Typography.payoffBadge)
           .monospacedDigit()
           .foregroundStyle(
-            isSelected ? NewsprintTokens.Colors.inkOnDark : NewsprintTokens.Colors.inkSecondary
+            isSelected ? NewsprintTokens.Colors.inkOnDark : NewsprintTokens.Colors.ink
           )
           .padding(.horizontal, NewsprintTokens.Spacing.sm)
           .padding(.vertical, NewsprintTokens.Spacing.xxs)

@@ -50,6 +50,12 @@ public enum DebatePrompts {
       headline: "Floating Municipal Debt on Dirigibles",
       detail: "Creditors must climb rope ladders to collect quarterly interest."
     ),
+    DebatePrompt(
+      id: "triangular-coins",
+      category: .monetarySurrealism,
+      headline: "Minting Triangular Coins for Clumsy Pockets",
+      detail: "Tailors warn sharp change shreds waistcoats faster than inflation."
+    ),
 
     // MARK: - Impossible Transit
     DebatePrompt(
@@ -81,6 +87,12 @@ public enum DebatePrompts {
       category: .impossibleTransit,
       headline: "Staircase Ferries Across the Harbor",
       detail: "Engineers propose an endless oak escalator spanning the foggy narrows."
+    ),
+    DebatePrompt(
+      id: "velvet-trampoline-boulevard",
+      category: .impossibleTransit,
+      headline: "Paving Boulevards in Velvet Trampolines",
+      detail: "Commuters bounce to work while hatmakers report record wind damage."
     ),
 
     // MARK: - Public Spectacle
@@ -114,6 +126,12 @@ public enum DebatePrompts {
       headline: "Rotating Civic Statues by Lottery",
       detail: "Bronze dignitaries would face a new avenue every Tuesday morning."
     ),
+    DebatePrompt(
+      id: "kazoo-sneeze-fanfare",
+      category: .publicSpectacle,
+      headline: "Mandatory Kazoo Fanfares Before Sneezes",
+      detail: "Etiquette guilds insist brass warning trills protect theater acoustics."
+    ),
 
     // MARK: - Parlor Bureaucracy
     DebatePrompt(
@@ -146,6 +164,12 @@ public enum DebatePrompts {
       headline: "Abolishing the Pigeon Ministry",
       detail: "Carrier birds insist on diplomatic immunity for rooftop dispatches."
     ),
+    DebatePrompt(
+      id: "tuba-sigh-tax",
+      category: .parlorBureaucracy,
+      headline: "Taxing Sighs Louder Than a Brass Tuba",
+      detail: "Clerks carry acoustic horns to bill melodramatic floor speeches."
+    ),
 
     // MARK: - Celestial Customs
     DebatePrompt(
@@ -177,6 +201,12 @@ public enum DebatePrompts {
       category: .celestialCustoms,
       headline: "Licensing Nocturnal Aurora Displays",
       detail: "Northern skies may shimmer only with a countersigned municipal ribbon."
+    ),
+    DebatePrompt(
+      id: "shooting-star-deposit",
+      category: .celestialCustoms,
+      headline: "Refundable Deposits on Falling Stars",
+      detail: "Wishing committees demand brass receipts before granting rooftop wishes."
     ),
   ]
 

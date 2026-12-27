@@ -4,9 +4,9 @@ import Testing
 
 @Suite("TopicSchedule and Multi-Category Prompts")
 struct TopicScheduleAndPromptsTests {
-  @Test("Every TopicCategory has display/short names and >= 5 distinct prompts (>= 25 total)")
+  @Test("Every TopicCategory has display/short names and >= 6 distinct prompts (>= 30 total)")
   func promptCatalogCoverage() {
-    #expect(DebatePrompts.all.count >= 25)
+    #expect(DebatePrompts.all.count >= 30)
     #expect(Set(DebatePrompts.all.map(\.id)).count == DebatePrompts.all.count)
 
     for category in TopicCategory.allCases {
@@ -14,7 +14,7 @@ struct TopicScheduleAndPromptsTests {
       #expect(!category.displayName.isEmpty)
       #expect(!category.shortName.isEmpty)
       let categoryPrompts = DebatePrompts.prompts(for: category)
-      #expect(categoryPrompts.count >= 5)
+      #expect(categoryPrompts.count >= 6)
       #expect(categoryPrompts.allSatisfy { $0.category == category })
     }
   }
@@ -46,8 +46,11 @@ struct TopicScheduleAndPromptsTests {
     #expect(Set(blockCategories).count == 3)
     #expect(scheduleA.suddenDeathCategory == blockCategories.last)
 
-    // Distinct prompts across all 9 standard turns
+    // Distinct prompts across all 9 standard + 3 sudden-death turns (12 unique IDs total)
     #expect(Set(scheduleA.allStandardPrompts.map(\.id)).count == 9)
+    #expect(Set(scheduleA.suddenDeathPrompts.map(\.id)).count == 3)
+    let all12 = scheduleA.allStandardPrompts + scheduleA.suddenDeathPrompts
+    #expect(Set(all12.map(\.id)).count == 12)
 
     // Turn positions, categories, and remaining-turn countdowns
     for turn in 0..<9 {

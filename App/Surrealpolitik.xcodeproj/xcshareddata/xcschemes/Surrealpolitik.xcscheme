@@ -40,6 +40,16 @@
                ReferencedContainer = "container:../Packages/GameUI">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A00000090000000000000002"
+               BuildableName = "SurrealpolitikUITests.xctest"
+               BlueprintName = "SurrealpolitikUITests"
+               ReferencedContainer = "container:Surrealpolitik.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

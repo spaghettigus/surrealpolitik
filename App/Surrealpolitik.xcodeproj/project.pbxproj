@@ -10,16 +10,32 @@
 		A00000070000000000000001 /* GameUI in Frameworks */ = {isa = PBXBuildFile; productRef = A00000060000000000000001 /* GameUI */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		A000000C0000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A00000010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A00000090000000000000001;
+			remoteInfo = Surrealpolitik;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		A00000040000000000000001 /* Surrealpolitik.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Surrealpolitik.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A00000040000000000000002 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		A00000040000000000000003 /* GameUI */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = GameUI; path = ../Packages/GameUI; sourceTree = "<group>"; };
+		A00000040000000000000004 /* SurrealpolitikUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SurrealpolitikUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A00000030000000000000001 /* Sources */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Sources;
+			sourceTree = "<group>";
+		};
+		A00000030000000000000002 /* UITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -33,6 +49,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A00000080000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -40,6 +63,7 @@
 			isa = PBXGroup;
 			children = (
 				A00000030000000000000001 /* Sources */,
+				A00000030000000000000002 /* UITests */,
 				A00000020000000000000003 /* Config */,
 				A00000040000000000000003 /* GameUI */,
 				A00000020000000000000002 /* Products */,
@@ -50,6 +74,7 @@
 			isa = PBXGroup;
 			children = (
 				A00000040000000000000001 /* Surrealpolitik.app */,
+				A00000040000000000000004 /* SurrealpolitikUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -88,6 +113,29 @@
 			productReference = A00000040000000000000001 /* Surrealpolitik.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A00000090000000000000002 /* SurrealpolitikUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A000000A0000000000000003 /* Build configuration list for PBXNativeTarget "SurrealpolitikUITests" */;
+			buildPhases = (
+				A00000080000000000000004 /* Sources */,
+				A00000080000000000000005 /* Frameworks */,
+				A00000080000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A000000D0000000000000001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A00000030000000000000002 /* UITests */,
+			);
+			name = SurrealpolitikUITests;
+			packageProductDependencies = (
+			);
+			productName = SurrealpolitikUITests;
+			productReference = A00000040000000000000004 /* SurrealpolitikUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -97,6 +145,11 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2730;
 				LastUpgradeCheck = 2730;
+				TargetAttributes = {
+					A00000090000000000000002 = {
+						TestTargetID = A00000090000000000000001;
+					};
+				};
 			};
 			buildConfigurationList = A000000A0000000000000001 /* Build configuration list for PBXProject "Surrealpolitik" */;
 			developmentRegion = en;
@@ -116,12 +169,20 @@
 			projectRoot = "";
 			targets = (
 				A00000090000000000000001 /* Surrealpolitik */,
+				A00000090000000000000002 /* SurrealpolitikUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		A00000080000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A00000080000000000000006 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -138,7 +199,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A00000080000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A000000D0000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A00000090000000000000001 /* Surrealpolitik */;
+			targetProxy = A000000C0000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A000000B0000000000000001 /* Debug */ = {
@@ -197,6 +273,42 @@
 			};
 			name = Release;
 		};
+		A000000B0000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.surrealdente.surrealpolitik.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Surrealpolitik;
+			};
+			name = Debug;
+		};
+		A000000B0000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.surrealdente.surrealpolitik.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Surrealpolitik;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -214,6 +326,15 @@
 			buildConfigurations = (
 				A000000B0000000000000003 /* Debug */,
 				A000000B0000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A000000A0000000000000003 /* Build configuration list for PBXNativeTarget "SurrealpolitikUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A000000B0000000000000005 /* Debug */,
+				A000000B0000000000000006 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

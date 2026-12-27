@@ -5,7 +5,7 @@ import SwiftUI
 /// Generic over the compass component so base selection plugs directly into the 5-node compass.
 public struct ChooseBaseView<Compass: View>: View {
   public let model: MatchFlowModel
-  private let compass: () -> Compass
+  private let compass: (Bool) -> Compass
 
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -14,29 +14,39 @@ public struct ChooseBaseView<Compass: View>: View {
 
   public init(
     model: MatchFlowModel,
-    @ViewBuilder compass: @escaping () -> Compass
+    @ViewBuilder compass: @escaping (Bool) -> Compass
   ) {
     self.model = model
     self.compass = compass
   }
 
   public var body: some View {
-    ZStack {
-      NewsprintTokens.Colors.paper
-        .ignoresSafeArea()
+    GeometryReader { proxy in
+      let isCompactHeight = proxy.size.height < 720
+      let horizontalPadding: CGFloat = isCompactHeight ? 10 : NewsprintTokens.Spacing.md
+      let verticalPadding: CGFloat =
+        isCompactHeight ? NewsprintTokens.Spacing.xs : NewsprintTokens.Spacing.sm
+      let sectionSpacing: CGFloat =
+        isCompactHeight ? NewsprintTokens.Spacing.sm : NewsprintTokens.Spacing.md
 
-      VStack(spacing: NewsprintTokens.Spacing.md) {
-        mastheadBand
-        strategySelectorStrip
-        compassStage
-        actionRow
+      ZStack {
+        NewsprintTokens.Colors.paper
+          .ignoresSafeArea()
+
+        VStack(spacing: sectionSpacing) {
+          mastheadBand
+          strategySelectorStrip
+          compassStage(compact: isCompactHeight)
+          actionRow(compact: isCompactHeight)
+        }
+        .padding(.horizontal, horizontalPadding)
+        .padding(.vertical, verticalPadding)
+        .frame(
+          maxWidth: horizontalSizeClass == .regular ? 620 : .infinity,
+          maxHeight: .infinity
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
-      .padding(.horizontal, NewsprintTokens.Spacing.md)
-      .padding(.vertical, NewsprintTokens.Spacing.sm)
-      .frame(
-        maxWidth: horizontalSizeClass == .regular ? 620 : .infinity,
-        maxHeight: .infinity
-      )
     }
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .sensoryFeedback(.selection, trigger: strategySelectionFeedbackCount) { _, _ in
@@ -176,28 +186,30 @@ public struct ChooseBaseView<Compass: View>: View {
 
   // MARK: - 3. Injected Compass Stage
 
-  private var compassStage: some View {
-    compass()
+  private func compassStage(compact: Bool) -> some View {
+    compass(compact)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   // MARK: - 4. Trailing Primary Action Row
 
-  private var actionRow: some View {
-    VStack(spacing: NewsprintTokens.Spacing.sm) {
+  private func actionRow(compact: Bool) -> some View {
+    VStack(spacing: compact ? NewsprintTokens.Spacing.xs : NewsprintTokens.Spacing.sm) {
       Rectangle()
         .fill(NewsprintTokens.Colors.rule)
         .frame(height: NewsprintTokens.Border.hairline)
 
       HStack {
         Spacer(minLength: 0)
-        startDebateButton
+        startDebateButton(compact: compact)
       }
     }
   }
 
-  private var startDebateButton: some View {
-    Button {
+  private func startDebateButton(compact: Bool) -> some View {
+    let verticalPad = compact ? NewsprintTokens.Spacing.sm + 2 : NewsprintTokens.Spacing.md
+
+    return Button {
       model.startMatch()
     } label: {
       Text("START DEBATE")
@@ -207,7 +219,7 @@ public struct ChooseBaseView<Compass: View>: View {
         .lineLimit(1)
         .minimumScaleFactor(0.85)
         .padding(.horizontal, NewsprintTokens.Spacing.lg)
-        .padding(.vertical, NewsprintTokens.Spacing.md)
+        .padding(.vertical, verticalPad)
         .background(NewsprintTokens.Colors.ink)
         .overlay {
           Rectangle()

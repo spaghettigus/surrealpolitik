@@ -46,4 +46,36 @@ struct GameUITests {
     #expect(Ideology.allCases.count == 5)
     #expect(DebatePrompts.all.count >= 12)
   }
+
+  @Test("DebateStagePreviewModel derives payoff badges from GameCore Scoring")
+  func previewModelPayoffBadgesMatchScoring() {
+    let model = DebateStagePreviewModel()
+    #expect(model.selectedIdeology == .radical)
+    #expect(model.topRowIdeologies == [.radical, .liberal, .moderate])
+    #expect(model.bottomRowIdeologies == [.conservative, .reactionary])
+    #expect(model.payoffBadge(for: .radical) == "2x")
+    #expect(model.payoffBadge(for: .liberal) == "1x")
+    #expect(model.payoffBadge(for: .moderate) == "0.5x")
+    #expect(model.payoffBadge(for: .conservative) == "0.5x")
+    #expect(model.payoffBadge(for: .reactionary) == "1x")
+  }
+
+  @Test("DebateStagePreviewModel tracks selection and ballot cast counts")
+  func previewModelSelectionAndCastCounters() {
+    let model = DebateStagePreviewModel()
+    #expect(model.playerScoreText == "2.0")
+    #expect(model.opponentScoreText == "1.5")
+
+    model.select(.radical)
+    #expect(model.selectionFeedbackCount == 0)
+
+    model.select(.conservative)
+    #expect(model.selectedIdeology == .conservative)
+    #expect(model.selectionFeedbackCount == 1)
+
+    model.castBallot()
+    #expect(model.lastCastIdeology == .conservative)
+    #expect(model.castFeedbackCount == 1)
+    #expect(model.playerShoutCount == 1)
+  }
 }

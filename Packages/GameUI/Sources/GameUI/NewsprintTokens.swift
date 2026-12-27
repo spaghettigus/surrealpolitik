@@ -1,32 +1,93 @@
 import SwiftUI
 
-/// Shared 1920s engraved newsprint design tokens for GameUI.
+/// Shared 1920s broadsheet newsprint design tokens for GameUI.
 public enum NewsprintTokens {
   public enum Colors {
-    public static let paper = Color(red: 0.95, green: 0.92, blue: 0.85)
-    public static let paperElevated = Color(red: 0.98, green: 0.96, blue: 0.90)
-    public static let ink = Color(red: 0.12, green: 0.11, blue: 0.10)
-    public static let inkSecondary = Color(red: 0.34, green: 0.31, blue: 0.27)
-    public static let rule = Color(red: 0.25, green: 0.22, blue: 0.19)
-    public static let accent = Color(red: 0.62, green: 0.18, blue: 0.14)
+    /// Warm aged broadsheet newsprint (#F2EAD7).
+    public static let paper = Color(red: 242.0 / 255.0, green: 234.0 / 255.0, blue: 215.0 / 255.0)
+    /// Crisp cream column stock (#FAF4E6).
+    public static let paperElevated = Color(
+      red: 250.0 / 255.0, green: 244.0 / 255.0, blue: 230.0 / 255.0
+    )
+    /// Recessed newsprint stock for engraving plates (#EAE0C8).
+    public static let paperInset = Color(
+      red: 234.0 / 255.0, green: 224.0 / 255.0, blue: 200.0 / 255.0
+    )
+    /// Deep sepia-black letterpress ink (#1A1613).
+    public static let ink = Color(red: 26.0 / 255.0, green: 22.0 / 255.0, blue: 19.0 / 255.0)
+    /// Secondary slate-sepia ink (#574E44).
+    public static let inkSecondary = Color(
+      red: 87.0 / 255.0, green: 78.0 / 255.0, blue: 68.0 / 255.0
+    )
+    /// Newspaper column rule ink (#2C251F).
+    public static let rule = Color(red: 44.0 / 255.0, green: 37.0 / 255.0, blue: 31.0 / 255.0)
+    /// Fine woodcut engraving hatch ink.
+    public static let hatch = Color(
+      red: 44.0 / 255.0, green: 37.0 / 255.0, blue: 31.0 / 255.0, opacity: 0.16
+    )
+    /// Vermilion press-stamp red (#A3261E) for turn stamp and active selection.
+    public static let accent = Color(red: 163.0 / 255.0, green: 38.0 / 255.0, blue: 30.0 / 255.0)
+    /// Soft vermilion wash for active ballot selection surface.
+    public static let accentSurface = Color(
+      red: 163.0 / 255.0, green: 38.0 / 255.0, blue: 30.0 / 255.0, opacity: 0.09
+    )
+    /// Cream paper ink for reversed letterpress stamp labels.
+    public static let inkOnDark = paperElevated
+    /// Subtle inner framing rule inside dark letterpress stamp buttons.
+    public static let stampInnerRule = paperElevated.opacity(0.45)
+  }
+
+  public enum Typography {
+    public static let mastheadStrip = Font.system(.caption2, design: .serif, weight: .bold)
+    public static let editionStamp = Font.system(.caption2, design: .monospaced, weight: .bold)
+    public static let scoreInline = Font.system(.caption2, design: .monospaced, weight: .semibold)
+    public static let headline = Font.system(.title2, design: .serif, weight: .bold)
+    public static let deck = Font.system(.footnote, design: .serif, weight: .regular)
+    public static let smallCapsLabel = Font.system(.caption2, design: .serif, weight: .bold)
+    public static let candidateRole = Font.system(.caption, design: .serif, weight: .bold)
+    public static let candidateBase = Font.system(.caption2, design: .serif, weight: .medium)
+    public static let scoreBadge = Font.system(.caption, design: .monospaced, weight: .bold)
+    public static let medallion = Font.system(.caption2, design: .serif, weight: .black)
+    public static let ballotTitle = Font.system(.subheadline, design: .serif, weight: .bold)
+    public static let payoffBadge = Font.system(.caption2, design: .monospaced, weight: .bold)
+    public static let stampAction = Font.system(.subheadline, design: .serif, weight: .black)
+  }
+
+  public enum Tracking {
+    public static let tight: CGFloat = 0.6
+    public static let editorial: CGFloat = 1.2
+    public static let stamp: CGFloat = 1.6
   }
 
   public enum Spacing {
+    public static let xxs: CGFloat = 2
     public static let xs: CGFloat = 4
     public static let sm: CGFloat = 8
-    public static let md: CGFloat = 14
-    public static let lg: CGFloat = 20
-    public static let xl: CGFloat = 28
+    public static let md: CGFloat = 12
+    public static let lg: CGFloat = 18
+    public static let xl: CGFloat = 26
   }
 
   public enum Border {
     public static let hairline: CGFloat = 1
     public static let rule: CGFloat = 2
+    public static let heavyRule: CGFloat = 2.5
     public static let frame: CGFloat = 3
   }
 
   public enum Radius {
     public static let none: CGFloat = 0
-    public static let subtle: CGFloat = 4
+    public static let subtle: CGFloat = 3
+    public static let stamp: CGFloat = 2
+  }
+
+  public enum Layout {
+    public static let regularMaxWidth: CGFloat = 680
+    public static let doubleRuleGap: CGFloat = 2
+    public static let turnDotSize: CGFloat = 8
+    public static let vsMedallionSize: CGFloat = 28
+    public static let ballotCardMinHeight: CGFloat = 58
+    public static let ballotSecondRowInset: CGFloat = 28
+    public static let cornerMarkSize: CGFloat = 7
   }
 }

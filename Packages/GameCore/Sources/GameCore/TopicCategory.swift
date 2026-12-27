@@ -1,4 +1,6 @@
-public enum TopicCategory: String, CaseIterable, Codable, Hashable, Sendable, Identifiable {
+public enum TopicCategory: String, CaseIterable, Codable, CodingKeyRepresentable, Hashable,
+  Sendable, Identifiable
+{
   case monetarySurrealism
   case impossibleTransit
   case publicSpectacle
@@ -84,23 +86,38 @@ public struct TopicSchedule: Codable, Hashable, Sendable {
     blocks.flatMap(\.prompts)
   }
 
-  public func category(forTurn turnIndex: Int) -> TopicCategory {
+  public func category(forTurn turnIndex: Int, isSuddenDeath: Bool = false) -> TopicCategory {
+    if isSuddenDeath {
+      return suddenDeathCategory
+    }
     guard let position = questionPosition(forTurn: turnIndex) else {
       return suddenDeathCategory
     }
     return blocks[position.blockIndex].category
   }
 
-  public func prompt(forTurn turnIndex: Int) -> DebatePrompt? {
+  public func prompt(
+    forTurn turnIndex: Int,
+    isSuddenDeath: Bool,
+    standardTurns: Int? = nil
+  ) -> DebatePrompt? {
     guard turnIndex >= 0 else { return nil }
-    if let position = questionPosition(forTurn: turnIndex) {
-      return blocks[position.blockIndex].prompts[position.questionIndex]
+    if isSuddenDeath {
+      let baseIndex = standardTurns ?? standardTurnCount
+      let suddenDeathIndex = turnIndex - baseIndex
+      guard suddenDeathPrompts.indices.contains(suddenDeathIndex) else {
+        return nil
+      }
+      return suddenDeathPrompts[suddenDeathIndex]
     }
-    let suddenDeathIndex = turnIndex - standardTurnCount
-    guard suddenDeathPrompts.indices.contains(suddenDeathIndex) else {
+    guard let position = questionPosition(forTurn: turnIndex) else {
       return nil
     }
-    return suddenDeathPrompts[suddenDeathIndex]
+    return blocks[position.blockIndex].prompts[position.questionIndex]
+  }
+
+  public func prompt(forTurn turnIndex: Int) -> DebatePrompt? {
+    prompt(forTurn: turnIndex, isSuddenDeath: turnIndex >= standardTurnCount)
   }
 
   public func questionPosition(

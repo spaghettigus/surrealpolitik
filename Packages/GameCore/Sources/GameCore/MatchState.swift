@@ -328,13 +328,13 @@ public struct MatchState: Codable, Hashable, Sendable {
   }
 
   public var currentCategory: TopicCategory {
-    if let turnIndex = currentTurnIndex {
-      return schedule.category(forTurn: turnIndex)
+    if case .awaitingMoves(let turnIndex, let isSuddenDeath) = phase {
+      return schedule.category(forTurn: turnIndex, isSuddenDeath: isSuddenDeath)
     }
     if let last = history.last {
       return last.category
     }
-    return schedule.category(forTurn: 0)
+    return schedule.category(forTurn: 0, isSuddenDeath: false)
   }
 
   public var currentP1Base: Ideology {
@@ -358,10 +358,14 @@ public struct MatchState: Codable, Hashable, Sendable {
   }
 
   public var currentPrompt: DebatePrompt? {
-    guard let turnIndex = currentTurnIndex else {
+    guard case .awaitingMoves(let turnIndex, let isSuddenDeath) = phase else {
       return nil
     }
-    return schedule.prompt(forTurn: turnIndex)
+    return schedule.prompt(
+      forTurn: turnIndex,
+      isSuddenDeath: isSuddenDeath,
+      standardTurns: rules.standardTurns
+    )
   }
 
   public func anchor(for seat: PlayerSeat) -> Ideology {
@@ -435,6 +439,7 @@ public struct MatchState: Codable, Hashable, Sendable {
     let schedule = DebatePrompts.drawSchedule(
       categoriesCount: rules.categoriesPerMatch,
       questionsPerCategory: rules.questionsPerCategory,
+      totalStandardTurns: rules.standardTurns,
       suddenDeathTurns: rules.maxSuddenDeathTurns,
       using: &rng,
       from: promptPool

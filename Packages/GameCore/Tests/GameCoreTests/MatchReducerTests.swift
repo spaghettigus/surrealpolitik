@@ -420,6 +420,72 @@ struct MatchReducerTests {
     #expect(immediateDraw.phase == .finished(.draw))
   }
 
+  @Test("Sudden death scores using suddenDeathCategory base rather than standard block base")
+  func suddenDeathUsesSuddenDeathCategoryBase() throws {
+    let rules = RuleSet(
+      categoriesPerMatch: 1,
+      questionsPerCategory: 1,
+      standardTurns: 1,
+      maxSuddenDeathTurns: 3,
+      enforceDialWindow: true
+    )
+    let schedule = TopicSchedule(
+      blocks: [
+        TopicBlock(
+          category: .monetarySurrealism,
+          prompts: [DebatePrompts.prompts(for: .monetarySurrealism)[0]]
+        )
+      ],
+      suddenDeathCategory: .celestialCustoms,
+      suddenDeathPrompts: [DebatePrompts.prompts(for: .celestialCustoms)[0]]
+    )
+    // In monetarySurrealism p1Base = .radical (4 half-pts on .radical);
+    // in celestialCustoms p1Base = .moderate (1 half-pt on .radical, distance 2!).
+    let p1Bases = CategoryBaseProfile(
+      bases: [.monetarySurrealism: .radical, .celestialCustoms: .moderate],
+      defaultBase: .liberal
+    )
+    let p2Bases = CategoryBaseProfile(
+      bases: [.monetarySurrealism: .radical, .celestialCustoms: .conservative],
+      defaultBase: .liberal
+    )
+
+    var state = MatchState(p1Bases: p1Bases, p2Bases: p2Bases, rules: rules, schedule: schedule)
+    // Turn 0 ties (.radical vs .radical -> 0-0), entering sudden death on celestialCustoms
+    (state, _) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .radical)
+    )
+    (state, _) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerTwo, turnIndex: 0, ideology: .radical)
+    )
+
+    #expect(state.phase == .awaitingMoves(turnIndex: 1, isSuddenDeath: true))
+    #expect(state.currentCategory == .celestialCustoms)
+    #expect(state.currentP1Base == .moderate)
+    #expect(state.currentP2Base == .conservative)
+    #expect(state.currentPrompt == schedule.suddenDeathPrompts[0])
+
+    // P1 plays .radical vs P2 .liberal -> P1 wins, distance(.radical, .moderate) == 2 -> 1 half-point!
+    (state, _) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerOne, turnIndex: 1, ideology: .radical)
+    )
+    let (done, sdRes) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerTwo, turnIndex: 1, ideology: .liberal)
+    )
+    let resolution = try #require(sdRes)
+    #expect(resolution.isSuddenDeath == true)
+    #expect(resolution.category == .celestialCustoms)
+    #expect(resolution.p1Base == .moderate)
+    #expect(resolution.p2Base == .conservative)
+    #expect(resolution.p1DeltaHalfPoints == 1)
+    #expect(done.p1HalfPoints == 1)
+    #expect(done.phase == .finished(.winner(.playerOne)))
+  }
+
   @Test(
     "DebatePrompts has >= 25 distinct prompts, draws deterministically, and does not affect scoring"
   )

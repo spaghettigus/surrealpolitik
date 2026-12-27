@@ -13,14 +13,15 @@ struct ComputerOpponentTests {
         var p2Rng = SeededRandomNumberGenerator(seed: seed &+ 2)
         var state = MatchState.start(
           p1Base: .radical, p2Base: .moderate, rules: rules, using: &matchRng)
-        while !state.isFinished {
-          let m1 = ComputerOpponent.chooseMove(
+        while let turn = state.currentTurnIndex {
+          #expect(state.currentPrompt != nil)
+          let m1 = ComputerOpponent.chooseUnconstrainedMove(
             strategy: strategy,
             myBase: state.p1Base,
             opponentBase: state.p2Base,
             using: &p1Rng
           )
-          let m2 = ComputerOpponent.chooseMove(
+          let m2 = ComputerOpponent.chooseUnconstrainedMove(
             strategy: strategy,
             myBase: state.p2Base,
             opponentBase: state.p1Base,
@@ -28,13 +29,14 @@ struct ComputerOpponentTests {
           )
           let (s1, _) = try MatchReducer.reduce(
             state: state,
-            event: .submitMove(
-              seat: .playerOne, turnIndex: state.currentTurnIndex ?? 0, ideology: m1))
-          let (s2, _) = try MatchReducer.reduce(
+            event: .submitMove(seat: .playerOne, turnIndex: turn, ideology: m1))
+          let (s2, res) = try MatchReducer.reduce(
             state: s1,
-            event: .submitMove(seat: .playerTwo, turnIndex: s1.currentTurnIndex ?? 0, ideology: m2))
+            event: .submitMove(seat: .playerTwo, turnIndex: turn, ideology: m2))
+          #expect(res?.prompt != nil)
           state = s2
         }
+        #expect(state.schedule.standardTurnCount == 5)
         return state
       }
 
@@ -185,12 +187,16 @@ struct ComputerOpponentTests {
     )
   }
 
-  @Test("Optimal strategy always stays in-window across all base and anchor combinations")
-  func optimalZeroWeightWindowFallback() {
+  @Test("Every 3-slice window has strictly positive Nash weight across all 125 base/anchor triples")
+  func optimalAlwaysHasPositiveWeightInWindow() {
     var rng = SeededRandomNumberGenerator(seed: 99)
     for myBase in Ideology.allCases {
       for oppBase in Ideology.allCases {
+        let weights = ComputerOpponent.optimalWeights(myBase: myBase, opponentBase: oppBase)
         for anchor in Ideology.allCases {
+          let windowWeight = anchor.availableDialOptions.reduce(0) { $0 + weights[$1.rawValue] }
+          #expect(windowWeight > 0)
+
           let move = ComputerOpponent.chooseMove(
             strategy: .optimal,
             myAnchor: anchor,
@@ -201,6 +207,7 @@ struct ComputerOpponentTests {
             using: &rng
           )
           #expect(move.isAvailable(from: anchor))
+          #expect(weights[move.rawValue] > 0)
         }
       }
     }
@@ -211,7 +218,7 @@ struct ComputerOpponentTests {
     var loyalRng = SeededRandomNumberGenerator(seed: 77)
     var baseCount = 0
     for _ in 0..<200 {
-      let pick = ComputerOpponent.chooseMove(
+      let pick = ComputerOpponent.chooseUnconstrainedMove(
         strategy: .loyal,
         myBase: .conservative,
         opponentBase: .radical,
@@ -223,7 +230,7 @@ struct ComputerOpponentTests {
 
     var optRng = SeededRandomNumberGenerator(seed: 88)
     for _ in 0..<200 {
-      let pick = ComputerOpponent.chooseMove(
+      let pick = ComputerOpponent.chooseUnconstrainedMove(
         strategy: .optimal,
         myBase: .radical,
         opponentBase: .radical,

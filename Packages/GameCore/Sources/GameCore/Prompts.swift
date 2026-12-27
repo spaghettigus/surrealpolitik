@@ -207,6 +207,7 @@ public enum DebatePrompts {
   public static func drawSchedule(
     categoriesCount: Int = 3,
     questionsPerCategory: Int = 3,
+    totalStandardTurns: Int? = nil,
     suddenDeathTurns: Int = 3,
     using rng: inout some RandomNumberGenerator,
     from pool: [DebatePrompt] = all
@@ -218,28 +219,56 @@ public enum DebatePrompts {
       availableCategories.isEmpty ? TopicCategory.allCases : availableCategories
     shuffledCategories.shuffle(using: &rng)
 
-    let blockCount = min(max(0, categoriesCount), shuffledCategories.count)
-    let selectedCategories = Array(shuffledCategories.prefix(blockCount))
+    let targetTurns = max(
+      0, totalStandardTurns ?? (max(0, categoriesCount) * max(0, questionsPerCategory)))
+    let perBlockLimit = max(1, questionsPerCategory)
+    let distinctBlockTarget = min(max(0, categoriesCount), shuffledCategories.count)
+    let preferredCategories =
+      distinctBlockTarget > 0
+      ? Array(shuffledCategories.prefix(distinctBlockTarget))
+      : shuffledCategories
 
     var usedPromptIDs: Set<String> = []
     var blocks: [TopicBlock] = []
-    blocks.reserveCapacity(blockCount)
+    var remainingTurns = targetTurns
 
-    for category in selectedCategories {
-      let categoryPool = prompts(for: category, from: pool)
-      let drawn = draw(count: max(0, questionsPerCategory), using: &rng, from: categoryPool)
-      for prompt in drawn {
-        usedPromptIDs.insert(prompt.id)
+    if !pool.isEmpty, remainingTurns > 0, !preferredCategories.isEmpty {
+      var categoryCursor = 0
+      while remainingTurns > 0 {
+        let category = preferredCategories[categoryCursor % preferredCategories.count]
+        categoryCursor += 1
+
+        let countForBlock = min(perBlockLimit, remainingTurns)
+        let categoryPool = prompts(for: category, from: pool)
+        let unusedInCategory = categoryPool.filter { !usedPromptIDs.contains($0.id) }
+        let sourcePool =
+          if !unusedInCategory.isEmpty {
+            unusedInCategory
+          } else if !categoryPool.isEmpty {
+            categoryPool
+          } else {
+            pool
+          }
+        let drawn = draw(count: countForBlock, using: &rng, from: sourcePool)
+        guard !drawn.isEmpty else { break }
+        for prompt in drawn {
+          usedPromptIDs.insert(prompt.id)
+        }
+        if let existingIndex = blocks.firstIndex(where: { $0.category == category }),
+          categoryCursor > preferredCategories.count
+        {
+          let combined = blocks[existingIndex].prompts + drawn
+          blocks[existingIndex] = TopicBlock(category: category, prompts: combined)
+        } else {
+          blocks.append(TopicBlock(category: category, prompts: drawn))
+        }
+        remainingTurns -= drawn.count
       }
-      blocks.append(TopicBlock(category: category, prompts: drawn))
     }
 
-    let suddenDeathCategory: TopicCategory =
-      if shuffledCategories.count > blockCount {
-        shuffledCategories[blockCount]
-      } else {
-        selectedCategories.last ?? .monetarySurrealism
-      }
+    // Sudden death stays on the final scheduled category so players always know and have quizzed on it.
+    let suddenDeathCategory =
+      blocks.last?.category ?? shuffledCategories.first ?? .monetarySurrealism
 
     let sdCategoryPool = prompts(for: suddenDeathCategory, from: pool)
     let unusedSDPool = sdCategoryPool.filter { !usedPromptIDs.contains($0.id) }

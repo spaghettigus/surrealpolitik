@@ -39,35 +39,24 @@ public enum ComputerOpponent {
     rotateWeights([12, 3, 1, 1, 3], base: myBase)
   }
 
-  public static func chooseMove(
+  /// Explicitly unconstrained 5-choice move selection (for legacy/Nash callers where `enforceDialWindow` is false).
+  public static func chooseUnconstrainedMove(
     strategy: ComputerStrategy,
     myBase: Ideology,
     opponentBase: Ideology,
     using rng: inout some RandomNumberGenerator
   ) -> Ideology {
-    switch strategy {
-    case .random:
-      return Ideology.allCases.randomElement(using: &rng) ?? myBase
-    case .loyal:
-      return weightedPick(weights: loyalWeights(myBase: myBase), using: &rng) ?? myBase
-    case .optimal:
-      return weightedPick(
-        weights: optimalWeights(myBase: myBase, opponentBase: opponentBase),
-        using: &rng
-      ) ?? myBase
-    case .strategist:
-      return chooseMove(
-        strategy: .strategist,
-        myAnchor: myBase,
-        myBase: myBase,
-        opponentBase: opponentBase,
-        opponentAnchor: nil,
-        nextCategoryBase: nil,
-        turnsRemainingInCategory: 3,
-        enforceDialWindow: false,
-        using: &rng
-      )
-    }
+    chooseMove(
+      strategy: strategy,
+      myAnchor: myBase,
+      myBase: myBase,
+      opponentBase: opponentBase,
+      opponentAnchor: nil,
+      nextCategoryBase: nil,
+      turnsRemainingInCategory: 3,
+      enforceDialWindow: false,
+      using: &rng
+    )
   }
 
   public static func chooseMove(
@@ -102,16 +91,7 @@ public enum ComputerOpponent {
         optimalWeights(myBase: myBase, opponentBase: opponentBase),
         to: allowedMoves
       )
-      if let picked = weightedPick(weights: weights, using: &rng) {
-        return picked
-      }
-      return bestExpectedValueMove(
-        candidates: allowedMoves,
-        myBase: myBase,
-        opponentBase: opponentBase,
-        opponentMoves: opponentAllowedMoves,
-        using: &rng
-      )
+      return weightedPick(weights: weights, using: &rng) ?? allowedMoves.first ?? myAnchor
 
     case .strategist:
       var bestScore = Int.min
@@ -170,32 +150,6 @@ public enum ComputerOpponent {
       total += weight * (score.p1HalfPoints - score.p2HalfPoints)
     }
     return total
-  }
-
-  private static func bestExpectedValueMove(
-    candidates: [Ideology],
-    myBase: Ideology,
-    opponentBase: Ideology,
-    opponentMoves: [Ideology],
-    using rng: inout some RandomNumberGenerator
-  ) -> Ideology {
-    var bestScore = Int.min
-    var bestMoves: [Ideology] = []
-    for candidate in candidates {
-      let score = immediatePayoffScore(
-        candidate: candidate,
-        myBase: myBase,
-        opponentBase: opponentBase,
-        opponentMoves: opponentMoves
-      )
-      if score > bestScore {
-        bestScore = score
-        bestMoves = [candidate]
-      } else if score == bestScore {
-        bestMoves.append(candidate)
-      }
-    }
-    return bestMoves.randomElement(using: &rng) ?? candidates.first ?? myBase
   }
 
   private static func restrictWeights(_ weights: [Int], to allowed: [Ideology]) -> [Int] {

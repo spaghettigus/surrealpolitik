@@ -4,29 +4,51 @@ import Testing
 
 @Suite("CandidateLook")
 struct CandidateLookTests {
-  @Test("Canonical part lists match the rig contract")
+  @Test("All 9 slots expose curated allowed values and AccessoryPalette colors")
   func canonicalParts() {
-    #expect(CandidateLook.heads == ["boar", "vulture", "octopus", "elephant"])
-    #expect(CandidateLook.eyes == ["monocle", "clockwork", "staring"])
-    #expect(CandidateLook.appendages == ["tentacles", "claws", "hooves", "mechanical"])
-    #expect(CandidateLook.hats == ["top_hat", "bowler", "slicked_part"])
-    #expect(CandidateLook.allowedValues(for: .head) == CandidateLook.heads)
-    #expect(CandidateLook.allowedValues(for: .eyes) == CandidateLook.eyes)
-    #expect(CandidateLook.allowedValues(for: .appendage) == CandidateLook.appendages)
-    #expect(CandidateLook.allowedValues(for: .hat) == CandidateLook.hats)
+    #expect(CandidatePartSlot.allCases.count == 9)
+    #expect(
+      AccessoryPalette.allCases.map(\.rawValue)
+        == ["vermilion", "gold", "cobalt", "emerald", "plum", "ivory"]
+    )
+    #expect(CandidateLook.accessoryColors == AccessoryPalette.allCases.map(\.rawValue))
+
+    for slot in CandidatePartSlot.allCases {
+      let allowed = CandidateLook.allowedValues(for: slot)
+      #expect(!allowed.isEmpty)
+      #expect(Set(allowed).count == allowed.count)
+    }
   }
 
-  @Test("Presets are valid")
+  @Test("All 4 presets are distinct and valid")
   func presets() {
-    #expect(CandidateLook.boarMagnate.isValid)
-    #expect(CandidateLook.vultureSenator.isValid)
-    #expect(CandidateLook.boarMagnate != CandidateLook.vultureSenator)
+    let presets: [CandidateLook] = [
+      .boarMagnate,
+      .vultureSenator,
+      .octopusDiva,
+      .elephantPomp,
+    ]
+    #expect(Set(presets).count == 4)
+    for preset in presets {
+      #expect(preset.isValid)
+      #expect(preset.unknownParts.isEmpty)
+    }
   }
 
-  @Test("JSON Codable round-trips, including unknown part names")
+  @Test("JSON Codable round-trips, including unknown part names and colors")
   func codableRoundTrip() throws {
-    let unknown = CandidateLook(head: "kraken", eyes: "monocle", appendage: "claws", hat: "fez")
-    for original in [CandidateLook.boarMagnate, unknown] {
+    let unknown = CandidateLook(
+      face: "kraken",
+      eyes: "monocle",
+      ears: "tusked",
+      mouth: "snout_cigar",
+      arms: "claws",
+      legs: "spats",
+      outfit: "morning_coat",
+      accessory: "fez",
+      accessoryColor: "chartreuse"
+    )
+    for original in [CandidateLook.boarMagnate, .octopusDiva, unknown] {
       let data = try JSONEncoder().encode(original)
       let decoded = try JSONDecoder().decode(CandidateLook.self, from: data)
       #expect(decoded == original)
@@ -37,37 +59,46 @@ struct CandidateLookTests {
   func singleUnknownSlot(slot: CandidatePartSlot) {
     var look = CandidateLook.boarMagnate
     switch slot {
-    case .head: look.head = "kraken"
+    case .face: look.face = "kraken"
     case .eyes: look.eyes = "kraken"
-    case .appendage: look.appendage = "kraken"
-    case .hat: look.hat = "kraken"
+    case .ears: look.ears = "kraken"
+    case .mouth: look.mouth = "kraken"
+    case .arms: look.arms = "kraken"
+    case .legs: look.legs = "kraken"
+    case .outfit: look.outfit = "kraken"
+    case .accessory: look.accessory = "kraken"
+    case .accessoryColor: look.accessoryColor = "chartreuse"
     }
-    #expect(look.value(for: slot) == "kraken")
-    #expect(look.unknownParts == [slot: "kraken"])
+    let expectedInvalid = slot == .accessoryColor ? "chartreuse" : "kraken"
+    #expect(look.value(for: slot) == expectedInvalid)
+    #expect(look.unknownParts == [slot: expectedInvalid])
     #expect(!look.isValid)
   }
 
-  @Test("unknownParts reports every invalid slot together")
+  @Test("unknownParts reports invalid parts and invalid accessoryColor together without mutation")
   func multipleUnknownSlots() {
-    let look = CandidateLook(head: "kraken", eyes: "monocle", appendage: "", hat: "Bowler")
-    #expect(look.unknownParts == [.head: "kraken", .appendage: "", .hat: "Bowler"])
+    let look = CandidateLook(
+      face: "kraken",
+      eyes: "monocle",
+      ears: "tusked",
+      mouth: "snout_cigar",
+      arms: "",
+      legs: "spats",
+      outfit: "morning_coat",
+      accessory: "Bowler",
+      accessoryColor: "neon_pink"
+    )
+    #expect(
+      look.unknownParts
+        == [
+          .face: "kraken",
+          .arms: "",
+          .accessory: "Bowler",
+          .accessoryColor: "neon_pink",
+        ]
+    )
+    #expect(look.face == "kraken")
+    #expect(look.accessoryColor == "neon_pink")
     #expect(!look.isValid)
-  }
-
-  @Test("All 144 canonical combinations are valid")
-  func everyCombinationIsValid() {
-    var combinations: Set<CandidateLook> = []
-    for head in CandidateLook.heads {
-      for eyes in CandidateLook.eyes {
-        for appendage in CandidateLook.appendages {
-          for hat in CandidateLook.hats {
-            let look = CandidateLook(head: head, eyes: eyes, appendage: appendage, hat: hat)
-            #expect(look.isValid)
-            combinations.insert(look)
-          }
-        }
-      }
-    }
-    #expect(combinations.count == 144)
   }
 }

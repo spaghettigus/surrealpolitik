@@ -7,4 +7,5 @@ public enum MatchError: Error, Equatable, Hashable, Sendable {
   case matchFinished
   case alreadySubmitted(PlayerSeat)
   case staleTurn(expected: Int, actual: Int)
+  case ideologyOutOfRange(ideology: Ideology, anchor: Ideology, allowed: [Ideology])
 }

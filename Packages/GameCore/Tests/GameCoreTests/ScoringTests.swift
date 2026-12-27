@@ -4,20 +4,28 @@ import Testing
 
 @Suite("Scoring and RuleSet")
 struct ScoringTests {
-  @Test("RuleSet Phase 1 defaults and presets")
+  @Test("RuleSet V2 defaults, presets, and explicit overrides")
   func ruleSetDefaults() {
     let rules = RuleSet()
-    #expect(rules.standardTurns == 5)
+    #expect(rules.categoriesPerMatch == 3)
+    #expect(rules.questionsPerCategory == 3)
+    #expect(rules.standardTurns == 9)
     #expect(rules.maxSuddenDeathTurns == 3)
-    #expect(rules.maxTotalTurns == 8)
+    #expect(rules.maxTotalTurns == 12)
     #expect(rules.baseWinHalfPoints == 4)
     #expect(rules.adjacentWinHalfPoints == 2)
     #expect(rules.farWinHalfPoints == 1)
     #expect(rules.missedTurnOpponentHalfPoints == 2)
     #expect(rules.samePickHalfPoints == 0)
     #expect(rules.turnTimeLimit == nil)
+    #expect(rules.enforceDialWindow)
     #expect(RuleSet.standardOffline.turnTimeLimit == nil)
     #expect(RuleSet.standardOnline.turnTimeLimit == .seconds(15))
+
+    let custom = RuleSet(standardTurns: 5, enforceDialWindow: false)
+    #expect(custom.standardTurns == 5)
+    #expect(custom.maxTotalTurns == 8)
+    #expect(!custom.enforceDialWindow)
   }
 
   @Test("All (p1Base, p2Base, p1Pick, p2Pick) combinations score exact half-points")

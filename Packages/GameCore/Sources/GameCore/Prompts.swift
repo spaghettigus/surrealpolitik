@@ -1,10 +1,17 @@
 public struct DebatePrompt: Codable, Hashable, Sendable, Identifiable {
   public let id: String
+  public let category: TopicCategory
   public let headline: String
   public let detail: String
 
-  public init(id: String, headline: String, detail: String) {
+  public init(
+    id: String,
+    category: TopicCategory = .monetarySurrealism,
+    headline: String,
+    detail: String
+  ) {
     self.id = id
+    self.category = category
     self.headline = headline
     self.detail = detail
   }
@@ -12,77 +19,173 @@ public struct DebatePrompt: Codable, Hashable, Sendable, Identifiable {
 
 public enum DebatePrompts {
   public static let all: [DebatePrompt] = [
-    DebatePrompt(
-      id: "clockwork-tram",
-      headline: "The Clockwork Tramway Strike",
-      detail: "Automaton conductors demand Tuesdays off for existential maintenance."
-    ),
-    DebatePrompt(
-      id: "mustard-tariff",
-      headline: "Tariff on Imported Mustaches",
-      detail: "Domestic waxers warn of a surrealist surplus at the docks."
-    ),
-    DebatePrompt(
-      id: "zeppelins-over-opera",
-      headline: "Midnight Zeppelin Berths",
-      detail: "Should dirigibles moor to the municipal opera spire after curfew?"
-    ),
-    DebatePrompt(
-      id: "telegraph-censorship",
-      headline: "The Metaphorical Telegraph Act",
-      detail: "Regulators propose taxing adverbs sent across provincial wires."
-    ),
+    // MARK: - Monetary Surrealism
     DebatePrompt(
       id: "gold-standard-butter",
+      category: .monetarySurrealism,
       headline: "Pegging Currency to Salted Butter",
       detail: "Economists split over whether churns can back the treasury."
     ),
     DebatePrompt(
+      id: "mustard-tariff",
+      category: .monetarySurrealism,
+      headline: "Tariff on Imported Mustaches",
+      detail: "Domestic waxers warn of a surrealist surplus at the docks."
+    ),
+    DebatePrompt(
+      id: "calendar-reform",
+      category: .monetarySurrealism,
+      headline: "The Thirteen-Month Compromise",
+      detail: "Adding an extra Thursday in November to balance the municipal ledger."
+    ),
+    DebatePrompt(
+      id: "banknote-perfume",
+      category: .monetarySurrealism,
+      headline: "Scenting Banknotes with Lavender",
+      detail: "Central bankers insist aromatic bills deter counterfeit laundries."
+    ),
+    DebatePrompt(
+      id: "debt-balloon-bond",
+      category: .monetarySurrealism,
+      headline: "Floating Municipal Debt on Dirigibles",
+      detail: "Creditors must climb rope ladders to collect quarterly interest."
+    ),
+
+    // MARK: - Impossible Transit
+    DebatePrompt(
+      id: "clockwork-tram",
+      category: .impossibleTransit,
+      headline: "The Clockwork Tramway Strike",
+      detail: "Automaton conductors demand Tuesdays off for existential maintenance."
+    ),
+    DebatePrompt(
+      id: "zeppelins-over-opera",
+      category: .impossibleTransit,
+      headline: "Midnight Zeppelin Berths",
+      detail: "Should dirigibles moor to the municipal opera spire after curfew?"
+    ),
+    DebatePrompt(
+      id: "umbrella-licensing",
+      category: .impossibleTransit,
+      headline: "Compulsory Umbrella Signals",
+      detail: "Pedestrians must indicate left turns with brass ferrule taps."
+    ),
+    DebatePrompt(
+      id: "pneumatic-commuter",
+      category: .impossibleTransit,
+      headline: "Pneumatic Tubes for Suburban Commuters",
+      detail: "Velvet-lined capsules promise three-minute arrivals and mild vertigo."
+    ),
+    DebatePrompt(
+      id: "escalator-ferry",
+      category: .impossibleTransit,
+      headline: "Staircase Ferries Across the Harbor",
+      detail: "Engineers propose an endless oak escalator spanning the foggy narrows."
+    ),
+
+    // MARK: - Public Spectacle
+    DebatePrompt(
+      id: "gaslamp-curfew",
+      category: .publicSpectacle,
+      headline: "Dimming the Boulevard Gaslamps",
+      detail: "Poets petition for twilight; merchants demand full wattage."
+    ),
+    DebatePrompt(
       id: "monocle-subsidy",
+      category: .publicSpectacle,
       headline: "Universal Monocle Endowment",
       detail: "Critics argue one-eyed clarity leaves half the electorate squinting."
     ),
     DebatePrompt(
+      id: "dream-zoning",
+      category: .publicSpectacle,
+      headline: "Municipal Zoning for Daydreams",
+      detail: "Industrialists want surrealist reveries confined to the harbor ward."
+    ),
+    DebatePrompt(
+      id: "orchestra-foghorns",
+      category: .publicSpectacle,
+      headline: "Tuning Harbor Foghorns to C Minor",
+      detail: "Conservatory directors demand shipping lanes harmonize at dusk."
+    ),
+    DebatePrompt(
+      id: "statue-rotation",
+      category: .publicSpectacle,
+      headline: "Rotating Civic Statues by Lottery",
+      detail: "Bronze dignitaries would face a new avenue every Tuesday morning."
+    ),
+
+    // MARK: - Parlor Bureaucracy
+    DebatePrompt(
+      id: "telegraph-censorship",
+      category: .parlorBureaucracy,
+      headline: "The Metaphorical Telegraph Act",
+      detail: "Regulators propose taxing adverbs sent across provincial wires."
+    ),
+    DebatePrompt(
       id: "phantom-census",
+      category: .parlorBureaucracy,
       headline: "Counting Mirrors in the Census",
       detail: "Reflected citizens threaten to double representation in parlor districts."
     ),
     DebatePrompt(
       id: "espresso-ration",
+      category: .parlorBureaucracy,
       headline: "Parliamentary Espresso Ration",
       detail: "Filibusters now run on steam pressure rather than constitutional law."
     ),
     DebatePrompt(
-      id: "umbrella-licensing",
-      headline: "Compulsory Umbrella Signals",
-      detail: "Pedestrians must indicate left turns with brass ferrule taps."
-    ),
-    DebatePrompt(
-      id: "dream-zoning",
-      headline: "Municipal Zoning for Daydreams",
-      detail: "Industrialists want surrealist reveries confined to the harbor ward."
-    ),
-    DebatePrompt(
       id: "phonograph-ballot",
+      category: .parlorBureaucracy,
       headline: "Wax Cylinder Ballots",
       detail: "Voters may sing their preferences into the brass horn at noon."
     ),
     DebatePrompt(
       id: "pigeon-post",
+      category: .parlorBureaucracy,
       headline: "Abolishing the Pigeon Ministry",
       detail: "Carrier birds insist on diplomatic immunity for rooftop dispatches."
     ),
+
+    // MARK: - Celestial Customs
     DebatePrompt(
-      id: "calendar-reform",
-      headline: "The Thirteen-Month Compromise",
-      detail: "Adding an extra Thursday in November to balance the municipal ledger."
+      id: "eclipse-toll",
+      category: .celestialCustoms,
+      headline: "Levying a Toll on Solar Eclipses",
+      detail: "Customs officers want smoked-glass stamps sold before totality."
     ),
     DebatePrompt(
-      id: "gaslamp-curfew",
-      headline: "Dimming the Boulevard Gaslamps",
-      detail: "Poets petition for twilight; merchants demand full wattage."
+      id: "moonlight-excise",
+      category: .celestialCustoms,
+      headline: "Excise Duty on Imported Moonlight",
+      detail: "Rooftop astronomers accuse the port authority of taxing silver beams."
+    ),
+    DebatePrompt(
+      id: "comet-quarantine",
+      category: .celestialCustoms,
+      headline: "Fourteen-Day Comet Quarantine",
+      detail: "Health inspectors fear trailing stardust encourages eccentric waltzes."
+    ),
+    DebatePrompt(
+      id: "cloud-anchorage",
+      category: .celestialCustoms,
+      headline: "Harbor Fees for Low-Hanging Clouds",
+      detail: "Cumulus formations lingering past noon must file a coastal manifest."
+    ),
+    DebatePrompt(
+      id: "aurora-permit",
+      category: .celestialCustoms,
+      headline: "Licensing Nocturnal Aurora Displays",
+      detail: "Northern skies may shimmer only with a countersigned municipal ribbon."
     ),
   ]
+
+  public static func prompts(
+    for category: TopicCategory,
+    from pool: [DebatePrompt] = all
+  ) -> [DebatePrompt] {
+    pool.filter { $0.category == category }
+  }
 
   public static func draw(
     count: Int,
@@ -99,5 +202,65 @@ public enum DebatePrompts {
       result.append(contentsOf: shuffled.prefix(needed))
     }
     return result
+  }
+
+  public static func drawSchedule(
+    categoriesCount: Int = 3,
+    questionsPerCategory: Int = 3,
+    suddenDeathTurns: Int = 3,
+    using rng: inout some RandomNumberGenerator,
+    from pool: [DebatePrompt] = all
+  ) -> TopicSchedule {
+    let availableCategories = TopicCategory.allCases.filter { category in
+      pool.contains { $0.category == category }
+    }
+    var shuffledCategories =
+      availableCategories.isEmpty ? TopicCategory.allCases : availableCategories
+    shuffledCategories.shuffle(using: &rng)
+
+    let blockCount = min(max(0, categoriesCount), shuffledCategories.count)
+    let selectedCategories = Array(shuffledCategories.prefix(blockCount))
+
+    var usedPromptIDs: Set<String> = []
+    var blocks: [TopicBlock] = []
+    blocks.reserveCapacity(blockCount)
+
+    for category in selectedCategories {
+      let categoryPool = prompts(for: category, from: pool)
+      let drawn = draw(count: max(0, questionsPerCategory), using: &rng, from: categoryPool)
+      for prompt in drawn {
+        usedPromptIDs.insert(prompt.id)
+      }
+      blocks.append(TopicBlock(category: category, prompts: drawn))
+    }
+
+    let suddenDeathCategory: TopicCategory =
+      if shuffledCategories.count > blockCount {
+        shuffledCategories[blockCount]
+      } else {
+        selectedCategories.last ?? .monetarySurrealism
+      }
+
+    let sdCategoryPool = prompts(for: suddenDeathCategory, from: pool)
+    let unusedSDPool = sdCategoryPool.filter { !usedPromptIDs.contains($0.id) }
+    let sdSourcePool =
+      if !unusedSDPool.isEmpty {
+        unusedSDPool
+      } else if !sdCategoryPool.isEmpty {
+        sdCategoryPool
+      } else {
+        pool
+      }
+    let suddenDeathPrompts = draw(
+      count: max(0, suddenDeathTurns),
+      using: &rng,
+      from: sdSourcePool
+    )
+
+    return TopicSchedule(
+      blocks: blocks,
+      suddenDeathCategory: suddenDeathCategory,
+      suddenDeathPrompts: suddenDeathPrompts
+    )
   }
 }

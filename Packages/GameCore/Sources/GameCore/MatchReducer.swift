@@ -19,16 +19,32 @@ public enum MatchReducer {
     var next = state
     switch event {
     case .submitMove(let seat, _, let ideology):
+      let seatAnchor: Ideology
       switch seat {
       case .playerOne:
         guard next.pendingP1Move == nil else {
           throw .alreadySubmitted(.playerOne)
         }
-        next.pendingP1Move = ideology
+        seatAnchor = next.p1Anchor
       case .playerTwo:
         guard next.pendingP2Move == nil else {
           throw .alreadySubmitted(.playerTwo)
         }
+        seatAnchor = next.p2Anchor
+      }
+
+      if next.rules.enforceDialWindow && !ideology.isAvailable(from: seatAnchor) {
+        throw .ideologyOutOfRange(
+          ideology: ideology,
+          anchor: seatAnchor,
+          allowed: seatAnchor.availableDialOptions
+        )
+      }
+
+      switch seat {
+      case .playerOne:
+        next.pendingP1Move = ideology
+      case .playerTwo:
         next.pendingP2Move = ideology
       }
 
@@ -58,23 +74,36 @@ public enum MatchReducer {
     var next = state
     let p1Move = next.pendingP1Move
     let p2Move = next.pendingP2Move
+    let category = next.currentCategory
+    let p1Base = next.currentP1Base
+    let p2Base = next.currentP2Base
     let score = Scoring.scoreTurn(
       p1Move: p1Move,
       p2Move: p2Move,
-      p1Base: next.p1Base,
-      p2Base: next.p2Base,
+      p1Base: p1Base,
+      p2Base: p2Base,
       rules: next.rules
     )
 
     next.p1HalfPoints += score.p1HalfPoints
     next.p2HalfPoints += score.p2HalfPoints
 
+    let p1AnchorAfter = p1Move ?? next.p1Anchor
+    let p2AnchorAfter = p2Move ?? next.p2Anchor
+    next.p1Anchor = p1AnchorAfter
+    next.p2Anchor = p2AnchorAfter
+
     let resolution = TurnResolution(
       turnIndex: turnIndex,
       isSuddenDeath: isSuddenDeath,
+      category: category,
       prompt: next.currentPrompt,
+      p1Base: p1Base,
+      p2Base: p2Base,
       p1Move: p1Move,
       p2Move: p2Move,
+      p1AnchorAfter: p1AnchorAfter,
+      p2AnchorAfter: p2AnchorAfter,
       p1DeltaHalfPoints: score.p1HalfPoints,
       p2DeltaHalfPoints: score.p2HalfPoints,
       p1TotalHalfPoints: next.p1HalfPoints,

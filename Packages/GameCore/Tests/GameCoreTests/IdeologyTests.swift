@@ -53,4 +53,75 @@ struct IdeologyTests {
     #expect(Ideology.radical.circularDistance(to: .moderate) == 2)
     #expect(Ideology.radical.circularDistance(to: .conservative) == 2)
   }
+
+  @Test("shifted(by:) wraps safely for positive, negative, and multi-cycle steps")
+  func shiftedWraparound() {
+    #expect(Ideology.radical.shifted(by: 0) == .radical)
+    #expect(Ideology.radical.shifted(by: 1) == .liberal)
+    #expect(Ideology.radical.shifted(by: -1) == .reactionary)
+    #expect(Ideology.radical.shifted(by: -2) == .conservative)
+    #expect(Ideology.radical.shifted(by: 5) == .radical)
+    #expect(Ideology.radical.shifted(by: -5) == .radical)
+    #expect(Ideology.reactionary.shifted(by: 1) == .radical)
+    #expect(Ideology.reactionary.shifted(by: 2) == .liberal)
+    #expect(Ideology.moderate.shifted(by: 12) == .reactionary)
+    #expect(Ideology.moderate.shifted(by: -12) == .radical)
+  }
+
+  @Test("All 5 ideologies partition cleanly into 3 available and 2 locked dial options")
+  func dialWindowAllFiveIdeologies() {
+    for anchor in Ideology.allCases {
+      let available = anchor.availableDialOptions
+      let locked = anchor.lockedDialOptions
+      #expect(available == [anchor.shifted(by: -1), anchor, anchor.shifted(by: 1)])
+      #expect(locked == [anchor.shifted(by: 2), anchor.shifted(by: -2)])
+      #expect(Set(available).isDisjoint(with: Set(locked)))
+      #expect(Set(available).union(Set(locked)) == Set(Ideology.allCases))
+
+      for candidate in Ideology.allCases {
+        #expect(candidate.isAvailable(from: anchor) == available.contains(candidate))
+      }
+    }
+  }
+
+  @Test("dialTransition(for:) reports exact left, hold, right, and nil transitions for all anchors")
+  func dialTransitions() {
+    for anchor in Ideology.allCases {
+      let leftPick = anchor.shifted(by: -1)
+      #expect(
+        anchor.dialTransition(for: leftPick)
+          == DialTransition(
+            direction: .left,
+            nextAnchor: leftPick,
+            unlocked: anchor.shifted(by: -2),
+            locked: anchor.shifted(by: 1)
+          )
+      )
+
+      #expect(
+        anchor.dialTransition(for: anchor)
+          == DialTransition(
+            direction: .hold,
+            nextAnchor: anchor,
+            unlocked: nil,
+            locked: nil
+          )
+      )
+
+      let rightPick = anchor.shifted(by: 1)
+      #expect(
+        anchor.dialTransition(for: rightPick)
+          == DialTransition(
+            direction: .right,
+            nextAnchor: rightPick,
+            unlocked: anchor.shifted(by: 2),
+            locked: anchor.shifted(by: -1)
+          )
+      )
+
+      for lockedPick in anchor.lockedDialOptions {
+        #expect(anchor.dialTransition(for: lockedPick) == nil)
+      }
+    }
+  }
 }

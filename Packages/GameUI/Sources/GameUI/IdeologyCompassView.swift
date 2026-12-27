@@ -419,8 +419,8 @@ public struct IdeologyCompassView: View {
           .foregroundStyle(labelColor)
           .lineLimit(1)
           .minimumScaleFactor(0.8)
-          .padding(.horizontal, NewsprintTokens.Spacing.xs)
-          .padding(.vertical, 1)
+          .padding(.horizontal, NewsprintTokens.Spacing.sm)
+          .padding(.vertical, 2)
           .background(NewsprintTokens.Colors.paper, in: Capsule())
           .frame(width: labelFrame.width, height: labelFrame.height)
           .position(labelCenter)
@@ -450,6 +450,7 @@ public struct IdeologyCompassView: View {
     let readout = Self.defeatsReadout(for: ideology)
 
     return Button {
+      guard isEnabled else { return }
       selectionFeedbackCount += 1
       onSelect(ideology)
     } label: {
@@ -530,7 +531,7 @@ public struct IdeologyCompassView: View {
       .contentShape(Circle())
     }
     .buttonStyle(.plain)
-    .disabled(!isEnabled)
+    .allowsHitTesting(isEnabled)
     .accessibilityIdentifier("compass.node.\(ideology.rawValue)")
     .accessibilityLabel("\(ideology.displayName), \(multiplier) win payoff")
     .accessibilityValue(isSelected ? "Selected, \(readout)" : "")

@@ -18,11 +18,22 @@ public struct MatchResultView: View {
         .ignoresSafeArea()
 
       VStack(spacing: NewsprintTokens.Spacing.md) {
+        if horizontalSizeClass == .regular {
+          Spacer(minLength: 0)
+        }
         editionBanner
         candidateSummaryCard
         turnLedgerTable
-        Spacer(minLength: 0)
+        if horizontalSizeClass == .regular {
+          Spacer(minLength: 0)
+            .frame(height: NewsprintTokens.Spacing.lg)
+        } else {
+          Spacer(minLength: 0)
+        }
         actionRow
+        if horizontalSizeClass == .regular {
+          Spacer(minLength: 0)
+        }
       }
       .padding(.horizontal, NewsprintTokens.Spacing.md)
       .padding(.vertical, NewsprintTokens.Spacing.sm)

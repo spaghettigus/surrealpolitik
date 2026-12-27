@@ -149,7 +149,7 @@ public struct MatchResultView: View {
     role: String,
     base: Ideology,
     scoreText: String,
-    look: AvatarLook
+    look: CandidateLook
   ) -> some View {
     VStack(spacing: NewsprintTokens.Spacing.xs) {
       AvatarView(look: look)

@@ -1,18 +1,18 @@
 /// Value describing the four customizable parts of a candidate avatar.
-public struct AvatarLook: Equatable, Hashable, Codable, Sendable {
+public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
   public static let heads: [String] = ["boar", "vulture", "octopus", "elephant"]
   public static let eyes: [String] = ["monocle", "clockwork", "staring"]
   public static let appendages: [String] = ["tentacles", "claws", "hooves", "mechanical"]
   public static let hats: [String] = ["top_hat", "bowler", "slicked_part"]
 
-  public static let boarMagnate = AvatarLook(
+  public static let boarMagnate = CandidateLook(
     head: "boar",
     eyes: "monocle",
     appendage: "claws",
     hat: "top_hat"
   )
 
-  public static let vultureSenator = AvatarLook(
+  public static let vultureSenator = CandidateLook(
     head: "vulture",
     eyes: "clockwork",
     appendage: "tentacles",

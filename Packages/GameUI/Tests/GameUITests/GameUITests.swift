@@ -4,29 +4,29 @@ import Testing
 
 @Suite("GameUI Skeleton")
 struct GameUITests {
-  @Test("AvatarLook exposes canonical parts")
+  @Test("CandidateLook exposes canonical parts")
   func canonicalPartsMatchSpec() {
-    #expect(AvatarLook.heads == ["boar", "vulture", "octopus", "elephant"])
-    #expect(AvatarLook.eyes == ["monocle", "clockwork", "staring"])
-    #expect(AvatarLook.appendages == ["tentacles", "claws", "hooves", "mechanical"])
-    #expect(AvatarLook.hats == ["top_hat", "bowler", "slicked_part"])
+    #expect(CandidateLook.heads == ["boar", "vulture", "octopus", "elephant"])
+    #expect(CandidateLook.eyes == ["monocle", "clockwork", "staring"])
+    #expect(CandidateLook.appendages == ["tentacles", "claws", "hooves", "mechanical"])
+    #expect(CandidateLook.hats == ["top_hat", "bowler", "slicked_part"])
   }
 
-  @Test("AvatarLook presets use canonical parts")
+  @Test("CandidateLook presets use canonical parts")
   func presetsMatchCanonicalParts() {
-    for preset in [AvatarLook.boarMagnate, AvatarLook.vultureSenator] {
-      #expect(AvatarLook.heads.contains(preset.head))
-      #expect(AvatarLook.eyes.contains(preset.eyes))
-      #expect(AvatarLook.appendages.contains(preset.appendage))
-      #expect(AvatarLook.hats.contains(preset.hat))
+    for preset in [CandidateLook.boarMagnate, CandidateLook.vultureSenator] {
+      #expect(CandidateLook.heads.contains(preset.head))
+      #expect(CandidateLook.eyes.contains(preset.eyes))
+      #expect(CandidateLook.appendages.contains(preset.appendage))
+      #expect(CandidateLook.hats.contains(preset.hat))
     }
   }
 
-  @Test("AvatarLook round-trips through JSON Codable")
+  @Test("CandidateLook round-trips through JSON Codable")
   func codableRoundTrip() throws {
-    let original = AvatarLook.boarMagnate
+    let original = CandidateLook.boarMagnate
     let data = try JSONEncoder().encode(original)
-    let decoded = try JSONDecoder().decode(AvatarLook.self, from: data)
+    let decoded = try JSONDecoder().decode(CandidateLook.self, from: data)
     #expect(decoded == original)
   }
 }

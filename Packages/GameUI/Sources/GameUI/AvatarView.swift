@@ -3,12 +3,12 @@ import SwiftUI
 /// Single avatar rendering boundary. Phase 2 draws a 1920s woodcut engraving
 /// portrait; Phase 4 swaps the implementation to a Rive rig without changing callers.
 public struct AvatarView: View {
-  public let look: AvatarLook
+  public let look: CandidateLook
   public let shoutTriggerCount: Int
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  public init(look: AvatarLook, shoutTriggerCount: Int = 0) {
+  public init(look: CandidateLook, shoutTriggerCount: Int = 0) {
     self.look = look
     self.shoutTriggerCount = shoutTriggerCount
   }

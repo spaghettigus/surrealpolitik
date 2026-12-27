@@ -81,8 +81,8 @@ public final class MatchFlowModel {
   public private(set) var matchState: MatchState?
   public private(set) var selectedIdeology: Ideology = .radical
   public private(set) var lastResolution: TurnResolution?
-  public private(set) var playerLook: AvatarLook = .boarMagnate
-  public private(set) var opponentLook: AvatarLook = .vultureSenator
+  public private(set) var playerLook: CandidateLook = .boarMagnate
+  public private(set) var opponentLook: CandidateLook = .vultureSenator
   public private(set) var errorMessage: String?
 
   public private(set) var playerShoutCount: Int = 0

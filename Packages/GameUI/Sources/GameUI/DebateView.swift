@@ -190,7 +190,7 @@ public struct DebateView: View {
   private func candidateColumn(
     role: String,
     base: Ideology,
-    look: AvatarLook,
+    look: CandidateLook,
     shoutCount: Int,
     revealedMove: Ideology?,
     revealedDelta: Int?,

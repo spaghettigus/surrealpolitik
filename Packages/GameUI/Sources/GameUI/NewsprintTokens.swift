@@ -1,3 +1,4 @@
+import GameCore
 import SwiftUI
 
 /// Shared 1920s broadsheet newsprint design tokens for GameUI.
@@ -35,6 +36,45 @@ public enum NewsprintTokens {
     public static let inkOnDark = paperElevated
     /// Subtle inner framing rule inside dark letterpress stamp buttons.
     public static let stampInnerRule = paperElevated.opacity(0.45)
+
+    // MARK: - Vintage 1920s Print Ink Spectrum (Ideologies 0...4)
+
+    /// Deep Prussian blue (#1B3B5C) for Radical.
+    public static let ideologyRadical = Color(
+      red: 27.0 / 255.0, green: 59.0 / 255.0, blue: 92.0 / 255.0
+    )
+    /// Muted slate-blue (#3E6985) for Liberal.
+    public static let ideologyLiberal = Color(
+      red: 62.0 / 255.0, green: 105.0 / 255.0, blue: 133.0 / 255.0
+    )
+    /// Neutral dark newsprint ink (#423B33) for Moderate.
+    public static let ideologyModerate = Color(
+      red: 66.0 / 255.0, green: 59.0 / 255.0, blue: 51.0 / 255.0
+    )
+    /// Muted brick red (#9B4737) for Conservative.
+    public static let ideologyConservative = Color(
+      red: 155.0 / 255.0, green: 71.0 / 255.0, blue: 55.0 / 255.0
+    )
+    /// Deep crimson/vermilion (#9E2119) for Reactionary.
+    public static let ideologyReactionary = Color(
+      red: 158.0 / 255.0, green: 33.0 / 255.0, blue: 25.0 / 255.0
+    )
+
+    /// Returns the vintage 1920s print ink color for the given ideology.
+    public static func ideologyInk(for ideology: Ideology) -> Color {
+      switch ideology {
+      case .radical: ideologyRadical
+      case .liberal: ideologyLiberal
+      case .moderate: ideologyModerate
+      case .conservative: ideologyConservative
+      case .reactionary: ideologyReactionary
+      }
+    }
+
+    /// Returns a soft newsprint-blended wash for subtle tinting on unselected or target nodes.
+    public static func ideologyTint(for ideology: Ideology) -> Color {
+      ideologyInk(for: ideology).opacity(0.14)
+    }
   }
 
   public enum Typography {
@@ -51,6 +91,9 @@ public enum NewsprintTokens {
     public static let ballotTitle = Font.system(.subheadline, design: .serif, weight: .bold)
     public static let payoffBadge = Font.system(.caption2, design: .monospaced, weight: .bold)
     public static let stampAction = Font.system(.subheadline, design: .serif, weight: .black)
+    public static let compassLabel = Font.system(.caption2, design: .serif, weight: .bold)
+    public static let compassMultiplier = Font.system(.footnote, design: .monospaced, weight: .bold)
+    public static let compassReadout = Font.system(.caption2, design: .monospaced, weight: .bold)
   }
 
   public enum Tracking {

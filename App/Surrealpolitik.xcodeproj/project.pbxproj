@@ -1,0 +1,238 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A00000070000000000000001 /* GameUI in Frameworks */ = {isa = PBXBuildFile; productRef = A00000060000000000000001 /* GameUI */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A00000040000000000000001 /* Surrealpolitik.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Surrealpolitik.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000040000000000000002 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		A00000040000000000000003 /* GameUI */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = GameUI; path = ../Packages/GameUI; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A00000030000000000000001 /* Sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A00000080000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A00000070000000000000001 /* GameUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A00000020000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A00000030000000000000001 /* Sources */,
+				A00000020000000000000003 /* Config */,
+				A00000040000000000000003 /* GameUI */,
+				A00000020000000000000002 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A00000020000000000000002 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A00000040000000000000001 /* Surrealpolitik.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A00000020000000000000003 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A00000040000000000000002 /* Base.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A00000090000000000000001 /* Surrealpolitik */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A000000A0000000000000002 /* Build configuration list for PBXNativeTarget "Surrealpolitik" */;
+			buildPhases = (
+				A00000080000000000000001 /* Sources */,
+				A00000080000000000000002 /* Frameworks */,
+				A00000080000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A00000030000000000000001 /* Sources */,
+			);
+			name = Surrealpolitik;
+			packageProductDependencies = (
+				A00000060000000000000001 /* GameUI */,
+			);
+			productName = Surrealpolitik;
+			productReference = A00000040000000000000001 /* Surrealpolitik.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A00000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2730;
+				LastUpgradeCheck = 2730;
+			};
+			buildConfigurationList = A000000A0000000000000001 /* Build configuration list for PBXProject "Surrealpolitik" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A00000020000000000000001;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A00000050000000000000001 /* XCLocalSwiftPackageReference "../Packages/GameUI" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A00000020000000000000002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A00000090000000000000001 /* Surrealpolitik */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A00000080000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A00000080000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A000000B0000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A000000B0000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A000000B0000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A00000040000000000000002 /* Base.xcconfig */;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		A000000B0000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A00000040000000000000002 /* Base.xcconfig */;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A000000A0000000000000001 /* Build configuration list for PBXProject "Surrealpolitik" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A000000B0000000000000001 /* Debug */,
+				A000000B0000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A000000A0000000000000002 /* Build configuration list for PBXNativeTarget "Surrealpolitik" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A000000B0000000000000003 /* Debug */,
+				A000000B0000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A00000050000000000000001 /* XCLocalSwiftPackageReference "../Packages/GameUI" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Packages/GameUI;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A00000060000000000000001 /* GameUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GameUI;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A00000010000000000000001 /* Project object */;
+}

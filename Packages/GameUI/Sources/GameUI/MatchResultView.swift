@@ -202,7 +202,7 @@ public struct MatchResultView: View {
   // MARK: - 3. Turn Ledger
 
   private var turnLedgerTable: some View {
-    let history = model.matchState?.history ?? []
+    let history = model.visibleState?.history ?? []
 
     return VStack(spacing: 0) {
       HStack(spacing: NewsprintTokens.Spacing.xs) {
@@ -241,7 +241,7 @@ public struct MatchResultView: View {
     }
   }
 
-  private func turnLedgerRows(history: [TurnResolution]) -> some View {
+  private func turnLedgerRows(history: [VisibleTurnResolution]) -> some View {
     VStack(spacing: 0) {
       ForEach(Array(history.enumerated()), id: \.offset) { index, resolution in
         turnLedgerRow(for: resolution)
@@ -254,12 +254,12 @@ public struct MatchResultView: View {
     }
   }
 
-  private func turnLedgerRow(for resolution: TurnResolution) -> some View {
+  private func turnLedgerRow(for resolution: VisibleTurnResolution) -> some View {
     let tag = turnTag(for: resolution)
-    let playerPick = resolution.p1Move?.displayName ?? "Missed"
-    let opponentPick = resolution.p2Move?.displayName ?? "Missed"
-    let playerDelta = HalfPointFormatter.formatDelta(resolution.p1DeltaHalfPoints)
-    let opponentDelta = HalfPointFormatter.formatDelta(resolution.p2DeltaHalfPoints)
+    let playerPick = resolution.yourMove?.displayName ?? "Missed"
+    let opponentPick = resolution.opponentMove?.displayName ?? "Missed"
+    let playerDelta = HalfPointFormatter.formatDelta(resolution.yourDeltaHalfPoints)
+    let opponentDelta = HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints)
 
     return HStack(spacing: NewsprintTokens.Spacing.xs) {
       Text(tag)
@@ -277,7 +277,7 @@ public struct MatchResultView: View {
         .font(NewsprintTokens.Typography.scoreInline)
         .monospacedDigit()
         .foregroundStyle(
-          resolution.p1DeltaHalfPoints > 0
+          resolution.yourDeltaHalfPoints > 0
             ? NewsprintTokens.Colors.accent
             : NewsprintTokens.Colors.ink
         )
@@ -289,7 +289,7 @@ public struct MatchResultView: View {
         .font(NewsprintTokens.Typography.scoreInline)
         .monospacedDigit()
         .foregroundStyle(
-          resolution.p2DeltaHalfPoints > 0
+          resolution.opponentDeltaHalfPoints > 0
             ? NewsprintTokens.Colors.ink
             : NewsprintTokens.Colors.inkSecondary
         )
@@ -306,7 +306,7 @@ public struct MatchResultView: View {
     )
   }
 
-  private func turnTag(for resolution: TurnResolution) -> String {
+  private func turnTag(for resolution: VisibleTurnResolution) -> String {
     if resolution.isSuddenDeath {
       let suddenDeathIndex = resolution.turnIndex - model.totalStandardTurns + 1
       return "SD\(suddenDeathIndex)"

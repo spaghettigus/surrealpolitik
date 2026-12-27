@@ -161,8 +161,8 @@ public struct DebateView: View {
           base: model.chosenBase,
           look: model.playerLook,
           shoutCount: model.playerShoutCount,
-          revealedMove: model.lastResolution?.p1Move,
-          revealedDelta: model.lastResolution?.p1DeltaHalfPoints,
+          revealedMove: model.lastResolution?.yourMove,
+          revealedDelta: model.lastResolution?.yourDeltaHalfPoints,
           portraitSize: portraitSize
         )
 
@@ -173,8 +173,8 @@ public struct DebateView: View {
           base: model.opponentBase,
           look: model.opponentLook,
           shoutCount: model.opponentShoutCount,
-          revealedMove: model.lastResolution?.p2Move,
-          revealedDelta: model.lastResolution?.p2DeltaHalfPoints,
+          revealedMove: model.lastResolution?.opponentMove,
+          revealedDelta: model.lastResolution?.opponentDeltaHalfPoints,
           portraitSize: portraitSize
         )
       }

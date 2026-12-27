@@ -1,9 +1,10 @@
 public enum MatchEvent: Codable, Hashable, Sendable {
-  case submitMove(seat: PlayerSeat, ideology: Ideology)
-  case turnTimedOut
+  case submitMove(seat: PlayerSeat, turnIndex: Int, ideology: Ideology)
+  case turnTimedOut(turnIndex: Int)
 }
 
 public enum MatchError: Error, Equatable, Hashable, Sendable {
   case matchFinished
   case alreadySubmitted(PlayerSeat)
+  case staleTurn(expected: Int, actual: Int)
 }

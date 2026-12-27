@@ -54,17 +54,117 @@ public struct TurnResolution: Codable, Hashable, Sendable {
   }
 }
 
+/// A turn winner as seen from one seat.
+public enum RelativeWinner: String, Codable, Hashable, Sendable {
+  case you
+  case opponent
+  case none
+}
+
+/// A match outcome as seen from one seat.
+public enum VisibleMatchOutcome: String, Codable, Hashable, Sendable {
+  case youWon
+  case opponentWon
+  case draw
+}
+
+public enum VisibleMatchPhase: Codable, Hashable, Sendable {
+  case awaitingMoves(turnIndex: Int, isSuddenDeath: Bool)
+  case finished(VisibleMatchOutcome)
+}
+
+/// A resolved turn expressed as `you` and `opponent`, so clients never map seats themselves.
+public struct VisibleTurnResolution: Codable, Hashable, Sendable {
+  public let turnIndex: Int
+  public let isSuddenDeath: Bool
+  public let prompt: DebatePrompt?
+  public let yourMove: Ideology?
+  public let opponentMove: Ideology?
+  public let yourDeltaHalfPoints: Int
+  public let opponentDeltaHalfPoints: Int
+  public let yourTotalHalfPoints: Int
+  public let opponentTotalHalfPoints: Int
+  public let winner: RelativeWinner
+
+  public init(
+    turnIndex: Int,
+    isSuddenDeath: Bool,
+    prompt: DebatePrompt?,
+    yourMove: Ideology?,
+    opponentMove: Ideology?,
+    yourDeltaHalfPoints: Int,
+    opponentDeltaHalfPoints: Int,
+    yourTotalHalfPoints: Int,
+    opponentTotalHalfPoints: Int
+  ) {
+    self.turnIndex = turnIndex
+    self.isSuddenDeath = isSuddenDeath
+    self.prompt = prompt
+    self.yourMove = yourMove
+    self.opponentMove = opponentMove
+    self.yourDeltaHalfPoints = yourDeltaHalfPoints
+    self.opponentDeltaHalfPoints = opponentDeltaHalfPoints
+    self.yourTotalHalfPoints = yourTotalHalfPoints
+    self.opponentTotalHalfPoints = opponentTotalHalfPoints
+    self.winner =
+      if yourDeltaHalfPoints > opponentDeltaHalfPoints {
+        .you
+      } else if opponentDeltaHalfPoints > yourDeltaHalfPoints {
+        .opponent
+      } else {
+        .none
+      }
+  }
+}
+
+extension TurnResolution {
+  public func visible(for seat: PlayerSeat) -> VisibleTurnResolution {
+    let isPlayerOne = seat == .playerOne
+    return VisibleTurnResolution(
+      turnIndex: turnIndex,
+      isSuddenDeath: isSuddenDeath,
+      prompt: prompt,
+      yourMove: isPlayerOne ? p1Move : p2Move,
+      opponentMove: isPlayerOne ? p2Move : p1Move,
+      yourDeltaHalfPoints: isPlayerOne ? p1DeltaHalfPoints : p2DeltaHalfPoints,
+      opponentDeltaHalfPoints: isPlayerOne ? p2DeltaHalfPoints : p1DeltaHalfPoints,
+      yourTotalHalfPoints: isPlayerOne ? p1TotalHalfPoints : p2TotalHalfPoints,
+      opponentTotalHalfPoints: isPlayerOne ? p2TotalHalfPoints : p1TotalHalfPoints
+    )
+  }
+}
+
+extension MatchPhase {
+  public func visible(for seat: PlayerSeat) -> VisibleMatchPhase {
+    switch self {
+    case .awaitingMoves(let turnIndex, let isSuddenDeath):
+      .awaitingMoves(turnIndex: turnIndex, isSuddenDeath: isSuddenDeath)
+    case .finished(.winner(let winner)):
+      .finished(winner == seat ? .youWon : .opponentWon)
+    case .finished(.draw):
+      .finished(.draw)
+    }
+  }
+}
+
 public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
   public let seat: PlayerSeat
   public let myBase: Ideology
   public let opponentBase: Ideology
   public let myHalfPoints: Int
   public let opponentHalfPoints: Int
-  public let phase: MatchPhase
+  public let phase: VisibleMatchPhase
   public let currentPrompt: DebatePrompt?
   public let myPendingMove: Ideology?
   public let opponentHasSubmitted: Bool
-  public let history: [TurnResolution]
+  public let history: [VisibleTurnResolution]
+
+  public var isFinished: Bool {
+    if case .finished = phase {
+      return true
+    }
+    return false
+  }
 
   public init(
     seat: PlayerSeat,
@@ -72,11 +172,11 @@ public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
     opponentBase: Ideology,
     myHalfPoints: Int,
     opponentHalfPoints: Int,
-    phase: MatchPhase,
+    phase: VisibleMatchPhase,
     currentPrompt: DebatePrompt?,
     myPendingMove: Ideology?,
     opponentHasSubmitted: Bool,
-    history: [TurnResolution]
+    history: [VisibleTurnResolution]
   ) {
     self.seat = seat
     self.myBase = myBase
@@ -151,11 +251,11 @@ public struct MatchState: Codable, Hashable, Sendable {
         opponentBase: p2Base,
         myHalfPoints: p1HalfPoints,
         opponentHalfPoints: p2HalfPoints,
-        phase: phase,
+        phase: phase.visible(for: seat),
         currentPrompt: currentPrompt,
         myPendingMove: pendingP1Move,
         opponentHasSubmitted: pendingP2Move != nil,
-        history: history
+        history: history.map { $0.visible(for: seat) }
       )
     case .playerTwo:
       PlayerVisibleMatchState(
@@ -164,11 +264,11 @@ public struct MatchState: Codable, Hashable, Sendable {
         opponentBase: p1Base,
         myHalfPoints: p2HalfPoints,
         opponentHalfPoints: p1HalfPoints,
-        phase: phase,
+        phase: phase.visible(for: seat),
         currentPrompt: currentPrompt,
         myPendingMove: pendingP2Move,
         opponentHasSubmitted: pendingP1Move != nil,
-        history: history
+        history: history.map { $0.visible(for: seat) }
       )
     }
   }

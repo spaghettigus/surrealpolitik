@@ -15,12 +15,14 @@ struct MatchReducerTests {
       #expect(state.currentTurnIndex == turn)
       let (s1, res1) = try MatchReducer.reduce(
         state: state,
-        event: .submitMove(seat: .playerOne, ideology: .radical)
+        event: .submitMove(
+          seat: .playerOne, turnIndex: state.currentTurnIndex ?? 0, ideology: .radical)
       )
       #expect(res1 == nil)
       let (s2, res2) = try MatchReducer.reduce(
         state: s1,
-        event: .submitMove(seat: .playerTwo, ideology: .liberal)
+        event: .submitMove(
+          seat: .playerTwo, turnIndex: s1.currentTurnIndex ?? 0, ideology: .liberal)
       )
       let resolution = try #require(res2)
       #expect(resolution.turnIndex == turn)
@@ -44,9 +46,13 @@ struct MatchReducerTests {
     var state = MatchState(p1Base: .radical, p2Base: .liberal)
     for _ in 0..<5 {
       let (s1, _) = try MatchReducer.reduce(
-        state: state, event: .submitMove(seat: .playerOne, ideology: .moderate))
+        state: state,
+        event: .submitMove(
+          seat: .playerOne, turnIndex: state.currentTurnIndex ?? 0, ideology: .moderate))
       let (s2, _) = try MatchReducer.reduce(
-        state: s1, event: .submitMove(seat: .playerTwo, ideology: .liberal))
+        state: s1,
+        event: .submitMove(
+          seat: .playerTwo, turnIndex: s1.currentTurnIndex ?? 0, ideology: .liberal))
       state = s2
     }
     #expect(state.phase == .finished(.winner(.playerTwo)))
@@ -59,7 +65,8 @@ struct MatchReducerTests {
     let initial = MatchState(p1Base: .radical, p2Base: .conservative)
     let (afterP1, res1) = try MatchReducer.reduce(
       state: initial,
-      event: .submitMove(seat: .playerOne, ideology: .liberal)
+      event: .submitMove(
+        seat: .playerOne, turnIndex: initial.currentTurnIndex ?? 0, ideology: .liberal)
     )
     #expect(res1 == nil)
 
@@ -81,7 +88,8 @@ struct MatchReducerTests {
 
     let (afterP2, res2) = try MatchReducer.reduce(
       state: afterP1,
-      event: .submitMove(seat: .playerTwo, ideology: .radical)
+      event: .submitMove(
+        seat: .playerTwo, turnIndex: afterP1.currentTurnIndex ?? 0, ideology: .radical)
     )
     let resolution = try #require(res2)
     #expect(resolution.p1Move == .liberal)
@@ -104,32 +112,41 @@ struct MatchReducerTests {
     let initial = MatchState(p1Base: .radical, p2Base: .liberal)
     let (afterP1, _) = try MatchReducer.reduce(
       state: initial,
-      event: .submitMove(seat: .playerOne, ideology: .radical)
+      event: .submitMove(
+        seat: .playerOne, turnIndex: initial.currentTurnIndex ?? 0, ideology: .radical)
     )
 
     #expect(throws: MatchError.alreadySubmitted(.playerOne)) {
       try MatchReducer.reduce(
         state: afterP1,
-        event: .submitMove(seat: .playerOne, ideology: .moderate)
+        event: .submitMove(
+          seat: .playerOne, turnIndex: afterP1.currentTurnIndex ?? 0, ideology: .moderate)
       )
     }
 
     var state = initial
     for _ in 0..<5 {
       let (s1, _) = try MatchReducer.reduce(
-        state: state, event: .submitMove(seat: .playerOne, ideology: .radical))
+        state: state,
+        event: .submitMove(
+          seat: .playerOne, turnIndex: state.currentTurnIndex ?? 0, ideology: .radical))
       let (s2, _) = try MatchReducer.reduce(
-        state: s1, event: .submitMove(seat: .playerTwo, ideology: .liberal))
+        state: s1,
+        event: .submitMove(
+          seat: .playerTwo, turnIndex: s1.currentTurnIndex ?? 0, ideology: .liberal))
       state = s2
     }
     #expect(state.isFinished)
 
     #expect(throws: MatchError.matchFinished) {
       try MatchReducer.reduce(
-        state: state, event: .submitMove(seat: .playerOne, ideology: .radical))
+        state: state,
+        event: .submitMove(
+          seat: .playerOne, turnIndex: state.currentTurnIndex ?? 0, ideology: .radical))
     }
     #expect(throws: MatchError.matchFinished) {
-      try MatchReducer.reduce(state: state, event: .turnTimedOut)
+      try MatchReducer.reduce(
+        state: state, event: .turnTimedOut(turnIndex: state.currentTurnIndex ?? 0))
     }
   }
 
@@ -139,9 +156,13 @@ struct MatchReducerTests {
       var state = MatchState(p1Base: .radical, p2Base: .radical, rules: rules)
       for _ in 0..<rules.standardTurns {
         let (s1, _) = try MatchReducer.reduce(
-          state: state, event: .submitMove(seat: .playerOne, ideology: .radical))
+          state: state,
+          event: .submitMove(
+            seat: .playerOne, turnIndex: state.currentTurnIndex ?? 0, ideology: .radical))
         let (s2, _) = try MatchReducer.reduce(
-          state: s1, event: .submitMove(seat: .playerTwo, ideology: .radical))
+          state: s1,
+          event: .submitMove(
+            seat: .playerTwo, turnIndex: s1.currentTurnIndex ?? 0, ideology: .radical))
         state = s2
       }
       return state
@@ -151,47 +172,71 @@ struct MatchReducerTests {
     var sd1 = try playTiedStandardTurns()
     #expect(sd1.phase == .awaitingMoves(turnIndex: 5, isSuddenDeath: true))
     (sd1, _) = try MatchReducer.reduce(
-      state: sd1, event: .submitMove(seat: .playerOne, ideology: .radical))
+      state: sd1,
+      event: .submitMove(seat: .playerOne, turnIndex: sd1.currentTurnIndex ?? 0, ideology: .radical)
+    )
     let (sd1Done, sd1Res) = try MatchReducer.reduce(
-      state: sd1, event: .submitMove(seat: .playerTwo, ideology: .liberal))
+      state: sd1,
+      event: .submitMove(seat: .playerTwo, turnIndex: sd1.currentTurnIndex ?? 0, ideology: .liberal)
+    )
     #expect(sd1Res?.isSuddenDeath == true)
     #expect(sd1Done.phase == .finished(.winner(.playerOne)))
 
     // Win on SD turn 2 (turnIndex 6)
     var sd2 = try playTiedStandardTurns()
     (sd2, _) = try MatchReducer.reduce(
-      state: sd2, event: .submitMove(seat: .playerOne, ideology: .radical))
+      state: sd2,
+      event: .submitMove(seat: .playerOne, turnIndex: sd2.currentTurnIndex ?? 0, ideology: .radical)
+    )
     (sd2, _) = try MatchReducer.reduce(
-      state: sd2, event: .submitMove(seat: .playerTwo, ideology: .radical))
+      state: sd2,
+      event: .submitMove(seat: .playerTwo, turnIndex: sd2.currentTurnIndex ?? 0, ideology: .radical)
+    )
     #expect(sd2.phase == .awaitingMoves(turnIndex: 6, isSuddenDeath: true))
     (sd2, _) = try MatchReducer.reduce(
-      state: sd2, event: .submitMove(seat: .playerOne, ideology: .liberal))
+      state: sd2,
+      event: .submitMove(seat: .playerOne, turnIndex: sd2.currentTurnIndex ?? 0, ideology: .liberal)
+    )
     (sd2, _) = try MatchReducer.reduce(
-      state: sd2, event: .submitMove(seat: .playerTwo, ideology: .radical))
+      state: sd2,
+      event: .submitMove(seat: .playerTwo, turnIndex: sd2.currentTurnIndex ?? 0, ideology: .radical)
+    )
     #expect(sd2.phase == .finished(.winner(.playerTwo)))
 
     // Win on SD turn 3 (turnIndex 7)
     var sd3 = try playTiedStandardTurns()
     for _ in 0..<2 {
       (sd3, _) = try MatchReducer.reduce(
-        state: sd3, event: .submitMove(seat: .playerOne, ideology: .radical))
+        state: sd3,
+        event: .submitMove(
+          seat: .playerOne, turnIndex: sd3.currentTurnIndex ?? 0, ideology: .radical))
       (sd3, _) = try MatchReducer.reduce(
-        state: sd3, event: .submitMove(seat: .playerTwo, ideology: .radical))
+        state: sd3,
+        event: .submitMove(
+          seat: .playerTwo, turnIndex: sd3.currentTurnIndex ?? 0, ideology: .radical))
     }
     #expect(sd3.phase == .awaitingMoves(turnIndex: 7, isSuddenDeath: true))
     (sd3, _) = try MatchReducer.reduce(
-      state: sd3, event: .submitMove(seat: .playerOne, ideology: .radical))
+      state: sd3,
+      event: .submitMove(seat: .playerOne, turnIndex: sd3.currentTurnIndex ?? 0, ideology: .radical)
+    )
     (sd3, _) = try MatchReducer.reduce(
-      state: sd3, event: .submitMove(seat: .playerTwo, ideology: .liberal))
+      state: sd3,
+      event: .submitMove(seat: .playerTwo, turnIndex: sd3.currentTurnIndex ?? 0, ideology: .liberal)
+    )
     #expect(sd3.phase == .finished(.winner(.playerOne)))
 
     // Draw after 3 tied SD turns
     var drawState = try playTiedStandardTurns()
     for _ in 0..<3 {
       (drawState, _) = try MatchReducer.reduce(
-        state: drawState, event: .submitMove(seat: .playerOne, ideology: .radical))
+        state: drawState,
+        event: .submitMove(
+          seat: .playerOne, turnIndex: drawState.currentTurnIndex ?? 0, ideology: .radical))
       (drawState, _) = try MatchReducer.reduce(
-        state: drawState, event: .submitMove(seat: .playerTwo, ideology: .radical))
+        state: drawState,
+        event: .submitMove(
+          seat: .playerTwo, turnIndex: drawState.currentTurnIndex ?? 0, ideology: .radical))
     }
     #expect(drawState.phase == .finished(.draw))
     #expect(drawState.history.count == 8)
@@ -226,14 +271,76 @@ struct MatchReducerTests {
     let sA = MatchState(p1Base: .radical, p2Base: .liberal, prompts: [DebatePrompts.all[0]])
     let sB = MatchState(p1Base: .radical, p2Base: .liberal, prompts: [DebatePrompts.all[1]])
     let (sA1, _) = try MatchReducer.reduce(
-      state: sA, event: .submitMove(seat: .playerOne, ideology: .radical))
+      state: sA,
+      event: .submitMove(seat: .playerOne, turnIndex: sA.currentTurnIndex ?? 0, ideology: .radical))
     let (_, resA) = try MatchReducer.reduce(
-      state: sA1, event: .submitMove(seat: .playerTwo, ideology: .liberal))
+      state: sA1,
+      event: .submitMove(seat: .playerTwo, turnIndex: sA1.currentTurnIndex ?? 0, ideology: .liberal)
+    )
     let (sB1, _) = try MatchReducer.reduce(
-      state: sB, event: .submitMove(seat: .playerOne, ideology: .radical))
+      state: sB,
+      event: .submitMove(seat: .playerOne, turnIndex: sB.currentTurnIndex ?? 0, ideology: .radical))
     let (_, resB) = try MatchReducer.reduce(
-      state: sB1, event: .submitMove(seat: .playerTwo, ideology: .liberal))
+      state: sB1,
+      event: .submitMove(seat: .playerTwo, turnIndex: sB1.currentTurnIndex ?? 0, ideology: .liberal)
+    )
     #expect(resA?.p1DeltaHalfPoints == resB?.p1DeltaHalfPoints)
     #expect(resA?.p2DeltaHalfPoints == resB?.p2DeltaHalfPoints)
+  }
+
+  private func resolveTurn(_ state: MatchState) throws -> MatchState {
+    try MatchReducer.reduce(
+      state: state,
+      event: .turnTimedOut(turnIndex: state.currentTurnIndex ?? 0)
+    ).state
+  }
+
+  @Test("A late timeout for a resolved turn is rejected as stale")
+  func lateTimeoutIsStale() throws {
+    let turnOne = try resolveTurn(MatchState(p1Base: .radical, p2Base: .liberal))
+
+    #expect(throws: MatchError.staleTurn(expected: 1, actual: 0)) {
+      try MatchReducer.reduce(state: turnOne, event: .turnTimedOut(turnIndex: 0))
+    }
+  }
+
+  @Test("A late move from a prior turn is rejected as stale")
+  func lateMoveIsStale() throws {
+    let turnOne = try resolveTurn(MatchState(p1Base: .radical, p2Base: .liberal))
+
+    #expect(throws: MatchError.staleTurn(expected: 1, actual: 0)) {
+      try MatchReducer.reduce(
+        state: turnOne,
+        event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .radical)
+      )
+    }
+  }
+
+  @Test("A move for an upcoming turn is rejected as stale")
+  func futureMoveIsStale() throws {
+    let initial = MatchState(p1Base: .radical, p2Base: .liberal)
+
+    #expect(throws: MatchError.staleTurn(expected: 0, actual: 1)) {
+      try MatchReducer.reduce(
+        state: initial,
+        event: .submitMove(seat: .playerTwo, turnIndex: 1, ideology: .radical)
+      )
+    }
+  }
+
+  @Test("A stale move reports staleTurn even when that seat already submitted")
+  func staleTurnPrecedesDuplicate() throws {
+    let turnOne = try resolveTurn(MatchState(p1Base: .radical, p2Base: .liberal))
+    let (pending, _) = try MatchReducer.reduce(
+      state: turnOne,
+      event: .submitMove(seat: .playerOne, turnIndex: 1, ideology: .radical)
+    )
+
+    #expect(throws: MatchError.staleTurn(expected: 1, actual: 0)) {
+      try MatchReducer.reduce(
+        state: pending,
+        event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .liberal)
+      )
+    }
   }
 }

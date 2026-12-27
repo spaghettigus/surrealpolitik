@@ -25,9 +25,12 @@ struct ComputerOpponentTests {
             using: &p2Rng
           )
           let (s1, _) = try MatchReducer.reduce(
-            state: state, event: .submitMove(seat: .playerOne, ideology: m1))
+            state: state,
+            event: .submitMove(
+              seat: .playerOne, turnIndex: state.currentTurnIndex ?? 0, ideology: m1))
           let (s2, _) = try MatchReducer.reduce(
-            state: s1, event: .submitMove(seat: .playerTwo, ideology: m2))
+            state: s1,
+            event: .submitMove(seat: .playerTwo, turnIndex: s1.currentTurnIndex ?? 0, ideology: m2))
           state = s2
         }
         return state

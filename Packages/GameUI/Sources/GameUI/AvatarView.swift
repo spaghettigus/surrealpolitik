@@ -1,3 +1,4 @@
+import GameCore
 import SwiftUI
 
 /// Single avatar rendering boundary. Phase 2 draws a 1920s woodcut engraving

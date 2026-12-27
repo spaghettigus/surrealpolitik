@@ -66,7 +66,7 @@ struct MatchFlowModelTests {
     #expect(model.isRevealingTurn)
     let resolution = try #require(model.lastResolution)
     #expect(resolution.turnIndex == 0)
-    #expect(resolution.p1Move == .moderate)
+    #expect(resolution.yourMove == .moderate)
     #expect(model.turnLabel == "TURN 1 OF 5")
     #expect(model.currentPrompt == turnOnePrompt)
     #expect(model.revealHeadline != nil)
@@ -137,6 +137,37 @@ struct MatchFlowModelTests {
 
     let state = try #require(model.matchState)
     #expect(state.phase == .finished(.draw))
+  }
+
+  @Test("visibleState drives score, turn count, opponent base, and outcome projections")
+  func visibleStateDrivesProjections() throws {
+    let model = MatchFlowModel(rules: .standardOffline, seed: 1924)
+    #expect(model.visibleState == nil)
+    model.startMatch()
+
+    var steps = 0
+    while model.screen == .debate, steps < model.rules.maxTotalTurns {
+      model.castBallot()
+      let view = try #require(model.visibleState)
+      #expect(view.seat == .playerOne)
+      #expect(model.lastResolution == view.history.last)
+      #expect(model.playerScoreText == HalfPointFormatter.formatScore(view.myHalfPoints))
+      #expect(model.opponentScoreText == HalfPointFormatter.formatScore(view.opponentHalfPoints))
+      #expect(model.completedTurnCount == view.history.count)
+      #expect(model.opponentBase == view.opponentBase)
+      model.advanceAfterReveal()
+      steps += 1
+    }
+
+    let final = try #require(model.visibleState)
+    let expectedTitle =
+      switch final.phase {
+      case .finished(.youWon): "VICTORY"
+      case .finished(.opponentWon): "DEFEAT"
+      case .finished(.draw), .awaitingMoves: "DRAW"
+      }
+    #expect(final.isFinished)
+    #expect(model.outcomeTitle == expectedTitle)
   }
 
   @Test("playAgain and returnToBaseSelection reset state and advance deterministic seed")

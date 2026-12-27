@@ -33,9 +33,11 @@ struct TimerAndTimeoutTests {
     // P1 submits, P2 misses
     let (p1Only, _) = try MatchReducer.reduce(
       state: initial,
-      event: .submitMove(seat: .playerOne, ideology: .moderate)
+      event: .submitMove(
+        seat: .playerOne, turnIndex: initial.currentTurnIndex ?? 0, ideology: .moderate)
     )
-    let (afterP2Miss, res1) = try MatchReducer.reduce(state: p1Only, event: .turnTimedOut)
+    let (afterP2Miss, res1) = try MatchReducer.reduce(
+      state: p1Only, event: .turnTimedOut(turnIndex: p1Only.currentTurnIndex ?? 0))
     let r1 = try #require(res1)
     #expect(r1.p1Move == .moderate)
     #expect(r1.p2Move == nil)
@@ -45,9 +47,11 @@ struct TimerAndTimeoutTests {
     // P2 submits, P1 misses
     let (p2Only, _) = try MatchReducer.reduce(
       state: afterP2Miss,
-      event: .submitMove(seat: .playerTwo, ideology: .radical)
+      event: .submitMove(
+        seat: .playerTwo, turnIndex: afterP2Miss.currentTurnIndex ?? 0, ideology: .radical)
     )
-    let (_, res2) = try MatchReducer.reduce(state: p2Only, event: .turnTimedOut)
+    let (_, res2) = try MatchReducer.reduce(
+      state: p2Only, event: .turnTimedOut(turnIndex: p2Only.currentTurnIndex ?? 0))
     let r2 = try #require(res2)
     #expect(r2.p1Move == nil)
     #expect(r2.p2Move == .radical)
@@ -59,7 +63,8 @@ struct TimerAndTimeoutTests {
   func bothMissAdvancesTurns() throws {
     var state = MatchState(p1Base: .radical, p2Base: .liberal)
     for turn in 0..<5 {
-      let (next, res) = try MatchReducer.reduce(state: state, event: .turnTimedOut)
+      let (next, res) = try MatchReducer.reduce(
+        state: state, event: .turnTimedOut(turnIndex: state.currentTurnIndex ?? 0))
       let resolution = try #require(res)
       #expect(resolution.turnIndex == turn)
       #expect(resolution.p1Move == nil)
@@ -71,7 +76,8 @@ struct TimerAndTimeoutTests {
     #expect(state.phase == .awaitingMoves(turnIndex: 5, isSuddenDeath: true))
 
     for _ in 0..<3 {
-      let (next, _) = try MatchReducer.reduce(state: state, event: .turnTimedOut)
+      let (next, _) = try MatchReducer.reduce(
+        state: state, event: .turnTimedOut(turnIndex: state.currentTurnIndex ?? 0))
       state = next
     }
     #expect(state.phase == .finished(.draw))

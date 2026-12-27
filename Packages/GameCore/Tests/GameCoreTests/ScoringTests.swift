@@ -74,7 +74,7 @@ struct ScoringTests {
     let decoded = try decoder.decode(MatchState.self, from: encoded)
     #expect(decoded == state)
 
-    let event = MatchEvent.submitMove(seat: .playerOne, ideology: .liberal)
+    let event = MatchEvent.submitMove(seat: .playerOne, turnIndex: 3, ideology: .liberal)
     let decodedEvent = try decoder.decode(MatchEvent.self, from: try encoder.encode(event))
     #expect(decodedEvent == event)
 

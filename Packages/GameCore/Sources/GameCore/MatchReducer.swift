@@ -7,9 +7,18 @@ public enum MatchReducer {
       throw .matchFinished
     }
 
+    let eventTurnIndex =
+      switch event {
+      case .submitMove(_, let index, _): index
+      case .turnTimedOut(let index): index
+      }
+    guard eventTurnIndex == turnIndex else {
+      throw .staleTurn(expected: turnIndex, actual: eventTurnIndex)
+    }
+
     var next = state
     switch event {
-    case .submitMove(let seat, let ideology):
+    case .submitMove(let seat, _, let ideology):
       switch seat {
       case .playerOne:
         guard next.pendingP1Move == nil else {

@@ -80,7 +80,7 @@ public final class MatchFlowModel {
   public private(set) var selectedStrategy: ComputerStrategy = .optimal
   public private(set) var matchState: MatchState?
   public private(set) var selectedIdeology: Ideology = .radical
-  public private(set) var lastResolution: TurnResolution?
+  public private(set) var lastResolution: VisibleTurnResolution?
   public private(set) var playerLook: CandidateLook = .boarMagnate
   public private(set) var opponentLook: CandidateLook = .vultureSenator
   public private(set) var errorMessage: String?
@@ -117,6 +117,11 @@ public final class MatchFlowModel {
 
   // MARK: - Pure Projections
 
+  /// The match as the local player sees it. Screen projections read this, not seat fields.
+  public var visibleState: PlayerVisibleMatchState? {
+    matchState?.visibleState(for: .playerOne)
+  }
+
   public var turnLabel: String {
     if let resolution = lastResolution {
       return formatTurnLabel(
@@ -125,7 +130,7 @@ public final class MatchFlowModel {
         rules: matchState?.rules ?? rules
       )
     }
-    guard let state = matchState else {
+    guard let state = visibleState else {
       return "TURN 1 OF \(rules.standardTurns)"
     }
     switch state.phase {
@@ -133,7 +138,7 @@ public final class MatchFlowModel {
       return formatTurnLabel(
         turnIndex: turnIndex,
         isSuddenDeath: isSuddenDeath,
-        rules: state.rules
+        rules: matchState?.rules ?? rules
       )
     case .finished:
       return "MATCH COMPLETE"
@@ -141,7 +146,7 @@ public final class MatchFlowModel {
   }
 
   public var completedTurnCount: Int {
-    matchState?.history.count ?? 0
+    visibleState?.history.count ?? 0
   }
 
   public var totalStandardTurns: Int {
@@ -152,25 +157,25 @@ public final class MatchFlowModel {
     if let prompt = lastResolution?.prompt {
       return prompt
     }
-    if let prompt = matchState?.currentPrompt {
+    if let prompt = visibleState?.currentPrompt {
       return prompt
     }
-    if let prompt = matchState?.history.last?.prompt {
+    if let prompt = visibleState?.history.last?.prompt {
       return prompt
     }
     return DebatePrompts.all[0]
   }
 
   public var playerScoreText: String {
-    HalfPointFormatter.formatScore(matchState?.p1HalfPoints ?? 0)
+    HalfPointFormatter.formatScore(visibleState?.myHalfPoints ?? 0)
   }
 
   public var opponentScoreText: String {
-    HalfPointFormatter.formatScore(matchState?.p2HalfPoints ?? 0)
+    HalfPointFormatter.formatScore(visibleState?.opponentHalfPoints ?? 0)
   }
 
   public var opponentBase: Ideology {
-    matchState?.p2Base ?? .conservative
+    visibleState?.opponentBase ?? .conservative
   }
 
   public var isRevealingTurn: Bool {
@@ -179,17 +184,17 @@ public final class MatchFlowModel {
 
   public var revealHeadline: String? {
     guard let resolution = lastResolution else { return nil }
-    if resolution.p1DeltaHalfPoints > 0 {
-      return "YOU SCORED \(HalfPointFormatter.formatDelta(resolution.p1DeltaHalfPoints))"
+    if resolution.yourDeltaHalfPoints > 0 {
+      return "YOU SCORED \(HalfPointFormatter.formatDelta(resolution.yourDeltaHalfPoints))"
     }
-    if resolution.p2DeltaHalfPoints > 0 {
-      return "OPPONENT SCORED \(HalfPointFormatter.formatDelta(resolution.p2DeltaHalfPoints))"
+    if resolution.opponentDeltaHalfPoints > 0 {
+      return "OPPONENT SCORED \(HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints))"
     }
     return "STANDOFF \u{00B7} NO POINTS"
   }
 
   public var advanceButtonTitle: String {
-    guard let state = matchState else { return "NEXT TURN" }
+    guard let state = visibleState else { return "NEXT TURN" }
     switch state.phase {
     case .finished:
       return "SEE RESULT"
@@ -199,11 +204,11 @@ public final class MatchFlowModel {
   }
 
   public var outcomeTitle: String {
-    guard let state = matchState else { return "DRAW" }
+    guard let state = visibleState else { return "DRAW" }
     switch state.phase {
-    case .finished(.winner(.playerOne)):
+    case .finished(.youWon):
       return "VICTORY"
-    case .finished(.winner(.playerTwo)):
+    case .finished(.opponentWon):
       return "DEFEAT"
     case .finished(.draw), .awaitingMoves:
       return "DRAW"
@@ -211,13 +216,13 @@ public final class MatchFlowModel {
   }
 
   public var outcomeSubtitle: String {
-    guard let state = matchState else {
+    guard let state = visibleState else {
       return "Final tally recorded by the press gallery."
     }
     switch state.phase {
-    case .finished(.winner(.playerOne)):
+    case .finished(.youWon):
       return "The electorate rallies behind your platform."
-    case .finished(.winner(.playerTwo)):
+    case .finished(.opponentWon):
       return "The opposition carries the hall tonight."
     case .finished(.draw):
       return "The chamber remains deadlocked after sudden death."
@@ -285,6 +290,8 @@ public final class MatchFlowModel {
 
   public func castBallot() {
     guard let state = matchState, !isRevealingTurn else { return }
+    // A finished match has no current turn; the reducer rejects it with `.matchFinished`.
+    let turnIndex = state.currentTurnIndex ?? state.history.count
 
     let opponentPick = ComputerOpponent.chooseMove(
       strategy: selectedStrategy,
@@ -296,15 +303,15 @@ public final class MatchFlowModel {
     do {
       let afterPlayerOne = try MatchReducer.reduce(
         state: state,
-        event: .submitMove(seat: .playerOne, ideology: selectedIdeology)
+        event: .submitMove(seat: .playerOne, turnIndex: turnIndex, ideology: selectedIdeology)
       )
       let afterPlayerTwo = try MatchReducer.reduce(
         state: afterPlayerOne.state,
-        event: .submitMove(seat: .playerTwo, ideology: opponentPick)
+        event: .submitMove(seat: .playerTwo, turnIndex: turnIndex, ideology: opponentPick)
       )
 
       matchState = afterPlayerTwo.state
-      lastResolution = afterPlayerTwo.resolution
+      lastResolution = afterPlayerTwo.resolution?.visible(for: .playerOne)
       errorMessage = nil
       playerShoutCount += 1
       opponentShoutCount += 1
@@ -391,6 +398,8 @@ public final class MatchFlowModel {
       return "This debate has already concluded."
     case .alreadySubmitted:
       return "A ballot was already recorded for this turn."
+    case .staleTurn:
+      return "That turn has already closed."
     }
   }
 

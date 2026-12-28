@@ -1,0 +1,330 @@
+import Foundation
+import GameCore
+import GameWire
+import Testing
+
+@testable import GameClient
+
+@Suite("WireStateAssembler Round-Trip Proof")
+struct WireStateAssemblerTests {
+  @Test(
+    "Round-trip multi-turn, sudden-death, missed-turn, quit-forfeit, and completed states for both seats"
+  )
+  func roundTripAllMatchScenariosForBothSeats() throws {
+    let scenarios: [(String, MatchState)] = [
+      ("mid-match multi-turn", try makeMultiTurnMidMatchState()),
+      ("sudden death", try makeSuddenDeathState()),
+      ("missed turn", try makeMissedTurnState()),
+      ("quit forfeit", try makeQuitForfeitState()),
+      ("completed match", try makeCompletedMatchState()),
+    ]
+
+    let p1Look = CandidateLook.boarMagnate
+    let p2Look = CandidateLook.vultureSenator
+    let receivedAt = ContinuousClock.now
+
+    for (_, state) in scenarios {
+      for seat in PlayerSeat.allCases {
+        let setup = WireProjector.setup(
+          state: state,
+          seat: seat,
+          yourLook: seat == .playerOne ? p1Look : p2Look,
+          opponentLook: seat == .playerOne ? p2Look : p1Look,
+          yourUsername: seat == .playerOne ? "Ada" : "Babbage",
+          opponentUsername: seat == .playerOne ? "Babbage" : "Ada"
+        )
+        let progress = WireProjector.progress(state: state, seat: seat)
+        let history = state.history.map { WireProjector.turnResult($0, for: seat) }
+
+        var assembler = WireStateAssembler()
+        let board = assembler.assemble(
+          setup: setup,
+          progress: progress,
+          history: history,
+          receivedAt: receivedAt
+        )
+
+        let expected = state.visibleState(for: seat)
+        let assembled = board.visibleState
+
+        // Exact equality of all fields over the 3 scheduled categories.
+        let scheduled = WireProjector.scheduledCategories(in: state.schedule)
+        #expect(scheduled.count <= 3)
+        for category in scheduled {
+          #expect(assembled.myBases.base(for: category) == expected.myBases.base(for: category))
+          #expect(
+            assembled.opponentBases.base(for: category)
+              == expected.opponentBases.base(for: category)
+          )
+        }
+
+        // Normalize expected bases to the 3 scheduled categories and assert exact struct equality.
+        let expectedPruned = PlayerVisibleMatchState(
+          myBase: expected.myBase,
+          opponentBase: expected.opponentBase,
+          myBases: CategoryBaseProfile(
+            bases: WireProjector.prunedBases(expected.myBases, for: state.schedule)
+          ),
+          opponentBases: CategoryBaseProfile(
+            bases: WireProjector.prunedBases(expected.opponentBases, for: state.schedule)
+          ),
+          myAnchor: expected.myAnchor,
+          opponentAnchor: expected.opponentAnchor,
+          myAvailableOptions: expected.myAvailableOptions,
+          opponentAvailableOptions: expected.opponentAvailableOptions,
+          currentCategory: expected.currentCategory,
+          schedule: expected.schedule,
+          myHalfPoints: expected.myHalfPoints,
+          opponentHalfPoints: expected.opponentHalfPoints,
+          phase: expected.phase,
+          currentPrompt: expected.currentPrompt,
+          myPendingMove: expected.myPendingMove,
+          opponentHasSubmitted: expected.opponentHasSubmitted,
+          history: expected.history,
+          myConsecutiveMisses: expected.myConsecutiveMisses,
+          opponentConsecutiveMisses: expected.opponentConsecutiveMisses,
+          endReason: expected.endReason
+        )
+        #expect(assembled == expectedPruned)
+        #expect(board.rules == state.rules)
+        #expect(board.opponentHasLocked == expected.opponentHasSubmitted)
+      }
+    }
+  }
+
+  @Test("Incremental turnResolved and matchFinished updates stay identical to full projection")
+  func incrementalUpdatesMatchProjection() throws {
+    var rng = DeterministicRNG(seed: 99)
+    var state = MatchState.start(
+      p1Bases: sampleBasesA(),
+      p2Bases: sampleBasesB(),
+      rules: .standardOnline,
+      using: &rng
+    )
+    let now = ContinuousClock.now
+
+    let initialSetup = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    var assembler = WireStateAssembler()
+    _ = assembler.assemble(
+      setup: initialSetup,
+      progress: WireProjector.progress(state: state, seat: .playerOne),
+      history: [],
+      receivedAt: now
+    )
+
+    // Play 2 turns incrementally.
+    for _ in 0..<2 {
+      let turnIndex = try #require(state.currentTurnIndex)
+      let p1Opt = try #require(state.availableOptions(for: .playerOne).first)
+      let p2Opt = try #require(state.availableOptions(for: .playerTwo).last)
+      let (s1, _) = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerOne, turnIndex: turnIndex, ideology: p1Opt)
+      )
+      let (s2, res) = try MatchReducer.reduce(
+        state: s1,
+        event: .submitMove(seat: .playerTwo, turnIndex: turnIndex, ideology: p2Opt)
+      )
+      state = s2
+      let resolution = try #require(res)
+
+      let wireResolved = TurnResolved(
+        result: WireProjector.turnResult(resolution, for: .playerOne),
+        progress: WireProjector.progress(
+          state: state,
+          seat: .playerOne,
+          timer: WireTurnTimer(
+            turnIndex: resolution.turnIndex + 1,
+            opensInMs: 1_000,
+            remainingMs: 15_000,
+            limitMs: 15_000
+          )
+        )
+      )
+      let appliedOpt = assembler.apply(turnResolved: wireResolved, receivedAt: now)
+      let applied = try #require(appliedOpt)
+      #expect(applied.0 == resolution.visible(for: .playerOne))
+      #expect(applied.1.visibleState.history.count == state.history.count)
+      #expect(applied.1.visibleState.myHalfPoints == state.p1HalfPoints)
+      #expect(applied.1.deadline?.turnIndex == resolution.turnIndex + 1)
+    }
+
+    // Apply forfeit finish.
+    let forfeitTurn = try #require(state.currentTurnIndex)
+    let (finishedState, _) = try MatchReducer.reduce(
+      state: state,
+      event: .forfeit(seat: .playerTwo, turnIndex: forfeitTurn)
+    )
+    let wireFinished = try #require(
+      WireProjector.matchFinished(state: finishedState, seat: .playerOne)
+    )
+    let finishedBoardOpt = assembler.apply(matchFinished: wireFinished)
+    let finishedBoard = try #require(finishedBoardOpt)
+    #expect(finishedBoard.visibleState.phase == VisibleMatchPhase.finished(.youWon))
+    #expect(finishedBoard.visibleState.endReason == MatchEndReason.forfeitQuit)
+    #expect(finishedBoard.deadline == nil)
+  }
+
+  // MARK: - Scenario Builders
+
+  private func sampleBasesA() -> CategoryBaseProfile {
+    CategoryBaseProfile(bases: [
+      .monetarySurrealism: .radical,
+      .impossibleTransit: .liberal,
+      .publicSpectacle: .moderate,
+      .parlorBureaucracy: .conservative,
+      .celestialCustoms: .reactionary,
+    ])
+  }
+
+  private func sampleBasesB() -> CategoryBaseProfile {
+    CategoryBaseProfile(bases: [
+      .monetarySurrealism: .conservative,
+      .impossibleTransit: .reactionary,
+      .publicSpectacle: .radical,
+      .parlorBureaucracy: .liberal,
+      .celestialCustoms: .moderate,
+    ])
+  }
+
+  private func makeMultiTurnMidMatchState() throws -> MatchState {
+    var rng = DeterministicRNG(seed: 1)
+    var state = MatchState.start(
+      p1Bases: sampleBasesA(),
+      p2Bases: sampleBasesB(),
+      rules: .standardOnline,
+      using: &rng
+    )
+    for _ in 0..<4 {
+      let turnIndex = try #require(state.currentTurnIndex)
+      let m1 = try #require(state.availableOptions(for: .playerOne).first)
+      let m2 = try #require(state.availableOptions(for: .playerTwo).last)
+      (state, _) = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerOne, turnIndex: turnIndex, ideology: m1)
+      )
+      (state, _) = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerTwo, turnIndex: turnIndex, ideology: m2)
+      )
+    }
+    // Leave playerOne with a pending move on turn 4.
+    let turnIndex = try #require(state.currentTurnIndex)
+    let pending = try #require(state.availableOptions(for: .playerOne).first)
+    (state, _) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerOne, turnIndex: turnIndex, ideology: pending)
+    )
+    return state
+  }
+
+  private func makeSuddenDeathState() throws -> MatchState {
+    var rng = DeterministicRNG(seed: 2)
+    var state = MatchState.start(
+      p1Bases: .uniform(.moderate),
+      p2Bases: .uniform(.moderate),
+      rules: .standardOnline,
+      using: &rng
+    )
+    // Play identical moves every turn to tie through all 9 standard turns into sudden death.
+    for _ in 0..<state.rules.standardTurns {
+      let turnIndex = try #require(state.currentTurnIndex)
+      let pick = try #require(state.availableOptions(for: .playerOne).first)
+      (state, _) = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerOne, turnIndex: turnIndex, ideology: pick)
+      )
+      (state, _) = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerTwo, turnIndex: turnIndex, ideology: pick)
+      )
+    }
+    guard case .awaitingMoves(_, let isSD) = state.phase, isSD else {
+      throw AssemblerTestError.expectedSuddenDeath
+    }
+    return state
+  }
+
+  private func makeMissedTurnState() throws -> MatchState {
+    var rng = DeterministicRNG(seed: 3)
+    var state = MatchState.start(
+      p1Bases: sampleBasesA(),
+      p2Bases: sampleBasesB(),
+      rules: .standardOnline,
+      using: &rng
+    )
+    let turnIndex = try #require(state.currentTurnIndex)
+    let m1 = try #require(state.availableOptions(for: .playerOne).first)
+    (state, _) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerOne, turnIndex: turnIndex, ideology: m1)
+    )
+    (state, _) = try MatchReducer.reduce(
+      state: state,
+      event: .turnTimedOut(turnIndex: turnIndex)
+    )
+    return state
+  }
+
+  private func makeQuitForfeitState() throws -> MatchState {
+    var rng = DeterministicRNG(seed: 4)
+    var state = MatchState.start(
+      p1Bases: sampleBasesA(),
+      p2Bases: sampleBasesB(),
+      rules: .standardOnline,
+      using: &rng
+    )
+    let turnIndex = try #require(state.currentTurnIndex)
+    (state, _) = try MatchReducer.reduce(
+      state: state,
+      event: .forfeit(seat: .playerOne, turnIndex: turnIndex)
+    )
+    return state
+  }
+
+  private func makeCompletedMatchState() throws -> MatchState {
+    var rng = DeterministicRNG(seed: 5)
+    var state = MatchState.start(
+      p1Bases: sampleBasesA(),
+      p2Bases: sampleBasesB(),
+      rules: .standardOnline,
+      using: &rng
+    )
+    while !state.isFinished {
+      let turnIndex = try #require(state.currentTurnIndex)
+      let m1 = try #require(state.availableOptions(for: .playerOne).first)
+      let m2 = try #require(state.availableOptions(for: .playerTwo).last)
+      (state, _) = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerOne, turnIndex: turnIndex, ideology: m1)
+      )
+      (state, _) = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerTwo, turnIndex: turnIndex, ideology: m2)
+      )
+    }
+    return state
+  }
+}
+
+private enum AssemblerTestError: Error {
+  case expectedSuddenDeath
+}
+
+private struct DeterministicRNG: RandomNumberGenerator {
+  private var state: UInt64
+
+  init(seed: UInt64) {
+    self.state = seed
+  }
+
+  mutating func next() -> UInt64 {
+    state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+    return state
+  }
+}

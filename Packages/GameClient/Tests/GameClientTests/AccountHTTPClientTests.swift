@@ -216,6 +216,119 @@ struct AccountHTTPClientTests {
     #expect(await tokenStore.loadToken() == "valid-token")
   }
 
+  @Test("Unparseable 401 body still throws unauthorized and wipes matching token")
+  func unparseable401ThrowsUnauthorizedAndWipesToken() async throws {
+    let tokenStore = InMemoryTokenStore(initialToken: "expired-token")
+    let transport = MockHTTPTransport { _ in
+      HTTPResponse(statusCode: 401, body: Data("<html>Unauthorized</html>".utf8))
+    }
+    let client = AccountHTTPClient(
+      baseURL: try #require(URL(string: "https://api.example.com")),
+      transport: transport,
+      tokenStore: tokenStore
+    )
+
+    do {
+      _ = try await client.fetchAccount()
+      Issue.record("Expected 401 error")
+    } catch {
+      #expect(
+        error
+          == ClientHTTPError.server(
+            statusCode: 401,
+            code: .unauthorized,
+            retryAfter: nil,
+            message: "<html>Unauthorized</html>"
+          )
+      )
+    }
+    #expect(await tokenStore.loadToken() == nil)
+  }
+
+  @Test("401 on unauthenticated request or stale token does not wipe newer stored token")
+  func unauthorizedDoesNotWipeUnrelatedToken() async throws {
+    let tokenStore = InMemoryTokenStore(initialToken: "fresh-token")
+    let transport = MockHTTPTransport { request in
+      if request.url?.path == "/v1/auth/apple" {
+        return HTTPResponse(statusCode: 401, body: Data())
+      }
+      // Simulate token refresh happening in-flight while an older request was sent.
+      await tokenStore.saveToken("newer-token")
+      return HTTPResponse(statusCode: 401, body: Data())
+    }
+    let client = AccountHTTPClient(
+      baseURL: try #require(URL(string: "https://api.example.com")),
+      transport: transport,
+      tokenStore: tokenStore
+    )
+
+    do {
+      _ = try await client.signInWithApple(
+        nonce: "n", identityToken: "bad", authorizationCode: "bad")
+      Issue.record("Expected 401 error")
+    } catch {
+      #expect(
+        error == .server(statusCode: 401, code: .unauthorized, retryAfter: nil, message: "")
+      )
+    }
+    #expect(await tokenStore.loadToken() == "fresh-token")
+
+    do {
+      _ = try await client.fetchAccount()
+      Issue.record("Expected 401 error")
+    } catch {
+      #expect(
+        error == .server(statusCode: 401, code: .unauthorized, retryAfter: nil, message: "")
+      )
+    }
+    #expect(await tokenStore.loadToken() == "newer-token")
+  }
+
+  @Test("signOut clears local token even when network request fails")
+  func signOutClearsTokenOnNetworkFailure() async throws {
+    let tokenStore = InMemoryTokenStore(initialToken: "live-token")
+    let transport = MockHTTPTransport { _ in
+      throw URLError(.notConnectedToInternet)
+    }
+    let client = AccountHTTPClient(
+      baseURL: try #require(URL(string: "https://api.example.com")),
+      transport: transport,
+      tokenStore: tokenStore
+    )
+
+    do {
+      try await client.signOut()
+      Issue.record("Expected transport error")
+    } catch ClientHTTPError.transportFailed {
+      // Expected
+    } catch {
+      Issue.record("Unexpected error: \(error)")
+    }
+    #expect(await tokenStore.loadToken() == nil)
+  }
+
+  @Test("Token storage read failure throws tokenStorageFailed without wiping")
+  func tokenStorageFailureSurfacesTypedError() async throws {
+    let tokenStore = FailingTokenStore()
+    let transport = MockHTTPTransport { _ in
+      HTTPResponse(statusCode: 200, body: Data())
+    }
+    let client = AccountHTTPClient(
+      baseURL: try #require(URL(string: "https://api.example.com")),
+      transport: transport,
+      tokenStore: tokenStore
+    )
+
+    do {
+      _ = try await client.fetchAccount()
+      Issue.record("Expected tokenStorageFailed")
+    } catch ClientHTTPError.tokenStorageFailed {
+      // Expected
+    } catch {
+      Issue.record("Unexpected error: \(error)")
+    }
+  }
+
   #if DEBUG
     @Test("DebugTestSignInClient calls local test sign-in endpoint and saves token")
     func debugTestSignInSavesToken() async throws {
@@ -255,5 +368,21 @@ private struct MockHTTPTransport: HTTPTransport {
 
   func send(_ request: URLRequest) async throws -> HTTPResponse {
     try await handler(request)
+  }
+}
+
+private struct FailingTokenStore: TokenStoring {
+  struct StorageError: Error {}
+
+  func loadToken() async throws -> String? {
+    throw StorageError()
+  }
+
+  func saveToken(_ token: String) async throws {
+    throw StorageError()
+  }
+
+  func clearToken() async throws {
+    throw StorageError()
   }
 }

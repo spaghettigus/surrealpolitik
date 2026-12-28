@@ -36,10 +36,28 @@ public enum ClientForfeitSide: Equatable, Hashable, Sendable {
   case unknown(String)
 }
 
+public enum ClientMatchEndReason: Equatable, Hashable, Sendable {
+  case completed
+  case forfeitQuit
+  case forfeitMissedTurns
+  case doubleForfeit
+  case unknown(String)
+
+  public var coreReason: MatchEndReason? {
+    switch self {
+    case .completed: .completed
+    case .forfeitQuit: .forfeitQuit
+    case .forfeitMissedTurns: .forfeitMissedTurns
+    case .doubleForfeit: .doubleForfeit
+    case .unknown: nil
+    }
+  }
+}
+
 public struct ClientLastMatch: Equatable, Hashable, Sendable {
   public let matchId: UUID
   public let outcome: ClientMatchOutcome
-  public let reason: MatchEndReason
+  public let reason: ClientMatchEndReason
   public let forfeitedBy: ClientForfeitSide?
   public let opponentUsername: String?
   public let opponentLook: CandidateLook?
@@ -50,7 +68,7 @@ public struct ClientLastMatch: Equatable, Hashable, Sendable {
   public init(
     matchId: UUID,
     outcome: ClientMatchOutcome,
-    reason: MatchEndReason,
+    reason: ClientMatchEndReason,
     forfeitedBy: ClientForfeitSide? = nil,
     opponentUsername: String? = nil,
     opponentLook: CandidateLook? = nil,
@@ -105,7 +123,7 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
 }
 
 public struct ClientAuthSession: Equatable, Hashable, Sendable, CustomStringConvertible,
-  CustomDebugStringConvertible
+  CustomDebugStringConvertible, CustomReflectable
 {
   public let sessionToken: String
   public let expiresAt: Date
@@ -122,6 +140,18 @@ public struct ClientAuthSession: Equatable, Hashable, Sendable, CustomStringConv
   }
 
   public var debugDescription: String { description }
+
+  public var customMirror: Mirror {
+    Mirror(
+      self,
+      children: [
+        "sessionToken": "<redacted>",
+        "expiresAt": expiresAt,
+        "account": account,
+      ],
+      displayStyle: .struct
+    )
+  }
 }
 
 // MARK: - Match & Queue Types
@@ -197,14 +227,14 @@ public struct ClientMatchBoard: Equatable, Sendable {
 
 public struct ClientMatchFinished: Equatable, Hashable, Sendable {
   public let outcome: ClientMatchOutcome
-  public let reason: MatchEndReason
+  public let reason: ClientMatchEndReason
   public let forfeitedBy: ClientForfeitSide?
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
 
   public init(
     outcome: ClientMatchOutcome,
-    reason: MatchEndReason,
+    reason: ClientMatchEndReason,
     forfeitedBy: ClientForfeitSide? = nil,
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int
@@ -271,6 +301,7 @@ public enum ClientStopReason: Equatable, Hashable, Sendable {
   case protocolError
   case matchAbandoned
   case reconnectBudgetExhausted
+  case tokenStorageFailed
   case closedByUser
 }
 
@@ -293,6 +324,7 @@ public enum ClientMatchEvent: Equatable, Sendable {
   case resolved(VisibleTurnResolution, ClientMatchBoard)
   case finished(ClientMatchFinished)
   case rejected(ClientMoveRejection)
+  case quitFailed(message: String)
   case linkChanged(ClientLinkState)
   case unacknowledgedPickMissed(turnIndex: Int)
   case serverError(ClientServerError)
@@ -326,6 +358,7 @@ public enum ClientHTTPError: Error, Equatable, Sendable {
   case invalidResponse
   case decodingFailed(String)
   case transportFailed(String)
+  case tokenStorageFailed(String)
   case missingSessionToken
 }
 
@@ -352,14 +385,26 @@ extension ClientForfeitSide {
   }
 }
 
-extension MatchEndReason {
+extension ClientMatchEndReason {
   internal init(wire: WireEndReason) {
     switch wire {
     case .completed: self = .completed
     case .forfeitQuit: self = .forfeitQuit
     case .forfeitMissedTurns: self = .forfeitMissedTurns
     case .doubleForfeit: self = .doubleForfeit
-    case .unknown: self = .completed
+    case .unknown(let raw): self = .unknown(raw)
+    }
+  }
+}
+
+extension MatchEndReason {
+  internal init?(wire: WireEndReason) {
+    switch wire {
+    case .completed: self = .completed
+    case .forfeitQuit: self = .forfeitQuit
+    case .forfeitMissedTurns: self = .forfeitMissedTurns
+    case .doubleForfeit: self = .doubleForfeit
+    case .unknown: return nil
     }
   }
 }
@@ -369,7 +414,7 @@ extension ClientLastMatch {
     self.init(
       matchId: wire.matchId,
       outcome: ClientMatchOutcome(wire: wire.outcome),
-      reason: MatchEndReason(wire: wire.reason),
+      reason: ClientMatchEndReason(wire: wire.reason),
       forfeitedBy: wire.forfeitedBy.map(ClientForfeitSide.init(wire:)),
       opponentUsername: wire.opponentUsername,
       opponentLook: wire.opponentLook,

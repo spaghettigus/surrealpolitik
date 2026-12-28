@@ -49,17 +49,25 @@ public struct AccountHTTPClient: Sendable {
     )
     let wire: AuthSessionResponse = try decode(response.body)
     let session = ClientAuthSession(wire: wire)
-    await tokenStore.saveToken(session.sessionToken)
+    try await saveStoredToken(session.sessionToken)
     return session
   }
 
   public func signOut() async throws(ClientHTTPError) {
-    _ = try await perform(
-      method: "POST",
-      path: "/v1/auth/signout",
-      requiresAuth: true
-    )
-    await tokenStore.clearToken()
+    var requestError: ClientHTTPError?
+    do {
+      _ = try await perform(
+        method: "POST",
+        path: "/v1/auth/signout",
+        requiresAuth: true
+      )
+    } catch {
+      requestError = error
+    }
+    try await clearStoredToken()
+    if let requestError {
+      throw requestError
+    }
   }
 
   public func fetchAccount() async throws(ClientHTTPError) -> ClientAccount {
@@ -112,10 +120,34 @@ public struct AccountHTTPClient: Sendable {
       path: "/v1/account",
       requiresAuth: true
     )
-    await tokenStore.clearToken()
+    try await clearStoredToken()
   }
 
   // MARK: - Internal Helpers
+
+  internal func loadStoredToken() async throws(ClientHTTPError) -> String? {
+    do {
+      return try await tokenStore.loadToken()
+    } catch {
+      throw .tokenStorageFailed(error.localizedDescription)
+    }
+  }
+
+  internal func saveStoredToken(_ token: String) async throws(ClientHTTPError) {
+    do {
+      try await tokenStore.saveToken(token)
+    } catch {
+      throw .tokenStorageFailed(error.localizedDescription)
+    }
+  }
+
+  internal func clearStoredToken() async throws(ClientHTTPError) {
+    do {
+      try await tokenStore.clearToken()
+    } catch {
+      throw .tokenStorageFailed(error.localizedDescription)
+    }
+  }
 
   internal func perform(
     method: String,
@@ -132,10 +164,12 @@ public struct AccountHTTPClient: Sendable {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }
 
+    var attachedToken: String?
     if requiresAuth {
-      guard let token = await tokenStore.loadToken(), !token.isEmpty else {
+      guard let token = try await loadStoredToken(), !token.isEmpty else {
         throw .missingSessionToken
       }
+      attachedToken = token
       request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     }
 
@@ -149,7 +183,31 @@ public struct AccountHTTPClient: Sendable {
     }
 
     if response.statusCode == 401 {
-      await tokenStore.clearToken()
+      // Only wipe the stored token for authenticated requests whose token is still current.
+      if requiresAuth, let attachedToken {
+        let currentToken = try await loadStoredToken()
+        if currentToken == attachedToken {
+          try await clearStoredToken()
+        }
+      }
+      if let wireError = try? WireJSON.makeDecoder().decode(
+        HTTPErrorResponse.self,
+        from: response.body
+      ) {
+        throw .server(
+          statusCode: 401,
+          code: ClientHTTPErrorCode(wire: wireError.code),
+          retryAfter: wireError.retryAfter,
+          message: wireError.message
+        )
+      }
+      let message = String(data: response.body, encoding: .utf8)
+      throw .server(
+        statusCode: 401,
+        code: .unauthorized,
+        retryAfter: nil,
+        message: message
+      )
     }
 
     guard (200...299).contains(response.statusCode) else {

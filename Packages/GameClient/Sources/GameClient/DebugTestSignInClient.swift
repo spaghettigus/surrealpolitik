@@ -38,7 +38,7 @@
       )
       let wire: AuthSessionResponse = try accountClient.decode(response.body)
       let session = ClientAuthSession(wire: wire)
-      await tokenStore.saveToken(session.sessionToken)
+      try await accountClient.saveStoredToken(session.sessionToken)
       return session
     }
   }

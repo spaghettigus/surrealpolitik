@@ -13,21 +13,34 @@ Online networking, authentication, reconnect state machine, and wire-to-`GameCor
 - `Sources/GameClient/DebugTestSignInClient.swift`: Wholly enclosed in `#if DEBUG`; calls `POST /v1/auth/test-signin-local` for local simulator testing so Release builds contain zero copies of the route literal.
 - `Sources/GameClient/GameClient.swift`: Actor owning at most one live WebSocket connection with a single sequential receive loop, arrival-time timestamp capture, client-initiated 10s ping / 5s pong liveness timer, per-connection sequence deduplication and gap-triggered `requestSnapshot`, and unacknowledged pick replay/miss handling.
 
+## State
+
+- `ReconnectStateMachine` is a pure synchronous value-type reducer owning connection lifecycle state (`idle`, `connecting`, `live`, `waiting`, `suspended`, `stopped`), desired mode (`none`, `queue`, `match`), retry/4001 counters, and the 60-second match reconnect budget.
+- `GameClient` is an `actor` that owns the single live `WebSocketConnection` (if any), `connectionID` generation counter, `WireStateAssembler`, pending pick state, and all child tasks (`receiveLoopTask`, `livenessTask`, `reconnectTimerTask`, `budgetTimerTask`, `accountFetchTask`).
+- Retry and `4001` counters reset only on `.sessionConfirmed` (after receiving a real post-handshake server progress frame: `queueStatus`, `matchFound`, or `matchSnapshot`), never on TCP connect or bare `hello`.
+- `GameClient.deinit` cancels every actor-owned task, closes any active transport, and finishes the `events` stream.
+
+## Data
+
+- Bearer session tokens are persisted behind the throwing `TokenStoring` protocol (with `InMemoryTokenStore` for tests). Storage errors surface explicitly as `ClientHTTPError.tokenStorageFailed` / `ClientStopReason.tokenStorageFailed` without wiping stored credentials.
+- `ClientAuthSession` redacts `sessionToken` across `CustomStringConvertible`, `CustomDebugStringConvertible`, and `CustomReflectable` (`Mirror` / `dump`).
+- `AccountHTTPClient` wipes the stored token on HTTP `401` only for authenticated requests whose token still matches the currently stored token, and clears the local token on `signOut()` even if the network request fails.
+- `WireStateAssembler` projects wire frames into `GameCore.PlayerVisibleMatchState` without fabricating `.completed` or `.draw` for unknown wire values.
+
 ## Visibility Boundary
 
 Every source file in `Sources/GameClient/` imports `GameWire` using `internal import GameWire`. No `GameWire` DTO or enum appears in any `public` API of `GameClient`, preventing `GameUI` from coupling to wire types. `Tests/GameClientTests/VisibilityBoundaryTests.swift` imports only `GameCore` and `GameClient` to verify this boundary at compile time.
 
 ## Transport Close-Code Spike Result
 
-`Tests/GameClientTests/URLSessionCloseCodeSpikeTests.swift` spins up a local loopback RFC-6455 TCP WebSocket server using `Network` and `CryptoKit` (zero external dependencies) and sends explicit Close frames for codes `4001` (`roomMoved`), `4002` (`serverDraining`), `4003` (`sessionReplaced`), `4004` (`unauthorized`), and `4005` (`protocolError`).
+`Tests/GameClientTests/URLSessionCloseCodeSpikeTests.swift` spins up a local loopback RFC-6455 TCP WebSocket server using `Network` and `CryptoKit` (zero external dependencies) and tests both raw `URLSessionWebSocketTask` and the production `URLSessionWebSocketTransport` directly against close frames `4001` (`roomMoved`), `4002` (`serverDraining`), `4003` (`sessionReplaced`), `4004` (`unauthorized`), `4005` (`protocolError`), and HTTP `401` upgrade rejection.
 
-Verified empirically against Apple's `URLSessionWebSocketTask`:
-- `URLSessionWebSocketDelegate.urlSession(_:webSocketTask:didCloseWith:reason:)` surfaces the exact raw integer code (`4001-4005`) and UTF-8 reason payload for all five codes.
-- `task.closeCode.rawValue` and `task.closeReason` also report the exact code and reason once `task.receive()` terminates.
-- No extra wire closing message is needed.
+Verified empirically:
+- `URLSessionWebSocketTransport` coordinates `task.receive()` error handling with `URLSessionWebSocketDelegate` (`didCloseWith` / `didCompleteWithError`) so custom codes `4001-4005` and HTTP `401` upgrade rejections (mapped to `4004` `.unauthorized`) surface reliably.
+- `URLSessionWebSocketConnection.sendPing()` uses a lock-guarded single-resume continuation with `withTaskCancellationHandler`, so a dead socket never hangs the pong timeout.
 
 ## Reconnect and Zero-Socket Invariants
 
-- **Single socket / zero idle sockets:** `GameClient` owns at most one open WebSocket task (`openSocketCount <= 1`), and `openSocketCount == 0` whenever `desired == .none` (after `matchFinished`, `queueLeft(requested: true)`, `leaveQueue()`, `quitMatch()`, `close()`, `4003`, `4004`, `4005`, or reconnect budget exhaustion). Verified across 600 randomized event sequences in `ReconnectStateMachineTests`.
+- **Single socket / zero idle sockets:** `GameClient` owns at most one open WebSocket task (`openSocketCount <= 1`), advances its generation counter before every `await` in `openSocket()`, ignores stale drops while `.suspended`, and maintains `openSocketCount == 0` whenever `desired == .none` (after `matchFinished`, `queueLeft(requested: true)`, `leaveQueue()`, `quitMatch()`, `close()`, `4003`, `4004`, `4005`, `tokenStorageFailed`, or 60s reconnect budget exhaustion). Verified across 600 randomized event sequences in `ReconnectStateMachineTests`.
 - **Single receive loop:** Each live connection runs one sequential `for await` loop over its `AsyncStream` and never spawns a `Task` per incoming message.
-- **Liveness:** Because `URLSessionWebSocketTask` does not surface server pings, `GameClient` sends client pings every 10 seconds with a 5-second pong timeout on the injected `ClientClock`.
+- **Liveness:** Because `URLSessionWebSocketTask` does not surface server pings, `GameClient` sends client pings every 10 seconds with a 5-second pong timeout on the injected `ClientClock`, closing the dead socket directly if the timeout fires.

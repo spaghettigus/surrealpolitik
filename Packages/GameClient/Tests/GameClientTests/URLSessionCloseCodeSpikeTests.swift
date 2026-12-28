@@ -1,12 +1,15 @@
 import CryptoKit
 import Foundation
+import GameCore
 import Network
 import Testing
 import os
 
-/// Empirical spike proving whether Apple's `URLSessionWebSocketTask` reliably surfaces
-/// custom RFC-6455 close codes 4001-4005 via both `URLSessionWebSocketDelegate` and
-/// `task.closeCode.rawValue` over a real local loopback TCP WebSocket connection.
+@testable import GameClient
+
+/// Empirical spike proving that both raw `URLSessionWebSocketTask` and the production
+/// `URLSessionWebSocketTransport` reliably surface custom RFC-6455 close codes 4001-4005
+/// and HTTP 401 upgrade rejections over a real local loopback TCP connection.
 @Suite("URLSessionWebSocketTask Custom Close Code Spike")
 struct URLSessionCloseCodeSpikeTests {
   @Test(
@@ -29,9 +32,7 @@ struct URLSessionCloseCodeSpikeTests {
 
     let closeBox = CloseCaptureBox()
     let delegate = SpikeWebSocketDelegate { code, reason in
-      Task {
-        await closeBox.record(code: code, reason: reason)
-      }
+      closeBox.record(code: code, reason: reason)
     }
 
     let config = URLSessionConfiguration.ephemeral
@@ -58,39 +59,128 @@ struct URLSessionCloseCodeSpikeTests {
       #expect(String(data: taskReason, encoding: .utf8) == expectedReason)
     }
   }
+
+  @Test(
+    "Production URLSessionWebSocketTransport surfaces custom close codes 4001-4005",
+    arguments: [
+      (UInt16(4001), "roomMoved"),
+      (UInt16(4002), "serverDraining"),
+      (UInt16(4003), "sessionReplaced"),
+      (UInt16(4004), "unauthorized"),
+      (UInt16(4005), "protocolError"),
+    ]
+  )
+  func productionTransportSurfacesCustomCloseCodes(
+    expectedCode: UInt16,
+    expectedReason: String
+  ) async throws {
+    let server = try LocalCloseCodeWebSocketServer(
+      closeCode: expectedCode,
+      closeReason: expectedReason
+    )
+    let port = try await server.start()
+    defer { server.stop() }
+
+    let transport = URLSessionWebSocketTransport(configuration: .ephemeral)
+    let url = try #require(URL(string: "ws://127.0.0.1:\(port)/ws"))
+    let conn = try await transport.connect(url: url, bearerToken: "test-token")
+
+    var receivedClose: (UInt16?, String?)?
+    for await event in conn.inbound {
+      if case .closed(let code, let reason) = event {
+        receivedClose = (code, reason)
+        break
+      }
+    }
+    await conn.close(code: 1000, reason: nil)
+
+    let close = try #require(receivedClose)
+    #expect(close.0 == expectedCode)
+    #expect(close.1 == expectedReason)
+  }
+
+  @Test("Production URLSessionWebSocketTransport maps HTTP 401 upgrade rejection to unauthorized")
+  func http401UpgradeRejectionWipesTokenAndStops() async throws {
+    let server = try LocalHTTP401UpgradeServer()
+    let port = try await server.start()
+    defer { server.stop() }
+
+    let tokenStore = InMemoryTokenStore(initialToken: "expired-upgrade-token")
+    let transport = URLSessionWebSocketTransport(configuration: .ephemeral)
+    let accountClient = AccountHTTPClient(
+      baseURL: try #require(URL(string: "http://127.0.0.1:\(port)")),
+      transport: URLSessionHTTPTransport(session: URLSession(configuration: .ephemeral)),
+      tokenStore: tokenStore
+    )
+    let client = GameClient(
+      websocketURL: try #require(URL(string: "ws://127.0.0.1:\(port)/v1/ws")),
+      wsTransport: transport,
+      accountClient: accountClient,
+      tokenStore: tokenStore
+    )
+
+    await client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+
+    var stoppedUnauthorized = false
+    var seenEvents: [ClientLinkState] = []
+    for await event in client.events {
+      if case .linkChanged(let state) = event {
+        seenEvents.append(state)
+        if state == .stopped(reason: .unauthorized) {
+          stoppedUnauthorized = true
+          break
+        }
+        if state == .reconnecting {
+          break
+        }
+      }
+    }
+
+    #expect(stoppedUnauthorized, "Expected .stopped(.unauthorized), got \(seenEvents)")
+    #expect(await tokenStore.loadToken() == nil)
+    #expect(await client.openSocketCount == 0)
+    await client.close()
+  }
 }
 
 // MARK: - Minimal RFC-6455 Loopback Server (zero external dependencies)
 
-private actor CloseCaptureBox {
+private final class CloseCaptureBox: Sendable {
   struct Result: Sendable {
     let code: URLSessionWebSocketTask.CloseCode
     let reasonText: String?
   }
 
-  private var result: Result?
-  private var waiters: [CheckedContinuation<Result, any Error>] = []
+  private struct State: Sendable {
+    var result: Result?
+    var waiters: [UUID: CheckedContinuation<Result, any Error>] = [:]
+  }
+
+  private let state = OSAllocatedUnfairLock(initialState: State())
 
   func record(code: URLSessionWebSocketTask.CloseCode, reason: Data?) {
     let captured = Result(
       code: code,
       reasonText: reason.flatMap { String(data: $0, encoding: .utf8) }
     )
-    result = captured
-    let pending = waiters
-    waiters.removeAll()
+    let pending = state.withLock { box -> [CheckedContinuation<Result, any Error>] in
+      box.result = captured
+      let list = Array(box.waiters.values)
+      box.waiters.removeAll()
+      return list
+    }
     for waiter in pending {
       waiter.resume(returning: captured)
     }
   }
 
   func waitForClose(timeout: Duration) async throws -> Result {
-    if let result {
-      return result
+    if let existing = state.withLock({ $0.result }) {
+      return existing
     }
     return try await withThrowingTaskGroup(of: Result.self) { group in
       group.addTask {
-        try await self.waitIndefinitely()
+        try await self.waitWithCancellation()
       }
       group.addTask {
         try await Task.sleep(for: timeout)
@@ -102,12 +192,29 @@ private actor CloseCaptureBox {
     }
   }
 
-  private func waitIndefinitely() async throws -> Result {
-    if let result {
-      return result
-    }
-    return try await withCheckedThrowingContinuation { continuation in
-      waiters.append(continuation)
+  private func waitWithCancellation() async throws -> Result {
+    let id = UUID()
+    return try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { continuation in
+        let immediate: Swift.Result<Result, any Error>? = state.withLock { box in
+          if let existing = box.result {
+            return .success(existing)
+          }
+          if Task.isCancelled {
+            return .failure(CancellationError())
+          }
+          box.waiters[id] = continuation
+          return nil
+        }
+        if let immediate {
+          continuation.resume(with: immediate)
+        }
+      }
+    } onCancel: {
+      let cancelled = state.withLock { box in
+        box.waiters.removeValue(forKey: id)
+      }
+      cancelled?.resume(throwing: CancellationError())
     }
   }
 }
@@ -299,5 +406,89 @@ private final class LocalCloseCodeWebSocketServer: Sendable {
     frame.append(UInt8(code & 0xFF))
     frame.append(contentsOf: reasonBytes)
     return frame
+  }
+}
+
+private final class LocalHTTP401UpgradeServer: Sendable {
+  private let listener: NWListener
+  private let queue: DispatchQueue
+
+  init() throws {
+    self.listener = try NWListener(using: .tcp, on: .any)
+    self.queue = DispatchQueue(label: "com.surrealpolitik.ws-401-server")
+  }
+
+  func start() async throws -> UInt16 {
+    let queue = self.queue
+    listener.newConnectionHandler = { connection in
+      connection.start(queue: queue)
+      Self.respond401(connection: connection, buffer: Data())
+    }
+
+    return try await withCheckedThrowingContinuation { continuation in
+      let resumed = OSAllocatedUnfairLock(initialState: false)
+      listener.stateUpdateHandler = { [listener] state in
+        switch state {
+        case .ready:
+          let shouldResume = resumed.withLock { flag -> Bool in
+            guard !flag else { return false }
+            flag = true
+            return true
+          }
+          if shouldResume {
+            if let port = listener.port?.rawValue {
+              continuation.resume(returning: port)
+            } else {
+              continuation.resume(throwing: SpikeError.listenerFailed)
+            }
+          }
+        case .failed(let error):
+          let shouldResume = resumed.withLock { flag -> Bool in
+            guard !flag else { return false }
+            flag = true
+            return true
+          }
+          if shouldResume {
+            continuation.resume(throwing: error)
+          }
+        default:
+          break
+        }
+      }
+      listener.start(queue: queue)
+    }
+  }
+
+  func stop() {
+    listener.cancel()
+  }
+
+  private static func respond401(connection: NWConnection, buffer: Data) {
+    connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) {
+      data, _, isComplete, error in
+      if error != nil || (isComplete && (data?.isEmpty ?? true)) {
+        connection.cancel()
+        return
+      }
+      var nextBuffer = buffer
+      if let data {
+        nextBuffer.append(data)
+      }
+      let separator = Data("\r\n\r\n".utf8)
+      guard nextBuffer.range(of: separator) != nil else {
+        respond401(connection: connection, buffer: nextBuffer)
+        return
+      }
+      let response =
+        "HTTP/1.1 401 Unauthorized\r\n"
+        + "Content-Length: 0\r\n"
+        + "Connection: close\r\n\r\n"
+      connection.send(
+        content: Data(response.utf8),
+        completion: .contentProcessed { _ in
+          connection.cancel()
+        }
+      )
+    }
   }
 }

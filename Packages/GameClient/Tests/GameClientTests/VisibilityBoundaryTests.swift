@@ -28,6 +28,14 @@ struct VisibilityBoundaryTests {
     #expect(!String(reflecting: session).contains(secretToken))
     #expect(session.description.contains("<redacted>"))
     #expect(session.debugDescription.contains("<redacted>"))
+
+    var dumped = ""
+    dump(session, to: &dumped)
+    #expect(!dumped.contains(secretToken))
+    #expect(dumped.contains("<redacted>"))
+
+    let mirrorValues = Mirror(reflecting: session).children.map { String(describing: $0.value) }
+    #expect(!mirrorValues.contains { $0.contains(secretToken) })
   }
 
   @Test("Public types compile cleanly without importing GameWire")

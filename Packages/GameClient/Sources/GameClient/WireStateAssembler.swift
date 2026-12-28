@@ -93,18 +93,24 @@ internal struct WireStateAssembler: Sendable {
 
   internal mutating func apply(matchFinished: MatchFinished) -> ClientMatchBoard? {
     guard let existing = currentBoard else { return nil }
+    guard let visibleOutcome = ClientMatchOutcome(wire: matchFinished.outcome).visibleOutcome else {
+      return nil
+    }
     let state = existing.visibleState
-    let visibleOutcome = ClientMatchOutcome(wire: matchFinished.outcome).visibleOutcome ?? .draw
+    // Match GameCore.MatchState.currentCategory for finished matches: last resolved turn's category,
+    // or turn 0's category if the match ended before any turn resolved.
+    let finishedCategory =
+      state.history.last?.category ?? state.schedule.category(forTurn: 0, isSuddenDeath: false)
     let visible = PlayerVisibleMatchState(
-      myBase: state.myBase,
-      opponentBase: state.opponentBase,
+      myBase: state.myBases.base(for: finishedCategory),
+      opponentBase: state.opponentBases.base(for: finishedCategory),
       myBases: state.myBases,
       opponentBases: state.opponentBases,
       myAnchor: state.myAnchor,
       opponentAnchor: state.opponentAnchor,
       myAvailableOptions: state.myAvailableOptions,
       opponentAvailableOptions: state.opponentAvailableOptions,
-      currentCategory: state.currentCategory,
+      currentCategory: finishedCategory,
       schedule: state.schedule,
       myHalfPoints: matchFinished.yourTotalHalfPoints,
       opponentHalfPoints: matchFinished.opponentTotalHalfPoints,
@@ -243,8 +249,11 @@ internal struct WireStateAssembler: Sendable {
       phase = .awaitingMoves(turnIndex: turnIndex, isSuddenDeath: isSuddenDeath)
       endReason = nil
     case .finished(let outcome, let reason):
-      let mapped = ClientMatchOutcome(wire: outcome).visibleOutcome ?? .draw
-      phase = .finished(mapped)
+      if let mapped = ClientMatchOutcome(wire: outcome).visibleOutcome {
+        phase = .finished(mapped)
+      } else {
+        phase = .awaitingMoves(turnIndex: history.count, isSuddenDeath: false)
+      }
       endReason = MatchEndReason(wire: reason)
     case .unknown:
       phase = .awaitingMoves(turnIndex: 0, isSuddenDeath: false)

@@ -117,8 +117,8 @@ struct WireStateAssemblerTests {
       receivedAt: now
     )
 
-    // Play 2 turns incrementally.
-    for _ in 0..<2 {
+    // Play 3 turns incrementally to cross into category 2 (turn 3 is a category boundary).
+    for _ in 0..<3 {
       let turnIndex = try #require(state.currentTurnIndex)
       let p1Opt = try #require(state.availableOptions(for: .playerOne).first)
       let p2Opt = try #require(state.availableOptions(for: .playerTwo).last)
@@ -154,7 +154,7 @@ struct WireStateAssemblerTests {
       #expect(applied.1.deadline?.turnIndex == resolution.turnIndex + 1)
     }
 
-    // Apply forfeit finish.
+    // Apply forfeit finish at the category boundary (turn 3) and compare FULL PlayerVisibleMatchState.
     let forfeitTurn = try #require(state.currentTurnIndex)
     let (finishedState, _) = try MatchReducer.reduce(
       state: state,
@@ -165,9 +165,83 @@ struct WireStateAssemblerTests {
     )
     let finishedBoardOpt = assembler.apply(matchFinished: wireFinished)
     let finishedBoard = try #require(finishedBoardOpt)
-    #expect(finishedBoard.visibleState.phase == VisibleMatchPhase.finished(.youWon))
-    #expect(finishedBoard.visibleState.endReason == MatchEndReason.forfeitQuit)
+    let expected = finishedState.visibleState(for: .playerOne)
+    let expectedPruned = PlayerVisibleMatchState(
+      myBase: expected.myBase,
+      opponentBase: expected.opponentBase,
+      myBases: CategoryBaseProfile(
+        bases: WireProjector.prunedBases(expected.myBases, for: finishedState.schedule)
+      ),
+      opponentBases: CategoryBaseProfile(
+        bases: WireProjector.prunedBases(expected.opponentBases, for: finishedState.schedule)
+      ),
+      myAnchor: expected.myAnchor,
+      opponentAnchor: expected.opponentAnchor,
+      myAvailableOptions: expected.myAvailableOptions,
+      opponentAvailableOptions: expected.opponentAvailableOptions,
+      currentCategory: expected.currentCategory,
+      schedule: expected.schedule,
+      myHalfPoints: expected.myHalfPoints,
+      opponentHalfPoints: expected.opponentHalfPoints,
+      phase: expected.phase,
+      currentPrompt: expected.currentPrompt,
+      myPendingMove: expected.myPendingMove,
+      opponentHasSubmitted: expected.opponentHasSubmitted,
+      history: expected.history,
+      myConsecutiveMisses: expected.myConsecutiveMisses,
+      opponentConsecutiveMisses: expected.opponentConsecutiveMisses,
+      endReason: expected.endReason
+    )
+    #expect(finishedBoard.visibleState == expectedPruned)
     #expect(finishedBoard.deadline == nil)
+  }
+
+  @Test("Unknown wire end reason and outcome are never silently misclassified")
+  func unknownEndReasonAndOutcomeNotMisclassified() throws {
+    var rng = DeterministicRNG(seed: 101)
+    let state = MatchState.start(
+      p1Bases: sampleBasesA(),
+      p2Bases: sampleBasesB(),
+      rules: .standardOnline,
+      using: &rng
+    )
+    let setup = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    var assembler = WireStateAssembler()
+    _ = assembler.assemble(
+      setup: setup,
+      progress: WireProjector.progress(state: state, seat: .playerOne),
+      history: [],
+      receivedAt: ContinuousClock.now
+    )
+
+    // Unknown outcome must NOT fabricate .draw on the board.
+    let unknownOutcomeFinished = MatchFinished(
+      outcome: .unknown("futureOutcome"),
+      reason: .unknown("futureReason"),
+      forfeitedBy: nil,
+      yourTotalHalfPoints: 4,
+      opponentTotalHalfPoints: 4
+    )
+    #expect(assembler.apply(matchFinished: unknownOutcomeFinished) == nil)
+
+    // Known outcome + unknown reason must leave endReason == nil (never fabricate .completed).
+    let unknownReasonFinished = MatchFinished(
+      outcome: .youWon,
+      reason: .unknown("futureReason"),
+      forfeitedBy: nil,
+      yourTotalHalfPoints: 6,
+      opponentTotalHalfPoints: 2
+    )
+    let boardOpt = assembler.apply(matchFinished: unknownReasonFinished)
+    let board = try #require(boardOpt)
+    #expect(board.visibleState.phase == .finished(.youWon))
+    #expect(board.visibleState.endReason == nil)
+    #expect(ClientMatchEndReason(wire: .unknown("futureReason")) == .unknown("futureReason"))
   }
 
   // MARK: - Scenario Builders

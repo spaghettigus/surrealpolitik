@@ -5,15 +5,16 @@ import Testing
 
 @Suite("ReconnectStateMachine")
 struct ReconnectStateMachineTests {
-  @Test("Close 4001 roomMoved reconnects immediately 3 times then enters full-jitter backoff")
+  @Test("Close 4001 roomMoved after hello reconnects immediately 3 times then enters backoff")
   func close4001RoomMovedBehavior() {
     var sm = ReconnectStateMachine()
     _ = sm.reduce(event: .requestMatch)
-    _ = sm.reduce(event: .socketOpened)
+    _ = sm.reduce(event: .transportConnected)
+    _ = sm.reduce(event: .sessionConfirmed)
     #expect(sm.state == .live)
     #expect(sm.openSocketCount == 1)
 
-    // First 3 room moves reconnect immediately.
+    // First 3 room moves (even after transportConnected + hello) reconnect immediately.
     for move in 1...3 {
       let effects = sm.reduce(
         event: .closed(code: 4001, now: .seconds(move), jitterUnit: 1.0)
@@ -21,6 +22,10 @@ struct ReconnectStateMachineTests {
       #expect(effects.contains(.openSocket))
       #expect(effects.contains(.emitLinkState(.reconnecting)))
       #expect(sm.openSocketCount == 1)
+      #expect(sm.consecutiveRoomMoves == move)
+      // Simulate real server handshake before the next 4001: transport connects + hello arrives.
+      _ = sm.reduce(event: .transportConnected)
+      _ = sm.reduce(event: .helloReceived(hasActiveMatch: true))
       #expect(sm.consecutiveRoomMoves == move)
     }
 
@@ -34,12 +39,47 @@ struct ReconnectStateMachineTests {
     #expect(sm.state == .waiting(until: .milliseconds(4_500), attempt: 2))
   }
 
+  @Test("Offline/503 connect-then-drop escalates backoff without resetting on transportConnected")
+  func offlineConnectFailuresEscalateBackoff() {
+    var sm = ReconnectStateMachine()
+    _ = sm.reduce(event: .requestMatch)
+    _ = sm.reduce(event: .transportConnected)
+    #expect(sm.state == .connecting(attempt: 1))
+
+    // First drop at t=1s -> immediate retry + starts 60s budget timer.
+    let drop1 = sm.reduce(event: .networkDrop(now: .seconds(1), jitterUnit: 1.0))
+    #expect(drop1.contains(.openSocket))
+    #expect(drop1.contains(.startBudgetTimer(duration: .seconds(60))))
+
+    // Transport connects (before HTTP 503 fails receive) -> must NOT reset counters.
+    _ = sm.reduce(event: .transportConnected)
+    #expect(sm.hasDoneImmediateDropRetry == true)
+
+    // Second drop -> backoff 500ms.
+    let drop2 = sm.reduce(event: .networkDrop(now: .seconds(2), jitterUnit: 1.0))
+    #expect(drop2.contains(.scheduleReconnect(delay: .milliseconds(500))))
+
+    // Third drop after backoff -> backoff 1000ms.
+    _ = sm.reduce(event: .backoffElapsed)
+    _ = sm.reduce(event: .transportConnected)
+    let drop3 = sm.reduce(event: .networkDrop(now: .seconds(3), jitterUnit: 1.0))
+    #expect(drop3.contains(.scheduleReconnect(delay: .milliseconds(1_000))))
+
+    // Explicit 60s budget timer firing stops reconnect even while waiting.
+    let budget = sm.reduce(event: .reconnectBudgetElapsed)
+    #expect(sm.desired == .none)
+    #expect(sm.openSocketCount == 0)
+    #expect(sm.state == .stopped(.reconnectBudgetExhausted))
+    #expect(budget.contains(.emitLinkState(.stopped(reason: .reconnectBudgetExhausted))))
+  }
+
   @Test("Close 4002 serverDraining uses full-jitter backoff and re-sends joinQueue when queued")
   func close4002ServerDraining() {
     var sm = ReconnectStateMachine()
     _ = sm.reduce(event: .requestQueue)
-    let opened = sm.reduce(event: .socketOpened)
-    #expect(opened.contains(.sendJoinQueue))
+    let connected = sm.reduce(event: .transportConnected)
+    #expect(connected.contains(.sendJoinQueue))
+    _ = sm.reduce(event: .sessionConfirmed)
 
     let firstDrain = sm.reduce(event: .closed(code: 4002, now: .seconds(10), jitterUnit: 1.0))
     #expect(firstDrain.contains(.scheduleReconnect(delay: .milliseconds(500))))
@@ -50,8 +90,10 @@ struct ReconnectStateMachineTests {
     #expect(sm.openSocketCount == 1)
 
     // Reconnected while desired == .queue -> must re-send joinQueue.
-    let reopened = sm.reduce(event: .socketOpened)
-    #expect(reopened.contains(.sendJoinQueue))
+    let reconnected = sm.reduce(event: .transportConnected)
+    #expect(reconnected.contains(.sendJoinQueue))
+    let confirmed = sm.reduce(event: .sessionConfirmed)
+    #expect(confirmed.contains(.emitLinkState(.live)))
     #expect(sm.state == .live)
   }
 
@@ -78,7 +120,7 @@ struct ReconnectStateMachineTests {
   func close4003SessionReplaced() {
     var sm = ReconnectStateMachine()
     _ = sm.reduce(event: .requestMatch)
-    _ = sm.reduce(event: .socketOpened)
+    _ = sm.reduce(event: .sessionConfirmed)
 
     let effects = sm.reduce(event: .closed(code: 4003, now: .seconds(1)))
     #expect(sm.desired == .none)
@@ -92,7 +134,7 @@ struct ReconnectStateMachineTests {
   func close4004Unauthorized() {
     var sm = ReconnectStateMachine()
     _ = sm.reduce(event: .requestMatch)
-    _ = sm.reduce(event: .socketOpened)
+    _ = sm.reduce(event: .sessionConfirmed)
 
     let effects = sm.reduce(event: .closed(code: 4004, now: .seconds(1)))
     #expect(sm.desired == .none)
@@ -106,7 +148,7 @@ struct ReconnectStateMachineTests {
   func close4005ProtocolError() {
     var sm = ReconnectStateMachine()
     _ = sm.reduce(event: .requestQueue)
-    _ = sm.reduce(event: .socketOpened)
+    _ = sm.reduce(event: .sessionConfirmed)
 
     let effects = sm.reduce(event: .closed(code: 4005, now: .seconds(1)))
     #expect(sm.desired == .none)
@@ -119,7 +161,7 @@ struct ReconnectStateMachineTests {
   func networkDropAndMatchBudget() {
     var sm = ReconnectStateMachine()
     _ = sm.reduce(event: .requestMatch)
-    _ = sm.reduce(event: .socketOpened)
+    _ = sm.reduce(event: .sessionConfirmed)
 
     // First drop at t=10s -> immediate retry.
     let drop1 = sm.reduce(event: .networkDrop(now: .seconds(10), jitterUnit: 1.0))
@@ -145,7 +187,7 @@ struct ReconnectStateMachineTests {
     // Case 1: Queued -> background leaves queue and goes idle.
     var queued = ReconnectStateMachine()
     _ = queued.reduce(event: .requestQueue)
-    _ = queued.reduce(event: .socketOpened)
+    _ = queued.reduce(event: .sessionConfirmed)
 
     let bgQueue = queued.reduce(event: .appBackgrounded)
     #expect(queued.desired == .none)
@@ -153,10 +195,11 @@ struct ReconnectStateMachineTests {
     #expect(queued.state == .idle)
     #expect(bgQueue.contains(.closeSocket(sendLeaveQueue: true)))
 
-    // Case 2: In match -> background suspends without leaving, foreground fetches account and reconnects.
+    // Case 2: In match -> background suspends without leaving, ignores stale drops,
+    // foreground fetches account and reconnects (or backs off if account check fails).
     var inMatch = ReconnectStateMachine()
     _ = inMatch.reduce(event: .requestMatch)
-    _ = inMatch.reduce(event: .socketOpened)
+    _ = inMatch.reduce(event: .sessionConfirmed)
 
     let bgMatch = inMatch.reduce(event: .appBackgrounded)
     #expect(inMatch.desired == .match)
@@ -164,8 +207,18 @@ struct ReconnectStateMachineTests {
     #expect(inMatch.state == .suspended)
     #expect(bgMatch.contains(.closeSocket(sendLeaveQueue: false)))
 
+    // Stale transport drop while suspended must be ignored (no reconnect in background).
+    let staleDrop = inMatch.reduce(event: .networkDrop(now: .seconds(5), jitterUnit: 1.0))
+    #expect(staleDrop.isEmpty)
+    #expect(inMatch.state == .suspended)
+    #expect(inMatch.openSocketCount == 0)
+
     let fg = inMatch.reduce(event: .appForegrounded)
     #expect(fg == [.fetchAccount])
+
+    let failedCheck = inMatch.reduce(event: .accountCheckFailed(now: .seconds(6), jitterUnit: 1.0))
+    #expect(failedCheck.contains(.scheduleReconnect(delay: .milliseconds(500))))
+    #expect(failedCheck.contains(.emitLinkState(.reconnecting)))
 
     let active = inMatch.reduce(event: .accountChecked(activeMatchId: UUID()))
     #expect(active.contains(.openSocket))
@@ -177,7 +230,7 @@ struct ReconnectStateMachineTests {
   func helloWithoutActiveMatchFetchesLastMatch() {
     var sm = ReconnectStateMachine()
     _ = sm.reduce(event: .requestMatch)
-    _ = sm.reduce(event: .socketOpened)
+    _ = sm.reduce(event: .transportConnected)
 
     let effects = sm.reduce(event: .helloReceived(hasActiveMatch: false))
     #expect(sm.desired == .none)
@@ -202,6 +255,14 @@ struct ReconnectStateMachineTests {
         let jitter = Double(rng.next() % 1_000) / 1_000.0
         let event = randomEvent(using: &rng, now: now, jitter: jitter)
 
+        // Transport-level drops/closes tear down the existing socket BEFORE effects execute.
+        switch event {
+        case .closed, .networkDrop:
+          observedOpenSockets = 0
+        default:
+          break
+        }
+
         let effects = sm.reduce(event: event)
         for effect in effects {
           switch effect {
@@ -213,17 +274,12 @@ struct ReconnectStateMachineTests {
             break
           }
         }
-        switch event {
-        case .closed, .networkDrop:
-          observedOpenSockets = 0
-        default:
-          break
-        }
 
         // Core invariants after EVERY single event:
         #expect(sm.openSocketCount <= 1)
         #expect(sm.openSocketCount >= 0)
         #expect(observedOpenSockets <= 1)
+        #expect(observedOpenSockets == sm.openSocketCount)
         if sm.desired == .none {
           #expect(sm.openSocketCount == 0)
           #expect(observedOpenSockets == 0)
@@ -237,29 +293,33 @@ struct ReconnectStateMachineTests {
     now: Duration,
     jitter: Double
   ) -> ReconnectEvent {
-    switch rng.next() % 18 {
+    switch rng.next() % 21 {
     case 0: return .requestQueue
     case 1: return .requestMatch
-    case 2: return .socketOpened
-    case 3: return .helloReceived(hasActiveMatch: true)
-    case 4: return .helloReceived(hasActiveMatch: false)
-    case 5: return .matchFound
-    case 6: return .queueLeft(requested: true)
-    case 7: return .queueLeft(requested: false)
-    case 8: return .matchFinished
-    case 9: return .closed(code: 4001, now: now, jitterUnit: jitter)
-    case 10: return .closed(code: 4002, now: now, jitterUnit: jitter)
-    case 11: return .closed(code: 4003, now: now, jitterUnit: jitter)
-    case 12: return .closed(code: 4004, now: now, jitterUnit: jitter)
-    case 13: return .closed(code: 4005, now: now, jitterUnit: jitter)
-    case 14: return .networkDrop(now: now, jitterUnit: jitter)
-    case 15: return .backoffElapsed
-    case 16: return .appBackgrounded
+    case 2: return .transportConnected
+    case 3: return .sessionConfirmed
+    case 4: return .helloReceived(hasActiveMatch: true)
+    case 5: return .helloReceived(hasActiveMatch: false)
+    case 6: return .matchFound
+    case 7: return .queueLeft(requested: true)
+    case 8: return .queueLeft(requested: false)
+    case 9: return .matchFinished
+    case 10: return .closed(code: 4001, now: now, jitterUnit: jitter)
+    case 11: return .closed(code: 4002, now: now, jitterUnit: jitter)
+    case 12: return .closed(code: 4003, now: now, jitterUnit: jitter)
+    case 13: return .closed(code: 4004, now: now, jitterUnit: jitter)
+    case 14: return .closed(code: 4005, now: now, jitterUnit: jitter)
+    case 15: return .networkDrop(now: now, jitterUnit: jitter)
+    case 16: return .backoffElapsed
+    case 17: return .reconnectBudgetElapsed
+    case 18: return .appBackgrounded
+    case 19: return .accountCheckFailed(now: now, jitterUnit: jitter)
     default:
-      switch rng.next() % 4 {
+      switch rng.next() % 5 {
       case 0: return .appForegrounded
       case 1: return .accountChecked(activeMatchId: UUID())
       case 2: return .accountChecked(activeMatchId: nil)
+      case 3: return .tokenStorageFailed
       default: return .userLeft
       }
     }

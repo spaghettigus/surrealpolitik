@@ -41,6 +41,8 @@ public actor GameClient {
   private var assembler = WireStateAssembler()
   private var queuedIntent: QueuedIntent?
   private var activeMatchId: UUID?
+  private var awaitingResultForMatchId: UUID?
+  private var awaitingUnknownMatchResult: Bool = false
   private var pendingPick: PendingPick?
 
   private var connection: (any WebSocketConnection)?
@@ -48,6 +50,8 @@ public actor GameClient {
   private var receiveLoopTask: Task<Void, Never>?
   private var livenessTask: Task<Void, Never>?
   private var reconnectTimerTask: Task<Void, Never>?
+  private var budgetTimerTask: Task<Void, Never>?
+  private var accountFetchTask: Task<Void, Never>?
 
   private var nextClientSeq: Int = 1
   private var lastServerSeq: Int = 0
@@ -76,6 +80,20 @@ public actor GameClient {
     self.startedAt = clock.now
   }
 
+  deinit {
+    receiveLoopTask?.cancel()
+    livenessTask?.cancel()
+    reconnectTimerTask?.cancel()
+    budgetTimerTask?.cancel()
+    accountFetchTask?.cancel()
+    continuation.finish()
+    if let existing = connection {
+      Task {
+        await existing.close(code: 1000, reason: "clientDeallocated")
+      }
+    }
+  }
+
   public var currentLinkState: ClientLinkState {
     machine.state.linkState
   }
@@ -94,12 +112,15 @@ public actor GameClient {
     queuedIntent = QueuedIntent(bases: bases, look: look)
     pendingPick = nil
     activeMatchId = nil
+    awaitingResultForMatchId = nil
+    awaitingUnknownMatchResult = false
     assembler.reset()
     let effects = machine.reduce(event: .requestQueue)
     await execute(effects)
   }
 
   public func leaveQueue() async {
+    guard machine.desired == .queue else { return }
     queuedIntent = nil
     let effects = machine.reduce(event: .userLeft)
     await execute(effects)
@@ -114,26 +135,46 @@ public actor GameClient {
       retriedAfterSnapshot: false
     )
     let message = ClientMessage.submitMove(SubmitMove(turnIndex: turnIndex, ideology: ideology))
-    await sendEnvelope(message, seq: seq)
+    _ = await sendEnvelope(message, seq: seq)
   }
 
   public func quitMatch() async {
-    if connection != nil {
-      await sendEnvelope(.quitMatch)
+    guard connection != nil else {
+      continuation.yield(
+        .quitFailed(message: "Couldn't send forfeit while offline. Reconnect to leave.")
+      )
+      return
+    }
+    let sent = await sendEnvelope(.quitMatch)
+    guard sent else {
+      continuation.yield(
+        .quitFailed(message: "Couldn't send forfeit while offline. Reconnect to leave.")
+      )
+      return
     }
     queuedIntent = nil
     pendingPick = nil
     activeMatchId = nil
+    awaitingResultForMatchId = nil
+    awaitingUnknownMatchResult = false
     let effects = machine.reduce(event: .userLeft)
     await execute(effects)
   }
 
   public func reconnectToActiveMatch() async {
+    if activeMatchId == nil {
+      awaitingUnknownMatchResult = true
+    } else {
+      awaitingResultForMatchId = activeMatchId
+      awaitingUnknownMatchResult = false
+    }
     let effects = machine.reduce(event: .requestMatch)
     await execute(effects)
   }
 
   public func handleAppBackground() async {
+    // Invalidate any in-flight openSocket() awaiting tokenStore or transport.connect().
+    connectionID &+= 1
     let effects = machine.reduce(event: .appBackgrounded)
     await execute(effects)
   }
@@ -144,9 +185,16 @@ public actor GameClient {
   }
 
   public func close() async {
+    connectionID &+= 1
+    accountFetchTask?.cancel()
+    accountFetchTask = nil
+    budgetTimerTask?.cancel()
+    budgetTimerTask = nil
     queuedIntent = nil
     pendingPick = nil
     activeMatchId = nil
+    awaitingResultForMatchId = nil
+    awaitingUnknownMatchResult = false
     let effects = machine.reduce(event: .userLeft)
     await execute(effects)
   }
@@ -161,7 +209,7 @@ public actor GameClient {
 
       case .closeSocket(let sendLeaveQueue):
         if sendLeaveQueue, connection != nil {
-          await sendEnvelope(.leaveQueue)
+          _ = await sendEnvelope(.leaveQueue)
         }
         await tearDownSocket(closeCode: 1000, reason: "clientClosed")
 
@@ -172,17 +220,28 @@ public actor GameClient {
         reconnectTimerTask?.cancel()
         reconnectTimerTask = nil
 
+      case .startBudgetTimer(let duration):
+        startBudgetTimer(duration: duration)
+
+      case .cancelBudgetTimer:
+        budgetTimerTask?.cancel()
+        budgetTimerTask = nil
+
       case .sendJoinQueue:
         if let intent = queuedIntent {
           let payload = JoinQueue(bases: intent.bases.bases, look: intent.look)
-          await sendEnvelope(.joinQueue(payload))
+          _ = await sendEnvelope(.joinQueue(payload))
         }
 
       case .fetchAccount:
-        await performAccountCheck()
+        startAccountCheck()
 
       case .wipeToken:
-        await tokenStore.clearToken()
+        do {
+          try await tokenStore.clearToken()
+        } catch {
+          // Client is already transitioning to stopped(.unauthorized); ignore storage error here.
+        }
 
       case .emitLinkState(let linkState):
         continuation.yield(.linkChanged(linkState))
@@ -191,8 +250,39 @@ public actor GameClient {
   }
 
   private func openSocket() async {
-    await tearDownSocket(closeCode: nil, reason: nil)
-    guard let token = await tokenStore.loadToken(), !token.isEmpty else {
+    // Advance generation and detach any prior connection synchronously BEFORE the first await.
+    connectionID &+= 1
+    let currentID = connectionID
+    receiveLoopTask?.cancel()
+    receiveLoopTask = nil
+    livenessTask?.cancel()
+    livenessTask = nil
+    let previousConnection = connection
+    connection = nil
+
+    if let previousConnection {
+      await previousConnection.close(code: nil, reason: nil)
+    }
+
+    guard currentID == connectionID, machine.desired != .none, machine.state != .suspended else {
+      return
+    }
+
+    let loadedToken: String?
+    do {
+      loadedToken = try await tokenStore.loadToken()
+    } catch {
+      guard currentID == connectionID else { return }
+      let effects = machine.reduce(event: .tokenStorageFailed)
+      await execute(effects)
+      return
+    }
+
+    guard currentID == connectionID, machine.desired != .none, machine.state != .suspended else {
+      return
+    }
+
+    guard let token = loadedToken, !token.isEmpty else {
       let effects = machine.reduce(
         event: .closed(code: WireCloseCode.unauthorized.rawValue, now: elapsedSinceStart())
       )
@@ -200,13 +290,10 @@ public actor GameClient {
       return
     }
 
-    connectionID &+= 1
-    let currentID = connectionID
-
     do {
       let conn = try await wsTransport.connect(url: websocketURL, bearerToken: token)
-      // Verify we were not cancelled or replaced while awaiting connect.
-      guard currentID == connectionID, machine.desired != .none else {
+      // Verify we were not cancelled, suspended, or replaced while awaiting connect.
+      guard currentID == connectionID, machine.desired != .none, machine.state != .suspended else {
         await conn.close(code: 1000, reason: "staleConnect")
         return
       }
@@ -217,10 +304,11 @@ public actor GameClient {
       startReceiveLoop(connection: conn, id: currentID)
       startLivenessLoop(connection: conn, id: currentID)
 
-      let effects = machine.reduce(event: .socketOpened)
+      // Notify transport connected without resetting retry counters or emitting .live.
+      let effects = machine.reduce(event: .transportConnected)
       await execute(effects)
     } catch {
-      guard currentID == connectionID else { return }
+      guard currentID == connectionID, machine.state != .suspended else { return }
       let effects = machine.reduce(
         event: .networkDrop(now: elapsedSinceStart(), jitterUnit: jitterProvider())
       )
@@ -260,22 +348,60 @@ public actor GameClient {
     await execute(effects)
   }
 
+  private func startBudgetTimer(duration: Duration) {
+    budgetTimerTask?.cancel()
+    let clock = self.clock
+    budgetTimerTask = Task { [weak self] in
+      do {
+        try await clock.sleep(for: duration)
+      } catch {
+        return
+      }
+      guard !Task.isCancelled, let self else { return }
+      await self.handleReconnectBudgetElapsed()
+    }
+  }
+
+  private func handleReconnectBudgetElapsed() async {
+    budgetTimerTask = nil
+    let effects = machine.reduce(event: .reconnectBudgetElapsed)
+    await execute(effects)
+  }
+
+  private func startAccountCheck() {
+    accountFetchTask?.cancel()
+    accountFetchTask = Task { [weak self] in
+      guard let self else { return }
+      await self.performAccountCheck()
+    }
+  }
+
   private func performAccountCheck() async {
     do {
       let account = try await accountClient.fetchAccount()
-      if account.activeMatchId == nil, let lastMatch = account.lastMatch,
-        activeMatchId == nil || activeMatchId == lastMatch.matchId
-      {
-        let finished = ClientMatchFinished(
-          outcome: lastMatch.outcome,
-          reason: lastMatch.reason,
-          forfeitedBy: lastMatch.forfeitedBy,
-          yourTotalHalfPoints: lastMatch.yourTotalHalfPoints,
-          opponentTotalHalfPoints: lastMatch.opponentTotalHalfPoints
-        )
+      guard !Task.isCancelled else { return }
+      if let activeId = account.activeMatchId {
+        activeMatchId = activeId
+        awaitingResultForMatchId = activeId
+        awaitingUnknownMatchResult = false
+      } else {
+        if let lastMatch = account.lastMatch,
+          (awaitingResultForMatchId != nil && awaitingResultForMatchId == lastMatch.matchId)
+            || awaitingUnknownMatchResult
+        {
+          let finished = ClientMatchFinished(
+            outcome: lastMatch.outcome,
+            reason: lastMatch.reason,
+            forfeitedBy: lastMatch.forfeitedBy,
+            yourTotalHalfPoints: lastMatch.yourTotalHalfPoints,
+            opponentTotalHalfPoints: lastMatch.opponentTotalHalfPoints
+          )
+          continuation.yield(.finished(finished))
+        }
         activeMatchId = nil
+        awaitingResultForMatchId = nil
+        awaitingUnknownMatchResult = false
         pendingPick = nil
-        continuation.yield(.finished(finished))
       }
       let effects = machine.reduce(event: .accountChecked(activeMatchId: account.activeMatchId))
       await execute(effects)
@@ -284,8 +410,18 @@ public actor GameClient {
         event: .closed(code: WireCloseCode.unauthorized.rawValue, now: elapsedSinceStart())
       )
       await execute(effects)
+    } catch ClientHTTPError.tokenStorageFailed {
+      let effects = machine.reduce(event: .tokenStorageFailed)
+      await execute(effects)
     } catch {
-      // Transient HTTP error during foreground check; keep state unchanged so user can retry.
+      guard !Task.isCancelled else { return }
+      // Recover from transient foreground check failure when suspended in a match.
+      if machine.state == .suspended && machine.desired == .match {
+        let effects = machine.reduce(
+          event: .accountCheckFailed(now: elapsedSinceStart(), jitterUnit: jitterProvider())
+        )
+        await execute(effects)
+      }
     }
   }
 
@@ -313,7 +449,7 @@ public actor GameClient {
         } catch {
           return
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, self != nil else { return }
         let alive = await Self.pingWithTimeout(
           connection: connection,
           clock: clock,
@@ -345,6 +481,8 @@ public actor GameClient {
       group.addTask {
         do {
           try await clock.sleep(for: timeout)
+          // Close the dead socket directly so a blocked sendPing cannot hang the task group.
+          await connection.close(code: nil, reason: "pongTimeout")
           return false
         } catch {
           return false
@@ -414,12 +552,14 @@ public actor GameClient {
       let expectedSeq = lastServerSeq + 1
       lastServerSeq = envelope.seq
       if envelope.seq > expectedSeq {
-        await sendEnvelope(.requestSnapshot)
+        _ = await sendEnvelope(.requestSnapshot)
       }
     }
 
     if let matchId = envelope.matchId {
       activeMatchId = matchId
+      awaitingResultForMatchId = matchId
+      awaitingUnknownMatchResult = false
     }
 
     await handleServerMessage(envelope.message, receivedAt: receivedAt)
@@ -435,6 +575,8 @@ public actor GameClient {
       await execute(effects)
 
     case .queueStatus(let status):
+      let confirmEffects = machine.reduce(event: .sessionConfirmed)
+      await execute(confirmEffects)
       let progress = ClientQueueProgress(
         waitSeconds: status.waitedMs / 1_000,
         waitedMs: status.waitedMs,
@@ -451,6 +593,8 @@ public actor GameClient {
       queuedIntent = nil
       pendingPick = nil
       _ = machine.reduce(event: .matchFound)
+      let confirmEffects = machine.reduce(event: .sessionConfirmed)
+      await execute(confirmEffects)
       let board = assembler.assemble(
         setup: found.setup,
         progress: found.progress,
@@ -462,14 +606,16 @@ public actor GameClient {
     case .matchSnapshot(let snapshot):
       queuedIntent = nil
       _ = machine.reduce(event: .matchFound)
+      let confirmEffects = machine.reduce(event: .sessionConfirmed)
+      await execute(confirmEffects)
       let board = assembler.assemble(
         setup: snapshot.setup,
         progress: snapshot.progress,
         history: snapshot.history,
         receivedAt: receivedAt
       )
-      continuation.yield(.synced(board))
       await reconcilePendingPick(against: snapshot)
+      continuation.yield(.synced(board))
 
     case .moveAccepted(let ack):
       if let pending = pendingPick, pending.turnIndex == ack.turnIndex {
@@ -514,12 +660,14 @@ public actor GameClient {
     case .matchFinished(let finished):
       pendingPick = nil
       activeMatchId = nil
+      awaitingResultForMatchId = nil
+      awaitingUnknownMatchResult = false
       _ = assembler.apply(matchFinished: finished)
       continuation.yield(
         .finished(
           ClientMatchFinished(
             outcome: ClientMatchOutcome(wire: finished.outcome),
-            reason: MatchEndReason(wire: finished.reason),
+            reason: ClientMatchEndReason(wire: finished.reason),
             forfeitedBy: finished.forfeitedBy.map(ClientForfeitSide.init(wire:)),
             yourTotalHalfPoints: finished.yourTotalHalfPoints,
             opponentTotalHalfPoints: finished.opponentTotalHalfPoints
@@ -558,7 +706,7 @@ public actor GameClient {
           pending.retriedAfterSnapshot = true
           pendingPick = pending
           let seq = allocateClientSeq()
-          await sendEnvelope(
+          _ = await sendEnvelope(
             .submitMove(SubmitMove(turnIndex: pending.turnIndex, ideology: pending.ideology)),
             seq: seq
           )
@@ -591,8 +739,10 @@ public actor GameClient {
     return seq
   }
 
-  private func sendEnvelope(_ message: ClientMessage, seq: Int? = nil) async {
-    guard let connection else { return }
+  @discardableResult
+  private func sendEnvelope(_ message: ClientMessage, seq: Int? = nil) async -> Bool {
+    let sendID = self.connectionID
+    guard let connection else { return false }
     let envelope = WireEnvelope(
       matchId: activeMatchId,
       seq: seq ?? allocateClientSeq(),
@@ -600,15 +750,26 @@ public actor GameClient {
     )
     do {
       let data = try WireJSON.makeEncoder().encode(envelope)
-      guard let text = String(data: data, encoding: .utf8) else { return }
+      guard let text = String(data: data, encoding: .utf8) else { return false }
       try await connection.send(text: text)
+      return true
+    } catch WebSocketTransportError.unauthorized {
+      guard sendID == self.connectionID else { return false }
+      await tearDownSocket(closeCode: nil, reason: nil)
+      let effects = machine.reduce(
+        event: .closed(code: WireCloseCode.unauthorized.rawValue, now: elapsedSinceStart())
+      )
+      await execute(effects)
+      return false
     } catch {
-      // Send failure triggers reconnect via transport drop handling.
+      // Only tear down if this failure belongs to the currently active connection generation.
+      guard sendID == self.connectionID else { return false }
       await tearDownSocket(closeCode: nil, reason: nil)
       let effects = machine.reduce(
         event: .networkDrop(now: elapsedSinceStart(), jitterUnit: jitterProvider())
       )
       await execute(effects)
+      return false
     }
   }
 

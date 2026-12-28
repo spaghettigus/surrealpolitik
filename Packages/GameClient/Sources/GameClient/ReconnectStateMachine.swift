@@ -30,7 +30,8 @@ public enum ReconnectState: Equatable, Hashable, Sendable {
 public enum ReconnectEvent: Equatable, Hashable, Sendable {
   case requestQueue
   case requestMatch
-  case socketOpened
+  case transportConnected
+  case sessionConfirmed
   case helloReceived(hasActiveMatch: Bool)
   case matchFound
   case queueLeft(requested: Bool)
@@ -38,9 +39,12 @@ public enum ReconnectEvent: Equatable, Hashable, Sendable {
   case closed(code: UInt16?, now: Duration, jitterUnit: Double = 1.0)
   case networkDrop(now: Duration, jitterUnit: Double = 1.0)
   case backoffElapsed
+  case reconnectBudgetElapsed
   case appBackgrounded
   case appForegrounded
   case accountChecked(activeMatchId: UUID?)
+  case accountCheckFailed(now: Duration, jitterUnit: Double = 1.0)
+  case tokenStorageFailed
   case userLeft
 }
 
@@ -49,6 +53,8 @@ public enum ReconnectEffect: Equatable, Hashable, Sendable {
   case closeSocket(sendLeaveQueue: Bool)
   case scheduleReconnect(delay: Duration)
   case cancelReconnectTimer
+  case startBudgetTimer(duration: Duration)
+  case cancelBudgetTimer
   case sendJoinQueue
   case fetchAccount
   case wipeToken
@@ -79,7 +85,7 @@ public struct ReconnectStateMachine: Equatable, Sendable {
     switch event {
     case .requestQueue:
       desired = .queue
-      resetRetryCounters()
+      resetRetryCounters(into: &effects)
       switch state {
       case .live:
         effects.append(.sendJoinQueue)
@@ -94,7 +100,7 @@ public struct ReconnectStateMachine: Equatable, Sendable {
 
     case .requestMatch:
       desired = .match
-      resetRetryCounters()
+      resetRetryCounters(into: &effects)
       switch state {
       case .live, .connecting:
         break
@@ -105,23 +111,31 @@ public struct ReconnectStateMachine: Equatable, Sendable {
         openSocketIfNeeded(attempt: 1, linkState: .connecting, into: &effects)
       }
 
-    case .socketOpened:
+    case .transportConnected:
       guard desired != .none else {
         closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
         transition(to: .idle, into: &effects)
         break
       }
-      resetRetryCounters()
-      state = .live
-      effects.append(.emitLinkState(.live))
+      // Do NOT reset retry/4001 counters or emit .live here: a transport return can still fail
+      // before upgrade or receive hello + 4001. Only send joinQueue when queued.
       if desired == .queue {
         effects.append(.sendJoinQueue)
       }
 
+    case .sessionConfirmed:
+      guard desired != .none else {
+        closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
+        transition(to: .idle, into: &effects)
+        break
+      }
+      resetRetryCounters(into: &effects)
+      transition(to: .live, into: &effects)
+
     case .helloReceived(let hasActiveMatch):
       if desired == .match && !hasActiveMatch {
         desired = .none
-        resetRetryCounters()
+        resetRetryCounters(into: &effects)
         effects.append(.cancelReconnectTimer)
         closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
         transition(to: .idle, into: &effects)
@@ -136,7 +150,7 @@ public struct ReconnectStateMachine: Equatable, Sendable {
     case .queueLeft(let requested):
       if requested && desired == .queue {
         desired = .none
-        resetRetryCounters()
+        resetRetryCounters(into: &effects)
         effects.append(.cancelReconnectTimer)
         closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
         transition(to: .idle, into: &effects)
@@ -144,17 +158,25 @@ public struct ReconnectStateMachine: Equatable, Sendable {
 
     case .matchFinished:
       desired = .none
-      resetRetryCounters()
+      resetRetryCounters(into: &effects)
       effects.append(.cancelReconnectTimer)
       closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
       transition(to: .idle, into: &effects)
 
     case .closed(let code, let now, let jitterUnit):
       openSocketCount = 0
+      // Ignore stale non-terminal disconnects while suspended in the background.
+      if state == .suspended, !Self.isTerminalCloseCode(code) {
+        break
+      }
       handleDisconnect(closeCode: code, now: now, jitterUnit: jitterUnit, into: &effects)
 
     case .networkDrop(let now, let jitterUnit):
       openSocketCount = 0
+      // Ignore stale transport drops while suspended in the background.
+      if state == .suspended {
+        break
+      }
       handleDisconnect(closeCode: nil, now: now, jitterUnit: jitterUnit, into: &effects)
 
     case .backoffElapsed:
@@ -165,16 +187,21 @@ public struct ReconnectStateMachine: Equatable, Sendable {
       }
       openSocketIfNeeded(attempt: attempt, linkState: .reconnecting, into: &effects)
 
+    case .reconnectBudgetElapsed:
+      guard desired == .match, disconnectedSince != nil else { break }
+      closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
+      stop(reason: .reconnectBudgetExhausted, wipeToken: false, into: &effects)
+
     case .appBackgrounded:
       effects.append(.cancelReconnectTimer)
       switch desired {
       case .queue:
         desired = .none
-        resetRetryCounters()
+        resetRetryCounters(into: &effects)
         closeSocketIfOpen(sendLeaveQueue: true, into: &effects)
         transition(to: .idle, into: &effects)
       case .match:
-        resetRetryCounters()
+        resetRetryCounters(into: &effects)
         closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
         transition(to: .suspended, into: &effects)
       case .none:
@@ -190,7 +217,7 @@ public struct ReconnectStateMachine: Equatable, Sendable {
     case .accountChecked(let activeMatchId):
       if activeMatchId != nil {
         desired = .match
-        resetRetryCounters()
+        resetRetryCounters(into: &effects)
         switch state {
         case .live, .connecting:
           break
@@ -202,15 +229,24 @@ public struct ReconnectStateMachine: Equatable, Sendable {
         }
       } else if state == .suspended {
         desired = .none
-        resetRetryCounters()
+        resetRetryCounters(into: &effects)
         closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
         transition(to: .idle, into: &effects)
       }
 
+    case .accountCheckFailed(let now, let jitterUnit):
+      guard state == .suspended, desired == .match else { break }
+      if checkMatchBudgetExceeded(now: now, into: &effects) { break }
+      scheduleBackoff(now: now, jitterUnit: jitterUnit, into: &effects)
+
+    case .tokenStorageFailed:
+      closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
+      stop(reason: .tokenStorageFailed, wipeToken: false, into: &effects)
+
     case .userLeft:
       let shouldLeaveQueue = desired == .queue
       desired = .none
-      resetRetryCounters()
+      resetRetryCounters(into: &effects)
       effects.append(.cancelReconnectTimer)
       closeSocketIfOpen(sendLeaveQueue: shouldLeaveQueue, into: &effects)
       transition(to: .idle, into: &effects)
@@ -249,6 +285,7 @@ public struct ReconnectStateMachine: Equatable, Sendable {
           transition(to: .idle, into: &effects)
           return
         }
+        if checkMatchBudgetExceeded(now: now, into: &effects) { return }
         consecutiveRoomMoves += 1
         if consecutiveRoomMoves <= Self.maxImmediateRoomMoves {
           openSocketIfNeeded(
@@ -294,6 +331,9 @@ public struct ReconnectStateMachine: Equatable, Sendable {
   ) -> Bool {
     if disconnectedSince == nil {
       disconnectedSince = now
+      if desired == .match {
+        effects.append(.startBudgetTimer(duration: Self.matchReconnectBudget))
+      }
     }
     guard desired == .match, let start = disconnectedSince else {
       return false
@@ -334,7 +374,7 @@ public struct ReconnectStateMachine: Equatable, Sendable {
     into effects: inout [ReconnectEffect]
   ) {
     desired = .none
-    resetRetryCounters()
+    resetRetryCounters(into: &effects)
     openSocketCount = 0
     effects.append(.cancelReconnectTimer)
     if wipeToken {
@@ -377,10 +417,24 @@ public struct ReconnectStateMachine: Equatable, Sendable {
     }
   }
 
-  private mutating func resetRetryCounters() {
+  private mutating func resetRetryCounters(into effects: inout [ReconnectEffect]) {
+    let hadBudget = disconnectedSince != nil
     consecutiveRoomMoves = 0
     backoffAttempt = 0
     hasDoneImmediateDropRetry = false
     disconnectedSince = nil
+    if hadBudget {
+      effects.append(.cancelBudgetTimer)
+    }
+  }
+
+  private static func isTerminalCloseCode(_ code: UInt16?) -> Bool {
+    guard let code, let wireCode = WireCloseCode(rawValue: code) else { return false }
+    switch wireCode {
+    case .sessionReplaced, .unauthorized, .protocolError:
+      return true
+    case .roomMoved, .serverDraining:
+      return false
+    }
   }
 }

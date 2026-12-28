@@ -1,13 +1,14 @@
 import Foundation
+internal import GameWire
 import os
 
 // MARK: - Token Storage
 
 /// Persistent or in-memory bearer session token store.
 public protocol TokenStoring: Sendable {
-  func loadToken() async -> String?
-  func saveToken(_ token: String) async
-  func clearToken() async
+  func loadToken() async throws -> String?
+  func saveToken(_ token: String) async throws
+  func clearToken() async throws
 }
 
 /// Simple actor-backed in-memory token store for tests and ephemeral sessions.
@@ -94,6 +95,7 @@ public protocol WebSocketTransport: Sendable {
 public enum WebSocketTransportError: Error, Equatable, Sendable {
   case pingFailed(String)
   case sendFailed(String)
+  case unauthorized
   case connectionClosed
 }
 
@@ -118,8 +120,16 @@ public final class URLSessionWebSocketTransport: WebSocketTransport, Sendable {
 private final class URLSessionWebSocketConnection: WebSocketConnection, Sendable {
   private struct CloseInfo: Sendable {
     var didFinish: Bool = false
+    var didReceiveDelegateCallback: Bool = false
     var closeCode: UInt16?
     var closeReason: String?
+    var httpStatusCode: Int?
+    var delegateWaiter: CheckedContinuation<Void, Never>?
+  }
+
+  private struct PingState: Sendable {
+    var completed: Bool = false
+    var continuation: CheckedContinuation<Void, any Error>?
   }
 
   let inbound: AsyncStream<WebSocketInboundEvent>
@@ -141,30 +151,54 @@ private final class URLSessionWebSocketConnection: WebSocketConnection, Sendable
     let delegate = WebSocketDelegateProxy(
       onClose: { code, reason in
         let reasonText = reason.flatMap { String(data: $0, encoding: .utf8) }
-        let shouldYield = closeState.withLock { state -> Bool in
-          state.closeCode = UInt16(exactly: code.rawValue)
-          state.closeReason = reasonText
-          guard !state.didFinish else { return false }
+        let rawCode = UInt16(exactly: code.rawValue).flatMap { $0 == 0 ? nil : $0 }
+        let (shouldYield, waiter) = closeState.withLock {
+          state -> (Bool, CheckedContinuation<Void, Never>?) in
+          state.didReceiveDelegateCallback = true
+          if let rawCode {
+            state.closeCode = rawCode
+            state.closeReason = reasonText
+          }
+          let pendingWaiter = state.delegateWaiter
+          state.delegateWaiter = nil
+          guard !state.didFinish else { return (false, pendingWaiter) }
           state.didFinish = true
-          return true
+          return (true, pendingWaiter)
         }
+        waiter?.resume()
         if shouldYield {
-          continuation.yield(.closed(code: UInt16(exactly: code.rawValue), reason: reasonText))
+          continuation.yield(.closed(code: rawCode, reason: reasonText))
           continuation.finish()
         }
       },
-      onComplete: { error in
-        let event: WebSocketInboundEvent? = closeState.withLock { state in
-          guard !state.didFinish else { return nil }
+      onComplete: { httpStatus, error in
+        let (event, waiter) = closeState.withLock {
+          state -> (WebSocketInboundEvent?, CheckedContinuation<Void, Never>?) in
+          state.didReceiveDelegateCallback = true
+          if let httpStatus {
+            state.httpStatusCode = httpStatus
+          }
+          let pendingWaiter = state.delegateWaiter
+          state.delegateWaiter = nil
+          guard !state.didFinish else { return (nil, pendingWaiter) }
           state.didFinish = true
+          if httpStatus == 401 || state.httpStatusCode == 401
+            || Self.isUnauthorizedError(error)
+          {
+            return (
+              .closed(code: WireCloseCode.unauthorized.rawValue, reason: "httpUnauthorized"),
+              pendingWaiter
+            )
+          }
           if let code = state.closeCode {
-            return .closed(code: code, reason: state.closeReason)
+            return (.closed(code: code, reason: state.closeReason), pendingWaiter)
           }
           if let error {
-            return .failed(error.localizedDescription)
+            return (.failed(error.localizedDescription), pendingWaiter)
           }
-          return .closed(code: nil, reason: nil)
+          return (.closed(code: nil, reason: nil), pendingWaiter)
         }
+        waiter?.resume()
         if let event {
           continuation.yield(event)
           continuation.finish()
@@ -192,13 +226,33 @@ private final class URLSessionWebSocketConnection: WebSocketConnection, Sendable
             break
           }
         } catch {
-          let code = UInt16(exactly: task.closeCode.rawValue)
-          let reason = task.closeReason.flatMap { String(data: $0, encoding: .utf8) }
+          let initialUnauthorized = Self.isHTTPUnauthorized(task: task, error: error)
+          let initialCode = UInt16(exactly: task.closeCode.rawValue).flatMap { $0 == 0 ? nil : $0 }
+
+          // If neither an HTTP 401 nor a non-zero close code is visible yet, wait briefly for
+          // URLSessionWebSocketDelegate (didCloseWith / didCompleteWithError) to deliver it.
+          if !initialUnauthorized && initialCode == nil {
+            await Self.waitForDelegateCallback(
+              closeState: closeState,
+              timeout: .milliseconds(250)
+            )
+          }
+
+          let finalUnauthorized = Self.isHTTPUnauthorized(task: task, error: error)
+          let finalCode = UInt16(exactly: task.closeCode.rawValue).flatMap { $0 == 0 ? nil : $0 }
+          let finalReason = task.closeReason.flatMap { String(data: $0, encoding: .utf8) }
+
           let event: WebSocketInboundEvent? = closeState.withLock { state in
             guard !state.didFinish else { return nil }
             state.didFinish = true
-            let resolvedCode = state.closeCode ?? (code == 0 ? nil : code)
-            let resolvedReason = state.closeReason ?? reason
+            if finalUnauthorized || state.httpStatusCode == 401 {
+              return .closed(
+                code: WireCloseCode.unauthorized.rawValue,
+                reason: "httpUnauthorized"
+              )
+            }
+            let resolvedCode = state.closeCode ?? finalCode
+            let resolvedReason = state.closeReason ?? finalReason
             if let resolvedCode {
               return .closed(code: resolvedCode, reason: resolvedReason)
             }
@@ -217,23 +271,124 @@ private final class URLSessionWebSocketConnection: WebSocketConnection, Sendable
     task.resume()
   }
 
+  private static func waitForDelegateCallback(
+    closeState: OSAllocatedUnfairLock<CloseInfo>,
+    timeout: Duration
+  ) async {
+    let alreadyDone = closeState.withLock { $0.didReceiveDelegateCallback || $0.didFinish }
+    if alreadyDone { return }
+
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask {
+        await withTaskCancellationHandler {
+          await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            let shouldResumeNow = closeState.withLock { state -> Bool in
+              if state.didReceiveDelegateCallback || state.didFinish || Task.isCancelled {
+                return true
+              }
+              state.delegateWaiter = cont
+              return false
+            }
+            if shouldResumeNow {
+              cont.resume()
+            }
+          }
+        } onCancel: {
+          let waiter = closeState.withLock { state -> CheckedContinuation<Void, Never>? in
+            let w = state.delegateWaiter
+            state.delegateWaiter = nil
+            return w
+          }
+          waiter?.resume()
+        }
+      }
+      group.addTask {
+        try? await Task.sleep(for: timeout)
+      }
+      _ = await group.next()
+      group.cancelAll()
+    }
+  }
+
   func send(text: String) async throws {
     do {
       try await task.send(.string(text))
     } catch {
+      if Self.isHTTPUnauthorized(task: task, error: error) {
+        throw WebSocketTransportError.unauthorized
+      }
       throw WebSocketTransportError.sendFailed(error.localizedDescription)
     }
   }
 
+  private static func isHTTPUnauthorized(task: URLSessionTask, error: (any Error)?) -> Bool {
+    if (task.response as? HTTPURLResponse)?.statusCode == 401 {
+      return true
+    }
+    return isUnauthorizedError(error)
+  }
+
+  private static func isUnauthorizedError(_ error: (any Error)?) -> Bool {
+    guard let error else { return false }
+    if let urlError = error as? URLError, urlError.code == .userAuthenticationRequired {
+      return true
+    }
+    let nsError = error as NSError
+    if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorUserAuthenticationRequired {
+      return true
+    }
+    if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError,
+      underlying.domain == NSURLErrorDomain
+        && underlying.code == NSURLErrorUserAuthenticationRequired
+    {
+      return true
+    }
+    return false
+  }
+
   func sendPing() async throws {
-    try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, any Error>) in
-      task.sendPing { error in
-        if let error {
-          cont.resume(throwing: WebSocketTransportError.pingFailed(error.localizedDescription))
-        } else {
-          cont.resume()
+    let pingState = OSAllocatedUnfairLock(initialState: PingState())
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, any Error>) in
+        let cancelledEarly = pingState.withLock { state -> Bool in
+          if state.completed || Task.isCancelled {
+            state.completed = true
+            return true
+          }
+          state.continuation = cont
+          return false
+        }
+        if cancelledEarly {
+          cont.resume(throwing: CancellationError())
+          return
+        }
+        task.sendPing { error in
+          let pending = pingState.withLock { state -> CheckedContinuation<Void, any Error>? in
+            guard !state.completed else { return nil }
+            state.completed = true
+            let c = state.continuation
+            state.continuation = nil
+            return c
+          }
+          guard let pending else { return }
+          if let error {
+            pending.resume(
+              throwing: WebSocketTransportError.pingFailed(error.localizedDescription)
+            )
+          } else {
+            pending.resume()
+          }
         }
       }
+    } onCancel: {
+      let pending = pingState.withLock { state -> CheckedContinuation<Void, any Error>? in
+        guard !state.completed else { return nil }
+        state.completed = true
+        let c = state.continuation
+        state.continuation = nil
+        return c
+      }
+      pending?.resume(throwing: CancellationError())
     }
   }
 
@@ -241,11 +396,15 @@ private final class URLSessionWebSocketConnection: WebSocketConnection, Sendable
     let closeCode =
       code.flatMap { URLSessionWebSocketTask.CloseCode(rawValue: Int($0)) } ?? .normalClosure
     let reasonData = reason.map { Data($0.utf8) }
-    let shouldFinish = closeState.withLock { state -> Bool in
-      guard !state.didFinish else { return false }
+    let (shouldFinish, waiter) = closeState.withLock {
+      state -> (Bool, CheckedContinuation<Void, Never>?) in
+      let pendingWaiter = state.delegateWaiter
+      state.delegateWaiter = nil
+      guard !state.didFinish else { return (false, pendingWaiter) }
       state.didFinish = true
-      return true
+      return (true, pendingWaiter)
     }
+    waiter?.resume()
     readerTask.withLock { task -> Task<Void, Never>? in
       let existing = task
       task = nil
@@ -261,11 +420,11 @@ private final class URLSessionWebSocketConnection: WebSocketConnection, Sendable
 
 private final class WebSocketDelegateProxy: NSObject, URLSessionWebSocketDelegate, Sendable {
   private let onClose: @Sendable (URLSessionWebSocketTask.CloseCode, Data?) -> Void
-  private let onComplete: @Sendable ((any Error)?) -> Void
+  private let onComplete: @Sendable (Int?, (any Error)?) -> Void
 
   init(
     onClose: @escaping @Sendable (URLSessionWebSocketTask.CloseCode, Data?) -> Void,
-    onComplete: @escaping @Sendable ((any Error)?) -> Void
+    onComplete: @escaping @Sendable (Int?, (any Error)?) -> Void
   ) {
     self.onClose = onClose
     self.onComplete = onComplete
@@ -285,6 +444,7 @@ private final class WebSocketDelegateProxy: NSObject, URLSessionWebSocketDelegat
     task: URLSessionTask,
     didCompleteWithError error: (any Error)?
   ) {
-    onComplete(error)
+    let statusCode = (task.response as? HTTPURLResponse)?.statusCode
+    onComplete(statusCode, error)
   }
 }

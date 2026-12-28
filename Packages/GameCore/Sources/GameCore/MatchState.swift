@@ -15,6 +15,13 @@ public enum MatchOutcome: Codable, Hashable, Sendable {
   case draw
 }
 
+public enum MatchEndReason: String, Codable, Hashable, Sendable {
+  case completed
+  case forfeitQuit
+  case forfeitMissedTurns
+  case doubleForfeit
+}
+
 public enum MatchPhase: Codable, Hashable, Sendable {
   case awaitingMoves(turnIndex: Int, isSuddenDeath: Bool)
   case finished(MatchOutcome)
@@ -201,6 +208,9 @@ public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
   public let myPendingMove: Ideology?
   public let opponentHasSubmitted: Bool
   public let history: [VisibleTurnResolution]
+  public let myConsecutiveMisses: Int
+  public let opponentConsecutiveMisses: Int
+  public let endReason: MatchEndReason?
 
   public var isFinished: Bool {
     if case .finished = phase {
@@ -227,7 +237,10 @@ public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
     currentPrompt: DebatePrompt?,
     myPendingMove: Ideology?,
     opponentHasSubmitted: Bool,
-    history: [VisibleTurnResolution]
+    history: [VisibleTurnResolution],
+    myConsecutiveMisses: Int = 0,
+    opponentConsecutiveMisses: Int = 0,
+    endReason: MatchEndReason? = nil
   ) {
     self.seat = seat
     self.myBase = myBase
@@ -247,6 +260,9 @@ public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
     self.myPendingMove = myPendingMove
     self.opponentHasSubmitted = opponentHasSubmitted
     self.history = history
+    self.myConsecutiveMisses = myConsecutiveMisses
+    self.opponentConsecutiveMisses = opponentConsecutiveMisses
+    self.endReason = endReason
   }
 }
 
@@ -263,6 +279,10 @@ public struct MatchState: Codable, Hashable, Sendable {
   public internal(set) var pendingP1Move: Ideology?
   public internal(set) var pendingP2Move: Ideology?
   public internal(set) var history: [TurnResolution]
+  public internal(set) var endReason: MatchEndReason?
+  public internal(set) var forfeitedBy: PlayerSeat?
+  public internal(set) var p1ConsecutiveMisses: Int
+  public internal(set) var p2ConsecutiveMisses: Int
 
   public init(
     p1Bases: CategoryBaseProfile,
@@ -285,6 +305,10 @@ public struct MatchState: Codable, Hashable, Sendable {
     self.pendingP1Move = nil
     self.pendingP2Move = nil
     self.history = []
+    self.endReason = nil
+    self.forfeitedBy = nil
+    self.p1ConsecutiveMisses = 0
+    self.p2ConsecutiveMisses = 0
   }
 
   public init(
@@ -375,6 +399,13 @@ public struct MatchState: Codable, Hashable, Sendable {
     }
   }
 
+  public func consecutiveMisses(for seat: PlayerSeat) -> Int {
+    switch seat {
+    case .playerOne: p1ConsecutiveMisses
+    case .playerTwo: p2ConsecutiveMisses
+    }
+  }
+
   public func availableOptions(for seat: PlayerSeat) -> [Ideology] {
     if rules.enforceDialWindow {
       return anchor(for: seat).availableDialOptions
@@ -403,7 +434,10 @@ public struct MatchState: Codable, Hashable, Sendable {
         currentPrompt: currentPrompt,
         myPendingMove: pendingP1Move,
         opponentHasSubmitted: pendingP2Move != nil,
-        history: history.map { $0.visible(for: seat) }
+        history: history.map { $0.visible(for: seat) },
+        myConsecutiveMisses: p1ConsecutiveMisses,
+        opponentConsecutiveMisses: p2ConsecutiveMisses,
+        endReason: endReason
       )
     case .playerTwo:
       PlayerVisibleMatchState(
@@ -424,7 +458,10 @@ public struct MatchState: Codable, Hashable, Sendable {
         currentPrompt: currentPrompt,
         myPendingMove: pendingP2Move,
         opponentHasSubmitted: pendingP1Move != nil,
-        history: history.map { $0.visible(for: seat) }
+        history: history.map { $0.visible(for: seat) },
+        myConsecutiveMisses: p2ConsecutiveMisses,
+        opponentConsecutiveMisses: p1ConsecutiveMisses,
+        endReason: endReason
       )
     }
   }

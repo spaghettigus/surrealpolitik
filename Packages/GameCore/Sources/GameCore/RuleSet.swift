@@ -1,5 +1,5 @@
 public struct RuleSet: Codable, Hashable, Sendable {
-  public static let currentVersion: Int = 2
+  public static let currentVersion: Int = 3
 
   public let version: Int
   public let categoriesPerMatch: Int
@@ -13,6 +13,7 @@ public struct RuleSet: Codable, Hashable, Sendable {
   public let samePickHalfPoints: Int
   public let turnTimeLimitMilliseconds: Int?
   public let enforceDialWindow: Bool
+  public let forfeitAfterConsecutiveMisses: Int?
 
   public var turnTimeLimit: Duration? {
     turnTimeLimitMilliseconds.map { .milliseconds($0) }
@@ -30,7 +31,8 @@ public struct RuleSet: Codable, Hashable, Sendable {
     missedTurnOpponentHalfPoints: Int = 2,
     samePickHalfPoints: Int = 0,
     turnTimeLimitMilliseconds: Int? = nil,
-    enforceDialWindow: Bool = true
+    enforceDialWindow: Bool = true,
+    forfeitAfterConsecutiveMisses: Int? = nil
   ) {
     self.version = version
     self.categoriesPerMatch = categoriesPerMatch
@@ -44,6 +46,7 @@ public struct RuleSet: Codable, Hashable, Sendable {
     self.samePickHalfPoints = samePickHalfPoints
     self.turnTimeLimitMilliseconds = turnTimeLimitMilliseconds
     self.enforceDialWindow = enforceDialWindow
+    self.forfeitAfterConsecutiveMisses = forfeitAfterConsecutiveMisses
   }
 
   public init(
@@ -58,7 +61,8 @@ public struct RuleSet: Codable, Hashable, Sendable {
     missedTurnOpponentHalfPoints: Int = 2,
     samePickHalfPoints: Int = 0,
     turnTimeLimit: Duration?,
-    enforceDialWindow: Bool = true
+    enforceDialWindow: Bool = true,
+    forfeitAfterConsecutiveMisses: Int? = nil
   ) {
     let millis: Int? = turnTimeLimit.map { duration in
       let (seconds, attoseconds) = duration.components
@@ -76,12 +80,15 @@ public struct RuleSet: Codable, Hashable, Sendable {
       missedTurnOpponentHalfPoints: missedTurnOpponentHalfPoints,
       samePickHalfPoints: samePickHalfPoints,
       turnTimeLimitMilliseconds: millis,
-      enforceDialWindow: enforceDialWindow
+      enforceDialWindow: enforceDialWindow,
+      forfeitAfterConsecutiveMisses: forfeitAfterConsecutiveMisses
     )
   }
 
-  public static let standardOffline = RuleSet(turnTimeLimitMilliseconds: nil)
-  public static let standardOnline = RuleSet(turnTimeLimitMilliseconds: 15_000)
+  public static let standardOffline = RuleSet(
+    turnTimeLimitMilliseconds: nil, forfeitAfterConsecutiveMisses: nil)
+  public static let standardOnline = RuleSet(
+    turnTimeLimitMilliseconds: 15_000, forfeitAfterConsecutiveMisses: 2)
 
   public var maxTotalTurns: Int {
     standardTurns + maxSuddenDeathTurns

@@ -1,0 +1,266 @@
+import Foundation
+import GameCore
+import GameWire
+import Logging
+import Synchronization
+import Testing
+
+@testable import App
+
+/// Records what the server sends to one connection.
+actor FakeOutboundChannel: OutboundChannel {
+  nonisolated let id: UUID
+  private(set) var sent: [WireEnvelope<ServerMessage>] = []
+  private(set) var closeCodes: [WireCloseCode] = []
+  private var read = 0
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+  private let onClose: @Sendable () -> Void
+
+  /// Runs inside `send`, so a test can act, or hold the sender, at the moment of delivery.
+  private let onSend: @Sendable (ServerMessage) async -> Void
+
+  init(
+    id: UUID = UUID(), onClose: @escaping @Sendable () -> Void = {},
+    onSend: @escaping @Sendable (ServerMessage) async -> Void = { _ in }
+  ) {
+    self.id = id
+    self.onClose = onClose
+    self.onSend = onSend
+  }
+
+  func send(_ envelope: WireEnvelope<ServerMessage>) async {
+    sent.append(envelope)
+    wake()
+    await onSend(envelope.message)
+  }
+
+  func close(code: WireCloseCode) {
+    closeCodes.append(code)
+    onClose()
+    wake()
+  }
+
+  func nextEnvelope() async throws -> WireEnvelope<ServerMessage> {
+    while read == sent.count { try await change() }
+    read += 1
+    return sent[read - 1]
+  }
+
+  func next() async throws -> ServerMessage {
+    try await nextEnvelope().message
+  }
+
+  /// Reads up to and including the next message of `type`.
+  func next(_ type: String) async throws -> ServerMessage {
+    while true {
+      let message = try await next()
+      if message.type == type { return message }
+    }
+  }
+
+  func waitForClose() async throws -> WireCloseCode {
+    while closeCodes.isEmpty { try await change() }
+    return closeCodes[0]
+  }
+
+  /// The match the server last spoke of, which is what a client puts on its own match messages.
+  var matchId: UUID? { sent.last { $0.matchId != nil }?.matchId }
+
+  func count(_ type: String) -> Int {
+    sent.count { $0.message.type == type }
+  }
+
+  private func change() async throws {
+    await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        if Task.isCancelled { continuation.resume() } else { waiters.append(continuation) }
+      }
+    } onCancel: {
+      Task { await self.wake() }
+    }
+    try Task.checkCancellation()
+  }
+
+  private func wake() {
+    for waiter in waiters { waiter.resume() }
+    waiters = []
+  }
+}
+
+/// Holds callers, usually store writes, until the test lets them through, one by one or all at once.
+actor WriteGate {
+  private(set) var arrivals = 0
+  private var held: [CheckedContinuation<Void, Never>] = []
+  private var isOpen = false
+
+  func pass() async {
+    arrivals += 1
+    guard !isOpen else { return }
+    await withCheckedContinuation { held.append($0) }
+  }
+
+  func waitForArrivals(_ count: Int) async throws {
+    try await eventually { self.arrivals >= count }
+  }
+
+  func releaseOne() {
+    held.removeFirst().resume()
+  }
+
+  func open() {
+    isOpen = true
+    for write in held { write.resume() }
+    held = []
+  }
+}
+
+struct ConnectionDropped: Error {}
+
+/// The in-memory store with failures that a test queues up for the next writes.
+final class FlakyStore: MatchStore {
+  let base: InMemoryMatchStore
+  private let failures = Mutex<[any Error]>([])
+  /// Runs before every session lookup, so a test can hold it.
+  let beforeLookup = Mutex<(@Sendable () async -> Void)?>(nil)
+
+  init(_ base: InMemoryMatchStore) {
+    self.base = base
+  }
+
+  func failNextWrites(_ errors: [any Error]) {
+    failures.withLock { $0 = errors }
+  }
+
+  private func write<Value: Sendable>(
+    _ body: () async throws -> Value
+  ) async throws -> Value {
+    if let failure = failures.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) { throw failure }
+    return try await body()
+  }
+
+  func createMatch(_ input: NewMatchInput) async throws -> CreatedMatchRecord {
+    try await write { try await base.createMatch(input) }
+  }
+  func recordFirstPick(_ write: FirstPickWrite) async throws {
+    try await self.write { try await base.recordFirstPick(write) }
+  }
+  func resolveTurn(_ write: TurnResolutionWrite) async throws -> TurnResolutionReceipt {
+    try await self.write { try await base.resolveTurn(write) }
+  }
+  func recordQuitForfeit(_ write: QuitForfeitWrite) async throws {
+    try await self.write { try await base.recordQuitForfeit(write) }
+  }
+  func takeoverMatch(
+    matchId: UUID, newOwnerInstance: UUID, resumeWindowMs: Int
+  ) async throws -> TakeoverResult {
+    try await base.takeoverMatch(
+      matchId: matchId, newOwnerInstance: newOwnerInstance, resumeWindowMs: resumeWindowMs)
+  }
+  func loadMatch(matchId: UUID) async throws -> PersistedMatchBundle {
+    try await base.loadMatch(matchId: matchId)
+  }
+  func findActiveMatch(for userId: UUID) async throws -> UUID? {
+    try await base.findActiveMatch(for: userId)
+  }
+  func findOrphanedMatches(slackSeconds: Int, limit: Int) async throws -> [UUID] {
+    try await base.findOrphanedMatches(slackSeconds: slackSeconds, limit: limit)
+  }
+  func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser? {
+    await beforeLookup.withLock { $0 }?()
+    return try await base.authenticateSession(bearerToken: bearerToken)
+  }
+  func loadUserRating(userId: UUID) async throws -> Int? {
+    try await base.loadUserRating(userId: userId)
+  }
+}
+
+/// The whole engine on a test clock and the in-memory store.
+struct Engine {
+  let clock = TestClock()
+  let store: InMemoryMatchStore
+  let flaky: FlakyStore
+  let registry: RoomRegistry<TestClock>
+  let matchmaker: MatchmakerActor<TestClock>
+  let config = ConnectionConfig()
+  let logger = Logger(label: "engine-tests")
+
+  init() {
+    let epoch = Date(timeIntervalSince1970: 1_800_000_000)
+    store = InMemoryMatchStore(now: { [clock] in
+      epoch.addingTimeInterval(Double(clock.now.offset.wholeMilliseconds) / 1_000)
+    })
+    flaky = FlakyStore(store)
+    registry = RoomRegistry(
+      store: flaky, clock: clock, config: config, instanceId: UUID(), logger: logger)
+    matchmaker = MatchmakerActor(
+      store: flaky, registry: registry, clock: clock, logger: logger,
+      drawSchedule: { Fixtures.schedule })
+  }
+
+  func addUser(rating: Int = 1_200) async -> UUID {
+    let user = UUID()
+    await store.addUser(user, rating: rating)
+    return user
+  }
+
+  func holdWrites() async -> WriteGate {
+    let gate = WriteGate()
+    await store.setBeforeWrite { await gate.pass() }
+    return gate
+  }
+
+  func join(_ user: UUID, on channel: FakeOutboundChannel, seq: Int = 1) async {
+    await matchmaker.joinQueue(userId: user, channel: channel, join: .valid, clientSeq: seq)
+  }
+
+  /// A running room whose players have both read `matchFound`. Every base is Moderate.
+  func startMatch() async throws -> LiveMatch {
+    let (p1, p2) = (FakeOutboundChannel(), FakeOutboundChannel())
+    let (first, second) = (await addUser(), await addUser())
+    func player(_ userId: UUID) -> NewMatchPlayer {
+      NewMatchPlayer(
+        userId: userId, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: 1_200)
+    }
+    let room = try await registry.createRoom(
+      schedule: Fixtures.schedule, playerOne: player(first), playerTwo: player(second),
+      looks: (.boarMagnate, .octopusDiva), channels: (p1, p2))
+    for channel in [p1, p2] {
+      guard case .matchFound = try await channel.next() else {
+        throw UnexpectedMessage()
+      }
+    }
+    return LiveMatch(room: room, p1: p1, p2: p2, p1User: first, p2User: second)
+  }
+
+  /// A match that exists only in the store, as after a server crash.
+  func storedMatch(_ first: UUID, _ second: UUID) async throws -> UUID {
+    try await store.createMatch(Fixtures.input(first, second)).matchId
+  }
+}
+
+struct UnexpectedMessage: Error {}
+
+struct LiveMatch {
+  let room: MatchRoomActor<TestClock>
+  let p1: FakeOutboundChannel
+  let p2: FakeOutboundChannel
+  let p1User: UUID
+  let p2User: UUID
+}
+
+extension JoinQueue {
+  static let valid = JoinQueue(
+    bases: CategoryBaseProfile.uniform(.moderate).bases, look: .boarMagnate)
+}
+
+extension ServerMessage {
+  /// The match progress carried by any message that has one.
+  var progress: WireMatchProgress? {
+    switch self {
+    case .matchFound(let payload): payload.progress
+    case .matchSnapshot(let payload): payload.progress
+    case .turnResolved(let payload): payload.progress
+    default: nil
+    }
+  }
+}

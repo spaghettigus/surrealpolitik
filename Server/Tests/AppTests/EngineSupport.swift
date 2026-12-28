@@ -172,6 +172,51 @@ final class FlakyStore: MatchStore {
   func loadUserRating(userId: UUID) async throws -> Int? {
     try await base.loadUserRating(userId: userId)
   }
+  func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo? {
+    try await base.loadUserQueueInfo(userId: userId)
+  }
+  func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date {
+    try await base.storeAuthNonce(hash: hash, ttlSeconds: ttlSeconds)
+  }
+  func consumeAuthNonce(hash: Data) async throws -> Bool {
+    try await base.consumeAuthNonce(hash: hash)
+  }
+  func signInWithApple(
+    appleSub: String, encryptedRefreshToken: Data, tokenKeyVersion: Int16,
+    sessionTokenHash: Data, sessionLifetimeDays: Int
+  ) async throws -> AppleSignInResult {
+    try await base.signInWithApple(
+      appleSub: appleSub, encryptedRefreshToken: encryptedRefreshToken,
+      tokenKeyVersion: tokenKeyVersion, sessionTokenHash: sessionTokenHash,
+      sessionLifetimeDays: sessionLifetimeDays)
+  }
+  func revokeSession(bearerToken: String) async throws {
+    try await base.revokeSession(bearerToken: bearerToken)
+  }
+  func revokeAllSessions(for userId: UUID) async throws {
+    try await base.revokeAllSessions(for: userId)
+  }
+  func loadAccountProfile(userId: UUID) async throws -> AccountProfile? {
+    try await base.loadAccountProfile(userId: userId)
+  }
+  func updateUsername(userId: UUID, username: String) async throws -> AccountProfile {
+    try await base.updateUsername(userId: userId, username: username)
+  }
+  func updateConsent(userId: UUID, version: Int) async throws -> AccountProfile {
+    try await base.updateConsent(userId: userId, version: version)
+  }
+  func withdrawConsent(userId: UUID) async throws -> AccountProfile {
+    try await base.withdrawConsent(userId: userId)
+  }
+  #if DEBUG
+    func createDebugTestSession(
+      handle: String, withConsent: Bool, sessionTokenHash: Data, sessionLifetimeDays: Int
+    ) async throws -> AppleSignInResult {
+      try await base.createDebugTestSession(
+        handle: handle, withConsent: withConsent, sessionTokenHash: sessionTokenHash,
+        sessionLifetimeDays: sessionLifetimeDays)
+    }
+  #endif
 }
 
 /// The whole engine on a test clock and the in-memory store.

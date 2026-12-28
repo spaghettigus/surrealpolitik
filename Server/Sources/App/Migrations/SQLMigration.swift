@@ -21,7 +21,7 @@ extension SQLMigration {
     try await run(["DROP TABLE IF EXISTS \(table)"], on: database)
   }
 
-  private func run(_ statements: [String], on database: any Database) async throws {
+  func run(_ statements: [String], on database: any Database) async throws {
     try await database.transaction { transaction in
       guard let sql = transaction as? any SQLDatabase else { throw SQLDatabaseRequired.notSQL }
       for statement in statements {

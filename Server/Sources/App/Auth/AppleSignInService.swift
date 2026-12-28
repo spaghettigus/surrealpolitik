@@ -1,0 +1,473 @@
+import Crypto
+import Foundation
+import GameWire
+import JWT
+import Logging
+import Vapor
+
+public enum AppleSignInError: Error, Equatable, Sendable {
+  case expiredNonce
+  case invalidToken
+  case tokenExchangeFailed
+  case missingRefreshToken
+  case jwksUnavailable
+  case configurationMissing(String)
+}
+
+public struct AppleTokenExchangeResponse: Codable, Equatable, Sendable {
+  public let refreshToken: String?
+
+  public init(refreshToken: String?) {
+    self.refreshToken = refreshToken
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case refreshToken = "refresh_token"
+  }
+}
+
+public struct AppleSignInConfig: Sendable {
+  public static let defaultBundleId = "com.surrealdente.surrealpolitik"
+  public static let appleIssuer = "https://appleid.apple.com"
+  public static let defaultJWKSURL: URI = "https://appleid.apple.com/auth/keys"
+  public static let defaultTokenURL: URI = "https://appleid.apple.com/auth/token"
+
+  public let bundleId: String
+  public let teamId: String
+  public let keyId: String
+  public let privateKey: ES256PrivateKey
+  public let jwksURL: URI
+  public let tokenURL: URI
+
+  public init(
+    bundleId: String = defaultBundleId,
+    teamId: String,
+    keyId: String,
+    privateKey: ES256PrivateKey,
+    jwksURL: URI = defaultJWKSURL,
+    tokenURL: URI = defaultTokenURL
+  ) {
+    self.bundleId = bundleId
+    self.teamId = teamId
+    self.keyId = keyId
+    self.privateKey = privateKey
+    self.jwksURL = jwksURL
+    self.tokenURL = tokenURL
+  }
+
+  public static func fromEnvironment(
+    for environment: Environment,
+    get: (String) -> String? = { Environment.get($0) }
+  ) throws -> AppleSignInConfig {
+    let bundleId =
+      nonEmpty(get("SURREALPOLITIK_APPLE_BUNDLE_ID")) ?? Self.defaultBundleId
+    let jwksURL =
+      nonEmpty(get("SURREALPOLITIK_APPLE_JWKS_URL")).map { URI(string: $0) }
+      ?? Self.defaultJWKSURL
+    let tokenURL =
+      nonEmpty(get("SURREALPOLITIK_APPLE_TOKEN_URL")).map { URI(string: $0) }
+      ?? Self.defaultTokenURL
+
+    let teamId = nonEmpty(get("SURREALPOLITIK_APPLE_TEAM_ID"))
+    let keyId = nonEmpty(get("SURREALPOLITIK_APPLE_KEY_ID"))
+    let rawPEM = nonEmpty(get("SURREALPOLITIK_APPLE_PRIVATE_KEY"))
+
+    if environment == .production {
+      guard let teamId else {
+        throw AppleSignInError.configurationMissing("SURREALPOLITIK_APPLE_TEAM_ID")
+      }
+      guard let keyId else {
+        throw AppleSignInError.configurationMissing("SURREALPOLITIK_APPLE_KEY_ID")
+      }
+      guard let rawPEM else {
+        throw AppleSignInError.configurationMissing("SURREALPOLITIK_APPLE_PRIVATE_KEY")
+      }
+      let normalizedPEM = rawPEM.replacingOccurrences(of: "\\n", with: "\n")
+      let privateKey = try ES256PrivateKey(pem: normalizedPEM)
+      return AppleSignInConfig(
+        bundleId: bundleId, teamId: teamId, keyId: keyId, privateKey: privateKey,
+        jwksURL: jwksURL, tokenURL: tokenURL)
+    }
+
+    let privateKey: ES256PrivateKey
+    if let rawPEM {
+      let normalizedPEM = rawPEM.replacingOccurrences(of: "\\n", with: "\n")
+      privateKey = try ES256PrivateKey(pem: normalizedPEM)
+    } else {
+      privateKey = ES256PrivateKey()
+    }
+    return AppleSignInConfig(
+      bundleId: bundleId,
+      teamId: teamId ?? "DEVTEAM000",
+      keyId: keyId ?? "DEVKEY0000",
+      privateKey: privateKey,
+      jwksURL: jwksURL,
+      tokenURL: tokenURL)
+  }
+
+  private static func nonEmpty(_ value: String?) -> String? {
+    guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty
+    else { return nil }
+    return trimmed
+  }
+}
+
+/// Handles Sign in with Apple challenges, identity token verification, JWKS caching,
+/// ES256 client-secret minting, authorization code exchange, and session issuance.
+public actor AppleSignInService<C: Clock> where C.Duration == Duration {
+  public static var nonceTTLSeconds: Int { 300 }
+  public static var sessionLifetimeDays: Int { 90 }
+  public static var jwksTTL: Duration { .seconds(24 * 60 * 60) }
+  public static var forcedRefetchCooldown: Duration { .seconds(60) }
+  public static var clientSecretTTLSeconds: TimeInterval { 300 }
+
+  private struct ClientSecretPayload: JWTPayload {
+    let iss: IssuerClaim
+    let iat: IssuedAtClaim
+    let exp: ExpirationClaim
+    let aud: AudienceClaim
+    let sub: SubjectClaim
+
+    func verify(using _: some JWTAlgorithm) throws {
+      try exp.verifyNotExpired()
+    }
+  }
+
+  private struct TokenExchangeForm: Content {
+    let clientId: String
+    let clientSecret: String
+    let code: String
+    let grantType: String
+
+    private enum CodingKeys: String, CodingKey {
+      case clientId = "client_id"
+      case clientSecret = "client_secret"
+      case code
+      case grantType = "grant_type"
+    }
+  }
+
+  private let store: any MatchStore
+  private let cipher: AppleTokenCipher
+  private let config: AppleSignInConfig
+  private let clock: C
+  private let now: @Sendable () -> Date
+  private let fetchJWKS: @Sendable () async throws -> JWKS
+  private let exchangeCode:
+    @Sendable (_ authorizationCode: String, _ clientSecret: String) async throws ->
+      AppleTokenExchangeResponse
+  private let logger: Logger
+
+  private var cachedJWKS: JWKS?
+  private var cachedAt: C.Instant?
+  private var lastForcedRefetchAt: C.Instant?
+
+  public init(
+    store: any MatchStore,
+    cipher: AppleTokenCipher,
+    config: AppleSignInConfig,
+    clock: C,
+    now: @escaping @Sendable () -> Date = { Date() },
+    fetchJWKS: @escaping @Sendable () async throws -> JWKS,
+    exchangeCode:
+      @escaping @Sendable (_ authorizationCode: String, _ clientSecret: String) async throws ->
+      AppleTokenExchangeResponse,
+    logger: Logger
+  ) {
+    self.store = store
+    self.cipher = cipher
+    self.config = config
+    self.clock = clock
+    self.now = now
+    self.fetchJWKS = fetchJWKS
+    self.exchangeCode = exchangeCode
+    self.logger = logger
+  }
+
+  public init(
+    store: any MatchStore,
+    cipher: AppleTokenCipher,
+    config: AppleSignInConfig,
+    clock: C,
+    client: any Client,
+    logger: Logger
+  ) {
+    let jwksURL = config.jwksURL
+    let tokenURL = config.tokenURL
+    let bundleId = config.bundleId
+    self.init(
+      store: store,
+      cipher: cipher,
+      config: config,
+      clock: clock,
+      fetchJWKS: {
+        let response = try await client.get(jwksURL)
+        guard response.status == .ok, let body = response.body else {
+          throw AppleSignInError.jwksUnavailable
+        }
+        return try JSONDecoder().decode(JWKS.self, from: Data(buffer: body))
+      },
+      exchangeCode: { authorizationCode, clientSecret in
+        let response = try await client.post(tokenURL) { req in
+          try req.content.encode(
+            TokenExchangeForm(
+              clientId: bundleId,
+              clientSecret: clientSecret,
+              code: authorizationCode,
+              grantType: "authorization_code"
+            ),
+            as: .urlEncodedForm
+          )
+        }
+        guard response.status == .ok, let body = response.body else {
+          throw AppleSignInError.tokenExchangeFailed
+        }
+        return try JSONDecoder().decode(
+          AppleTokenExchangeResponse.self, from: Data(buffer: body))
+      },
+      logger: logger
+    )
+  }
+
+  // MARK: - Challenge
+
+  public func issueChallenge() async throws -> AuthChallengeResponse {
+    let nonce = Self.generateOpaqueToken()
+    let hash = Data(SHA256.hash(data: Data(nonce.utf8)))
+    let expiresAt = try await store.storeAuthNonce(hash: hash, ttlSeconds: Self.nonceTTLSeconds)
+    return AuthChallengeResponse(nonce: nonce, expiresAt: expiresAt)
+  }
+
+  // MARK: - Sign In
+
+  public func signIn(request: AppleSignInRequest) async throws -> AuthSessionResponse {
+    // Step 1: Consume the server-issued nonce atomically before any external calls.
+    let nonceHash = Data(SHA256.hash(data: Data(request.nonce.utf8)))
+    let consumed = try await store.consumeAuthNonce(hash: nonceHash)
+    guard consumed else {
+      throw AppleSignInError.expiredNonce
+    }
+
+    // Step 2 & 3: Verify RS256 identity token signature against the matched JWKS key,
+    // checking iss, aud, and exp. Algorithm always comes from the matched key.
+    let kid = try Self.extractKeyIdentifier(from: request.identityToken)
+    let jwk = try await resolveJWK(kid: kid)
+    let identityToken = try await verifyIdentityToken(
+      request.identityToken, kid: kid, jwk: jwk)
+
+    // Step 4: Verify the nonce claim matches lowercase hex SHA-256(request.nonce) in constant time.
+    guard let tokenNonce = identityToken.nonce, !tokenNonce.isEmpty else {
+      throw AppleSignInError.invalidToken
+    }
+    let expectedNonce = Self.sha256Hex(request.nonce)
+    guard Self.constantTimeEquals(tokenNonce, expectedNonce) else {
+      throw AppleSignInError.invalidToken
+    }
+
+    // Step 5: Mint a short-lived ES256 client_secret and exchange the authorization code.
+    let clientSecret = try await mintClientSecret()
+    let exchange: AppleTokenExchangeResponse
+    do {
+      exchange = try await exchangeCode(request.authorizationCode, clientSecret)
+    } catch let error as AppleSignInError {
+      throw error
+    } catch {
+      logger.warning("Apple token exchange failed: \(String(reflecting: error))")
+      throw AppleSignInError.tokenExchangeFailed
+    }
+    guard let refreshToken = exchange.refreshToken, !refreshToken.isEmpty else {
+      throw AppleSignInError.missingRefreshToken
+    }
+
+    // Step 6: Encrypt refresh token, upsert user on apple_sub, and create a 90-day session.
+    let encrypted = try cipher.encrypt(refreshToken)
+    let rawSessionToken = Self.generateOpaqueToken()
+    let sessionHash = SessionTokenHasher.hash(rawSessionToken)
+    let result = try await store.signInWithApple(
+      appleSub: identityToken.subject.value,
+      encryptedRefreshToken: encrypted.ciphertext,
+      tokenKeyVersion: encrypted.keyVersion,
+      sessionTokenHash: sessionHash,
+      sessionLifetimeDays: Self.sessionLifetimeDays)
+    guard let profile = try await store.loadAccountProfile(userId: result.userId) else {
+      throw MatchStoreError.accountNotFound
+    }
+    return AuthSessionResponse(
+      sessionToken: rawSessionToken, expiresAt: result.expiresAt, account: profile)
+  }
+
+  /// Mints a 5-minute ES256 `client_secret` JWT for Apple's REST endpoints.
+  public func mintClientSecret() async throws -> String {
+    let issuedAt = now()
+    let expiresAt = issuedAt.addingTimeInterval(Self.clientSecretTTLSeconds)
+    let payload = ClientSecretPayload(
+      iss: IssuerClaim(value: config.teamId),
+      iat: IssuedAtClaim(value: issuedAt),
+      exp: ExpirationClaim(value: expiresAt),
+      aud: AudienceClaim(value: [AppleSignInConfig.appleIssuer]),
+      sub: SubjectClaim(value: config.bundleId))
+    let keys = JWTKeyCollection()
+    await keys.add(ecdsa: config.privateKey, kid: JWKIdentifier(string: config.keyId))
+    return try await keys.sign(payload, kid: JWKIdentifier(string: config.keyId))
+  }
+
+  // MARK: - JWKS Cache & Verification
+
+  private func resolveJWK(kid: String) async throws -> JWK {
+    let jwks = try await currentJWKS()
+    if let matched = Self.findKey(kid: kid, in: jwks) {
+      return matched
+    }
+
+    // Unknown kid: perform at most one forced refetch per 60 seconds.
+    let currentInstant = clock.now
+    let canForceRefetch: Bool
+    if let lastForcedRefetchAt {
+      canForceRefetch =
+        lastForcedRefetchAt.duration(to: currentInstant) >= Self.forcedRefetchCooldown
+    } else {
+      canForceRefetch = true
+    }
+
+    if canForceRefetch {
+      lastForcedRefetchAt = currentInstant
+      do {
+        let refreshed = try await fetchJWKS()
+        cachedJWKS = refreshed
+        cachedAt = clock.now
+        if let matched = Self.findKey(kid: kid, in: refreshed) {
+          return matched
+        }
+      } catch {
+        logger.warning("Forced Apple JWKS refetch failed: \(String(reflecting: error))")
+      }
+    }
+
+    throw AppleSignInError.invalidToken
+  }
+
+  private func currentJWKS() async throws -> JWKS {
+    let currentInstant = clock.now
+    if let cachedJWKS, let cachedAt, cachedAt.duration(to: currentInstant) < Self.jwksTTL {
+      return cachedJWKS
+    }
+    do {
+      let fresh = try await fetchJWKS()
+      cachedJWKS = fresh
+      cachedAt = clock.now
+      return fresh
+    } catch {
+      if let stale = cachedJWKS {
+        logger.warning(
+          "Apple JWKS refresh failed; serving stale cache: \(String(reflecting: error))")
+        return stale
+      }
+      logger.error("Apple JWKS fetch failed with no cache: \(String(reflecting: error))")
+      throw AppleSignInError.jwksUnavailable
+    }
+  }
+
+  private func verifyIdentityToken(
+    _ token: String, kid: String, jwk: JWK
+  ) async throws -> AppleIdentityToken {
+    // Take the algorithm strictly from the matched JWK, never blindly from the token header.
+    guard jwk.keyType == .rsa,
+      jwk.algorithm == .rs256,
+      let modulus = jwk.modulus,
+      let exponent = jwk.exponent
+    else {
+      throw AppleSignInError.invalidToken
+    }
+
+    let publicKey: JWTKit.Insecure.RSA.PublicKey
+    do {
+      publicKey = try JWTKit.Insecure.RSA.PublicKey(modulus: modulus, exponent: exponent)
+    } catch {
+      throw AppleSignInError.invalidToken
+    }
+
+    let keys = JWTKeyCollection()
+    let keyId = JWKIdentifier(string: kid)
+    await keys.add(rsa: publicKey, digestAlgorithm: .sha256, kid: keyId)
+    await keys.clearDefault()
+
+    let verified: AppleIdentityToken
+    do {
+      verified = try await keys.verify(
+        token, as: AppleIdentityToken.self, expectedAudience: config.bundleId)
+    } catch {
+      throw AppleSignInError.invalidToken
+    }
+
+    guard verified.issuer.value == AppleSignInConfig.appleIssuer,
+      verified.expires.value > now(),
+      !verified.subject.value.isEmpty
+    else {
+      throw AppleSignInError.invalidToken
+    }
+    return verified
+  }
+
+  private static func findKey(kid: String, in jwks: JWKS) -> JWK? {
+    jwks.keys.first { $0.keyIdentifier?.string == kid }
+  }
+
+  private static func extractKeyIdentifier(from token: String) throws -> String {
+    let parts = token.split(separator: ".", omittingEmptySubsequences: false)
+    guard parts.count == 3 else { throw AppleSignInError.invalidToken }
+    guard let headerData = decodeBase64URL(String(parts[0])),
+      let header = try? JSONDecoder().decode(JWTHeader.self, from: headerData),
+      let kid = header.kid, !kid.isEmpty
+    else {
+      throw AppleSignInError.invalidToken
+    }
+    return kid
+  }
+
+  // MARK: - Helpers
+
+  public static func generateOpaqueToken() -> String {
+    let key = SymmetricKey(size: .bits256)
+    let data = key.withUnsafeBytes { Data($0) }
+    return encodeBase64URL(data)
+  }
+
+  public static func sha256Hex(_ value: String) -> String {
+    SHA256.hash(data: Data(value.utf8)).map { byte in
+      let hex = String(byte, radix: 16, uppercase: false)
+      return hex.count == 1 ? "0\(hex)" : hex
+    }.joined()
+  }
+
+  public static func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
+    let lhsBytes = Array(lhs.utf8)
+    let rhsBytes = Array(rhs.utf8)
+    let maxCount = max(lhsBytes.count, rhsBytes.count)
+    var diff: UInt8 = lhsBytes.count == rhsBytes.count ? 0 : 1
+    for index in 0..<maxCount {
+      let a: UInt8 = index < lhsBytes.count ? lhsBytes[index] : 0
+      let b: UInt8 = index < rhsBytes.count ? rhsBytes[index] : 0
+      diff |= a ^ b
+    }
+    return diff == 0
+  }
+
+  private static func encodeBase64URL(_ data: Data) -> String {
+    data.base64EncodedString()
+      .replacingOccurrences(of: "+", with: "-")
+      .replacingOccurrences(of: "/", with: "_")
+      .replacingOccurrences(of: "=", with: "")
+  }
+
+  private static func decodeBase64URL(_ string: String) -> Data? {
+    var base64 =
+      string
+      .replacingOccurrences(of: "-", with: "+")
+      .replacingOccurrences(of: "_", with: "/")
+    let remainder = base64.count % 4
+    if remainder > 0 {
+      base64.append(String(repeating: "=", count: 4 - remainder))
+    }
+    return Data(base64Encoded: base64)
+  }
+}

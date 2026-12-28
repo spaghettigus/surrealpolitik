@@ -11,6 +11,7 @@ import Logging
 public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
   private struct Ticket: Sendable {
     let userId: UUID
+    let username: String?
     let channel: any OutboundChannel
     let bases: CategoryBaseProfile
     let look: CandidateLook
@@ -21,7 +22,8 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     let clientSeq: Int
 
     var player: NewMatchPlayer {
-      NewMatchPlayer(userId: userId, bases: bases, look: look, eloBefore: rating)
+      NewMatchPlayer(
+        userId: userId, bases: bases, look: look, eloBefore: rating, username: username)
     }
   }
 
@@ -84,24 +86,31 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
         .error(WireError(code: .invalidLook, clientSeq: clientSeq, unknownParts: unknownParts)))
     }
 
-    let rating: Int
+    let queueInfo: UserQueueInfo?
     do {
       if let matchId = try await store.findActiveMatch(for: userId) {
         await fail(channel, .alreadyInMatch, clientSeq)
         return await registry.reattach(
           userId: userId, to: matchId, channel: channel, clientSeq: clientSeq)
       }
-      rating = try await store.loadUserRating(userId: userId) ?? 1_200
+      queueInfo = try await store.loadUserQueueInfo(userId: userId)
     } catch {
       logger.error("Could not queue \(userId): \(String(reflecting: error))")
       return await fail(channel, .serverBusy, clientSeq)
     }
+    guard let username = queueInfo?.username, !username.isEmpty else {
+      return await fail(channel, .usernameRequired, clientSeq)
+    }
+    guard queueInfo?.consentVersion == GameWire.currentConsentVersion else {
+      return await fail(channel, .consentRequired, clientSeq)
+    }
+    let rating = queueInfo?.rating ?? 1_200
     guard !isDraining else { return await turnAway(channel) }
 
     ticketsIssued += 1
     let ticket = Ticket(
-      userId: userId, channel: channel, bases: bases, look: look, rating: rating,
-      joinedAt: clock.now, order: ticketsIssued, clientSeq: clientSeq)
+      userId: userId, username: username, channel: channel, bases: bases, look: look,
+      rating: rating, joinedAt: clock.now, order: ticketsIssued, clientSeq: clientSeq)
     let replaced = tickets.updateValue(ticket, forKey: userId)
     if let replaced, replaced.channel.id != channel.id {
       await replaced.channel.send(.queueLeft(QueueLeft(reason: .replaced)))

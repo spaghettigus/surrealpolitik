@@ -48,7 +48,8 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
       playerOne: playerOne, playerTwo: playerTwo, introMs: config.introMs,
       revealMs: config.revealMs, graceMs: config.graceMs)
     let seats = RoomSeats(
-      p1UserId: playerOne.userId, p2UserId: playerTwo.userId, p1Look: looks.0, p2Look: looks.1)
+      p1UserId: playerOne.userId, p2UserId: playerTwo.userId, p1Look: looks.0, p2Look: looks.1,
+      p1Username: playerOne.username, p2Username: playerTwo.username)
     return try await run(input.matchId) { [self] in
       let created = try await store.createMatch(input)
       let room = try makeRoom(
@@ -131,7 +132,8 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
     // A look is only drawn, so a missing one gets a stand-in instead of blocking the match.
     return RoomSeats(
       p1UserId: first?.userId, p2UserId: second?.userId,
-      p1Look: first?.look ?? .boarMagnate, p2Look: second?.look ?? .vultureSenator)
+      p1Look: first?.look ?? .boarMagnate, p2Look: second?.look ?? .vultureSenator,
+      p1Username: first?.username, p2Username: second?.username)
   }
 
   public func roomFinished(_ matchId: UUID) {

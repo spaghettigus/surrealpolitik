@@ -1,0 +1,178 @@
+import Foundation
+import GameWire
+import Vapor
+
+enum AuthRoutes {
+  static func register<C: Clock>(
+    on app: Application,
+    runtime: ServerRuntime<C>,
+    sessions: BearerSessionAuthenticator,
+    appleSignIn: AppleSignInService<C>
+  ) where C.Duration == Duration {
+    let v1 = app.grouped("v1")
+
+    // MARK: - Public Auth Routes
+
+    v1.post("auth", "apple", "challenge") { _ async throws -> Response in
+      let challenge = try await appleSignIn.issueChallenge()
+      return try wireResponse(.ok, challenge)
+    }
+
+    v1.post("auth", "apple") { request async throws -> Response in
+      let body: AppleSignInRequest
+      do {
+        body = try decodeWireBody(AppleSignInRequest.self, from: request)
+      } catch {
+        return try errorResponse(
+          .badRequest, code: .invalidToken, message: "Malformed sign-in payload.")
+      }
+
+      do {
+        let session = try await appleSignIn.signIn(request: body)
+        return try wireResponse(.ok, session)
+      } catch AppleSignInError.expiredNonce {
+        return try errorResponse(
+          .unauthorized, code: .expiredNonce, message: "Sign-in challenge expired or already used.")
+      } catch AppleSignInError.invalidToken, AppleSignInError.tokenExchangeFailed,
+        AppleSignInError.missingRefreshToken
+      {
+        return try errorResponse(
+          .unauthorized, code: .invalidToken, message: "Could not verify Apple credentials.")
+      } catch AppleSignInError.jwksUnavailable {
+        return try errorResponse(
+          .internalServerError, code: .internalError,
+          message: "Sign in with Apple is temporarily unavailable.")
+      }
+    }
+
+    // MARK: - Authenticated Auth & Account Routes
+
+    let protected = v1.grouped(sessions, AuthenticatedUserGuardMiddleware())
+
+    protected.post("auth", "signout") { request async throws -> Response in
+      let user = try request.auth.require(AuthenticatedUser.self)
+      if let token = request.headers.bearerAuthorization?.token {
+        try await runtime.store.revokeSession(bearerToken: token)
+      }
+      await runtime.connections.closeUser(user.userId, code: .unauthorized)
+      return Response(status: .noContent)
+    }
+
+    protected.get("account") { request async throws -> Response in
+      let user = try request.auth.require(AuthenticatedUser.self)
+      guard let profile = try await runtime.store.loadAccountProfile(userId: user.userId) else {
+        return try errorResponse(.notFound, code: .accountNotFound, message: "Account not found.")
+      }
+      return try wireResponse(.ok, profile)
+    }
+
+    protected.put("account", "username") { request async throws -> Response in
+      let user = try request.auth.require(AuthenticatedUser.self)
+      let body: UpdateUsernameRequest
+      do {
+        body = try decodeWireBody(UpdateUsernameRequest.self, from: request)
+      } catch {
+        return try errorResponse(
+          .badRequest, code: .invalidUsername, message: "Invalid username payload.")
+      }
+
+      do {
+        try UsernamePolicy.validate(body.username)
+      } catch UsernameValidationError.reserved {
+        return try errorResponse(
+          .badRequest, code: .reservedUsername, message: "That stage name is reserved.")
+      } catch UsernameValidationError.tooManyConsecutiveDigits {
+        return try errorResponse(
+          .badRequest, code: .invalidUsername,
+          message: "Stage names cannot contain 7 or more digits in a row.")
+      } catch {
+        return try errorResponse(
+          .badRequest, code: .invalidUsername,
+          message: "Choose a stage name with 3-16 letters, numbers, or underscores.")
+      }
+
+      do {
+        let profile = try await runtime.store.updateUsername(
+          userId: user.userId, username: body.username)
+        return try wireResponse(.ok, profile)
+      } catch MatchStoreError.usernameTaken {
+        return try errorResponse(
+          .conflict, code: .usernameTaken, message: "That stage name is already taken.")
+      } catch MatchStoreError.usernameCooldown(let retryAfter) {
+        return try errorResponse(
+          .tooManyRequests, code: .usernameCooldown, retryAfter: retryAfter,
+          message: "You can change your stage name once every 30 days.")
+      } catch MatchStoreError.accountNotFound {
+        return try errorResponse(.notFound, code: .accountNotFound, message: "Account not found.")
+      }
+    }
+
+    protected.put("account", "consent") { request async throws -> Response in
+      let user = try request.auth.require(AuthenticatedUser.self)
+      let body: UpdateConsentRequest
+      do {
+        body = try decodeWireBody(UpdateConsentRequest.self, from: request)
+      } catch {
+        return try errorResponse(
+          .badRequest, code: .invalidConsentVersion, message: "Invalid consent payload.")
+      }
+
+      do {
+        let profile = try await runtime.store.updateConsent(
+          userId: user.userId, version: body.version)
+        return try wireResponse(.ok, profile)
+      } catch MatchStoreError.invalidConsentVersion {
+        return try errorResponse(
+          .badRequest, code: .invalidConsentVersion, message: "Unsupported consent version.")
+      } catch MatchStoreError.accountNotFound {
+        return try errorResponse(.notFound, code: .accountNotFound, message: "Account not found.")
+      }
+    }
+
+    protected.delete("account", "consent") { request async throws -> Response in
+      let user = try request.auth.require(AuthenticatedUser.self)
+      do {
+        let profile = try await runtime.store.withdrawConsent(userId: user.userId)
+        return try wireResponse(.ok, profile)
+      } catch MatchStoreError.accountNotFound {
+        return try errorResponse(.notFound, code: .accountNotFound, message: "Account not found.")
+      }
+    }
+  }
+
+  static func decodeWireBody<T: Decodable>(_ type: T.Type, from request: Request) throws -> T {
+    guard let buffer = request.body.data else {
+      throw Abort(.badRequest)
+    }
+    return try WireJSON.makeDecoder().decode(T.self, from: Data(buffer: buffer))
+  }
+
+  static func wireResponse<T: Encodable>(_ status: HTTPResponseStatus, _ value: T) throws
+    -> Response
+  {
+    let data = try WireJSON.makeEncoder().encode(value)
+    var headers = HTTPHeaders()
+    headers.contentType = .json
+    return Response(status: status, headers: headers, body: .init(data: data))
+  }
+
+  static func errorResponse(
+    _ status: HTTPResponseStatus,
+    code: HTTPErrorCode,
+    retryAfter: Date? = nil,
+    message: String? = nil
+  ) throws -> Response {
+    try wireResponse(
+      status, HTTPErrorResponse(code: code, retryAfter: retryAfter, message: message))
+  }
+}
+
+private struct AuthenticatedUserGuardMiddleware: AsyncMiddleware {
+  func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+    guard request.auth.has(AuthenticatedUser.self) else {
+      return try AuthRoutes.errorResponse(
+        .unauthorized, code: .unauthorized, message: "Authentication required.")
+    }
+    return try await next.respond(to: request)
+  }
+}

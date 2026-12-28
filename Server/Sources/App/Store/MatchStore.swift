@@ -1,4 +1,5 @@
 import Foundation
+import GameWire
 
 public enum MatchStoreError: Error, Equatable, Sendable {
   /// The `room_epoch` fence matched no row: another owner holds the match, or it has finished.
@@ -14,6 +15,10 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case unsupportedRulesVersion(Int)
   /// The match could not be rebuilt, so the store ended it without a result.
   case matchVoided
+  case accountNotFound
+  case usernameTaken
+  case usernameCooldown(retryAfter: Date)
+  case invalidConsentVersion
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -42,4 +47,30 @@ public protocol MatchStore: Sendable {
   func findOrphanedMatches(slackSeconds: Int, limit: Int) async throws -> [UUID]
   func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser?
   func loadUserRating(userId: UUID) async throws -> Int?
+  func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo?
+
+  func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date
+  func consumeAuthNonce(hash: Data) async throws -> Bool
+  func signInWithApple(
+    appleSub: String,
+    encryptedRefreshToken: Data,
+    tokenKeyVersion: Int16,
+    sessionTokenHash: Data,
+    sessionLifetimeDays: Int
+  ) async throws -> AppleSignInResult
+  func revokeSession(bearerToken: String) async throws
+  func revokeAllSessions(for userId: UUID) async throws
+  func loadAccountProfile(userId: UUID) async throws -> AccountProfile?
+  func updateUsername(userId: UUID, username: String) async throws -> AccountProfile
+  func updateConsent(userId: UUID, version: Int) async throws -> AccountProfile
+  func withdrawConsent(userId: UUID) async throws -> AccountProfile
+
+  #if DEBUG
+    func createDebugTestSession(
+      handle: String,
+      withConsent: Bool,
+      sessionTokenHash: Data,
+      sessionLifetimeDays: Int
+    ) async throws -> AppleSignInResult
+  #endif
 }

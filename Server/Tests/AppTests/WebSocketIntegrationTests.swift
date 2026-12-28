@@ -105,8 +105,12 @@ private struct RunningServer: Sendable {
   /// Adds a player with a live session and returns the token.
   func addPlayer() async throws -> String {
     let (user, token) = (UUID(), UUID().uuidString)
+    let username = "W\(user.uuidString.replacingOccurrences(of: "-", with: "").prefix(8))"
     try await sql.raw(
-      "INSERT INTO users (id, created_at, updated_at) VALUES (\(bind: user), now(), now())"
+      """
+      INSERT INTO users (id, username, bases_consent_version, bases_consent_at, created_at, updated_at)
+      VALUES (\(bind: user), \(bind: username), 1, now(), now(), now())
+      """
     ).run()
     try await sql.raw(
       """

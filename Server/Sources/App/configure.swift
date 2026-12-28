@@ -20,10 +20,16 @@ public func configure(
     """)
   ServerMigrations.register(on: app)
   let store = PostgresMatchStore(database: { app.db(.psql) })
+  let cipher = try AppleTokenCipher.fromEnvironment(for: app.environment)
+  let appleConfig = try AppleSignInConfig.fromEnvironment(for: app.environment)
+  let appleSignIn = AppleSignInService(
+    store: store, cipher: cipher, config: appleConfig, clock: ContinuousClock(),
+    client: app.client, logger: app.logger)
   return configure(
     app, store: store, clock: ContinuousClock(),
     config: config, notifications: try settings.makePostgresConnectionConfiguration(),
     startsBackgroundWork: startsBackgroundWork,
+    appleSignIn: appleSignIn,
     checkDatabase: { try await store.ping() })
 }
 
@@ -33,6 +39,7 @@ public func configure<C: Clock>(
   _ app: Application, store: any MatchStore, clock: C,
   config: ConnectionConfig = ConnectionConfig(),
   notifications: PostgresConnection.Configuration? = nil, startsBackgroundWork: Bool = true,
+  appleSignIn: AppleSignInService<C>? = nil,
   checkDatabase: @escaping @Sendable () async throws -> Void = {}
 ) -> ServerRuntime<C> where C.Duration == Duration {
   let runtime = ServerRuntime(
@@ -41,12 +48,23 @@ public func configure<C: Clock>(
   app.http.server.configuration.shutdownTimeout = .seconds(Int64(config.serverShutdownSeconds))
   // Registered after the database, so it shuts down first.
   app.lifecycle.use(runtime)
-  routes(app, runtime: runtime, checkDatabase: checkDatabase)
+  let resolvedAppleSignIn: AppleSignInService<C>
+  if let appleSignIn {
+    resolvedAppleSignIn = appleSignIn
+  } else {
+    let cipher = try! AppleTokenCipher.fromEnvironment(for: .development)
+    let appleConfig = try! AppleSignInConfig.fromEnvironment(for: .development)
+    resolvedAppleSignIn = AppleSignInService(
+      store: store, cipher: cipher, config: appleConfig, clock: clock,
+      client: app.client, logger: app.logger)
+  }
+  routes(app, runtime: runtime, appleSignIn: resolvedAppleSignIn, checkDatabase: checkDatabase)
   return runtime
 }
 
 private func routes<C: Clock>(
   _ app: Application, runtime: ServerRuntime<C>,
+  appleSignIn: AppleSignInService<C>,
   checkDatabase: @escaping @Sendable () async throws -> Void
 ) where C.Duration == Duration {
   app.get("healthz", "live") { _ in HTTPStatus.ok }
@@ -85,4 +103,9 @@ private func routes<C: Clock>(
     }
     return response
   }
+
+  AuthRoutes.register(on: app, runtime: runtime, sessions: sessions, appleSignIn: appleSignIn)
+  #if DEBUG
+    DebugTestSignIn.register(on: app, store: runtime.store)
+  #endif
 }

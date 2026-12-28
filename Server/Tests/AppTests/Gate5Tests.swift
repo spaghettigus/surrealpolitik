@@ -215,13 +215,15 @@ private func expectStored(
 }
 
 private func addPlayer(
-  _ sql: any SQLDatabase, rating: Int = 1_200
+  _ sql: any SQLDatabase, rating: Int = 1_200, username: String? = nil
 ) async throws -> (user: UUID, token: String) {
   let (user, token) = (UUID(), UUID().uuidString)
+  let name = username ?? "G\(user.uuidString.replacingOccurrences(of: "-", with: "").prefix(8))"
   try await sql.raw(
     """
-    INSERT INTO users (id, current_season_elo, created_at, updated_at)
-    VALUES (\(bind: user), \(bind: rating), now(), now())
+    INSERT INTO users (id, username, current_season_elo, bases_consent_version, bases_consent_at,
+                       created_at, updated_at)
+    VALUES (\(bind: user), \(bind: name), \(bind: rating), 1, now(), now(), now())
     """
   ).run()
   try await addSession(sql, user: user, token: token)
@@ -326,11 +328,16 @@ private struct WiredMatch {
 
   static let p1Look = CandidateLook.boarMagnate
   static let p2Look = CandidateLook.octopusDiva
+  static let p1Username = "WiredPlayerOne"
+  static let p2Username = "WiredPlayerTwo"
 
   init(
     _ engine: PostgresEngine, _ sql: any SQLDatabase, p1Base: Ideology = .moderate
   ) async throws {
-    (p1User, p2User) = (try await addPlayer(sql).user, try await addPlayer(sql).user)
+    (p1User, p2User) = (
+      try await addPlayer(sql, username: Self.p1Username).user,
+      try await addPlayer(sql, username: Self.p2Username).user
+    )
     p1 = Wire(engine, user: p1User)
     p2 = Wire(engine, user: p2User)
     _ = try await p1.channel.next("hello")
@@ -676,10 +683,16 @@ private struct Interrupted {
   let tokens: [String]
   var reference: Reference
 
+  static let p1Username = "TakeoverOne"
+  static let p2Username = "TakeoverTwo"
+
   static func play(on server: Instance, _ sql: any SQLDatabase) async throws -> (
     Interrupted, Client, Client
   ) {
-    let tokens = [try await addPlayer(sql).token, try await addPlayer(sql).token]
+    let tokens = [
+      try await addPlayer(sql, username: Self.p1Username).token,
+      try await addPlayer(sql, username: Self.p2Username).token,
+    ]
     let a = try await Client.connect(server.port, token: tokens[0])
     _ = try await a.next("hello")
     let b = try await Client.connect(server.port, token: tokens[1])
@@ -715,9 +728,12 @@ private struct Interrupted {
   /// What `seat` should see on the server that took over: the whole match and a fresh timer.
   func snapshot(for seat: PlayerSeat) -> MatchSnapshot {
     let state = reference.state
+    let yourName = seat == .playerOne ? Self.p1Username : Self.p2Username
+    let opponentName = seat == .playerOne ? Self.p2Username : Self.p1Username
     return MatchSnapshot(
       setup: WireProjector.setup(
-        state: state, seat: seat, yourLook: .boarMagnate, opponentLook: .boarMagnate),
+        state: state, seat: seat, yourLook: .boarMagnate, opponentLook: .boarMagnate,
+        yourUsername: yourName, opponentUsername: opponentName),
       progress: WireProjector.progress(
         state: state, seat: seat,
         timer: WireTurnTimer(
@@ -824,6 +840,51 @@ private final class SlowTakeoverStore: MatchStore {
   func loadUserRating(userId: UUID) async throws -> Int? {
     try await base.loadUserRating(userId: userId)
   }
+  func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo? {
+    try await base.loadUserQueueInfo(userId: userId)
+  }
+  func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date {
+    try await base.storeAuthNonce(hash: hash, ttlSeconds: ttlSeconds)
+  }
+  func consumeAuthNonce(hash: Data) async throws -> Bool {
+    try await base.consumeAuthNonce(hash: hash)
+  }
+  func signInWithApple(
+    appleSub: String, encryptedRefreshToken: Data, tokenKeyVersion: Int16,
+    sessionTokenHash: Data, sessionLifetimeDays: Int
+  ) async throws -> AppleSignInResult {
+    try await base.signInWithApple(
+      appleSub: appleSub, encryptedRefreshToken: encryptedRefreshToken,
+      tokenKeyVersion: tokenKeyVersion, sessionTokenHash: sessionTokenHash,
+      sessionLifetimeDays: sessionLifetimeDays)
+  }
+  func revokeSession(bearerToken: String) async throws {
+    try await base.revokeSession(bearerToken: bearerToken)
+  }
+  func revokeAllSessions(for userId: UUID) async throws {
+    try await base.revokeAllSessions(for: userId)
+  }
+  func loadAccountProfile(userId: UUID) async throws -> AccountProfile? {
+    try await base.loadAccountProfile(userId: userId)
+  }
+  func updateUsername(userId: UUID, username: String) async throws -> AccountProfile {
+    try await base.updateUsername(userId: userId, username: username)
+  }
+  func updateConsent(userId: UUID, version: Int) async throws -> AccountProfile {
+    try await base.updateConsent(userId: userId, version: version)
+  }
+  func withdrawConsent(userId: UUID) async throws -> AccountProfile {
+    try await base.withdrawConsent(userId: userId)
+  }
+  #if DEBUG
+    func createDebugTestSession(
+      handle: String, withConsent: Bool, sessionTokenHash: Data, sessionLifetimeDays: Int
+    ) async throws -> AppleSignInResult {
+      try await base.createDebugTestSession(
+        handle: handle, withConsent: withConsent, sessionTokenHash: sessionTokenHash,
+        sessionLifetimeDays: sessionLifetimeDays)
+    }
+  #endif
 }
 
 // MARK: - Tests
@@ -977,7 +1038,8 @@ extension PostgresSuite {
         let expected = MatchSnapshot(
           setup: WireProjector.setup(
             state: state, seat: .playerOne, yourLook: WiredMatch.p1Look,
-            opponentLook: WiredMatch.p2Look),
+            opponentLook: WiredMatch.p2Look, yourUsername: WiredMatch.p1Username,
+            opponentUsername: WiredMatch.p2Username),
           progress: WireProjector.progress(
             state: state, seat: .playerOne,
             timer: WireTurnTimer(

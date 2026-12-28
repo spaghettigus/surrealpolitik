@@ -80,6 +80,7 @@ public nonisolated struct QueueProgress: Sendable, Equatable {
 /// The final result. It outranks the board's phase, which never finishes when a match is forfeited.
 public nonisolated struct MatchEnding: Sendable, Equatable {
   public let outcome: VisibleMatchOutcome
+  public let endReason: MatchEndReason?
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
   /// Replaces the standard result subtitle when the ending needs explaining, such as a forfeit.
@@ -87,11 +88,13 @@ public nonisolated struct MatchEnding: Sendable, Equatable {
 
   public init(
     outcome: VisibleMatchOutcome,
+    endReason: MatchEndReason? = nil,
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int,
     summaryMessage: String? = nil
   ) {
     self.outcome = outcome
+    self.endReason = endReason
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
     self.summaryMessage = summaryMessage

@@ -107,6 +107,7 @@ struct LocalMatchDriverTests {
       .finished(
         MatchEnding(
           outcome: outcome,
+          endReason: .completed,
           yourTotalHalfPoints: state.p1HalfPoints,
           opponentTotalHalfPoints: state.p2HalfPoints)))
     return updates
@@ -442,6 +443,17 @@ struct MatchFlowModelDriverTests {
     #expect(model.rules == .standardOffline)
     driver.send(.started(serverBoard))
     #expect(model.rules == customRules)
+
+    let forfeitEnd = MatchEnding(
+      outcome: .youWon,
+      endReason: .forfeitQuit,
+      yourTotalHalfPoints: 4,
+      opponentTotalHalfPoints: 0,
+      summaryMessage: "Your opponent left the chamber."
+    )
+    driver.send(.finished(forfeitEnd))
+    #expect(model.matchEnding?.endReason == .forfeitQuit)
+
     model.returnToHome()
     #expect(model.rules == .standardOffline)
   }

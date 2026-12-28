@@ -156,6 +156,7 @@ public final class LocalMatchDriver: MatchDriving {
     guard case .finished(let outcome) = state.phase.visible(for: .playerOne) else { return nil }
     return MatchEnding(
       outcome: outcome,
+      endReason: state.endReason,
       yourTotalHalfPoints: state.p1HalfPoints,
       opponentTotalHalfPoints: state.p2HalfPoints
     )

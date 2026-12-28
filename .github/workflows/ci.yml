@@ -33,6 +33,58 @@ jobs:
       - name: Test GameCore
         run: swift test --package-path Packages/GameCore
 
+  gamewire-linux:
+    name: GameWire (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.4.4-noble
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Test GameWire
+        run: swift test --package-path Packages/GameWire
+
+  server-linux:
+    name: Server (Linux + Postgres 17)
+    runs-on: ubuntu-latest
+    container: swift:6.4.4-noble
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: surrealpolitik
+          POSTGRES_PASSWORD: surrealpolitik_local
+          POSTGRES_DB: surrealpolitik_test
+        options: >-
+          --health-cmd "pg_isready -U surrealpolitik -d surrealpolitik_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      SURREALPOLITIK_DB_HOST: postgres
+      SURREALPOLITIK_DB_PORT: "5432"
+      SURREALPOLITIK_DB_USER: surrealpolitik
+      SURREALPOLITIK_DB_PASSWORD: surrealpolitik_local
+      SURREALPOLITIK_DB_NAME: surrealpolitik_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Refuse pre-release dependency pins
+        shell: bash
+        run: |
+          # The first count proves the pattern still matches the file.
+          total="$(grep -cE '"version" : "' Server/Package.resolved)"
+          test "$total" -gt 0
+          prerelease="$(grep -cE '"version" : "[^"]*-' Server/Package.resolved || true)"
+          echo "$total pinned versions, $prerelease pre-release"
+          test "$prerelease" -eq 0
+
+      - name: Test Server
+        run: swift test --package-path Server
+
   app-ios:
     name: App (iOS)
     runs-on: xcode-27
@@ -111,16 +163,20 @@ jobs:
 
   ci:
     name: ci
-    needs: [gamecore-linux, app-ios]
+    needs: [gamecore-linux, gamewire-linux, server-linux, app-ios]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require all checks to succeed
+        env:
+          GAMECORE: ${{ needs.gamecore-linux.result }}
+          GAMEWIRE: ${{ needs.gamewire-linux.result }}
+          SERVER: ${{ needs.server-linux.result }}
+          APP: ${{ needs.app-ios.result }}
         run: |
-          if [ "${{ needs.gamecore-linux.result }}" != "success" ] || [ "${{ needs.app-ios.result }}" != "success" ]; then
-            echo "gamecore-linux: ${{ needs.gamecore-linux.result }}"
-            echo "app-ios: ${{ needs.app-ios.result }}"
-            exit 1
-          fi
+          echo "GameCore: $GAMECORE, GameWire: $GAMEWIRE, Server: $SERVER, App: $APP"
+          for result in "$GAMECORE" "$GAMEWIRE" "$SERVER" "$APP"; do
+            test "$result" = "success" || exit 1
+          done
           echo "All required checks succeeded."

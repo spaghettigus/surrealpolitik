@@ -23,7 +23,9 @@ public enum WireProjector {
     state: MatchState,
     seat: PlayerSeat,
     yourLook: CandidateLook,
-    opponentLook: CandidateLook
+    opponentLook: CandidateLook,
+    yourUsername: String? = nil,
+    opponentUsername: String? = nil
   ) -> WireMatchSetup {
     let yourProfile = seat == .playerOne ? state.p1Bases : state.p2Bases
     let opponentProfile = seat == .playerOne ? state.p2Bases : state.p1Bases
@@ -33,7 +35,9 @@ public enum WireProjector {
       yourLook: yourLook,
       opponentLook: opponentLook,
       yourBases: prunedBases(yourProfile, for: state.schedule),
-      opponentBases: prunedBases(opponentProfile, for: state.schedule)
+      opponentBases: prunedBases(opponentProfile, for: state.schedule),
+      yourUsername: yourUsername,
+      opponentUsername: opponentUsername
     )
   }
 

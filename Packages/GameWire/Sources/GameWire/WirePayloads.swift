@@ -104,6 +104,8 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
   public let opponentLook: CandidateLook
   public let yourBases: [TopicCategory: Ideology]
   public let opponentBases: [TopicCategory: Ideology]
+  public let yourUsername: String?
+  public let opponentUsername: String?
 
   public init(
     rules: WireRules,
@@ -111,7 +113,9 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
     yourLook: CandidateLook,
     opponentLook: CandidateLook,
     yourBases: [TopicCategory: Ideology],
-    opponentBases: [TopicCategory: Ideology]
+    opponentBases: [TopicCategory: Ideology],
+    yourUsername: String? = nil,
+    opponentUsername: String? = nil
   ) {
     self.rules = rules
     self.schedule = schedule
@@ -119,6 +123,8 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
     self.opponentLook = opponentLook
     self.yourBases = yourBases
     self.opponentBases = opponentBases
+    self.yourUsername = yourUsername
+    self.opponentUsername = opponentUsername
   }
 }
 

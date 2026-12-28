@@ -190,7 +190,6 @@ extension MatchPhase {
 }
 
 public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
-  public let seat: PlayerSeat
   public let myBase: Ideology
   public let opponentBase: Ideology
   public let myBases: CategoryBaseProfile
@@ -220,7 +219,6 @@ public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
   }
 
   public init(
-    seat: PlayerSeat,
     myBase: Ideology,
     opponentBase: Ideology,
     myBases: CategoryBaseProfile,
@@ -242,7 +240,6 @@ public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
     opponentConsecutiveMisses: Int = 0,
     endReason: MatchEndReason? = nil
   ) {
-    self.seat = seat
     self.myBase = myBase
     self.opponentBase = opponentBase
     self.myBases = myBases
@@ -417,7 +414,6 @@ public struct MatchState: Codable, Hashable, Sendable {
     switch seat {
     case .playerOne:
       PlayerVisibleMatchState(
-        seat: seat,
         myBase: currentP1Base,
         opponentBase: currentP2Base,
         myBases: p1Bases,
@@ -441,7 +437,6 @@ public struct MatchState: Codable, Hashable, Sendable {
       )
     case .playerTwo:
       PlayerVisibleMatchState(
-        seat: seat,
         myBase: currentP2Base,
         opponentBase: currentP1Base,
         myBases: p2Bases,

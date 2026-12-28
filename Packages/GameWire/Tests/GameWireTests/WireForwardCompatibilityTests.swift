@@ -112,6 +112,14 @@ struct WireForwardCompatibilityTests {
     #expect(
       try Self.decode(#""unsupportedProtocol""#, as: WireErrorCode.self) == .unsupportedProtocol
     )
+    #expect(try Self.encode(WireErrorCode.usernameRequired) == #""usernameRequired""#)
+    #expect(
+      try Self.decode(#""usernameRequired""#, as: WireErrorCode.self) == .usernameRequired
+    )
+    #expect(try Self.encode(WireErrorCode.consentRequired) == #""consentRequired""#)
+    #expect(
+      try Self.decode(#""consentRequired""#, as: WireErrorCode.self) == .consentRequired
+    )
 
     // WireMatchOutcome
     #expect(try Self.encode(WireMatchOutcome.youWon) == #""youWon""#)

@@ -1,18 +1,19 @@
 # GameWire
 
-The messages the app and the server exchange over a WebSocket, and the rules for what each player
-may see. It depends only on `GameCore` and Foundation, and builds on macOS and Linux so both ends
-encode and decode with the same code.
+The messages the app and the server exchange over WebSocket and HTTP, and the rules for what each
+player may see. It depends only on `GameCore` and Foundation, and builds on macOS and Linux so both
+ends encode and decode with the same code.
 
 ## Where things are
 
 | File | What it holds |
 |---|---|
-| `WireProtocol` | The protocol version, the close codes and the envelope around every message. |
-| `ClientMessage`, `ServerMessage` | Every message each side may send, by `type`. |
-| `WirePayloads` | What the messages carry. |
+| `WireProtocol` | The protocol version, `currentConsentVersion`, the close codes and the envelope around every socket message. |
+| `ClientMessage`, `ServerMessage` | Every WebSocket message each side may send, by `type`. |
+| `WirePayloads` | What the WebSocket messages carry, including optional stage names on `WireMatchSetup`. |
 | `WireEnums` | Reasons, error codes, outcomes and the match phase. |
 | `WireProjector` | Turns a `MatchState` into what one seat may see. `JoinQueueValidator` checks a request to queue. |
+| `HTTPModels` | Typed HTTP request and response DTOs for auth, account, consent, `LastMatchSummary`, `HTTPErrorResponse`, and `WireJSON`. |
 
 ## The envelope
 
@@ -34,6 +35,15 @@ encode and decode with the same code.
 | `4003` `sessionReplaced` | The same player connected again. Do not reconnect. |
 | `4004` `unauthorized` | The session has ended. Sign in again. |
 | `4005` `protocolError` | The client broke the protocol. Do not retry. |
+
+## HTTP models and JSON dates
+
+- Auth, account, consent and last-match HTTP payloads live in `HTTPModels.swift`.
+- `GameWire.currentConsentVersion` pins the consent version shared by the server and the app.
+- Always encode and decode HTTP payloads with `WireJSON.makeEncoder()` and
+  `WireJSON.makeDecoder()`, which configure `.iso8601` dates and `.withoutEscapingSlashes` so Vapor
+  and iOS `URLSession` never disagree on date encoding.
+- `HTTPErrorCode` decodes unknown codes to `.unknown(String)` just like socket enums.
 
 ## Old and new versions together
 
@@ -64,7 +74,7 @@ encode and decode with the same code.
 swift test --package-path Packages/GameWire
 ```
 
-`WireGoldenFixturesTests` compares every message with exact JSON. If a fixture fails, shipped apps
-would stop understanding the server: fix the code, or raise the protocol version on purpose.
-`WireForwardCompatibilityTests` covers unknown values, and `WirePrivacyAndProjectionTests` checks
-the exact keys sent and that a pending pick never leaks.
+`WireGoldenFixturesTests` and `HTTPModelsTests` compare every socket and HTTP payload with exact
+JSON. If a fixture fails, shipped apps would stop understanding the server: fix the code, or raise
+the protocol version on purpose. `WireForwardCompatibilityTests` covers unknown values, and
+`WirePrivacyAndProjectionTests` checks the exact keys sent and that a pending pick never leaks.

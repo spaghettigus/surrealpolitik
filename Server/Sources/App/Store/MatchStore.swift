@@ -21,6 +21,7 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case invalidConsentVersion
   case usernameRequired(userId: UUID)
   case consentRequired(userId: UUID)
+  case activeMatchInProgress
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -69,6 +70,11 @@ public protocol MatchStore: Sendable {
   func updateUsername(userId: UUID, username: String) async throws -> AccountProfile
   func updateConsent(userId: UUID, version: Int) async throws -> AccountProfile
   func withdrawConsent(userId: UUID) async throws -> AccountProfile
+  func findUserId(byAppleSub appleSub: String) async throws -> UUID?
+  func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws -> AccountDeletionResult
+  func fetchDueAppleRevocations(limit: Int) async throws -> [AppleRevocationRecord]
+  func deleteAppleRevocation(id: UUID) async throws
+  func recordAppleRevocationFailure(id: UUID, nextAttemptDelaySeconds: Int) async throws
 
   #if DEBUG
     func createDebugTestSession(

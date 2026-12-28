@@ -16,19 +16,22 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
   private let logger: Logger
   private let orphanSweep: OrphanSweep<C>
   private let listener: RoomNotificationListener<C>?
+  let revocationOutbox: AppleRevocationOutbox<C>?
   let connections = ConnectionTracker()
   private let startsBackgroundWork: Bool
   private let draining = Atomic(false)
 
   init(
     store: any MatchStore, clock: C, config: ConnectionConfig,
-    notifications: PostgresConnection.Configuration?, startsBackgroundWork: Bool, logger: Logger
+    notifications: PostgresConnection.Configuration?, startsBackgroundWork: Bool, logger: Logger,
+    revocationOutbox: AppleRevocationOutbox<C>? = nil
   ) {
     self.store = store
     self.clock = clock
     self.config = config
     self.startsBackgroundWork = startsBackgroundWork
     self.logger = logger
+    self.revocationOutbox = revocationOutbox
     registry = RoomRegistry(
       store: store, clock: clock, config: config, instanceId: instanceId, logger: logger)
     matchmaker = MatchmakerActor(store: store, registry: registry, clock: clock, logger: logger)
@@ -82,6 +85,7 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
     await listener?.start()
     await matchmaker.start()
     await orphanSweep.start()
+    await revocationOutbox?.start()
   }
 
   /// Runs before Vapor stops the HTTP server and the database pool, which draining still needs.
@@ -116,11 +120,12 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
 
   /// Side by side, so that whichever is stuck does not use up the others' time.
   private func drain() async {
-    await withTaskGroup { [matchmaker, orphanSweep, listener, registry] group in
+    await withTaskGroup { [matchmaker, orphanSweep, listener, registry, revocationOutbox] group in
       group.addTask { await matchmaker.drain() }
       group.addTask { await orphanSweep.stop() }
       group.addTask { await listener?.stop() }
       group.addTask { await registry.drain() }
+      group.addTask { await revocationOutbox?.stop() }
     }
     await connections.closeAll(code: .serverDraining)
     await connections.waitUntilFinished()

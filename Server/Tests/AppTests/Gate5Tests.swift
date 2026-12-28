@@ -883,6 +883,22 @@ private final class SlowTakeoverStore: MatchStore {
   func withdrawConsent(userId: UUID) async throws -> AccountProfile {
     try await base.withdrawConsent(userId: userId)
   }
+  func findUserId(byAppleSub appleSub: String) async throws -> UUID? {
+    try await base.findUserId(byAppleSub: appleSub)
+  }
+  func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws -> AccountDeletionResult {
+    try await base.deleteAccount(userId: userId, enqueueRevocation: enqueueRevocation)
+  }
+  func fetchDueAppleRevocations(limit: Int) async throws -> [AppleRevocationRecord] {
+    try await base.fetchDueAppleRevocations(limit: limit)
+  }
+  func deleteAppleRevocation(id: UUID) async throws {
+    try await base.deleteAppleRevocation(id: id)
+  }
+  func recordAppleRevocationFailure(id: UUID, nextAttemptDelaySeconds: Int) async throws {
+    try await base.recordAppleRevocationFailure(
+      id: id, nextAttemptDelaySeconds: nextAttemptDelaySeconds)
+  }
   #if DEBUG
     func createDebugTestSession(
       handle: String, withConsent: Bool, sessionTokenHash: Data, sessionLifetimeDays: Int

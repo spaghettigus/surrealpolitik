@@ -226,6 +226,12 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
       deliveries: matchFinishedDeliveries(), endsMatch: true)
   }
 
+  /// Quits the match on behalf of `seat` and waits until the forfeit write commits and broadcasts.
+  public func forfeitQuitAndWait(seat: PlayerSeat) async {
+    quitMatch(seat: seat)
+    while let drainTask { await drainTask.value }
+  }
+
   private func turnResolved(_ resolution: TurnResolution, after accepted: RoomEffect.Delivery?) {
     cancelTimer()
     let write = TurnResolutionWrite(

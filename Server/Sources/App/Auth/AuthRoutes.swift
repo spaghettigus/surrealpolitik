@@ -3,11 +3,16 @@ import GameWire
 import Vapor
 
 enum AuthRoutes {
+  private struct AppleNotificationEnvelope: Decodable {
+    let payload: String
+  }
+
   static func register<C: Clock>(
     on app: Application,
     runtime: ServerRuntime<C>,
     sessions: BearerSessionAuthenticator,
     appleSignIn: AppleSignInService<C>,
+    accountDeletion: AccountDeletionService<C>,
     rateLimiter: AuthRateLimiter<C>
   ) where C.Duration == Duration {
     let v1 = app.grouped("v1")
@@ -56,6 +61,56 @@ enum AuthRoutes {
           .serviceUnavailable, code: .internalError,
           message: "Sign in with Apple is temporarily unavailable.")
       }
+    }
+
+    v1.post("apple", "notifications") { request async throws -> Response in
+      let clientKey = AuthRateLimiter<C>.clientKey(for: request)
+      guard await rateLimiter.allow(key: clientKey) else {
+        return try errorResponse(
+          .tooManyRequests, code: .unknown("rateLimited"),
+          message: "Too many notification requests.")
+      }
+      let envelope: AppleNotificationEnvelope
+      do {
+        envelope = try decodeWireBody(AppleNotificationEnvelope.self, from: request)
+      } catch {
+        return try errorResponse(
+          .unauthorized, code: .invalidToken, message: "Malformed Apple notification payload.")
+      }
+
+      let event: AppleServerNotificationEvent
+      do {
+        event = try await appleSignIn.verifyServerNotification(envelope.payload)
+      } catch AppleSignInError.jwksUnavailable {
+        return try errorResponse(
+          .serviceUnavailable, code: .internalError,
+          message: "Apple key verification is temporarily unavailable.")
+      } catch {
+        return try errorResponse(
+          .unauthorized, code: .invalidToken, message: "Invalid Apple notification signature.")
+      }
+
+      guard let userId = try await runtime.store.findUserId(byAppleSub: event.sub) else {
+        return Response(status: .ok)
+      }
+
+      switch event.type {
+      case "consent-revoked":
+        try await runtime.store.revokeAllSessions(for: userId)
+        await runtime.connections.closeUser(userId, code: .unauthorized)
+      case "account-deleted":
+        do {
+          _ = try await accountDeletion.deleteAccount(userId: userId, enqueueRevocation: false)
+        } catch MatchStoreError.activeMatchInProgress {
+          return try errorResponse(
+            .conflict, code: .activeMatchInProgress,
+            message: "Active match prevented account deletion.")
+        }
+      default:
+        break
+      }
+
+      return Response(status: .ok)
     }
 
     // MARK: - Authenticated Auth & Account Routes
@@ -153,6 +208,24 @@ enum AuthRoutes {
         return try wireResponse(.ok, profile)
       } catch MatchStoreError.accountNotFound {
         return try errorResponse(.notFound, code: .accountNotFound, message: "Account not found.")
+      }
+    }
+
+    protected.delete("account") { request async throws -> Response in
+      let user = try request.auth.require(AuthenticatedUser.self)
+      do {
+        let result = try await accountDeletion.deleteAccount(
+          userId: user.userId, enqueueRevocation: true)
+        switch result {
+        case .deleted:
+          return Response(status: .noContent)
+        case .notFound:
+          return try errorResponse(.notFound, code: .accountNotFound, message: "Account not found.")
+        }
+      } catch MatchStoreError.activeMatchInProgress {
+        return try errorResponse(
+          .conflict, code: .activeMatchInProgress,
+          message: "An active debate prevented account deletion. Please try again.")
       }
     }
   }

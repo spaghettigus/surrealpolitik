@@ -17,6 +17,8 @@ Vapor 4 + Postgres 17 backend for online matches. `ServerRuntime` owns and order
 | `PUT /v1/account/username` | Authenticated. Claims or updates the player's stage name (`409` on case-insensitive clash, `429` during 30-day cooldown). |
 | `PUT /v1/account/consent` | Authenticated. Records acceptance of the current `bases_consent_version`. |
 | `DELETE /v1/account/consent` | Authenticated. Withdraws consent, evicts any queued ticket, clears finished match bases, and clears active match bases when the match finishes. |
+| `DELETE /v1/account` | Authenticated. Evicts any queued ticket, forfeits any active match (`forfeitQuit`), atomically scrubs match seats and turn latency, deletes the user and sessions, closes live sockets (`4004`), and revokes the Apple refresh token via the `apple_revocations` outbox (`204`, or `409 activeMatchInProgress` on race). |
+| `POST /v1/apple/notifications` | Public, rate-limited. Verifies Apple's signed RS256 Server-to-Server notification JWT against cached JWKS (`401` on invalid signature/aud/iss). Revokes all sessions and closes sockets (`4004`) on `consent-revoked`; forfeits, scrubs, and deletes the account without enqueuing `/auth/revoke` on `account-deleted`; returns `200` idempotently for unknown subjects or event types. |
 | `POST /v1/auth/test-signin-local` | Debug builds only (`#if DEBUG`), non-production, and only when `SURREALPOLITIK_TEST_SIGNIN=1`. Issues a local test session. |
 | `WS /v1/ws` | Upgrades a request with a valid `Authorization: Bearer` token. `401` without one, `503` while draining or when too many tokens are being looked up at once. Re-verifies session activity before sending `hello`. |
 | `GET /healthz/live` | The process is up. |
@@ -54,6 +56,7 @@ The repository README shows how to start Postgres 17. From this directory:
 | `SURREALPOLITIK_APPLE_BUNDLE_ID` | `com.surrealdente.surrealpolitik` (ignored outside development and testing) |
 | `SURREALPOLITIK_APPLE_JWKS_URL` | `https://appleid.apple.com/auth/keys` (ignored outside development and testing) |
 | `SURREALPOLITIK_APPLE_TOKEN_URL` | `https://appleid.apple.com/auth/token` (ignored outside development and testing) |
+| `SURREALPOLITIK_APPLE_REVOKE_URL` | `https://appleid.apple.com/auth/revoke` (ignored outside development and testing) |
 | `SURREALPOLITIK_APPLE_TOKEN_KEY` | deterministic dev key (required 32-byte base64 key outside development and testing) |
 | `SURREALPOLITIK_APPLE_TOKEN_KEY_VERSION` | `1` (active AES-256-GCM key version) |
 | `SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS` | unset; comma-separated `version:base64` historical decryption keys for rotation |

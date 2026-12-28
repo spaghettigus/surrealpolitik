@@ -282,3 +282,30 @@ public struct AppleSignInResult: Sendable, Equatable {
     self.expiresAt = expiresAt
   }
 }
+
+public enum AccountDeletionResult: Sendable, Equatable {
+  case deleted(revocationEnqueued: Bool)
+  case notFound
+}
+
+public struct AppleRevocationRecord: Sendable, Equatable {
+  public let id: UUID
+  public let encryptedRefreshToken: Data
+  public let tokenKeyVersion: Int16
+  public let attempts: Int
+  public let nextAttemptAt: Date
+
+  public init(
+    id: UUID,
+    encryptedRefreshToken: Data,
+    tokenKeyVersion: Int16,
+    attempts: Int,
+    nextAttemptAt: Date
+  ) {
+    self.id = id
+    self.encryptedRefreshToken = encryptedRefreshToken
+    self.tokenKeyVersion = tokenKeyVersion
+    self.attempts = attempts
+    self.nextAttemptAt = nextAttemptAt
+  }
+}

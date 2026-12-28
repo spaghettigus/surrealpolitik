@@ -580,6 +580,115 @@ public struct PostgresMatchStore: MatchStore {
     }
   }
 
+  public func findUserId(byAppleSub appleSub: String) async throws -> UUID? {
+    try await sql().raw("SELECT id FROM users WHERE apple_sub = \(bind: appleSub)")
+      .first()?.decode(column: "id", as: UUID.self)
+  }
+
+  public func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws
+    -> AccountDeletionResult
+  {
+    try await transaction { sql in
+      guard
+        let userRow = try await sql.raw(
+          """
+          SELECT apple_refresh_token_enc, apple_token_key_version
+          FROM users
+          WHERE id = \(bind: userId)
+          FOR UPDATE
+          """
+        ).first()
+      else {
+        return .notFound
+      }
+
+      let hasActiveMatch =
+        try await sql.raw(
+          """
+          SELECT 1 FROM match_players
+          WHERE user_id = \(bind: userId) AND is_active = true
+          LIMIT 1
+          """
+        ).first() != nil
+      if hasActiveMatch {
+        throw MatchStoreError.activeMatchInProgress
+      }
+
+      var revocationEnqueued = false
+      if enqueueRevocation,
+        let encryptedToken = try userRow.decode(
+          column: "apple_refresh_token_enc", as: Data?.self),
+        let keyVersion = try userRow.decode(
+          column: "apple_token_key_version", as: Int16?.self)
+      {
+        try await sql.raw(
+          """
+          INSERT INTO apple_revocations (refresh_token_enc, token_key_version, attempts, next_attempt_at)
+          VALUES (\(bind: encryptedToken), \(bind: keyVersion), 0, now())
+          """
+        ).run()
+        revocationEnqueued = true
+      }
+
+      try await sql.raw(
+        """
+        UPDATE match_turns mt
+        SET p1_latency_ms = CASE WHEN mp.seat = 1 THEN NULL ELSE mt.p1_latency_ms END,
+            p2_latency_ms = CASE WHEN mp.seat = 2 THEN NULL ELSE mt.p2_latency_ms END
+        FROM match_players mp
+        WHERE mt.match_id = mp.match_id
+          AND mp.user_id = \(bind: userId)
+        """
+      ).run()
+
+      try await sql.raw(
+        """
+        UPDATE match_players
+        SET bases = NULL, look = NULL, elo_before = NULL, elo_after = NULL
+        WHERE user_id = \(bind: userId)
+        """
+      ).run()
+
+      try await sql.raw("DELETE FROM users WHERE id = \(bind: userId)").run()
+
+      return .deleted(revocationEnqueued: revocationEnqueued)
+    }
+  }
+
+  public func fetchDueAppleRevocations(limit: Int) async throws -> [AppleRevocationRecord] {
+    try await sql().raw(
+      """
+      SELECT id, refresh_token_enc, token_key_version, attempts, next_attempt_at
+      FROM apple_revocations
+      WHERE next_attempt_at <= now()
+      ORDER BY next_attempt_at ASC
+      LIMIT \(bind: limit)
+      """
+    ).all().map { row in
+      AppleRevocationRecord(
+        id: try row.decode(column: "id", as: UUID.self),
+        encryptedRefreshToken: try row.decode(column: "refresh_token_enc", as: Data.self),
+        tokenKeyVersion: try row.decode(column: "token_key_version", as: Int16.self),
+        attempts: try row.decode(column: "attempts", as: Int.self),
+        nextAttemptAt: try row.decode(column: "next_attempt_at", as: Date.self))
+    }
+  }
+
+  public func deleteAppleRevocation(id: UUID) async throws {
+    try await sql().raw("DELETE FROM apple_revocations WHERE id = \(bind: id)").run()
+  }
+
+  public func recordAppleRevocationFailure(id: UUID, nextAttemptDelaySeconds: Int) async throws {
+    try await sql().raw(
+      """
+      UPDATE apple_revocations
+      SET attempts = attempts + 1,
+          next_attempt_at = now() + \(bind: nextAttemptDelaySeconds) * interval '1 second'
+      WHERE id = \(bind: id)
+      """
+    ).run()
+  }
+
   #if DEBUG
     public func createDebugTestSession(
       handle: String,
@@ -669,6 +778,7 @@ public struct PostgresMatchStore: MatchStore {
       SELECT m.id, m.outcome, m.end_reason, m.finished_at,
              me.seat AS my_seat, me.half_points AS my_points,
              opp.half_points AS opp_points, opp.look::text AS opp_look,
+             opp.user_id AS opp_user_id,
              opp_user.username AS opp_username
       FROM match_players me
       JOIN matches m ON m.id = me.match_id
@@ -715,12 +825,17 @@ public struct PostgresMatchStore: MatchStore {
     if let text = try row.decode(column: "opp_look", as: String?.self) {
       opponentLook = try? StoredValues.decode(CandidateLook.self, from: text)
     }
+    let oppUserId = try row.decode(column: "opp_user_id", as: UUID?.self)
+    let opponentUsername: String? =
+      oppUserId == nil
+      ? "Former Candidate"
+      : try row.decode(column: "opp_username", as: String?.self)
     return LastMatchSummary(
       matchId: try row.decode(column: "id", as: UUID.self),
       outcome: wireOutcome,
       reason: wireReason,
       forfeitedBy: forfeitedBy,
-      opponentUsername: try row.decode(column: "opp_username", as: String?.self),
+      opponentUsername: opponentUsername,
       opponentLook: opponentLook,
       yourTotalHalfPoints: try row.decode(column: "my_points", as: Int.self),
       opponentTotalHalfPoints: try row.decode(column: "opp_points", as: Int.self),

@@ -31,6 +31,7 @@ public actor InMemoryMatchStore: MatchStore {
   private var users: [UUID: UserRecord] = [:]
   private var sessions: [Data: Session] = [:]
   private var nonces: [Data: Date] = [:]
+  private var appleRevocations: [UUID: AppleRevocationRecord] = [:]
 
   public init(now: @escaping @Sendable () -> Date = { Date() }) {
     self.now = now
@@ -497,6 +498,84 @@ public actor InMemoryMatchStore: MatchStore {
     return profile
   }
 
+  public func findUserId(byAppleSub appleSub: String) async throws -> UUID? {
+    users.values.first { $0.appleSub == appleSub }?.id
+  }
+
+  public func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws
+    -> AccountDeletionResult
+  {
+    await beforeWrite?()
+    guard let user = users[userId] else { return .notFound }
+    if activeMatch(for: userId) != nil {
+      throw MatchStoreError.activeMatchInProgress
+    }
+
+    var revocationEnqueued = false
+    if enqueueRevocation, let enc = user.encryptedRefreshToken, let ver = user.tokenKeyVersion {
+      let record = AppleRevocationRecord(
+        id: UUID(),
+        encryptedRefreshToken: enc,
+        tokenKeyVersion: ver,
+        attempts: 0,
+        nextAttemptAt: now())
+      appleRevocations[record.id] = record
+      revocationEnqueued = true
+    }
+
+    for (matchId, var match) in matches {
+      var changed = false
+      for index in match.players.indices where match.players[index].userId == userId {
+        let seat = match.players[index].seat
+        match.players[index].userId = nil
+        match.players[index].bases = nil
+        match.players[index].look = nil
+        match.players[index].eloBefore = nil
+        match.players[index].username = nil
+        for turnIndex in match.turns.indices {
+          if seat == .playerOne {
+            match.turns[turnIndex].p1LatencyMs = nil
+          } else {
+            match.turns[turnIndex].p2LatencyMs = nil
+          }
+        }
+        changed = true
+      }
+      if changed { matches[matchId] = match }
+    }
+
+    sessions = sessions.filter { $0.value.userId != userId }
+    users.removeValue(forKey: userId)
+    return .deleted(revocationEnqueued: revocationEnqueued)
+  }
+
+  public func fetchDueAppleRevocations(limit: Int) async throws -> [AppleRevocationRecord] {
+    let current = now()
+    return appleRevocations.values
+      .filter { $0.nextAttemptAt <= current }
+      .sorted { $0.nextAttemptAt < $1.nextAttemptAt }
+      .prefix(limit)
+      .map { $0 }
+  }
+
+  public func deleteAppleRevocation(id: UUID) async throws {
+    appleRevocations.removeValue(forKey: id)
+  }
+
+  public func recordAppleRevocationFailure(id: UUID, nextAttemptDelaySeconds: Int) async throws {
+    guard let existing = appleRevocations[id] else { return }
+    appleRevocations[id] = AppleRevocationRecord(
+      id: existing.id,
+      encryptedRefreshToken: existing.encryptedRefreshToken,
+      tokenKeyVersion: existing.tokenKeyVersion,
+      attempts: existing.attempts + 1,
+      nextAttemptAt: now().addingTimeInterval(Double(nextAttemptDelaySeconds)))
+  }
+
+  public func allAppleRevocations() -> [AppleRevocationRecord] {
+    Array(appleRevocations.values)
+  }
+
   #if DEBUG
     public func createDebugTestSession(
       handle: String,
@@ -574,7 +653,10 @@ public actor InMemoryMatchStore: MatchStore {
       case .completed, .doubleForfeit:
         nil
       }
-    let oppUsername = opp.userId.flatMap { users[$0]?.username } ?? opp.username
+    let oppUsername: String? =
+      opp.userId == nil
+      ? "Former Candidate"
+      : (opp.userId.flatMap { users[$0]?.username } ?? opp.username)
     return LastMatchSummary(
       matchId: match.matchId,
       outcome: wireOutcome,

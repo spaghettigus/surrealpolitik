@@ -31,11 +31,55 @@ public struct AppleTokenExchangeResponse: Codable, Equatable, Sendable {
   }
 }
 
+public struct AppleServerNotificationEvent: Codable, Equatable, Sendable {
+  public let type: String
+  public let sub: String
+  public let eventTime: Int64?
+  public let isPrivateEmail: Bool?
+
+  public init(type: String, sub: String, eventTime: Int64? = nil, isPrivateEmail: Bool? = nil) {
+    self.type = type
+    self.sub = sub
+    self.eventTime = eventTime
+    self.isPrivateEmail = isPrivateEmail
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case type
+    case sub
+    case eventTime = "event_time"
+    case isPrivateEmail = "is_private_email"
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    type = try container.decode(String.self, forKey: .type)
+    sub = try container.decode(String.self, forKey: .sub)
+    if let intTime = try? container.decodeIfPresent(Int64.self, forKey: .eventTime) {
+      eventTime = intTime
+    } else if let strTime = try? container.decodeIfPresent(String.self, forKey: .eventTime),
+      let parsed = Int64(strTime)
+    {
+      eventTime = parsed
+    } else {
+      eventTime = nil
+    }
+    if let boolVal = try? container.decodeIfPresent(Bool.self, forKey: .isPrivateEmail) {
+      isPrivateEmail = boolVal
+    } else if let strVal = try? container.decodeIfPresent(String.self, forKey: .isPrivateEmail) {
+      isPrivateEmail = (strVal.lowercased() == "true")
+    } else {
+      isPrivateEmail = nil
+    }
+  }
+}
+
 public struct AppleSignInConfig: Sendable {
   public static let defaultBundleId = "com.surrealdente.surrealpolitik"
   public static let appleIssuer = "https://appleid.apple.com"
   public static let defaultJWKSURL: URI = "https://appleid.apple.com/auth/keys"
   public static let defaultTokenURL: URI = "https://appleid.apple.com/auth/token"
+  public static let defaultRevokeURL: URI = "https://appleid.apple.com/auth/revoke"
 
   public let bundleId: String
   public let teamId: String
@@ -43,6 +87,7 @@ public struct AppleSignInConfig: Sendable {
   public let privateKey: ES256PrivateKey
   public let jwksURL: URI
   public let tokenURL: URI
+  public let revokeURL: URI
 
   public init(
     bundleId: String = defaultBundleId,
@@ -50,7 +95,8 @@ public struct AppleSignInConfig: Sendable {
     keyId: String,
     privateKey: ES256PrivateKey,
     jwksURL: URI = defaultJWKSURL,
-    tokenURL: URI = defaultTokenURL
+    tokenURL: URI = defaultTokenURL,
+    revokeURL: URI = defaultRevokeURL
   ) {
     self.bundleId = bundleId
     self.teamId = teamId
@@ -58,6 +104,7 @@ public struct AppleSignInConfig: Sendable {
     self.privateKey = privateKey
     self.jwksURL = jwksURL
     self.tokenURL = tokenURL
+    self.revokeURL = revokeURL
   }
 
   public static func fromEnvironment(
@@ -84,7 +131,8 @@ public struct AppleSignInConfig: Sendable {
       // Non-dev/test environments ignore URL and bundle overrides and pin Apple's HTTPS endpoints.
       return AppleSignInConfig(
         bundleId: Self.defaultBundleId, teamId: teamId, keyId: keyId, privateKey: privateKey,
-        jwksURL: Self.defaultJWKSURL, tokenURL: Self.defaultTokenURL)
+        jwksURL: Self.defaultJWKSURL, tokenURL: Self.defaultTokenURL,
+        revokeURL: Self.defaultRevokeURL)
     }
 
     let bundleId =
@@ -95,6 +143,9 @@ public struct AppleSignInConfig: Sendable {
     let tokenURL =
       nonEmpty(get("SURREALPOLITIK_APPLE_TOKEN_URL")).map { URI(string: $0) }
       ?? Self.defaultTokenURL
+    let revokeURL =
+      nonEmpty(get("SURREALPOLITIK_APPLE_REVOKE_URL")).map { URI(string: $0) }
+      ?? Self.defaultRevokeURL
 
     let privateKey: ES256PrivateKey
     if let rawPEM {
@@ -109,7 +160,8 @@ public struct AppleSignInConfig: Sendable {
       keyId: keyId ?? "DEVKEY0000",
       privateKey: privateKey,
       jwksURL: jwksURL,
-      tokenURL: tokenURL)
+      tokenURL: tokenURL,
+      revokeURL: revokeURL)
   }
 
   private static func nonEmpty(_ value: String?) -> String? {
@@ -160,9 +212,22 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
     let error: String?
   }
 
+  private struct ServerNotificationPayload: JWTPayload {
+    let iss: IssuerClaim
+    let aud: AudienceClaim
+    let iat: IssuedAtClaim
+    let exp: ExpirationClaim?
+    let jti: String?
+    let events: String
+
+    func verify(using _: some JWTAlgorithm) throws {
+      try exp?.verifyNotExpired()
+    }
+  }
+
   private let store: any MatchStore
-  private let cipher: AppleTokenCipher
-  private let config: AppleSignInConfig
+  public nonisolated let cipher: AppleTokenCipher
+  public nonisolated let config: AppleSignInConfig
   private let clock: C
   private let now: @Sendable () -> Date
   private let fetchJWKS: @Sendable () async throws -> JWKS
@@ -369,6 +434,63 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
     let keys = JWTKeyCollection()
     await keys.add(ecdsa: config.privateKey, kid: JWKIdentifier(string: config.keyId))
     return try await keys.sign(payload, kid: JWKIdentifier(string: config.keyId))
+  }
+
+  /// Verifies an Apple Server-to-Server notification JWT against the cached RS256 JWKS
+  /// and decodes the nested JSON-encoded `events` claim.
+  public func verifyServerNotification(
+    _ signedPayload: String
+  ) async throws -> AppleServerNotificationEvent {
+    let kid = try Self.extractKeyIdentifier(from: signedPayload)
+    let jwk = try await resolveJWK(kid: kid)
+
+    guard jwk.keyType == .rsa,
+      jwk.algorithm == .rs256,
+      let modulus = jwk.modulus,
+      let exponent = jwk.exponent
+    else {
+      throw AppleSignInError.invalidToken
+    }
+
+    let publicKey: JWTKit.Insecure.RSA.PublicKey
+    do {
+      publicKey = try JWTKit.Insecure.RSA.PublicKey(modulus: modulus, exponent: exponent)
+    } catch {
+      throw AppleSignInError.invalidToken
+    }
+
+    let keys = JWTKeyCollection()
+    let keyId = JWKIdentifier(string: kid)
+    await keys.add(rsa: publicKey, digestAlgorithm: .sha256, kid: keyId)
+    await keys.clearDefault()
+
+    let verified: ServerNotificationPayload
+    do {
+      verified = try await keys.verify(
+        signedPayload, as: ServerNotificationPayload.self)
+      try verified.aud.verifyIntendedAudience(includes: config.bundleId)
+    } catch {
+      throw AppleSignInError.invalidToken
+    }
+
+    guard verified.iss.value == AppleSignInConfig.appleIssuer else {
+      throw AppleSignInError.invalidToken
+    }
+    if let exp = verified.exp, exp.value <= now() {
+      throw AppleSignInError.invalidToken
+    }
+
+    let event: AppleServerNotificationEvent
+    do {
+      event = try JSONDecoder().decode(
+        AppleServerNotificationEvent.self, from: Data(verified.events.utf8))
+    } catch {
+      throw AppleSignInError.invalidToken
+    }
+    guard !event.type.isEmpty, !event.sub.isEmpty else {
+      throw AppleSignInError.invalidToken
+    }
+    return event
   }
 
   // MARK: - JWKS Cache & Verification

@@ -46,17 +46,13 @@ public func configure<C: Clock>(
   config: ConnectionConfig = ConnectionConfig(),
   notifications: PostgresConnection.Configuration? = nil, startsBackgroundWork: Bool = true,
   appleSignIn: AppleSignInService<C>? = nil,
+  appleRevoker: (any AppleTokenRevoking)? = nil,
+  revocationOutbox: AppleRevocationOutbox<C>? = nil,
   registerAuthRoutes: Bool = true,
   authRateLimit: Int = AuthRateLimiter<C>.defaultLimit,
   authRateWindow: Duration = AuthRateLimiter<C>.defaultWindow,
   checkDatabase: @escaping @Sendable () async throws -> Void = {}
 ) throws -> ServerRuntime<C> where C.Duration == Duration {
-  let runtime = ServerRuntime(
-    store: store, clock: clock, config: config, notifications: notifications,
-    startsBackgroundWork: startsBackgroundWork, logger: app.logger)
-  app.http.server.configuration.shutdownTimeout = .seconds(Int64(config.serverShutdownSeconds))
-  // Registered after the database, so it shuts down first.
-  app.lifecycle.use(runtime)
   let resolvedAppleSignIn: AppleSignInService<C>?
   if let appleSignIn {
     resolvedAppleSignIn = appleSignIn
@@ -69,6 +65,33 @@ public func configure<C: Clock>(
   } else {
     resolvedAppleSignIn = nil
   }
+
+  let resolvedRevocationOutbox: AppleRevocationOutbox<C>?
+  if let revocationOutbox {
+    resolvedRevocationOutbox = revocationOutbox
+  } else if let resolvedAppleSignIn {
+    let revoker =
+      appleRevoker
+      ?? HTTPAppleTokenRevoker(
+        config: resolvedAppleSignIn.config, client: app.client, logger: app.logger)
+    resolvedRevocationOutbox = AppleRevocationOutbox(
+      store: store,
+      cipher: resolvedAppleSignIn.cipher,
+      mintClientSecret: { try await resolvedAppleSignIn.mintClientSecret() },
+      revoker: revoker,
+      clock: clock,
+      logger: app.logger)
+  } else {
+    resolvedRevocationOutbox = nil
+  }
+
+  let runtime = ServerRuntime(
+    store: store, clock: clock, config: config, notifications: notifications,
+    startsBackgroundWork: startsBackgroundWork, logger: app.logger,
+    revocationOutbox: resolvedRevocationOutbox)
+  app.http.server.configuration.shutdownTimeout = .seconds(Int64(config.serverShutdownSeconds))
+  // Registered after the database, so it shuts down first.
+  app.lifecycle.use(runtime)
   let authRateLimiter = AuthRateLimiter(
     limit: authRateLimit, window: authRateWindow, clock: clock)
   routes(
@@ -121,9 +144,16 @@ private func routes<C: Clock>(
   }
 
   if let appleSignIn {
+    let accountDeletion = AccountDeletionService(
+      store: runtime.store,
+      matchmaker: runtime.matchmaker,
+      registry: runtime.registry,
+      connections: runtime.connections,
+      revocationOutbox: runtime.revocationOutbox,
+      logger: app.logger)
     AuthRoutes.register(
       on: app, runtime: runtime, sessions: sessions, appleSignIn: appleSignIn,
-      rateLimiter: authRateLimiter)
+      accountDeletion: accountDeletion, rateLimiter: authRateLimiter)
   }
   #if DEBUG
     DebugTestSignIn.register(on: app, store: runtime.store)

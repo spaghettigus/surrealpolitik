@@ -588,7 +588,7 @@ private struct Instance: Sendable {
     do {
       try settings.register(on: app)
       let clock = TestClock()
-      let runtime = configure(
+      let runtime = try configure(
         app, store: wrap(PostgresMatchStore(database: { app.db(.psql) })), clock: clock,
         notifications: listening ? try settings.makePostgresConnectionConfiguration() : nil)
       try await app.asyncBoot()
@@ -837,6 +837,9 @@ private final class SlowTakeoverStore: MatchStore {
   func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser? {
     try await base.authenticateSession(bearerToken: bearerToken)
   }
+  func isSessionActive(tokenHash: Data) async throws -> Bool {
+    try await base.isSessionActive(tokenHash: tokenHash)
+  }
   func loadUserRating(userId: UUID) async throws -> Int? {
     try await base.loadUserRating(userId: userId)
   }
@@ -848,6 +851,10 @@ private final class SlowTakeoverStore: MatchStore {
   }
   func consumeAuthNonce(hash: Data) async throws -> Bool {
     try await base.consumeAuthNonce(hash: hash)
+  }
+  @discardableResult
+  func purgeExpiredAuthNonces() async throws -> Int {
+    try await base.purgeExpiredAuthNonces()
   }
   func signInWithApple(
     appleSub: String, encryptedRefreshToken: Data, tokenKeyVersion: Int16,

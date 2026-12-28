@@ -116,6 +116,17 @@ public actor InMemoryMatchStore: MatchStore {
     }
     let first = input.playerOne.userId
     let second = input.playerTwo.userId
+    for userId in [first, second] {
+      guard let user = users[userId] else {
+        throw MatchStoreError.accountNotFound
+      }
+      guard let username = user.username, !username.isEmpty else {
+        throw MatchStoreError.usernameRequired(userId: userId)
+      }
+      guard user.consentVersion == GameWire.currentConsentVersion else {
+        throw MatchStoreError.consentRequired(userId: userId)
+      }
+    }
     if activeMatch(for: first) != nil {
       throw MatchStoreError.userAlreadyInActiveMatch(userId: first)
     }
@@ -203,7 +214,7 @@ public actor InMemoryMatchStore: MatchStore {
       openedAt = opened
       deadlineAt = deadline
     case .finish(let finish):
-      Self.finish(&match, finish)
+      self.finish(&match, finish)
       matchFinishedAt[write.matchId] = txnNow
     }
     matches[write.matchId] = match
@@ -214,7 +225,7 @@ public actor InMemoryMatchStore: MatchStore {
     await beforeWrite?()
     var match = try fenced(write.matchId, epoch: write.roomEpoch)
     match.turns.removeAll { $0.result == nil }
-    Self.finish(
+    self.finish(
       &match,
       MatchFinishInput(outcome: .winner(write.quitter.opponent), endReason: .forfeitQuit))
     matchFinishedAt[write.matchId] = now()
@@ -243,7 +254,12 @@ public actor InMemoryMatchStore: MatchStore {
     var match = try fenced(matchId, epoch: epoch)
     match.turns.removeAll { $0.result == nil }
     match.status = .voided
-    for player in match.players.indices { match.players[player].isActive = false }
+    for player in match.players.indices {
+      match.players[player].isActive = false
+      if let userId = match.players[player].userId, users[userId]?.consentVersion == nil {
+        match.players[player].bases = nil
+      }
+    }
     matches[matchId] = match
   }
 
@@ -311,7 +327,12 @@ public actor InMemoryMatchStore: MatchStore {
       session.expiresAt = current.addingTimeInterval(90 * 86_400)
       sessions[hash] = session
     }
-    return AuthenticatedUser(userId: session.userId)
+    return AuthenticatedUser(userId: session.userId, sessionTokenHash: hash)
+  }
+
+  public func isSessionActive(tokenHash: Data) async throws -> Bool {
+    guard let session = sessions[tokenHash] else { return false }
+    return !session.revoked && session.expiresAt > now()
   }
 
   public func loadUserRating(userId: UUID) async throws -> Int? {
@@ -335,6 +356,18 @@ public actor InMemoryMatchStore: MatchStore {
       return false
     }
     return true
+  }
+
+  @discardableResult
+  public func purgeExpiredAuthNonces() async throws -> Int {
+    let current = now()
+    let expiredKeys = nonces.compactMap { key, expiresAt in
+      expiresAt <= current ? key : nil
+    }
+    for key in expiredKeys {
+      nonces.removeValue(forKey: key)
+    }
+    return expiredKeys.count
   }
 
   public func signInWithApple(
@@ -579,11 +612,16 @@ public actor InMemoryMatchStore: MatchStore {
       p1Move: nil, p2Move: nil, p1LatencyMs: nil, p2LatencyMs: nil, result: nil)
   }
 
-  private static func finish(_ match: inout PersistedMatchBundle, _ finish: MatchFinishInput) {
+  private func finish(_ match: inout PersistedMatchBundle, _ finish: MatchFinishInput) {
     match.status = .finished
     match.outcome = finish.outcome
     match.endReason = finish.endReason
-    for player in match.players.indices { match.players[player].isActive = false }
+    for player in match.players.indices {
+      match.players[player].isActive = false
+      if let userId = match.players[player].userId, users[userId]?.consentVersion == nil {
+        match.players[player].bases = nil
+      }
+    }
   }
 
   private static func seasonId(for date: Date) -> String {

@@ -64,7 +64,10 @@ private actor StubAppleEndpoints {
   var jwks: JWKS
   var jwksFetchCount = 0
   var failJWKSFetch = false
+  var jwksGate: WriteGate?
   var refreshTokenToReturn: String? = "apple-refresh-token-secret"
+  var exchangeIDTokenToReturn: String?
+  var exchangeErrorToThrow: (any Error)?
   var lastClientSecret: String?
   var lastAuthCode: String?
 
@@ -74,18 +77,29 @@ private actor StubAppleEndpoints {
 
   func setJWKS(_ jwks: JWKS) { self.jwks = jwks }
   func setFailJWKSFetch(_ fail: Bool) { self.failJWKSFetch = fail }
+  func setJWKSGate(_ gate: WriteGate?) { self.jwksGate = gate }
   func setRefreshToken(_ token: String?) { self.refreshTokenToReturn = token }
+  func setExchangeIDToken(_ token: String?) { self.exchangeIDTokenToReturn = token }
+  func setExchangeError(_ error: (any Error)?) { self.exchangeErrorToThrow = error }
 
-  func fetchJWKS() throws -> JWKS {
+  func fetchJWKS() async throws -> JWKS {
     jwksFetchCount += 1
+    let gate = jwksGate
+    if let gate {
+      await gate.pass()
+    }
     if failJWKSFetch { throw AppleSignInError.jwksUnavailable }
     return jwks
   }
 
-  func exchangeCode(_ code: String, _ clientSecret: String) -> AppleTokenExchangeResponse {
+  func exchangeCode(_ code: String, _ clientSecret: String) throws -> AppleTokenExchangeResponse {
     lastAuthCode = code
     lastClientSecret = clientSecret
-    return AppleTokenExchangeResponse(refreshToken: refreshTokenToReturn)
+    if let exchangeErrorToThrow {
+      throw exchangeErrorToThrow
+    }
+    return AppleTokenExchangeResponse(
+      refreshToken: refreshTokenToReturn, idToken: exchangeIDTokenToReturn)
   }
 }
 
@@ -115,10 +129,95 @@ struct AppleTokenCipherTests {
     }
   }
 
-  @Test("Production fails closed when SURREALPOLITIK_APPLE_TOKEN_KEY is missing")
+  @Test("Production and staging fail closed when SURREALPOLITIK_APPLE_TOKEN_KEY is missing")
   func productionFailsClosed() {
     #expect(throws: AppleTokenCipherError.missingKeyInProduction) {
       _ = try AppleTokenCipher.fromEnvironment(for: .production, get: { _ in nil })
+    }
+    #expect(throws: AppleTokenCipherError.missingKeyInProduction) {
+      _ = try AppleTokenCipher.fromEnvironment(for: .custom(name: "staging"), get: { _ in nil })
+    }
+  }
+
+  @Test("fromEnvironment rotates activeKeyVersion and decrypts previous key versions")
+  func fromEnvironmentKeyRotation() throws {
+    let key1Data = Data((0..<32).map { UInt8($0 + 1) })
+    let key2Data = Data((0..<32).map { UInt8($0 + 101) })
+
+    let v1Cipher = try AppleTokenCipher.fromEnvironment(
+      for: .production,
+      get: { name in
+        switch name {
+        case "SURREALPOLITIK_APPLE_TOKEN_KEY": key1Data.base64EncodedString()
+        case "SURREALPOLITIK_APPLE_TOKEN_KEY_VERSION": "1"
+        default: nil
+        }
+      })
+    let encryptedV1 = try v1Cipher.encrypt("historical-refresh-token")
+    #expect(encryptedV1.keyVersion == 1)
+
+    let rotatedCipher = try AppleTokenCipher.fromEnvironment(
+      for: .production,
+      get: { name in
+        switch name {
+        case "SURREALPOLITIK_APPLE_TOKEN_KEY": key2Data.base64EncodedString()
+        case "SURREALPOLITIK_APPLE_TOKEN_KEY_VERSION": "2"
+        case "SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS": "1:\(key1Data.base64EncodedString())"
+        default: nil
+        }
+      })
+    #expect(rotatedCipher.activeKeyVersion == 2)
+    #expect(
+      try rotatedCipher.decrypt(encryptedV1.ciphertext, keyVersion: 1) == "historical-refresh-token"
+    )
+    let encryptedV2 = try rotatedCipher.encrypt("new-refresh-token")
+    #expect(encryptedV2.keyVersion == 2)
+    #expect(try rotatedCipher.decrypt(encryptedV2.ciphertext, keyVersion: 2) == "new-refresh-token")
+  }
+}
+
+@Suite("AppleSignInConfig & Production Fail-Closed")
+struct AppleSignInConfigTests {
+  @Test("Production ignores spoofed JWKS, token URL, and bundle ID env overrides")
+  func productionPinsAppleTrustRoot() throws {
+    let pem = ES256PrivateKey().pemRepresentation
+    let config = try AppleSignInConfig.fromEnvironment(
+      for: .production,
+      get: { name in
+        switch name {
+        case "SURREALPOLITIK_APPLE_TEAM_ID": "TEAMPROD01"
+        case "SURREALPOLITIK_APPLE_KEY_ID": "KEYPROD001"
+        case "SURREALPOLITIK_APPLE_PRIVATE_KEY": pem
+        case "SURREALPOLITIK_APPLE_JWKS_URL": "http://evil.example.com/keys"
+        case "SURREALPOLITIK_APPLE_TOKEN_URL": "http://evil.example.com/token"
+        case "SURREALPOLITIK_APPLE_BUNDLE_ID": "com.evil.spoofed"
+        default: nil
+        }
+      })
+    #expect(config.jwksURL == AppleSignInConfig.defaultJWKSURL)
+    #expect(config.tokenURL == AppleSignInConfig.defaultTokenURL)
+    #expect(config.bundleId == AppleSignInConfig.defaultBundleId)
+    #expect(config.jwksURL.scheme == "https")
+    #expect(config.tokenURL.scheme == "https")
+  }
+
+  @Test(
+    "Production configure fails closed without secrets, while migrate mode succeeds without them")
+  func productionConfigureAndMigrate() async throws {
+    let prodApp = try await Application.make(.production)
+    do {
+      #expect(throws: (any Error).self) {
+        _ = try configure(prodApp, store: InMemoryMatchStore(), clock: ContinuousClock())
+      }
+      // Migrate mode (`startsBackgroundWork: false`) does not require Apple runtime secrets.
+      let dbSettings = DatabaseSettings(
+        endpoint: .unixDomainSocket(path: "/tmp/unused.sock"),
+        user: "surrealpolitik", password: "secret", name: "surrealpolitik_prod")
+      _ = try configure(prodApp, database: dbSettings, startsBackgroundWork: false)
+      try await prodApp.asyncShutdown()
+    } catch {
+      try? await prodApp.asyncShutdown()
+      throw error
     }
   }
 }
@@ -156,7 +255,7 @@ struct AppleSignInServiceTests {
       clock: clock,
       now: now,
       fetchJWKS: { try await endpoints.fetchJWKS() },
-      exchangeCode: { code, secret in await endpoints.exchangeCode(code, secret) },
+      exchangeCode: { code, secret in try await endpoints.exchangeCode(code, secret) },
       logger: Logger(label: "apple-signin-tests"))
     return (clock, store, cipher, es256Key, rsaKey, endpoints, service)
   }
@@ -410,6 +509,197 @@ struct AppleSignInServiceTests {
     let expectedSlid = epoch.addingTimeInterval(36 * 3_600 + 90 * 86_400)
     #expect(abs(slidExpiry.timeIntervalSince(expectedSlid)) < 1)
   }
+
+  @Test("Concurrent requests with a newly rotated kid coalesce into a single JWKS fetch")
+  func concurrentJWKSFetchCoalescing() async throws {
+    let f = try makeFixture()
+
+    // Warm the cache with apple-key-1.
+    let c0 = try await f.service.issueChallenge()
+    let t0 = try await f.rsaKey.signIdentityToken(
+      nonce: AppleSignInService<TestClock>.sha256Hex(c0.nonce))
+    _ = try await f.service.signIn(
+      request: AppleSignInRequest(nonce: c0.nonce, identityToken: t0, authorizationCode: "c0"))
+    #expect(await f.endpoints.jwksFetchCount == 1)
+
+    // Rotate Apple's JWKS to apple-key-2 and gate the fetch so two concurrent requests collide.
+    let rotatedKey = try RSAStubKeypair(kid: "apple-key-2")
+    let gate = WriteGate()
+    await f.endpoints.setJWKS(JWKS(keys: [rotatedKey.jwk]))
+    await f.endpoints.setJWKSGate(gate)
+
+    let c1 = try await f.service.issueChallenge()
+    let c2 = try await f.service.issueChallenge()
+    let t1 = try await rotatedKey.signIdentityToken(
+      sub: "user-a", nonce: AppleSignInService<TestClock>.sha256Hex(c1.nonce))
+    let t2 = try await rotatedKey.signIdentityToken(
+      sub: "user-b", nonce: AppleSignInService<TestClock>.sha256Hex(c2.nonce))
+
+    let req1 = Task {
+      try await f.service.signIn(
+        request: AppleSignInRequest(nonce: c1.nonce, identityToken: t1, authorizationCode: "a"))
+    }
+    let req2 = Task {
+      try await f.service.signIn(
+        request: AppleSignInRequest(nonce: c2.nonce, identityToken: t2, authorizationCode: "b"))
+    }
+
+    try await gate.waitForArrivals(1)
+    // Let the second task enter resolveJWK and attach to inFlightJWKSFetch.
+    try await Task.sleep(for: .milliseconds(20))
+    await gate.open()
+
+    let res1 = try await req1.value
+    let res2 = try await req2.value
+    #expect(!res1.sessionToken.isEmpty)
+    #expect(!res2.sessionToken.isEmpty)
+    // Total fetches: 1 initial + 1 coalesced rotation fetch = 2.
+    #expect(await f.endpoints.jwksFetchCount == 2)
+  }
+
+  @Test("id_token subject mismatch from /auth/token fails closed")
+  func exchangeIDTokenSubjectMismatchFailsClosed() async throws {
+    let f = try makeFixture()
+    let otherSubToken = try await f.rsaKey.signIdentityToken(
+      sub: "different-apple-user", nonce: nil)
+    await f.endpoints.setExchangeIDToken(otherSubToken)
+
+    let challenge = try await f.service.issueChallenge()
+    let identityToken = try await f.rsaKey.signIdentityToken(
+      sub: "expected-apple-user",
+      nonce: AppleSignInService<TestClock>.sha256Hex(challenge.nonce))
+
+    await #expect(throws: AppleSignInError.invalidToken) {
+      _ = try await f.service.signIn(
+        request: AppleSignInRequest(
+          nonce: challenge.nonce, identityToken: identityToken, authorizationCode: "code"))
+    }
+  }
+
+  @Test("Rejects alg=none, alg=HS256, and non-RS256 JWK algorithm confusion")
+  func rejectsAlgorithmConfusion() async throws {
+    let f = try makeFixture()
+
+    func base64URL(_ data: Data) -> String {
+      data.base64EncodedString()
+        .replacingOccurrences(of: "+", with: "-")
+        .replacingOccurrences(of: "/", with: "_")
+        .replacingOccurrences(of: "=", with: "")
+    }
+
+    // 1. alg: "none" with valid kid and empty signature
+    let c1 = try await f.service.issueChallenge()
+    let payload1 = Data(
+      """
+      {"iss":"https://appleid.apple.com","aud":"\(AppleSignInConfig.defaultBundleId)","sub":"u1",\
+      "exp":\(Int(Date().addingTimeInterval(300).timeIntervalSince1970)),\
+      "nonce":"\(AppleSignInService<TestClock>.sha256Hex(c1.nonce))"}
+      """.utf8)
+    let noneHeader = Data(#"{"alg":"none","typ":"JWT","kid":"apple-key-1"}"#.utf8)
+    let algNoneToken = "\(base64URL(noneHeader)).\(base64URL(payload1))."
+    await #expect(throws: AppleSignInError.invalidToken) {
+      _ = try await f.service.signIn(
+        request: AppleSignInRequest(
+          nonce: c1.nonce, identityToken: algNoneToken, authorizationCode: "c"))
+    }
+
+    // 2. alg: "HS256" signed with HMAC using a 32+ byte secret
+    let c2 = try await f.service.issueChallenge()
+    let hs256Keys = JWTKeyCollection()
+    await hs256Keys.add(
+      hmac: "fake-hmac-secret-at-least-32-bytes-long!", digestAlgorithm: .sha256, kid: "apple-key-1"
+    )
+    let hsPayload = AppleIdentityToken(
+      issuer: IssuerClaim(value: AppleSignInConfig.appleIssuer),
+      audience: AudienceClaim(value: [AppleSignInConfig.defaultBundleId]),
+      expires: ExpirationClaim(value: Date().addingTimeInterval(300)),
+      issuedAt: IssuedAtClaim(value: Date()),
+      subject: SubjectClaim(value: "u2"),
+      nonceSupported: BoolClaim(value: true),
+      nonce: AppleSignInService<TestClock>.sha256Hex(c2.nonce))
+    let hs256Token = try await hs256Keys.sign(hsPayload, kid: "apple-key-1")
+    await #expect(throws: AppleSignInError.invalidToken) {
+      _ = try await f.service.signIn(
+        request: AppleSignInRequest(
+          nonce: c2.nonce, identityToken: hs256Token, authorizationCode: "c"))
+    }
+
+    // 3. Non-RS256 JWK (ES256 key published in JWKS) is refused
+    let ecKey = ES256PrivateKey()
+    let ecJWKJSON = Data(
+      """
+      {"keys":[{"kty":"EC","alg":"ES256","crv":"P-256","kid":"ec-key-1",\
+      "x":"MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4",\
+      "y":"4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM"}]}
+      """.utf8)
+    let ecJWKS = try JSONDecoder().decode(JWKS.self, from: ecJWKJSON)
+    await f.endpoints.setJWKS(ecJWKS)
+    f.clock.advance(by: .seconds(61))
+
+    let c3 = try await f.service.issueChallenge()
+    let ecKeys = JWTKeyCollection()
+    await ecKeys.add(ecdsa: ecKey, kid: "ec-key-1")
+    let ecPayload = AppleIdentityToken(
+      issuer: IssuerClaim(value: AppleSignInConfig.appleIssuer),
+      audience: AudienceClaim(value: [AppleSignInConfig.defaultBundleId]),
+      expires: ExpirationClaim(value: Date().addingTimeInterval(300)),
+      issuedAt: IssuedAtClaim(value: Date()),
+      subject: SubjectClaim(value: "u3"),
+      nonceSupported: BoolClaim(value: true),
+      nonce: AppleSignInService<TestClock>.sha256Hex(c3.nonce))
+    let ecToken = try await ecKeys.sign(ecPayload, kid: "ec-key-1")
+    await #expect(throws: AppleSignInError.invalidToken) {
+      _ = try await f.service.signIn(
+        request: AppleSignInRequest(
+          nonce: c3.nonce, identityToken: ecToken, authorizationCode: "c"))
+    }
+  }
+
+  @Test("Public auth routes return 429 on flood and 503 on upstream Apple outage")
+  func rateLimitAndUpstream503() async throws {
+    let f = try makeFixture()
+    try await withApp(
+      configure: { app in
+        try configure(
+          app, store: f.store, clock: f.clock, startsBackgroundWork: false,
+          appleSignIn: f.service, authRateLimit: 3, authRateWindow: .seconds(60))
+      },
+      { app in
+        // 1. Upstream 5xx outage maps to 503 internalError (not 401 invalidToken).
+        await f.endpoints.setExchangeError(AppleSignInError.upstreamUnavailable)
+        var nonce = ""
+        try await app.testing().test(.POST, "v1/auth/apple/challenge") { res async throws in
+          #expect(res.status == .ok)
+          nonce = try WireJSON.makeDecoder().decode(
+            AuthChallengeResponse.self, from: Data(buffer: res.body)
+          ).nonce
+        }
+        let idToken = try await f.rsaKey.signIdentityToken(
+          nonce: AppleSignInService<TestClock>.sha256Hex(nonce))
+        let bodyData = try WireJSON.makeEncoder().encode(
+          AppleSignInRequest(nonce: nonce, identityToken: idToken, authorizationCode: "code"))
+        try await app.testing().test(
+          .POST, "v1/auth/apple",
+          beforeRequest: { req in
+            req.headers.contentType = .json
+            req.body = .init(data: bodyData)
+          },
+          afterResponse: { res async throws in
+            #expect(res.status == .serviceUnavailable)
+            let err = try WireJSON.makeDecoder().decode(
+              HTTPErrorResponse.self, from: Data(buffer: res.body))
+            #expect(err.code == .internalError)
+          })
+
+        // 2. Third request succeeds (hits limit of 3); fourth is rate-limited with 429!
+        try await app.testing().test(.POST, "v1/auth/apple/challenge") { res async in
+          #expect(res.status == .ok)
+        }
+        try await app.testing().test(.POST, "v1/auth/apple/challenge") { res async in
+          #expect(res.status == .tooManyRequests)
+        }
+      })
+  }
 }
 
 extension PostgresSuite {
@@ -443,9 +733,9 @@ extension PostgresSuite {
             config: config,
             clock: ContinuousClock(),
             fetchJWKS: { try await endpoints.fetchJWKS() },
-            exchangeCode: { code, secret in await endpoints.exchangeCode(code, secret) },
+            exchangeCode: { code, secret in try await endpoints.exchangeCode(code, secret) },
             logger: app.logger)
-          configure(
+          try configure(
             app, store: store, clock: ContinuousClock(),
             startsBackgroundWork: false, appleSignIn: appleSignIn)
         },
@@ -562,6 +852,102 @@ extension PostgresSuite {
               #expect(res.status == .unauthorized)
             })
         })
+    }
+
+    @Test("Postgres enforces nonce single-use, expires_at > now(), and purges expired nonces")
+    func postgresNonceRulesAndPurge() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(database: { app.db(.psql) })
+
+        // Single-use unexpired nonce
+        let liveHash = Data(SHA256.hash(data: Data("pg-live-nonce".utf8)))
+        _ = try await store.storeAuthNonce(hash: liveHash, ttlSeconds: 300)
+        #expect(try await store.consumeAuthNonce(hash: liveHash) == true)
+        #expect(try await store.consumeAuthNonce(hash: liveHash) == false)
+
+        // Expired nonce cannot be consumed
+        let expiredHash = Data(SHA256.hash(data: Data("pg-expired-nonce".utf8)))
+        try await sql.raw(
+          """
+          INSERT INTO auth_nonces (nonce_hash, expires_at, created_at)
+          VALUES (\(bind: expiredHash), now() - interval '10 seconds', now() - interval '6 minutes')
+          """
+        ).run()
+        #expect(try await store.consumeAuthNonce(hash: expiredHash) == false)
+
+        // Add one still-valid nonce alongside the expired one, then purge.
+        let keepHash = Data(SHA256.hash(data: Data("pg-keep-nonce".utf8)))
+        _ = try await store.storeAuthNonce(hash: keepHash, ttlSeconds: 300)
+        let purged = try await store.purgeExpiredAuthNonces()
+        #expect(purged == 1)
+
+        let remainingRow = try #require(
+          try await sql.raw("SELECT count(*) AS n FROM auth_nonces").first())
+        #expect(try remainingRow.decode(column: "n", as: Int.self) == 1)
+      }
+    }
+
+    @Test("Postgres slides 89/90-day sessions and upserts repeat Apple sign-in on apple_sub")
+    func postgresSlidingSessionAndRepeatSignIn() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(database: { app.db(.psql) })
+
+        // 1. Repeat Apple sign-in (ON CONFLICT) reuses userId and updates encrypted refresh token.
+        let rawToken1 = "pg-slide-token-1"
+        let first = try await store.signInWithApple(
+          appleSub: "apple-repeat-sub",
+          encryptedRefreshToken: Data([0x01, 0x02]),
+          tokenKeyVersion: 1,
+          sessionTokenHash: SessionTokenHasher.hash(rawToken1),
+          sessionLifetimeDays: 90)
+        let rawToken2 = "pg-slide-token-2"
+        let second = try await store.signInWithApple(
+          appleSub: "apple-repeat-sub",
+          encryptedRefreshToken: Data([0x03, 0x04]),
+          tokenKeyVersion: 2,
+          sessionTokenHash: SessionTokenHasher.hash(rawToken2),
+          sessionLifetimeDays: 90)
+        #expect(second.userId == first.userId)
+        let tokenRow = try #require(
+          try await sql.raw(
+            "SELECT apple_refresh_token_enc, apple_token_key_version FROM users WHERE id = \(bind: first.userId)"
+          ).first())
+        #expect(
+          try tokenRow.decode(column: "apple_refresh_token_enc", as: Data.self)
+            == Data([0x03, 0x04]))
+        #expect(try tokenRow.decode(column: "apple_token_key_version", as: Int16.self) == 2)
+
+        // 2. Session with > 89 days remaining does NOT slide.
+        let hash1 = SessionTokenHasher.hash(rawToken1)
+        let beforeNoSlide = try #require(
+          try await sql.raw(
+            "SELECT expires_at FROM user_sessions WHERE token_hash = \(bind: hash1)"
+          ).first()
+        ).decode(column: "expires_at", as: Date.self)
+        #expect(try await store.authenticateSession(bearerToken: rawToken1)?.userId == first.userId)
+        let afterNoSlide = try #require(
+          try await sql.raw(
+            "SELECT expires_at FROM user_sessions WHERE token_hash = \(bind: hash1)"
+          ).first()
+        ).decode(column: "expires_at", as: Date.self)
+        #expect(abs(afterNoSlide.timeIntervalSince(beforeNoSlide)) < 0.01)
+
+        // 3. Session with < 89 days remaining (88 days left) slides forward to ~90 days!
+        try await sql.raw(
+          """
+          UPDATE user_sessions
+          SET expires_at = now() + interval '88 days'
+          WHERE token_hash = \(bind: hash1)
+          """
+        ).run()
+        #expect(try await store.authenticateSession(bearerToken: rawToken1)?.userId == first.userId)
+        let afterSlide = try #require(
+          try await sql.raw(
+            "SELECT expires_at FROM user_sessions WHERE token_hash = \(bind: hash1)"
+          ).first()
+        ).decode(column: "expires_at", as: Date.self)
+        #expect(afterSlide.timeIntervalSinceNow > 89.5 * 86_400)
+      }
     }
   }
 }

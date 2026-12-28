@@ -19,6 +19,8 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case usernameTaken
   case usernameCooldown(retryAfter: Date)
   case invalidConsentVersion
+  case usernameRequired(userId: UUID)
+  case consentRequired(userId: UUID)
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -46,11 +48,14 @@ public protocol MatchStore: Sendable {
   /// In-progress matches whose open turn is past its deadline by more than `slackSeconds`.
   func findOrphanedMatches(slackSeconds: Int, limit: Int) async throws -> [UUID]
   func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser?
+  func isSessionActive(tokenHash: Data) async throws -> Bool
   func loadUserRating(userId: UUID) async throws -> Int?
   func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo?
 
   func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date
   func consumeAuthNonce(hash: Data) async throws -> Bool
+  @discardableResult
+  func purgeExpiredAuthNonces() async throws -> Int
   func signInWithApple(
     appleSub: String,
     encryptedRefreshToken: Data,

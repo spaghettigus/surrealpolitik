@@ -12,7 +12,10 @@ import VaporTesting
 struct UsernamePolicyTests {
   @Test("Accepts valid 3-16 char stage names and up to 6 consecutive digits")
   func acceptsValidNames() throws {
-    for name in ["Ada", "A_1", "Baron_Von_1924", "SixDigits123456", "Abcdefghijklmnop"] {
+    for name in [
+      "Ada", "A_1", "Baron_Von_1924", "SixDigits123456", "Abcdefghijklmnop",
+      "Spicy", "Prickly", "Despicable",
+    ] {
       try UsernamePolicy.validate(name)
     }
   }
@@ -26,13 +29,16 @@ struct UsernamePolicyTests {
     }
   }
 
-  @Test("Refuses 7 or more consecutive digits as personal data guard")
+  @Test("Refuses 7 or more consecutive digits as personal data guard, even across underscores")
   func refusesSevenConsecutiveDigits() {
     #expect(throws: UsernameValidationError.tooManyConsecutiveDigits) {
       try UsernamePolicy.validate("A1234567")
     }
     #expect(throws: UsernameValidationError.tooManyConsecutiveDigits) {
       try UsernamePolicy.validate("Tel5551234999")
+    }
+    #expect(throws: UsernameValidationError.tooManyConsecutiveDigits) {
+      try UsernamePolicy.validate("A555_123_4567")
     }
   }
 
@@ -42,22 +48,17 @@ struct UsernamePolicyTests {
       "g_u_3_5_t", "r4d1c4l", "Surr34lp0l1t1k", "SurrealDente",
       "f0rm3r_c4nd1d4t3", "A_d_m_1_n", "M0d3r470r", "C0mp_u_7_3_r",
       "L1b3r4l", "M0d3r4t3", "C0n53rv4t1v3", "R34ct10n4ry", "D3l3t3d",
-      "S74ff", "Sy5t3m", "Supp0rt", "0ff1c14l", "0pp0n3nt",
+      "S74ff", "Sy5t3m", "Supp0rt", "Off1c14l", "Opp0n3nt",
     ] {
-      // Names starting with a digit are rejected by shape first; test letters-first variants for reserved!
-      if let first = reserved.unicodeScalars.first,
-        (first >= "A" && first <= "Z") || (first >= "a" && first <= "z")
-      {
-        #expect(throws: UsernameValidationError.reserved, "Expected reserved for \(reserved)") {
-          try UsernamePolicy.validate(reserved)
-        }
+      #expect(throws: UsernameValidationError.reserved, "Expected reserved for \(reserved)") {
+        try UsernamePolicy.validate(reserved)
       }
     }
   }
 
   @Test("Refuses profanity in folded form")
   func refusesProfanityFolded() {
-    for profane in ["f_u_c_k_3_r", "sh1thead", "b17ch", "a_5_5_h_0_l_3"] {
+    for profane in ["f_u_c_k_3_r", "sh1thead", "b17ch", "a_5_5_h_0_l_3", "pr1ck", "sp1c"] {
       #expect(throws: UsernameValidationError.profane, "Expected profane for \(profane)") {
         try UsernamePolicy.validate(profane)
       }
@@ -81,7 +82,7 @@ extension PostgresSuite {
           try settings.register(on: app)
           ServerMigrations.register(on: app)
           let store = PostgresMatchStore(database: { app.db(.psql) })
-          configure(app, store: store, clock: ContinuousClock(), startsBackgroundWork: false)
+          try configure(app, store: store, clock: ContinuousClock(), startsBackgroundWork: false)
         },
         { app in
           try await migrateTestSchema(app)
@@ -129,6 +130,13 @@ extension PostgresSuite {
           let reservedErr = try WireJSON.makeDecoder().decode(
             HTTPErrorResponse.self, from: Data(buffer: reservedRes.body))
           #expect(reservedErr.code == .reservedUsername)
+
+          // Profane name -> 400 reservedUsername (not misleading shape error)
+          let profaneRes = try await putUsername(token: token1, name: "sh1thead")
+          #expect(profaneRes.status == .badRequest)
+          let profaneErr = try WireJSON.makeDecoder().decode(
+            HTTPErrorResponse.self, from: Data(buffer: profaneRes.body))
+          #expect(profaneErr.code == .reservedUsername)
 
           // First claim is free -> 200
           let claimRes = try await putUsername(token: token1, name: "BaronAda")

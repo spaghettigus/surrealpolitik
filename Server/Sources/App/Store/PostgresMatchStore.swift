@@ -29,6 +29,35 @@ public struct PostgresMatchStore: MatchStore {
     }
 
     return try await transaction { sql in
+      // Lock both user rows in deterministic order and re-verify username + consent mid-pairing.
+      let userRows = try await sql.raw(
+        """
+        SELECT id, username, bases_consent_version
+        FROM users
+        WHERE id IN (\(bind: input.playerOne.userId), \(bind: input.playerTwo.userId))
+        ORDER BY id
+        FOR UPDATE
+        """
+      ).all()
+      var lockedUsers: [UUID: (username: String?, consentVersion: Int?)] = [:]
+      for row in userRows {
+        let id = try row.decode(column: "id", as: UUID.self)
+        let username = try row.decode(column: "username", as: String?.self)
+        let consentVersion = try row.decode(column: "bases_consent_version", as: Int?.self)
+        lockedUsers[id] = (username, consentVersion)
+      }
+      for player in [input.playerOne, input.playerTwo] {
+        guard let info = lockedUsers[player.userId] else {
+          throw MatchStoreError.accountNotFound
+        }
+        guard let username = info.username, !username.isEmpty else {
+          throw MatchStoreError.usernameRequired(userId: player.userId)
+        }
+        guard info.consentVersion == GameWire.currentConsentVersion else {
+          throw MatchStoreError.consentRequired(userId: player.userId)
+        }
+      }
+
       // Seasons are calendar quarters in UTC, decided by the database clock.
       let season = try await one(
         sql.raw(
@@ -303,11 +332,12 @@ public struct PostgresMatchStore: MatchStore {
   }
 
   public func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser? {
+    let tokenHash = SessionTokenHasher.hash(bearerToken)
     let row = try await sql().raw(
       """
       SELECT id, user_id, (expires_at < now() + interval '89 days') AS should_slide
       FROM user_sessions
-      WHERE token_hash = \(bind: SessionTokenHasher.hash(bearerToken))
+      WHERE token_hash = \(bind: tokenHash)
         AND revoked_at IS NULL AND expires_at > now()
       """
     ).first()
@@ -325,7 +355,18 @@ public struct PostgresMatchStore: MatchStore {
         """
       ).run()
     }
-    return AuthenticatedUser(userId: userId)
+    return AuthenticatedUser(userId: userId, sessionTokenHash: tokenHash)
+  }
+
+  public func isSessionActive(tokenHash: Data) async throws -> Bool {
+    try await sql().raw(
+      """
+      SELECT 1
+      FROM user_sessions
+      WHERE token_hash = \(bind: tokenHash)
+        AND revoked_at IS NULL AND expires_at > now()
+      """
+    ).first() != nil
   }
 
   public func loadUserRating(userId: UUID) async throws -> Int? {
@@ -370,6 +411,18 @@ public struct PostgresMatchStore: MatchStore {
       """
     ).all()
     return !rows.isEmpty
+  }
+
+  @discardableResult
+  public func purgeExpiredAuthNonces() async throws -> Int {
+    let rows = try await sql().raw(
+      """
+      DELETE FROM auth_nonces
+      WHERE expires_at <= now()
+      RETURNING 1 AS deleted
+      """
+    ).all()
+    return rows.count
   }
 
   public func signInWithApple(
@@ -753,7 +806,18 @@ public struct PostgresMatchStore: MatchStore {
       """
     ).run()
     try await sql.raw(
-      "UPDATE match_players SET is_active = false WHERE match_id = \(bind: matchId)"
+      """
+      UPDATE match_players mp
+      SET is_active = false,
+          bases = CASE
+            WHEN EXISTS (
+              SELECT 1 FROM users u
+              WHERE u.id = mp.user_id AND u.bases_consent_version IS NULL
+            ) THEN NULL
+            ELSE mp.bases
+          END
+      WHERE mp.match_id = \(bind: matchId)
+      """
     ).run()
   }
 

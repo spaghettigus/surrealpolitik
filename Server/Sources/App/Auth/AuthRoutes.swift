@@ -7,18 +7,31 @@ enum AuthRoutes {
     on app: Application,
     runtime: ServerRuntime<C>,
     sessions: BearerSessionAuthenticator,
-    appleSignIn: AppleSignInService<C>
+    appleSignIn: AppleSignInService<C>,
+    rateLimiter: AuthRateLimiter<C>
   ) where C.Duration == Duration {
     let v1 = app.grouped("v1")
 
     // MARK: - Public Auth Routes
 
-    v1.post("auth", "apple", "challenge") { _ async throws -> Response in
+    v1.post("auth", "apple", "challenge") { request async throws -> Response in
+      let clientKey = AuthRateLimiter<C>.clientKey(for: request)
+      guard await rateLimiter.allow(key: clientKey) else {
+        return try errorResponse(
+          .tooManyRequests, code: .unknown("rateLimited"),
+          message: "Too many sign-in attempts. Try again shortly.")
+      }
       let challenge = try await appleSignIn.issueChallenge()
       return try wireResponse(.ok, challenge)
     }
 
     v1.post("auth", "apple") { request async throws -> Response in
+      let clientKey = AuthRateLimiter<C>.clientKey(for: request)
+      guard await rateLimiter.allow(key: clientKey) else {
+        return try errorResponse(
+          .tooManyRequests, code: .unknown("rateLimited"),
+          message: "Too many sign-in attempts. Try again shortly.")
+      }
       let body: AppleSignInRequest
       do {
         body = try decodeWireBody(AppleSignInRequest.self, from: request)
@@ -38,9 +51,9 @@ enum AuthRoutes {
       {
         return try errorResponse(
           .unauthorized, code: .invalidToken, message: "Could not verify Apple credentials.")
-      } catch AppleSignInError.jwksUnavailable {
+      } catch AppleSignInError.jwksUnavailable, AppleSignInError.upstreamUnavailable {
         return try errorResponse(
-          .internalServerError, code: .internalError,
+          .serviceUnavailable, code: .internalError,
           message: "Sign in with Apple is temporarily unavailable.")
       }
     }
@@ -81,6 +94,9 @@ enum AuthRoutes {
       } catch UsernameValidationError.reserved {
         return try errorResponse(
           .badRequest, code: .reservedUsername, message: "That stage name is reserved.")
+      } catch UsernameValidationError.profane {
+        return try errorResponse(
+          .badRequest, code: .reservedUsername, message: "That stage name is not allowed.")
       } catch UsernameValidationError.tooManyConsecutiveDigits {
         return try errorResponse(
           .badRequest, code: .invalidUsername,
@@ -133,6 +149,7 @@ enum AuthRoutes {
       let user = try request.auth.require(AuthenticatedUser.self)
       do {
         let profile = try await runtime.store.withdrawConsent(userId: user.userId)
+        await runtime.matchmaker.evictUser(user.userId)
         return try wireResponse(.ok, profile)
       } catch MatchStoreError.accountNotFound {
         return try errorResponse(.notFound, code: .accountNotFound, message: "Account not found.")

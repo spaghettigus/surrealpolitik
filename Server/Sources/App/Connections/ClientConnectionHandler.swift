@@ -66,6 +66,21 @@ public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Du
 
   /// Greets the client and puts it straight back into a running match.
   private func attach() async -> Bool {
+    if let tokenHash = user.sessionTokenHash {
+      let isActive: Bool
+      do {
+        isActive = try await store.isSessionActive(tokenHash: tokenHash)
+      } catch {
+        logger.error("Could not verify session activity: \(String(reflecting: error))")
+        await reply(.serverBusy, to: nil)
+        await channel.close(code: .serverDraining)
+        return false
+      }
+      guard isActive else {
+        await channel.close(code: .unauthorized)
+        return false
+      }
+    }
     let matchId: UUID?
     do {
       matchId = try await store.findActiveMatch(for: user.userId)

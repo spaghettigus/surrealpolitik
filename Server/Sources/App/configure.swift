@@ -20,16 +20,22 @@ public func configure(
     """)
   ServerMigrations.register(on: app)
   let store = PostgresMatchStore(database: { app.db(.psql) })
-  let cipher = try AppleTokenCipher.fromEnvironment(for: app.environment)
-  let appleConfig = try AppleSignInConfig.fromEnvironment(for: app.environment)
-  let appleSignIn = AppleSignInService(
-    store: store, cipher: cipher, config: appleConfig, clock: ContinuousClock(),
-    client: app.client, logger: app.logger)
-  return configure(
+  let appleSignIn: AppleSignInService<ContinuousClock>?
+  if startsBackgroundWork {
+    let cipher = try AppleTokenCipher.fromEnvironment(for: app.environment)
+    let appleConfig = try AppleSignInConfig.fromEnvironment(for: app.environment)
+    appleSignIn = AppleSignInService(
+      store: store, cipher: cipher, config: appleConfig, clock: ContinuousClock(),
+      client: app.client, logger: app.logger)
+  } else {
+    appleSignIn = nil
+  }
+  return try configure(
     app, store: store, clock: ContinuousClock(),
     config: config, notifications: try settings.makePostgresConnectionConfiguration(),
     startsBackgroundWork: startsBackgroundWork,
     appleSignIn: appleSignIn,
+    registerAuthRoutes: startsBackgroundWork,
     checkDatabase: { try await store.ping() })
 }
 
@@ -40,31 +46,41 @@ public func configure<C: Clock>(
   config: ConnectionConfig = ConnectionConfig(),
   notifications: PostgresConnection.Configuration? = nil, startsBackgroundWork: Bool = true,
   appleSignIn: AppleSignInService<C>? = nil,
+  registerAuthRoutes: Bool = true,
+  authRateLimit: Int = AuthRateLimiter<C>.defaultLimit,
+  authRateWindow: Duration = AuthRateLimiter<C>.defaultWindow,
   checkDatabase: @escaping @Sendable () async throws -> Void = {}
-) -> ServerRuntime<C> where C.Duration == Duration {
+) throws -> ServerRuntime<C> where C.Duration == Duration {
   let runtime = ServerRuntime(
     store: store, clock: clock, config: config, notifications: notifications,
     startsBackgroundWork: startsBackgroundWork, logger: app.logger)
   app.http.server.configuration.shutdownTimeout = .seconds(Int64(config.serverShutdownSeconds))
   // Registered after the database, so it shuts down first.
   app.lifecycle.use(runtime)
-  let resolvedAppleSignIn: AppleSignInService<C>
+  let resolvedAppleSignIn: AppleSignInService<C>?
   if let appleSignIn {
     resolvedAppleSignIn = appleSignIn
-  } else {
-    let cipher = try! AppleTokenCipher.fromEnvironment(for: .development)
-    let appleConfig = try! AppleSignInConfig.fromEnvironment(for: .development)
+  } else if registerAuthRoutes {
+    let cipher = try AppleTokenCipher.fromEnvironment(for: app.environment)
+    let appleConfig = try AppleSignInConfig.fromEnvironment(for: app.environment)
     resolvedAppleSignIn = AppleSignInService(
       store: store, cipher: cipher, config: appleConfig, clock: clock,
       client: app.client, logger: app.logger)
+  } else {
+    resolvedAppleSignIn = nil
   }
-  routes(app, runtime: runtime, appleSignIn: resolvedAppleSignIn, checkDatabase: checkDatabase)
+  let authRateLimiter = AuthRateLimiter(
+    limit: authRateLimit, window: authRateWindow, clock: clock)
+  routes(
+    app, runtime: runtime, appleSignIn: resolvedAppleSignIn,
+    authRateLimiter: authRateLimiter, checkDatabase: checkDatabase)
   return runtime
 }
 
 private func routes<C: Clock>(
   _ app: Application, runtime: ServerRuntime<C>,
-  appleSignIn: AppleSignInService<C>,
+  appleSignIn: AppleSignInService<C>?,
+  authRateLimiter: AuthRateLimiter<C>,
   checkDatabase: @escaping @Sendable () async throws -> Void
 ) where C.Duration == Duration {
   app.get("healthz", "live") { _ in HTTPStatus.ok }
@@ -104,7 +120,11 @@ private func routes<C: Clock>(
     return response
   }
 
-  AuthRoutes.register(on: app, runtime: runtime, sessions: sessions, appleSignIn: appleSignIn)
+  if let appleSignIn {
+    AuthRoutes.register(
+      on: app, runtime: runtime, sessions: sessions, appleSignIn: appleSignIn,
+      rateLimiter: authRateLimiter)
+  }
   #if DEBUG
     DebugTestSignIn.register(on: app, store: runtime.store)
   #endif

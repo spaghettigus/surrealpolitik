@@ -22,15 +22,15 @@ public enum UsernamePolicy {
 
   /// Compact server-side profanity denylist matched against folded usernames.
   private static let exactProfanityFolded: Set<String> = [
-    "ass", "cum", "fag", "tit", "wtf",
+    "ass", "cum", "fag", "prick", "spic", "tit", "wtf",
   ]
 
   private static let substringProfanityFolded: [String] = [
     "arsehole", "asshole", "bastard", "bitch", "blowjob", "bollocks", "bullshit",
     "chink", "cocksuck", "cunt", "dickhead", "dipshit", "dumbass", "faggot",
     "fuck", "goddamn", "handjob", "jackass", "jerkoff", "kike", "motherfuck",
-    "nigger", "nigga", "penis", "piss", "prick", "pussy", "retard",
-    "shit", "slut", "spic", "twat", "vagina", "wanker", "whore",
+    "nigger", "nigga", "penis", "piss", "pussy", "retard",
+    "shit", "slut", "twat", "vagina", "wanker", "whore",
   ]
 
   public static func validate(_ username: String) throws(UsernameValidationError) {
@@ -43,17 +43,24 @@ public enum UsernamePolicy {
     }
 
     var consecutiveDigits = 0
+    var underscoreStrippedDigits = 0
     for scalar in scalars {
       guard isASCIILetter(scalar) || isASCIIDigit(scalar) || scalar == "_" else {
         throw .invalidShape
       }
       if isASCIIDigit(scalar) {
         consecutiveDigits += 1
-        if consecutiveDigits > maxConsecutiveDigits {
+        underscoreStrippedDigits += 1
+        if consecutiveDigits > maxConsecutiveDigits
+          || underscoreStrippedDigits > maxConsecutiveDigits
+        {
           throw .tooManyConsecutiveDigits
         }
+      } else if scalar == "_" {
+        consecutiveDigits = 0
       } else {
         consecutiveDigits = 0
+        underscoreStrippedDigits = 0
       }
     }
 

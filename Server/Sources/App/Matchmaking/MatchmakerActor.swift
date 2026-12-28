@@ -131,6 +131,16 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     }
   }
 
+  /// Removes any queued ticket for `userId` (for example after consent withdrawal).
+  public func evictUser(_ userId: UUID) async {
+    if let ticket = tickets.removeValue(forKey: userId) {
+      await ticket.channel.send(.queueLeft(QueueLeft(reason: .requested)))
+    }
+    if pairing[userId] != nil {
+      pairing[userId]?.departure = .left
+    }
+  }
+
   /// Ignored when a newer connection has replaced this one's ticket.
   public func disconnect(userId: UUID, connectionId: UUID) {
     if tickets[userId]?.channel.id == connectionId { tickets[userId] = nil }
@@ -189,6 +199,28 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
       for ticket in [first, second] {
         if ticket.userId == offender {
           await sendToActiveMatch(ticket)
+        } else {
+          await restore(ticket, telling: nil)
+        }
+      }
+    } catch MatchStoreError.consentRequired(let offender) {
+      for ticket in [first, second] {
+        if ticket.userId == offender {
+          let departure = pairing.removeValue(forKey: ticket.userId)?.departure
+          if departure != .disconnected {
+            await fail(ticket.channel, .consentRequired, ticket.clientSeq)
+          }
+        } else {
+          await restore(ticket, telling: nil)
+        }
+      }
+    } catch MatchStoreError.usernameRequired(let offender) {
+      for ticket in [first, second] {
+        if ticket.userId == offender {
+          let departure = pairing.removeValue(forKey: ticket.userId)?.departure
+          if departure != .disconnected {
+            await fail(ticket.channel, .usernameRequired, ticket.clientSeq)
+          }
         } else {
           await restore(ticket, telling: nil)
         }

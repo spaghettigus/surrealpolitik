@@ -154,7 +154,7 @@ extension PostgresSuite {
           try settings.register(on: app)
           ServerMigrations.register(on: app)
           let store = PostgresMatchStore(database: { app.db(.psql) })
-          runtimeRef = configure(
+          runtimeRef = try configure(
             app, store: store, clock: ContinuousClock(), startsBackgroundWork: false)
         },
         { app in
@@ -219,6 +219,8 @@ extension PostgresSuite {
             })
 
           // Create an active match and verify GET /v1/account reports activeMatchId.
+          _ = try await runtime.store.updateConsent(
+            userId: user2, version: GameWire.currentConsentVersion)
           let matchInput = Fixtures.input(user1, user2)
           let created = try await runtime.store.createMatch(matchInput)
           try await app.testing().test(
@@ -305,6 +307,126 @@ extension PostgresSuite {
               #expect(res.status == .unauthorized)
             })
         })
+    }
+
+    @Test(
+      "Consent withdrawal evicts queued user and nulls active match bases when that match finishes"
+    )
+    func consentWithdrawalEvictsQueueAndClearsActiveMatchOnFinish() async throws {
+      let settings = try DatabaseSettings.fromEnvironment(
+        for: .testing, defaultName: "surrealpolitik_test")
+      try #require(settings.name.hasSuffix("_test"))
+
+      var runtimeRef: ServerRuntime<ContinuousClock>?
+      try await withApp(
+        configure: { app in
+          try settings.register(on: app)
+          ServerMigrations.register(on: app)
+          let store = PostgresMatchStore(database: { app.db(.psql) })
+          runtimeRef = try configure(
+            app, store: store, clock: ContinuousClock(), startsBackgroundWork: false)
+        },
+        { app in
+          try await migrateTestSchema(app)
+          let runtime = try #require(runtimeRef)
+          let sql = try #require(app.db(.psql) as? any SQLDatabase)
+          try await sql.raw(
+            "TRUNCATE users, seasons, matches, auth_nonces, apple_revocations CASCADE"
+          ).run()
+
+          let user1 = UUID()
+          let user2 = UUID()
+          let token1 = "h1-token-1"
+          let token2 = "h1-token-2"
+          for (user, name, token) in [(user1, "QueuedOne", token1), (user2, "QueuedTwo", token2)] {
+            try await sql.raw(
+              """
+              INSERT INTO users (id, username, bases_consent_version, bases_consent_at,
+                                 created_at, updated_at)
+              VALUES (\(bind: user), \(bind: name), \(bind: Int16(GameWire.currentConsentVersion)),
+                      now(), now(), now())
+              """
+            ).run()
+            try await sql.raw(
+              """
+              INSERT INTO user_sessions (id, user_id, token_hash, created_at, expires_at)
+              VALUES (\(bind: UUID()), \(bind: user), \(bind: SessionTokenHasher.hash(token)),
+                      now(), now() + interval '90 days')
+              """
+            ).run()
+          }
+
+          // Path 1: Queued user withdraws consent -> evicted and never paired.
+          let ch1 = FakeOutboundChannel()
+          await runtime.matchmaker.joinQueue(
+            userId: user1, channel: ch1, join: .valid, clientSeq: 1)
+          #expect(try await ch1.next().type == "queueStatus")
+
+          try await app.testing().test(
+            .DELETE, "v1/account/consent",
+            beforeRequest: { req in
+              req.headers.bearerAuthorization = .init(token: token1)
+            },
+            afterResponse: { res async in
+              #expect(res.status == .ok)
+            })
+
+          #expect(try await ch1.next() == .queueLeft(QueueLeft(reason: .requested)))
+          // Another player joins; user1 must NOT be paired.
+          let ch2 = FakeOutboundChannel()
+          await runtime.matchmaker.joinQueue(
+            userId: user2, channel: ch2, join: .valid, clientSeq: 1)
+          #expect(try await ch2.next().type == "queueStatus")
+          #expect(try await runtime.store.findActiveMatch(for: user1) == nil)
+          await runtime.matchmaker.leaveQueue(userId: user2, connectionId: ch2.id)
+
+          // Path 3: Active match finishes after consent withdrawal -> match_players.bases is NULL!
+          _ = try await runtime.store.updateConsent(
+            userId: user1, version: GameWire.currentConsentVersion)
+          let created = try await runtime.store.createMatch(Fixtures.input(user1, user2))
+
+          // Withdraw consent while the match is active.
+          try await app.testing().test(
+            .DELETE, "v1/account/consent",
+            beforeRequest: { req in
+              req.headers.bearerAuthorization = .init(token: token1)
+            },
+            afterResponse: { res async in
+              #expect(res.status == .ok)
+            })
+
+          // Finish the match.
+          try await runtime.store.recordQuitForfeit(
+            QuitForfeitWrite(
+              matchId: created.matchId, roomEpoch: created.roomEpoch, quitter: .playerTwo))
+
+          // user1's bases must be NULL now; user2 still consented so user2's bases stay.
+          let u1Row = try #require(
+            try await sql.raw(
+              "SELECT bases IS NULL AS cleared FROM match_players WHERE match_id = \(bind: created.matchId) AND user_id = \(bind: user1)"
+            ).first())
+          #expect(try u1Row.decode(column: "cleared", as: Bool.self) == true)
+
+          let u2Row = try #require(
+            try await sql.raw(
+              "SELECT bases IS NULL AS cleared FROM match_players WHERE match_id = \(bind: created.matchId) AND user_id = \(bind: user2)"
+            ).first())
+          #expect(try u2Row.decode(column: "cleared", as: Bool.self) == false)
+        })
+    }
+
+    @Test(
+      "Consent withdrawal during createMatch is refused on both stores", arguments: Backend.allCases
+    )
+    func createMatchRefusesWithdrawnConsent(_ backend: Backend) async throws {
+      try await withStore(backend) { harness in
+        let user1 = try await harness.addUser(1_200)
+        let user2 = try await harness.addUser(1_200)
+        _ = try await harness.store.withdrawConsent(userId: user2)
+        await #expect(throws: MatchStoreError.consentRequired(userId: user2)) {
+          _ = try await harness.store.createMatch(Fixtures.input(user1, user2))
+        }
+      }
     }
   }
 }

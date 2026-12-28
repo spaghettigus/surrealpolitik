@@ -57,6 +57,7 @@ public struct AppleTokenCipher: Sendable {
       version = 1
     }
 
+    var keyring: [Int16: SymmetricKey] = [:]
     if let rawKey = get("SURREALPOLITIK_APPLE_TOKEN_KEY")?.trimmingCharacters(
       in: .whitespacesAndNewlines), !rawKey.isEmpty
     {
@@ -64,13 +65,45 @@ public struct AppleTokenCipher: Sendable {
         throw AppleTokenCipherError.invalidKeyMaterial(
           "SURREALPOLITIK_APPLE_TOKEN_KEY must be base64 for 32 bytes")
       }
-      return try AppleTokenCipher(keyData: decoded, keyVersion: version)
-    }
-
-    if environment == .production {
+      keyring[version] = SymmetricKey(data: decoded)
+    } else if environment == .development || environment == .testing {
+      keyring[version] = SymmetricKey(data: devKeyBytes)
+    } else {
       throw AppleTokenCipherError.missingKeyInProduction
     }
-    return try AppleTokenCipher(keyData: devKeyBytes, keyVersion: version)
+
+    if let rawPrevious = get("SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS")?.trimmingCharacters(
+      in: .whitespacesAndNewlines), !rawPrevious.isEmpty
+    {
+      for entry in rawPrevious.split(separator: ",", omittingEmptySubsequences: false) {
+        let trimmed = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+          throw AppleTokenCipherError.invalidKeyMaterial(
+            "SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS contains an empty entry")
+        }
+        let parts = trimmed.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2,
+          let prevVersion = Int16(parts[0].trimmingCharacters(in: .whitespacesAndNewlines)),
+          prevVersion > 0
+        else {
+          throw AppleTokenCipherError.invalidKeyMaterial(
+            "SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS entries must be version:base64")
+        }
+        guard keyring[prevVersion] == nil else {
+          throw AppleTokenCipherError.invalidKeyMaterial(
+            "Duplicate key version \(prevVersion) in SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS")
+        }
+        let b64 = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let decoded = Data(base64Encoded: b64), decoded.count == 32 else {
+          throw AppleTokenCipherError.invalidKeyMaterial(
+            "Key version \(prevVersion) in SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS must be base64 for 32 bytes"
+          )
+        }
+        keyring[prevVersion] = SymmetricKey(data: decoded)
+      }
+    }
+
+    return try AppleTokenCipher(keys: keyring, activeKeyVersion: version)
   }
 
   public func encrypt(_ plaintext: String) throws -> (ciphertext: Data, keyVersion: Int16) {

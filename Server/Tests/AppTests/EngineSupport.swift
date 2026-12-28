@@ -169,6 +169,9 @@ final class FlakyStore: MatchStore {
     await beforeLookup.withLock { $0 }?()
     return try await base.authenticateSession(bearerToken: bearerToken)
   }
+  func isSessionActive(tokenHash: Data) async throws -> Bool {
+    try await base.isSessionActive(tokenHash: tokenHash)
+  }
   func loadUserRating(userId: UUID) async throws -> Int? {
     try await base.loadUserRating(userId: userId)
   }
@@ -180,6 +183,10 @@ final class FlakyStore: MatchStore {
   }
   func consumeAuthNonce(hash: Data) async throws -> Bool {
     try await base.consumeAuthNonce(hash: hash)
+  }
+  @discardableResult
+  func purgeExpiredAuthNonces() async throws -> Int {
+    try await base.purgeExpiredAuthNonces()
   }
   func signInWithApple(
     appleSub: String, encryptedRefreshToken: Data, tokenKeyVersion: Int16,

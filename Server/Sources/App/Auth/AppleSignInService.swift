@@ -3,12 +3,14 @@ import Foundation
 import GameWire
 import JWT
 import Logging
+import NIOCore
 import Vapor
 
 public enum AppleSignInError: Error, Equatable, Sendable {
   case expiredNonce
   case invalidToken
   case tokenExchangeFailed
+  case upstreamUnavailable
   case missingRefreshToken
   case jwksUnavailable
   case configurationMissing(String)
@@ -16,13 +18,16 @@ public enum AppleSignInError: Error, Equatable, Sendable {
 
 public struct AppleTokenExchangeResponse: Codable, Equatable, Sendable {
   public let refreshToken: String?
+  public let idToken: String?
 
-  public init(refreshToken: String?) {
+  public init(refreshToken: String?, idToken: String? = nil) {
     self.refreshToken = refreshToken
+    self.idToken = idToken
   }
 
   private enum CodingKeys: String, CodingKey {
     case refreshToken = "refresh_token"
+    case idToken = "id_token"
   }
 }
 
@@ -59,20 +64,12 @@ public struct AppleSignInConfig: Sendable {
     for environment: Environment,
     get: (String) -> String? = { Environment.get($0) }
   ) throws -> AppleSignInConfig {
-    let bundleId =
-      nonEmpty(get("SURREALPOLITIK_APPLE_BUNDLE_ID")) ?? Self.defaultBundleId
-    let jwksURL =
-      nonEmpty(get("SURREALPOLITIK_APPLE_JWKS_URL")).map { URI(string: $0) }
-      ?? Self.defaultJWKSURL
-    let tokenURL =
-      nonEmpty(get("SURREALPOLITIK_APPLE_TOKEN_URL")).map { URI(string: $0) }
-      ?? Self.defaultTokenURL
-
+    let isDevOrTest = environment == .development || environment == .testing
     let teamId = nonEmpty(get("SURREALPOLITIK_APPLE_TEAM_ID"))
     let keyId = nonEmpty(get("SURREALPOLITIK_APPLE_KEY_ID"))
     let rawPEM = nonEmpty(get("SURREALPOLITIK_APPLE_PRIVATE_KEY"))
 
-    if environment == .production {
+    if !isDevOrTest {
       guard let teamId else {
         throw AppleSignInError.configurationMissing("SURREALPOLITIK_APPLE_TEAM_ID")
       }
@@ -84,10 +81,20 @@ public struct AppleSignInConfig: Sendable {
       }
       let normalizedPEM = rawPEM.replacingOccurrences(of: "\\n", with: "\n")
       let privateKey = try ES256PrivateKey(pem: normalizedPEM)
+      // Non-dev/test environments ignore URL and bundle overrides and pin Apple's HTTPS endpoints.
       return AppleSignInConfig(
-        bundleId: bundleId, teamId: teamId, keyId: keyId, privateKey: privateKey,
-        jwksURL: jwksURL, tokenURL: tokenURL)
+        bundleId: Self.defaultBundleId, teamId: teamId, keyId: keyId, privateKey: privateKey,
+        jwksURL: Self.defaultJWKSURL, tokenURL: Self.defaultTokenURL)
     }
+
+    let bundleId =
+      nonEmpty(get("SURREALPOLITIK_APPLE_BUNDLE_ID")) ?? Self.defaultBundleId
+    let jwksURL =
+      nonEmpty(get("SURREALPOLITIK_APPLE_JWKS_URL")).map { URI(string: $0) }
+      ?? Self.defaultJWKSURL
+    let tokenURL =
+      nonEmpty(get("SURREALPOLITIK_APPLE_TOKEN_URL")).map { URI(string: $0) }
+      ?? Self.defaultTokenURL
 
     let privateKey: ES256PrivateKey
     if let rawPEM {
@@ -119,6 +126,8 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
   public static var sessionLifetimeDays: Int { 90 }
   public static var jwksTTL: Duration { .seconds(24 * 60 * 60) }
   public static var forcedRefetchCooldown: Duration { .seconds(60) }
+  public static var noncePurgeInterval: Duration { .seconds(60) }
+  public static var appleRequestTimeout: TimeAmount { .seconds(10) }
   public static var clientSecretTTLSeconds: TimeInterval { 300 }
 
   private struct ClientSecretPayload: JWTPayload {
@@ -161,6 +170,9 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
   private var cachedJWKS: JWKS?
   private var cachedAt: C.Instant?
   private var lastForcedRefetchAt: C.Instant?
+  private var lastFailedRefreshAt: C.Instant?
+  private var lastNoncePurgeAt: C.Instant?
+  private var inFlightJWKSFetch: Task<JWKS, any Error>?
 
   public init(
     store: any MatchStore,
@@ -195,31 +207,46 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
     let jwksURL = config.jwksURL
     let tokenURL = config.tokenURL
     let bundleId = config.bundleId
+    let timeout = Self.appleRequestTimeout
     self.init(
       store: store,
       cipher: cipher,
       config: config,
       clock: clock,
       fetchJWKS: {
-        let response = try await client.get(jwksURL)
+        let response = try await client.get(jwksURL) { req in
+          req.timeout = timeout
+        }
         guard response.status == .ok, let body = response.body else {
+          logger.warning("Apple JWKS fetch returned HTTP \(response.status.code)")
           throw AppleSignInError.jwksUnavailable
         }
         return try JSONDecoder().decode(JWKS.self, from: Data(buffer: body))
       },
       exchangeCode: { authorizationCode, clientSecret in
-        let response = try await client.post(tokenURL) { req in
-          try req.content.encode(
-            TokenExchangeForm(
-              clientId: bundleId,
-              clientSecret: clientSecret,
-              code: authorizationCode,
-              grantType: "authorization_code"
-            ),
-            as: .urlEncodedForm
-          )
+        let response: ClientResponse
+        do {
+          response = try await client.post(tokenURL) { req in
+            req.timeout = timeout
+            try req.content.encode(
+              TokenExchangeForm(
+                clientId: bundleId,
+                clientSecret: clientSecret,
+                code: authorizationCode,
+                grantType: "authorization_code"
+              ),
+              as: .urlEncodedForm
+            )
+          }
+        } catch {
+          logger.warning("Apple /auth/token transport error: \(String(reflecting: error))")
+          throw AppleSignInError.upstreamUnavailable
         }
         guard response.status == .ok, let body = response.body else {
+          logger.warning("Apple /auth/token returned HTTP \(response.status.code)")
+          if response.status.code >= 500 {
+            throw AppleSignInError.upstreamUnavailable
+          }
           throw AppleSignInError.tokenExchangeFailed
         }
         return try JSONDecoder().decode(
@@ -232,6 +259,17 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
   // MARK: - Challenge
 
   public func issueChallenge() async throws -> AuthChallengeResponse {
+    let currentInstant = clock.now
+    if lastNoncePurgeAt == nil
+      || lastNoncePurgeAt!.duration(to: currentInstant) >= Self.noncePurgeInterval
+    {
+      lastNoncePurgeAt = currentInstant
+      do {
+        _ = try await store.purgeExpiredAuthNonces()
+      } catch {
+        logger.warning("Opportunistic auth_nonces purge failed: \(String(reflecting: error))")
+      }
+    }
     let nonce = Self.generateOpaqueToken()
     let hash = Data(SHA256.hash(data: Data(nonce.utf8)))
     let expiresAt = try await store.storeAuthNonce(hash: hash, ttlSeconds: Self.nonceTTLSeconds)
@@ -278,6 +316,15 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
     guard let refreshToken = exchange.refreshToken, !refreshToken.isEmpty else {
       throw AppleSignInError.missingRefreshToken
     }
+    if let exchangeIDToken = exchange.idToken {
+      let exchangeKid = try Self.extractKeyIdentifier(from: exchangeIDToken)
+      let exchangeJWK = try await resolveJWK(kid: exchangeKid)
+      let verifiedExchangeToken = try await verifyIdentityToken(
+        exchangeIDToken, kid: exchangeKid, jwk: exchangeJWK)
+      guard verifiedExchangeToken.subject.value == identityToken.subject.value else {
+        throw AppleSignInError.invalidToken
+      }
+    }
 
     // Step 6: Encrypt refresh token, upsert user on apple_sub, and create a 90-day session.
     let encrypted = try cipher.encrypt(refreshToken)
@@ -319,6 +366,16 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
       return matched
     }
 
+    // If another request already started a JWKS fetch, await the same fetch.
+    if let existingFetch = inFlightJWKSFetch {
+      if let refreshed = try? await existingFetch.value,
+        let matched = Self.findKey(kid: kid, in: refreshed)
+      {
+        return matched
+      }
+      throw AppleSignInError.invalidToken
+    }
+
     // Unknown kid: perform at most one forced refetch per 60 seconds.
     let currentInstant = clock.now
     let canForceRefetch: Bool
@@ -332,9 +389,7 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
     if canForceRefetch {
       lastForcedRefetchAt = currentInstant
       do {
-        let refreshed = try await fetchJWKS()
-        cachedJWKS = refreshed
-        cachedAt = clock.now
+        let refreshed = try await coalescedJWKSFetch()
         if let matched = Self.findKey(kid: kid, in: refreshed) {
           return matched
         }
@@ -351,12 +406,15 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
     if let cachedJWKS, let cachedAt, cachedAt.duration(to: currentInstant) < Self.jwksTTL {
       return cachedJWKS
     }
+    if let stale = cachedJWKS, let lastFailedRefreshAt,
+      lastFailedRefreshAt.duration(to: currentInstant) < Self.forcedRefetchCooldown
+    {
+      return stale
+    }
     do {
-      let fresh = try await fetchJWKS()
-      cachedJWKS = fresh
-      cachedAt = clock.now
-      return fresh
+      return try await coalescedJWKSFetch()
     } catch {
+      lastFailedRefreshAt = clock.now
       if let stale = cachedJWKS {
         logger.warning(
           "Apple JWKS refresh failed; serving stale cache: \(String(reflecting: error))")
@@ -365,6 +423,25 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
       logger.error("Apple JWKS fetch failed with no cache: \(String(reflecting: error))")
       throw AppleSignInError.jwksUnavailable
     }
+  }
+
+  private func coalescedJWKSFetch() async throws -> JWKS {
+    if let existing = inFlightJWKSFetch {
+      return try await existing.value
+    }
+    let fetcher = fetchJWKS
+    let task = Task<JWKS, any Error> {
+      try await fetcher()
+    }
+    inFlightJWKSFetch = task
+    defer {
+      inFlightJWKSFetch = nil
+    }
+    let fresh = try await task.value
+    cachedJWKS = fresh
+    cachedAt = clock.now
+    lastFailedRefreshAt = nil
+    return fresh
   }
 
   private func verifyIdentityToken(

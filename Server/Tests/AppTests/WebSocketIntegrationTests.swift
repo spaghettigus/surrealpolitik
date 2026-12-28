@@ -195,7 +195,7 @@ extension PostgresSuite {
         }
       }
       try await withApp { app in
-        configure(
+        try configure(
           app, store: InMemoryMatchStore(), clock: ContinuousClock(),
           checkDatabase: { throw ConnectionDropped() })
         try await app.testing().test(.GET, "healthz/live") { #expect($0.status == .ok) }
@@ -204,7 +204,7 @@ extension PostgresSuite {
         }
       }
       try await withApp { app in
-        let runtime = configure(app, store: InMemoryMatchStore(), clock: ContinuousClock())
+        let runtime = try configure(app, store: InMemoryMatchStore(), clock: ContinuousClock())
         await runtime.shutdownAsync(app)
         for path in ["healthz/ready", "v1/ws"] {
           try await app.testing().test(.GET, path) {

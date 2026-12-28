@@ -18,6 +18,7 @@ public enum ComputerStrategy: String, CaseIterable, Codable, Hashable, Sendable 
   case random
   case loyal
   case optimal
+  case strategist
 }
 
 public enum ComputerOpponent {
@@ -38,23 +39,141 @@ public enum ComputerOpponent {
     rotateWeights([12, 3, 1, 1, 3], base: myBase)
   }
 
-  public static func chooseMove(
+  /// Explicitly unconstrained 5-choice move selection (for legacy/Nash callers where `enforceDialWindow` is false).
+  public static func chooseUnconstrainedMove(
     strategy: ComputerStrategy,
     myBase: Ideology,
     opponentBase: Ideology,
     using rng: inout some RandomNumberGenerator
   ) -> Ideology {
+    chooseMove(
+      strategy: strategy,
+      myAnchor: myBase,
+      myBase: myBase,
+      opponentBase: opponentBase,
+      opponentAnchor: nil,
+      nextCategoryBase: nil,
+      turnsRemainingInCategory: 3,
+      enforceDialWindow: false,
+      using: &rng
+    )
+  }
+
+  public static func chooseMove(
+    strategy: ComputerStrategy,
+    myAnchor: Ideology,
+    myBase: Ideology,
+    opponentBase: Ideology,
+    opponentAnchor: Ideology? = nil,
+    nextCategoryBase: Ideology? = nil,
+    turnsRemainingInCategory: Int = 3,
+    enforceDialWindow: Bool = true,
+    rules: RuleSet = .standardOffline,
+    using rng: inout some RandomNumberGenerator
+  ) -> Ideology {
+    let allowedMoves = enforceDialWindow ? myAnchor.availableDialOptions : Ideology.allCases
+    let opponentAllowedMoves: [Ideology] =
+      if enforceDialWindow, let opponentAnchor {
+        opponentAnchor.availableDialOptions
+      } else {
+        Ideology.allCases
+      }
+
     switch strategy {
     case .random:
-      return Ideology.allCases.randomElement(using: &rng) ?? myBase
+      return allowedMoves.randomElement(using: &rng) ?? myAnchor
+
     case .loyal:
-      return weightedPick(weights: loyalWeights(myBase: myBase), using: &rng) ?? myBase
+      let weights = restrictWeights(loyalWeights(myBase: myBase), to: allowedMoves)
+      return weightedPick(weights: weights, using: &rng) ?? allowedMoves.first ?? myAnchor
+
     case .optimal:
-      return weightedPick(
-        weights: optimalWeights(myBase: myBase, opponentBase: opponentBase),
-        using: &rng
-      ) ?? myBase
+      let weights = restrictWeights(
+        optimalWeights(myBase: myBase, opponentBase: opponentBase),
+        to: allowedMoves
+      )
+      return weightedPick(weights: weights, using: &rng) ?? allowedMoves.first ?? myAnchor
+
+    case .strategist:
+      var scoredMoves: [(ideology: Ideology, score: Int)] = []
+
+      for candidate in allowedMoves {
+        var totalScore = immediatePayoffScore(
+          candidate: candidate,
+          myBase: myBase,
+          opponentBase: opponentBase,
+          opponentMoves: opponentAllowedMoves,
+          rules: rules
+        )
+
+        if let nextBase = nextCategoryBase, turnsRemainingInCategory <= 2 {
+          let stepWeight = turnsRemainingInCategory <= 1 ? 6 : 2
+          let stepsCloser =
+            myAnchor.circularDistance(to: nextBase) - candidate.circularDistance(to: nextBase)
+          totalScore += stepsCloser * stepWeight
+        }
+
+        scoredMoves.append((candidate, totalScore))
+      }
+
+      guard let maxScore = scoredMoves.map(\.score).max() else { return myAnchor }
+      // Weighted pick strongly favors the top-scoring move while mixing close runners-up so
+      // players cannot deterministically exploit the AI on every turn.
+      var weights = [0, 0, 0, 0, 0]
+      for entry in scoredMoves {
+        let gapFromBest = maxScore - entry.score
+        let weight: Int =
+          if gapFromBest == 0 {
+            10
+          } else if gapFromBest <= 4 {
+            3
+          } else if gapFromBest <= 8 {
+            1
+          } else {
+            0
+          }
+        weights[entry.ideology.rawValue] = weight
+      }
+      return weightedPick(weights: weights, using: &rng) ?? myAnchor
     }
+  }
+
+  private static func opponentClosenessWeight(pick: Ideology, base: Ideology) -> Int {
+    switch pick.circularDistance(to: base) {
+    case 0: 4
+    case 1: 2
+    default: 1
+    }
+  }
+
+  private static func immediatePayoffScore(
+    candidate: Ideology,
+    myBase: Ideology,
+    opponentBase: Ideology,
+    opponentMoves: [Ideology],
+    rules: RuleSet
+  ) -> Int {
+    var total = 0
+    for opponentMove in opponentMoves {
+      let weight = opponentClosenessWeight(pick: opponentMove, base: opponentBase)
+      let score = Scoring.scoreTurn(
+        p1Move: candidate,
+        p2Move: opponentMove,
+        p1Base: myBase,
+        p2Base: opponentBase,
+        rules: rules
+      )
+      total += weight * (score.p1HalfPoints - score.p2HalfPoints)
+    }
+    return total
+  }
+
+  private static func restrictWeights(_ weights: [Int], to allowed: [Ideology]) -> [Int] {
+    var restricted = [0, 0, 0, 0, 0]
+    for ideology in allowed {
+      restricted[ideology.rawValue] = weights[ideology.rawValue]
+    }
+    return restricted
   }
 
   private static func rotateWeights(_ offsetWeights: [Int], base: Ideology) -> [Int] {

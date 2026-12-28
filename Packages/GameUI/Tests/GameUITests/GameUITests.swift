@@ -1,32 +1,28 @@
-import Foundation
+import GameCore
 import GameUI
 import Testing
 
-@Suite("GameUI Skeleton")
+@Suite("HalfPointFormatter & Theme")
 struct GameUITests {
-  @Test("CandidateLook exposes canonical parts")
-  func canonicalPartsMatchSpec() {
-    #expect(CandidateLook.heads == ["boar", "vulture", "octopus", "elephant"])
-    #expect(CandidateLook.eyes == ["monocle", "clockwork", "staring"])
-    #expect(CandidateLook.appendages == ["tentacles", "claws", "hooves", "mechanical"])
-    #expect(CandidateLook.hats == ["top_hat", "bowler", "slicked_part"])
+  @Test("Exact integer half-point formatting avoids floating point")
+  func halfPointFormatting() {
+    #expect(HalfPointFormatter.formatScore(0) == "0.0")
+    #expect(HalfPointFormatter.formatScore(1) == "0.5")
+    #expect(HalfPointFormatter.formatScore(4) == "2.0")
+    #expect(HalfPointFormatter.formatDelta(0) == "0.0")
+    #expect(HalfPointFormatter.formatDelta(4) == "+2.0")
+    #expect(HalfPointFormatter.formatDelta(1) == "+0.5")
+    #expect(HalfPointFormatter.formatCompactWin(4) == "+2")
+    #expect(HalfPointFormatter.formatCompactWin(2) == "+1")
+    #expect(HalfPointFormatter.formatCompactWin(1) == "+0.5")
+    #expect(HalfPointFormatter.formatMultiplier(halfPoints: 4) == "2×")
+    #expect(HalfPointFormatter.formatMultiplier(halfPoints: 1) == "0.5×")
   }
 
-  @Test("CandidateLook presets use canonical parts")
-  func presetsMatchCanonicalParts() {
-    for preset in [CandidateLook.boarMagnate, CandidateLook.vultureSenator] {
-      #expect(CandidateLook.heads.contains(preset.head))
-      #expect(CandidateLook.eyes.contains(preset.eyes))
-      #expect(CandidateLook.appendages.contains(preset.appendage))
-      #expect(CandidateLook.hats.contains(preset.hat))
-    }
-  }
-
-  @Test("CandidateLook round-trips through JSON Codable")
-  func codableRoundTrip() throws {
-    let original = CandidateLook.boarMagnate
-    let data = try JSONEncoder().encode(original)
-    let decoded = try JSONDecoder().decode(CandidateLook.self, from: data)
-    #expect(decoded == original)
+  @Test("SurrealpolitikTheme maps every AccessoryPalette value to a distinct ARGB color")
+  func paletteMappingCoversAllAccessoryColors() {
+    let palette = SurrealpolitikTheme.lightSurreal.palette
+    let argbs = Set(AccessoryPalette.allCases.map { palette.accessoryARGB(for: $0.rawValue) })
+    #expect(argbs.count == AccessoryPalette.allCases.count)
   }
 }

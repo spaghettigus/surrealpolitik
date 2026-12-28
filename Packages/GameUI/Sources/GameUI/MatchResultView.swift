@@ -1,11 +1,12 @@
 import GameCore
 import SwiftUI
 
-/// Look A ("Broadsheet Extra") post-match results edition.
-/// Header, candidate summary, and bottom action row stay fixed while only the turn ledger scrolls.
+/// Post-match finale screen on the Light Surreal Theater stage with both full-body Rive
+/// candidates in final victory/defeat/deadlock poses, final tally plaque, and turn ledger.
 public struct MatchResultView: View {
   public let model: MatchFlowModel
 
+  @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   public init(model: MatchFlowModel) {
@@ -13,370 +14,244 @@ public struct MatchResultView: View {
   }
 
   public var body: some View {
-    ZStack {
-      NewsprintTokens.Colors.paper
-        .ignoresSafeArea()
+    GeometryReader { proxy in
+      let w = proxy.size.width
+      let h = proxy.size.height
+      let isCompactSE = h < 700 || w < 380
+      let isRegular = horizontalSizeClass == .regular
+      let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
-      VStack(spacing: NewsprintTokens.Spacing.md) {
-        if horizontalSizeClass == .regular {
-          Spacer(minLength: 0)
+      ZStack(alignment: .top) {
+        TheaterStageBackdrop(
+          route: .result,
+          showBoardFloor: false,
+          dimmed: false,
+          spotlightSide: resultSpotlight
+        )
+
+        VStack(spacing: 0) {
+          HStack {
+            Text("FINAL TALLY")
+              .font(.system(.subheadline, design: .serif, weight: .bold))
+              .tracking(1.8)
+              .foregroundStyle(theme.palette.youGoldSurface)
+              .accessibilityAddTraits(.isHeader)
+            Spacer()
+          }
+          .frame(maxWidth: contentMaxW)
+          .padding(.horizontal, 16)
+          .padding(.top, isCompactSE ? 8 : 12)
+          .dynamicTypeSize(...DynamicTypeSize.large)
+
+          GeometryReader { stageProxy in
+            let stageH = stageProxy.size.height
+            let avatarH = min(max(150, stageH - 26), isRegular ? 490 : 325)
+
+            ZStack(alignment: .bottom) {
+              StageFloorBand(
+                height: isRegular ? 56 : 40,
+                horizontalInset: theme.curtainWidth(for: .result, containerWidth: w)
+              )
+
+              HStack(alignment: .bottom, spacing: -14) {
+                AvatarView(look: model.playerLook, pose: model.playerPose, mirrored: true)
+                  .frame(height: avatarH)
+                AvatarView(look: model.opponentLook, pose: model.opponentPose, mirrored: false)
+                  .frame(height: avatarH)
+              }
+              .padding(.bottom, isRegular ? 10 : 4)
+            }
+            .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+          resultSheet(isCompactSE: isCompactSE)
+            .frame(maxWidth: contentMaxW)
         }
-        editionBanner
-        candidateSummaryCard
-        turnLedgerTable
-        if horizontalSizeClass == .regular {
-          Spacer(minLength: 0)
-            .frame(height: NewsprintTokens.Spacing.lg)
-        } else {
-          Spacer(minLength: 0)
-        }
-        actionRow
-        if horizontalSizeClass == .regular {
-          Spacer(minLength: 0)
+        .frame(width: w, height: h)
+
+        if let errorMessage = model.errorMessage {
+          SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+            .frame(maxWidth: contentMaxW)
+            .padding(.horizontal, 16)
+            .padding(.top, isCompactSE ? 58 : 70)
         }
       }
-      .padding(.horizontal, NewsprintTokens.Spacing.md)
-      .padding(.vertical, NewsprintTokens.Spacing.sm)
-      .frame(
-        maxWidth: horizontalSizeClass == .regular
-          ? NewsprintTokens.Layout.regularMaxWidth
-          : .infinity,
-        maxHeight: .infinity
-      )
+    }
+    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+  }
+
+  private var resultSpotlight: TheaterStageBackdrop.SpotlightSide {
+    switch model.visibleState?.phase {
+    case .finished(.youWon): .leftWinner
+    case .finished(.opponentWon): .rightWinner
+    default: .balanced
     }
   }
 
-  // MARK: - 1. Single Broadsheet Results Banner
+  private func resultSheet(isCompactSE: Bool) -> some View {
+    let history = model.visibleState?.history ?? []
 
-  private var editionBanner: some View {
-    VStack(spacing: 0) {
-      doubleRule(heavyFirst: true)
-
-      Text("ELECTION EXTRA")
-        .font(NewsprintTokens.Typography.mastheadStrip)
-        .tracking(NewsprintTokens.Tracking.editorial)
-        .foregroundStyle(NewsprintTokens.Colors.ink)
-        .lineLimit(1)
-        .minimumScaleFactor(0.85)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, NewsprintTokens.Spacing.xs + NewsprintTokens.Spacing.xxs)
-
-      Rectangle()
-        .fill(NewsprintTokens.Colors.rule)
-        .frame(height: NewsprintTokens.Border.hairline)
-
-      VStack(spacing: NewsprintTokens.Spacing.xs) {
+    return VStack(spacing: isCompactSE ? 10 : 14) {
+      VStack(spacing: 4) {
         Text(model.outcomeTitle)
-          .font(NewsprintTokens.Typography.headline)
-          .tracking(NewsprintTokens.Tracking.editorial)
-          .foregroundStyle(outcomeAccentColor)
-          .lineLimit(1)
-          .minimumScaleFactor(0.85)
+          .font(theme.typography.stageTitle)
+          .foregroundStyle(theme.palette.inkPrimary)
           .accessibilityIdentifier("result.outcomeTitle")
 
         Text(model.outcomeSubtitle)
-          .font(NewsprintTokens.Typography.deck)
-          .foregroundStyle(NewsprintTokens.Colors.inkSecondary)
+          .font(theme.typography.questionDetail)
+          .foregroundStyle(theme.palette.inkSecondary)
           .multilineTextAlignment(.center)
-          .lineLimit(2)
-          .minimumScaleFactor(0.85)
       }
-      .padding(.vertical, NewsprintTokens.Spacing.sm)
-      .padding(.horizontal, NewsprintTokens.Spacing.sm)
-      .frame(maxWidth: .infinity)
-      .background(NewsprintTokens.Colors.paperElevated)
 
-      doubleRule(heavyFirst: false)
-    }
-    .accessibilityElement(children: .contain)
-  }
-
-  private var outcomeAccentColor: Color {
-    switch model.outcomeTitle {
-    case "VICTORY":
-      NewsprintTokens.Colors.accent
-    default:
-      NewsprintTokens.Colors.ink
-    }
-  }
-
-  private func doubleRule(heavyFirst: Bool) -> some View {
-    VStack(spacing: NewsprintTokens.Layout.doubleRuleGap) {
-      Rectangle()
-        .fill(NewsprintTokens.Colors.rule)
-        .frame(
-          height: heavyFirst ? NewsprintTokens.Border.heavyRule : NewsprintTokens.Border.hairline
+      // Score plaque (Gold = YOU, Cobalt = OPP)
+      HStack(spacing: 12) {
+        scorePlaque(
+          label: "YOU", score: model.playerScoreText, color: theme.palette.youGold, onDark: false)
+        scorePlaque(
+          label: "OPP", score: model.opponentScoreText, color: theme.palette.oppCobalt, onDark: true
         )
-      Rectangle()
-        .fill(NewsprintTokens.Colors.rule)
-        .frame(
-          height: heavyFirst ? NewsprintTokens.Border.hairline : NewsprintTokens.Border.heavyRule
-        )
-    }
-  }
-
-  // MARK: - 2. Side-by-Side Candidate Result Card
-
-  private var candidateSummaryCard: some View {
-    HStack(alignment: .center, spacing: 0) {
-      candidateScoreColumn(
-        role: "YOU",
-        base: model.chosenBase,
-        scoreText: model.playerScoreText,
-        look: model.playerLook
-      )
-
-      centerDivider
-
-      candidateScoreColumn(
-        role: "OPP",
-        base: model.opponentBase,
-        scoreText: model.opponentScoreText,
-        look: model.opponentLook
-      )
-    }
-    .fixedSize(horizontal: false, vertical: true)
-    .padding(.vertical, NewsprintTokens.Spacing.sm)
-    .padding(.horizontal, NewsprintTokens.Spacing.xs)
-    .background(NewsprintTokens.Colors.paperElevated)
-    .overlay {
-      Rectangle()
-        .stroke(NewsprintTokens.Colors.rule, lineWidth: NewsprintTokens.Border.hairline)
-    }
-  }
-
-  private func candidateScoreColumn(
-    role: String,
-    base: Ideology,
-    scoreText: String,
-    look: CandidateLook
-  ) -> some View {
-    VStack(spacing: NewsprintTokens.Spacing.xs) {
-      AvatarView(look: look)
-        .frame(maxWidth: 78, maxHeight: 92)
-
-      Text("\(role) \u{00B7} \(base.displayName.uppercased())")
-        .font(NewsprintTokens.Typography.candidateBase)
-        .tracking(NewsprintTokens.Tracking.tight)
-        .foregroundStyle(NewsprintTokens.Colors.inkSecondary)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-
-      Text(scoreText)
-        .font(NewsprintTokens.Typography.headline)
-        .monospacedDigit()
-        .foregroundStyle(NewsprintTokens.Colors.ink)
-        .lineLimit(1)
-    }
-    .frame(maxWidth: .infinity)
-    .padding(.horizontal, NewsprintTokens.Spacing.xs)
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel("\(role), \(base.displayName) base, final score \(scoreText)")
-  }
-
-  private var centerDivider: some View {
-    ZStack {
-      Rectangle()
-        .fill(NewsprintTokens.Colors.rule)
-        .frame(width: NewsprintTokens.Border.hairline)
-        .padding(.vertical, NewsprintTokens.Spacing.xs)
-
-      Text("VS")
-        .font(NewsprintTokens.Typography.medallion)
-        .tracking(NewsprintTokens.Tracking.tight)
-        .foregroundStyle(NewsprintTokens.Colors.ink)
-        .frame(
-          width: NewsprintTokens.Layout.vsMedallionSize,
-          height: NewsprintTokens.Layout.vsMedallionSize
-        )
-        .background(NewsprintTokens.Colors.paperElevated, in: Circle())
-        .overlay {
-          Circle()
-            .stroke(NewsprintTokens.Colors.rule, lineWidth: NewsprintTokens.Border.hairline)
-        }
-        .accessibilityHidden(true)
-    }
-    .frame(width: NewsprintTokens.Layout.vsMedallionSize)
-  }
-
-  // MARK: - 3. Turn Ledger
-
-  private var turnLedgerTable: some View {
-    let history = model.matchState?.history ?? []
-
-    return VStack(spacing: 0) {
-      HStack(spacing: NewsprintTokens.Spacing.xs) {
-        Text("TURN")
-          .lineLimit(1)
-          .frame(width: 52, alignment: .leading)
-        Text("YOU")
-          .lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        Text("OPP")
-          .lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .font(NewsprintTokens.Typography.smallCapsLabel)
-      .tracking(NewsprintTokens.Tracking.tight)
-      .foregroundStyle(NewsprintTokens.Colors.inkSecondary)
-      .padding(.horizontal, NewsprintTokens.Spacing.sm)
-      .padding(.vertical, NewsprintTokens.Spacing.xs + NewsprintTokens.Spacing.xxs)
-      .background(NewsprintTokens.Colors.paperInset)
+      .accessibilityIdentifier("result.scoreSummary")
 
-      Rectangle()
-        .fill(NewsprintTokens.Colors.rule)
-        .frame(height: NewsprintTokens.Border.hairline)
+      // Compact scrollable turn ledger with visible scroll indicator & turn-count cue
+      VStack(alignment: .leading, spacing: 4) {
+        Text(
+          history.count > 4
+            ? "TURN LOG · \(history.count) TURNS · SCROLL"
+            : "TURN LOG · \(history.count) TURNS"
+        )
+        .font(theme.typography.jewelBadge)
+        .foregroundStyle(theme.palette.inkSecondary)
 
-      ViewThatFits(in: .vertical) {
-        turnLedgerRows(history: history)
         ScrollView {
-          turnLedgerRows(history: history)
+          VStack(spacing: 6) {
+            ForEach(history, id: \.turnIndex) { turn in
+              HStack(spacing: 8) {
+                Text("T\(turn.turnIndex + 1)")
+                  .font(theme.typography.jewelBadge)
+                  .monospacedDigit()
+                  .foregroundStyle(theme.palette.inkMuted)
+                  .frame(width: 26, alignment: .leading)
+
+                Text(turn.yourMove?.displayName ?? "Missed")
+                  .font(theme.typography.caption)
+                  .foregroundStyle(theme.palette.inkPrimary)
+                  .lineLimit(1)
+
+                Text("vs")
+                  .font(.caption2)
+                  .foregroundStyle(theme.palette.inkMuted)
+
+                Text(turn.opponentMove?.displayName ?? "Missed")
+                  .font(theme.typography.caption)
+                  .foregroundStyle(theme.palette.inkSecondary)
+                  .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                Text(turnDeltaBadge(turn))
+                  .font(theme.typography.jewelBadge)
+                  .monospacedDigit()
+                  .foregroundStyle(turnDeltaColor(turn))
+              }
+              .padding(.horizontal, 12)
+              .padding(.vertical, 6)
+              .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 10))
+            }
+          }
+          .padding(.bottom, 12)
+        }
+        .scrollIndicators(.visible)
+        .frame(maxHeight: isCompactSE ? 104 : 138)
+        .overlay(alignment: .bottom) {
+          LinearGradient(
+            colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
+            startPoint: .top,
+            endPoint: .bottom
+          )
+          .frame(height: 18)
+          .allowsHitTesting(false)
         }
       }
-      .background(NewsprintTokens.Colors.paperElevated)
-    }
-    .overlay {
-      Rectangle()
-        .stroke(NewsprintTokens.Colors.rule, lineWidth: NewsprintTokens.Border.hairline)
-    }
-  }
 
-  private func turnLedgerRows(history: [TurnResolution]) -> some View {
-    VStack(spacing: 0) {
-      ForEach(Array(history.enumerated()), id: \.offset) { index, resolution in
-        turnLedgerRow(for: resolution)
-        if index < history.count - 1 {
-          Rectangle()
-            .fill(NewsprintTokens.Colors.rule)
-            .frame(height: NewsprintTokens.Border.hairline)
+      // Clean two-control action row: full-capsule hit targets inside each button label!
+      HStack(spacing: 10) {
+        Button {
+          model.returnToHome()
+        } label: {
+          Text("Home")
+            .font(theme.typography.actionButton)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+            .background(theme.palette.vellumElevated, in: Capsule())
+            .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("result.homeButton")
+
+        Button {
+          model.playAgain()
+        } label: {
+          Text("Debate Again")
+            .font(theme.typography.actionButton)
+            .foregroundStyle(theme.palette.inkOnDark)
+            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+            .background(theme.palette.hudEspresso, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("result.playAgainButton")
       }
     }
+    .padding(.horizontal, 18)
+    .padding(.top, isCompactSE ? 14 : 18)
+    .padding(.bottom, isCompactSE ? 10 : 16)
+    .frame(maxWidth: .infinity)
+    .background {
+      UnevenRoundedRectangle(
+        topLeadingRadius: theme.metrics.sheetCornerRadius,
+        bottomLeadingRadius: 0,
+        bottomTrailingRadius: 0,
+        topTrailingRadius: theme.metrics.sheetCornerRadius
+      )
+      .fill(theme.palette.vellumSheet)
+      .shadow(color: .black.opacity(0.08), radius: 14, y: -4)
+      .ignoresSafeArea(edges: .bottom)
+    }
   }
 
-  private func turnLedgerRow(for resolution: TurnResolution) -> some View {
-    let tag = turnTag(for: resolution)
-    let playerPick = resolution.p1Move?.displayName ?? "Missed"
-    let opponentPick = resolution.p2Move?.displayName ?? "Missed"
-    let playerDelta = HalfPointFormatter.formatDelta(resolution.p1DeltaHalfPoints)
-    let opponentDelta = HalfPointFormatter.formatDelta(resolution.p2DeltaHalfPoints)
-
-    return HStack(spacing: NewsprintTokens.Spacing.xs) {
-      Text(tag)
-        .font(NewsprintTokens.Typography.editionStamp)
-        .monospacedDigit()
+  private func scorePlaque(label: String, score: String, color: Color, onDark: Bool) -> some View {
+    HStack {
+      Text(label)
+        .font(theme.typography.jewelBadge)
         .foregroundStyle(
-          resolution.isSuddenDeath
-            ? NewsprintTokens.Colors.accent
-            : NewsprintTokens.Colors.inkSecondary
-        )
-        .lineLimit(1)
-        .frame(width: 52, alignment: .leading)
-
-      Text("\(playerPick) (\(playerDelta))")
-        .font(NewsprintTokens.Typography.scoreInline)
+          onDark ? theme.palette.inkOnDark.opacity(0.85) : theme.palette.inkPrimary.opacity(0.78))
+      Spacer()
+      Text(score)
+        .font(.system(.title3, design: .serif, weight: .bold))
         .monospacedDigit()
-        .foregroundStyle(
-          resolution.p1DeltaHalfPoints > 0
-            ? NewsprintTokens.Colors.accent
-            : NewsprintTokens.Colors.ink
-        )
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-        .frame(maxWidth: .infinity, alignment: .leading)
-
-      Text("\(opponentPick) (\(opponentDelta))")
-        .font(NewsprintTokens.Typography.scoreInline)
-        .monospacedDigit()
-        .foregroundStyle(
-          resolution.p2DeltaHalfPoints > 0
-            ? NewsprintTokens.Colors.ink
-            : NewsprintTokens.Colors.inkSecondary
-        )
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(onDark ? theme.palette.inkOnDark : theme.palette.inkPrimary)
     }
-    .padding(.horizontal, NewsprintTokens.Spacing.sm)
-    .padding(.vertical, NewsprintTokens.Spacing.sm)
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel(
-      "\(tag). You played \(playerPick) for \(playerDelta). "
-        + "Opponent played \(opponentPick) for \(opponentDelta)."
-    )
+    .padding(.horizontal, 16)
+    .padding(.vertical, 10)
+    .frame(maxWidth: .infinity)
+    .background(color, in: RoundedRectangle(cornerRadius: 14))
   }
 
-  private func turnTag(for resolution: TurnResolution) -> String {
-    if resolution.isSuddenDeath {
-      let suddenDeathIndex = resolution.turnIndex - model.totalStandardTurns + 1
-      return "SD\(suddenDeathIndex)"
-    }
-    return "T\(resolution.turnIndex + 1)"
-  }
-
-  // MARK: - 4. Two-Slot Bottom Action Row
-
-  private var actionRow: some View {
-    VStack(spacing: NewsprintTokens.Spacing.sm) {
-      Rectangle()
-        .fill(NewsprintTokens.Colors.rule)
-        .frame(height: NewsprintTokens.Border.hairline)
-
-      HStack(spacing: NewsprintTokens.Spacing.sm) {
-        changeBaseButton
-        Spacer(minLength: NewsprintTokens.Spacing.xs)
-        playAgainButton
-      }
+  private func turnDeltaBadge(_ turn: VisibleTurnResolution) -> String {
+    switch turn.winner {
+    case .you: "YOU \(HalfPointFormatter.formatDelta(turn.yourDeltaHalfPoints))"
+    case .opponent: "OPP \(HalfPointFormatter.formatDelta(turn.opponentDeltaHalfPoints))"
+    case .none: "TIE 0.0"
     }
   }
 
-  private var changeBaseButton: some View {
-    Button {
-      model.returnToBaseSelection()
-    } label: {
-      Text("CHANGE BASE")
-        .font(NewsprintTokens.Typography.stampAction)
-        .tracking(NewsprintTokens.Tracking.tight)
-        .foregroundStyle(NewsprintTokens.Colors.ink)
-        .lineLimit(1)
-        .minimumScaleFactor(0.82)
-        .padding(.horizontal, NewsprintTokens.Spacing.md)
-        .padding(.vertical, NewsprintTokens.Spacing.md)
-        .background(NewsprintTokens.Colors.paperElevated)
-        .overlay {
-          Rectangle()
-            .stroke(NewsprintTokens.Colors.rule, lineWidth: NewsprintTokens.Border.rule)
-        }
+  private func turnDeltaColor(_ turn: VisibleTurnResolution) -> Color {
+    switch turn.winner {
+    case .you: theme.palette.winEmerald
+    case .opponent: theme.palette.loseCrimson
+    case .none: theme.palette.inkMuted
     }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier("result.changeBase")
-    .accessibilityLabel("Change base and start a new setup")
-  }
-
-  private var playAgainButton: some View {
-    Button {
-      model.playAgain()
-    } label: {
-      Text("PLAY AGAIN")
-        .font(NewsprintTokens.Typography.stampAction)
-        .tracking(NewsprintTokens.Tracking.stamp)
-        .foregroundStyle(NewsprintTokens.Colors.inkOnDark)
-        .lineLimit(1)
-        .minimumScaleFactor(0.82)
-        .padding(.horizontal, NewsprintTokens.Spacing.lg)
-        .padding(.vertical, NewsprintTokens.Spacing.md)
-        .background(NewsprintTokens.Colors.ink)
-        .overlay {
-          Rectangle()
-            .inset(by: NewsprintTokens.Spacing.xxs)
-            .stroke(
-              NewsprintTokens.Colors.stampInnerRule,
-              lineWidth: NewsprintTokens.Border.hairline
-            )
-        }
-    }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier("result.playAgain")
-    .accessibilityLabel("Play again with \(model.chosenBase.displayName) base")
   }
 }

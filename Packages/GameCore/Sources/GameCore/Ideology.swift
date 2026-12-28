@@ -1,3 +1,28 @@
+public enum DialShiftDirection: String, Codable, Hashable, Sendable {
+  case left
+  case hold
+  case right
+}
+
+public struct DialTransition: Codable, Hashable, Sendable {
+  public let direction: DialShiftDirection
+  public let nextAnchor: Ideology
+  public let unlocked: Ideology?
+  public let locked: Ideology?
+
+  public init(
+    direction: DialShiftDirection,
+    nextAnchor: Ideology,
+    unlocked: Ideology?,
+    locked: Ideology?
+  ) {
+    self.direction = direction
+    self.nextAnchor = nextAnchor
+    self.unlocked = unlocked
+    self.locked = locked
+  }
+}
+
 public enum Ideology: Int, CaseIterable, Codable, Hashable, Sendable {
   case radical = 0
   case liberal = 1
@@ -24,5 +49,56 @@ public enum Ideology: Int, CaseIterable, Codable, Hashable, Sendable {
   public func circularDistance(to other: Ideology) -> Int {
     let diff = abs(self.rawValue - other.rawValue)
     return min(diff, 5 - diff)
+  }
+
+  /// Moves around the 5-ideology circle by `steps` (positive or negative).
+  public func shifted(by steps: Int) -> Ideology {
+    let delta = steps % 5
+    let normalized = (rawValue + delta + 5) % 5
+    return Ideology.allCases[normalized]
+  }
+
+  /// The 3 adjacent choices available when the dial is anchored on `self`.
+  public var availableDialOptions: [Ideology] {
+    [shifted(by: -1), self, shifted(by: 1)]
+  }
+
+  /// The 2 opposite choices locked out when the dial is anchored on `self`.
+  public var lockedDialOptions: [Ideology] {
+    [shifted(by: 2), shifted(by: -2)]
+  }
+
+  /// Whether `self` can be picked when the dial is anchored on `anchor`.
+  public func isAvailable(from anchor: Ideology) -> Bool {
+    circularDistance(to: anchor) <= 1
+  }
+
+  /// Describes how the 3-choice pinwheel shifts when picking `pick` from anchor `self`.
+  public func dialTransition(for pick: Ideology) -> DialTransition? {
+    if pick == shifted(by: -1) {
+      return DialTransition(
+        direction: .left,
+        nextAnchor: pick,
+        unlocked: shifted(by: -2),
+        locked: shifted(by: 1)
+      )
+    }
+    if pick == self {
+      return DialTransition(
+        direction: .hold,
+        nextAnchor: self,
+        unlocked: nil,
+        locked: nil
+      )
+    }
+    if pick == shifted(by: 1) {
+      return DialTransition(
+        direction: .right,
+        nextAnchor: pick,
+        unlocked: shifted(by: 2),
+        locked: shifted(by: -1)
+      )
+    }
+    return nil
   }
 }

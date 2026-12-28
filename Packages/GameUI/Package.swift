@@ -10,12 +10,19 @@ let package = Package(
     .library(name: "GameUI", targets: ["GameUI"])
   ],
   dependencies: [
-    .package(path: "../GameCore")
+    .package(path: "../GameCore"),
+    .package(url: "https://github.com/rive-app/rive-ios", from: "6.32.1"),
   ],
   targets: [
     .target(
       name: "GameUI",
-      dependencies: ["GameCore"],
+      dependencies: [
+        "GameCore",
+        .product(name: "RiveRuntime", package: "rive-ios"),
+      ],
+      resources: [
+        .process("Resources")
+      ],
       swiftSettings: [
         .defaultIsolation(MainActor.self),
         .treatAllWarnings(as: .error),

@@ -439,7 +439,9 @@ public actor GameClient {
           event: .accountCheckFailed(now: elapsedSinceStart(), jitterUnit: jitterProvider())
         )
         await execute(effects)
-      } else if awaitingResultForMatchId != nil || awaitingUnknownMatchResult {
+      } else if machine.state == .idle && machine.desired == .none
+        && (awaitingResultForMatchId != nil || awaitingUnknownMatchResult)
+      {
         activeMatchId = nil
         awaitingResultForMatchId = nil
         awaitingUnknownMatchResult = false

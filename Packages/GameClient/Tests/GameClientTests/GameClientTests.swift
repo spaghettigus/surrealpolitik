@@ -917,6 +917,49 @@ struct GameClientTests {
   }
 
   @Test(
+    "Failed GET /v1/account during a healthy live match never ends the match",
+    .timeLimit(.minutes(1))
+  )
+  func failedForegroundAccountCheckDuringLiveMatchKeepsSocketLive() async throws {
+    let failingHTTP = FailingHTTPTransport()
+    let env = try await TestEnvironment.make(httpTransport: failingHTTP)
+    let matchId = UUID()
+    let matchState = makeSampleMatchState()
+    let setup = WireProjector.setup(
+      state: matchState,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let progress = WireProjector.progress(state: matchState, seat: .playerOne)
+
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn = try await env.transport.waitForConnection(index: 0)
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .started = $0 { return true }
+        return false
+      })
+    #expect(await env.client.currentLinkState == .live)
+
+    // Foreground account check fails transiently while match is live -> must keep match live!
+    await env.client.handleAppForeground()
+    await env.client.waitForPendingAccountFetch()
+
+    #expect(!conn.wasClosed)
+    #expect(await env.client.openSocketCount == 1)
+    #expect(await env.client.currentLinkState == .live)
+  }
+
+  @Test(
     "Failing send from an older connection generation never tears down a newer live connection",
     .timeLimit(.minutes(1))
   )

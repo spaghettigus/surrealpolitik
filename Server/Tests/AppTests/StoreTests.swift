@@ -228,7 +228,7 @@ extension PostgresSuite {
         var room = try await Room(store: harness.store, input: Fixtures.input(first, second))
         var receipt: TurnResolutionReceipt?
         while !room.state.isFinished {
-          // Moderate beats conservative, so player one wins on points.
+          // Moderate defeats conservative, so player one wins on points.
           receipt = try await room.turn(
             .moderate, room.state.history.isEmpty ? .conservative : .moderate)
         }

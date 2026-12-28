@@ -88,7 +88,7 @@ struct MatchmakerTests {
     await engine.matchmaker.drain()
   }
 
-  @Test("A closer rating beats a longer wait")
+  @Test("A closer rating outranks a longer wait")
   func closestRating() async throws {
     let engine = Engine()
     let (oldest, older, closer) = (

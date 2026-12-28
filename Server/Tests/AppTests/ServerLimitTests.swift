@@ -260,7 +260,7 @@ struct SocketLimitTests {
         rounds += 1
         do { try await client.send(pings) } catch { break }
       }
-      try await Task.sleep(for: .milliseconds(500))
+      try await eventually { server.runtime.connections.liveCount == 0 }
       #expect(server.runtime.connections.liveCount == 0)
       client.disconnect()
     }

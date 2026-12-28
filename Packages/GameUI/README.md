@@ -7,7 +7,7 @@ question goes to [`GameCore`](../GameCore/README.md).
 
 | Folder | What it holds |
 |---|---|
-| `Flow/` | Start here. `SurrealpolitikRootView` picks the screen; `MatchFlowModel` is the one model every screen reads. |
+| `Flow/` | Start here. `SurrealpolitikRootView` picks the screen; `MatchFlowModel` is the one model every screen reads; `MatchDriving` and `LocalMatchDriver` decouple match execution from the UI model. |
 | `Home/`, `Quiz/`, `Wardrobe/` | One screen each: the lobby, the Alignment Quiz, the candidate customizer. |
 | `Match/` | The debate arena (`DebateView`), its pinwheel and roadmap sheet, and the result screen. |
 | `Avatar/` | `AvatarView`, the only way a screen draws a candidate, and the Rive engine behind it. |
@@ -24,9 +24,7 @@ about how things look, or `Services/` if it stores or plays something.
   in `@State`; each screen takes it as `let model`.
 - Its stored state is `private(set)`. A screen changes something by calling a method named for
   what the player did: `tapPinwheelSlice`, `advanceQuiz`, `closeCustomizer`.
-- The match is a `GameCore.MatchState`. The model never edits it. It sends an event through
-  `MatchReducer` and keeps what comes back. Screens read `visibleState`, the match as this player
-  may see it, never the raw state.
+- Match execution sits behind the `MatchDriving` protocol (`Flow/MatchDriving.swift`). Offline matches run through `LocalMatchDriver`, which owns `GameCore.MatchState` and `ComputerOpponent`, sends events through `MatchReducer`, and emits `MatchUpdate` values (`MatchBoard`, `VisibleTurnResolution`, `MatchEnding`). Screens read `visibleState`, the match as this player may see it, never the raw state.
 - Whatever can be worked out is a computed property (`playerPose`, `currentPrompt`,
   `errorMessage`), so there is no second copy to fall out of step.
 - Which screen shows is state too: `screen` and `isShowingRoadmap`. There is no navigation stack.

@@ -226,6 +226,29 @@ struct ReconnectStateMachineTests {
     #expect(inMatch.desired == .match)
   }
 
+  @Test("emitLinkState(.connecting/.reconnecting) always precedes .openSocket")
+  func emitLinkStatePrecedesOpenSocket() {
+    var sm = ReconnectStateMachine()
+    let connectEffects = sm.reduce(event: .requestQueue)
+    let emitIdx = connectEffects.firstIndex(of: .emitLinkState(.connecting))
+    let openIdx = connectEffects.firstIndex(of: .openSocket)
+    #expect(emitIdx != nil)
+    #expect(openIdx != nil)
+    if let emitIdx, let openIdx {
+      #expect(emitIdx < openIdx)
+    }
+
+    _ = sm.reduce(event: .sessionConfirmed)
+    let dropEffects = sm.reduce(event: .networkDrop(now: .seconds(1), jitterUnit: 1.0))
+    let reconnectEmitIdx = dropEffects.firstIndex(of: .emitLinkState(.reconnecting))
+    let reconnectOpenIdx = dropEffects.firstIndex(of: .openSocket)
+    #expect(reconnectEmitIdx != nil)
+    #expect(reconnectOpenIdx != nil)
+    if let reconnectEmitIdx, let reconnectOpenIdx {
+      #expect(reconnectEmitIdx < reconnectOpenIdx)
+    }
+  }
+
   @Test("hello(hasActiveMatch: false) while desired == .match closes socket and fetches account")
   func helloWithoutActiveMatchFetchesLastMatch() {
     var sm = ReconnectStateMachine()
@@ -315,11 +338,14 @@ struct ReconnectStateMachineTests {
     case 18: return .appBackgrounded
     case 19: return .accountCheckFailed(now: now, jitterUnit: jitter)
     default:
-      switch rng.next() % 5 {
+      switch rng.next() % 8 {
       case 0: return .appForegrounded
       case 1: return .accountChecked(activeMatchId: UUID())
       case 2: return .accountChecked(activeMatchId: nil)
-      case 3: return .tokenStorageFailed
+      case 3: return .accountUnauthorized
+      case 4: return .resultFetchFailed
+      case 5: return .serverNotInMatch
+      case 6: return .tokenStorageFailed
       default: return .userLeft
       }
     }

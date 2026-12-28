@@ -44,6 +44,9 @@ public enum ReconnectEvent: Equatable, Hashable, Sendable {
   case appForegrounded
   case accountChecked(activeMatchId: UUID?)
   case accountCheckFailed(now: Duration, jitterUnit: Double = 1.0)
+  case accountUnauthorized
+  case resultFetchFailed
+  case serverNotInMatch
   case tokenStorageFailed
   case userLeft
 }
@@ -239,6 +242,24 @@ public struct ReconnectStateMachine: Equatable, Sendable {
       if checkMatchBudgetExceeded(now: now, into: &effects) { break }
       scheduleBackoff(now: now, jitterUnit: jitterUnit, into: &effects)
 
+    case .accountUnauthorized:
+      closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
+      stop(reason: .unauthorized, wipeToken: false, into: &effects)
+
+    case .resultFetchFailed:
+      closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
+      stop(reason: .resultFetchFailed, wipeToken: false, into: &effects)
+
+    case .serverNotInMatch:
+      if desired == .match, case .connecting = state {
+        desired = .none
+        resetRetryCounters(into: &effects)
+        effects.append(.cancelReconnectTimer)
+        closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
+        transition(to: .idle, into: &effects)
+        effects.append(.fetchAccount)
+      }
+
     case .tokenStorageFailed:
       closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
       stop(reason: .tokenStorageFailed, wipeToken: false, into: &effects)
@@ -390,11 +411,11 @@ public struct ReconnectStateMachine: Equatable, Sendable {
     into effects: inout [ReconnectEffect]
   ) {
     state = .connecting(attempt: attempt)
+    effects.append(.emitLinkState(linkState))
     if openSocketCount == 0 {
       openSocketCount = 1
       effects.append(.openSocket)
     }
-    effects.append(.emitLinkState(linkState))
   }
 
   private mutating func closeSocketIfOpen(

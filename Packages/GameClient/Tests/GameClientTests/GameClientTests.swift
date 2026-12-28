@@ -8,7 +8,10 @@ import os
 
 @Suite("GameClient Actor")
 struct GameClientTests {
-  @Test("Sequence deduplication drops <= lastSeq and gap detection sends requestSnapshot")
+  @Test(
+    "Sequence deduplication drops <= lastSeq and gap detection sends requestSnapshot",
+    .timeLimit(.minutes(1))
+  )
   func sequenceDedupAndGapDetection() async throws {
     let env = try await TestEnvironment.make()
     let matchId = UUID()
@@ -70,7 +73,10 @@ struct GameClientTests {
     await env.client.close()
   }
 
-  @Test("Unacknowledged pick is re-sent once on reconnect snapshot if turn is still open")
+  @Test(
+    "Unacknowledged pick is re-sent once on reconnect snapshot if turn is still open",
+    .timeLimit(.minutes(1))
+  )
   func unacknowledgedPickReplayedOnce() async throws {
     let env = try await TestEnvironment.make()
     let matchId = UUID()
@@ -150,7 +156,10 @@ struct GameClientTests {
     await env.client.close()
   }
 
-  @Test("Unacknowledged pick emits unacknowledgedPickMissed when turn advanced without our move")
+  @Test(
+    "Unacknowledged pick emits unacknowledgedPickMissed when turn advanced without our move",
+    .timeLimit(.minutes(1))
+  )
   func unacknowledgedPickMissedAfterReconnect() async throws {
     let env = try await TestEnvironment.make()
     let matchId = UUID()
@@ -210,7 +219,7 @@ struct GameClientTests {
     await env.client.close()
   }
 
-  @Test("Pong timeout tears down dead socket and triggers reconnect")
+  @Test("Pong timeout tears down dead socket and triggers reconnect", .timeLimit(.minutes(1)))
   func pingPongLivenessTimeoutTriggersReconnect() async throws {
     let env = try await TestEnvironment.make(hangPingOnFirstConnection: true)
     await env.client.reconnectToActiveMatch()
@@ -230,7 +239,10 @@ struct GameClientTests {
     #expect(await env.client.openSocketCount == 0)
   }
 
-  @Test("Offline connect-then-fail escalates through backoff and stops at 60s budget")
+  @Test(
+    "Offline connect-then-fail escalates through backoff and stops at 60s budget",
+    .timeLimit(.minutes(1))
+  )
   func offlineConnectFailuresEscalateAndStopAt60sBudget() async throws {
     let env = try await TestEnvironment.make()
     await env.client.reconnectToActiveMatch()
@@ -265,7 +277,10 @@ struct GameClientTests {
     #expect(await env.client.openSocketCount == 0)
   }
 
-  @Test("Three consecutive hello + 4001 closes retry immediately x3 then enter backoff")
+  @Test(
+    "Three consecutive hello + 4001 closes retry immediately x3 then enter backoff",
+    .timeLimit(.minutes(1))
+  )
   func threeHelloPlus4001ClosesThenBackoff() async throws {
     let env = try await TestEnvironment.make()
     await env.client.reconnectToActiveMatch()
@@ -303,7 +318,10 @@ struct GameClientTests {
     await env.client.close()
   }
 
-  @Test("Backgrounding while openSocket awaits loadToken never opens a live socket")
+  @Test(
+    "Backgrounding while openSocket awaits loadToken never opens a live socket",
+    .timeLimit(.minutes(1))
+  )
   func backgroundDuringLoadTokenNeverOpensSocket() async throws {
     let gatedStore = GatedTokenStore(token: "valid-token")
     let clock = FakeClientClock()
@@ -338,7 +356,10 @@ struct GameClientTests {
     await client.close()
   }
 
-  @Test("Deallocating GameClient cancels loops, closes socket, and finishes events stream")
+  @Test(
+    "Deallocating GameClient cancels loops, closes socket, and finishes events stream",
+    .timeLimit(.minutes(1))
+  )
   func deinitCleansUpTasksSocketAndStream() async throws {
     let clock = FakeClientClock()
     let transport = FakeWebSocketTransport()
@@ -369,7 +390,10 @@ struct GameClientTests {
     #expect(conn.wasClosed)
   }
 
-  @Test("quitMatch while disconnected emits quitFailed and does not silently go idle")
+  @Test(
+    "quitMatch while disconnected emits quitFailed and does not silently go idle",
+    .timeLimit(.minutes(1))
+  )
   func quitMatchWhileDisconnectedEmitsQuitFailed() async throws {
     let env = try await TestEnvironment.make()
     let matchId = UUID()
@@ -420,7 +444,10 @@ struct GameClientTests {
     await env.client.close()
   }
 
-  @Test("Idle player foregrounding multiple times does not replay old lastMatch")
+  @Test(
+    "Idle player foregrounding multiple times does not replay old lastMatch",
+    .timeLimit(.minutes(1))
+  )
   func idleForegroundDoesNotReplayOldLastMatch() async throws {
     let lastMatch = LastMatchSummary(
       matchId: UUID(),
@@ -446,13 +473,14 @@ struct GameClientTests {
     let httpCounter = CountingStubHTTPTransport(profile: profile)
     let env = try await TestEnvironment.make(httpTransport: httpCounter)
 
-    // Foreground twice while idle on Home.
+    // Foreground twice while idle on Home and await full processing of each check before closing.
     await env.client.handleAppForeground()
     await httpCounter.waitForRequestCount(1)
+    await env.client.waitForPendingAccountFetch()
     await env.client.handleAppForeground()
     await httpCounter.waitForRequestCount(2)
+    await env.client.waitForPendingAccountFetch()
 
-    // Close client so events stream finishes, then verify zero .finished events were emitted.
     await env.client.close()
     let client = env.client
     #expect(await client.currentLinkState == .idle)
@@ -473,7 +501,10 @@ struct GameClientTests {
     #expect(finishedCount == 0)
   }
 
-  @Test("Transient foreground account check failure recovers from suspended to reconnecting")
+  @Test(
+    "Transient foreground account check failure recovers from suspended to reconnecting",
+    .timeLimit(.minutes(1))
+  )
   func transientForegroundFailureRecoversFromSuspended() async throws {
     let failingHTTP = FailingHTTPTransport()
     let env = try await TestEnvironment.make(httpTransport: failingHTTP)
@@ -519,7 +550,10 @@ struct GameClientTests {
     await env.client.close()
   }
 
-  @Test("Token storage error stops with tokenStorageFailed without wiping token")
+  @Test(
+    "Token storage error stops with tokenStorageFailed as final link state without wiping token",
+    .timeLimit(.minutes(1))
+  )
   func tokenStorageErrorStopsWithoutWipingToken() async throws {
     let throwingStore = ThrowingTokenStore()
     let clock = FakeClientClock()
@@ -529,27 +563,35 @@ struct GameClientTests {
       transport: StubHTTPTransport(profile: nil),
       tokenStore: throwingStore
     )
-    let client = GameClient(
+    var client: GameClient? = GameClient(
       websocketURL: try #require(URL(string: "wss://api.example.com/v1/ws")),
       wsTransport: transport,
       accountClient: accountClient,
       tokenStore: throwingStore,
       clock: clock
     )
+    let stream = try #require(client?.events)
 
-    await client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
-    let events = await collectEvents(
-      from: client.events,
-      until: {
-        if case .linkChanged(.stopped(reason: .tokenStorageFailed)) = $0 { return true }
-        return false
-      })
-    #expect(events.contains(.linkChanged(.stopped(reason: .tokenStorageFailed))))
+    await client?.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
     #expect(await throwingStore.clearCount == 0)
-    #expect(await client.openSocketCount == 0)
+    #expect(await client?.openSocketCount == 0)
+
+    // Release client so stream finishes and we inspect EVERY emitted link state, including the final one.
+    client = nil
+    var linkStates: [ClientLinkState] = []
+    for await event in stream {
+      if case .linkChanged(let state) = event {
+        linkStates.append(state)
+      }
+    }
+    #expect(linkStates == [.connecting, .stopped(reason: .tokenStorageFailed)])
+    #expect(linkStates.last == .stopped(reason: .tokenStorageFailed))
   }
 
-  @Test("leaveQueue after matchFound is a safe no-op and keeps the match socket live")
+  @Test(
+    "leaveQueue after matchFound is a safe no-op and keeps the match socket live",
+    .timeLimit(.minutes(1))
+  )
   func leaveQueueAfterMatchFoundIsNoOp() async throws {
     let env = try await TestEnvironment.make()
     let matchId = UUID()
@@ -587,7 +629,10 @@ struct GameClientTests {
     await env.client.close()
   }
 
-  @Test("hello(hasActiveMatch: false) while desired == .match fetches lastMatch and closes socket")
+  @Test(
+    "hello(hasActiveMatch: false) while desired == .match fetches lastMatch and closes socket",
+    .timeLimit(.minutes(1))
+  )
   func helloNoActiveMatchFetchesLastMatch() async throws {
     let matchId = UUID()
     let lastMatch = LastMatchSummary(
@@ -645,7 +690,7 @@ struct GameClientTests {
     #expect(await env.client.openSocketCount == 0)
   }
 
-  @Test("Close 4004 unauthorized wipes token store and stops client")
+  @Test("Close 4004 unauthorized wipes token store and stops client", .timeLimit(.minutes(1)))
   func close4004WipesTokenAndStops() async throws {
     let env = try await TestEnvironment.make()
     await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
@@ -662,6 +707,444 @@ struct GameClientTests {
     #expect(events.contains(.linkChanged(.stopped(reason: .unauthorized))))
     #expect(await env.tokenStore.loadToken() == nil)
     #expect(await env.client.openSocketCount == 0)
+  }
+
+  @Test(
+    "Re-backgrounding before foreground account check returns with activeMatchId opens zero sockets",
+    .timeLimit(.minutes(1))
+  )
+  func backgroundDuringForegroundAccountCheckWithActiveMatchOpensZeroSockets() async throws {
+    let matchId = UUID()
+    let profile = AccountProfile(
+      userId: UUID(),
+      username: "Ada",
+      currentSeasonElo: 1200,
+      lifetimeBestElo: 1200,
+      consentVersion: 1,
+      activeMatchId: matchId,
+      lastMatch: nil
+    )
+    let body = try WireJSON.makeEncoder().encode(profile)
+    let gatedHTTP = GatedHTTPTransport(
+      result: .success(HTTPResponse(statusCode: 200, body: body))
+    )
+    let env = try await TestEnvironment.make(httpTransport: gatedHTTP)
+    let matchState = makeSampleMatchState()
+    let setup = WireProjector.setup(
+      state: matchState,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let progress = WireProjector.progress(state: matchState, seat: .playerOne)
+
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn0 = try await env.transport.waitForConnection(index: 0)
+    try conn0.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .started = $0 { return true }
+        return false
+      })
+
+    await env.client.handleAppBackground()
+    #expect(await env.client.currentLinkState == .suspended)
+
+    // Foreground triggers GET /v1/account; app re-backgrounds before HTTP responds.
+    await env.client.handleAppForeground()
+    await gatedHTTP.waitUntilRequestStarted()
+    await env.client.handleAppBackground()
+
+    // Now the stale HTTP response arrives with activeMatchId != nil.
+    await gatedHTTP.release()
+    await env.client.waitForPendingAccountFetch()
+    await Task.yield()
+
+    #expect(await env.transport.connectionCount == 1)
+    #expect(await env.client.openSocketCount == 0)
+    #expect(await env.client.currentLinkState == .suspended)
+
+    await env.client.close()
+  }
+
+  @Test(
+    "Re-backgrounding before foreground account check fails transiently stays suspended with zero sockets",
+    .timeLimit(.minutes(1))
+  )
+  func backgroundDuringForegroundAccountCheckFailureStaysSuspended() async throws {
+    let matchId = UUID()
+    let gatedHTTP = GatedHTTPTransport(result: .failure(URLError(.timedOut)))
+    let env = try await TestEnvironment.make(httpTransport: gatedHTTP)
+    let matchState = makeSampleMatchState()
+    let setup = WireProjector.setup(
+      state: matchState,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let progress = WireProjector.progress(state: matchState, seat: .playerOne)
+
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn0 = try await env.transport.waitForConnection(index: 0)
+    try conn0.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .started = $0 { return true }
+        return false
+      })
+
+    await env.client.handleAppBackground()
+    await env.client.handleAppForeground()
+    await gatedHTTP.waitUntilRequestStarted()
+    await env.client.handleAppBackground()
+
+    await gatedHTTP.release()
+    await env.client.waitForPendingAccountFetch()
+    await Task.yield()
+
+    #expect(await env.transport.connectionCount == 1)
+    #expect(await env.client.openSocketCount == 0)
+    #expect(await env.client.currentLinkState == .suspended)
+
+    await env.client.close()
+  }
+
+  @Test(
+    "Foreground GET /v1/account 401 tears down an active live WebSocket connection",
+    .timeLimit(.minutes(1))
+  )
+  func foregroundAccount401TearsDownLiveSocket() async throws {
+    let unauthorizedHTTP = StatusHTTPTransport(statusCode: 401, body: Data())
+    let env = try await TestEnvironment.make(httpTransport: unauthorizedHTTP)
+    let matchId = UUID()
+    let matchState = makeSampleMatchState()
+    let setup = WireProjector.setup(
+      state: matchState,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let progress = WireProjector.progress(state: matchState, seat: .playerOne)
+
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn = try await env.transport.waitForConnection(index: 0)
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .started = $0 { return true }
+        return false
+      })
+    #expect(await env.client.currentLinkState == .live)
+
+    // Foreground account check returns 401 while socket is still live -> must tear down socket.
+    await env.client.handleAppForeground()
+    await env.client.waitForPendingAccountFetch()
+
+    #expect(conn.wasClosed)
+    #expect(await env.client.openSocketCount == 0)
+    #expect(await env.client.currentLinkState == .stopped(reason: .unauthorized))
+  }
+
+  @Test(
+    "Foreground GET /v1/account 401 does not clobber a newer token saved mid-request",
+    .timeLimit(.minutes(1))
+  )
+  func foregroundAccount401PreservesNewerToken() async throws {
+    let gatedHTTP = GatedHTTPTransport(
+      result: .success(HTTPResponse(statusCode: 401, body: Data())))
+    let env = try await TestEnvironment.make(httpTransport: gatedHTTP)
+
+    await env.client.handleAppForeground()
+    await gatedHTTP.waitUntilRequestStarted()
+
+    // User signs in with a fresh token while the old GET /v1/account request is still in flight.
+    await env.tokenStore.saveToken("newer-session-token")
+    await gatedHTTP.release()
+    await env.client.waitForPendingAccountFetch()
+
+    #expect(await env.tokenStore.loadToken() == "newer-session-token")
+    #expect(await env.client.currentLinkState == .stopped(reason: .unauthorized))
+  }
+
+  @Test(
+    "Failed GET /v1/account after hello(hasActiveMatch: false) emits resultFetchFailed",
+    .timeLimit(.minutes(1))
+  )
+  func failedResultFetchAfterHelloNoActiveMatchEmitsError() async throws {
+    let failingHTTP = FailingHTTPTransport()
+    let env = try await TestEnvironment.make(httpTransport: failingHTTP)
+
+    await env.client.reconnectToActiveMatch()
+    let conn = try await env.transport.waitForConnection(index: 0)
+
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: nil,
+        seq: 1,
+        message: .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false))
+      )
+    )
+
+    let events = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .linkChanged(.stopped(reason: .resultFetchFailed)) = $0 { return true }
+        return false
+      })
+    #expect(events.contains(.linkChanged(.stopped(reason: .resultFetchFailed))))
+    #expect(await env.client.openSocketCount == 0)
+  }
+
+  @Test(
+    "Failing send from an older connection generation never tears down a newer live connection",
+    .timeLimit(.minutes(1))
+  )
+  func staleGenerationSendErrorDoesNotTearDownNewerConnection() async throws {
+    let env = try await TestEnvironment.make()
+    let matchId = UUID()
+    let matchState = makeSampleMatchState()
+    let setup = WireProjector.setup(
+      state: matchState,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let progress = WireProjector.progress(state: matchState, seat: .playerOne)
+
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn0 = try await env.transport.waitForConnection(index: 0)
+    try conn0.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .started = $0 { return true }
+        return false
+      })
+
+    // Arm the send gate on conn0 so submitMove suspends inside send(text:).
+    conn0.armNextSendGate()
+    let pick = try #require(matchState.availableOptions(for: .playerOne).first)
+    let sendTask = Task {
+      await env.client.submitMove(turnIndex: 0, ideology: pick)
+    }
+    await conn0.waitUntilGatedSendStarted()
+
+    // conn0 drops and conn1 reconnects and becomes .live.
+    conn0.emitFailed("old connection dropped")
+    let conn1 = try await env.transport.waitForConnection(index: 1)
+    try conn1.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchSnapshot(MatchSnapshot(setup: setup, progress: progress, history: []))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .synced = $0 { return true }
+        return false
+      })
+    #expect(await env.client.currentLinkState == .live)
+
+    // Release conn0's stale send with a failure -> must NOT tear down conn1.
+    conn0.releaseGatedSend(error: WebSocketTransportError.sendFailed("stale socket error"))
+    await sendTask.value
+
+    #expect(!conn1.wasClosed)
+    #expect(await env.client.openSocketCount == 1)
+    #expect(await env.client.currentLinkState == .live)
+
+    await env.client.close()
+  }
+
+  @Test(
+    "Server notInMatch error after hello(hasActiveMatch: true) transitions cleanly out of connecting",
+    .timeLimit(.minutes(1))
+  )
+  func serverNotInMatchAfterHelloTransitionsOutOfConnecting() async throws {
+    let matchId = UUID()
+    let lastMatch = LastMatchSummary(
+      matchId: matchId,
+      outcome: .youWon,
+      reason: .completed,
+      forfeitedBy: nil,
+      opponentUsername: "Babbage",
+      opponentLook: .vultureSenator,
+      yourTotalHalfPoints: 10,
+      opponentTotalHalfPoints: 6,
+      finishedAt: Date(timeIntervalSince1970: 1_800_000_000)
+    )
+    let profile = AccountProfile(
+      userId: UUID(),
+      username: "Ada",
+      currentSeasonElo: 1220,
+      lifetimeBestElo: 1220,
+      consentVersion: 1,
+      activeMatchId: nil,
+      lastMatch: lastMatch
+    )
+
+    let env = try await TestEnvironment.make(accountProfile: profile)
+    await env.client.reconnectToActiveMatch()
+    let conn = try await env.transport.waitForConnection(index: 0)
+
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: nil,
+        seq: 1,
+        message: .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: true))
+      )
+    )
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: nil,
+        seq: 2,
+        message: .error(WireError(code: .notInMatch))
+      )
+    )
+
+    let events = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .finished = $0 { return true }
+        return false
+      })
+    #expect(events.contains(.serverError(ClientServerError(code: .notInMatch))))
+    #expect(conn.wasClosed)
+    #expect(await env.client.openSocketCount == 0)
+    #expect(await env.client.currentLinkState == .idle)
+  }
+
+  @Test(
+    "Foregrounding right as matchFinished arrives over the socket never emits .finished twice",
+    .timeLimit(.minutes(1))
+  )
+  func foregroundRacingWithMatchFinishedEmitsFinishedOnce() async throws {
+    let matchId = UUID()
+    let lastMatch = LastMatchSummary(
+      matchId: matchId,
+      outcome: .youWon,
+      reason: .completed,
+      forfeitedBy: nil,
+      opponentUsername: "Babbage",
+      opponentLook: .vultureSenator,
+      yourTotalHalfPoints: 10,
+      opponentTotalHalfPoints: 6,
+      finishedAt: Date(timeIntervalSince1970: 1_800_000_000)
+    )
+    let profile = AccountProfile(
+      userId: UUID(),
+      username: "Ada",
+      currentSeasonElo: 1220,
+      lifetimeBestElo: 1220,
+      consentVersion: 1,
+      activeMatchId: nil,
+      lastMatch: lastMatch
+    )
+    let body = try WireJSON.makeEncoder().encode(profile)
+    let gatedHTTP = GatedHTTPTransport(
+      result: .success(HTTPResponse(statusCode: 200, body: body))
+    )
+    let env = try await TestEnvironment.make(httpTransport: gatedHTTP)
+    let matchState = makeSampleMatchState()
+    let setup = WireProjector.setup(
+      state: matchState,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let progress = WireProjector.progress(state: matchState, seat: .playerOne)
+
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn = try await env.transport.waitForConnection(index: 0)
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .started = $0 { return true }
+        return false
+      })
+
+    // Foreground starts GET /v1/account right as matchFinished arrives over the socket.
+    await env.client.handleAppForeground()
+    await gatedHTTP.waitUntilRequestStarted()
+
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 2,
+        message: .matchFinished(
+          MatchFinished(
+            outcome: .youWon,
+            reason: .completed,
+            forfeitedBy: nil,
+            yourTotalHalfPoints: 10,
+            opponentTotalHalfPoints: 6
+          )
+        )
+      )
+    )
+    let firstBatch = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .finished = $0 { return true }
+        return false
+      })
+
+    // Now the in-flight GET /v1/account returns with lastMatch == matchId.
+    await gatedHTTP.release()
+    await env.client.waitForPendingAccountFetch()
+
+    // Drain any buffered events deterministically by closing via a fresh 4004 sentinel.
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn2 = try await env.transport.waitForConnection(index: 1)
+    conn2.emitClosed(code: 4004, reason: "done")
+    let secondBatch = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .linkChanged(.stopped(reason: .unauthorized)) = $0 { return true }
+        return false
+      })
+
+    let allFinished = (firstBatch + secondBatch).filter {
+      if case .finished = $0 { return true }
+      return false
+    }
+    #expect(allFinished.count == 1)
   }
 
   // MARK: - Helpers
@@ -702,11 +1185,15 @@ private struct TestEnvironment {
   static func make(
     accountProfile: AccountProfile? = nil,
     hangPingOnFirstConnection: Bool = false,
+    gateSendOnFirstConnection: Bool = false,
     httpTransport: (any HTTPTransport)? = nil
   ) async throws -> TestEnvironment {
     let tokenStore = InMemoryTokenStore(initialToken: "test-bearer-token")
     let clock = FakeClientClock()
-    let transport = FakeWebSocketTransport(hangPingOnFirstConnection: hangPingOnFirstConnection)
+    let transport = FakeWebSocketTransport(
+      hangPingOnFirstConnection: hangPingOnFirstConnection,
+      gateSendOnFirstConnection: gateSendOnFirstConnection
+    )
     let resolvedHTTP = httpTransport ?? StubHTTPTransport(profile: accountProfile)
     let accountClient = AccountHTTPClient(
       baseURL: try #require(URL(string: "https://api.example.com")),
@@ -780,6 +1267,53 @@ private struct FailingHTTPTransport: HTTPTransport {
   func send(_ request: URLRequest) async throws -> HTTPResponse {
     try Task.checkCancellation()
     throw URLError(.timedOut)
+  }
+}
+
+private struct StatusHTTPTransport: HTTPTransport {
+  let statusCode: Int
+  let body: Data
+
+  func send(_ request: URLRequest) async throws -> HTTPResponse {
+    try Task.checkCancellation()
+    return HTTPResponse(statusCode: statusCode, body: body)
+  }
+}
+
+private actor GatedHTTPTransport: HTTPTransport {
+  private let result: Result<HTTPResponse, any Error>
+  private var started = false
+  private var released = false
+  private var startWaiter: CheckedContinuation<Void, Never>?
+  private var releaseWaiter: CheckedContinuation<Void, Never>?
+
+  init(result: Result<HTTPResponse, any Error>) {
+    self.result = result
+  }
+
+  func send(_ request: URLRequest) async throws -> HTTPResponse {
+    started = true
+    startWaiter?.resume()
+    startWaiter = nil
+    if !released {
+      await withCheckedContinuation { cont in
+        releaseWaiter = cont
+      }
+    }
+    return try result.get()
+  }
+
+  func waitUntilRequestStarted() async {
+    if started { return }
+    await withCheckedContinuation { cont in
+      startWaiter = cont
+    }
+  }
+
+  func release() {
+    released = true
+    releaseWaiter?.resume()
+    releaseWaiter = nil
   }
 }
 
@@ -974,9 +1508,14 @@ private actor FakeWebSocketTransport: WebSocketTransport {
   private var connections: [FakeWebSocketConnection] = []
   private var waiters: [(Int, CheckedContinuation<FakeWebSocketConnection, any Error>)] = []
   private let hangPingOnFirstConnection: Bool
+  private let gateSendOnFirstConnection: Bool
 
-  init(hangPingOnFirstConnection: Bool = false) {
+  init(
+    hangPingOnFirstConnection: Bool = false,
+    gateSendOnFirstConnection: Bool = false
+  ) {
     self.hangPingOnFirstConnection = hangPingOnFirstConnection
+    self.gateSendOnFirstConnection = gateSendOnFirstConnection
   }
 
   var connectionCount: Int {
@@ -986,7 +1525,8 @@ private actor FakeWebSocketTransport: WebSocketTransport {
   func connect(url: URL, bearerToken: String) async throws -> any WebSocketConnection {
     let index = connections.count
     let shouldHangPing = hangPingOnFirstConnection && index == 0
-    let conn = FakeWebSocketConnection(hangPing: shouldHangPing)
+    let shouldGateSend = gateSendOnFirstConnection && index == 0
+    let conn = FakeWebSocketConnection(hangPing: shouldHangPing, gateSend: shouldGateSend)
     connections.append(conn)
     var remainingWaiters: [(Int, CheckedContinuation<FakeWebSocketConnection, any Error>)] = []
     for (targetIndex, cont) in waiters {
@@ -1015,19 +1555,27 @@ private final class FakeWebSocketConnection: WebSocketConnection, Sendable {
     var closed: Bool = false
     var pingContinuation: CheckedContinuation<Void, any Error>?
     var closeWaiters: [CheckedContinuation<Void, Never>] = []
+    var gatedSendArmed: Bool = false
+    var gatedSendStarted: Bool = false
+    var gatedSendStartWaiter: CheckedContinuation<Void, Never>?
+    var gatedSendContinuation: CheckedContinuation<Void, any Error>?
+    var gatedSendResult: Result<Void, any Error>?
   }
 
   let inbound: AsyncStream<WebSocketInboundEvent>
   private let continuation: AsyncStream<WebSocketInboundEvent>.Continuation
   private let recorder = SentTextRecorder()
   private let hangPing: Bool
-  private let state = OSAllocatedUnfairLock(initialState: State())
+  private let state: OSAllocatedUnfairLock<State>
 
-  init(hangPing: Bool = false) {
+  init(hangPing: Bool = false, gateSend: Bool = false) {
     let (stream, continuation) = AsyncStream.makeStream(of: WebSocketInboundEvent.self)
     self.inbound = stream
     self.continuation = continuation
     self.hangPing = hangPing
+    var initial = State()
+    initial.gatedSendArmed = gateSend
+    self.state = OSAllocatedUnfairLock(initialState: initial)
   }
 
   var wasClosed: Bool {
@@ -1047,7 +1595,63 @@ private final class FakeWebSocketConnection: WebSocketConnection, Sendable {
     }
   }
 
+  func armNextSendGate() {
+    state.withLock { s in
+      s.gatedSendArmed = true
+      s.gatedSendStarted = false
+      s.gatedSendResult = nil
+    }
+  }
+
+  func waitUntilGatedSendStarted() async {
+    await withCheckedContinuation { cont in
+      let alreadyStarted = state.withLock { s -> Bool in
+        if s.gatedSendStarted { return true }
+        s.gatedSendStartWaiter = cont
+        return false
+      }
+      if alreadyStarted {
+        cont.resume()
+      }
+    }
+  }
+
+  func releaseGatedSend(error: (any Error)? = nil) {
+    let result: Result<Void, any Error> = error.map { .failure($0) } ?? .success(())
+    let cont = state.withLock { s -> CheckedContinuation<Void, any Error>? in
+      s.gatedSendResult = result
+      let c = s.gatedSendContinuation
+      s.gatedSendContinuation = nil
+      return c
+    }
+    cont?.resume(with: result)
+  }
+
   func send(text: String) async throws {
+    let shouldGate: Bool = state.withLock { s in
+      guard s.gatedSendArmed else { return false }
+      s.gatedSendArmed = false
+      return true
+    }
+    if shouldGate {
+      try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, any Error>) in
+        let (waiter, immediateResult) = state.withLock {
+          s -> (CheckedContinuation<Void, Never>?, Result<Void, any Error>?) in
+          s.gatedSendStarted = true
+          let w = s.gatedSendStartWaiter
+          s.gatedSendStartWaiter = nil
+          if let res = s.gatedSendResult {
+            return (w, res)
+          }
+          s.gatedSendContinuation = cont
+          return (w, nil)
+        }
+        waiter?.resume()
+        if let immediateResult {
+          cont.resume(with: immediateResult)
+        }
+      }
+    }
     await recorder.append(text)
   }
 

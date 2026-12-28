@@ -43,10 +43,12 @@ public actor GameClient {
   private var activeMatchId: UUID?
   private var awaitingResultForMatchId: UUID?
   private var awaitingUnknownMatchResult: Bool = false
+  private var lastEmittedFinishedMatchId: UUID?
   private var pendingPick: PendingPick?
 
   private var connection: (any WebSocketConnection)?
   private var connectionID: UInt64 = 0
+  private var accountFetchGeneration: UInt64 = 0
   private var receiveLoopTask: Task<Void, Never>?
   private var livenessTask: Task<Void, Never>?
   private var reconnectTimerTask: Task<Void, Never>?
@@ -104,6 +106,10 @@ public actor GameClient {
 
   public var openSocketCount: Int {
     machine.openSocketCount
+  }
+
+  internal func waitForPendingAccountFetch() async {
+    await accountFetchTask?.value
   }
 
   // MARK: - Public Commands
@@ -173,8 +179,11 @@ public actor GameClient {
   }
 
   public func handleAppBackground() async {
-    // Invalidate any in-flight openSocket() awaiting tokenStore or transport.connect().
+    // Invalidate any in-flight openSocket() or account fetch awaiting I/O.
     connectionID &+= 1
+    accountFetchGeneration &+= 1
+    accountFetchTask?.cancel()
+    accountFetchTask = nil
     let effects = machine.reduce(event: .appBackgrounded)
     await execute(effects)
   }
@@ -186,6 +195,7 @@ public actor GameClient {
 
   public func close() async {
     connectionID &+= 1
+    accountFetchGeneration &+= 1
     accountFetchTask?.cancel()
     accountFetchTask = nil
     budgetTimerTask?.cancel()
@@ -369,26 +379,32 @@ public actor GameClient {
   }
 
   private func startAccountCheck() {
+    accountFetchGeneration &+= 1
+    let generation = accountFetchGeneration
     accountFetchTask?.cancel()
     accountFetchTask = Task { [weak self] in
       guard let self else { return }
-      await self.performAccountCheck()
+      await self.performAccountCheck(generation: generation)
     }
   }
 
-  private func performAccountCheck() async {
+  private func performAccountCheck(generation: UInt64) async {
     do {
       let account = try await accountClient.fetchAccount()
-      guard !Task.isCancelled else { return }
+      guard generation == accountFetchGeneration, !Task.isCancelled else { return }
       if let activeId = account.activeMatchId {
         activeMatchId = activeId
         awaitingResultForMatchId = activeId
         awaitingUnknownMatchResult = false
       } else {
         if let lastMatch = account.lastMatch,
+          lastMatch.matchId != lastEmittedFinishedMatchId,
           (awaitingResultForMatchId != nil && awaitingResultForMatchId == lastMatch.matchId)
             || awaitingUnknownMatchResult
         {
+          lastEmittedFinishedMatchId = lastMatch.matchId
+          awaitingResultForMatchId = nil
+          awaitingUnknownMatchResult = false
           let finished = ClientMatchFinished(
             outcome: lastMatch.outcome,
             reason: lastMatch.reason,
@@ -406,20 +422,29 @@ public actor GameClient {
       let effects = machine.reduce(event: .accountChecked(activeMatchId: account.activeMatchId))
       await execute(effects)
     } catch ClientHTTPError.server(statusCode: 401, _, _, _), ClientHTTPError.missingSessionToken {
-      let effects = machine.reduce(
-        event: .closed(code: WireCloseCode.unauthorized.rawValue, now: elapsedSinceStart())
-      )
+      guard generation == accountFetchGeneration, !Task.isCancelled else { return }
+      // AccountHTTPClient already wiped the stored token only if it matched the request token.
+      // Tear down any live socket and stop without unconditionally clobbering a newer token.
+      let effects = machine.reduce(event: .accountUnauthorized)
       await execute(effects)
     } catch ClientHTTPError.tokenStorageFailed {
+      guard generation == accountFetchGeneration, !Task.isCancelled else { return }
       let effects = machine.reduce(event: .tokenStorageFailed)
       await execute(effects)
     } catch {
-      guard !Task.isCancelled else { return }
+      guard generation == accountFetchGeneration, !Task.isCancelled else { return }
       // Recover from transient foreground check failure when suspended in a match.
       if machine.state == .suspended && machine.desired == .match {
         let effects = machine.reduce(
           event: .accountCheckFailed(now: elapsedSinceStart(), jitterUnit: jitterProvider())
         )
+        await execute(effects)
+      } else if awaitingResultForMatchId != nil || awaitingUnknownMatchResult {
+        activeMatchId = nil
+        awaitingResultForMatchId = nil
+        awaitingUnknownMatchResult = false
+        pendingPick = nil
+        let effects = machine.reduce(event: .resultFetchFailed)
         await execute(effects)
       }
     }
@@ -658,22 +683,29 @@ public actor GameClient {
       }
 
     case .matchFinished(let finished):
+      let finishedMatchId = activeMatchId
       pendingPick = nil
       activeMatchId = nil
       awaitingResultForMatchId = nil
       awaitingUnknownMatchResult = false
       _ = assembler.apply(matchFinished: finished)
-      continuation.yield(
-        .finished(
-          ClientMatchFinished(
-            outcome: ClientMatchOutcome(wire: finished.outcome),
-            reason: ClientMatchEndReason(wire: finished.reason),
-            forfeitedBy: finished.forfeitedBy.map(ClientForfeitSide.init(wire:)),
-            yourTotalHalfPoints: finished.yourTotalHalfPoints,
-            opponentTotalHalfPoints: finished.opponentTotalHalfPoints
+      let alreadyEmitted = finishedMatchId != nil && finishedMatchId == lastEmittedFinishedMatchId
+      if let finishedMatchId {
+        lastEmittedFinishedMatchId = finishedMatchId
+      }
+      if !alreadyEmitted {
+        continuation.yield(
+          .finished(
+            ClientMatchFinished(
+              outcome: ClientMatchOutcome(wire: finished.outcome),
+              reason: ClientMatchEndReason(wire: finished.reason),
+              forfeitedBy: finished.forfeitedBy.map(ClientForfeitSide.init(wire:)),
+              yourTotalHalfPoints: finished.yourTotalHalfPoints,
+              opponentTotalHalfPoints: finished.opponentTotalHalfPoints
+            )
           )
         )
-      )
+      }
       let effects = machine.reduce(event: .matchFinished)
       await execute(effects)
 
@@ -686,6 +718,10 @@ public actor GameClient {
           )
         )
       )
+      if wireError.code == .notInMatch {
+        let effects = machine.reduce(event: .serverNotInMatch)
+        await execute(effects)
+      }
 
     case .unknown:
       // Forward-compatible: ignore unknown server message types.

@@ -99,7 +99,10 @@ struct URLSessionCloseCodeSpikeTests {
     #expect(close.1 == expectedReason)
   }
 
-  @Test("Production URLSessionWebSocketTransport maps HTTP 401 upgrade rejection to unauthorized")
+  @Test(
+    "Production URLSessionWebSocketTransport maps HTTP 401 upgrade rejection to unauthorized",
+    .timeLimit(.minutes(1))
+  )
   func http401UpgradeRejectionWipesTokenAndStops() async throws {
     let server = try LocalHTTP401UpgradeServer()
     let port = try await server.start()
@@ -139,7 +142,22 @@ struct URLSessionCloseCodeSpikeTests {
     #expect(stoppedUnauthorized, "Expected .stopped(.unauthorized), got \(seenEvents)")
     #expect(await tokenStore.loadToken() == nil)
     #expect(await client.openSocketCount == 0)
+
+    // Close transitions from .stopped(.unauthorized) -> .idle; draining until .idle proves
+    // no trailing .connecting was emitted after .stopped(.unauthorized).
     await client.close()
+    for await event in client.events {
+      if case .linkChanged(let state) = event {
+        seenEvents.append(state)
+        if state == .idle {
+          break
+        }
+      }
+    }
+    #expect(
+      seenEvents.dropLast().last == .stopped(reason: .unauthorized),
+      "Final link state before close() must be .stopped(.unauthorized), got \(seenEvents)"
+    )
   }
 }
 

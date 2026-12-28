@@ -302,6 +302,7 @@ public enum ClientStopReason: Equatable, Hashable, Sendable {
   case matchAbandoned
   case reconnectBudgetExhausted
   case tokenStorageFailed
+  case resultFetchFailed
   case closedByUser
 }
 

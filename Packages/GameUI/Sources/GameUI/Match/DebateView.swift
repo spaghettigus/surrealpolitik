@@ -67,7 +67,7 @@ public struct DebateView: View {
                     shoutTriggerCount: model.playerShoutCount,
                     winTriggerCount: model.playerWinCount,
                     loseTriggerCount: model.playerLoseCount,
-                    isActive: !model.isShowingRoadmap
+                    isActive: !model.isShowingRoadmap && !model.isShowingForfeitConfirm
                   )
                   .frame(height: avatarH)
                   .scaleEffect(isYouWinner ? 1.06 : (isOppWinner ? 0.90 : 1.0), anchor: .bottom)
@@ -81,7 +81,7 @@ public struct DebateView: View {
                     shoutTriggerCount: model.opponentShoutCount,
                     winTriggerCount: model.opponentWinCount,
                     loseTriggerCount: model.opponentLoseCount,
-                    isActive: !model.isShowingRoadmap
+                    isActive: !model.isShowingRoadmap && !model.isShowingForfeitConfirm
                   )
                   .frame(height: avatarH)
                   .scaleEffect(isOppWinner ? 1.06 : (isYouWinner ? 0.90 : 1.0), anchor: .bottom)
@@ -107,6 +107,11 @@ public struct DebateView: View {
                 }
               }
               .frame(width: stageW, height: stageH, alignment: .bottom)
+
+              // Reserved top-center stage overlay for online countdown / reconnect & opponent Locked badge
+              if model.isOnlineMatch {
+                onlineStageOverlay(stageW: stageW, stageH: stageH, isCompactSE: isCompactSE)
+              }
 
               if model.isRevealingTurn, let resolution = model.lastResolution {
                 VStack(spacing: 0) {
@@ -139,11 +144,13 @@ public struct DebateView: View {
           }
         }
         .frame(width: w, height: h)
-        .disabled(model.isShowingRoadmap)
-        .accessibilityHidden(model.isShowingRoadmap)
+        .disabled(model.isShowingRoadmap || model.isShowingForfeitConfirm)
+        .accessibilityHidden(model.isShowingRoadmap || model.isShowingForfeitConfirm)
 
         // 3. Floating non-shifting error banner overlay (motion-presence compliant!)
-        if let errorMessage = model.errorMessage, !model.isShowingRoadmap {
+        if let errorMessage = model.errorMessage, !model.isShowingRoadmap,
+          !model.isShowingForfeitConfirm
+        {
           VStack {
             SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
               .frame(maxWidth: contentMaxW)
@@ -171,6 +178,15 @@ public struct DebateView: View {
           .transition(.move(edge: .bottom).combined(with: .opacity))
           .zIndex(20)
         }
+
+        // 5. Online Forfeit Confirmation Dialog
+        if model.isShowingForfeitConfirm {
+          ForfeitConfirmDialog(
+            onStay: { model.dismissForfeitConfirmation() },
+            onForfeit: { model.confirmForfeitMatch() }
+          )
+          .zIndex(25)
+        }
       }
       .animation(
         reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86),
@@ -188,6 +204,11 @@ public struct DebateView: View {
     .sensoryFeedback(.impact(weight: .medium), trigger: model.ballotCastHapticCount) { _, _ in
       !reduceMotion
     }
+    .onChange(of: model.accessibilityAnnouncementCount) { _, _ in
+      let message = model.accessibilityAnnouncementText
+      guard !message.isEmpty else { return }
+      AccessibilityNotification.Announcement(message).post()
+    }
   }
 
   private var spotlightSide: TheaterStageBackdrop.SpotlightSide {
@@ -202,7 +223,23 @@ public struct DebateView: View {
   // MARK: - Top HUD Row
 
   private func topHUDRow(isCompactSE: Bool) -> some View {
-    HStack(spacing: 8) {
+    HStack(spacing: isCompactSE ? 6 : 8) {
+      if model.isOnlineMatch {
+        Button {
+          model.openForfeitConfirmation()
+        } label: {
+          Text("Quit")
+            .font(theme.typography.hudPill)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .padding(.horizontal, isCompactSE ? 10 : 12)
+            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+            .editorialFloatingPill()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("debate.quitButton")
+        .accessibilityLabel("Quit and forfeit debate")
+      }
+
       Button {
         model.openRoadmap()
       } label: {
@@ -212,13 +249,13 @@ public struct DebateView: View {
             .monospacedDigit()
             .foregroundStyle(theme.palette.inkPrimary)
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(0.75)
 
           Image(systemName: "chevron.down")
             .font(.system(size: 10, weight: .bold))
             .foregroundStyle(theme.palette.youGold)
         }
-        .padding(.horizontal, isCompactSE ? 10 : 13)
+        .padding(.horizontal, isCompactSE ? 9 : 13)
         .frame(minHeight: theme.metrics.minTapTarget)
         .editorialFloatingPill()
       }
@@ -228,8 +265,8 @@ public struct DebateView: View {
 
       Spacer(minLength: 4)
 
-      HStack(spacing: isCompactSE ? 8 : 11) {
-        HStack(spacing: 5) {
+      HStack(spacing: isCompactSE ? 6 : 11) {
+        HStack(spacing: 4) {
           Circle()
             .fill(theme.palette.youGold)
             .frame(width: 8, height: 8)
@@ -238,9 +275,10 @@ public struct DebateView: View {
             .monospacedDigit()
             .foregroundStyle(theme.palette.inkPrimary)
             .lineLimit(1)
+            .minimumScaleFactor(0.75)
         }
 
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
           Circle()
             .fill(theme.palette.oppCobalt)
             .frame(width: 8, height: 8)
@@ -249,9 +287,10 @@ public struct DebateView: View {
             .monospacedDigit()
             .foregroundStyle(theme.palette.inkPrimary)
             .lineLimit(1)
+            .minimumScaleFactor(0.75)
         }
       }
-      .padding(.horizontal, isCompactSE ? 10 : 13)
+      .padding(.horizontal, isCompactSE ? 9 : 13)
       .frame(minHeight: theme.metrics.minTapTarget)
       .editorialFloatingPill()
       .accessibilityIdentifier("debate.scoreLabel")
@@ -260,6 +299,144 @@ public struct DebateView: View {
         "Score, you \(model.playerScoreText), opponent \(model.opponentScoreText)")
     }
     .dynamicTypeSize(...DynamicTypeSize.large)
+  }
+
+  // MARK: - Online Stage Overlays (Countdown, Reconnect, Opponent Locked, Nameplates)
+
+  private func onlineStageOverlay(stageW: CGFloat, stageH: CGFloat, isCompactSE: Bool) -> some View
+  {
+    VStack(spacing: 0) {
+      // Reserved top-center slot (zero layout shift between countdown and reconnecting!)
+      TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+        let seconds = model.remainingTurnSeconds() ?? 0
+        let formattedTime = String(format: "0:%02d", min(99, max(0, seconds)))
+        let isUrgent = seconds <= 5 && !model.isRevealingTurn
+
+        HStack(spacing: 6) {
+          if model.isReconnectingOnline {
+            ProgressView()
+              .controlSize(.mini)
+              .tint(theme.palette.loseCrimson)
+            Text("Reconnecting · Picks paused")
+              .font(theme.typography.jewelBadge)
+              .foregroundStyle(theme.palette.loseCrimson)
+              .lineLimit(1)
+              .minimumScaleFactor(0.78)
+          }
+
+          if model.board?.deadline != nil && !model.isRevealingTurn {
+            Text(formattedTime)
+              .font(theme.typography.hudPill)
+              .monospacedDigit()
+              .foregroundStyle(isUrgent ? theme.palette.urgentCrimson : theme.palette.inkPrimary)
+              .accessibilityIdentifier("debate.countdownLabel")
+          }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(minHeight: 30)
+        .background {
+          if model.isReconnectingOnline || (model.board?.deadline != nil && !model.isRevealingTurn)
+          {
+            Capsule()
+              .fill(theme.palette.vellumElevated)
+              .overlay(
+                Capsule().stroke(
+                  model.isReconnectingOnline || isUrgent
+                    ? theme.palette.urgentCrimson.opacity(0.65)
+                    : theme.palette.hairline,
+                  lineWidth: 1
+                )
+              )
+              .shadow(color: .black.opacity(0.08), radius: 5, y: 2)
+          }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("debate.onlineStatusPill")
+      }
+      .padding(.top, isCompactSE ? 6 : 10)
+
+      // Opponent Locked badge positioned above rival without shifting layout
+      HStack {
+        Spacer()
+        if model.isOpponentLockedCurrentTurn && !model.isRevealingTurn {
+          HStack(spacing: 4) {
+            Image(systemName: "lock.fill")
+              .font(.caption2.weight(.bold))
+            Text("Locked")
+              .font(theme.typography.jewelBadge)
+          }
+          .foregroundStyle(theme.palette.inkOnDark)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 4)
+          .background(theme.palette.oppCobalt, in: Capsule())
+          .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+          .accessibilityIdentifier("debate.opponentLockedBadge")
+        }
+      }
+      .frame(height: 26)
+      .padding(.horizontal, isCompactSE ? 14 : 22)
+      .padding(.top, 4)
+
+      Spacer(minLength: 0)
+
+      // Stage nameplates anchored at bottom of stage with corner presence mark (`corner-mark`)
+      HStack(spacing: 8) {
+        stageNameplate(
+          name: model.board?.yourUsername ?? "You",
+          accent: theme.palette.youGold,
+          isConnected: !model.isReconnectingOnline,
+          showPresenceDot: false
+        )
+        .accessibilityIdentifier("debate.yourNameplate")
+
+        Spacer(minLength: 8)
+
+        stageNameplate(
+          name: model.board?.opponentUsername ?? model.board?.opponentName ?? "Rival",
+          accent: theme.palette.oppCobalt,
+          isConnected: model.isOpponentConnected,
+          showPresenceDot: true
+        )
+        .accessibilityIdentifier("debate.opponentNameplate")
+      }
+      .padding(.horizontal, isCompactSE ? 12 : 18)
+      .padding(.bottom, 6)
+    }
+    .frame(width: stageW, height: stageH)
+    .allowsHitTesting(false)
+  }
+
+  private func stageNameplate(
+    name: String,
+    accent: Color,
+    isConnected: Bool,
+    showPresenceDot: Bool
+  ) -> some View {
+    Text(name)
+      .font(theme.typography.jewelBadge)
+      .foregroundStyle(theme.palette.inkPrimary)
+      .lineLimit(1)
+      .minimumScaleFactor(0.72)
+      .padding(.horizontal, 10)
+      .padding(.vertical, 5)
+      .background(theme.palette.vellumElevated.opacity(0.95), in: Capsule())
+      .overlay(Capsule().stroke(accent.opacity(0.65), lineWidth: 1))
+      .overlay(alignment: .topTrailing) {
+        if showPresenceDot {
+          Circle()
+            .fill(isConnected ? theme.palette.winEmerald : theme.palette.loseCrimson)
+            .frame(width: 9, height: 9)
+            .overlay(Circle().stroke(theme.palette.vellumElevated, lineWidth: 1.5))
+            .offset(x: 2, y: -2)
+        }
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(
+        showPresenceDot
+          ? "\(name), \(isConnected ? "connected" : "disconnected")"
+          : name
+      )
   }
 
   // MARK: - Debate Lower Opaque-Vellum Sheet (Question + Brass Pinwheel)
@@ -301,7 +478,10 @@ public struct DebateView: View {
       .padding(.horizontal, isCompactSE ? 14 : 20)
       .padding(.top, isCompactSE ? 10 : 15)
 
-      // Clean 5-Wedge Brass Pinwheel
+      // Clean 5-Wedge Brass Pinwheel (dimmed & disabled while reconnecting or after pick locked)
+      let wheelActive =
+        !model.isRevealingTurn && !model.isShowingRoadmap && !model.isReconnectingOnline
+        && !model.isMyPickLockedCurrentTurn
       BrassPinwheelView(
         anchor: model.currentAnchor,
         playerBase: model.currentPlayerBase,
@@ -309,10 +489,11 @@ public struct DebateView: View {
         focused: model.focusedIdeology,
         rules: model.rules,
         diameter: wheelDiameter,
-        isEnabled: !model.isRevealingTurn && !model.isShowingRoadmap,
+        isEnabled: wheelActive,
         onTapSlice: { model.tapPinwheelSlice($0) },
         onTapCast: { model.castFocusedIdeology() }
       )
+      .opacity(model.isReconnectingOnline ? 0.45 : (model.isMyPickLockedCurrentTurn ? 0.72 : 1.0))
 
       // Single clean rotation caption
       HStack(spacing: 5) {

@@ -11,6 +11,16 @@ final class SurrealpolitikUITests: XCTestCase {
     app.launchArguments = ["--surrealpolitik-seed", "1924", "--surrealpolitik-stage", "home"]
     app.launch()
 
+    // 0. Verify Option A Broadsheet Home controls (Play Online, Account/Sign In, Strategy Menu)
+    let playOnlineBtn = app.buttons["home.playOnlineButton"]
+    XCTAssertTrue(playOnlineBtn.waitForExistence(timeout: 5))
+    let accountBtn = app.buttons["home.accountButton"]
+    XCTAssertTrue(accountBtn.waitForExistence(timeout: 3))
+    accountBtn.tap()
+    let signInCancel = app.buttons["signin.cancelButton"]
+    XCTAssertTrue(signInCancel.waitForExistence(timeout: 4))
+    signInCancel.tap()
+
     // 1. Home -> Alignment Quiz -> verify all 5 ideologies including Conservative/Reactionary exist -> Back
     let quizBtn = app.buttons["home.quizButton"]
     XCTAssertTrue(quizBtn.waitForExistence(timeout: 5))

@@ -85,10 +85,18 @@ public struct MatchResultView: View {
   }
 
   private var resultSpotlight: TheaterStageBackdrop.SpotlightSide {
-    switch model.visibleState?.phase {
-    case .finished(.youWon): .leftWinner
-    case .finished(.opponentWon): .rightWinner
-    default: .balanced
+    let outcome =
+      model.matchEnding?.outcome
+      ?? {
+        if case .finished(let visible) = model.visibleState?.phase {
+          return visible
+        }
+        return nil
+      }()
+    switch outcome {
+    case .youWon: return .leftWinner
+    case .opponentWon: return .rightWinner
+    default: return .balanced
     }
   }
 
@@ -118,15 +126,11 @@ public struct MatchResultView: View {
       }
       .accessibilityIdentifier("result.scoreSummary")
 
-      // Compact scrollable turn ledger with visible scroll indicator & turn-count cue
+      // Compact scrollable turn ledger with accurate turn count (no SCROLL label)
       VStack(alignment: .leading, spacing: 4) {
-        Text(
-          history.count > 4
-            ? "TURN LOG · \(history.count) TURNS · SCROLL"
-            : "TURN LOG · \(history.count) TURNS"
-        )
-        .font(theme.typography.jewelBadge)
-        .foregroundStyle(theme.palette.inkSecondary)
+        Text("TURN LOG · \(history.count) \(history.count == 1 ? "TURN" : "TURNS")")
+          .font(theme.typography.jewelBadge)
+          .foregroundStyle(theme.palette.inkSecondary)
 
         ScrollView {
           VStack(spacing: 6) {
@@ -197,7 +201,7 @@ public struct MatchResultView: View {
         Button {
           model.playAgain()
         } label: {
-          Text("Debate Again")
+          Text(model.isOnlineSession || model.isOnlineMatch ? "Play Again" : "Debate Again")
             .font(theme.typography.actionButton)
             .foregroundStyle(theme.palette.inkOnDark)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)

@@ -50,20 +50,29 @@ public nonisolated struct MatchBoard: Sendable, Equatable {
   public let rules: RuleSet
   public let opponentLook: CandidateLook
   public let opponentName: String
+  public let yourUsername: String?
+  public let opponentUsername: String?
   public let deadline: TurnDeadline?
+  public let isOnline: Bool
 
   public init(
     visibleState: PlayerVisibleMatchState,
     rules: RuleSet = .standardOffline,
     opponentLook: CandidateLook,
     opponentName: String,
-    deadline: TurnDeadline? = nil
+    yourUsername: String? = nil,
+    opponentUsername: String? = nil,
+    deadline: TurnDeadline? = nil,
+    isOnline: Bool = false
   ) {
     self.visibleState = visibleState
     self.rules = rules
     self.opponentLook = opponentLook
     self.opponentName = opponentName
+    self.yourUsername = yourUsername
+    self.opponentUsername = opponentUsername
     self.deadline = deadline
+    self.isOnline = isOnline
   }
 }
 

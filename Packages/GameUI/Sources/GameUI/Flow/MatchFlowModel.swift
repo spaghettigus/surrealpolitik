@@ -116,12 +116,19 @@ public final class MatchFlowModel {
   }
 
   // Online match state; an offline match leaves these at their defaults
+  public private(set) var isOnlineSession: Bool = false
+  public private(set) var isSearchingOnline: Bool = false
+  public private(set) var isShowingForfeitConfirm: Bool = false
   public private(set) var linkStatus: LinkStatus = .idle
   public private(set) var queueProgress: QueueProgress?
   public private(set) var isOpponentConnected: Bool = true
   /// The turn whose pick the driver has confirmed but not yet resolved.
   public private(set) var lockedTurnIndex: Int?
   public private(set) var opponentLockedTurnIndex: Int?
+
+  // Monotonic VoiceOver announcement trigger (posted by SwiftUI views via AccessibilityNotification)
+  public private(set) var accessibilityAnnouncementCount: Int = 0
+  public private(set) var accessibilityAnnouncementText: String = ""
 
   // Alignment Quiz state (3 questions for the active category or full 3-topic onboarding)
   public private(set) var quizQuestions: [AlignmentQuizQuestion] = []
@@ -148,6 +155,7 @@ public final class MatchFlowModel {
 
   private let defaultRules: RuleSet
   private let driver: any MatchDriving
+  private let onlineDriver: (any MatchDriving)?
   private let baseSeed: UInt64
   private let accountKey: String
   private let profileStore: any CandidateProfileStoring
@@ -157,6 +165,10 @@ public final class MatchFlowModel {
 
   private var matchCounter: UInt64 = 0
   private var lastFocusChangedAt: ContinuousClock.Instant?
+
+  private var activeDriver: any MatchDriving {
+    isOnlineSession ? (onlineDriver ?? driver) : driver
+  }
 
   /// An injected `driver` should share `seed`: rematches are seeded from it, so a `LocalMatchDriver`
   /// built with another seed replays its first match but not its rematches.
@@ -169,7 +181,8 @@ public final class MatchFlowModel {
     focusGuardDuration: Duration = .milliseconds(250),
     nowProvider: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now },
     launchConfiguration: MatchLaunchConfiguration? = nil,
-    driver: (any MatchDriving)? = nil
+    driver: (any MatchDriving)? = nil,
+    onlineDriver: (any MatchDriving)? = nil
   ) {
     self.defaultRules = rules
     let resolvedSeed =
@@ -182,8 +195,12 @@ public final class MatchFlowModel {
     self.nowProvider = nowProvider
     self.isMuted = soundPlayer.isMuted
     self.driver = driver ?? LocalMatchDriver(seed: resolvedSeed)
+    self.onlineDriver = onlineDriver
 
     self.driver.attach { [weak self] update in
+      self?.handle(update)
+    }
+    self.onlineDriver?.attach { [weak self] update in
       self?.handle(update)
     }
     loadPersistedProfile()
@@ -439,7 +456,66 @@ public final class MatchFlowModel {
     return "Next"
   }
 
+  public var isOnlineMatch: Bool {
+    board?.isOnline == true
+  }
+
+  public var isReconnectingOnline: Bool {
+    isOnlineMatch && (linkStatus == .reconnecting || linkStatus == .connecting)
+  }
+
+  public var currentTurnIndex: Int? {
+    guard case .awaitingMoves(let turnIndex, _) = visibleState?.phase else { return nil }
+    return turnIndex
+  }
+
+  public var isOpponentLockedCurrentTurn: Bool {
+    guard let turnIndex = currentTurnIndex else { return false }
+    return opponentLockedTurnIndex == turnIndex
+  }
+
+  public var isMyPickLockedCurrentTurn: Bool {
+    guard let turnIndex = currentTurnIndex else { return false }
+    return lockedTurnIndex == turnIndex
+  }
+
+  /// Whole seconds remaining on the active online turn deadline using monotonic integer math.
+  public func remainingTurnSeconds(at now: ContinuousClock.Instant? = nil) -> Int? {
+    guard isOnlineMatch, let deadline = board?.deadline else { return nil }
+    let current = now ?? nowProvider()
+    if current < deadline.opensAt {
+      return max(0, (deadline.limitMs + 999) / 1_000)
+    }
+    let remaining = current.duration(to: deadline.closesAt)
+    if remaining <= .zero {
+      return 0
+    }
+    let comps = remaining.components
+    let extraSecond = comps.attoseconds > 0 ? 1 : 0
+    return max(0, Int(comps.seconds) + extraSecond)
+  }
+
+  public func isTurnDeadlineExpired(at now: ContinuousClock.Instant? = nil) -> Bool {
+    guard isOnlineMatch, let deadline = board?.deadline else { return false }
+    let current = now ?? nowProvider()
+    return current >= deadline.closesAt
+  }
+
   public var outcomeTitle: String {
+    if let reason = matchEnding?.endReason {
+      switch reason {
+      case .doubleForfeit:
+        return "Double Forfeit Draw"
+      case .forfeitQuit, .forfeitMissedTurns:
+        switch matchOutcome {
+        case .youWon: return "Victory by Forfeit"
+        case .opponentWon: return "Forfeit Defeat"
+        default: return "Double Forfeit Draw"
+        }
+      case .completed:
+        break
+      }
+    }
     switch matchOutcome {
     case .youWon: return "Landslide Victory"
     case .opponentWon: return "Opposition Wins"
@@ -658,10 +734,95 @@ public final class MatchFlowModel {
   // MARK: - Match Intents
 
   public func startMatch(playSound: Bool = true) {
+    isOnlineSession = false
+    isSearchingOnline = false
+    isShowingForfeitConfirm = false
     beginMatch(seed: nil)
     if playSound {
       soundPlayer.play(.paperRustle)
     }
+  }
+
+  public func startOnlineMatch() {
+    guard let onlineDriver else {
+      gameplayErrorMessage = "Online play is not configured in this build."
+      return
+    }
+    isOnlineSession = true
+    isSearchingOnline = true
+    isShowingForfeitConfirm = false
+    gameplayErrorMessage = nil
+    queueProgress = QueueProgress(waitedMs: 0, ratingBracket: 100)
+    soundPlayer.play(.paperRustle)
+    onlineDriver.begin(
+      MatchRequest(
+        playerBases: playerBases,
+        playerLook: playerLook,
+        opponentStrategy: selectedStrategy,
+        rules: defaultRules,
+        seed: nil
+      )
+    )
+  }
+
+  public func cancelOnlineQueue() {
+    if let online = onlineDriver as? OnlineMatchDriver {
+      online.leaveQueue()
+    } else {
+      onlineDriver?.leave()
+    }
+    isSearchingOnline = false
+    isOnlineSession = false
+    queueProgress = nil
+    soundPlayer.play(.buttonTick)
+  }
+
+  public func openForfeitConfirmation() {
+    guard isOnlineMatch else { return }
+    isShowingForfeitConfirm = true
+    soundPlayer.play(.buttonTick)
+  }
+
+  public func dismissForfeitConfirmation() {
+    isShowingForfeitConfirm = false
+    soundPlayer.play(.buttonTick)
+  }
+
+  public func confirmForfeitMatch() {
+    isShowingForfeitConfirm = false
+    if let online = onlineDriver as? OnlineMatchDriver {
+      online.quitMatch()
+    } else {
+      activeDriver.leave()
+      returnToHome()
+    }
+  }
+
+  public func reconnectToActiveOnlineMatch() {
+    guard let online = onlineDriver as? OnlineMatchDriver else { return }
+    isOnlineSession = true
+    isSearchingOnline = false
+    online.reconnectToActiveMatch()
+  }
+
+  public func handleAppBackground() {
+    guard isOnlineSession, let online = onlineDriver as? OnlineMatchDriver else { return }
+    online.handleAppBackground()
+  }
+
+  public func handleAppForeground() {
+    guard isOnlineSession, let online = onlineDriver as? OnlineMatchDriver else { return }
+    online.handleAppForeground()
+  }
+
+  public func handleOnlineSessionTerminated() {
+    isOnlineSession = false
+    isSearchingOnline = false
+    isShowingForfeitConfirm = false
+    board = nil
+    clearMatchProgress()
+    isShowingRoadmap = false
+    screen = .home
   }
 
   private func beginMatch(seed: UInt64?) {
@@ -717,12 +878,17 @@ public final class MatchFlowModel {
 
   public func castBallot(_ ideology: Ideology) {
     guard let state = visibleState, !isRevealingTurn else { return }
+    if isOnlineMatch
+      && (isReconnectingOnline || isTurnDeadlineExpired() || isMyPickLockedCurrentTurn)
+    {
+      return
+    }
     let turnIndex =
       switch state.phase {
       case .awaitingMoves(let turnIndex, _): turnIndex
       case .finished: state.history.count
       }
-    driver.submit(turnIndex: turnIndex, ideology: ideology)
+    activeDriver.submit(turnIndex: turnIndex, ideology: ideology)
   }
 
   public func advanceAfterReveal() {
@@ -752,13 +918,20 @@ public final class MatchFlowModel {
   }
 
   public func playAgain() {
+    if isOnlineSession || isOnlineMatch {
+      startOnlineMatch()
+      return
+    }
     matchCounter &+= 1
     beginMatch(seed: Self.matchSeed(from: baseSeed, matchIndex: matchCounter))
     soundPlayer.play(.paperRustle)
   }
 
   public func returnToHome() {
-    driver.leave()
+    activeDriver.leave()
+    isOnlineSession = false
+    isSearchingOnline = false
+    isShowingForfeitConfirm = false
     board = nil
     clearMatchProgress()
     isShowingRoadmap = false
@@ -773,8 +946,13 @@ public final class MatchFlowModel {
     switch update {
     case .searching(let progress):
       queueProgress = progress
+      if isOnlineSession {
+        isSearchingOnline = true
+      }
 
     case .started(let newBoard):
+      isSearchingOnline = false
+      isShowingForfeitConfirm = false
       clearMatchProgress()
       isOpponentConnected = true
       replaceBoard(with: newBoard)
@@ -782,6 +960,7 @@ public final class MatchFlowModel {
       screen = .debate
 
     case .synced(let newBoard):
+      isSearchingOnline = false
       clearMatchProgress()
       replaceBoard(with: newBoard)
       screen = .debate
@@ -791,16 +970,26 @@ public final class MatchFlowModel {
 
     case .opponentLocked(let turnIndex):
       opponentLockedTurnIndex = turnIndex
+      announce("Opponent locked in their stance.")
 
     case .opponentPresence(let isConnected):
+      let changed = isOpponentConnected != isConnected
       isOpponentConnected = isConnected
+      if changed {
+        announce(isConnected ? "Opponent reconnected." : "Opponent disconnected.")
+      }
 
     case .resolved(let resolution, let newBoard):
       replaceBoard(with: newBoard)
       reveal(resolution)
 
     case .finished(let ending):
+      isSearchingOnline = false
+      isShowingForfeitConfirm = false
       matchEnding = ending
+      if let reason = ending.endReason, reason != .completed {
+        announce("\(outcomeTitle). \(outcomeSubtitle)")
+      }
       // A reveal on screen keeps its moment; `advanceAfterReveal()` then shows the result.
       if !isRevealingTurn {
         focusedIdeology = nil
@@ -813,11 +1002,23 @@ public final class MatchFlowModel {
       gameplayErrorMessage = describe(problem)
 
     case .link(let status):
+      let previous = linkStatus
       linkStatus = status
+      if status == .reconnecting && previous != .reconnecting {
+        announce("Reconnecting. Picks paused.")
+      } else if status == .live && previous == .reconnecting {
+        announce("Connection restored.")
+      }
       if case .stopped(let reason) = status {
+        isSearchingOnline = false
         gameplayErrorMessage = reason
       }
     }
+  }
+
+  private func announce(_ message: String) {
+    accessibilityAnnouncementText = message
+    accessibilityAnnouncementCount += 1
   }
 
   private func replaceBoard(with newBoard: MatchBoard) {
@@ -865,6 +1066,7 @@ public final class MatchFlowModel {
       opponentShoutCount += 1
       soundPlayer.play(.deadlockBell)
     }
+    announce("\(revealTitle). \(revealSubtitle)")
   }
 
   // MARK: - Persistence

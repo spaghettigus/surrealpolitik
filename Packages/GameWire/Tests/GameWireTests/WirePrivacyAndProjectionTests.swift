@@ -425,17 +425,44 @@ struct WirePrivacyAndProjectionTests {
 
     let completedP1 = WireProjector.progress(state: completedState, seat: .playerOne, timer: nil)
     let completedP2 = WireProjector.progress(state: completedState, seat: .playerTwo, timer: nil)
-    #expect(completedP1.phase == .finished(outcome: .youWon, reason: .completed))
-    #expect(completedP1.currentPromptId == nil)
-    #expect(completedP1.yourTotalHalfPoints == 4)
-    #expect(completedP1.opponentTotalHalfPoints == 0)
-    #expect(completedP1.timer == nil)
-
-    #expect(completedP2.phase == .finished(outcome: .opponentWon, reason: .completed))
-    #expect(completedP2.currentPromptId == nil)
-    #expect(completedP2.yourTotalHalfPoints == 0)
-    #expect(completedP2.opponentTotalHalfPoints == 4)
-    #expect(completedP2.timer == nil)
+    #expect(
+      completedP1
+        == WireMatchProgress(
+          phase: .finished(outcome: .youWon, reason: .completed),
+          currentCategory: .monetarySurrealism,
+          currentPromptId: nil,
+          yourAnchor: .radical,
+          opponentAnchor: .conservative,
+          yourOptions: [.reactionary, .radical, .liberal],
+          opponentOptions: [.moderate, .conservative, .reactionary],
+          yourTotalHalfPoints: 4,
+          opponentTotalHalfPoints: 0,
+          yourPendingMove: nil,
+          opponentHasLocked: false,
+          yourConsecutiveMisses: 0,
+          opponentConsecutiveMisses: 0,
+          timer: nil
+        )
+    )
+    #expect(
+      completedP2
+        == WireMatchProgress(
+          phase: .finished(outcome: .opponentWon, reason: .completed),
+          currentCategory: .monetarySurrealism,
+          currentPromptId: nil,
+          yourAnchor: .conservative,
+          opponentAnchor: .radical,
+          yourOptions: [.moderate, .conservative, .reactionary],
+          opponentOptions: [.reactionary, .radical, .liberal],
+          yourTotalHalfPoints: 0,
+          opponentTotalHalfPoints: 4,
+          yourPendingMove: nil,
+          opponentHasLocked: false,
+          yourConsecutiveMisses: 0,
+          opponentConsecutiveMisses: 0,
+          timer: nil
+        )
+    )
 
     // Forfeit: P1 quits -> P2 wins by forfeitQuit
     let (forfeitState, _) = try MatchReducer.reduce(
@@ -444,10 +471,107 @@ struct WirePrivacyAndProjectionTests {
     )
     let forfeitP1 = WireProjector.progress(state: forfeitState, seat: .playerOne, timer: nil)
     let forfeitP2 = WireProjector.progress(state: forfeitState, seat: .playerTwo, timer: nil)
-    #expect(forfeitP1.phase == .finished(outcome: .opponentWon, reason: .forfeitQuit))
-    #expect(forfeitP1.currentPromptId == nil)
-    #expect(forfeitP2.phase == .finished(outcome: .youWon, reason: .forfeitQuit))
-    #expect(forfeitP2.currentPromptId == nil)
+    #expect(
+      forfeitP1
+        == WireMatchProgress(
+          phase: .finished(outcome: .opponentWon, reason: .forfeitQuit),
+          currentCategory: .monetarySurrealism,
+          currentPromptId: nil,
+          yourAnchor: .radical,
+          opponentAnchor: .conservative,
+          yourOptions: [.reactionary, .radical, .liberal],
+          opponentOptions: [.moderate, .conservative, .reactionary],
+          yourTotalHalfPoints: 0,
+          opponentTotalHalfPoints: 0,
+          yourPendingMove: nil,
+          opponentHasLocked: false,
+          yourConsecutiveMisses: 0,
+          opponentConsecutiveMisses: 0,
+          timer: nil
+        )
+    )
+    #expect(
+      forfeitP2
+        == WireMatchProgress(
+          phase: .finished(outcome: .youWon, reason: .forfeitQuit),
+          currentCategory: .monetarySurrealism,
+          currentPromptId: nil,
+          yourAnchor: .conservative,
+          opponentAnchor: .radical,
+          yourOptions: [.moderate, .conservative, .reactionary],
+          opponentOptions: [.reactionary, .radical, .liberal],
+          yourTotalHalfPoints: 0,
+          opponentTotalHalfPoints: 0,
+          yourPendingMove: nil,
+          opponentHasLocked: false,
+          yourConsecutiveMisses: 0,
+          opponentConsecutiveMisses: 0,
+          timer: nil
+        )
+    )
+  }
+
+  @Test("WireProjector maps tie winner (.none) and sudden death (isSuddenDeath == true)")
+  func tieWinnerAndSuddenDeathProjection() throws {
+    let schedule = Self.makeSampleSchedule()
+    let rules = RuleSet(
+      categoriesPerMatch: 1,
+      questionsPerCategory: 1,
+      standardTurns: 1,
+      maxSuddenDeathTurns: 1,
+      turnTimeLimitMilliseconds: 15_000,
+      forfeitAfterConsecutiveMisses: 2
+    )
+    var state = MatchState(
+      p1Bases: .uniform(.moderate),
+      p2Bases: .uniform(.moderate),
+      rules: rules,
+      schedule: schedule
+    )
+
+    // Turn 0: both pick .moderate -> same pick standoff (winner == .none), enters sudden death
+    (state, _) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .moderate)
+    )
+    let tieResolution: TurnResolution?
+    (state, tieResolution) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerTwo, turnIndex: 0, ideology: .moderate)
+    )
+    let tieResolved = try #require(tieResolution)
+    #expect(WireProjector.turnResult(tieResolved, for: .playerOne).winner == .none)
+    #expect(WireProjector.turnResult(tieResolved, for: .playerTwo).winner == .none)
+
+    // Now awaiting sudden death turn 1
+    let sdProgressP1 = WireProjector.progress(state: state, seat: .playerOne, timer: nil)
+    let sdProgressP2 = WireProjector.progress(state: state, seat: .playerTwo, timer: nil)
+    #expect(sdProgressP1.phase == .awaitingMoves(turnIndex: 1, isSuddenDeath: true))
+    #expect(sdProgressP2.phase == .awaitingMoves(turnIndex: 1, isSuddenDeath: true))
+    #expect(sdProgressP1.currentCategory == .publicSpectacle)
+    #expect(sdProgressP1.currentPromptId == "sd1")
+
+    // Turn 1 (sudden death): P1 picks .moderate, P2 picks .liberal -> P2 wins in sudden death
+    (state, _) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerOne, turnIndex: 1, ideology: .moderate)
+    )
+    let sdResolution: TurnResolution?
+    (state, sdResolution) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerTwo, turnIndex: 1, ideology: .liberal)
+    )
+    let sdResolved = try #require(sdResolution)
+    let sdP1 = WireProjector.turnResult(sdResolved, for: .playerOne)
+    let sdP2 = WireProjector.turnResult(sdResolved, for: .playerTwo)
+    #expect(sdP1.isSuddenDeath == true)
+    #expect(sdP1.turnIndex == 1)
+    #expect(sdP1.promptId == "sd1")
+    #expect(sdP1.winner == .opponent)
+    #expect(sdP2.isSuddenDeath == true)
+    #expect(sdP2.turnIndex == 1)
+    #expect(sdP2.promptId == "sd1")
+    #expect(sdP2.winner == .you)
   }
 
   @Test("WireProjector.turnResult projects every field symmetrically for both seats")

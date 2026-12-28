@@ -220,6 +220,26 @@ struct WireGoldenFixturesTests {
     let expectedProgressJSON =
       #"{"currentCategory":"monetarySurrealism","currentPromptId":"gold-standard-butter","opponentAnchor":3,"opponentConsecutiveMisses":0,"opponentHasLocked":false,"opponentOptions":[2,3,4],"opponentTotalHalfPoints":0,"phase":{"isSuddenDeath":false,"kind":"awaitingMoves","turnIndex":0},"timer":{"limitMs":15000,"opensInMs":0,"remainingMs":15000,"turnIndex":0},"yourAnchor":0,"yourConsecutiveMisses":0,"yourOptions":[4,0,1],"yourTotalHalfPoints":0}"#
 
+    let expectedProgressWithPendingJSON =
+      #"{"currentCategory":"monetarySurrealism","currentPromptId":"gold-standard-butter","opponentAnchor":3,"opponentConsecutiveMisses":0,"opponentHasLocked":true,"opponentOptions":[2,3,4],"opponentTotalHalfPoints":0,"phase":{"isSuddenDeath":false,"kind":"awaitingMoves","turnIndex":0},"timer":{"limitMs":15000,"opensInMs":0,"remainingMs":15000,"turnIndex":0},"yourAnchor":0,"yourConsecutiveMisses":0,"yourOptions":[4,0,1],"yourPendingMove":0,"yourTotalHalfPoints":0}"#
+
+    let sampleProgressWithPending = WireMatchProgress(
+      phase: .awaitingMoves(turnIndex: 0, isSuddenDeath: false),
+      currentCategory: .monetarySurrealism,
+      currentPromptId: "gold-standard-butter",
+      yourAnchor: .radical,
+      opponentAnchor: .conservative,
+      yourOptions: [.reactionary, .radical, .liberal],
+      opponentOptions: [.moderate, .conservative, .reactionary],
+      yourTotalHalfPoints: 0,
+      opponentTotalHalfPoints: 0,
+      yourPendingMove: .radical,
+      opponentHasLocked: true,
+      yourConsecutiveMisses: 0,
+      opponentConsecutiveMisses: 0,
+      timer: WireTurnTimer(turnIndex: 0, opensInMs: 0, remainingMs: 15_000, limitMs: 15_000)
+    )
+
     let expectedTurnResultJSON =
       #"{"category":"monetarySurrealism","isSuddenDeath":false,"opponentAnchorAfter":3,"opponentBase":3,"opponentDeltaHalfPoints":0,"opponentMove":3,"opponentTotalHalfPoints":0,"promptId":"gold-standard-butter","turnIndex":0,"winner":"you","yourAnchorAfter":0,"yourBase":0,"yourDeltaHalfPoints":4,"yourMove":0,"yourTotalHalfPoints":4}"#
 
@@ -263,12 +283,12 @@ struct WireGoldenFixturesTests {
           message: .matchSnapshot(
             MatchSnapshot(
               setup: Self.sampleSetup,
-              progress: Self.sampleProgress,
+              progress: sampleProgressWithPending,
               history: [Self.sampleTurnResult]
             )
           )
         ),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"history":[\#(expectedTurnResultJSON)],"progress":\#(expectedProgressJSON),"setup":\#(expectedSetupJSON)},"protocolVersion":1,"seq":5,"type":"matchSnapshot"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"history":[\#(expectedTurnResultJSON)],"progress":\#(expectedProgressWithPendingJSON),"setup":\#(expectedSetupJSON)},"protocolVersion":1,"seq":5,"type":"matchSnapshot"}"#
       ),
       (
         WireEnvelope(
@@ -337,8 +357,24 @@ struct WireGoldenFixturesTests {
       ),
       (
         WireEnvelope(
-          matchId: nil,
+          matchId: Self.fixedMatchId,
           seq: 12,
+          message: .matchFinished(
+            MatchFinished(
+              outcome: .youWon,
+              reason: .forfeitQuit,
+              forfeitedBy: .opponent,
+              yourTotalHalfPoints: 6,
+              opponentTotalHalfPoints: 2
+            )
+          )
+        ),
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"forfeitedBy":"opponent","opponentTotalHalfPoints":2,"outcome":"youWon","reason":"forfeitQuit","yourTotalHalfPoints":6},"protocolVersion":1,"seq":12,"type":"matchFinished"}"#
+      ),
+      (
+        WireEnvelope(
+          matchId: nil,
+          seq: 13,
           message: .error(
             WireError(
               code: .invalidLook,
@@ -347,7 +383,7 @@ struct WireGoldenFixturesTests {
             )
           )
         ),
-        #"{"matchId":null,"payload":{"clientSeq":1,"code":"invalidLook","unknownParts":{"face":"kraken"}},"protocolVersion":1,"seq":12,"type":"error"}"#
+        #"{"matchId":null,"payload":{"clientSeq":1,"code":"invalidLook","unknownParts":{"face":"kraken"}},"protocolVersion":1,"seq":13,"type":"error"}"#
       ),
     ]
 

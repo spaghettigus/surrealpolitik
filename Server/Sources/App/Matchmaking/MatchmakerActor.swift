@@ -136,7 +136,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     if let ticket = tickets.removeValue(forKey: userId) {
       await ticket.channel.send(.queueLeft(QueueLeft(reason: .requested)))
     }
-    if pairing[userId] != nil {
+    if let current = pairing[userId], current.departure == .none {
       pairing[userId]?.departure = .left
     }
   }

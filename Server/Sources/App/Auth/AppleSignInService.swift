@@ -156,6 +156,10 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
     }
   }
 
+  private struct TokenExchangeErrorBody: Decodable {
+    let error: String?
+  }
+
   private let store: any MatchStore
   private let cipher: AppleTokenCipher
   private let config: AppleSignInConfig
@@ -243,8 +247,17 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
           throw AppleSignInError.upstreamUnavailable
         }
         guard response.status == .ok, let body = response.body else {
-          logger.warning("Apple /auth/token returned HTTP \(response.status.code)")
-          if response.status.code >= 500 {
+          let errorCode = response.body.flatMap { buffer in
+            (try? JSONDecoder().decode(TokenExchangeErrorBody.self, from: Data(buffer: buffer)))?
+              .error
+          }
+          if let errorCode {
+            logger.warning(
+              "Apple /auth/token returned HTTP \(response.status.code) (error=\(errorCode))")
+          } else {
+            logger.warning("Apple /auth/token returned HTTP \(response.status.code)")
+          }
+          if response.status.code >= 500 || errorCode == "invalid_client" {
             throw AppleSignInError.upstreamUnavailable
           }
           throw AppleSignInError.tokenExchangeFailed

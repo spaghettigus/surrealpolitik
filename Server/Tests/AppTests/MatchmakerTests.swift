@@ -305,6 +305,31 @@ struct MatchmakerTests {
     #expect(await third.count("matchFound") == 0)
   }
 
+  @Test("evictUser preserves disconnected departure while pairing is in flight")
+  func evictUserPreservesDisconnected() async throws {
+    let engine = Engine()
+    let (first, second) = (await engine.addUser(), await engine.addUser())
+    let (a, b) = (FakeOutboundChannel(), FakeOutboundChannel())
+    let elsewhere = await engine.addUser()
+    let gate = await engine.holdWrites()
+    await engine.join(first, on: a)
+    await engine.join(second, on: b)
+    try await gate.waitForArrivals(1)
+
+    // Player 1 disconnects while match creation is in flight, then is evicted (e.g. consent withdrawal).
+    await engine.matchmaker.disconnect(userId: first, connectionId: a.id)
+    await engine.matchmaker.evictUser(first)
+
+    // Force the held write to fail so restore() runs for player 1.
+    await engine.store.setBeforeWrite(nil)
+    _ = try await engine.storedMatch(second, elsewhere)
+    await gate.open()
+    await engine.matchmaker.drain()
+
+    // Because .disconnected was preserved, restore() must not send .queueLeft to the dead channel.
+    #expect(await a.count("queueLeft") == 0)
+  }
+
   @Test("Draining tells queued players and closes their sockets")
   func drain() async throws {
     let engine = Engine()

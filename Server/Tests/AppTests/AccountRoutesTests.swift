@@ -428,5 +428,87 @@ extension PostgresSuite {
         }
       }
     }
+
+    @Test(
+      "Concurrent withdrawConsent holding users row lock commits before end() reads consent"
+    )
+    func concurrentWithdrawConsentAndMatchEndClearsBases() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(database: { app.db(.psql) })
+        let user1 = UUID()
+        let user2 = UUID()
+        for (user, name) in [(user1, "RaceOne"), (user2, "RaceTwo")] {
+          try await sql.raw(
+            """
+            INSERT INTO users (id, username, bases_consent_version, bases_consent_at,
+                               created_at, updated_at)
+            VALUES (\(bind: user), \(bind: name), \(bind: Int16(GameWire.currentConsentVersion)),
+                    now(), now(), now())
+            """
+          ).run()
+        }
+
+        let created = try await store.createMatch(Fixtures.input(user1, user2))
+        let withdrawReady = WriteGate()
+        let allowCommit = WriteGate()
+
+        // Transaction A: mirrors withdrawConsent's statements and holds the users row lock open
+        // right before commit (after its finished-matches UPDATE saw 0 finished rows).
+        let withdrawTask = Task {
+          try await app.db(.psql).transaction { tx in
+            let txSQL = try #require(tx as? any SQLDatabase)
+            try await txSQL.raw(
+              """
+              UPDATE users
+              SET bases_consent_version = NULL, bases_consent_at = NULL, updated_at = now()
+              WHERE id = \(bind: user1)
+              """
+            ).run()
+            try await txSQL.raw(
+              """
+              UPDATE match_players mp
+              SET bases = NULL
+              FROM matches m
+              WHERE mp.match_id = m.id
+                AND mp.user_id = \(bind: user1)
+                AND mp.is_active = false
+                AND m.status = 'finished'
+              """
+            ).run()
+            await withdrawReady.open()
+            await allowCommit.pass()
+          }
+        }
+
+        await withdrawReady.pass()
+
+        // Transaction B: finish the match concurrently while Transaction A still holds users lock.
+        let endTask = Task {
+          try await store.recordQuitForfeit(
+            QuitForfeitWrite(
+              matchId: created.matchId, roomEpoch: created.roomEpoch, quitter: .playerTwo))
+        }
+
+        // Give end() time to reach the FOR SHARE wait (without FOR SHARE it commits immediately
+        // while reading the stale non-null bases_consent_version).
+        try await Task.sleep(for: .milliseconds(150))
+        await allowCommit.open()
+
+        try await withdrawTask.value
+        try await endTask.value
+
+        let u1Row = try #require(
+          try await sql.raw(
+            "SELECT bases IS NULL AS cleared FROM match_players WHERE match_id = \(bind: created.matchId) AND user_id = \(bind: user1)"
+          ).first())
+        #expect(try u1Row.decode(column: "cleared", as: Bool.self) == true)
+
+        let u2Row = try #require(
+          try await sql.raw(
+            "SELECT bases IS NULL AS cleared FROM match_players WHERE match_id = \(bind: created.matchId) AND user_id = \(bind: user2)"
+          ).first())
+        #expect(try u2Row.decode(column: "cleared", as: Bool.self) == false)
+      }
+    }
   }
 }

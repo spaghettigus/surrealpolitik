@@ -805,6 +805,19 @@ public struct PostgresMatchStore: MatchStore {
       WHERE id = \(bind: matchId)
       """
     ).run()
+    // Lock both players' user rows in deterministic UUID order so any overlapping
+    // uncommitted withdrawConsent transaction commits before we read bases_consent_version.
+    _ = try await sql.raw(
+      """
+      SELECT id FROM users
+      WHERE id IN (
+        SELECT user_id FROM match_players
+        WHERE match_id = \(bind: matchId) AND user_id IS NOT NULL
+      )
+      ORDER BY id
+      FOR SHARE
+      """
+    ).all()
     try await sql.raw(
       """
       UPDATE match_players mp

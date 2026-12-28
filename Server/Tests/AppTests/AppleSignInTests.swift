@@ -624,22 +624,23 @@ struct AppleSignInServiceTests {
           nonce: c2.nonce, identityToken: hs256Token, authorizationCode: "c"))
     }
 
-    // 3. Non-RS256 JWK (ES256 key published in JWKS) is refused
-    let ecKey = ES256PrivateKey()
-    let ecJWKJSON = Data(
-      """
-      {"keys":[{"kty":"EC","alg":"ES256","crv":"P-256","kid":"ec-key-1",\
-      "x":"MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4",\
-      "y":"4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM"}]}
-      """.utf8)
-    let ecJWKS = try JSONDecoder().decode(JWKS.self, from: ecJWKJSON)
-    await f.endpoints.setJWKS(ecJWKS)
+    // 3. Non-RS256 RSA JWK ("alg": "RS384" with valid RSA n/e) is rejected by jwk.algorithm == .rs256
+    let rs384Raw = try _RSA.Signing.PrivateKey(keySize: .bits2048)
+    let rs384Priv = try JWTKit.Insecure.RSA.PrivateKey(backing: rs384Raw)
+    let rs384Primitives = try rs384Priv.publicKey.getKeyPrimitives()
+    let rs384JWK = JWK.rsa(
+      .rs384,
+      identifier: JWKIdentifier(string: "rsa-rs384-1"),
+      modulus: base64URL(rs384Primitives.modulus),
+      exponent: base64URL(rs384Primitives.publicExponent))
+    await f.endpoints.setJWKS(JWKS(keys: [rs384JWK]))
     f.clock.advance(by: .seconds(61))
 
     let c3 = try await f.service.issueChallenge()
-    let ecKeys = JWTKeyCollection()
-    await ecKeys.add(ecdsa: ecKey, kid: "ec-key-1")
-    let ecPayload = AppleIdentityToken(
+    let rs384Keys = JWTKeyCollection()
+    await rs384Keys.add(
+      rsa: rs384Priv, digestAlgorithm: .sha256, kid: JWKIdentifier(string: "rsa-rs384-1"))
+    let rs384Payload = AppleIdentityToken(
       issuer: IssuerClaim(value: AppleSignInConfig.appleIssuer),
       audience: AudienceClaim(value: [AppleSignInConfig.defaultBundleId]),
       expires: ExpirationClaim(value: Date().addingTimeInterval(300)),
@@ -647,11 +648,12 @@ struct AppleSignInServiceTests {
       subject: SubjectClaim(value: "u3"),
       nonceSupported: BoolClaim(value: true),
       nonce: AppleSignInService<TestClock>.sha256Hex(c3.nonce))
-    let ecToken = try await ecKeys.sign(ecPayload, kid: "ec-key-1")
+    let rs384Token = try await rs384Keys.sign(
+      rs384Payload, kid: JWKIdentifier(string: "rsa-rs384-1"))
     await #expect(throws: AppleSignInError.invalidToken) {
       _ = try await f.service.signIn(
         request: AppleSignInRequest(
-          nonce: c3.nonce, identityToken: ecToken, authorizationCode: "c"))
+          nonce: c3.nonce, identityToken: rs384Token, authorizationCode: "c"))
     }
   }
 
@@ -699,6 +701,138 @@ struct AppleSignInServiceTests {
           #expect(res.status == .tooManyRequests)
         }
       })
+  }
+
+  @Test(
+    "AuthRateLimiter keys on right-most valid IP in X-Forwarded-For and ignores invalid headers")
+  func rateLimiterRightMostIPAndInvalidHeaders() async throws {
+    let f = try makeFixture()
+    try await withApp(
+      configure: { app in
+        try configure(
+          app, store: f.store, clock: f.clock, startsBackgroundWork: false,
+          appleSignIn: f.service, authRateLimit: 2, authRateWindow: .seconds(60))
+      },
+      { app in
+        // Rotating spoofed left-side X-Forwarded-For entries must still throttle the right-most IP.
+        for (attempt, spoofed) in ["10.0.0.1", "10.0.0.2", "10.0.0.3"].enumerated() {
+          try await app.testing().test(
+            .POST, "v1/auth/apple/challenge",
+            beforeRequest: { req in
+              req.headers.replaceOrAdd(name: "X-Forwarded-For", value: "\(spoofed), 198.51.100.7")
+            },
+            afterResponse: { res async in
+              let expected: HTTPStatus = attempt < 2 ? .ok : .tooManyRequests
+              #expect(res.status == expected)
+            })
+        }
+
+        // Invalid or oversized X-Forwarded-For values are ignored and fall back to remoteAddress/"unknown".
+        let oversized = String(repeating: "a", count: 500)
+        for (attempt, header) in ["not-an-ip", oversized, "198.51.100.7, garbage"].enumerated() {
+          try await app.testing().test(
+            .POST, "v1/auth/apple/challenge",
+            beforeRequest: { req in
+              req.headers.replaceOrAdd(name: "X-Forwarded-For", value: header)
+            },
+            afterResponse: { res async in
+              let expected: HTTPStatus = attempt < 2 ? .ok : .tooManyRequests
+              #expect(res.status == expected)
+            })
+        }
+      })
+  }
+
+  @Test("AuthRateLimiter enforces maxBuckets cap, throttled prune, and global request ceiling")
+  func rateLimiterBucketCapAndGlobalCeiling() async throws {
+    let clock = TestClock()
+    let limiter = AuthRateLimiter(
+      limit: 5,
+      window: .seconds(60),
+      maxBuckets: 2,
+      maxGlobalRequestsPerWindow: 4,
+      pruneInterval: .seconds(5),
+      clock: clock)
+
+    // Fill maxBuckets (2 distinct IPs) -> both succeed.
+    #expect(await limiter.allow(key: "198.51.100.1") == true)
+    #expect(await limiter.allow(key: "198.51.100.2") == true)
+    // New IP at bucket cap is rejected.
+    #expect(await limiter.allow(key: "198.51.100.3") == false)
+
+    // Existing IPs still work until hitting global ceiling (4 total allowed in window).
+    #expect(await limiter.allow(key: "198.51.100.1") == true)
+    #expect(await limiter.allow(key: "198.51.100.2") == true)
+    // 5th request hits maxGlobalRequestsPerWindow (4) even for an existing IP under its per-IP limit.
+    #expect(await limiter.allow(key: "198.51.100.1") == false)
+
+    // Advance past window and pruneInterval -> expired buckets prune cleanly and new IP is allowed.
+    clock.advance(by: .seconds(61))
+    #expect(await limiter.allow(key: "198.51.100.3") == true)
+  }
+
+  @Test("Apple /auth/token 400 invalid_client maps to upstreamUnavailable (503)")
+  func appleTokenInvalidClientMapsToUpstreamUnavailable() async throws {
+    struct StubHTTPClient: Client {
+      let eventLoop: any EventLoop
+      let jwksBody: ByteBuffer
+      let tokenStatus: HTTPResponseStatus
+      let tokenBody: ByteBuffer
+
+      func delegating(to eventLoop: any EventLoop) -> any Client {
+        StubHTTPClient(
+          eventLoop: eventLoop, jwksBody: jwksBody, tokenStatus: tokenStatus, tokenBody: tokenBody)
+      }
+
+      func send(_ request: ClientRequest) -> EventLoopFuture<ClientResponse> {
+        if request.url.string.contains("/auth/keys") {
+          return eventLoop.makeSucceededFuture(ClientResponse(status: .ok, body: jwksBody))
+        }
+        return eventLoop.makeSucceededFuture(
+          ClientResponse(status: tokenStatus, body: tokenBody))
+      }
+    }
+
+    let rsaKey = try RSAStubKeypair(kid: "apple-key-client")
+    let jwksData = try JSONEncoder().encode(JWKS(keys: [rsaKey.jwk]))
+    let clock = TestClock()
+    let store = InMemoryMatchStore()
+    let cipher = try AppleTokenCipher(keyData: Data(repeating: 0x33, count: 32), keyVersion: 1)
+    let config = AppleSignInConfig(
+      bundleId: AppleSignInConfig.defaultBundleId,
+      teamId: "TEAM123456",
+      keyId: "KEY1234567",
+      privateKey: ES256PrivateKey())
+
+    let app = try await Application.make(.testing)
+    do {
+      let stubClient = StubHTTPClient(
+        eventLoop: app.eventLoopGroup.next(),
+        jwksBody: ByteBuffer(data: jwksData),
+        tokenStatus: .badRequest,
+        tokenBody: ByteBuffer(string: #"{"error":"invalid_client"}"#))
+      let service = AppleSignInService(
+        store: store,
+        cipher: cipher,
+        config: config,
+        clock: clock,
+        client: stubClient,
+        logger: app.logger)
+
+      let challenge = try await service.issueChallenge()
+      let idToken = try await rsaKey.signIdentityToken(
+        nonce: AppleSignInService<TestClock>.sha256Hex(challenge.nonce))
+
+      await #expect(throws: AppleSignInError.upstreamUnavailable) {
+        _ = try await service.signIn(
+          request: AppleSignInRequest(
+            nonce: challenge.nonce, identityToken: idToken, authorizationCode: "auth-code"))
+      }
+      try await app.asyncShutdown()
+    } catch {
+      try? await app.asyncShutdown()
+      throw error
+    }
   }
 }
 

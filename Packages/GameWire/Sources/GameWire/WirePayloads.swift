@@ -186,7 +186,7 @@ public struct WireTurnResult: Codable, Hashable, Sendable {
   public let opponentDeltaHalfPoints: Int
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
-  public let winner: RelativeWinner
+  public let winner: WireRelativeWinner
 
   public init(
     turnIndex: Int,
@@ -203,7 +203,7 @@ public struct WireTurnResult: Codable, Hashable, Sendable {
     opponentDeltaHalfPoints: Int,
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int,
-    winner: RelativeWinner
+    winner: WireRelativeWinner
   ) {
     self.turnIndex = turnIndex
     self.isSuddenDeath = isSuddenDeath

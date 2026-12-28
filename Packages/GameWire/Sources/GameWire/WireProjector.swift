@@ -92,7 +92,7 @@ public enum WireProjector {
       opponentDeltaHalfPoints: visible.opponentDeltaHalfPoints,
       yourTotalHalfPoints: visible.yourTotalHalfPoints,
       opponentTotalHalfPoints: visible.opponentTotalHalfPoints,
-      winner: visible.winner
+      winner: wireRelativeWinner(visible.winner)
     )
   }
 
@@ -132,6 +132,14 @@ public enum WireProjector {
     case .forfeitQuit: .forfeitQuit
     case .forfeitMissedTurns: .forfeitMissedTurns
     case .doubleForfeit: .doubleForfeit
+    }
+  }
+
+  private static func wireRelativeWinner(_ winner: RelativeWinner) -> WireRelativeWinner {
+    switch winner {
+    case .you: .you
+    case .opponent: .opponent
+    case .none: .none
     }
   }
 }

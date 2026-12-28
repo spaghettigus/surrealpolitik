@@ -228,6 +228,41 @@ public enum WireForfeitSide: Codable, Hashable, Sendable {
   }
 }
 
+public enum WireRelativeWinner: Codable, Hashable, Sendable {
+  case you
+  case opponent
+  case none
+  case unknown(String)
+
+  public var rawValue: String {
+    switch self {
+    case .you: "you"
+    case .opponent: "opponent"
+    case .none: "none"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(rawValue: String) {
+    switch rawValue {
+    case "you": self = .you
+    case "opponent": self = .opponent
+    case "none": self = .none
+    default: self = .unknown(rawValue)
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    self.init(rawValue: try container.decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
 public enum WirePhase: Codable, Hashable, Sendable {
   case awaitingMoves(turnIndex: Int, isSuddenDeath: Bool)
   case finished(outcome: WireMatchOutcome, reason: WireEndReason)

@@ -74,7 +74,11 @@ public nonisolated struct LiveAppleCredentialStateChecker: AppleCredentialStateC
     .CredentialState
   {
     await withCheckedContinuation { continuation in
-      ASAuthorizationAppleIDProvider().getCredentialState(forUserID: userID) { state, _ in
+      ASAuthorizationAppleIDProvider().getCredentialState(forUserID: userID) { state, error in
+        if error != nil {
+          continuation.resume(returning: .authorized)
+          return
+        }
         continuation.resume(returning: state)
       }
     }
@@ -96,6 +100,9 @@ public final class AccountSessionModel {
   public private(set) var sessionState: AccountSessionState = .signedOut
   public private(set) var activeModal: AccountModal?
   public private(set) var isWorking: Bool = false
+  public private(set) var isPreparingSignInChallenge: Bool = false
+  public private(set) var signInHashedNonce: String?
+  public private(set) var hasOfflineStoredSession: Bool = false
   public private(set) var modalErrorMessage: String?
   public private(set) var bannerNotice: String?
   public private(set) var pendingOnlinePlay: Bool = false
@@ -107,6 +114,8 @@ public final class AccountSessionModel {
   private let nowProvider: @MainActor () -> Date
 
   private var pendingNonce: String?
+  private var challengeGeneration: UInt64 = 0
+  private var challengeTask: Task<Void, Never>?
 
   public var onReadyToQueueOnline: (@MainActor () -> Void)?
   public var onActiveMatchDetected: (@MainActor (UUID) -> Void)?
@@ -150,11 +159,16 @@ public final class AccountSessionModel {
   }
 
   public var homeAccountPillTitle: String {
-    guard let account else { return "Sign In" }
-    if let username = account.username, !username.isEmpty {
-      return username
+    if let account {
+      if let username = account.username, !username.isEmpty {
+        return username
+      }
+      return "Account"
     }
-    return "Account"
+    if hasOfflineStoredSession {
+      return "Account"
+    }
+    return "Sign In"
   }
 
   public var isBarrierDismissDisabled: Bool {
@@ -230,7 +244,7 @@ public final class AccountSessionModel {
   public func openAccountOrSignIn() {
     modalErrorMessage = nil
     pendingOnlinePlay = false
-    if isSignedIn {
+    if isSignedIn || hasOfflineStoredSession {
       activeModal = .account
     } else {
       activeModal = .signIn
@@ -251,9 +265,19 @@ public final class AccountSessionModel {
 
   public func dismissModal() {
     guard !isBarrierDismissDisabled else { return }
+    challengeGeneration &+= 1
+    challengeTask?.cancel()
+    challengeTask = nil
+    isPreparingSignInChallenge = false
+    pendingNonce = nil
+    signInHashedNonce = nil
     modalErrorMessage = nil
     pendingOnlinePlay = false
     activeModal = nil
+  }
+
+  public func clearModalError() {
+    modalErrorMessage = nil
   }
 
   public func dismissDeleteReceipt() {
@@ -289,13 +313,22 @@ public final class AccountSessionModel {
       return
     }
     guard let existingToken, !existingToken.isEmpty else {
+      hasOfflineStoredSession = false
       if isSignedIn {
         sessionState = .signedOut
       }
       return
     }
 
-    if let appleUserID = try? await appleUserIDStore.loadToken(), !appleUserID.isEmpty {
+    let storedAppleUserID: String?
+    do {
+      storedAppleUserID = try await appleUserIDStore.loadToken()
+    } catch {
+      storedAppleUserID = nil
+      bannerNotice = "Could not verify your Apple ID status on this device."
+    }
+
+    if let appleUserID = storedAppleUserID, !appleUserID.isEmpty {
       let state = await credentialChecker.credentialState(forUserID: appleUserID)
       if state == .revoked || state == .notFound {
         await clearLocalSession(
@@ -307,6 +340,7 @@ public final class AccountSessionModel {
 
     do {
       let fetched = try await accountClient.fetchAccount()
+      hasOfflineStoredSession = false
       sessionState = .signedIn(fetched)
       if let activeMatchId = fetched.activeMatchId {
         onActiveMatchDetected?(activeMatchId)
@@ -317,27 +351,50 @@ public final class AccountSessionModel {
           notice: "Your session expired. Sign in again to play online."
         )
       } else if case .missingSessionToken = error {
+        hasOfflineStoredSession = false
         sessionState = .signedOut
+      } else {
+        hasOfflineStoredSession = true
+        bannerNotice = "Offline: couldn't refresh your account."
       }
     }
   }
 
   // MARK: - Sign in with Apple
 
-  /// Requests a single-use server nonce and returns its SHA-256 hex digest for Apple's request.
-  public func prepareAppleSignInRequest() async -> String? {
-    isWorking = true
-    modalErrorMessage = nil
-    defer { isWorking = false }
+  /// Requests a single-use server nonce and updates `signInHashedNonce` for Apple's request.
+  public func prepareSignInChallenge(preserveError: Bool = false) async {
+    challengeGeneration &+= 1
+    let generation = challengeGeneration
+    isPreparingSignInChallenge = true
+    pendingNonce = nil
+    signInHashedNonce = nil
+    if !preserveError {
+      modalErrorMessage = nil
+    }
+    defer {
+      if generation == challengeGeneration {
+        isPreparingSignInChallenge = false
+      }
+    }
 
     do {
       let challenge = try await accountClient.requestChallenge()
+      guard generation == challengeGeneration else { return }
       pendingNonce = challenge.nonce
-      return Self.sha256Hex(challenge.nonce)
+      signInHashedNonce = Self.sha256Hex(challenge.nonce)
     } catch {
-      modalErrorMessage = describe(error)
-      return nil
+      guard generation == challengeGeneration else { return }
+      if !preserveError || modalErrorMessage == nil {
+        modalErrorMessage = describe(error)
+      }
     }
+  }
+
+  /// Requests a single-use server nonce and returns its SHA-256 hex digest for Apple's request.
+  public func prepareAppleSignInRequest() async -> String? {
+    await prepareSignInChallenge()
+    return signInHashedNonce
   }
 
   /// Completes Sign in with Apple by exchanging the credential with the server.
@@ -348,12 +405,13 @@ public final class AccountSessionModel {
   ) async {
     guard let nonce = pendingNonce else {
       modalErrorMessage = "Sign-in challenge expired. Please try again."
+      await prepareSignInChallenge(preserveError: true)
       return
     }
     pendingNonce = nil
+    signInHashedNonce = nil
     isWorking = true
     modalErrorMessage = nil
-    defer { isWorking = false }
 
     do {
       let session = try await accountClient.signInWithApple(
@@ -361,25 +419,39 @@ public final class AccountSessionModel {
         identityToken: identityToken,
         authorizationCode: authorizationCode
       )
-      try? await appleUserIDStore.saveToken(appleUserID)
+      do {
+        try await appleUserIDStore.saveToken(appleUserID)
+      } catch {
+        bannerNotice =
+          "Signed in, but could not save Apple ID verification state on this device."
+      }
+      hasOfflineStoredSession = false
       sessionState = .signedIn(session.account)
+      isWorking = false
       if pendingOnlinePlay {
         advanceOnboardingOrQueue()
       } else {
         activeModal = nil
       }
     } catch {
+      isWorking = false
       modalErrorMessage = describe(error)
+      await prepareSignInChallenge(preserveError: true)
     }
   }
 
   public func handleAppleSignInFailure(_ error: any Error) {
     pendingNonce = nil
+    signInHashedNonce = nil
     if let authError = error as? ASAuthorizationError, authError.code == .canceled {
       modalErrorMessage = nil
-      return
+    } else {
+      modalErrorMessage = "Sign in with Apple couldn't finish. Please try again."
     }
-    modalErrorMessage = "Sign in with Apple couldn't finish. Please try again."
+    challengeTask?.cancel()
+    challengeTask = Task { [weak self] in
+      await self?.prepareSignInChallenge(preserveError: true)
+    }
   }
 
   // MARK: - Stage Name
@@ -453,10 +525,22 @@ public final class AccountSessionModel {
 
     do {
       try await accountClient.signOut()
+    } catch ClientHTTPError.tokenStorageFailed {
+      let message = "Could not clear your saved session from Keychain on this device."
+      modalErrorMessage = message
+      bannerNotice = message
+      return
     } catch {
-      // AccountHTTPClient clears the local token even if the network request fails.
+      // AccountHTTPClient already cleared the local session token on non-storage errors.
     }
-    try? await appleUserIDStore.clearToken()
+
+    do {
+      try await appleUserIDStore.clearToken()
+    } catch {
+      bannerNotice = "Signed out, but could not clear Apple ID verification state from Keychain."
+    }
+
+    hasOfflineStoredSession = false
     pendingOnlinePlay = false
     sessionState = .signedOut
     activeModal = nil
@@ -470,19 +554,50 @@ public final class AccountSessionModel {
     activeModal = .deleting
 
     do {
-      try await accountClient.deleteAccount()
-      try? await appleUserIDStore.clearToken()
-      pendingOnlinePlay = false
-      sessionState = .signedOut
+      try await accountClient.deleteAccountRemote()
+    } catch let error {
       isWorking = false
-      activeModal = .deleteReceipt
-      onSignedOut?()
-    } catch {
+      if case .server(let statusCode, _, _, _) = error, statusCode == 401 {
+        await clearLocalSession(
+          notice: "Your session expired. Sign in again to manage your account."
+        )
+        return
+      }
+      if case .missingSessionToken = error {
+        await clearLocalSession(
+          notice: "Your session expired. Sign in again to manage your account."
+        )
+        return
+      }
       // Failure keeps Keychain intact and returns to confirmation with explicit error.
-      isWorking = false
       activeModal = .deleteConfirm
       modalErrorMessage = "Couldn't delete your account. Check your connection and try again."
+      return
     }
+
+    // Server returned 204: deletion succeeded. Always advance to receipt even if Keychain fails.
+    var cleanupFailed = false
+    do {
+      try await tokenStore.clearToken()
+    } catch {
+      cleanupFailed = true
+    }
+    do {
+      try await appleUserIDStore.clearToken()
+    } catch {
+      cleanupFailed = true
+    }
+    if cleanupFailed {
+      bannerNotice =
+        "Your account was deleted, but this device's Keychain could not be cleared."
+    }
+
+    hasOfflineStoredSession = false
+    pendingOnlinePlay = false
+    sessionState = .signedOut
+    isWorking = false
+    activeModal = .deleteReceipt
+    onSignedOut?()
   }
 
   // MARK: - Driver Session Events
@@ -538,12 +653,33 @@ public final class AccountSessionModel {
   }
 
   private func clearLocalSession(notice: String) async {
-    try? await tokenStore.clearToken()
-    try? await appleUserIDStore.clearToken()
+    var tokenClearFailed = false
+    var appleClearFailed = false
+    do {
+      try await tokenStore.clearToken()
+    } catch {
+      tokenClearFailed = true
+    }
+    do {
+      try await appleUserIDStore.clearToken()
+    } catch {
+      appleClearFailed = true
+    }
+
     pendingOnlinePlay = false
-    sessionState = .signedOut
     activeModal = nil
-    bannerNotice = notice
+    if tokenClearFailed {
+      hasOfflineStoredSession = true
+      bannerNotice = "Could not clear your saved session from Keychain on this device."
+      return
+    }
+
+    hasOfflineStoredSession = false
+    sessionState = .signedOut
+    bannerNotice =
+      appleClearFailed
+      ? "\(notice) Could not clear Apple ID state from Keychain."
+      : notice
     onSignedOut?()
   }
 

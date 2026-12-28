@@ -20,6 +20,8 @@ extension GameClient: OnlineMatchClient {}
 /// sink in a single structured `Task`, cleanly cancelled on `leave()` and teardown.
 @MainActor
 public final class OnlineMatchDriver: MatchDriving {
+  public nonisolated static let matchAbandonedMessage = "This online debate has ended."
+
   private let makeClient: @MainActor () -> any OnlineMatchClient
   private var activeClient: (any OnlineMatchClient)?
   private var listenerTask: Task<Void, Never>?
@@ -215,7 +217,7 @@ public final class OnlineMatchDriver: MatchDriving {
     case .stopped(let reason):
       switch reason {
       case .sessionReplaced:
-        sink?(.link(.stopped("This debate moved to another device.")))
+        sink?(.link(.idle))
         onSessionReplaced?()
       case .unauthorized:
         sink?(.link(.stopped("Your session expired. Sign in again to play online.")))
@@ -225,7 +227,7 @@ public final class OnlineMatchDriver: MatchDriving {
       case .protocolError:
         sink?(.link(.stopped("Connection protocol mismatch. Please try again.")))
       case .matchAbandoned:
-        sink?(.link(.stopped("This online debate has ended.")))
+        sink?(.link(.stopped(Self.matchAbandonedMessage)))
       case .reconnectBudgetExhausted:
         sink?(.link(.stopped("Connection lost for too long. Return to Home or try again.")))
       case .tokenStorageFailed:

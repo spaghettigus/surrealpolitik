@@ -305,4 +305,208 @@ struct AccountSessionModelTests {
     model.dismissSessionMoved()
     #expect(model.activeModal == nil)
   }
+
+  @Test("M1: 401 during account deletion transitions to signed-out with expired session notice")
+  func unauthorized401DuringDeletionSignsOutCleanly() async {
+    let transport = MockHTTPTransport()
+    let tokenStore = InMemoryTokenStore(initialToken: "tok-live")
+    let appleStore = InMemoryTokenStore(initialToken: "apple-1")
+
+    await transport.stub(method: "GET", path: "/v1/account") { _ in
+      jsonResponse(StubAccountPayload(username: "GildedBoar", consentVersion: 1))
+    }
+    await transport.stub(method: "DELETE", path: "/v1/account") { _ in
+      jsonResponse(StubErrorPayload(code: "unauthorized", message: "Expired"), statusCode: 401)
+    }
+
+    let client = AccountHTTPClient(baseURL: baseURL, transport: transport, tokenStore: tokenStore)
+    let model = AccountSessionModel(
+      accountClient: client,
+      tokenStore: tokenStore,
+      appleUserIDStore: appleStore,
+      credentialChecker: StubCredentialChecker(state: .authorized)
+    )
+
+    await model.refreshSessionOnForeground()
+    #expect(model.isSignedIn == true)
+
+    await model.deleteAccount()
+    #expect(model.isSignedIn == false)
+    #expect(model.activeModal == nil)
+    #expect(model.bannerNotice == "Your session expired. Sign in again to manage your account.")
+  }
+
+  @Test(
+    "M1: Keychain clear failure after 204 deletion still shows deleteReceipt with cleanup warning")
+  func keychainClearErrorAfter204StillShowsReceipt() async {
+    let transport = MockHTTPTransport()
+    let tokenStore = FailingClearTokenStore(initialToken: "tok-live")
+    let appleStore = FailingClearTokenStore(initialToken: "apple-1")
+
+    await transport.stub(method: "GET", path: "/v1/account") { _ in
+      jsonResponse(StubAccountPayload(username: "GildedBoar", consentVersion: 1))
+    }
+    await transport.stub(method: "DELETE", path: "/v1/account") { _ in
+      HTTPResponse(statusCode: 204, body: Data())
+    }
+
+    let client = AccountHTTPClient(baseURL: baseURL, transport: transport, tokenStore: tokenStore)
+    let model = AccountSessionModel(
+      accountClient: client,
+      tokenStore: tokenStore,
+      appleUserIDStore: appleStore,
+      credentialChecker: StubCredentialChecker(state: .authorized)
+    )
+
+    await model.refreshSessionOnForeground()
+    #expect(model.isSignedIn == true)
+
+    await model.deleteAccount()
+    #expect(model.isSignedIn == false)
+    #expect(model.activeModal == .deleteReceipt)
+    #expect(model.bannerNotice != nil)
+  }
+
+  @Test(
+    "M3: Offline launch refresh with Keychain token surfaces offline notice instead of silent Sign In"
+  )
+  func offlineLaunchRefreshSurfacesNotice() async {
+    let transport = MockHTTPTransport()
+    let tokenStore = InMemoryTokenStore(initialToken: "tok-live")
+    let appleStore = InMemoryTokenStore(initialToken: "apple-1")
+
+    await transport.stub(method: "GET", path: "/v1/account") { _ in
+      throw URLError(.notConnectedToInternet)
+    }
+
+    let client = AccountHTTPClient(baseURL: baseURL, transport: transport, tokenStore: tokenStore)
+    let model = AccountSessionModel(
+      accountClient: client,
+      tokenStore: tokenStore,
+      appleUserIDStore: appleStore,
+      credentialChecker: StubCredentialChecker(state: .authorized)
+    )
+
+    await model.refreshSessionOnForeground()
+    #expect(model.bannerNotice == "Offline: couldn't refresh your account.")
+    #expect(model.homeAccountPillTitle == "Account")
+  }
+
+  @Test(
+    "H1 & L3: Sign-in cancel/failure refreshes nonce for immediate retry without locking Cancel")
+  func signInRetryAfterCancelRefreshesNonce() async {
+    let transport = MockHTTPTransport()
+    let tokenStore = InMemoryTokenStore()
+    let appleStore = InMemoryTokenStore()
+    let counter = ChallengeCounter()
+
+    await transport.stub(method: "POST", path: "/v1/auth/apple/challenge") { _ in
+      let n = counter.next()
+      return jsonResponse(
+        StubChallengePayload(nonce: "nonce-\(n)", expiresAt: "2026-12-28T23:00:00Z")
+      )
+    }
+    await transport.stub(method: "POST", path: "/v1/auth/apple") { _ in
+      jsonResponse(
+        StubAuthSessionPayload(
+          sessionToken: "tok-retry-ok",
+          expiresAt: "2027-03-28T23:00:00Z",
+          account: StubAccountPayload(username: "GildedBoar", consentVersion: 1)
+        )
+      )
+    }
+
+    let client = AccountHTTPClient(baseURL: baseURL, transport: transport, tokenStore: tokenStore)
+    let model = AccountSessionModel(
+      accountClient: client,
+      tokenStore: tokenStore,
+      appleUserIDStore: appleStore,
+      credentialChecker: StubCredentialChecker(state: .authorized)
+    )
+
+    model.openAccountOrSignIn()
+    await model.prepareSignInChallenge()
+    let firstHashed = model.signInHashedNonce
+    #expect(firstHashed == AccountSessionModel.sha256Hex("nonce-1"))
+    #expect(model.isWorking == false)
+
+    // User cancels Apple sign-in sheet -> nonce is refreshed automatically
+    model.handleAppleSignInFailure(ASAuthorizationError(.canceled))
+    let deadline = ContinuousClock.now + .seconds(1)
+    while model.signInHashedNonce != AccountSessionModel.sha256Hex("nonce-2"),
+      ContinuousClock.now < deadline
+    {
+      try? await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(model.signInHashedNonce == AccountSessionModel.sha256Hex("nonce-2"))
+
+    // Second attempt succeeds immediately without closing and reopening SignInSheet
+    await model.completeAppleSignIn(
+      identityToken: "id-tok",
+      authorizationCode: "auth-code",
+      appleUserID: "apple-user-1"
+    )
+    #expect(model.isSignedIn == true)
+    #expect(model.account?.username == "GildedBoar")
+  }
+
+  @Test(
+    "M2 & L1: Keychain clear failure on sign-out surfaces error; clearModalError clears stale error"
+  )
+  func keychainClearErrorOnSignOutAndClearModalError() async {
+    let transport = MockHTTPTransport()
+    let tokenStore = FailingClearTokenStore(initialToken: "tok-live")
+    let appleStore = InMemoryTokenStore(initialToken: "apple-1")
+
+    await transport.stub(method: "GET", path: "/v1/account") { _ in
+      jsonResponse(StubAccountPayload(username: "GildedBoar", consentVersion: 1))
+    }
+    await transport.stub(method: "POST", path: "/v1/auth/signout") { _ in
+      HTTPResponse(statusCode: 204, body: Data())
+    }
+
+    let client = AccountHTTPClient(baseURL: baseURL, transport: transport, tokenStore: tokenStore)
+    let model = AccountSessionModel(
+      accountClient: client,
+      tokenStore: tokenStore,
+      appleUserIDStore: appleStore,
+      credentialChecker: StubCredentialChecker(state: .authorized)
+    )
+
+    await model.refreshSessionOnForeground()
+    #expect(model.isSignedIn == true)
+
+    await model.signOut()
+    #expect(model.isSignedIn == true)
+    #expect(model.modalErrorMessage != nil)
+    #expect(model.bannerNotice != nil)
+
+    model.clearModalError()
+    #expect(model.modalErrorMessage == nil)
+  }
+}
+
+private nonisolated final class ChallengeCounter: @unchecked Sendable {
+  private let lock = NSLock()
+  private var value = 0
+
+  func next() -> Int {
+    lock.lock()
+    defer { lock.unlock() }
+    value += 1
+    return value
+  }
+}
+
+private actor FailingClearTokenStore: TokenStoring {
+  struct ClearError: Error {}
+  private var token: String?
+
+  init(initialToken: String?) {
+    self.token = initialToken
+  }
+
+  func loadToken() async throws -> String? { token }
+  func saveToken(_ token: String) async throws { self.token = token }
+  func clearToken() async throws { throw ClearError() }
 }

@@ -63,5 +63,6 @@ public struct EditorialModalCard<Content: View>: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
     }
+    .dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
 }

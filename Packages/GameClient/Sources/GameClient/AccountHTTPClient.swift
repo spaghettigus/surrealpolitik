@@ -114,12 +114,16 @@ public struct AccountHTTPClient: Sendable {
     return ClientAccount(wire: wire)
   }
 
-  public func deleteAccount() async throws(ClientHTTPError) {
+  public func deleteAccountRemote() async throws(ClientHTTPError) {
     _ = try await perform(
       method: "DELETE",
       path: "/v1/account",
       requiresAuth: true
     )
+  }
+
+  public func deleteAccount() async throws(ClientHTTPError) {
+    try await deleteAccountRemote()
     try await clearStoredToken()
   }
 

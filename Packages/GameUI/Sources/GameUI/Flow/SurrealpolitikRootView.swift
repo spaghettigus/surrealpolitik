@@ -61,6 +61,11 @@ public struct SurrealpolitikRootView: View {
     .sensoryFeedback(.success, trigger: model.matchCompleteHapticCount) { _, _ in
       !reduceMotion
     }
+    .onChange(of: model.accessibilityAnnouncementCount) { _, _ in
+      let message = model.accessibilityAnnouncementText
+      guard !message.isEmpty else { return }
+      AccessibilityNotification.Announcement(message).post()
+    }
   }
 
   private var hasActiveOverlay: Bool {

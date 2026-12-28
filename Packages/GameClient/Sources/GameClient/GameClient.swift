@@ -45,6 +45,7 @@ public actor GameClient {
   private var awaitingUnknownMatchResult: Bool = false
   private var lastEmittedFinishedMatchId: UUID?
   private var pendingPick: PendingPick?
+  private var isQuittingMatch: Bool = false
 
   private var connection: (any WebSocketConnection)?
   private var connectionID: UInt64 = 0
@@ -54,6 +55,7 @@ public actor GameClient {
   private var reconnectTimerTask: Task<Void, Never>?
   private var budgetTimerTask: Task<Void, Never>?
   private var accountFetchTask: Task<Void, Never>?
+  private var quitTimeoutTask: Task<Void, Never>?
 
   private var nextClientSeq: Int = 1
   private var lastServerSeq: Int = 0
@@ -88,6 +90,7 @@ public actor GameClient {
     reconnectTimerTask?.cancel()
     budgetTimerTask?.cancel()
     accountFetchTask?.cancel()
+    quitTimeoutTask?.cancel()
     continuation.finish()
     if let existing = connection {
       Task {
@@ -117,6 +120,9 @@ public actor GameClient {
   public func joinQueue(bases: CategoryBaseProfile, look: CandidateLook) async {
     queuedIntent = QueuedIntent(bases: bases, look: look)
     pendingPick = nil
+    isQuittingMatch = false
+    quitTimeoutTask?.cancel()
+    quitTimeoutTask = nil
     activeMatchId = nil
     awaitingResultForMatchId = nil
     awaitingUnknownMatchResult = false
@@ -158,8 +164,30 @@ public actor GameClient {
       )
       return
     }
+    isQuittingMatch = true
     queuedIntent = nil
     pendingPick = nil
+    scheduleQuitFallbackTimer()
+  }
+
+  private func scheduleQuitFallbackTimer() {
+    quitTimeoutTask?.cancel()
+    let clock = self.clock
+    quitTimeoutTask = Task { [weak self] in
+      do {
+        try await clock.sleep(for: .seconds(5))
+      } catch {
+        return
+      }
+      guard !Task.isCancelled, let self else { return }
+      await self.handleQuitFallbackTimeout()
+    }
+  }
+
+  private func handleQuitFallbackTimeout() async {
+    guard isQuittingMatch else { return }
+    isQuittingMatch = false
+    quitTimeoutTask = nil
     activeMatchId = nil
     awaitingResultForMatchId = nil
     awaitingUnknownMatchResult = false
@@ -184,6 +212,8 @@ public actor GameClient {
     accountFetchGeneration &+= 1
     accountFetchTask?.cancel()
     accountFetchTask = nil
+    quitTimeoutTask?.cancel()
+    quitTimeoutTask = nil
     let effects = machine.reduce(event: .appBackgrounded)
     await execute(effects)
   }
@@ -200,6 +230,9 @@ public actor GameClient {
     accountFetchTask = nil
     budgetTimerTask?.cancel()
     budgetTimerTask = nil
+    quitTimeoutTask?.cancel()
+    quitTimeoutTask = nil
+    isQuittingMatch = false
     queuedIntent = nil
     pendingPick = nil
     activeMatchId = nil
@@ -544,6 +577,17 @@ public actor GameClient {
 
     case .closed(let code, _):
       await tearDownSocket(closeCode: nil, reason: nil)
+      if isQuittingMatch {
+        isQuittingMatch = false
+        quitTimeoutTask?.cancel()
+        quitTimeoutTask = nil
+        activeMatchId = nil
+        awaitingResultForMatchId = nil
+        awaitingUnknownMatchResult = false
+        let effects = machine.reduce(event: .userLeft)
+        await execute(effects)
+        return
+      }
       let effects = machine.reduce(
         event: .closed(code: code, now: elapsedSinceStart(), jitterUnit: jitterProvider())
       )
@@ -551,6 +595,17 @@ public actor GameClient {
 
     case .failed:
       await tearDownSocket(closeCode: nil, reason: nil)
+      if isQuittingMatch {
+        isQuittingMatch = false
+        quitTimeoutTask?.cancel()
+        quitTimeoutTask = nil
+        activeMatchId = nil
+        awaitingResultForMatchId = nil
+        awaitingUnknownMatchResult = false
+        let effects = machine.reduce(event: .userLeft)
+        await execute(effects)
+        return
+      }
       let effects = machine.reduce(
         event: .networkDrop(now: elapsedSinceStart(), jitterUnit: jitterProvider())
       )
@@ -641,8 +696,11 @@ public actor GameClient {
         history: snapshot.history,
         receivedAt: receivedAt
       )
-      await reconcilePendingPick(against: snapshot)
+      let missedTurnIndex = await reconcilePendingPick(against: snapshot)
       continuation.yield(.synced(board))
+      if let missedTurnIndex {
+        continuation.yield(.unacknowledgedPickMissed(turnIndex: missedTurnIndex))
+      }
 
     case .moveAccepted(let ack):
       if let pending = pendingPick, pending.turnIndex == ack.turnIndex {
@@ -686,6 +744,9 @@ public actor GameClient {
 
     case .matchFinished(let finished):
       let finishedMatchId = activeMatchId
+      isQuittingMatch = false
+      quitTimeoutTask?.cancel()
+      quitTimeoutTask = nil
       pendingPick = nil
       activeMatchId = nil
       awaitingResultForMatchId = nil
@@ -731,8 +792,8 @@ public actor GameClient {
     }
   }
 
-  private func reconcilePendingPick(against snapshot: MatchSnapshot) async {
-    guard var pending = pendingPick else { return }
+  private func reconcilePendingPick(against snapshot: MatchSnapshot) async -> Int? {
+    guard var pending = pendingPick else { return nil }
 
     switch snapshot.progress.phase {
     case .awaitingMoves(let currentTurn, _):
@@ -749,23 +810,21 @@ public actor GameClient {
             seq: seq
           )
         }
+        return nil
       } else if currentTurn > pending.turnIndex {
         let recorded = snapshot.history.first(where: { $0.turnIndex == pending.turnIndex })
         pendingPick = nil
-        if recorded?.yourMove == nil {
-          continuation.yield(.unacknowledgedPickMissed(turnIndex: pending.turnIndex))
-        }
+        return recorded?.yourMove == nil ? pending.turnIndex : nil
       }
+      return nil
 
     case .finished:
       let recorded = snapshot.history.first(where: { $0.turnIndex == pending.turnIndex })
       pendingPick = nil
-      if recorded?.yourMove == nil {
-        continuation.yield(.unacknowledgedPickMissed(turnIndex: pending.turnIndex))
-      }
+      return recorded?.yourMove == nil ? pending.turnIndex : nil
 
     case .unknown:
-      break
+      return nil
     }
   }
 

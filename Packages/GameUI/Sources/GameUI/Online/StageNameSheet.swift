@@ -7,6 +7,7 @@ public struct StageNameSheet: View {
 
   @Environment(\.surrealpolitikTheme) private var theme
   @State private var draftName: String = ""
+  @State private var isConfirmingDiscard: Bool = false
   @FocusState private var isFieldFocused: Bool
 
   public init(model: AccountSessionModel) {
@@ -21,12 +22,18 @@ public struct StageNameSheet: View {
     draftName.trimmingCharacters(in: .whitespacesAndNewlines).count
   }
 
+  private var hasUnsavedChanges: Bool {
+    let initial = model.account?.username ?? ""
+    return draftName != initial
+      && !draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
   public var body: some View {
     EditorialModalCard(
       maxWidth: 400,
       isBarrierDismissDisabled: model.isBarrierDismissDisabled
     ) {
-      model.dismissModal()
+      requestCancel()
     } content: {
       VStack(alignment: .leading, spacing: 12) {
         VStack(alignment: .leading, spacing: 4) {
@@ -59,6 +66,11 @@ public struct StageNameSheet: View {
             .autocorrectionDisabled(true)
             .submitLabel(.done)
             .focused($isFieldFocused)
+            .onChange(of: draftName) { _, _ in
+              if model.modalErrorMessage != nil {
+                model.clearModalError()
+              }
+            }
             .onSubmit {
               submitIfValid()
             }
@@ -97,7 +109,7 @@ public struct StageNameSheet: View {
         // Two-slot action row: leading Cancel, trailing Claim
         HStack(spacing: 10) {
           Button {
-            model.dismissModal()
+            requestCancel()
           } label: {
             Text("Cancel")
               .font(theme.typography.actionButton)
@@ -142,6 +154,26 @@ public struct StageNameSheet: View {
         draftName = existing
       }
       isFieldFocused = true
+    }
+    .confirmationDialog(
+      "Discard Stage Name Changes?",
+      isPresented: $isConfirmingDiscard,
+      titleVisibility: .visible
+    ) {
+      Button("Discard", role: .destructive) {
+        model.dismissModal()
+      }
+      Button("Keep Editing", role: .cancel) {}
+    } message: {
+      Text("Your unsaved stage name edit will be lost.")
+    }
+  }
+
+  private func requestCancel() {
+    if hasUnsavedChanges {
+      isConfirmingDiscard = true
+    } else {
+      model.dismissModal()
     }
   }
 

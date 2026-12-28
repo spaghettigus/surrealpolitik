@@ -11,6 +11,17 @@ public nonisolated enum MatchFlowScreen: Equatable, Sendable {
   case result
 }
 
+/// Dialog state shown when an active online debate's connection stops permanently.
+public nonisolated struct ConnectionStoppedNotice: Equatable, Sendable {
+  public let message: String
+  public let canRetry: Bool
+
+  public init(message: String, canRetry: Bool) {
+    self.message = message
+    self.canRetry = canRetry
+  }
+}
+
 /// Deterministic launch arguments for UI tests and multi-device screenshot capture.
 public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
   public let initialSeed: UInt64?
@@ -119,6 +130,7 @@ public final class MatchFlowModel {
   public private(set) var isOnlineSession: Bool = false
   public private(set) var isSearchingOnline: Bool = false
   public private(set) var isShowingForfeitConfirm: Bool = false
+  public private(set) var connectionStoppedNotice: ConnectionStoppedNotice?
   public private(set) var linkStatus: LinkStatus = .idle
   public private(set) var queueProgress: QueueProgress?
   public private(set) var isOpponentConnected: Bool = true
@@ -165,6 +177,7 @@ public final class MatchFlowModel {
 
   private var matchCounter: UInt64 = 0
   private var lastFocusChangedAt: ContinuousClock.Instant?
+  private var isForfeitingOnlineMatch: Bool = false
 
   private var activeDriver: any MatchDriving {
     isOnlineSession ? (onlineDriver ?? driver) : driver
@@ -198,10 +211,10 @@ public final class MatchFlowModel {
     self.onlineDriver = onlineDriver
 
     self.driver.attach { [weak self] update in
-      self?.handle(update)
+      self?.handle(update, isFromOnlineDriver: false)
     }
     self.onlineDriver?.attach { [weak self] update in
-      self?.handle(update)
+      self?.handle(update, isFromOnlineDriver: true)
     }
     loadPersistedProfile()
 
@@ -402,6 +415,12 @@ public final class MatchFlowModel {
   }
 
   public var pinwheelCaption: String {
+    if isOnlineMatch && isTurnDeadlineExpired() {
+      return "Time's up · Waiting for turn result"
+    }
+    if isOnlineMatch && isMyPickLockedCurrentTurn {
+      return "Stance locked · Waiting for rival"
+    }
     guard let focused = focusedIdeology, let transition = focusedTransition else {
       return "Tap a top slice to preview · tap again to cast"
     }
@@ -735,8 +754,11 @@ public final class MatchFlowModel {
 
   public func startMatch(playSound: Bool = true) {
     isOnlineSession = false
+    onlineDriver?.leave()
     isSearchingOnline = false
     isShowingForfeitConfirm = false
+    isForfeitingOnlineMatch = false
+    connectionStoppedNotice = nil
     beginMatch(seed: nil)
     if playSound {
       soundPlayer.play(.paperRustle)
@@ -751,6 +773,8 @@ public final class MatchFlowModel {
     isOnlineSession = true
     isSearchingOnline = true
     isShowingForfeitConfirm = false
+    isForfeitingOnlineMatch = false
+    connectionStoppedNotice = nil
     gameplayErrorMessage = nil
     queueProgress = QueueProgress(waitedMs: 0, ratingBracket: 100)
     soundPlayer.play(.paperRustle)
@@ -766,14 +790,14 @@ public final class MatchFlowModel {
   }
 
   public func cancelOnlineQueue() {
+    isSearchingOnline = false
+    isOnlineSession = false
+    queueProgress = nil
     if let online = onlineDriver as? OnlineMatchDriver {
       online.leaveQueue()
     } else {
       onlineDriver?.leave()
     }
-    isSearchingOnline = false
-    isOnlineSession = false
-    queueProgress = nil
     soundPlayer.play(.buttonTick)
   }
 
@@ -791,17 +815,47 @@ public final class MatchFlowModel {
   public func confirmForfeitMatch() {
     isShowingForfeitConfirm = false
     if let online = onlineDriver as? OnlineMatchDriver {
-      online.quitMatch()
+      if linkStatus == .live {
+        isForfeitingOnlineMatch = true
+        online.quitMatch()
+      } else {
+        isOnlineSession = false
+        isForfeitingOnlineMatch = false
+        online.leave()
+        isSearchingOnline = false
+        connectionStoppedNotice = nil
+        board = nil
+        clearMatchProgress()
+        isShowingRoadmap = false
+        gameplayErrorMessage = "Left the debate while offline."
+        screen = .home
+      }
     } else {
       activeDriver.leave()
       returnToHome()
     }
   }
 
+  public func exitStoppedOnlineMatchToHome() {
+    connectionStoppedNotice = nil
+    returnToHome()
+  }
+
+  public func retryStoppedOnlineMatch() {
+    guard connectionStoppedNotice?.canRetry == true else { return }
+    connectionStoppedNotice = nil
+    gameplayErrorMessage = nil
+    reconnectToActiveOnlineMatch()
+  }
+
   public func reconnectToActiveOnlineMatch() {
+    let isPlayingOfflinePractice =
+      !isOnlineSession && board != nil && !isOnlineMatch && (screen == .debate || screen == .result)
+    guard !isPlayingOfflinePractice else { return }
     guard let online = onlineDriver as? OnlineMatchDriver else { return }
     isOnlineSession = true
     isSearchingOnline = false
+    connectionStoppedNotice = nil
     online.reconnectToActiveMatch()
   }
 
@@ -817,8 +871,11 @@ public final class MatchFlowModel {
 
   public func handleOnlineSessionTerminated() {
     isOnlineSession = false
+    onlineDriver?.leave()
     isSearchingOnline = false
     isShowingForfeitConfirm = false
+    isForfeitingOnlineMatch = false
+    connectionStoppedNotice = nil
     board = nil
     clearMatchProgress()
     isShowingRoadmap = false
@@ -928,10 +985,13 @@ public final class MatchFlowModel {
   }
 
   public func returnToHome() {
-    activeDriver.leave()
+    let driverToLeave = activeDriver
     isOnlineSession = false
+    driverToLeave.leave()
     isSearchingOnline = false
     isShowingForfeitConfirm = false
+    isForfeitingOnlineMatch = false
+    connectionStoppedNotice = nil
     board = nil
     clearMatchProgress()
     isShowingRoadmap = false
@@ -942,7 +1002,9 @@ public final class MatchFlowModel {
 
   // MARK: - Driver Updates
 
-  private func handle(_ update: MatchUpdate) {
+  private func handle(_ update: MatchUpdate, isFromOnlineDriver: Bool) {
+    guard isFromOnlineDriver == isOnlineSession else { return }
+
     switch update {
     case .searching(let progress):
       queueProgress = progress
@@ -953,6 +1015,8 @@ public final class MatchFlowModel {
     case .started(let newBoard):
       isSearchingOnline = false
       isShowingForfeitConfirm = false
+      isForfeitingOnlineMatch = false
+      connectionStoppedNotice = nil
       clearMatchProgress()
       isOpponentConnected = true
       replaceBoard(with: newBoard)
@@ -961,6 +1025,8 @@ public final class MatchFlowModel {
 
     case .synced(let newBoard):
       isSearchingOnline = false
+      isForfeitingOnlineMatch = false
+      connectionStoppedNotice = nil
       clearMatchProgress()
       replaceBoard(with: newBoard)
       screen = .debate
@@ -986,6 +1052,8 @@ public final class MatchFlowModel {
     case .finished(let ending):
       isSearchingOnline = false
       isShowingForfeitConfirm = false
+      isForfeitingOnlineMatch = false
+      connectionStoppedNotice = nil
       matchEnding = ending
       if let reason = ending.endReason, reason != .completed {
         announce("\(outcomeTitle). \(outcomeSubtitle)")
@@ -999,7 +1067,26 @@ public final class MatchFlowModel {
       }
 
     case .rejected(let problem):
-      gameplayErrorMessage = describe(problem)
+      let message = describe(problem)
+      if isForfeitingOnlineMatch {
+        isOnlineSession = false
+        isForfeitingOnlineMatch = false
+        onlineDriver?.leave()
+        connectionStoppedNotice = nil
+        board = nil
+        clearMatchProgress()
+        isShowingRoadmap = false
+        gameplayErrorMessage = message
+        screen = .home
+      } else if isSearchingOnline {
+        isSearchingOnline = false
+        isOnlineSession = false
+        queueProgress = nil
+        onlineDriver?.leave()
+        gameplayErrorMessage = message
+      } else {
+        gameplayErrorMessage = message
+      }
 
     case .link(let status):
       let previous = linkStatus
@@ -1009,9 +1096,32 @@ public final class MatchFlowModel {
       } else if status == .live && previous == .reconnecting {
         announce("Connection restored.")
       }
+      if status == .idle {
+        if isSearchingOnline {
+          isSearchingOnline = false
+          isOnlineSession = false
+          queueProgress = nil
+        }
+        if isForfeitingOnlineMatch {
+          isForfeitingOnlineMatch = false
+          isOnlineSession = false
+          connectionStoppedNotice = nil
+          board = nil
+          clearMatchProgress()
+          isShowingRoadmap = false
+          gameplayErrorMessage = "Forfeit sent. Returned to Home."
+          screen = .home
+        }
+      }
       if case .stopped(let reason) = status {
         isSearchingOnline = false
-        gameplayErrorMessage = reason
+        queueProgress = nil
+        if isOnlineMatch && screen == .debate {
+          let canRetry = reason != OnlineMatchDriver.matchAbandonedMessage
+          connectionStoppedNotice = ConnectionStoppedNotice(message: reason, canRetry: canRetry)
+        } else {
+          gameplayErrorMessage = reason
+        }
       }
     }
   }

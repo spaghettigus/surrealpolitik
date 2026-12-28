@@ -80,10 +80,10 @@ private func makeSampleClientBoard(
 struct OnlineMatchDriverTests {
   private func waitUntil(
     timeoutMs: Int = 1_000,
-    condition: @MainActor () -> Bool
+    condition: @MainActor () async -> Bool
   ) async {
     let deadline = ContinuousClock.now + .milliseconds(timeoutMs)
-    while !condition(), ContinuousClock.now < deadline {
+    while await !condition(), ContinuousClock.now < deadline {
       await Task.yield()
       try? await Task.sleep(for: .milliseconds(5))
     }
@@ -272,6 +272,206 @@ struct OnlineMatchDriverTests {
     await waitUntil { model.outcomeTitle == "Double Forfeit Draw" }
     #expect(model.outcomeTitle == "Double Forfeit Draw")
 
+    driver.leave()
+  }
+
+  @Test("C1: Confirming forfeit while disconnected or on link idle exits DebateView cleanly")
+  func forfeitNeverStrandsPlayerOnDebateView() async {
+    let client = FakeOnlineMatchClient()
+    let driver = OnlineMatchDriver(client: client)
+    let model = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      onlineDriver: driver
+    )
+
+    model.startOnlineMatch()
+    await client.emit(.started(makeSampleClientBoard()))
+    await client.emit(.linkChanged(.live))
+    await waitUntil { model.screen == .debate && model.linkStatus == .live }
+
+    model.openForfeitConfirmation()
+    model.confirmForfeitMatch()
+    // Simulate socket dropping / going idle before matchFinished arrives
+    await client.emit(.linkChanged(.idle))
+    await waitUntil { model.screen == .home }
+
+    #expect(model.screen == .home)
+    #expect(model.isOnlineMatch == false)
+    driver.leave()
+  }
+
+  @Test("H2: Queue sheet exits on link idle and on server join rejections")
+  func queueSheetExitsOnIdleAndJoinRejection() async {
+    let client = FakeOnlineMatchClient()
+    let driver = OnlineMatchDriver(client: client)
+    let model = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      onlineDriver: driver
+    )
+
+    model.startOnlineMatch()
+    #expect(model.isSearchingOnline == true)
+    await client.emit(.linkChanged(.idle))
+    await waitUntil { !model.isSearchingOnline }
+    #expect(model.isSearchingOnline == false)
+
+    // Re-enter queue, then receive serverBusy rejection
+    model.startOnlineMatch()
+    #expect(model.isSearchingOnline == true)
+    await client.emit(.serverError(ClientServerError(code: .serverBusy)))
+    await waitUntil { !model.isSearchingOnline }
+    #expect(model.isSearchingOnline == false)
+    #expect(model.errorMessage?.contains("busy") == true)
+    driver.leave()
+  }
+
+  @Test("H3: Session termination and Practice start tear down onlineDriver and ignore late synced")
+  func sessionTerminationAndPracticeIgnoreLateOnlineSynced() async {
+    let client = FakeOnlineMatchClient()
+    let driver = OnlineMatchDriver(client: client)
+    let model = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      onlineDriver: driver
+    )
+
+    model.startOnlineMatch()
+    await client.emit(.started(makeSampleClientBoard()))
+    await waitUntil { model.screen == .debate }
+
+    model.handleOnlineSessionTerminated()
+    await waitUntil { await client.closedCount >= 1 }
+    #expect(await client.closedCount >= 1)
+    #expect(model.screen == .home)
+
+    // Start offline Practice match; a late online .synced must not hijack it.
+    model.startMatch()
+    #expect(model.screen == .debate)
+    #expect(model.isOnlineMatch == false)
+
+    await client.emit(.synced(makeSampleClientBoard()))
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(model.isOnlineMatch == false)
+    driver.leave()
+  }
+
+  @Test("H4: .synced followed by .unacknowledgedPickMissed keeps missed-pick notice visible")
+  func syncedThenUnacknowledgedPickMissedKeepsNotice() async {
+    let client = FakeOnlineMatchClient()
+    let driver = OnlineMatchDriver(client: client)
+    let model = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      onlineDriver: driver
+    )
+
+    model.startOnlineMatch()
+    let board = makeSampleClientBoard()
+    await client.emit(.synced(board))
+    await client.emit(.unacknowledgedPickMissed(turnIndex: 0))
+    await waitUntil { model.errorMessage != nil }
+
+    #expect(model.screen == .debate)
+    #expect(model.errorMessage?.contains("didn't arrive in time") == true)
+    driver.leave()
+  }
+
+  @Test("M6: Foreground active match check does not hijack an active offline Practice debate")
+  func foregroundCheckDoesNotHijackPractice() async {
+    let client = FakeOnlineMatchClient()
+    let driver = OnlineMatchDriver(client: client)
+    let model = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      onlineDriver: driver
+    )
+
+    model.startMatch()
+    #expect(model.screen == .debate)
+    #expect(model.isOnlineMatch == false)
+
+    model.reconnectToActiveOnlineMatch()
+    #expect(model.isOnlineSession == false)
+    #expect(model.isOnlineMatch == false)
+    driver.leave()
+  }
+
+  @Test("H5: Connection stopped dialog supports Retry and Home, hiding Retry for matchAbandoned")
+  func connectionStoppedDialogRetryAndHome() async {
+    let client = FakeOnlineMatchClient()
+    let driver = OnlineMatchDriver(client: client)
+    let model = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      onlineDriver: driver
+    )
+
+    model.startOnlineMatch()
+    await client.emit(.started(makeSampleClientBoard()))
+    await waitUntil { model.screen == .debate }
+
+    // Retryable stop -> shows notice with canRetry == true
+    await client.emit(.linkChanged(.stopped(reason: .reconnectBudgetExhausted)))
+    await waitUntil { model.connectionStoppedNotice != nil }
+    #expect(model.connectionStoppedNotice?.canRetry == true)
+
+    model.retryStoppedOnlineMatch()
+    #expect(model.connectionStoppedNotice == nil)
+
+    // Abandoned stop -> shows notice with canRetry == false; Home exits cleanly
+    await client.emit(.linkChanged(.stopped(reason: .matchAbandoned)))
+    await waitUntil { model.connectionStoppedNotice != nil }
+    #expect(model.connectionStoppedNotice?.canRetry == false)
+
+    model.exitStoppedOnlineMatchToHome()
+    #expect(model.connectionStoppedNotice == nil)
+    #expect(model.screen == .home)
+    driver.leave()
+  }
+
+  @Test("M4 & L4: Expired deadline shows Time's up caption; 4003 does not duplicate error banner")
+  func expiredDeadlineCaptionAndNoDuplicate4003Banner() async {
+    let start = ContinuousClock.now
+    var fakeNow = start
+    let client = FakeOnlineMatchClient()
+    let driver = OnlineMatchDriver(client: client)
+    let model = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      nowProvider: { fakeNow },
+      onlineDriver: driver
+    )
+
+    model.startOnlineMatch()
+    let deadline = ClientTurnDeadline(
+      turnIndex: 0,
+      opensAt: start,
+      closesAt: start + .seconds(10),
+      limitMs: 10_000
+    )
+    await client.emit(.started(makeSampleClientBoard(turnDeadline: deadline)))
+    await waitUntil { model.screen == .debate }
+
+    fakeNow = start + .seconds(11)
+    #expect(model.isTurnDeadlineExpired() == true)
+    #expect(model.pinwheelCaption.contains("Time's up"))
+
+    // L4: 4003 sessionReplaced should not leave a duplicate gameplayErrorMessage banner
+    await client.emit(.linkChanged(.stopped(reason: .sessionReplaced)))
+    try? await Task.sleep(for: .milliseconds(25))
+    #expect(model.errorMessage == nil)
     driver.leave()
   }
 }

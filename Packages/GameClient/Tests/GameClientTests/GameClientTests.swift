@@ -1190,6 +1190,198 @@ struct GameClientTests {
     #expect(allFinished.count == 1)
   }
 
+  @Test(
+    "C1: quitMatch keeps socket open until matchFinished arrives and then closes cleanly",
+    .timeLimit(.minutes(1))
+  )
+  func quitMatchKeepsSocketOpenForMatchFinished() async throws {
+    let env = try await TestEnvironment.make()
+    let matchId = UUID()
+    let matchState = makeSampleMatchState()
+    let setup = WireProjector.setup(
+      state: matchState,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let progress = WireProjector.progress(state: matchState, seat: .playerOne)
+
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn = try await env.transport.waitForConnection(index: 0)
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .started = $0 { return true }
+        return false
+      })
+
+    await env.client.quitMatch()
+
+    // Socket must remain open so server's matchFinished can be read.
+    #expect(!conn.wasClosed)
+    #expect(await env.client.openSocketCount == 1)
+
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 2,
+        message: .matchFinished(
+          MatchFinished(
+            outcome: .opponentWon,
+            reason: .forfeitQuit,
+            forfeitedBy: .you,
+            yourTotalHalfPoints: 0,
+            opponentTotalHalfPoints: 4
+          )
+        )
+      )
+    )
+
+    let events = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .linkChanged(.idle) = $0 { return true }
+        return false
+      })
+    #expect(
+      events.contains(
+        .finished(
+          ClientMatchFinished(
+            outcome: .opponentWon,
+            reason: .forfeitQuit,
+            forfeitedBy: .you,
+            yourTotalHalfPoints: 0,
+            opponentTotalHalfPoints: 4
+          )
+        )
+      )
+    )
+    #expect(await env.client.openSocketCount == 0)
+  }
+
+  @Test(
+    "C1: quitMatch falls back cleanly to idle if socket drops before matchFinished arrives",
+    .timeLimit(.minutes(1))
+  )
+  func quitMatchFallbackOnSocketDropReturnsIdle() async throws {
+    let env = try await TestEnvironment.make()
+    let matchId = UUID()
+    let matchState = makeSampleMatchState()
+    let setup = WireProjector.setup(
+      state: matchState,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let progress = WireProjector.progress(state: matchState, seat: .playerOne)
+
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn = try await env.transport.waitForConnection(index: 0)
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .started = $0 { return true }
+        return false
+      })
+
+    await env.client.quitMatch()
+    conn.emitFailed("connection dropped before matchFinished")
+
+    let events = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .linkChanged(.idle) = $0 { return true }
+        return false
+      })
+    #expect(events.contains(.linkChanged(.idle)))
+    #expect(await env.client.openSocketCount == 0)
+  }
+
+  @Test(
+    "H4: matchSnapshot yields .synced BEFORE .unacknowledgedPickMissed",
+    .timeLimit(.minutes(1))
+  )
+  func syncedYieldedBeforeUnacknowledgedPickMissed() async throws {
+    let env = try await TestEnvironment.make()
+    let matchId = UUID()
+    var matchState = makeSampleMatchState()
+    let setup = WireProjector.setup(
+      state: matchState,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let turn0Progress = WireProjector.progress(state: matchState, seat: .playerOne)
+
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn1 = try await env.transport.waitForConnection(index: 0)
+    try conn1.emitServer(
+      WireEnvelope(
+        matchId: matchId, seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: turn0Progress)))
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .started = $0 { return true }
+        return false
+      })
+
+    let pick = try #require(matchState.availableOptions(for: .playerOne).first)
+    await env.client.submitMove(turnIndex: 0, ideology: pick)
+    conn1.emitFailed("offline")
+
+    let (timedOutState, _) = try MatchReducer.reduce(
+      state: matchState, event: .turnTimedOut(turnIndex: 0))
+    matchState = timedOutState
+    let turn1Progress = WireProjector.progress(state: matchState, seat: .playerOne)
+    let history = matchState.history.map { WireProjector.turnResult($0, for: .playerOne) }
+
+    let conn2 = try await env.transport.waitForConnection(index: 1)
+    try conn2.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchSnapshot(
+          MatchSnapshot(setup: setup, progress: turn1Progress, history: history))
+      )
+    )
+
+    let events = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .unacknowledgedPickMissed(0) = $0 { return true }
+        return false
+      })
+    let syncedIndex = events.firstIndex {
+      if case .synced = $0 { return true }
+      return false
+    }
+    let missedIndex = events.firstIndex {
+      if case .unacknowledgedPickMissed(0) = $0 { return true }
+      return false
+    }
+    let unwrappedSynced = try #require(syncedIndex)
+    let unwrappedMissed = try #require(missedIndex)
+    #expect(unwrappedSynced < unwrappedMissed)
+
+    await env.client.close()
+  }
+
   // MARK: - Helpers
 
   private func makeSampleMatchState() -> MatchState {

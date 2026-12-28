@@ -6,7 +6,6 @@ public struct SignInSheet: View {
   public let model: AccountSessionModel
 
   @Environment(\.surrealpolitikTheme) private var theme
-  @State private var hashedNonce: String?
 
   public init(model: AccountSessionModel) {
     self.model = model
@@ -42,7 +41,7 @@ public struct SignInSheet: View {
             .accessibilityIdentifier("signin.errorMessage")
         }
 
-        if let hashedNonce {
+        if let hashedNonce = model.signInHashedNonce {
           SignInWithAppleButton(.signIn) { request in
             // Zero personal scopes: no name or email is ever requested.
             request.requestedScopes = []
@@ -50,12 +49,13 @@ public struct SignInSheet: View {
           } onCompletion: { result in
             handleAuthorization(result)
           }
+          .id(hashedNonce)
           .signInWithAppleButtonStyle(.black)
           .frame(height: 50)
           .clipShape(Capsule())
           .disabled(model.isWorking)
           .accessibilityIdentifier("signin.appleButton")
-        } else if model.isWorking {
+        } else if model.isPreparingSignInChallenge || model.isWorking {
           HStack(spacing: 8) {
             ProgressView()
             Text("Preparing Sign in with Apple…")
@@ -67,7 +67,7 @@ public struct SignInSheet: View {
         } else {
           Button {
             Task {
-              hashedNonce = await model.prepareAppleSignInRequest()
+              await model.prepareSignInChallenge()
             }
           } label: {
             Text("Retry Connection")
@@ -80,7 +80,7 @@ public struct SignInSheet: View {
           .accessibilityIdentifier("signin.retryButton")
         }
 
-        // Sole leading Cancel control (no corner X per dialog-row)
+        // Sole leading Cancel control (no corner X per dialog-row); stays enabled while challenge loads
         HStack {
           Button {
             model.dismissModal()
@@ -103,8 +103,8 @@ public struct SignInSheet: View {
       .padding(22)
     }
     .task {
-      if hashedNonce == nil {
-        hashedNonce = await model.prepareAppleSignInRequest()
+      if model.signInHashedNonce == nil {
+        await model.prepareSignInChallenge()
       }
     }
   }

@@ -24,14 +24,19 @@ public struct DeleteAccountConfirmDialog: View {
           .foregroundStyle(theme.palette.inkPrimary)
           .accessibilityAddTraits(.isHeader)
 
-        VStack(alignment: .leading, spacing: 8) {
-          bullet("Permanently deletes your stage name, rating, and online profile.")
-          bullet("Signs you out and forfeits any active online debate.")
-          bullet(
-            "Finished debates stay in opponents' history as \"Former Candidate\" with your look and stances removed, alongside anonymous season statistics."
-          )
-          bullet("This cannot be undone.")
+        ScrollView {
+          VStack(alignment: .leading, spacing: 8) {
+            bullet("Permanently deletes your stage name, rating, and online profile.")
+            bullet("Signs you out and forfeits any active online debate.")
+            bullet(
+              "Finished debates stay in opponents' history as \"Former Candidate\" with your look and stances removed, alongside anonymous season statistics."
+            )
+            bullet("This cannot be undone.")
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: 240)
 
         if let error = model.modalErrorMessage {
           Text(error)
@@ -262,6 +267,81 @@ public struct ForfeitConfirmDialog: View {
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("forfeit.confirmButton")
+        }
+      }
+      .padding(22)
+    }
+  }
+}
+
+/// Online debate stopped-connection dialog: leading Home, optional trailing Retry.
+public struct ConnectionStoppedDialog: View {
+  public let message: String
+  public let canRetry: Bool
+  public let onHome: () -> Void
+  public let onRetry: () -> Void
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(
+    message: String,
+    canRetry: Bool,
+    onHome: @escaping () -> Void,
+    onRetry: @escaping () -> Void
+  ) {
+    self.message = message
+    self.canRetry = canRetry
+    self.onHome = onHome
+    self.onRetry = onRetry
+  }
+
+  public var body: some View {
+    EditorialModalCard(
+      maxWidth: 380,
+      isBarrierDismissDisabled: true
+    ) {
+      VStack(alignment: .leading, spacing: 14) {
+        Text(canRetry ? "Connection Stopped" : "Debate Ended")
+          .font(theme.typography.stageTitle)
+          .foregroundStyle(theme.palette.inkPrimary)
+          .accessibilityAddTraits(.isHeader)
+
+        Text(message)
+          .font(theme.typography.body)
+          .foregroundStyle(theme.palette.inkSecondary)
+          .fixedSize(horizontal: false, vertical: true)
+          .accessibilityIdentifier("connectionStopped.message")
+
+        HStack(spacing: 10) {
+          Button {
+            onHome()
+          } label: {
+            Text("Home")
+              .font(theme.typography.actionButton)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .frame(maxWidth: canRetry ? .infinity : nil, minHeight: theme.metrics.minTapTarget)
+              .padding(.horizontal, canRetry ? 0 : 24)
+              .background(theme.palette.vellumSheet, in: Capsule())
+              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("connectionStopped.homeButton")
+
+          if canRetry {
+            Button {
+              onRetry()
+            } label: {
+              Text("Retry")
+                .font(theme.typography.actionButton)
+                .foregroundStyle(theme.palette.inkOnDark)
+                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+                .background(theme.palette.hudEspresso, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("connectionStopped.retryButton")
+          } else {
+            Spacer(minLength: 0)
+          }
         }
       }
       .padding(22)

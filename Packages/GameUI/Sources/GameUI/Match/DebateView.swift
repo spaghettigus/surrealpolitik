@@ -32,6 +32,10 @@ public struct DebateView: View {
           spotlightSide: spotlightSide
         )
 
+        let hasDebateModal =
+          model.isShowingRoadmap || model.isShowingForfeitConfirm
+          || model.connectionStoppedNotice != nil
+
         // 2. Non-scrolling arena VStack: Top HUD + Grounded Stage Viewport + Opaque Bottom Sheet
         VStack(spacing: 0) {
           topHUDRow(isCompactSE: isCompactSE)
@@ -67,7 +71,7 @@ public struct DebateView: View {
                     shoutTriggerCount: model.playerShoutCount,
                     winTriggerCount: model.playerWinCount,
                     loseTriggerCount: model.playerLoseCount,
-                    isActive: !model.isShowingRoadmap && !model.isShowingForfeitConfirm
+                    isActive: !hasDebateModal
                   )
                   .frame(height: avatarH)
                   .scaleEffect(isYouWinner ? 1.06 : (isOppWinner ? 0.90 : 1.0), anchor: .bottom)
@@ -81,7 +85,7 @@ public struct DebateView: View {
                     shoutTriggerCount: model.opponentShoutCount,
                     winTriggerCount: model.opponentWinCount,
                     loseTriggerCount: model.opponentLoseCount,
-                    isActive: !model.isShowingRoadmap && !model.isShowingForfeitConfirm
+                    isActive: !hasDebateModal
                   )
                   .frame(height: avatarH)
                   .scaleEffect(isOppWinner ? 1.06 : (isYouWinner ? 0.90 : 1.0), anchor: .bottom)
@@ -144,13 +148,11 @@ public struct DebateView: View {
           }
         }
         .frame(width: w, height: h)
-        .disabled(model.isShowingRoadmap || model.isShowingForfeitConfirm)
-        .accessibilityHidden(model.isShowingRoadmap || model.isShowingForfeitConfirm)
+        .disabled(hasDebateModal)
+        .accessibilityHidden(hasDebateModal)
 
         // 3. Floating non-shifting error banner overlay (motion-presence compliant!)
-        if let errorMessage = model.errorMessage, !model.isShowingRoadmap,
-          !model.isShowingForfeitConfirm
-        {
+        if let errorMessage = model.errorMessage, !hasDebateModal {
           VStack {
             SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
               .frame(maxWidth: contentMaxW)
@@ -187,6 +189,17 @@ public struct DebateView: View {
           )
           .zIndex(25)
         }
+
+        // 6. Online Connection Stopped Dialog (explicit Home & Retry)
+        if let stopped = model.connectionStoppedNotice {
+          ConnectionStoppedDialog(
+            message: stopped.message,
+            canRetry: stopped.canRetry,
+            onHome: { model.exitStoppedOnlineMatchToHome() },
+            onRetry: { model.retryStoppedOnlineMatch() }
+          )
+          .zIndex(26)
+        }
       }
       .animation(
         reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86),
@@ -203,11 +216,6 @@ public struct DebateView: View {
     }
     .sensoryFeedback(.impact(weight: .medium), trigger: model.ballotCastHapticCount) { _, _ in
       !reduceMotion
-    }
-    .onChange(of: model.accessibilityAnnouncementCount) { _, _ in
-      let message = model.accessibilityAnnouncementText
-      guard !message.isEmpty else { return }
-      AccessibilityNotification.Announcement(message).post()
     }
   }
 
@@ -478,44 +486,62 @@ public struct DebateView: View {
       .padding(.horizontal, isCompactSE ? 14 : 20)
       .padding(.top, isCompactSE ? 10 : 15)
 
-      // Clean 5-Wedge Brass Pinwheel (dimmed & disabled while reconnecting or after pick locked)
-      let wheelActive =
-        !model.isRevealingTurn && !model.isShowingRoadmap && !model.isReconnectingOnline
-        && !model.isMyPickLockedCurrentTurn
-      BrassPinwheelView(
-        anchor: model.currentAnchor,
-        playerBase: model.currentPlayerBase,
-        opponentBase: model.currentOpponentBase,
-        focused: model.focusedIdeology,
-        rules: model.rules,
-        diameter: wheelDiameter,
-        isEnabled: wheelActive,
-        onTapSlice: { model.tapPinwheelSlice($0) },
-        onTapCast: { model.castFocusedIdeology() }
-      )
-      .opacity(model.isReconnectingOnline ? 0.45 : (model.isMyPickLockedCurrentTurn ? 0.72 : 1.0))
-
-      // Single clean rotation caption
-      HStack(spacing: 5) {
-        if let dir = model.focusedTransition?.direction, dir != .hold {
-          Image(systemName: dir == .left ? "arrow.clockwise" : "arrow.counterclockwise")
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(theme.palette.youGoldDeep)
-        }
-        Text(model.pinwheelCaption)
-          .foregroundStyle(
-            model.focusedIdeology == nil
-              ? theme.palette.inkSecondary
-              : theme.palette.youGoldDeep
+      // Clean 5-Wedge Brass Pinwheel (dimmed & disabled while reconnecting, expired, or locked)
+      TimelineView(
+        .periodic(
+          from: .now,
+          by: model.isOnlineMatch && model.board?.deadline != nil ? 0.25 : 60
+        )
+      ) { _ in
+        let isExpired = model.isTurnDeadlineExpired()
+        let wheelActive =
+          !model.isRevealingTurn && !model.isShowingRoadmap && !model.isReconnectingOnline
+          && !model.isMyPickLockedCurrentTurn && !isExpired
+        VStack(spacing: isCompactSE ? 4 : 7) {
+          BrassPinwheelView(
+            anchor: model.currentAnchor,
+            playerBase: model.currentPlayerBase,
+            opponentBase: model.currentOpponentBase,
+            focused: model.focusedIdeology,
+            rules: model.rules,
+            diameter: wheelDiameter,
+            isEnabled: wheelActive,
+            onTapSlice: { model.tapPinwheelSlice($0) },
+            onTapCast: { model.castFocusedIdeology() }
           )
+          .opacity(
+            model.isReconnectingOnline
+              ? 0.45
+              : (model.isMyPickLockedCurrentTurn || isExpired ? 0.65 : 1.0)
+          )
+
+          // Single clean rotation or hold status caption
+          HStack(spacing: 5) {
+            if !isExpired && !model.isMyPickLockedCurrentTurn,
+              let dir = model.focusedTransition?.direction, dir != .hold
+            {
+              Image(systemName: dir == .left ? "arrow.clockwise" : "arrow.counterclockwise")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(theme.palette.youGoldDeep)
+            }
+            Text(model.pinwheelCaption)
+              .foregroundStyle(
+                isExpired
+                  ? theme.palette.loseCrimson
+                  : (model.focusedIdeology == nil || model.isMyPickLockedCurrentTurn
+                    ? theme.palette.inkSecondary
+                    : theme.palette.youGoldDeep)
+              )
+          }
+          .accessibilityIdentifier("debate.pinwheelCaption")
+          .font(theme.typography.caption)
+          .dynamicTypeSize(...(isCompactSE ? DynamicTypeSize.large : DynamicTypeSize.xLarge))
+          .lineLimit(1)
+          .minimumScaleFactor(0.72)
+          .padding(.horizontal, 14)
+          .padding(.bottom, isCompactSE ? 10 : 14)
+        }
       }
-      .accessibilityIdentifier("debate.pinwheelCaption")
-      .font(theme.typography.caption)
-      .dynamicTypeSize(...(isCompactSE ? DynamicTypeSize.large : DynamicTypeSize.xLarge))
-      .lineLimit(1)
-      .minimumScaleFactor(0.72)
-      .padding(.horizontal, 14)
-      .padding(.bottom, isCompactSE ? 10 : 14)
     }
     .frame(maxWidth: .infinity)
     .editorialPaperSheet(shadowOpacity: 0.09)

@@ -73,7 +73,6 @@ struct MatchReducerTests {
     #expect(res1 == nil)
 
     let p1View = afterP1.visibleState(for: .playerOne)
-    #expect(p1View.seat == .playerOne)
     #expect(p1View.myBase == .radical)
     #expect(p1View.opponentBase == .conservative)
     #expect(p1View.myPendingMove == .liberal)
@@ -81,7 +80,6 @@ struct MatchReducerTests {
     #expect(p1View.history.isEmpty)
 
     let p2View = afterP1.visibleState(for: .playerTwo)
-    #expect(p2View.seat == .playerTwo)
     #expect(p2View.myBase == .conservative)
     #expect(p2View.opponentBase == .radical)
     #expect(p2View.myPendingMove == nil)

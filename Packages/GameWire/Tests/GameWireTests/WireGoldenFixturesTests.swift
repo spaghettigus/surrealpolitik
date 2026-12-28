@@ -421,4 +421,49 @@ struct WireGoldenFixturesTests {
     let decoded = try Self.decodeJSON(json, as: WireRules.self)
     #expect(decoded == wireRules)
   }
+
+  @Test("WireMatchSetup encodes optional stage names when present and omits them when nil")
+  func wireMatchSetupOptionalStageNames() throws {
+    let setupWithNames = WireMatchSetup(
+      rules: WireRules(from: .standardOnline),
+      schedule: Self.sampleSchedule,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator,
+      yourBases: Self.sampleScheduledBases,
+      opponentBases: Self.sampleOpponentScheduledBases,
+      yourUsername: "Duke_Boar",
+      opponentUsername: "Senator_V"
+    )
+    let expectedWithNames =
+      #"{"opponentBases":{"impossibleTransit":4,"monetarySurrealism":3,"publicSpectacle":1},"opponentLook":{"accessory":"bowler","accessoryColor":"gold","arms":"tentacles","ears":"feathered","eyes":"clockwork","face":"vulture","legs":"talons","mouth":"hooked_beak","outfit":"velvet_cape"},"opponentUsername":"Senator_V","rules":{"adjacentWinHalfPoints":2,"baseWinHalfPoints":4,"categoriesPerMatch":3,"enforceDialWindow":true,"farWinHalfPoints":1,"forfeitAfterConsecutiveMisses":2,"maxSuddenDeathTurns":3,"missedTurnOpponentHalfPoints":2,"questionsPerCategory":3,"samePickHalfPoints":0,"standardTurns":9,"turnTimeLimitMs":15000,"version":3},"schedule":{"blocks":[{"category":"monetarySurrealism","prompts":[{"category":"monetarySurrealism","detail":"Economists split over whether churns can back the treasury.","headline":"Pegging Currency to Salted Butter","id":"gold-standard-butter"}]},{"category":"impossibleTransit","prompts":[{"category":"impossibleTransit","detail":"Automaton conductors demand Tuesdays off for existential maintenance.","headline":"The Clockwork Tramway Strike","id":"clockwork-tram"}]},{"category":"publicSpectacle","prompts":[{"category":"publicSpectacle","detail":"Poets petition for twilight; merchants demand full wattage.","headline":"Dimming the Boulevard Gaslamps","id":"gaslamp-curfew"}]}],"suddenDeathCategory":"publicSpectacle","suddenDeathPrompts":[{"category":"publicSpectacle","detail":"Critics argue one-eyed clarity leaves half the electorate squinting.","headline":"Universal Monocle Endowment","id":"monocle-subsidy"}]},"yourBases":{"impossibleTransit":1,"monetarySurrealism":0,"publicSpectacle":2},"yourLook":{"accessory":"top_hat","accessoryColor":"vermilion","arms":"claws","ears":"tusked","eyes":"monocle","face":"boar","legs":"spats","mouth":"snout_cigar","outfit":"morning_coat"},"yourUsername":"Duke_Boar"}"#
+
+    #expect(try Self.encodeJSON(setupWithNames) == expectedWithNames)
+    #expect(try Self.decodeJSON(expectedWithNames, as: WireMatchSetup.self) == setupWithNames)
+
+    let state = MatchState(
+      p1Bases: CategoryBaseProfile(bases: Self.sampleBasesAllFive),
+      p2Bases: CategoryBaseProfile(bases: Self.sampleBasesAllFive),
+      rules: .standardOnline,
+      schedule: Self.sampleSchedule
+    )
+    let projectedDefault = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    #expect(projectedDefault.yourUsername == nil)
+    #expect(projectedDefault.opponentUsername == nil)
+
+    let projectedNamed = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator,
+      yourUsername: "Duke_Boar",
+      opponentUsername: "Senator_V"
+    )
+    #expect(projectedNamed.yourUsername == "Duke_Boar")
+    #expect(projectedNamed.opponentUsername == "Senator_V")
+  }
 }

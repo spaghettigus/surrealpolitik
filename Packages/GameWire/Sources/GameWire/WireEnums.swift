@@ -82,6 +82,8 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
   case notInMatch
   case serverBusy
   case unsupportedProtocol
+  case usernameRequired
+  case consentRequired
   case unknown(String)
 
   public var rawValue: String {
@@ -94,6 +96,8 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
     case .notInMatch: "notInMatch"
     case .serverBusy: "serverBusy"
     case .unsupportedProtocol: "unsupportedProtocol"
+    case .usernameRequired: "usernameRequired"
+    case .consentRequired: "consentRequired"
     case .unknown(let value): value
     }
   }
@@ -108,6 +112,8 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
     case "notInMatch": self = .notInMatch
     case "serverBusy": self = .serverBusy
     case "unsupportedProtocol": self = .unsupportedProtocol
+    case "usernameRequired": self = .usernameRequired
+    case "consentRequired": self = .consentRequired
     default: self = .unknown(rawValue)
     }
   }

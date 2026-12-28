@@ -1,0 +1,103 @@
+# GameUI
+
+SwiftUI screens, theme, avatars and sound for the iOS app. It holds no game rules: every rule
+question goes to [`GameCore`](../GameCore/README.md).
+
+## Where things are
+
+| Folder | What it holds |
+|---|---|
+| `Flow/` | Start here. `SurrealpolitikRootView` picks the screen; `MatchFlowModel` is the one model every screen reads. |
+| `Home/`, `Quiz/`, `Wardrobe/` | One screen each: the lobby, the Alignment Quiz, the candidate customizer. |
+| `Match/` | The debate arena (`DebateView`), its pinwheel and roadmap sheet, and the result screen. |
+| `Avatar/` | `AvatarView`, the only way a screen draws a candidate, and the Rive engine behind it. |
+| `Theme/` | `SurrealpolitikTheme` tokens and the theater pieces every screen stands in: backdrop, floor, error banner. |
+| `Services/` | What touches the device: sound out and the saved profile. Each is a protocol with a silent or in-memory stand-in. |
+| `Resources/` | The four built `.riv` rigs. Their sources are in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md). |
+
+A new screen gets its own folder. A file that two or more screens use goes in `Theme/` if it is
+about how things look, or `Services/` if it stores or plays something.
+
+## State
+
+- `MatchFlowModel` is the only screen model. `SurrealpolitikRootView` creates it once and keeps it
+  in `@State`; each screen takes it as `let model`.
+- Its stored state is `private(set)`. A screen changes something by calling a method named for
+  what the player did: `tapPinwheelSlice`, `advanceQuiz`, `closeCustomizer`.
+- The match is a `GameCore.MatchState`. The model never edits it. It sends an event through
+  `MatchReducer` and keeps what comes back. Screens read `visibleState`, the match as this player
+  may see it, never the raw state.
+- Whatever can be worked out is a computed property (`playerPose`, `currentPrompt`,
+  `errorMessage`), so there is no second copy to fall out of step.
+- Which screen shows is state too: `screen` and `isShowingRoadmap`. There is no navigation stack.
+- One-shot effects, such as a haptic or an avatar reaction, are `Int` counters that only go up.
+  Views watch them with `sensoryFeedback` or `onChange`, so the same event twice in a row still
+  fires.
+- A view's own `@State` is for what only that view cares about: an entrance flag, or the
+  `RiveAvatarController` it owns.
+- Sound, the saved profile, the clock and the random seed are passed into the model's `init`.
+  Tests run on stand-ins, and one seed replays one match exactly.
+- A failure becomes a message on screen (`errorMessage`, shown by `SurrealErrorBanner`). Nothing
+  is dropped with `try?`.
+
+## Data
+
+- `CandidateLook`, `CategoryBaseProfile`, `Ideology`, prompts and quiz questions are `GameCore`
+  types. GameUI keeps no copies of them.
+- Scores stay whole half-points all the way to the screen. `HalfPointFormatter` is the only place
+  they become text.
+- Two things are saved on the device, both in `UserDefaults`: the player's look and quiz bases
+  (`CandidateProfileStoring`, under `surrealpolitik.v2.profile.<account>.…`) and the mute switch
+  (`ProceduralSoundPlayer`).
+- A saved value that cannot be read throws a typed error. The model shows the player a notice and
+  carries on with defaults. A look with an unknown part is kept and drawn as a marked fallback,
+  never quietly replaced.
+- Views never touch `UserDefaults`, `Bundle` or the file system. Rigs load through
+  `RiveAvatarLoader`, once per species.
+- The names and numbers inside saved values (part names, category names, ideology numbers) are
+  data on people's devices. Add new ones; do not rename or renumber.
+
+## Layout
+
+Every screen is the same theater, built the same way:
+
+1. `TheaterStageBackdrop` fills the screen edge to edge.
+2. Over it, one `VStack`: a top bar, a stage area that takes whatever height is left, and a vellum
+   sheet at the bottom that holds the controls.
+3. In the stage area, `StageFloorBand` and `AvatarView` are bottom-aligned together, so feet stay
+   on the boards at every size.
+4. Notices and reveal effects are overlays. They take no layout room, so nothing under them moves.
+
+- Colours, corner radii and the 44-point tap target come from
+  `@Environment(\.surrealpolitikTheme)`. Text uses a `typography` token where one fits and a
+  system text style otherwise, so it always follows Dynamic Type. A font sized in points is right
+  only for a glyph drawn as scenery or to fit a shape, such as the pinwheel labels, which scale
+  with the dial.
+- There are two size switches. `horizontalSizeClass == .regular` is iPad: content is capped at
+  `metrics.regularMaxWidth` and centred. `height < 700 || width < 380` is a small phone. Both are
+  worked out at the top of each screen's `body`; keep the five copies the same.
+- A screen does not scroll as a whole. Only a list inside a sheet scrolls (quiz answers, turn
+  history, the roadmap), while its heading and buttons stay put.
+- Since a screen cannot scroll, each region caps Dynamic Type with `dynamicTypeSize(...)`, and a
+  one-line label carries `lineLimit` with a `minimumScaleFactor`.
+- Motion reads `accessibilityReduceMotion` and passes `nil` to `.animation` when it is on.
+
+## Avatars
+
+Each `AvatarView` owns one `RiveAvatarController`, created once and never inside `body`. A new
+accessory, tint or pose updates the loaded rig in place; only a new species loads another rig.
+The view pauses its rig when it is off screen or the app is in the background. How the rigs are
+bound is in [docs/design.md](../../docs/design.md).
+
+## Running and testing
+
+GameUI builds for iOS only, so the app scheme builds and tests it (see the
+[root README](../../README.md)). Tests use Swift Testing with `InMemoryCandidateProfileStore`,
+`SilentSoundPlayer`, a fixed seed and a hand-set clock, so nothing sleeps, plays sound or writes
+to the device.
+
+Two launch arguments make a run repeatable:
+
+- `--surrealpolitik-seed <number>` fixes the random seed.
+- `--surrealpolitik-stage <name>` (debug builds only) opens straight on `home`, `quiz`,
+  `customizer`, `debate`, `focus`, `reveal-win`, `reveal-tie`, `roadmap` or `result`.

@@ -142,8 +142,11 @@ public final class MatchFlowModel {
   public private(set) var ballotCastHapticCount: Int = 0
   public private(set) var matchCompleteHapticCount: Int = 0
 
-  public let rules: RuleSet
+  public var rules: RuleSet {
+    board?.rules ?? defaultRules
+  }
 
+  private let defaultRules: RuleSet
   private let driver: any MatchDriving
   private let baseSeed: UInt64
   private let accountKey: String
@@ -168,7 +171,7 @@ public final class MatchFlowModel {
     launchConfiguration: MatchLaunchConfiguration? = nil,
     driver: (any MatchDriving)? = nil
   ) {
-    self.rules = rules
+    self.defaultRules = rules
     let resolvedSeed =
       launchConfiguration?.initialSeed ?? seed ?? UInt64.random(in: 1...UInt64.max)
     self.baseSeed = resolvedSeed
@@ -667,7 +670,7 @@ public final class MatchFlowModel {
         playerBases: playerBases,
         playerLook: playerLook,
         opponentStrategy: selectedStrategy,
-        rules: rules,
+        rules: defaultRules,
         seed: seed
       )
     )

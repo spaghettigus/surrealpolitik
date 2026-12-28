@@ -47,17 +47,20 @@ public nonisolated struct MatchRequest: Sendable, Equatable {
 /// The whole match as the local player may see it.
 public nonisolated struct MatchBoard: Sendable, Equatable {
   public let visibleState: PlayerVisibleMatchState
+  public let rules: RuleSet
   public let opponentLook: CandidateLook
   public let opponentName: String
   public let deadline: TurnDeadline?
 
   public init(
     visibleState: PlayerVisibleMatchState,
+    rules: RuleSet = .standardOffline,
     opponentLook: CandidateLook,
     opponentName: String,
     deadline: TurnDeadline? = nil
   ) {
     self.visibleState = visibleState
+    self.rules = rules
     self.opponentLook = opponentLook
     self.opponentName = opponentName
     self.deadline = deadline

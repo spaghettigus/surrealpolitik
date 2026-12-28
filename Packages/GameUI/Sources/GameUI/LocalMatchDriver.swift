@@ -146,6 +146,7 @@ public final class LocalMatchDriver: MatchDriving {
   private func board(for state: MatchState) -> MatchBoard {
     MatchBoard(
       visibleState: state.visibleState(for: .playerOne),
+      rules: state.rules,
       opponentLook: opponentLook,
       opponentName: Self.opponentName(for: opponentLook)
     )

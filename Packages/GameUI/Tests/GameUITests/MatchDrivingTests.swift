@@ -421,4 +421,28 @@ struct MatchFlowModelDriverTests {
     driver.send(.synced(script.boards[1]))
     #expect(model.errorMessage == nil)
   }
+
+  @Test("Active match rules come from the board and return to defaults at Home")
+  func boardRulesOverrideDefaults() throws {
+    let script = try script(turns: 1)
+    let customRules = RuleSet(
+      categoriesPerMatch: 3,
+      questionsPerCategory: 3,
+      standardTurns: 9,
+      maxSuddenDeathTurns: 3,
+      baseWinHalfPoints: 6,
+      turnTimeLimitMilliseconds: 15_000
+    )
+    let serverBoard = MatchBoard(
+      visibleState: script.boards[0].visibleState,
+      rules: customRules,
+      opponentLook: script.boards[0].opponentLook,
+      opponentName: script.boards[0].opponentName
+    )
+    #expect(model.rules == .standardOffline)
+    driver.send(.started(serverBoard))
+    #expect(model.rules == customRules)
+    model.returnToHome()
+    #expect(model.rules == .standardOffline)
+  }
 }

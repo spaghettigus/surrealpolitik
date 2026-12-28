@@ -442,11 +442,10 @@ extension PostgresSuite {
         let room = try await Room(
           store: harness.store,
           input: Fixtures.input(harness.addUser(1200), harness.addUser(1200)))
-        let settings = DatabaseSettings.fromEnvironment(defaultName: "surrealpolitik_test")
+        let settings = try DatabaseSettings.fromEnvironment(
+          for: .testing, defaultName: "surrealpolitik_test")
         let connection = try await PostgresConnection.connect(
-          configuration: .init(
-            host: settings.host, port: settings.port, username: settings.user,
-            password: settings.password, database: settings.name, tls: .disable),
+          configuration: try settings.makePostgresConnectionConfiguration(),
           id: 1, logger: Logger(label: "listen"))
         let owner = UUID()
         do {
@@ -491,11 +490,13 @@ extension PostgresSuite {
         // The pool is one connection per event loop, so the writer needs a different loop.
         let loops = app.eventLoopGroup.makeIterator().map(\.self)
         try #require(loops.count > 1)
-        let holder = app.databases.database(.psql, logger: app.logger, on: loops[0])
-        let writer = app.databases.database(.psql, logger: app.logger, on: loops[1])
-        let writerStore = PostgresMatchStore(database: { writer! })
+        let holder = try #require(
+          app.databases.database(.psql, logger: app.logger, on: loops[0]))
+        let writer = try #require(
+          app.databases.database(.psql, logger: app.logger, on: loops[1]))
+        let writerStore = PostgresMatchStore(database: { writer })
 
-        let pending = try await holder!.transaction { transaction in
+        let pending = try await holder.transaction { transaction in
           let sql = try #require(transaction as? any SQLDatabase)
           try await sql.raw(
             "UPDATE matches SET room_epoch = 2 WHERE id = \(bind: input.matchId)"

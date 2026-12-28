@@ -8,7 +8,8 @@ enum Entrypoint {
     try LoggingSystem.bootstrap(from: &environment)
     let app = try await Application.make(environment)
     do {
-      DatabaseSettings.fromEnvironment(defaultName: "surrealpolitik_dev").register(on: app)
+      try DatabaseSettings.fromEnvironment(for: environment, defaultName: "surrealpolitik_dev")
+        .register(on: app)
       ServerMigrations.register(on: app)
       try await app.execute()
     } catch {

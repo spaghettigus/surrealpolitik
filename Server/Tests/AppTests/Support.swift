@@ -15,12 +15,13 @@ enum PostgresSuite {}
 func withPostgres(
   _ body: @Sendable (Application, any SQLDatabase) async throws -> Void
 ) async throws {
-  let settings = DatabaseSettings.fromEnvironment(defaultName: "surrealpolitik_test")
+  let settings = try DatabaseSettings.fromEnvironment(
+    for: .testing, defaultName: "surrealpolitik_test")
   // These tests drop and truncate tables.
   try #require(settings.name.hasSuffix("_test"), "refusing to wipe \(settings.name)")
   try await withApp(
     configure: { app in
-      settings.register(on: app)
+      try settings.register(on: app)
       ServerMigrations.register(on: app)
     },
     { app in

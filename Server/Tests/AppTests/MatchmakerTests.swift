@@ -134,6 +134,31 @@ struct MatchmakerTests {
     await engine.matchmaker.drain()
   }
 
+  @Test(
+    "A join overtaken while the replaced socket is being told sends no stale status",
+    arguments: [false, true])
+  func overtakenJoin(byPairing: Bool) async throws {
+    let engine = Engine()
+    let user = await engine.addUser()
+    let gate = WriteGate()
+    let old = FakeOutboundChannel(onSend: { message in
+      if message.type == "queueLeft" { await gate.pass() }
+    })
+    let new = FakeOutboundChannel()
+    await engine.join(user, on: old)
+    let rejoin = Task { await engine.join(user, on: new) }
+    try await gate.waitForArrivals(1)
+    if byPairing {
+      await engine.join(await engine.addUser(), on: FakeOutboundChannel())
+    } else {
+      await engine.matchmaker.leaveQueue(userId: user, connectionId: new.id)
+    }
+    await gate.open()
+    await rejoin.value
+    await engine.matchmaker.drain()
+    #expect(await new.sent.map(\.message.type) == [byPairing ? "matchFound" : "queueLeft"])
+  }
+
   @Test("Leaving or disconnecting removes the ticket", arguments: [false, true])
   func leave(byDisconnecting: Bool) async throws {
     let engine = Engine()

@@ -105,6 +105,8 @@ struct ClientConnectionTests {
     #expect(snapshot.message.type == "matchSnapshot")
     #expect(snapshot.seq == 2)
     #expect(snapshot.matchId == match.room.matchId)
+    #expect(
+      try await connection.channel.next() == .opponentPresence(Presence(isConnected: true)))
 
     try connection.send(.submitMove(SubmitMove(turnIndex: 0, ideology: .moderate)), seq: 1)
     #expect(

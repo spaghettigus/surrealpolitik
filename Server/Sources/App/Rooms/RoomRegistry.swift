@@ -58,8 +58,11 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
           schedule: input.schedule),
         seats: seats, revealMs: input.revealMs, graceMs: input.graceMs,
         window: StoredTurnWindow(
-          txnNow: created.txnNow, openedAt: created.openedAt, deadlineAt: created.deadlineAt))
-      await room.open(playerOne: channels.0, playerTwo: channels.1)
+          txnNow: created.txnNow, openedAt: created.openedAt, deadlineAt: created.deadlineAt),
+        seatChannels: [.playerOne: channels.0, .playerTwo: channels.1])
+      // Before `matchFound` goes out: the client may act on it at once.
+      await publish(room)
+      await room.open()
       return room
     }
   }
@@ -78,6 +81,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
         window: StoredTurnWindow(
           txnNow: taken.txnNow, openedAt: taken.openTurnOpenedAt,
           deadlineAt: taken.openTurnDeadlineAt))
+      await publish(room)
       await room.resume()
       return room
     }
@@ -88,31 +92,25 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
   ) async throws -> Room {
     guard !isDraining else { throw RoomRegistryError.draining }
     let task = Task { [self] in
-      do {
-        let room = try await build()
-        settle(matchId, room)
-        return room
-      } catch {
-        settle(matchId, nil)
-        throw error
-      }
+      // `build` publishes the room itself. Publishing again here could bring back one that has
+      // already finished.
+      defer { inFlight[matchId] = nil }
+      return try await build()
     }
     inFlight[matchId] = task
     return try await task.value
   }
 
-  private func settle(_ matchId: UUID, _ room: Room?) {
-    inFlight[matchId] = nil
-    guard let room else { return }
-    rooms[matchId] = room
+  private func publish(_ room: Room) {
+    rooms[room.matchId] = room
     for userId in [room.seats.p1UserId, room.seats.p2UserId].compactMap(\.self) {
-      matchIdByUser[userId] = matchId
+      matchIdByUser[userId] = room.matchId
     }
   }
 
   private nonisolated func makeRoom(
     matchId: UUID, epoch: Int, state: MatchState, seats: RoomSeats, revealMs: Int, graceMs: Int,
-    window: StoredTurnWindow
+    window: StoredTurnWindow, seatChannels: [PlayerSeat: any OutboundChannel] = [:]
   ) -> Room {
     Room(
       matchId: matchId, roomEpoch: epoch, state: state, seats: seats, revealMs: revealMs,
@@ -120,7 +118,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
       lifecycle: RoomLifecycle(
         finished: { [weak self] in await self?.roomFinished($0) },
         evicted: { [weak self] in await self?.evict(matchId: $0, epoch: $1) }),
-      logger: logger)
+      logger: logger, seatChannels: seatChannels)
   }
 
   private static func seats(in bundle: PersistedMatchBundle) -> RoomSeats {

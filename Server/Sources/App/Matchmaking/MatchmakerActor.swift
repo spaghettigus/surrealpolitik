@@ -105,6 +105,8 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     let replaced = tickets.updateValue(ticket, forKey: userId)
     if let replaced, replaced.channel.id != channel.id {
       await replaced.channel.send(.queueLeft(QueueLeft(reason: .replaced)))
+      // Paired, replaced or removed during that send: there is no queued status left to report.
+      guard tickets[userId]?.order == ticket.order else { return }
     }
     await channel.send(.queueStatus(QueueStatus(waitedMs: 0, ratingBracket: Self.bracket(.zero))))
     pairWaiting()

@@ -4,7 +4,8 @@ import NIOWebSocket
 import Vapor
 
 /// Vapor's upgrader bounds a single frame but not a message sent in fragments, which it would
-/// buffer without limit. This one applies the same bound to both.
+/// buffer without limit. This one applies the same bound to both, and caps the fragment count
+/// because empty fragments never reach a size limit.
 struct BoundedWebSocketUpgrader: Upgrader {
   let maxMessageSize: Int
   /// Called on the socket's event loop before any frame is read, so callbacks set here miss none.
@@ -17,6 +18,7 @@ struct BoundedWebSocketUpgrader: Upgrader {
       upgradePipelineHandler: { channel, _ in
         var configuration = WebSocket.Configuration()
         configuration.maxAccumulatedFrameSize = maxMessageSize
+        configuration.maxAccumulatedFrameCount = 64
         return WebSocket.server(on: channel, config: configuration, onUpgrade: onUpgrade)
       })
   }

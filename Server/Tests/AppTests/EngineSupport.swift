@@ -9,20 +9,29 @@ import Testing
 
 /// Records what the server sends to one connection.
 actor FakeOutboundChannel: OutboundChannel {
-  nonisolated let id = UUID()
+  nonisolated let id: UUID
   private(set) var sent: [WireEnvelope<ServerMessage>] = []
   private(set) var closeCodes: [WireCloseCode] = []
   private var read = 0
   private var waiters: [CheckedContinuation<Void, Never>] = []
   private let onClose: @Sendable () -> Void
 
-  init(onClose: @escaping @Sendable () -> Void = {}) {
+  /// Runs inside `send`, so a test can act, or hold the sender, at the moment of delivery.
+  private let onSend: @Sendable (ServerMessage) async -> Void
+
+  init(
+    id: UUID = UUID(), onClose: @escaping @Sendable () -> Void = {},
+    onSend: @escaping @Sendable (ServerMessage) async -> Void = { _ in }
+  ) {
+    self.id = id
     self.onClose = onClose
+    self.onSend = onSend
   }
 
-  func send(_ envelope: WireEnvelope<ServerMessage>) {
+  func send(_ envelope: WireEnvelope<ServerMessage>) async {
     sent.append(envelope)
     wake()
+    await onSend(envelope.message)
   }
 
   func close(code: WireCloseCode) {
@@ -75,7 +84,7 @@ actor FakeOutboundChannel: OutboundChannel {
   }
 }
 
-/// Holds store writes until the test lets them through, one by one or all at once.
+/// Holds callers, usually store writes, until the test lets them through, one by one or all at once.
 actor WriteGate {
   private(set) var arrivals = 0
   private var held: [CheckedContinuation<Void, Never>] = []

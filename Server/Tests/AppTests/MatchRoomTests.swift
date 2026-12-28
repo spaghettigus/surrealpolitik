@@ -102,6 +102,38 @@ struct MatchRoomTests {
       try await engine.store.loadMatch(matchId: match.room.matchId).turns[0].p1Move == nil)
   }
 
+  @Test("A player can act the moment matchFound reaches them")
+  func actsOnMatchFound() async throws {
+    let engine = Engine()
+    let (first, second) = (await engine.addUser(), await engine.addUser())
+    let connectionId = UUID()
+    let seated = Recorder<Bool>()
+    // What `ClientConnectionHandler` checks before it acts, run from inside the delivery.
+    let eager = FakeOutboundChannel(
+      id: connectionId,
+      onSend: { [registry = engine.registry] message in
+        guard message.type == "matchFound" else { return }
+        guard let (room, seat) = await registry.seat(of: first),
+          await room.isAttached(seat: seat, connectionId: connectionId)
+        else { return await seated.record(false) }
+        await seated.record(true)
+        await room.submitMove(seat: seat, turnIndex: 0, ideology: .moderate, clientSeq: 1)
+        await room.requestSnapshot(seat: seat)
+      })
+    func player(_ userId: UUID) -> NewMatchPlayer {
+      NewMatchPlayer(
+        userId: userId, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: 1_200)
+    }
+    _ = try await engine.registry.createRoom(
+      schedule: Fixtures.schedule, playerOne: player(first), playerTwo: player(second),
+      looks: (.boarMagnate, .octopusDiva), channels: (eager, FakeOutboundChannel()))
+
+    try await eventually { await seated.value != nil }
+    try #require(await seated.value == true)
+    #expect(try await eager.next("moveAccepted").type == "moveAccepted")
+    #expect(try await eager.next("matchSnapshot").progress?.yourPendingMove == .moderate)
+  }
+
   // MARK: - Timer
 
   @Test("A pick counts through the grace period, and a miss is scored when it ends")
@@ -352,6 +384,22 @@ struct MatchRoomTests {
     #expect(await newer.count("opponentLocked") == 0)
   }
 
+  @Test("A reconnecting player is told whether the opponent is there", arguments: [true, false])
+  func presenceOnReconnect(opponentConnected: Bool) async throws {
+    let engine = Engine()
+    let match = try await engine.startMatch()
+    if !opponentConnected {
+      await match.room.detach(seat: .playerOne, connectionId: match.p1.id)
+    }
+    let newer = FakeOutboundChannel()
+    await match.room.attach(seat: .playerTwo, channel: newer)
+    #expect(try await newer.next().type == "matchSnapshot")
+    // A later message, so a missing presence fails here instead of hanging.
+    await match.room.requestSnapshot(seat: .playerTwo)
+    #expect(
+      try await newer.next() == .opponentPresence(.init(isConnected: opponentConnected)))
+  }
+
   @Test("Shutdown commits a pick in flight before closing the sockets")
   func shutdown() async throws {
     let engine = Engine()
@@ -469,5 +517,13 @@ struct MatchRoomTests {
     for payload in ["", "\(match)|7", "\(match)|x|\(owner)", "\(match)|7|\(owner)|1"] {
       #expect(RoomNotice(payload: payload) == nil)
     }
+  }
+}
+
+private actor Recorder<Value: Sendable> {
+  private(set) var value: Value?
+
+  func record(_ value: Value) {
+    self.value = value
   }
 }

@@ -107,10 +107,12 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   private var isStopped = false
   private var isShuttingDown = false
 
+  /// A new match passes both `seatChannels` here, so a reconnect that reaches the room before
+  /// `open` replaces a seat's connection instead of being overwritten by it.
   public init(
     matchId: UUID, roomEpoch: Int, state: MatchState, seats: RoomSeats, revealMs: Int, graceMs: Int,
     window: StoredTurnWindow, store: any MatchStore, clock: C, lifecycle: RoomLifecycle,
-    logger: Logger
+    logger: Logger, seatChannels: [PlayerSeat: any OutboundChannel] = [:]
   ) {
     self.matchId = matchId
     self.roomEpoch = roomEpoch
@@ -122,14 +124,15 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
     self.clock = clock
     self.lifecycle = lifecycle
     self.logger = logger
+    self.seatChannels = seatChannels
     (openedAtInstant, deadlineAtInstant) = Self.anchor(window, at: clock.now)
   }
 
   // MARK: - Opening
 
-  /// Seats both players of a newly created match and starts turn 0.
-  public func open(playerOne: any OutboundChannel, playerTwo: any OutboundChannel) {
-    seatChannels = [.playerOne: playerOne, .playerTwo: playerTwo]
+  /// Sends `matchFound` to the seated players and starts turn 0. A player may act as soon as it
+  /// arrives, so the room must already be findable. Returns once the messages are handed over.
+  public func open() async {
     let timer = timerSnapshot(at: clock.now)
     enqueue(
       deliveries: PlayerSeat.allCases.compactMap { seat in
@@ -138,6 +141,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
           .matchFound(MatchFound(setup: setup(for: seat), progress: progress(for: seat, timer))))
       })
     scheduleTimer()
+    await drainTask?.value
   }
 
   /// Starts the open turn's timer after a takeover. Players attach as they reconnect.
@@ -267,8 +271,10 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   public func attach(seat: PlayerSeat, channel: any OutboundChannel) async {
     guard !isStopped, !isShuttingDown else { return await channel.close(code: .roomMoved) }
     let previous = seatChannels.updateValue(channel, forKey: seat)
+    let opponentIsConnected = seatChannels[seat.opponent] != nil
     enqueue(deliveries: [
       snapshot(for: seat),
+      delivery(to: seat, .opponentPresence(Presence(isConnected: opponentIsConnected))),
       delivery(to: seat.opponent, .opponentPresence(Presence(isConnected: true))),
     ])
     if let previous, previous.id != channel.id {

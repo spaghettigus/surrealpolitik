@@ -16,6 +16,9 @@ let package = Package(
     .target(
       name: "GameUI",
       dependencies: ["GameCore"],
+      resources: [
+        .process("Resources")
+      ],
       swiftSettings: [
         .defaultIsolation(MainActor.self),
         .treatAllWarnings(as: .error),

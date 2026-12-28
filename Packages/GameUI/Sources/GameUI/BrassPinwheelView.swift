@@ -234,7 +234,7 @@ public struct BrassPinwheelView: View {
           .background(theme.palette.hudEspresso, in: Capsule())
       } else if let focused {
         if focused.defeats(slot.ideology) {
-          Text("✓ Beats")
+          Text("✓ Wins")
             .font(.system(size: uniformMetaSize, weight: .bold))
             .foregroundStyle(theme.palette.winEmerald)
             .lineLimit(1)

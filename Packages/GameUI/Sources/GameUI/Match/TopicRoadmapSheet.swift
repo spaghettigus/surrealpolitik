@@ -75,17 +75,7 @@ public struct TopicRoadmapSheet: View {
     }
     .frame(maxWidth: .infinity)
     .frame(maxHeight: 610)
-    .background {
-      UnevenRoundedRectangle(
-        topLeadingRadius: theme.metrics.sheetCornerRadius,
-        bottomLeadingRadius: 0,
-        bottomTrailingRadius: 0,
-        topTrailingRadius: theme.metrics.sheetCornerRadius
-      )
-      .fill(theme.palette.vellumSheet)
-      .shadow(color: .black.opacity(0.18), radius: 22, y: -6)
-      .ignoresSafeArea(edges: .bottom)
-    }
+    .editorialPaperSheet(shadowOpacity: 0.16, shadowRadius: 22)
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isModal)
     .accessibilityAction(.escape) {
@@ -137,7 +127,7 @@ public struct TopicRoadmapSheet: View {
       HStack(spacing: 8) {
         Text("★ YOU 2× \(yourBase.displayName.uppercased())")
           .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkPrimary)
+          .foregroundStyle(theme.palette.inkOnDark)
           .padding(.horizontal, 10)
           .padding(.vertical, 5)
           .background(theme.palette.youGold, in: Capsule())

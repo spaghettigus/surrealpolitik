@@ -11,9 +11,9 @@ question goes to [`GameCore`](../GameCore/README.md).
 | `Home/`, `Quiz/`, `Wardrobe/` | One screen each: the lobby, the Alignment Quiz, the candidate customizer. |
 | `Match/` | The debate arena (`DebateView`), its pinwheel and roadmap sheet, and the result screen. |
 | `Avatar/` | `AvatarView`, the only way a screen draws a candidate, and the Rive engine behind it. |
-| `Theme/` | `SurrealpolitikTheme` tokens and the theater pieces every screen stands in: backdrop, floor, error banner. |
+| `Theme/` | `SurrealpolitikTheme` (Fine Cotton Broadsheet palette, typography, metrics) and shared theater pieces: illustrated backdrop, floor, editorial paper sheets, floating pills, and error banner. |
 | `Services/` | What touches the device: sound out and the saved profile. Each is a protocol with a silent or in-memory stand-in. |
-| `Resources/` | The four built `.riv` rigs. Their sources are in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md). |
+| `Resources/` | The four built `.riv` rigs (sources in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md)) and the five bundled Fine Cotton Broadsheet stage PNG assets (proscenium arch, left and right ink-engraved curtains, perspective floorboards, and cotton paper grain tile). |
 
 A new screen gets its own folder. A file that two or more screens use goes in `Theme/` if it is
 about how things look, or `Services/` if it stores or plays something.
@@ -50,8 +50,8 @@ about how things look, or `Services/` if it stores or plays something.
 - A saved value that cannot be read throws a typed error. The model shows the player a notice and
   carries on with defaults. A look with an unknown part is kept and drawn as a marked fallback,
   never quietly replaced.
-- Views never touch `UserDefaults`, `Bundle` or the file system. Rigs load through
-  `RiveAvatarLoader`, once per species.
+- Views never touch `UserDefaults`, `Bundle` or the file system directly. Rigs load through
+  `RiveAvatarLoader` once per species, and broadsheet stage PNGs load through `BroadsheetArtAsset`.
 - The names and numbers inside saved values (part names, category names, ideology numbers) are
   data on people's devices. Add new ones; do not rename or renumber.
 
@@ -60,8 +60,9 @@ about how things look, or `Services/` if it stores or plays something.
 Every screen is the same theater, built the same way:
 
 1. `TheaterStageBackdrop` fills the screen edge to edge.
-2. Over it, one `VStack`: a top bar, a stage area that takes whatever height is left, and a vellum
-   sheet at the bottom that holds the controls.
+2. Over it, one `VStack`: floating white editorial paper top bar pills, a stage area that takes
+   whatever height is left, and a cotton-paper double-rule sheet at the bottom that holds the
+   controls.
 3. In the stage area, `StageFloorBand` and `AvatarView` are bottom-aligned together, so feet stay
    on the boards at every size.
 4. Notices and reveal effects are overlays. They take no layout room, so nothing under them moves.

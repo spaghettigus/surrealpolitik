@@ -32,6 +32,7 @@ public struct SurrealpolitikRootView: View {
       }
     }
     .environment(\.surrealpolitikTheme, theme)
+    .preferredColorScheme(.light)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: model.screen)
     .sensoryFeedback(.success, trigger: model.matchCompleteHapticCount) { _, _ in
       !reduceMotion

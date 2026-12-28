@@ -210,7 +210,7 @@ public struct DebateView: View {
           Text(model.compactCategoryProgressLabel)
             .font(theme.typography.hudPill)
             .monospacedDigit()
-            .foregroundStyle(theme.palette.inkOnDark)
+            .foregroundStyle(theme.palette.inkPrimary)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
 
@@ -220,8 +220,7 @@ public struct DebateView: View {
         }
         .padding(.horizontal, isCompactSE ? 10 : 13)
         .frame(minHeight: theme.metrics.minTapTarget)
-        .background(theme.palette.hudEspresso, in: Capsule())
-        .overlay(Capsule().stroke(theme.palette.hudBorder, lineWidth: 1))
+        .editorialFloatingPill()
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("debate.roadmapButton")
@@ -237,7 +236,7 @@ public struct DebateView: View {
           Text("YOU \(model.playerScoreText)")
             .font(theme.typography.hudPill)
             .monospacedDigit()
-            .foregroundStyle(theme.palette.inkOnDark)
+            .foregroundStyle(theme.palette.inkPrimary)
             .lineLimit(1)
         }
 
@@ -248,14 +247,13 @@ public struct DebateView: View {
           Text("OPP \(model.opponentScoreText)")
             .font(theme.typography.hudPill)
             .monospacedDigit()
-            .foregroundStyle(theme.palette.inkOnDark)
+            .foregroundStyle(theme.palette.inkPrimary)
             .lineLimit(1)
         }
       }
       .padding(.horizontal, isCompactSE ? 10 : 13)
-      .padding(.vertical, 7)
-      .background(theme.palette.hudEspresso, in: Capsule())
-      .overlay(Capsule().stroke(theme.palette.hudBorder, lineWidth: 1))
+      .frame(minHeight: theme.metrics.minTapTarget)
+      .editorialFloatingPill()
       .accessibilityIdentifier("debate.scoreLabel")
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(
@@ -339,17 +337,7 @@ public struct DebateView: View {
       .padding(.bottom, isCompactSE ? 10 : 14)
     }
     .frame(maxWidth: .infinity)
-    .background {
-      UnevenRoundedRectangle(
-        topLeadingRadius: theme.metrics.sheetCornerRadius,
-        bottomLeadingRadius: 0,
-        bottomTrailingRadius: 0,
-        topTrailingRadius: theme.metrics.sheetCornerRadius
-      )
-      .fill(theme.palette.vellumSheet)
-      .shadow(color: .black.opacity(0.09), radius: 14, y: -4)
-      .ignoresSafeArea(edges: .bottom)
-    }
+    .editorialPaperSheet(shadowOpacity: 0.09)
   }
 
   // MARK: - Reveal Matchup Pill & Compact Footer Sheet
@@ -366,7 +354,7 @@ public struct DebateView: View {
         if youWon {
           Image(systemName: "checkmark.circle.fill")
             .font(.caption2.weight(.bold))
-            .foregroundStyle(theme.palette.winEmerald)
+            .foregroundStyle(theme.palette.inkOnDark)
         } else if oppWon {
           Image(systemName: "xmark.circle.fill")
             .font(.caption2.weight(.bold))
@@ -376,11 +364,11 @@ public struct DebateView: View {
           .strikethrough(oppWon, color: theme.palette.loseCrimson)
       }
       .font(theme.typography.jewelBadge)
-      .foregroundStyle(oppWon ? theme.palette.inkSecondary : theme.palette.inkPrimary)
+      .foregroundStyle(oppWon ? theme.palette.inkSecondary : theme.palette.inkOnDark)
       .padding(.horizontal, 12)
       .padding(.vertical, 6)
       .background(
-        oppWon ? theme.palette.lockedStone.opacity(0.7) : theme.palette.youGold,
+        oppWon ? theme.palette.lockedStone : theme.palette.youGold,
         in: Capsule()
       )
       .overlay {
@@ -422,8 +410,7 @@ public struct DebateView: View {
     }
     .padding(.horizontal, 10)
     .padding(.vertical, 6)
-    .background(theme.palette.vellumElevated, in: Capsule())
-    .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+    .editorialFloatingPill()
     .dynamicTypeSize(...DynamicTypeSize.large)
     .accessibilityIdentifier("debate.revealMatchup")
   }
@@ -477,16 +464,6 @@ public struct DebateView: View {
     .padding(.top, isCompactSE ? 14 : 18)
     .padding(.bottom, isCompactSE ? 10 : 14)
     .frame(maxWidth: .infinity)
-    .background {
-      UnevenRoundedRectangle(
-        topLeadingRadius: theme.metrics.sheetCornerRadius,
-        bottomLeadingRadius: 0,
-        bottomTrailingRadius: 0,
-        topTrailingRadius: theme.metrics.sheetCornerRadius
-      )
-      .fill(theme.palette.vellumSheet)
-      .shadow(color: .black.opacity(0.10), radius: 14, y: -4)
-      .ignoresSafeArea(edges: .bottom)
-    }
+    .editorialPaperSheet(shadowOpacity: 0.10)
   }
 }

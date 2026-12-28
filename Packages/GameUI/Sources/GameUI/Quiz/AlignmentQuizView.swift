@@ -99,11 +99,10 @@ public struct AlignmentQuizView: View {
             .font(theme.typography.hudPill)
             .monospacedDigit()
         }
-        .foregroundStyle(theme.palette.inkOnDark)
+        .foregroundStyle(theme.palette.inkPrimary)
         .padding(.horizontal, 12)
         .frame(minHeight: theme.metrics.minTapTarget)
-        .background(theme.palette.hudEspresso, in: Capsule())
-        .overlay(Capsule().stroke(theme.palette.hudBorder, lineWidth: 1))
+        .editorialFloatingPill()
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("quiz.backButton")
@@ -123,12 +122,15 @@ public struct AlignmentQuizView: View {
               idx < activeCategoryIdx
                 ? theme.palette.youGold
                 : (idx == activeCategoryIdx
-                  ? theme.palette.inkOnDark
-                  : theme.palette.inkOnDark.opacity(0.32))
+                  ? theme.palette.inkPrimary
+                  : theme.palette.hairline)
             )
             .frame(width: isCompactSE ? 16 : 22, height: 5)
         }
       }
+      .padding(.horizontal, 12)
+      .frame(minHeight: theme.metrics.minTapTarget)
+      .editorialFloatingPill()
       .accessibilityHidden(true)
     }
     .dynamicTypeSize(...DynamicTypeSize.large)
@@ -221,7 +223,7 @@ public struct AlignmentQuizView: View {
 
             Text("★ YOU 2× \(leaning.displayName.uppercased())")
               .font(theme.typography.jewelBadge)
-              .foregroundStyle(theme.palette.inkPrimary)
+              .foregroundStyle(theme.palette.inkOnDark)
               .lineLimit(1)
               .minimumScaleFactor(0.8)
               .padding(.horizontal, 10)
@@ -264,16 +266,6 @@ public struct AlignmentQuizView: View {
     .padding(.top, isCompactSE ? 14 : 18)
     .padding(.bottom, isCompactSE ? 10 : 16)
     .frame(maxWidth: .infinity)
-    .background {
-      UnevenRoundedRectangle(
-        topLeadingRadius: theme.metrics.sheetCornerRadius,
-        bottomLeadingRadius: 0,
-        bottomTrailingRadius: 0,
-        topTrailingRadius: theme.metrics.sheetCornerRadius
-      )
-      .fill(theme.palette.vellumSheet)
-      .shadow(color: .black.opacity(0.08), radius: 14, y: -4)
-      .ignoresSafeArea(edges: .bottom)
-    }
+    .editorialPaperSheet()
   }
 }

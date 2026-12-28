@@ -1,8 +1,34 @@
 import GameCore
 import SwiftUI
+import UIKit
 
-/// Unified Light Surreal 1920s Theater stage shell shared across all screens.
-/// Quiet vintage paper-moon theater framing bold hand-inked surreal Rive avatars.
+/// Cached loader for the bundled Fine Cotton Broadsheet stage PNGs in `Bundle.module`.
+public enum BroadsheetArtAsset: String, CaseIterable, Sendable {
+  case archTop = "broadsheet_arch_top"
+  case curtainLeft = "broadsheet_curtain_left"
+  case curtainRight = "broadsheet_curtain_right"
+  case floorBoards = "broadsheet_floor_boards"
+  case cottonPaperGrain = "cotton_paper_grain"
+
+  private static var cache: [BroadsheetArtAsset: UIImage] = [:]
+
+  public static func image(for asset: BroadsheetArtAsset) -> UIImage? {
+    if let cached = cache[asset] {
+      return cached
+    }
+    let loaded: UIImage? =
+      UIImage(named: asset.rawValue, in: .module, with: nil)
+      ?? Bundle.module.url(forResource: asset.rawValue, withExtension: "png")
+      .flatMap { UIImage(contentsOfFile: $0.path) }
+    if let loaded {
+      cache[asset] = loaded
+    }
+    return loaded
+  }
+}
+
+/// Unified Fine Cotton Broadsheet 1920s Theater stage shell shared across all screens.
+/// White archival cotton paper + monochrome ink-engraved proscenium arch, curtains, and floorboards.
 public struct TheaterStageBackdrop: View {
   public let route: SurrealpolitikRoute
   public let showBoardFloor: Bool
@@ -18,6 +44,7 @@ public struct TheaterStageBackdrop: View {
   }
 
   @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   public init(
     route: SurrealpolitikRoute,
@@ -37,10 +64,14 @@ public struct TheaterStageBackdrop: View {
     GeometryReader { proxy in
       let w = proxy.size.width
       let h = proxy.size.height
-      let curtainW = theme.curtainWidth(for: route, containerWidth: w)
+      let isRegular = horizontalSizeClass == .regular
+      let archAspect: CGFloat = 285.0 / 718.0
+      let archHeight: CGFloat = isRegular ? min(w * archAspect, 240) : w * archAspect
+      let curtainHeight: CGFloat = isRegular ? min(h * 0.66, 600) : min(h * 0.58, 410)
+      let curtainFallbackW = theme.curtainWidth(for: route, containerWidth: w)
 
       ZStack(alignment: .top) {
-        // 1. Warm sunlit vellum sky backdrop
+        // 1. Pure gallery-white archival cotton paper base gradient
         LinearGradient(
           colors: [
             theme.palette.stageSunlitTop,
@@ -51,36 +82,68 @@ public struct TheaterStageBackdrop: View {
           endPoint: .bottom
         )
 
-        // 2. Subtle studio sunburst rays & spotlight cones
+        // 2. Seamless archival cotton paper grain tile edge-to-edge under safe area
+        if let grain = BroadsheetArtAsset.image(for: .cottonPaperGrain) {
+          Image(uiImage: grain)
+            .resizable(resizingMode: .tile)
+            .opacity(theme.palette.paperGrainOpacity)
+            .allowsHitTesting(false)
+        }
+
+        // 3. Subtle warm paper spotlight wash behind active winner on reveal
         Canvas { ctx, size in
           drawSpotlights(in: &ctx, size: size)
         }
         .allowsHitTesting(false)
 
-        // 3. Wooden theater boards at the stage base (aligned cleanly underfoot!)
+        // 4. Engraved perspective oak floorboards at the stage base (when enabled on backdrop)
         if showBoardFloor {
           VStack(spacing: 0) {
             Spacer(minLength: 0)
-            stageWoodenFloor(width: w, height: floorHeight ?? max(210, h * 0.28))
+            StageFloorBand(height: floorHeight ?? max(180, h * 0.24))
           }
         }
 
-        // 4. Hanging 1920s paper moon & twin Art Deco brass theater globes
-        let pelmetH: CGFloat = h < 720 ? 78 : 102
-        hangingStageProps(width: w, topOffset: pelmetH - 4)
-
-        // 5. Left & right crimson velvet curtains spanning full screen edge-to-edge
-        HStack(spacing: 0) {
-          velvetCurtain(isLeft: true, width: curtainW, height: h)
+        // 5. Full-bleed monochrome ink-engraved linen curtains flanking left & right edges
+        HStack(alignment: .top, spacing: 0) {
+          broadsheetCurtain(
+            asset: .curtainLeft,
+            height: curtainHeight,
+            fallbackWidth: curtainFallbackW,
+            isRegular: isRegular
+          )
           Spacer(minLength: 0)
-          velvetCurtain(isLeft: false, width: curtainW, height: h)
+          broadsheetCurtain(
+            asset: .curtainRight,
+            height: curtainHeight,
+            fallbackWidth: curtainFallbackW,
+            isRegular: isRegular
+          )
+        }
+        .padding(.top, archHeight * 0.34)
+        .allowsHitTesting(false)
+
+        // 6. Full-bleed hand-etched Art Deco proscenium arch with hanging crescent moon & stars
+        if let arch = BroadsheetArtAsset.image(for: .archTop) {
+          Image(uiImage: arch)
+            .resizable()
+            .aspectRatio(contentMode: isRegular ? .fill : .fit)
+            .frame(width: w, height: archHeight, alignment: .top)
+            .clipped()
+            .allowsHitTesting(false)
+        } else {
+          Rectangle()
+            .fill(theme.palette.curtainRed)
+            .frame(width: w, height: archHeight * 0.5)
+            .overlay(alignment: .bottom) {
+              Rectangle()
+                .fill(theme.palette.hairline)
+                .frame(height: theme.metrics.hairlineWidth)
+            }
         }
 
-        // 6. Top velvet proscenium pelmet with gold trim
-        topPelmet(width: w, height: pelmetH)
-
         if dimmed {
-          Color.black.opacity(0.28)
+          Color.black.opacity(0.24)
         }
       }
       .frame(width: w, height: h)
@@ -89,28 +152,63 @@ public struct TheaterStageBackdrop: View {
     .accessibilityHidden(true)
   }
 
+  @ViewBuilder
+  private func broadsheetCurtain(
+    asset: BroadsheetArtAsset,
+    height: CGFloat,
+    fallbackWidth: CGFloat,
+    isRegular: Bool
+  ) -> some View {
+    if let img = BroadsheetArtAsset.image(for: asset) {
+      let maxWidth: CGFloat = isRegular ? 156 : 96
+      Image(uiImage: img)
+        .resizable()
+        .aspectRatio(contentMode: .fit)
+        .frame(height: height)
+        .frame(maxWidth: maxWidth, alignment: asset == .curtainLeft ? .leading : .trailing)
+    } else {
+      Rectangle()
+        .fill(theme.palette.curtainRed)
+        .frame(width: fallbackWidth, height: height)
+        .overlay(alignment: asset == .curtainLeft ? .trailing : .leading) {
+          Rectangle()
+            .fill(theme.palette.curtainShadow)
+            .frame(width: theme.metrics.hairlineWidth)
+        }
+    }
+  }
+
   private func drawSpotlights(in ctx: inout GraphicsContext, size: CGSize) {
-    let beamColor = theme.palette.spotlightWarm
     switch spotlightSide {
     case .balanced:
-      drawCone(
-        &ctx, topX: size.width * 0.28, bottomX: size.width * 0.26, size: size, opacity: 0.45,
-        color: beamColor)
-      drawCone(
-        &ctx, topX: size.width * 0.72, bottomX: size.width * 0.74, size: size, opacity: 0.45,
-        color: beamColor)
+      return
     case .leftWinner:
       drawCone(
-        &ctx, topX: size.width * 0.28, bottomX: size.width * 0.28, size: size, opacity: 0.80,
-        color: beamColor)
+        &ctx,
+        topX: size.width * 0.28,
+        bottomX: size.width * 0.28,
+        size: size,
+        opacity: 0.72,
+        color: theme.palette.youGoldSurface
+      )
     case .rightWinner:
       drawCone(
-        &ctx, topX: size.width * 0.72, bottomX: size.width * 0.72, size: size, opacity: 0.80,
-        color: beamColor)
+        &ctx,
+        topX: size.width * 0.72,
+        bottomX: size.width * 0.72,
+        size: size,
+        opacity: 0.72,
+        color: theme.palette.oppCobaltSurface
+      )
     case .centerSolo:
       drawCone(
-        &ctx, topX: size.width * 0.50, bottomX: size.width * 0.50, size: size, opacity: 0.65,
-        color: beamColor)
+        &ctx,
+        topX: size.width * 0.50,
+        bottomX: size.width * 0.50,
+        size: size,
+        opacity: 0.45,
+        color: theme.palette.spotlightWarm
+      )
     }
   }
 
@@ -123,146 +221,112 @@ public struct TheaterStageBackdrop: View {
     color: Color
   ) {
     var path = Path()
-    path.move(to: CGPoint(x: topX - 18, y: 112))
-    path.addLine(to: CGPoint(x: topX + 18, y: 112))
-    path.addLine(to: CGPoint(x: bottomX + size.width * 0.28, y: size.height * 0.86))
-    path.addLine(to: CGPoint(x: bottomX - size.width * 0.28, y: size.height * 0.86))
+    path.move(to: CGPoint(x: topX - 24, y: 96))
+    path.addLine(to: CGPoint(x: topX + 24, y: 96))
+    path.addLine(to: CGPoint(x: bottomX + size.width * 0.28, y: size.height * 0.84))
+    path.addLine(to: CGPoint(x: bottomX - size.width * 0.28, y: size.height * 0.84))
     path.closeSubpath()
     ctx.fill(
       path,
       with: .linearGradient(
         Gradient(colors: [color.opacity(opacity), color.opacity(0.0)]),
-        startPoint: CGPoint(x: topX, y: 112),
-        endPoint: CGPoint(x: bottomX, y: size.height * 0.86)
+        startPoint: CGPoint(x: topX, y: 96),
+        endPoint: CGPoint(x: bottomX, y: size.height * 0.84)
       )
     )
   }
+}
 
-  private func hangingStageProps(width: CGFloat, topOffset: CGFloat) -> some View {
-    HStack(alignment: .top, spacing: 0) {
-      Spacer(minLength: 0)
-      sconceLamp
-      Spacer(minLength: 0)
-      hangingMoon
-      Spacer(minLength: 0)
-      sconceLamp
-      Spacer(minLength: 0)
-    }
-    .frame(width: min(width * 0.74, 340))
-    .padding(.top, topOffset)
+/// Reusable cotton-paper bottom sheet styling with crisp hairline outer stroke,
+/// inner double-rule editorial border, subtle archival paper grain, and soft neutral drop shadow.
+public struct EditorialPaperSheetModifier: ViewModifier {
+  @Environment(\.surrealpolitikTheme) private var theme
+  let shadowOpacity: Double
+  let shadowRadius: CGFloat
+
+  public init(shadowOpacity: Double = 0.08, shadowRadius: CGFloat = 14) {
+    self.shadowOpacity = shadowOpacity
+    self.shadowRadius = shadowRadius
   }
 
-  private var sconceLamp: some View {
-    VStack(spacing: 0) {
-      Rectangle()
-        .fill(theme.palette.inkSecondary.opacity(0.55))
-        .frame(width: 1.5, height: 14)
+  public func body(content: Content) -> some View {
+    let sheetShape = UnevenRoundedRectangle(
+      topLeadingRadius: theme.metrics.sheetCornerRadius,
+      bottomLeadingRadius: 0,
+      bottomTrailingRadius: 0,
+      topTrailingRadius: theme.metrics.sheetCornerRadius
+    )
+    let innerShape = UnevenRoundedRectangle(
+      topLeadingRadius: max(0, theme.metrics.sheetCornerRadius - 3),
+      bottomLeadingRadius: 0,
+      bottomTrailingRadius: 0,
+      topTrailingRadius: max(0, theme.metrics.sheetCornerRadius - 3)
+    )
 
-      // Art Deco brass pendant cap + glowing milk-glass theater globe
-      UnevenRoundedRectangle(
-        topLeadingRadius: 8,
-        bottomLeadingRadius: 1,
-        bottomTrailingRadius: 1,
-        topTrailingRadius: 8
-      )
-      .fill(theme.palette.brassAccent)
-      .overlay {
-        UnevenRoundedRectangle(
-          topLeadingRadius: 8,
-          bottomLeadingRadius: 1,
-          bottomTrailingRadius: 1,
-          topTrailingRadius: 8
-        )
-        .stroke(theme.palette.inkPrimary.opacity(0.6), lineWidth: 1)
-      }
-      .frame(width: 18, height: 7)
+    content
+      .background {
+        ZStack {
+          sheetShape
+            .fill(theme.palette.vellumSheet)
+            .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius, y: -4)
 
-      Circle()
-        .fill(
-          RadialGradient(
-            colors: [.white, theme.palette.youGoldSurface],
-            center: .center,
-            startRadius: 1,
-            endRadius: 9
-          )
-        )
-        .overlay(Circle().stroke(theme.palette.inkSecondary.opacity(0.75), lineWidth: 1.2))
-        .frame(width: 15, height: 15)
-        .offset(y: -2)
-        .shadow(color: theme.palette.youGold.opacity(0.35), radius: 5, y: 2)
-    }
-  }
+          if let grain = BroadsheetArtAsset.image(for: .cottonPaperGrain) {
+            Image(uiImage: grain)
+              .resizable(resizingMode: .tile)
+              .opacity(theme.palette.paperGrainOpacity * 0.72)
+              .clipShape(sheetShape)
+              .allowsHitTesting(false)
+          }
 
-  private var hangingMoon: some View {
-    VStack(spacing: 0) {
-      Rectangle()
-        .fill(theme.palette.inkSecondary.opacity(0.45))
-        .frame(width: 1.5, height: 14)
-      Image(systemName: "moon.fill")
-        .font(.system(size: 26, weight: .regular))
-        .foregroundStyle(theme.palette.youGoldSurface)
-        .overlay {
-          Image(systemName: "moon")
-            .font(.system(size: 26, weight: .light))
-            .foregroundStyle(theme.palette.inkSecondary)
+          sheetShape
+            .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+
+          innerShape
+            .stroke(theme.palette.doubleRule.opacity(0.72), lineWidth: 0.75)
+            .padding(.top, 3)
+            .padding(.horizontal, 3)
         }
-        .rotationEffect(.degrees(-14))
-    }
-  }
-
-  private func velvetCurtain(isLeft: Bool, width: CGFloat, height: CGFloat) -> some View {
-    ZStack(alignment: isLeft ? .trailing : .leading) {
-      LinearGradient(
-        colors: isLeft
-          ? [theme.palette.curtainShadow, theme.palette.curtainRed, theme.palette.curtainShadow]
-          : [theme.palette.curtainShadow, theme.palette.curtainRed, theme.palette.curtainShadow],
-        startPoint: .leading,
-        endPoint: .trailing
-      )
-      .frame(width: width, height: height)
-
-      // Crisp inner gold trim & tieback ring
-      Rectangle()
-        .fill(theme.palette.brassAccent.opacity(0.85))
-        .frame(width: 1.8, height: height)
-
-      Circle()
-        .fill(theme.palette.youGold)
-        .overlay(Circle().stroke(theme.palette.inkPrimary.opacity(0.45), lineWidth: 1))
-        .frame(width: 9, height: 9)
-        .offset(x: isLeft ? 4 : -4, y: -height * 0.08)
-    }
-  }
-
-  private func topPelmet(width: CGFloat, height: CGFloat) -> some View {
-    VStack(spacing: 0) {
-      LinearGradient(
-        colors: [theme.palette.curtainShadow, theme.palette.curtainRed],
-        startPoint: .top,
-        endPoint: .bottom
-      )
-      .frame(width: width, height: height)
-      .overlay(alignment: .bottom) {
-        Rectangle()
-          .fill(theme.palette.brassAccent)
-          .frame(height: 2.5)
+        .ignoresSafeArea(edges: .bottom)
       }
-    }
+  }
+}
+
+/// Reusable pure-white floating editorial pill styling for top-bar chrome across all screens.
+public struct EditorialPillStyle: ViewModifier {
+  @Environment(\.surrealpolitikTheme) private var theme
+  let isCircle: Bool
+
+  public init(isCircle: Bool = false) {
+    self.isCircle = isCircle
   }
 
-  private func stageWoodenFloor(width: CGFloat, height: CGFloat) -> some View {
-    ZStack(alignment: .top) {
-      LinearGradient(
-        colors: [theme.palette.stageBoards, theme.palette.stageSunlitBottom],
-        startPoint: .top,
-        endPoint: .bottom
-      )
-      .frame(width: width, height: height)
-
-      Rectangle()
-        .fill(theme.palette.stageBoardsLine)
-        .frame(height: 1.5)
+  public func body(content: Content) -> some View {
+    if isCircle {
+      content
+        .background(theme.palette.vellumElevated, in: Circle())
+        .overlay(Circle().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth))
+        .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+    } else {
+      content
+        .background(theme.palette.vellumElevated, in: Capsule())
+        .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth))
+        .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
     }
+  }
+}
+
+extension View {
+  /// Applies the shared Fine Cotton Broadsheet double-rule paper sheet surface.
+  public func editorialPaperSheet(
+    shadowOpacity: Double = 0.08,
+    shadowRadius: CGFloat = 14
+  ) -> some View {
+    modifier(EditorialPaperSheetModifier(shadowOpacity: shadowOpacity, shadowRadius: shadowRadius))
+  }
+
+  /// Applies the shared pure-white floating editorial paper pill chrome.
+  public func editorialFloatingPill(isCircle: Bool = false) -> some View {
+    modifier(EditorialPillStyle(isCircle: isCircle))
   }
 }
 
@@ -351,7 +415,7 @@ public struct RevealSurrealOverlay: View {
               .font(.system(size: 11, weight: .bold))
           }
           .foregroundStyle(theme.palette.youGold)
-          .shadow(color: theme.palette.inkPrimary.opacity(0.35), radius: 1, y: 1)
+          .shadow(color: theme.palette.inkPrimary.opacity(0.25), radius: 1, y: 1)
           .position(x: dizzyX, y: dizzyY)
           .offset(y: appeared ? -3 : 3)
         }
@@ -380,8 +444,8 @@ public struct RevealSurrealOverlay: View {
   }
 }
 
-/// Warm wooden theater floor strip anchored directly beneath full-body debaters inside
-/// a stage viewport so every candidate's shoes and shadow rest squarely on the boards.
+/// Engraved perspective light-oak floor strip anchored directly beneath full-body debaters
+/// inside a stage viewport so every candidate's shoes and shadow rest squarely on the boards.
 public struct StageFloorBand: View {
   public let height: CGFloat
   public let horizontalInset: CGFloat
@@ -394,20 +458,39 @@ public struct StageFloorBand: View {
   }
 
   public var body: some View {
-    ZStack(alignment: .top) {
-      LinearGradient(
-        colors: [theme.palette.stageBoards, theme.palette.stageSunlitBottom],
-        startPoint: .top,
-        endPoint: .bottom
-      )
-      .frame(maxWidth: .infinity)
-      .frame(height: height)
+    Group {
+      if let floorImage = BroadsheetArtAsset.image(for: .floorBoards) {
+        ZStack(alignment: .top) {
+          Image(uiImage: floorImage)
+            .resizable()
+            .aspectRatio(contentMode: .fill)
+            .frame(maxWidth: .infinity)
+            .frame(height: max(height + 16, 62), alignment: .top)
+            .clipped()
 
-      Rectangle()
-        .fill(theme.palette.stageBoardsLine)
-        .frame(height: 1.5)
+          Rectangle()
+            .fill(theme.palette.stageBoardsLine.opacity(0.35))
+            .frame(height: theme.metrics.hairlineWidth)
+        }
+        .frame(height: height, alignment: .bottom)
+        .clipped()
+      } else {
+        ZStack(alignment: .top) {
+          LinearGradient(
+            colors: [theme.palette.stageBoards, theme.palette.stageSunlitBottom],
+            startPoint: .top,
+            endPoint: .bottom
+          )
+          .frame(maxWidth: .infinity)
+          .frame(height: height)
+
+          Rectangle()
+            .fill(theme.palette.stageBoardsLine)
+            .frame(height: 1.5)
+        }
+        .padding(.horizontal, horizontalInset)
+      }
     }
-    .padding(.horizontal, horizontalInset)
     .allowsHitTesting(false)
     .accessibilityHidden(true)
   }
@@ -444,21 +527,21 @@ public struct SurrealErrorBanner: View {
         Text("OK")
           .font(theme.typography.jewelBadge)
           .foregroundStyle(theme.palette.inkPrimary)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 5)
+          .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
           .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth))
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Dismiss notice")
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
-    .background(theme.palette.loseCrimson.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
     .overlay {
       RoundedRectangle(cornerRadius: 12)
-        .stroke(theme.palette.loseCrimson.opacity(0.45), lineWidth: 1)
+        .stroke(theme.palette.loseCrimson.opacity(0.55), lineWidth: 1)
     }
+    .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
     .accessibilityIdentifier("surreal.errorBanner")
   }
 }

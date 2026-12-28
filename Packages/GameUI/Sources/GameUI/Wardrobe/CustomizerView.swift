@@ -89,11 +89,10 @@ public struct CustomizerView: View {
           Text("DONE")
             .font(theme.typography.hudPill)
         }
-        .foregroundStyle(theme.palette.inkOnDark)
+        .foregroundStyle(theme.palette.inkPrimary)
         .padding(.horizontal, 14)
         .frame(minHeight: theme.metrics.minTapTarget)
-        .background(theme.palette.hudEspresso, in: Capsule())
-        .overlay(Capsule().stroke(theme.palette.hudBorder, lineWidth: 1))
+        .editorialFloatingPill()
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("customizer.doneButton")
@@ -103,7 +102,10 @@ public struct CustomizerView: View {
       Text("WARDROBE")
         .font(.system(.caption, design: .serif, weight: .bold))
         .tracking(1.6)
-        .foregroundStyle(theme.palette.youGoldSurface)
+        .foregroundStyle(theme.palette.inkPrimary)
+        .padding(.horizontal, 14)
+        .frame(minHeight: theme.metrics.minTapTarget)
+        .editorialFloatingPill()
         .accessibilityAddTraits(.isHeader)
     }
     .dynamicTypeSize(...DynamicTypeSize.large)
@@ -281,17 +283,7 @@ public struct CustomizerView: View {
     .padding(.top, isCompactSE ? 14 : 18)
     .padding(.bottom, isCompactSE ? 10 : 16)
     .frame(maxWidth: .infinity)
-    .background {
-      UnevenRoundedRectangle(
-        topLeadingRadius: theme.metrics.sheetCornerRadius,
-        bottomLeadingRadius: 0,
-        bottomTrailingRadius: 0,
-        topTrailingRadius: theme.metrics.sheetCornerRadius
-      )
-      .fill(theme.palette.vellumSheet)
-      .shadow(color: .black.opacity(0.08), radius: 14, y: -4)
-      .ignoresSafeArea(edges: .bottom)
-    }
+    .editorialPaperSheet()
   }
 
   private func shortAccessoryLabel(_ raw: String) -> String {

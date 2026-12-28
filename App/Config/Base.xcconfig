@@ -5,6 +5,8 @@ SWIFT_VERSION = 6.0
 SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
 SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
 GENERATE_INFOPLIST_FILE = YES
+// RiveRuntime is a dynamic framework that Xcode embeds in Frameworks/.
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
 INFOPLIST_KEY_CFBundleDisplayName = Surrealpolitik
 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 INFOPLIST_KEY_UILaunchScreen_Generation = YES

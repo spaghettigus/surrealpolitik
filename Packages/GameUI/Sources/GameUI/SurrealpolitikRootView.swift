@@ -1,39 +1,38 @@
 import SwiftUI
 
-/// Top-level entry view rendered by SurrealpolitikApp.
+/// Top-level route-aware entry view rendered by `SurrealpolitikApp`.
 public struct SurrealpolitikRootView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var model: MatchFlowModel
+  private let theme: SurrealpolitikTheme
 
-  public init(model: MatchFlowModel? = nil) {
+  public init(
+    model: MatchFlowModel? = nil,
+    theme: SurrealpolitikTheme = .lightSurreal
+  ) {
     _model = State(
       initialValue: model ?? MatchFlowModel(launchConfiguration: .fromProcessArguments())
     )
+    self.theme = theme
   }
 
   public var body: some View {
     Group {
       switch model.screen {
-      case .chooseBase:
-        ChooseBaseView(model: model) { compact, regular in
-          IdeologyCompassView(
-            selected: model.chosenBase,
-            playerBase: model.chosenBase,
-            rules: model.rules,
-            isEnabled: true,
-            compact: compact,
-            regular: regular
-          ) { ideology in
-            model.selectBase(ideology)
-          }
-        }
+      case .home:
+        HomeView(model: model)
+      case .quiz:
+        AlignmentQuizView(model: model)
+      case .customizer:
+        CustomizerView(model: model)
       case .debate:
         DebateView(model: model)
       case .result:
         MatchResultView(model: model)
       }
     }
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.screen)
+    .environment(\.surrealpolitikTheme, theme)
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: model.screen)
     .sensoryFeedback(.success, trigger: model.matchCompleteHapticCount) { _, _ in
       !reduceMotion
     }

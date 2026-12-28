@@ -3,7 +3,7 @@ import GameWire
 import Logging
 
 /// Orchestrates queue eviction, active-match forfeit, atomic account scrub/deletion,
-/// socket teardown, and inline Apple token revocation in strict order.
+/// socket teardown, and single-row inline Apple token revocation in strict order.
 public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Duration {
   private let store: any MatchStore
   private let matchmaker: MatchmakerActor<C>
@@ -32,12 +32,14 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
   public func deleteAccount(
     userId: UUID, enqueueRevocation: Bool
   ) async throws -> AccountDeletionResult {
-    // 1. Evict user from matchmaking queue so they cannot be paired mid-deletion.
-    await matchmaker.evictUser(userId)
+    // 1. Evict user from matchmaking queue and wait for any in-flight pairing involving them.
+    await matchmaker.evictUser(userId, waitForInFlightPairing: true)
 
     // 2. If user has an active match, load/takeover the room and execute the quit-forfeit path
     //    so the opponent receives matchFinished and Postgres commits the finished match.
-    if let matchId = try await store.findActiveMatch(for: userId) {
+    //    Retry once if a local room was fenced out mid-drain before the forfeit committed.
+    for attempt in 0..<2 {
+      guard let matchId = try await store.findActiveMatch(for: userId) else { break }
       do {
         let room = try await registry.roomForReconnect(matchId: matchId)
         if let seat = room.seats.seat(of: userId) {
@@ -45,9 +47,12 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
         }
       } catch MatchStoreError.matchNotInProgress, MatchStoreError.matchVoided {
         // The match already ended between lookup and takeover; proceed to the atomic transaction.
+        break
+      } catch RoomRegistryError.draining {
+        throw RoomRegistryError.draining
       } catch {
         logger.warning(
-          "Could not forfeit active match \(matchId) before deleting user \(userId): \(String(reflecting: error))"
+          "Could not forfeit active match \(matchId) on attempt \(attempt + 1): \(String(reflecting: type(of: error)))"
         )
       }
     }
@@ -59,9 +64,9 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
     // 4. Close any live WebSocket for this user with 4004 (unauthorized).
     await connections.closeUser(userId, code: .unauthorized)
 
-    // 5. Attempt inline Apple /auth/revoke once when a revocation row was enqueued.
-    if enqueueRevocation, case .deleted(let revocationEnqueued) = result, revocationEnqueued {
-      await revocationOutbox?.processDueRevocations()
+    // 5. Attempt inline Apple /auth/revoke once for ONLY the newly enqueued row.
+    if enqueueRevocation, case .deleted(let revocationId) = result, let revocationId {
+      await revocationOutbox?.processRevocation(id: revocationId)
     }
 
     return result

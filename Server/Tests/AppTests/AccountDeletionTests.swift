@@ -7,6 +7,7 @@ import GameCore
 import GameWire
 import JWT
 import Logging
+import Synchronization
 import Testing
 import Vapor
 import VaporTesting
@@ -55,17 +56,44 @@ private struct S2SRSAKeypair: Sendable {
     func verify(using _: some JWTAlgorithm) throws {}
   }
 
+  private struct ObjectNotificationJWT: JWTPayload {
+    let iss: IssuerClaim
+    let aud: AudienceClaim
+    let iat: IssuedAtClaim
+    let jti: String
+    let events: AppleServerNotificationEvent
+
+    func verify(using _: some JWTAlgorithm) throws {}
+  }
+
   func signNotification(
     type: String,
     sub: String,
     iss: String = AppleSignInConfig.appleIssuer,
     aud: String = AppleSignInConfig.defaultBundleId,
+    iat: Date = Date(),
+    eventTimeMs: Int64? = nil,
+    eventsAsObject: Bool = false,
     headerKid: String? = nil
   ) async throws -> String {
+    let effectiveEventMs = eventTimeMs ?? (Int64(iat.timeIntervalSince1970 * 1_000) + 1_000)
+    let keys = JWTKeyCollection()
+    let effectiveKid = JWKIdentifier(string: headerKid ?? kid)
+    await keys.add(rsa: privateKey, digestAlgorithm: .sha256, kid: effectiveKid)
+    if eventsAsObject {
+      let payload = ObjectNotificationJWT(
+        iss: IssuerClaim(value: iss),
+        aud: AudienceClaim(value: [aud]),
+        iat: IssuedAtClaim(value: iat),
+        jti: UUID().uuidString,
+        events: AppleServerNotificationEvent(
+          type: type, sub: sub, eventTime: effectiveEventMs, isPrivateEmail: true))
+      return try await keys.sign(payload, kid: effectiveKid)
+    }
     let eventsObj: [String: String] = [
       "type": type,
       "sub": sub,
-      "event_time": "1735400000000",
+      "event_time": String(effectiveEventMs),
       "is_private_email": "true",
     ]
     let eventsJSON = try String(
@@ -73,12 +101,9 @@ private struct S2SRSAKeypair: Sendable {
     let payload = NotificationJWT(
       iss: IssuerClaim(value: iss),
       aud: AudienceClaim(value: [aud]),
-      iat: IssuedAtClaim(value: Date()),
+      iat: IssuedAtClaim(value: iat),
       jti: UUID().uuidString,
       events: eventsJSON)
-    let keys = JWTKeyCollection()
-    let effectiveKid = JWKIdentifier(string: headerKid ?? kid)
-    await keys.add(rsa: privateKey, digestAlgorithm: .sha256, kid: effectiveKid)
     return try await keys.sign(payload, kid: effectiveKid)
   }
 
@@ -98,9 +123,11 @@ private actor StubRevoker: AppleTokenRevoking {
 
   private(set) var calls: [Call] = []
   private var failuresRemaining: Int
+  private var failureError: AppleRevocationError
 
-  init(failFirst: Int = 0) {
+  init(failFirst: Int = 0, failureError: AppleRevocationError = .upstreamStatus(503)) {
     self.failuresRemaining = failFirst
+    self.failureError = failureError
   }
 
   func setFailuresRemaining(_ count: Int) {
@@ -111,8 +138,23 @@ private actor StubRevoker: AppleTokenRevoking {
     calls.append(Call(refreshToken: refreshToken, clientSecret: clientSecret))
     if failuresRemaining > 0 {
       failuresRemaining -= 1
-      throw AppleRevocationError.upstreamStatus(503)
+      throw failureError
     }
+  }
+}
+
+private struct StubVaporClient: Client {
+  let eventLoop: any EventLoop
+  let handler: @Sendable (ClientRequest) async throws -> ClientResponse
+
+  func delegating(to eventLoop: any EventLoop) -> any Client {
+    StubVaporClient(eventLoop: eventLoop, handler: handler)
+  }
+
+  func send(_ request: ClientRequest) -> EventLoopFuture<ClientResponse> {
+    let promise = eventLoop.makePromise(of: ClientResponse.self)
+    promise.completeWithTask { try await handler(request) }
+    return promise.futureResult
   }
 }
 
@@ -144,7 +186,10 @@ struct AccountDeletionUnitTests {
       sessionTokenHash: SessionTokenHasher.hash("tok-rot"),
       sessionLifetimeDays: 90)
     let deleted = try await store.deleteAccount(userId: signIn.userId, enqueueRevocation: true)
-    #expect(deleted == .deleted(revocationEnqueued: true))
+    guard case .deleted(let revId) = deleted, revId != nil else {
+      Issue.record("Expected .deleted with non-nil revocationId, got \(deleted)")
+      return
+    }
     #expect(await store.allAppleRevocations().count == 1)
 
     let revoker = StubRevoker(failFirst: 0)
@@ -198,6 +243,214 @@ struct AccountDeletionUnitTests {
       _ = try await store.deleteAccount(userId: u1, enqueueRevocation: true)
     }
     #expect(try await store.loadAccountProfile(userId: u1) != nil)
+  }
+
+  @Test(
+    "AppleRevocationOutbox single-row inline revoke skips backlog, atomic leases block duplicates, config errors keep attempts, and maxAttempts drops"
+  )
+  func outboxHardeningBehaviors() async throws {
+    let key1 = SymmetricKey(size: .bits256)
+    let key2 = SymmetricKey(size: .bits256)
+    let cipherV1 = try AppleTokenCipher(keys: [1: key1], activeKeyVersion: 1)
+    let cipherV2Only = try AppleTokenCipher(keys: [2: key2], activeKeyVersion: 2)
+    let cipherBoth = try AppleTokenCipher(keys: [1: key1, 2: key2], activeKeyVersion: 2)
+
+    let nowBox = Mutex(Date(timeIntervalSince1970: 1_800_000_000))
+    let store = InMemoryMatchStore(now: { nowBox.withLock { $0 } })
+
+    let enc1 = try cipherV1.encrypt("backlog-token")
+    let enc2 = try cipherBoth.encrypt("inline-token")
+
+    let u1 = try await store.signInWithApple(
+      appleSub: "sub-backlog",
+      encryptedRefreshToken: enc1.ciphertext,
+      tokenKeyVersion: enc1.keyVersion,
+      sessionTokenHash: SessionTokenHasher.hash("tok-b1"),
+      sessionLifetimeDays: 90)
+    let u2 = try await store.signInWithApple(
+      appleSub: "sub-inline",
+      encryptedRefreshToken: enc2.ciphertext,
+      tokenKeyVersion: enc2.keyVersion,
+      sessionTokenHash: SessionTokenHasher.hash("tok-b2"),
+      sessionLifetimeDays: 90)
+
+    _ = try await store.deleteAccount(userId: u1.userId, enqueueRevocation: true)
+    let deleted2 = try await store.deleteAccount(userId: u2.userId, enqueueRevocation: true)
+    guard case .deleted(let inlineId?) = deleted2 else {
+      Issue.record("Expected inline revocation id")
+      return
+    }
+
+    // 1. Single-row inline revoke ONLY processes inlineId and leaves backlog-token untouched.
+    let revoker = StubRevoker()
+    let outbox = AppleRevocationOutbox(
+      store: store,
+      cipher: cipherBoth,
+      mintClientSecret: { "sec" },
+      revoker: revoker,
+      clock: TestClock(),
+      logger: Logger(label: "test.inline"))
+    await outbox.processRevocation(id: inlineId)
+    #expect(await revoker.calls.map(\.refreshToken) == ["inline-token"])
+    #expect(await store.allAppleRevocations().count == 1)
+
+    // 2. Missing historical key (configuration/cipher error) defers WITHOUT incrementing attempts!
+    let misconfiguredOutbox = AppleRevocationOutbox(
+      store: store,
+      cipher: cipherV2Only,
+      mintClientSecret: { "sec" },
+      revoker: StubRevoker(),
+      clock: TestClock(),
+      logger: Logger(label: "test.misconfig"))
+    await misconfiguredOutbox.processDueRevocations()
+    let afterCipherErr = try #require(await store.allAppleRevocations().first)
+    #expect(afterCipherErr.attempts == 0)
+    #expect(afterCipherErr.nextAttemptAt > nowBox.withLock { $0 })
+
+    // 3. Atomic claim lease prevents a second immediate sweep from double-processing.
+    nowBox.withLock { $0 = afterCipherErr.nextAttemptAt.addingTimeInterval(1) }
+    let firstClaim = try await store.claimDueAppleRevocations(limit: 10, leaseSeconds: 60)
+    let secondClaim = try await store.claimDueAppleRevocations(limit: 10, leaseSeconds: 60)
+    #expect(firstClaim.count == 1)
+    #expect(secondClaim.isEmpty)
+
+    // 4. Transient 503 failures exhaust maxAttempts and drop the row.
+    let failingRevoker = StubRevoker(failFirst: 100, failureError: .upstreamStatus(503))
+    let failingOutbox = AppleRevocationOutbox(
+      store: store,
+      cipher: cipherBoth,
+      mintClientSecret: { "sec" },
+      revoker: failingRevoker,
+      clock: TestClock(),
+      logger: Logger(label: "test.exhaust"))
+    for _ in 0..<AppleRevocationOutbox<TestClock>.maxAttempts {
+      nowBox.withLock { $0 = $0.addingTimeInterval(4_000) }
+      await failingOutbox.processDueRevocations()
+    }
+    #expect(await store.allAppleRevocations().isEmpty)
+    #expect(await failingRevoker.calls.count == AppleRevocationOutbox<TestClock>.maxAttempts)
+  }
+
+  @Test("HTTPAppleTokenRevoker encodes form fields and maps 200, 503, and 400 invalid_client")
+  func httpRevokerContract() async throws {
+    try await withApp(
+      configure: { _ in },
+      { app in
+        let config = AppleSignInConfig(
+          bundleId: "com.surrealdente.surrealpolitik",
+          teamId: "TEAM123456",
+          keyId: "KEY1234567",
+          privateKey: ES256PrivateKey())
+
+        let capturedBody = Mutex<String>("")
+        let okClient = StubVaporClient(eventLoop: app.eventLoopGroup.next()) { req in
+          let body = req.body.map { String(buffer: $0) } ?? ""
+          capturedBody.withLock { $0 = body }
+          return ClientResponse(status: .ok)
+        }
+        let okRevoker = HTTPAppleTokenRevoker(
+          config: config, client: okClient, logger: app.logger)
+        try await okRevoker.revokeRefreshToken("r-tok-123", clientSecret: "c-sec-456")
+        let form = capturedBody.withLock { $0 }
+        #expect(form.contains("client_id=com.surrealdente.surrealpolitik"))
+        #expect(form.contains("client_secret=c-sec-456"))
+        #expect(form.contains("token=r-tok-123"))
+        #expect(form.contains("token_type_hint=refresh_token"))
+
+        let invalidClientStub = StubVaporClient(eventLoop: app.eventLoopGroup.next()) { _ in
+          var headers = HTTPHeaders()
+          headers.contentType = .json
+          return ClientResponse(
+            status: .badRequest, headers: headers,
+            body: ByteBuffer(string: #"{"error":"invalid_client"}"#))
+        }
+        let badClientRevoker = HTTPAppleTokenRevoker(
+          config: config, client: invalidClientStub, logger: app.logger)
+        await #expect(throws: AppleRevocationError.configurationFailed("invalid_client")) {
+          try await badClientRevoker.revokeRefreshToken("r", clientSecret: "s")
+        }
+
+        let unavailableStub = StubVaporClient(eventLoop: app.eventLoopGroup.next()) { _ in
+          ClientResponse(status: .serviceUnavailable)
+        }
+        let unavailableRevoker = HTTPAppleTokenRevoker(
+          config: config, client: unavailableStub, logger: app.logger)
+        await #expect(throws: AppleRevocationError.upstreamStatus(503)) {
+          try await unavailableRevoker.revokeRefreshToken("r", clientSecret: "s")
+        }
+      })
+  }
+
+  @Test(
+    "Apple S2S verifyServerNotification accepts string and object events, checks iat, and maps JWKS failure to 503"
+  )
+  func s2sVerificationEdgeCases() async throws {
+    let key1 = try S2SRSAKeypair(kid: "s2s-unit-kid-1")
+    let key2 = try S2SRSAKeypair(kid: "s2s-unit-kid-2")
+    let cipher = try AppleTokenCipher(
+      keyData: Data(SHA256.hash(data: Data("s2s-unit-key".utf8))), keyVersion: 1)
+    let config = AppleSignInConfig(
+      bundleId: AppleSignInConfig.defaultBundleId,
+      teamId: "TEAM123456",
+      keyId: "KEY1234567",
+      privateKey: ES256PrivateKey())
+    let fixedNow = Date(timeIntervalSince1970: 1_800_000_000)
+
+    let failFetchCount = Mutex(0)
+    let service = AppleSignInService(
+      store: InMemoryMatchStore(),
+      cipher: cipher,
+      config: config,
+      clock: TestClock(),
+      now: { fixedNow },
+      fetchJWKS: {
+        let count = failFetchCount.withLock { c -> Int in
+          c += 1
+          return c
+        }
+        if count == 1 {
+          return JWKS(keys: [key1.jwk])
+        }
+        throw AppleSignInError.jwksUnavailable
+      },
+      exchangeCode: { _, _ in AppleTokenExchangeResponse(refreshToken: "unused") },
+      logger: Logger(label: "test.s2s"))
+
+    // Accepts JSON-encoded string `events`.
+    let strJWT = try await key1.signNotification(
+      type: "consent-revoked", sub: "sub-1", iat: fixedNow, eventsAsObject: false)
+    let verifiedStr = try await service.verifyServerNotification(strJWT)
+    #expect(verifiedStr.event.type == "consent-revoked")
+    #expect(verifiedStr.event.sub == "sub-1")
+
+    // Accepts nested JSON object `events`.
+    let objJWT = try await key1.signNotification(
+      type: "account-deleted", sub: "sub-2", iat: fixedNow, eventsAsObject: true)
+    let verifiedObj = try await service.verifyServerNotification(objJWT)
+    #expect(verifiedObj.event.type == "account-deleted")
+    #expect(verifiedObj.event.sub == "sub-2")
+
+    // Rejects stale (> 24h) and future (> 5m) iat.
+    let staleJWT = try await key1.signNotification(
+      type: "consent-revoked", sub: "sub-1",
+      iat: fixedNow.addingTimeInterval(-90_000))
+    await #expect(throws: AppleSignInError.invalidToken) {
+      _ = try await service.verifyServerNotification(staleJWT)
+    }
+
+    let futureJWT = try await key1.signNotification(
+      type: "consent-revoked", sub: "sub-1",
+      iat: fixedNow.addingTimeInterval(600))
+    await #expect(throws: AppleSignInError.invalidToken) {
+      _ = try await service.verifyServerNotification(futureJWT)
+    }
+
+    // Unknown kid when forced JWKS refetch fails maps to jwksUnavailable (503), not invalidToken (401).
+    let rotatedJWT = try await key2.signNotification(
+      type: "account-deleted", sub: "sub-3", iat: fixedNow)
+    await #expect(throws: AppleSignInError.jwksUnavailable) {
+      _ = try await service.verifyServerNotification(rotatedJWT)
+    }
   }
 }
 
@@ -777,6 +1030,20 @@ extension PostgresSuite {
           #expect(try await revokeCh.waitForClose() == .unauthorized)
           #expect(try await runtime.store.authenticateSession(bearerToken: revokeToken) == nil)
           #expect(try await runtime.store.loadAccountProfile(userId: revokeUser.userId) != nil)
+
+          // Replaying an older consent-revoked event after re-sign-in must NOT revoke fresh session!
+          let freshToken = "s2s-fresh-tok-after-resignin"
+          _ = try await runtime.store.signInWithApple(
+            appleSub: revokeSub,
+            encryptedRefreshToken: enc.ciphertext,
+            tokenKeyVersion: enc.keyVersion,
+            sessionTokenHash: SessionTokenHasher.hash(freshToken),
+            sessionLifetimeDays: 90)
+          let staleEventMs = Int64(Date().addingTimeInterval(-600).timeIntervalSince1970 * 1_000)
+          let replayedConsentJWT = try await goodKey.signNotification(
+            type: "consent-revoked", sub: revokeSub, eventTimeMs: staleEventMs)
+          #expect(try await sendNotification(replayedConsentJWT) == .ok)
+          #expect(try await runtime.store.authenticateSession(bearerToken: freshToken) != nil)
 
           // 3. Valid account-deleted: forfeits active match, scrubs & deletes user, NO /auth/revoke!
           let delSub = "apple-sub-s2s-deleted"

@@ -65,16 +65,20 @@ public protocol MatchStore: Sendable {
     sessionLifetimeDays: Int
   ) async throws -> AppleSignInResult
   func revokeSession(bearerToken: String) async throws
-  func revokeAllSessions(for userId: UUID) async throws
+  @discardableResult
+  func revokeAllSessions(for userId: UUID, createdBefore: Date?) async throws -> Int
   func loadAccountProfile(userId: UUID) async throws -> AccountProfile?
   func updateUsername(userId: UUID, username: String) async throws -> AccountProfile
   func updateConsent(userId: UUID, version: Int) async throws -> AccountProfile
   func withdrawConsent(userId: UUID) async throws -> AccountProfile
   func findUserId(byAppleSub appleSub: String) async throws -> UUID?
   func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws -> AccountDeletionResult
-  func fetchDueAppleRevocations(limit: Int) async throws -> [AppleRevocationRecord]
+  func claimDueAppleRevocations(limit: Int, leaseSeconds: Int) async throws
+    -> [AppleRevocationRecord]
+  func claimAppleRevocation(id: UUID, leaseSeconds: Int) async throws -> AppleRevocationRecord?
   func deleteAppleRevocation(id: UUID) async throws
-  func recordAppleRevocationFailure(id: UUID, nextAttemptDelaySeconds: Int) async throws
+  func recordAppleRevocationFailure(
+    id: UUID, nextAttemptDelaySeconds: Int, incrementAttempts: Bool) async throws
 
   #if DEBUG
     func createDebugTestSession(
@@ -84,4 +88,11 @@ public protocol MatchStore: Sendable {
       sessionLifetimeDays: Int
     ) async throws -> AppleSignInResult
   #endif
+}
+
+extension MatchStore {
+  @discardableResult
+  public func revokeAllSessions(for userId: UUID) async throws -> Int {
+    try await revokeAllSessions(for: userId, createdBefore: nil)
+  }
 }

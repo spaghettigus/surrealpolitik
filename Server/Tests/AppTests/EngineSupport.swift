@@ -200,8 +200,8 @@ final class FlakyStore: MatchStore {
   func revokeSession(bearerToken: String) async throws {
     try await base.revokeSession(bearerToken: bearerToken)
   }
-  func revokeAllSessions(for userId: UUID) async throws {
-    try await base.revokeAllSessions(for: userId)
+  func revokeAllSessions(for userId: UUID, createdBefore: Date?) async throws -> Int {
+    try await base.revokeAllSessions(for: userId, createdBefore: createdBefore)
   }
   func loadAccountProfile(userId: UUID) async throws -> AccountProfile? {
     try await base.loadAccountProfile(userId: userId)
@@ -221,15 +221,23 @@ final class FlakyStore: MatchStore {
   func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws -> AccountDeletionResult {
     try await base.deleteAccount(userId: userId, enqueueRevocation: enqueueRevocation)
   }
-  func fetchDueAppleRevocations(limit: Int) async throws -> [AppleRevocationRecord] {
-    try await base.fetchDueAppleRevocations(limit: limit)
+  func claimDueAppleRevocations(limit: Int, leaseSeconds: Int) async throws
+    -> [AppleRevocationRecord]
+  {
+    try await base.claimDueAppleRevocations(limit: limit, leaseSeconds: leaseSeconds)
+  }
+  func claimAppleRevocation(id: UUID, leaseSeconds: Int) async throws -> AppleRevocationRecord? {
+    try await base.claimAppleRevocation(id: id, leaseSeconds: leaseSeconds)
   }
   func deleteAppleRevocation(id: UUID) async throws {
     try await base.deleteAppleRevocation(id: id)
   }
-  func recordAppleRevocationFailure(id: UUID, nextAttemptDelaySeconds: Int) async throws {
+  func recordAppleRevocationFailure(
+    id: UUID, nextAttemptDelaySeconds: Int, incrementAttempts: Bool
+  ) async throws {
     try await base.recordAppleRevocationFailure(
-      id: id, nextAttemptDelaySeconds: nextAttemptDelaySeconds)
+      id: id, nextAttemptDelaySeconds: nextAttemptDelaySeconds,
+      incrementAttempts: incrementAttempts)
   }
   #if DEBUG
     func createDebugTestSession(

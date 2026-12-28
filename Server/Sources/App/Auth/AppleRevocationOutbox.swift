@@ -6,6 +6,7 @@ import Vapor
 public enum AppleRevocationError: Error, Equatable, Sendable {
   case transportFailed
   case upstreamStatus(UInt)
+  case configurationFailed(String)
 }
 
 /// Injectable client for Apple's `/auth/revoke` REST endpoint.
@@ -27,6 +28,10 @@ public struct HTTPAppleTokenRevoker: AppleTokenRevoking {
       case token
       case tokenTypeHint = "token_type_hint"
     }
+  }
+
+  private struct RevokeErrorBody: Decodable {
+    let error: String?
   }
 
   private let revokeURL: URI
@@ -64,12 +69,19 @@ public struct HTTPAppleTokenRevoker: AppleTokenRevoking {
         )
       }
     } catch {
-      logger.warning("Apple /auth/revoke transport error: \(String(reflecting: error))")
+      logger.warning("Apple /auth/revoke transport error: \(String(reflecting: type(of: error)))")
       throw AppleRevocationError.transportFailed
     }
 
     // Apple returns HTTP 200 even when the token was already invalid or revoked.
     guard response.status == .ok else {
+      if response.status == .badRequest,
+        let body = try? response.content.decode(RevokeErrorBody.self),
+        body.error == "invalid_client"
+      {
+        logger.error("Apple /auth/revoke rejected client credentials (invalid_client)")
+        throw AppleRevocationError.configurationFailed("invalid_client")
+      }
       logger.warning("Apple /auth/revoke returned HTTP \(response.status.code)")
       throw AppleRevocationError.upstreamStatus(response.status.code)
     }
@@ -81,7 +93,9 @@ public actor AppleRevocationOutbox<C: Clock> where C.Duration == Duration {
   public static var defaultSweepInterval: Duration { .seconds(30) }
   public static var initialBackoffSeconds: Int { 30 }
   public static var maxBackoffSeconds: Int { 3_600 }
+  public static var claimLeaseSeconds: Int { 60 }
   public static var maxAttempts: Int { 20 }
+  public static var stopWaitDeadline: Duration { .seconds(2) }
 
   private let store: any MatchStore
   private let cipher: AppleTokenCipher
@@ -92,7 +106,7 @@ public actor AppleRevocationOutbox<C: Clock> where C.Duration == Duration {
   private let logger: Logger
 
   private var loop: Task<Void, Never>?
-  private var inFlightIds: Set<UUID> = []
+  private var isStopped = false
 
   public init(
     store: any MatchStore,
@@ -118,7 +132,7 @@ public actor AppleRevocationOutbox<C: Clock> where C.Duration == Duration {
   }
 
   public func start() {
-    guard loop == nil else { return }
+    guard loop == nil, !isStopped else { return }
     loop = Task {
       while !Task.isCancelled {
         await processDueRevocations()
@@ -127,58 +141,131 @@ public actor AppleRevocationOutbox<C: Clock> where C.Duration == Duration {
     }
   }
 
+  /// Stops periodic and inline sweeps quickly so an in-flight `/auth/revoke` call cannot stall
+  /// server shutdown past its drain deadline. Unrevoked rows remain durable in Postgres.
   public func stop() async {
-    loop?.cancel()
-    await loop?.value
+    isStopped = true
+    guard let activeLoop = loop else { return }
     loop = nil
+    activeLoop.cancel()
+
+    let (done, signal) = AsyncStream.makeStream(of: Bool.self)
+    Task {
+      await activeLoop.value
+      signal.yield(true)
+    }
+    let timer = Task { [clock] in
+      do { try await clock.sleep(for: Self.stopWaitDeadline) } catch { return }
+      signal.yield(false)
+    }
+    var iterator = done.makeAsyncIterator()
+    _ = await iterator.next()
+    timer.cancel()
   }
 
+  /// Attempts to claim and revoke a single newly-enqueued row inline during `DELETE /v1/account`,
+  /// bounded to one `/auth/revoke` call so the request never blocks behind a backlog.
+  public func processRevocation(id: UUID) async {
+    guard !isStopped, !Task.isCancelled else { return }
+    let record: AppleRevocationRecord?
+    do {
+      record = try await store.claimAppleRevocation(id: id, leaseSeconds: Self.claimLeaseSeconds)
+    } catch {
+      logger.error("Failed to claim Apple revocation \(id): \(String(reflecting: type(of: error)))")
+      return
+    }
+    guard let record else { return }
+    await processClaimed(record)
+  }
+
+  /// Atomically claims a batch of due revocation rows and attempts each one.
   public func processDueRevocations() async {
+    guard !isStopped, !Task.isCancelled else { return }
     let due: [AppleRevocationRecord]
     do {
-      due = try await store.fetchDueAppleRevocations(limit: 50)
+      due = try await store.claimDueAppleRevocations(
+        limit: 20, leaseSeconds: Self.claimLeaseSeconds)
     } catch {
-      logger.error("Failed to fetch due Apple revocations: \(String(reflecting: error))")
+      logger.error(
+        "Failed to claim due Apple revocations: \(String(reflecting: type(of: error)))")
       return
     }
 
-    for record in due where !Task.isCancelled {
-      guard !inFlightIds.contains(record.id) else { continue }
-      inFlightIds.insert(record.id)
-      defer { inFlightIds.remove(record.id) }
+    for record in due where !isStopped && !Task.isCancelled {
+      await processClaimed(record)
+    }
+  }
 
-      if record.attempts >= Self.maxAttempts {
-        logger.warning(
-          "Dropping Apple revocation \(record.id) after \(record.attempts) failed attempts")
+  private func processClaimed(_ record: AppleRevocationRecord) async {
+    if record.attempts >= Self.maxAttempts {
+      logger.error(
+        "Dropping Apple revocation \(record.id) after \(record.attempts) failed attempts")
+      do {
+        try await store.deleteAppleRevocation(id: record.id)
+      } catch {
+        logger.error(
+          "Failed to drop exhausted Apple revocation \(record.id): \(String(reflecting: type(of: error)))"
+        )
+      }
+      return
+    }
+
+    let refreshToken: String
+    let clientSecret: String
+    do {
+      refreshToken = try cipher.decrypt(
+        record.encryptedRefreshToken, keyVersion: record.tokenKeyVersion)
+      clientSecret = try await mintClientSecret()
+    } catch {
+      // Missing previous key or client-secret misconfiguration must not burn retry attempts.
+      let delay = Self.backoffSeconds(forAttempt: record.attempts)
+      logger.error(
+        "Apple revocation \(record.id) deferred by configuration/cipher error (\(String(reflecting: type(of: error)))); retrying in \(delay)s without incrementing attempts"
+      )
+      await scheduleRetry(id: record.id, delay: delay, incrementAttempts: false)
+      return
+    }
+
+    do {
+      try await revoker.revokeRefreshToken(refreshToken, clientSecret: clientSecret)
+      try await store.deleteAppleRevocation(id: record.id)
+    } catch AppleRevocationError.configurationFailed(let reason) {
+      let delay = Self.backoffSeconds(forAttempt: record.attempts)
+      logger.error(
+        "Apple revocation \(record.id) deferred by configuration error (\(reason)); retrying in \(delay)s without incrementing attempts"
+      )
+      await scheduleRetry(id: record.id, delay: delay, incrementAttempts: false)
+    } catch {
+      let nextAttemptCount = record.attempts + 1
+      if nextAttemptCount >= Self.maxAttempts {
+        logger.error(
+          "Dropping Apple revocation \(record.id) after reaching \(nextAttemptCount) failed attempts (\(String(reflecting: type(of: error))))"
+        )
         do {
           try await store.deleteAppleRevocation(id: record.id)
         } catch {
           logger.error(
-            "Failed to drop exhausted Apple revocation \(record.id): \(String(reflecting: error))")
-        }
-        continue
-      }
-
-      do {
-        let refreshToken = try cipher.decrypt(
-          record.encryptedRefreshToken, keyVersion: record.tokenKeyVersion)
-        let clientSecret = try await mintClientSecret()
-        try await revoker.revokeRefreshToken(refreshToken, clientSecret: clientSecret)
-        try await store.deleteAppleRevocation(id: record.id)
-      } catch {
-        let delay = Self.backoffSeconds(forAttempt: record.attempts)
-        logger.warning(
-          "Apple revocation \(record.id) failed on attempt \(record.attempts + 1); retrying in \(delay)s"
-        )
-        do {
-          try await store.recordAppleRevocationFailure(
-            id: record.id, nextAttemptDelaySeconds: delay)
-        } catch {
-          logger.error(
-            "Failed to record retry backoff for Apple revocation \(record.id): \(String(reflecting: error))"
+            "Failed to drop exhausted Apple revocation \(record.id): \(String(reflecting: type(of: error)))"
           )
         }
+        return
       }
+      let delay = Self.backoffSeconds(forAttempt: record.attempts)
+      logger.warning(
+        "Apple revocation \(record.id) failed on attempt \(nextAttemptCount) (\(String(reflecting: type(of: error)))); retrying in \(delay)s"
+      )
+      await scheduleRetry(id: record.id, delay: delay, incrementAttempts: true)
+    }
+  }
+
+  private func scheduleRetry(id: UUID, delay: Int, incrementAttempts: Bool) async {
+    do {
+      try await store.recordAppleRevocationFailure(
+        id: id, nextAttemptDelaySeconds: delay, incrementAttempts: incrementAttempts)
+    } catch {
+      logger.error(
+        "Failed to record retry backoff for Apple revocation \(id): \(String(reflecting: type(of: error)))"
+      )
     }
   }
 }

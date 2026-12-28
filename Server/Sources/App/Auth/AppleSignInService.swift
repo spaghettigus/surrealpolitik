@@ -31,6 +31,16 @@ public struct AppleTokenExchangeResponse: Codable, Equatable, Sendable {
   }
 }
 
+public struct VerifiedAppleServerNotification: Equatable, Sendable {
+  public let event: AppleServerNotificationEvent
+  public let issuedAt: Date
+
+  public init(event: AppleServerNotificationEvent, issuedAt: Date) {
+    self.event = event
+    self.issuedAt = issuedAt
+  }
+}
+
 public struct AppleServerNotificationEvent: Codable, Equatable, Sendable {
   public let type: String
   public let sub: String
@@ -42,6 +52,15 @@ public struct AppleServerNotificationEvent: Codable, Equatable, Sendable {
     self.sub = sub
     self.eventTime = eventTime
     self.isPrivateEmail = isPrivateEmail
+  }
+
+  /// Converts Apple's `event_time` (milliseconds or seconds since epoch) to a `Date`.
+  public var eventDate: Date? {
+    guard let eventTime, eventTime > 0 else { return nil }
+    if eventTime > 10_000_000_000 {
+      return Date(timeIntervalSince1970: Double(eventTime) / 1_000.0)
+    }
+    return Date(timeIntervalSince1970: Double(eventTime))
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -218,12 +237,39 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
     let iat: IssuedAtClaim
     let exp: ExpirationClaim?
     let jti: String?
-    let events: String
+    let events: AppleServerNotificationEvent
+
+    private enum CodingKeys: String, CodingKey {
+      case iss
+      case aud
+      case iat
+      case exp
+      case jti
+      case events
+    }
+
+    init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      iss = try container.decode(IssuerClaim.self, forKey: .iss)
+      aud = try container.decode(AudienceClaim.self, forKey: .aud)
+      iat = try container.decode(IssuedAtClaim.self, forKey: .iat)
+      exp = try container.decodeIfPresent(ExpirationClaim.self, forKey: .exp)
+      jti = try container.decodeIfPresent(String.self, forKey: .jti)
+      if let rawJSON = try? container.decode(String.self, forKey: .events) {
+        events = try JSONDecoder().decode(
+          AppleServerNotificationEvent.self, from: Data(rawJSON.utf8))
+      } else {
+        events = try container.decode(AppleServerNotificationEvent.self, forKey: .events)
+      }
+    }
 
     func verify(using _: some JWTAlgorithm) throws {
-      try exp?.verifyNotExpired()
+      // Time bounds are checked against the injected `now()` clock in `verifyServerNotification`.
     }
   }
+
+  public static var maxNotificationAgeSeconds: TimeInterval { 86_400 }
+  public static var maxNotificationFutureSkewSeconds: TimeInterval { 300 }
 
   private let store: any MatchStore
   public nonisolated let cipher: AppleTokenCipher
@@ -239,6 +285,7 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
   private var cachedJWKS: JWKS?
   private var cachedAt: C.Instant?
   private var lastForcedRefetchAt: C.Instant?
+  private var lastForcedRefetchFailed = false
   private var lastFailedRefreshAt: C.Instant?
   private var lastNoncePurgeAt: C.Instant?
   private var inFlightJWKSFetch: Task<JWKS, any Error>?
@@ -436,11 +483,12 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
     return try await keys.sign(payload, kid: JWKIdentifier(string: config.keyId))
   }
 
-  /// Verifies an Apple Server-to-Server notification JWT against the cached RS256 JWKS
-  /// and decodes the nested JSON-encoded `events` claim.
+  /// Verifies an Apple Server-to-Server notification JWT against the cached RS256 JWKS,
+  /// validates `iss`, `aud`, `exp`, and `iat` freshness against the injected clock, and decodes
+  /// `events` whether encoded as a JSON string or nested JSON object.
   public func verifyServerNotification(
     _ signedPayload: String
-  ) async throws -> AppleServerNotificationEvent {
+  ) async throws -> VerifiedAppleServerNotification {
     let kid = try Self.extractKeyIdentifier(from: signedPayload)
     let jwk = try await resolveJWK(kid: kid)
 
@@ -476,21 +524,22 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
     guard verified.iss.value == AppleSignInConfig.appleIssuer else {
       throw AppleSignInError.invalidToken
     }
-    if let exp = verified.exp, exp.value <= now() {
+    let currentTime = now()
+    if let exp = verified.exp, exp.value <= currentTime {
+      throw AppleSignInError.invalidToken
+    }
+    let issuedAt = verified.iat.value
+    guard issuedAt <= currentTime.addingTimeInterval(Self.maxNotificationFutureSkewSeconds),
+      issuedAt >= currentTime.addingTimeInterval(-Self.maxNotificationAgeSeconds)
+    else {
       throw AppleSignInError.invalidToken
     }
 
-    let event: AppleServerNotificationEvent
-    do {
-      event = try JSONDecoder().decode(
-        AppleServerNotificationEvent.self, from: Data(verified.events.utf8))
-    } catch {
-      throw AppleSignInError.invalidToken
-    }
+    let event = verified.events
     guard !event.type.isEmpty, !event.sub.isEmpty else {
       throw AppleSignInError.invalidToken
     }
-    return event
+    return VerifiedAppleServerNotification(event: event, issuedAt: issuedAt)
   }
 
   // MARK: - JWKS Cache & Verification
@@ -503,12 +552,17 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
 
     // If another request already started a JWKS fetch, await the same fetch.
     if let existingFetch = inFlightJWKSFetch {
-      if let refreshed = try? await existingFetch.value,
-        let matched = Self.findKey(kid: kid, in: refreshed)
-      {
-        return matched
+      do {
+        let refreshed = try await existingFetch.value
+        if let matched = Self.findKey(kid: kid, in: refreshed) {
+          return matched
+        }
+        throw AppleSignInError.invalidToken
+      } catch let error as AppleSignInError {
+        throw error
+      } catch {
+        throw AppleSignInError.jwksUnavailable
       }
-      throw AppleSignInError.invalidToken
     }
 
     // Unknown kid: perform at most one forced refetch per 60 seconds.
@@ -525,12 +579,18 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
       lastForcedRefetchAt = currentInstant
       do {
         let refreshed = try await coalescedJWKSFetch()
+        lastForcedRefetchFailed = false
         if let matched = Self.findKey(kid: kid, in: refreshed) {
           return matched
         }
       } catch {
-        logger.warning("Forced Apple JWKS refetch failed: \(String(reflecting: error))")
+        lastForcedRefetchFailed = true
+        logger.warning(
+          "Forced Apple JWKS refetch failed: \(String(reflecting: type(of: error)))")
+        throw AppleSignInError.jwksUnavailable
       }
+    } else if lastForcedRefetchFailed {
+      throw AppleSignInError.jwksUnavailable
     }
 
     throw AppleSignInError.invalidToken

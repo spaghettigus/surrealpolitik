@@ -13,7 +13,8 @@ enum AuthRoutes {
     sessions: BearerSessionAuthenticator,
     appleSignIn: AppleSignInService<C>,
     accountDeletion: AccountDeletionService<C>,
-    rateLimiter: AuthRateLimiter<C>
+    rateLimiter: AuthRateLimiter<C>,
+    notificationRateLimiter: AuthRateLimiter<C>
   ) where C.Duration == Duration {
     let v1 = app.grouped("v1")
 
@@ -65,7 +66,7 @@ enum AuthRoutes {
 
     v1.post("apple", "notifications") { request async throws -> Response in
       let clientKey = AuthRateLimiter<C>.clientKey(for: request)
-      guard await rateLimiter.allow(key: clientKey) else {
+      guard await notificationRateLimiter.allow(key: clientKey) else {
         return try errorResponse(
           .tooManyRequests, code: .unknown("rateLimited"),
           message: "Too many notification requests.")
@@ -78,9 +79,9 @@ enum AuthRoutes {
           .unauthorized, code: .invalidToken, message: "Malformed Apple notification payload.")
       }
 
-      let event: AppleServerNotificationEvent
+      let verified: VerifiedAppleServerNotification
       do {
-        event = try await appleSignIn.verifyServerNotification(envelope.payload)
+        verified = try await appleSignIn.verifyServerNotification(envelope.payload)
       } catch AppleSignInError.jwksUnavailable {
         return try errorResponse(
           .serviceUnavailable, code: .internalError,
@@ -90,21 +91,31 @@ enum AuthRoutes {
           .unauthorized, code: .invalidToken, message: "Invalid Apple notification signature.")
       }
 
+      let event = verified.event
       guard let userId = try await runtime.store.findUserId(byAppleSub: event.sub) else {
         return Response(status: .ok)
       }
 
       switch event.type {
       case "consent-revoked":
-        try await runtime.store.revokeAllSessions(for: userId)
-        await runtime.connections.closeUser(userId, code: .unauthorized)
+        let cutoff = event.eventDate ?? verified.issuedAt
+        let revokedCount = try await runtime.store.revokeAllSessions(
+          for: userId, createdBefore: cutoff)
+        if revokedCount > 0 {
+          await runtime.connections.closeUser(userId, code: .unauthorized)
+        }
       case "account-deleted":
+        // Revoke sessions and close any live socket first so the user cannot re-join the queue
+        // while eviction, forfeit, and deletion execute.
+        _ = try await runtime.store.revokeAllSessions(for: userId, createdBefore: nil)
+        await runtime.connections.closeUser(userId, code: .unauthorized)
         do {
           _ = try await accountDeletion.deleteAccount(userId: userId, enqueueRevocation: false)
-        } catch MatchStoreError.activeMatchInProgress {
+        } catch MatchStoreError.activeMatchInProgress, RoomRegistryError.draining {
+          // Return 503 so Apple retries the S2S notification instead of dropping it on 4xx.
           return try errorResponse(
-            .conflict, code: .activeMatchInProgress,
-            message: "Active match prevented account deletion.")
+            .serviceUnavailable, code: .activeMatchInProgress,
+            message: "Account deletion could not complete right now; retry shortly.")
         }
       default:
         break
@@ -226,6 +237,10 @@ enum AuthRoutes {
         return try errorResponse(
           .conflict, code: .activeMatchInProgress,
           message: "An active debate prevented account deletion. Please try again.")
+      } catch RoomRegistryError.draining {
+        return try errorResponse(
+          .serviceUnavailable, code: .internalError,
+          message: "Server is restarting. Please try again in a moment.")
       }
     }
   }

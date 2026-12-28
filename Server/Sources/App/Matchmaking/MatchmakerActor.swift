@@ -43,7 +43,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
   private var ticketsIssued = 0
   /// Keyed by user. While a pairing is in flight that user's newer ticket is not paired.
   private var pairing: [UUID: (connectionId: UUID, departure: Departure)] = [:]
-  private var pairingTasks: [UUID: Task<Void, Never>] = [:]
+  private var pairingTasks: [UUID: (users: (UUID, UUID), task: Task<Void, Never>)] = [:]
   private var sweepLoop: Task<Void, Never>?
   private var isDraining = false
 
@@ -131,13 +131,21 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     }
   }
 
-  /// Removes any queued ticket for `userId` (for example after consent withdrawal).
-  public func evictUser(_ userId: UUID) async {
+  /// Removes any queued ticket for `userId`. When `waitForInFlightPairing` is true (used by
+  /// account deletion), also waits for any in-flight pairing task involving `userId` to settle.
+  public func evictUser(_ userId: UUID, waitForInFlightPairing: Bool = false) async {
     if let ticket = tickets.removeValue(forKey: userId) {
       await ticket.channel.send(.queueLeft(QueueLeft(reason: .requested)))
     }
     if let current = pairing[userId], current.departure == .none {
       pairing[userId]?.departure = .left
+    }
+    guard waitForInFlightPairing else { return }
+    let matchingTasks = pairingTasks.values.compactMap { entry -> Task<Void, Never>? in
+      (entry.users.0 == userId || entry.users.1 == userId) ? entry.task : nil
+    }
+    for task in matchingTasks {
+      await task.value
     }
   }
 
@@ -183,10 +191,11 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     }
     // Not awaited by the caller: a player's connection may end while the match is being written.
     let id = UUID()
-    pairingTasks[id] = Task {
+    let task = Task {
       await createMatch(first, second)
       pairingTasks[id] = nil
     }
+    pairingTasks[id] = (users: (first.userId, second.userId), task: task)
   }
 
   private func createMatch(_ first: Ticket, _ second: Ticket) async {
@@ -223,6 +232,17 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
           }
         } else {
           await restore(ticket, telling: nil)
+        }
+      }
+    } catch MatchStoreError.accountNotFound {
+      // One of the paired accounts was deleted while the match was being written.
+      // Silently restore whichever player is still active; the deleted user's departure is handled.
+      for ticket in [first, second] {
+        let stillExists = (try? await store.loadUserQueueInfo(userId: ticket.userId)) != nil
+        if stillExists {
+          await restore(ticket, telling: nil)
+        } else {
+          pairing.removeValue(forKey: ticket.userId)
         }
       }
     } catch {
@@ -314,7 +334,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     let waiting = tickets.values.sorted { $0.order < $1.order }
     tickets = [:]
     for ticket in waiting { await turnAway(ticket.channel) }
-    for task in Array(pairingTasks.values) { await task.value }
+    for entry in Array(pairingTasks.values) { await entry.task.value }
   }
 }
 

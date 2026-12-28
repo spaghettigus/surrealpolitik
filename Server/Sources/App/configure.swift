@@ -94,9 +94,13 @@ public func configure<C: Clock>(
   app.lifecycle.use(runtime)
   let authRateLimiter = AuthRateLimiter(
     limit: authRateLimit, window: authRateWindow, clock: clock)
+  let notificationRateLimiter = AuthRateLimiter(
+    limit: max(120, authRateLimit), window: authRateWindow,
+    maxGlobalRequestsPerWindow: 1_000, clock: clock)
   routes(
     app, runtime: runtime, appleSignIn: resolvedAppleSignIn,
-    authRateLimiter: authRateLimiter, checkDatabase: checkDatabase)
+    authRateLimiter: authRateLimiter, notificationRateLimiter: notificationRateLimiter,
+    checkDatabase: checkDatabase)
   return runtime
 }
 
@@ -104,6 +108,7 @@ private func routes<C: Clock>(
   _ app: Application, runtime: ServerRuntime<C>,
   appleSignIn: AppleSignInService<C>?,
   authRateLimiter: AuthRateLimiter<C>,
+  notificationRateLimiter: AuthRateLimiter<C>,
   checkDatabase: @escaping @Sendable () async throws -> Void
 ) where C.Duration == Duration {
   app.get("healthz", "live") { _ in HTTPStatus.ok }
@@ -153,7 +158,8 @@ private func routes<C: Clock>(
       logger: app.logger)
     AuthRoutes.register(
       on: app, runtime: runtime, sessions: sessions, appleSignIn: appleSignIn,
-      accountDeletion: accountDeletion, rateLimiter: authRateLimiter)
+      accountDeletion: accountDeletion, rateLimiter: authRateLimiter,
+      notificationRateLimiter: notificationRateLimiter)
   }
   #if DEBUG
     DebugTestSignIn.register(on: app, store: runtime.store)

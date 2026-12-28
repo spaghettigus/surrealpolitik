@@ -7,6 +7,7 @@ import GameWire
 public actor InMemoryMatchStore: MatchStore {
   private struct Session {
     var userId: UUID
+    var createdAt: Date
     var expiresAt: Date
     var revoked: Bool
   }
@@ -91,9 +92,11 @@ public actor InMemoryMatchStore: MatchStore {
       consentAt: consentVersion == nil ? nil : now())
   }
 
-  public func addSession(token: String, userId: UUID, expiresAt: Date, revoked: Bool = false) {
+  public func addSession(
+    token: String, userId: UUID, expiresAt: Date, revoked: Bool = false, createdAt: Date? = nil
+  ) {
     sessions[SessionTokenHasher.hash(token)] = Session(
-      userId: userId, expiresAt: expiresAt, revoked: revoked)
+      userId: userId, createdAt: createdAt ?? now(), expiresAt: expiresAt, revoked: revoked)
   }
 
   public func storedSessionExpiry(for token: String) -> Date? {
@@ -399,8 +402,10 @@ public actor InMemoryMatchStore: MatchStore {
         consentVersion: nil,
         consentAt: nil)
     }
-    let expiresAt = now().addingTimeInterval(Double(sessionLifetimeDays) * 86_400)
-    sessions[sessionTokenHash] = Session(userId: userId, expiresAt: expiresAt, revoked: false)
+    let current = now()
+    let expiresAt = current.addingTimeInterval(Double(sessionLifetimeDays) * 86_400)
+    sessions[sessionTokenHash] = Session(
+      userId: userId, createdAt: current, expiresAt: expiresAt, revoked: false)
     return AppleSignInResult(userId: userId, expiresAt: expiresAt)
   }
 
@@ -412,11 +417,16 @@ public actor InMemoryMatchStore: MatchStore {
     }
   }
 
-  public func revokeAllSessions(for userId: UUID) async throws {
-    for (hash, var session) in sessions where session.userId == userId {
+  @discardableResult
+  public func revokeAllSessions(for userId: UUID, createdBefore: Date? = nil) async throws -> Int {
+    var count = 0
+    for (hash, var session) in sessions where session.userId == userId && !session.revoked {
+      if let createdBefore, session.createdAt > createdBefore { continue }
       session.revoked = true
       sessions[hash] = session
+      count += 1
     }
+    return count
   }
 
   public func loadAccountProfile(userId: UUID) async throws -> AccountProfile? {
@@ -511,7 +521,7 @@ public actor InMemoryMatchStore: MatchStore {
       throw MatchStoreError.activeMatchInProgress
     }
 
-    var revocationEnqueued = false
+    var revocationId: UUID?
     if enqueueRevocation, let enc = user.encryptedRefreshToken, let ver = user.tokenKeyVersion {
       let record = AppleRevocationRecord(
         id: UUID(),
@@ -520,7 +530,7 @@ public actor InMemoryMatchStore: MatchStore {
         attempts: 0,
         nextAttemptAt: now())
       appleRevocations[record.id] = record
-      revocationEnqueued = true
+      revocationId = record.id
     }
 
     for (matchId, var match) in matches {
@@ -546,29 +556,62 @@ public actor InMemoryMatchStore: MatchStore {
 
     sessions = sessions.filter { $0.value.userId != userId }
     users.removeValue(forKey: userId)
-    return .deleted(revocationEnqueued: revocationEnqueued)
+    return .deleted(revocationId: revocationId)
   }
 
-  public func fetchDueAppleRevocations(limit: Int) async throws -> [AppleRevocationRecord] {
+  public func claimDueAppleRevocations(limit: Int, leaseSeconds: Int) async throws
+    -> [AppleRevocationRecord]
+  {
     let current = now()
-    return appleRevocations.values
+    let leaseUntil = current.addingTimeInterval(Double(leaseSeconds))
+    let due = appleRevocations.values
       .filter { $0.nextAttemptAt <= current }
       .sorted { $0.nextAttemptAt < $1.nextAttemptAt }
       .prefix(limit)
-      .map { $0 }
+    var claimed: [AppleRevocationRecord] = []
+    for record in due {
+      let updated = AppleRevocationRecord(
+        id: record.id,
+        encryptedRefreshToken: record.encryptedRefreshToken,
+        tokenKeyVersion: record.tokenKeyVersion,
+        attempts: record.attempts,
+        nextAttemptAt: leaseUntil)
+      appleRevocations[record.id] = updated
+      claimed.append(updated)
+    }
+    return claimed
+  }
+
+  public func claimAppleRevocation(id: UUID, leaseSeconds: Int) async throws
+    -> AppleRevocationRecord?
+  {
+    let current = now()
+    guard let record = appleRevocations[id], record.nextAttemptAt <= current else {
+      return nil
+    }
+    let updated = AppleRevocationRecord(
+      id: record.id,
+      encryptedRefreshToken: record.encryptedRefreshToken,
+      tokenKeyVersion: record.tokenKeyVersion,
+      attempts: record.attempts,
+      nextAttemptAt: current.addingTimeInterval(Double(leaseSeconds)))
+    appleRevocations[id] = updated
+    return updated
   }
 
   public func deleteAppleRevocation(id: UUID) async throws {
     appleRevocations.removeValue(forKey: id)
   }
 
-  public func recordAppleRevocationFailure(id: UUID, nextAttemptDelaySeconds: Int) async throws {
+  public func recordAppleRevocationFailure(
+    id: UUID, nextAttemptDelaySeconds: Int, incrementAttempts: Bool
+  ) async throws {
     guard let existing = appleRevocations[id] else { return }
     appleRevocations[id] = AppleRevocationRecord(
       id: existing.id,
       encryptedRefreshToken: existing.encryptedRefreshToken,
       tokenKeyVersion: existing.tokenKeyVersion,
-      attempts: existing.attempts + 1,
+      attempts: existing.attempts + (incrementAttempts ? 1 : 0),
       nextAttemptAt: now().addingTimeInterval(Double(nextAttemptDelaySeconds)))
   }
 
@@ -609,7 +652,8 @@ public actor InMemoryMatchStore: MatchStore {
           consentAt: withConsent ? current : nil)
       }
       let expiresAt = current.addingTimeInterval(Double(sessionLifetimeDays) * 86_400)
-      sessions[sessionTokenHash] = Session(userId: userId, expiresAt: expiresAt, revoked: false)
+      sessions[sessionTokenHash] = Session(
+        userId: userId, createdAt: current, expiresAt: expiresAt, revoked: false)
       return AppleSignInResult(userId: userId, expiresAt: expiresAt)
     }
   #endif

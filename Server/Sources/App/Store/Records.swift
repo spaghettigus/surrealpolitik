@@ -284,7 +284,7 @@ public struct AppleSignInResult: Sendable, Equatable {
 }
 
 public enum AccountDeletionResult: Sendable, Equatable {
-  case deleted(revocationEnqueued: Bool)
+  case deleted(revocationId: UUID?)
   case notFound
 }
 

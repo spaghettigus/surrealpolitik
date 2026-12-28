@@ -471,14 +471,31 @@ public struct PostgresMatchStore: MatchStore {
     ).run()
   }
 
-  public func revokeAllSessions(for userId: UUID) async throws {
-    try await sql().raw(
-      """
-      UPDATE user_sessions
-      SET revoked_at = now()
-      WHERE user_id = \(bind: userId) AND revoked_at IS NULL
-      """
-    ).run()
+  @discardableResult
+  public func revokeAllSessions(for userId: UUID, createdBefore: Date? = nil) async throws -> Int {
+    let rows: [any SQLRow]
+    if let createdBefore {
+      rows = try await sql().raw(
+        """
+        UPDATE user_sessions
+        SET revoked_at = now()
+        WHERE user_id = \(bind: userId)
+          AND revoked_at IS NULL
+          AND created_at <= \(bind: createdBefore)
+        RETURNING 1 AS revoked
+        """
+      ).all()
+    } else {
+      rows = try await sql().raw(
+        """
+        UPDATE user_sessions
+        SET revoked_at = now()
+        WHERE user_id = \(bind: userId) AND revoked_at IS NULL
+        RETURNING 1 AS revoked
+        """
+      ).all()
+    }
+    return rows.count
   }
 
   public func loadAccountProfile(userId: UUID) async throws -> AccountProfile? {
@@ -614,21 +631,33 @@ public struct PostgresMatchStore: MatchStore {
         throw MatchStoreError.activeMatchInProgress
       }
 
-      var revocationEnqueued = false
+      var revocationId: UUID?
       if enqueueRevocation,
         let encryptedToken = try userRow.decode(
           column: "apple_refresh_token_enc", as: Data?.self),
         let keyVersion = try userRow.decode(
           column: "apple_token_key_version", as: Int16?.self)
       {
-        try await sql.raw(
-          """
-          INSERT INTO apple_revocations (refresh_token_enc, token_key_version, attempts, next_attempt_at)
-          VALUES (\(bind: encryptedToken), \(bind: keyVersion), 0, now())
-          """
-        ).run()
-        revocationEnqueued = true
+        let inserted = try await one(
+          sql.raw(
+            """
+            INSERT INTO apple_revocations (refresh_token_enc, token_key_version, attempts, next_attempt_at)
+            VALUES (\(bind: encryptedToken), \(bind: keyVersion), 0, now())
+            RETURNING id
+            """))
+        revocationId = try inserted.decode(column: "id", as: UUID.self)
       }
+
+      // Lock affected matches in deterministic ID order to prevent deadlocks when two past
+      // opponents delete their accounts concurrently.
+      _ = try await sql.raw(
+        """
+        SELECT id FROM matches
+        WHERE id IN (SELECT match_id FROM match_players WHERE user_id = \(bind: userId))
+        ORDER BY id
+        FOR SHARE
+        """
+      ).all()
 
       try await sql.raw(
         """
@@ -651,18 +680,25 @@ public struct PostgresMatchStore: MatchStore {
 
       try await sql.raw("DELETE FROM users WHERE id = \(bind: userId)").run()
 
-      return .deleted(revocationEnqueued: revocationEnqueued)
+      return .deleted(revocationId: revocationId)
     }
   }
 
-  public func fetchDueAppleRevocations(limit: Int) async throws -> [AppleRevocationRecord] {
+  public func claimDueAppleRevocations(limit: Int, leaseSeconds: Int) async throws
+    -> [AppleRevocationRecord]
+  {
     try await sql().raw(
       """
-      SELECT id, refresh_token_enc, token_key_version, attempts, next_attempt_at
-      FROM apple_revocations
-      WHERE next_attempt_at <= now()
-      ORDER BY next_attempt_at ASC
-      LIMIT \(bind: limit)
+      UPDATE apple_revocations
+      SET next_attempt_at = now() + \(bind: leaseSeconds) * interval '1 second'
+      WHERE id IN (
+        SELECT id FROM apple_revocations
+        WHERE next_attempt_at <= now()
+        ORDER BY next_attempt_at ASC
+        LIMIT \(bind: limit)
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING id, refresh_token_enc, token_key_version, attempts, next_attempt_at
       """
     ).all().map { row in
       AppleRevocationRecord(
@@ -674,15 +710,41 @@ public struct PostgresMatchStore: MatchStore {
     }
   }
 
+  public func claimAppleRevocation(id: UUID, leaseSeconds: Int) async throws
+    -> AppleRevocationRecord?
+  {
+    guard
+      let row = try await sql().raw(
+        """
+        UPDATE apple_revocations
+        SET next_attempt_at = now() + \(bind: leaseSeconds) * interval '1 second'
+        WHERE id = \(bind: id) AND next_attempt_at <= now()
+        RETURNING id, refresh_token_enc, token_key_version, attempts, next_attempt_at
+        """
+      ).first()
+    else {
+      return nil
+    }
+    return AppleRevocationRecord(
+      id: try row.decode(column: "id", as: UUID.self),
+      encryptedRefreshToken: try row.decode(column: "refresh_token_enc", as: Data.self),
+      tokenKeyVersion: try row.decode(column: "token_key_version", as: Int16.self),
+      attempts: try row.decode(column: "attempts", as: Int.self),
+      nextAttemptAt: try row.decode(column: "next_attempt_at", as: Date.self))
+  }
+
   public func deleteAppleRevocation(id: UUID) async throws {
     try await sql().raw("DELETE FROM apple_revocations WHERE id = \(bind: id)").run()
   }
 
-  public func recordAppleRevocationFailure(id: UUID, nextAttemptDelaySeconds: Int) async throws {
+  public func recordAppleRevocationFailure(
+    id: UUID, nextAttemptDelaySeconds: Int, incrementAttempts: Bool
+  ) async throws {
+    let delta = incrementAttempts ? 1 : 0
     try await sql().raw(
       """
       UPDATE apple_revocations
-      SET attempts = attempts + 1,
+      SET attempts = attempts + \(bind: delta),
           next_attempt_at = now() + \(bind: nextAttemptDelaySeconds) * interval '1 second'
       WHERE id = \(bind: id)
       """

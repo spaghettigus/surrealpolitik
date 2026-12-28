@@ -58,10 +58,12 @@ See [docs/design.md](docs/design.md) for the exact matchup rule, the spinning pi
 
 ## Repository layout
 
-- `Packages/GameCore/`: Pure synchronous Swift 6 game rules, spinning 3-choice pinwheel window, multi-category topic schedules, Alignment Quiz scoring, match reducer, and seeded computer opponents. Zero external dependencies; builds and tests on macOS and Linux.
-- `Packages/GameUI/`: Injectable theater theme tokens, 5-wedge Brass Pinwheel, modal Debate Roadmap, Alignment Quiz, Wardrobe customizer, procedural PCM sound engine, Rive 6.32.1 avatar engine with four bundled `.riv` character rigs (`boar`, `octopus`, `vulture`, `elephant`), and SwiftUI screens.
-- `Assets/RiveSrc/`: Rive RML sources for all four character rigs.
-- `App/`: Thin iOS 26+ Xcode app target and end-to-end UI tests.
+Each folder has a README that says what lives there and how it handles state, data and layout. Read it before changing that folder.
+
+- [`Packages/GameCore/`](Packages/GameCore/README.md): Pure synchronous Swift 6 game rules, spinning 3-choice pinwheel window, multi-category topic schedules, Alignment Quiz scoring, match reducer, and seeded computer opponents. Zero external dependencies; builds and tests on macOS and Linux.
+- [`Packages/GameUI/`](Packages/GameUI/README.md): Injectable theater theme tokens, 5-wedge Brass Pinwheel, modal Debate Roadmap, Alignment Quiz, Wardrobe customizer, procedural PCM sound engine, Rive 6.32.1 avatar engine with four bundled `.riv` character rigs (`boar`, `octopus`, `vulture`, `elephant`), and SwiftUI screens.
+- [`Assets/RiveSrc/`](Assets/RiveSrc/README.md): Rive RML sources for all four character rigs.
+- [`App/`](App/README.md): Thin iOS 26+ Xcode app target and end-to-end UI tests.
 
 ## What comes next
 

@@ -8,9 +8,13 @@ enum Entrypoint {
     try LoggingSystem.bootstrap(from: &environment)
     let app = try await Application.make(environment)
     do {
-      try DatabaseSettings.fromEnvironment(for: environment, defaultName: "surrealpolitik_dev")
-        .register(on: app)
-      ServerMigrations.register(on: app)
+      let settings = try DatabaseSettings.fromEnvironment(
+        for: environment, defaultName: "surrealpolitik_dev")
+      // Without a command name Vapor serves.
+      let command = environment.commandInput.arguments.first ?? "serve"
+      try configure(
+        app, database: settings,
+        startsBackgroundWork: command == "serve" || command.hasPrefix("-"))
       try await app.execute()
     } catch {
       app.logger.report(error: error)

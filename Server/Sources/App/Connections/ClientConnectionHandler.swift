@@ -1,0 +1,148 @@
+import Foundation
+import GameCore
+import GameWire
+import Logging
+
+/// Runs one authenticated connection from attach to disconnect.
+///
+/// It sees only a text stream and an `OutboundChannel`, so tests drive it without a socket.
+public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Duration {
+  private let user: AuthenticatedUser
+  private let channel: SequencedChannel
+  private let heartbeat: Heartbeat
+  private let store: any MatchStore
+  private let matchmaker: MatchmakerActor<C>
+  private let registry: RoomRegistry<C>
+  private let clock: C
+  private let config: ConnectionConfig
+  private let logger: Logger
+
+  public init(
+    user: AuthenticatedUser, transport: any OutboundChannel, heartbeat: Heartbeat,
+    store: any MatchStore, matchmaker: MatchmakerActor<C>, registry: RoomRegistry<C>, clock: C,
+    config: ConnectionConfig, logger: Logger
+  ) {
+    self.user = user
+    channel = SequencedChannel(transport: transport)
+    self.heartbeat = heartbeat
+    self.store = store
+    self.matchmaker = matchmaker
+    self.registry = registry
+    self.clock = clock
+    self.config = config
+    self.logger = logger
+  }
+
+  /// Returns once the connection has closed and left the queue and its room.
+  public func run(incoming: AsyncStream<String>) async {
+    let pings = Task {
+      let isSilent = await heartbeat.runUntilSilent(
+        every: config.pingInterval, maxMissed: config.maxMissedPongs, clock: clock)
+      // If the client is in fact alive, reconnecting straight away is what it should do.
+      if isSilent { await channel.close(code: .roomMoved) }
+    }
+
+    if await attach() {
+      var limiter = RateLimiter(
+        limit: config.rateLimit, window: config.rateLimitWindow, startingAt: clock.now)
+      for await text in incoming {
+        // Frames that were already buffered when the server closed the connection.
+        guard await !channel.isClosed else { break }
+        guard limiter.allow(at: clock.now) else {
+          await channel.close(code: .protocolError)
+          break
+        }
+        await receive(text)
+      }
+    }
+
+    pings.cancel()
+    await pings.value
+    await matchmaker.disconnect(userId: user.userId, connectionId: channel.id)
+    await registry.detach(userId: user.userId, connectionId: channel.id)
+  }
+
+  /// Greets the client and puts it straight back into a running match.
+  private func attach() async -> Bool {
+    let matchId: UUID?
+    do {
+      matchId = try await store.findActiveMatch(for: user.userId)
+    } catch {
+      logger.error("Could not look up the active match: \(String(reflecting: error))")
+      await reply(.serverBusy, to: nil)
+      await channel.close(code: .serverDraining)
+      return false
+    }
+    await channel.send(
+      .hello(
+        Hello(
+          supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: matchId != nil)))
+    if let matchId {
+      await registry.reattach(userId: user.userId, to: matchId, channel: channel, clientSeq: nil)
+    }
+    return true
+  }
+
+  /// The envelope fields that stay readable when the message itself is not.
+  private struct Header: Decodable {
+    let protocolVersion: Int
+    let seq: Int?
+  }
+
+  private func receive(_ text: String) async {
+    let data = Data(text.utf8)
+    let decoder = JSONDecoder()
+    let header: Header
+    do {
+      header = try decoder.decode(Header.self, from: data)
+    } catch {
+      return await reply(.invalidPayload, to: nil)
+    }
+    guard header.protocolVersion == GameWire.protocolVersion else {
+      await reply(.unsupportedProtocol, to: header.seq)
+      return await channel.close(code: .protocolError)
+    }
+    let envelope: WireEnvelope<ClientMessage>
+    do {
+      envelope = try decoder.decode(WireEnvelope<ClientMessage>.self, from: data)
+    } catch {
+      return await reply(.invalidPayload, to: header.seq)
+    }
+    await dispatch(envelope.message, seq: envelope.seq)
+  }
+
+  private func dispatch(_ message: ClientMessage, seq: Int) async {
+    switch message {
+    case .joinQueue(let join):
+      await matchmaker.joinQueue(
+        userId: user.userId, channel: channel, join: join, clientSeq: seq)
+    case .leaveQueue:
+      await matchmaker.leaveQueue(userId: user.userId, connectionId: channel.id)
+    case .submitMove(let move):
+      await inMatch(seq) { room, seat in
+        await room.submitMove(
+          seat: seat, turnIndex: move.turnIndex, ideology: move.ideology, clientSeq: seq)
+      }
+    case .quitMatch:
+      await inMatch(seq) { room, seat in await room.quitMatch(seat: seat) }
+    case .requestSnapshot:
+      await inMatch(seq) { room, seat in await room.requestSnapshot(seat: seat) }
+    case .unknown:
+      await reply(.unknownMessageType, to: seq)
+    }
+  }
+
+  /// Only the connection holding the seat may act in it; a second idle one is not in the match.
+  private func inMatch(
+    _ seq: Int, _ body: (MatchRoomActor<C>, PlayerSeat) async -> Void
+  ) async {
+    guard let (room, seat) = await registry.seat(of: user.userId),
+      await room.isAttached(seat: seat, connectionId: channel.id)
+    else { return await reply(.notInMatch, to: seq) }
+    await body(room, seat)
+  }
+
+  private func reply(_ code: WireErrorCode, to seq: Int?) async {
+    await channel.send(.error(WireError(code: code, clientSeq: seq)))
+  }
+}

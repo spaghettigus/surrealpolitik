@@ -6,10 +6,11 @@ let warnings: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 let package = Package(
   name: "Server",
   platforms: [
-    .macOS(.v13)
+    .macOS(.v15)
   ],
   dependencies: [
     .package(path: "../Packages/GameCore"),
+    .package(path: "../Packages/GameWire"),
     // Minor-pinned: a plain `from:` could reach the Vapor 5 and PostgresNIO 1.34 betas.
     .package(url: "https://github.com/vapor/vapor.git", .upToNextMinor(from: "4.122.4")),
     .package(url: "https://github.com/vapor/fluent.git", from: "4.13.0"),
@@ -21,6 +22,7 @@ let package = Package(
       name: "App",
       dependencies: [
         .product(name: "GameCore", package: "GameCore"),
+        .product(name: "GameWire", package: "GameWire"),
         .product(name: "Vapor", package: "vapor"),
         .product(name: "Fluent", package: "fluent"),
         .product(name: "FluentPostgresDriver", package: "fluent-postgres-driver"),
@@ -41,6 +43,7 @@ let package = Package(
       dependencies: [
         "App",
         .product(name: "GameCore", package: "GameCore"),
+        .product(name: "GameWire", package: "GameWire"),
         .product(name: "VaporTesting", package: "vapor"),
       ],
       swiftSettings: warnings

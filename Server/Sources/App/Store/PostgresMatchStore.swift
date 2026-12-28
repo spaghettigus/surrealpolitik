@@ -254,6 +254,11 @@ public struct PostgresMatchStore: MatchStore {
 
   // MARK: - Reads
 
+  /// Throws unless Postgres answers.
+  public func ping() async throws {
+    try await sql().raw("SELECT 1").run()
+  }
+
   public func loadMatch(matchId: UUID) async throws -> PersistedMatchBundle {
     // One snapshot across the three reads.
     try await transaction { sql in

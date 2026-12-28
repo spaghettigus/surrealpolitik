@@ -405,4 +405,20 @@ struct MatchFlowModelDriverTests {
     driver.send(.started(script.boards[0]))
     #expect(model.isOpponentConnected)
   }
+
+  @Test("Starting or syncing a board clears stale gameplay errors")
+  func startAndSyncClearStaleGameplayError() throws {
+    let script = try script(turns: 1)
+    driver.send(.link(.stopped("Could not reach the chamber.")))
+    #expect(model.errorMessage == "Could not reach the chamber.")
+
+    driver.send(.started(script.boards[0]))
+    #expect(model.errorMessage == nil)
+
+    driver.send(.rejected(.staleTurn))
+    #expect(model.errorMessage == "That turn has already closed.")
+
+    driver.send(.synced(script.boards[1]))
+    #expect(model.errorMessage == nil)
+  }
 }

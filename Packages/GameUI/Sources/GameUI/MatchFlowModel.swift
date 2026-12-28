@@ -835,6 +835,7 @@ public final class MatchFlowModel {
     lastResolution = nil
     focusedIdeology = nil
     lastFocusChangedAt = nil
+    gameplayErrorMessage = nil
     queueProgress = nil
     lockedTurnIndex = nil
     opponentLockedTurnIndex = nil

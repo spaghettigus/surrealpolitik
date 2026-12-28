@@ -1,0 +1,241 @@
+import Foundation
+import GameCore
+
+public struct NewMatchPlayer: Sendable {
+  public var userId: UUID
+  /// May hold all five categories; only the scheduled ones are stored.
+  public var bases: CategoryBaseProfile
+  public var look: CandidateLook?
+  /// Rating used for pairing.
+  public var eloBefore: Int?
+
+  public init(userId: UUID, bases: CategoryBaseProfile, look: CandidateLook?, eloBefore: Int?) {
+    self.userId = userId
+    self.bases = bases
+    self.look = look
+    self.eloBefore = eloBefore
+  }
+}
+
+public struct NewMatchInput: Sendable {
+  public var matchId: UUID
+  public var ownerInstance: UUID
+  public var rules: RuleSet
+  public var schedule: TopicSchedule
+  public var playerOne: NewMatchPlayer
+  public var playerTwo: NewMatchPlayer
+  /// Delay before turn 0 opens.
+  public var introMs: Int
+  /// Delay before every later turn opens.
+  public var revealMs: Int
+  public var graceMs: Int
+
+  public init(
+    matchId: UUID, ownerInstance: UUID, rules: RuleSet, schedule: TopicSchedule,
+    playerOne: NewMatchPlayer, playerTwo: NewMatchPlayer,
+    introMs: Int = 6_000, revealMs: Int = 4_000, graceMs: Int = 750
+  ) {
+    self.matchId = matchId
+    self.ownerInstance = ownerInstance
+    self.rules = rules
+    self.schedule = schedule
+    self.playerOne = playerOne
+    self.playerTwo = playerTwo
+    self.introMs = introMs
+    self.revealMs = revealMs
+    self.graceMs = graceMs
+  }
+}
+
+public struct CreatedMatchRecord: Sendable {
+  public let matchId: UUID
+  public let seasonId: String
+  public let roomEpoch: Int
+  public let txnNow: Date
+  public let openedAt: Date
+  public let deadlineAt: Date
+  /// The pruned profiles. A room must build its `MatchState` from these to match a rebuild.
+  public let p1Bases: CategoryBaseProfile
+  public let p2Bases: CategoryBaseProfile
+}
+
+public enum PersistedMatchStatus: Sendable {
+  case inProgress
+  case finished
+  /// Ended by the store because it could not be rebuilt. It has no outcome or end reason, and
+  /// ratings and season records must leave it out.
+  case voided
+}
+
+public struct PersistedMatchPlayer: Sendable, Equatable {
+  public var seat: PlayerSeat
+  public var userId: UUID?
+  public var isActive: Bool
+  public var bases: CategoryBaseProfile?
+  public var look: CandidateLook?
+  public var halfPoints: Int
+  public var eloBefore: Int?
+}
+
+public struct PersistedTurnResult: Sendable, Equatable {
+  public var resolvedAt: Date
+  public var p1DeltaHalfPoints: Int
+  public var p2DeltaHalfPoints: Int
+  public var p1TotalHalfPoints: Int
+  public var p2TotalHalfPoints: Int
+  public var p1AnchorAfter: Ideology
+  public var p2AnchorAfter: Ideology
+}
+
+public struct PersistedMatchTurn: Sendable, Equatable {
+  public var turnIndex: Int
+  public var isSuddenDeath: Bool
+  public var category: TopicCategory
+  public var promptId: String?
+  public var openedEpoch: Int
+  public var openedAt: Date
+  public var deadlineAt: Date
+  public var p1Move: Ideology?
+  public var p2Move: Ideology?
+  public var p1LatencyMs: Int?
+  public var p2LatencyMs: Int?
+  /// `nil` while the turn is open.
+  public var result: PersistedTurnResult?
+}
+
+public struct PersistedMatchBundle: Sendable, Equatable {
+  public var matchId: UUID
+  public var seasonId: String
+  public var status: PersistedMatchStatus
+  public var roomEpoch: Int
+  public var ownerInstance: UUID
+  public var rules: RuleSet
+  public var schedule: TopicSchedule
+  public var revealMs: Int
+  public var graceMs: Int
+  public var outcome: MatchOutcome?
+  public var endReason: MatchEndReason?
+  public var players: [PersistedMatchPlayer]
+  public var turns: [PersistedMatchTurn]
+}
+
+public struct FirstPickWrite: Sendable {
+  public var matchId: UUID
+  public var roomEpoch: Int
+  public var turnIndex: Int
+  public var seat: PlayerSeat
+  public var move: Ideology
+  public var latencyMs: Int?
+
+  public init(
+    matchId: UUID, roomEpoch: Int, turnIndex: Int, seat: PlayerSeat, move: Ideology,
+    latencyMs: Int?
+  ) {
+    self.matchId = matchId
+    self.roomEpoch = roomEpoch
+    self.turnIndex = turnIndex
+    self.seat = seat
+    self.move = move
+    self.latencyMs = latencyMs
+  }
+}
+
+public struct NextTurnInput: Sendable {
+  public var turnIndex: Int
+  public var isSuddenDeath: Bool
+  public var category: TopicCategory
+  public var promptId: String?
+  /// Delay before the turn opens: the last turn's reveal, or the intro for turn 0.
+  public var revealMs: Int
+  public var graceMs: Int
+  public var turnTimeLimitMs: Int
+
+  public init(
+    turnIndex: Int, isSuddenDeath: Bool, category: TopicCategory, promptId: String?,
+    revealMs: Int, graceMs: Int, turnTimeLimitMs: Int
+  ) {
+    self.turnIndex = turnIndex
+    self.isSuddenDeath = isSuddenDeath
+    self.category = category
+    self.promptId = promptId
+    self.revealMs = revealMs
+    self.graceMs = graceMs
+    self.turnTimeLimitMs = turnTimeLimitMs
+  }
+
+  /// The turn `state` is waiting on, or `nil` once the match has finished.
+  public init?(state: MatchState, revealMs: Int, graceMs: Int, turnTimeLimitMs: Int) {
+    guard case .awaitingMoves(let turnIndex, let isSuddenDeath) = state.phase else { return nil }
+    self.init(
+      turnIndex: turnIndex, isSuddenDeath: isSuddenDeath, category: state.currentCategory,
+      promptId: state.currentPrompt?.id, revealMs: revealMs, graceMs: graceMs,
+      turnTimeLimitMs: turnTimeLimitMs)
+  }
+
+  /// From the turn opening to its deadline.
+  var windowMs: Int { turnTimeLimitMs + graceMs }
+}
+
+public struct MatchFinishInput: Sendable {
+  public var outcome: MatchOutcome
+  public var endReason: MatchEndReason
+
+  public init(outcome: MatchOutcome, endReason: MatchEndReason) {
+    self.outcome = outcome
+    self.endReason = endReason
+  }
+}
+
+public struct TurnResolutionWrite: Sendable {
+  public enum Continuation: Sendable {
+    case nextTurn(NextTurnInput)
+    case finish(MatchFinishInput)
+  }
+
+  public var matchId: UUID
+  public var roomEpoch: Int
+  public var resolution: TurnResolution
+  public var p1LatencyMs: Int?
+  public var p2LatencyMs: Int?
+  public var continuation: Continuation
+
+  public init(
+    matchId: UUID, roomEpoch: Int, resolution: TurnResolution, p1LatencyMs: Int?,
+    p2LatencyMs: Int?, continuation: Continuation
+  ) {
+    self.matchId = matchId
+    self.roomEpoch = roomEpoch
+    self.resolution = resolution
+    self.p1LatencyMs = p1LatencyMs
+    self.p2LatencyMs = p2LatencyMs
+    self.continuation = continuation
+  }
+}
+
+public struct TurnResolutionReceipt: Sendable {
+  public let txnNow: Date
+  /// Both `nil` when the match finished.
+  public let nextOpenedAt: Date?
+  public let nextDeadlineAt: Date?
+}
+
+public struct QuitForfeitWrite: Sendable {
+  public var matchId: UUID
+  public var roomEpoch: Int
+  public var quitter: PlayerSeat
+
+  public init(matchId: UUID, roomEpoch: Int, quitter: PlayerSeat) {
+    self.matchId = matchId
+    self.roomEpoch = roomEpoch
+    self.quitter = quitter
+  }
+}
+
+public struct TakeoverResult: Sendable {
+  public let bundle: PersistedMatchBundle
+  public let newEpoch: Int
+  public let rebuiltState: MatchState
+  public let openTurnOpenedAt: Date
+  public let openTurnDeadlineAt: Date
+  public let txnNow: Date
+}

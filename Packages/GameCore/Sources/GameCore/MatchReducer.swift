@@ -11,6 +11,7 @@ public enum MatchReducer {
       switch event {
       case .submitMove(_, let index, _): index
       case .turnTimedOut(let index): index
+      case .forfeit(_, let index): index
       }
     guard eventTurnIndex == turnIndex else {
       throw .staleTurn(expected: turnIndex, actual: eventTurnIndex)
@@ -56,6 +57,14 @@ public enum MatchReducer {
         turnIndex: turnIndex,
         isSuddenDeath: isSuddenDeath
       )
+
+    case .forfeit(let seat, _):
+      next.pendingP1Move = nil
+      next.pendingP2Move = nil
+      next.phase = .finished(.winner(seat.opponent))
+      next.endReason = .forfeitQuit
+      next.forfeitedBy = seat
+      return (next, nil)
 
     case .turnTimedOut:
       return resolveCurrentTurn(
@@ -114,6 +123,31 @@ public enum MatchReducer {
     next.pendingP1Move = nil
     next.pendingP2Move = nil
 
+    next.p1ConsecutiveMisses = p1Move == nil ? next.p1ConsecutiveMisses + 1 : 0
+    next.p2ConsecutiveMisses = p2Move == nil ? next.p2ConsecutiveMisses + 1 : 0
+
+    // A forfeit for missed turns outranks the score, even on the final turn.
+    if let limit = next.rules.forfeitAfterConsecutiveMisses, limit > 0 {
+      let p1Forfeited = next.p1ConsecutiveMisses >= limit
+      let p2Forfeited = next.p2ConsecutiveMisses >= limit
+      if p1Forfeited && p2Forfeited {
+        next.phase = .finished(.draw)
+        next.endReason = .doubleForfeit
+        next.forfeitedBy = nil
+        return (next, resolution)
+      } else if p1Forfeited {
+        next.phase = .finished(.winner(.playerTwo))
+        next.endReason = .forfeitMissedTurns
+        next.forfeitedBy = .playerOne
+        return (next, resolution)
+      } else if p2Forfeited {
+        next.phase = .finished(.winner(.playerOne))
+        next.endReason = .forfeitMissedTurns
+        next.forfeitedBy = .playerTwo
+        return (next, resolution)
+      }
+    }
+
     let nextTurnIndex = turnIndex + 1
     if !isSuddenDeath {
       if nextTurnIndex < next.rules.standardTurns {
@@ -135,6 +169,11 @@ public enum MatchReducer {
       } else {
         next.phase = .finished(.draw)
       }
+    }
+
+    if next.isFinished {
+      next.endReason = .completed
+      next.forfeitedBy = nil
     }
 
     return (next, resolution)

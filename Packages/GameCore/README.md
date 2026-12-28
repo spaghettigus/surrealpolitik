@@ -1,0 +1,63 @@
+# GameCore
+
+The rules of the game as plain Swift values: the ideology circle, scoring, the match reducer, the
+topic schedule, the Alignment Quiz and the computer opponents. The library imports nothing, not
+even Foundation, and has no clock or randomness of its own. It builds on macOS and Linux so the
+app and the server run the same rules.
+
+## Where things are
+
+The package is small and stays flat. Files group like this:
+
+| Files | What they hold |
+|---|---|
+| `Ideology`, `Scoring`, `RuleSet` | The circle, who defeats whom, the three-slice dial window, win values and every tunable number. |
+| `MatchState`, `MatchEvent`, `MatchReducer` | A match, what can happen to it (moves, timeouts, forfeits), and the one function that applies it. |
+| `TopicCategory`, `Prompts`, `AlignmentQuiz` | Categories, per-category bases, the turn schedule, and the written prompts and quiz questions. |
+| `ComputerOpponent` | The four computer strategies and the seeded random generator. |
+| `CandidateLook` | A candidate's parts and colours, and the check for unknown ones. |
+
+Why the rules are fair, with the exact balance table, is in
+[docs/design.md](../../docs/design.md).
+
+## State
+
+- A match is a `MatchState` value. The only way to change one is
+  `MatchReducer.reduce(state:event:)`, which returns the next state and, when a turn resolves, a
+  `TurnResolution`. The fields that change are `internal(set)`, so code outside this package
+  cannot edit a match.
+- The reducer is synchronous. It throws `MatchError` for a move it refuses (finished match,
+  repeated move, wrong turn, locked slice) and never repairs one.
+- Hand a player `state.visibleState(for: seat)`, not the state. It reads as "you" and "opponent"
+  and says only whether the opponent has picked, never what.
+- Time and randomness arrive as arguments (`clock:`, `using: &rng`). The same seed replays the
+  same match.
+
+## Data
+
+- Every type is `Codable`, `Hashable` and `Sendable`. They are saved on devices and sent to the
+  server as they are.
+- Scores are whole half-points: `4`, `2`, `1`, `0`. No `Double` appears anywhere in the package.
+- Tunable numbers live in `RuleSet`, never as literals in the reducer. `RuleSet` carries a
+  `version`; raise `currentVersion` when a rule or default changes, so saved and sent rule sets
+  can be told apart.
+- Raw values and ids are data: ideology numbers, category names, part names, prompt and quiz ids.
+  Add new ones. Never rename or renumber one that has shipped.
+- `CandidateLook` keeps part names as strings and reports the ones it does not know through
+  `unknownParts`. Nothing swaps an unknown part for a default.
+
+## Adding to it
+
+- A rule: add a field with a default to `RuleSet`, read it in `Scoring` or the reducer, and write
+  the test that fails without it.
+- Prompts or quiz questions: add rows to the tables in `Prompts` or `AlignmentQuiz` with new ids.
+- Anything that needs UI, storage, a network or the current time belongs in another package.
+
+## Testing
+
+```bash
+swift test --package-path Packages/GameCore
+```
+
+Tests use Swift Testing, one suite per area. `NashBalanceTests` proves the balance table in the
+design notes with exact integer arithmetic; if a scoring change breaks it, the design changed.

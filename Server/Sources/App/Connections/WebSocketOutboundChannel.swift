@@ -46,16 +46,16 @@ public struct WebSocketOutboundChannel: OutboundChannel {
     guard !socket.isClosed else { return }
     let closed = socket.eventLoop.makePromise(of: Void.self)
     report(closed.futureResult, "close \(code.rawValue)")
+    // `WebSocketLimitHandler` cuts off a peer that does not answer.
     socket.close(code: .unknown(code.rawValue), promise: closed)
-    // WebSocketKit waits for the peer's close frame; its own ping timeout drops a dead peer.
-    socket.pingInterval = .seconds(5)
   }
 
   private func report(_ result: EventLoopFuture<Void>, _ action: String) {
     // A write after the peer has gone is ordinary; the disconnect itself is handled elsewhere.
     result.whenFailure { [logger, socket] error in
+      let isGone = socket.isClosed || error as? ChannelError == .ioOnClosedChannel
       logger.log(
-        level: socket.isClosed ? .debug : .warning,
+        level: isGone ? .debug : .warning,
         "WebSocket \(action) failed: \(String(reflecting: error))")
     }
   }

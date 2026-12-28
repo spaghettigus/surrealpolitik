@@ -293,20 +293,20 @@ private struct Wire: Sendable {
     let channel = FakeOutboundChannel(onClose: { if closeEndsInput { input.finish() } })
     self.channel = channel
     let handler = ClientConnectionHandler(
-      user: AuthenticatedUser(userId: user, username: nil, currentSeasonElo: 1_200, look: nil),
-      transport: channel, heartbeat: Heartbeat(ping: {}, pongs: PongFlag()), store: engine.store,
+      user: AuthenticatedUser(userId: user),
+      transport: channel, heartbeat: Heartbeat(ping: {}, pongs: PongTracker()), store: engine.store,
       matchmaker: engine.matchmaker, registry: engine.registry, clock: engine.clock,
       config: engine.config, logger: engine.logger)
     task = Task { await handler.run(incoming: incoming) }
   }
 
-  func send(_ message: ClientMessage, seq: Int) throws {
-    input.yield(
-      String(decoding: try canonical(WireEnvelope(seq: seq, message: message)), as: UTF8.self))
+  func send(_ message: ClientMessage, seq: Int) async throws {
+    let envelope = WireEnvelope(matchId: await channel.matchId, seq: seq, message: message)
+    input.yield(String(decoding: try canonical(envelope), as: UTF8.self))
   }
 
-  func pick(_ ideology: Ideology, turn: Int, seq: Int) throws {
-    try send(.submitMove(SubmitMove(turnIndex: turn, ideology: ideology)), seq: seq)
+  func pick(_ ideology: Ideology, turn: Int, seq: Int) async throws {
+    try await send(.submitMove(SubmitMove(turnIndex: turn, ideology: ideology)), seq: seq)
   }
 
   func disconnect() async {
@@ -335,12 +335,12 @@ private struct WiredMatch {
     p2 = Wire(engine, user: p2User)
     _ = try await p1.channel.next("hello")
     _ = try await p2.channel.next("hello")
-    try p1.send(
+    try await p1.send(
       .joinQueue(JoinQueue(bases: CategoryBaseProfile.uniform(p1Base).bases, look: Self.p1Look)),
       seq: 1)
     // The first ticket takes seat 1, so it has to be queued before the second joins.
     _ = try await p1.channel.next("queueStatus")
-    try p2.send(
+    try await p2.send(
       .joinQueue(
         JoinQueue(bases: CategoryBaseProfile.uniform(.moderate).bases, look: Self.p2Look)),
       seq: 1)
@@ -354,9 +354,9 @@ private struct WiredMatch {
   /// Both pick and both read the result.
   mutating func play(_ first: Ideology, _ second: Ideology, seq: Int) async throws {
     let turn = try #require(reference.state.currentTurnIndex)
-    try p1.pick(first, turn: turn, seq: seq)
+    try await p1.pick(first, turn: turn, seq: seq)
     _ = try await p1.channel.next("moveAccepted")
-    try p2.pick(second, turn: turn, seq: seq)
+    try await p2.pick(second, turn: turn, seq: seq)
     _ = try await p1.channel.next("turnResolved")
     _ = try await p2.channel.next("turnResolved")
     try reference.apply(.submitMove(seat: .playerOne, turnIndex: turn, ideology: first))
@@ -659,8 +659,8 @@ private struct Client: Sendable {
   }
 
   func send(_ message: ClientMessage, seq: Int) async throws {
-    try await socket.send(
-      String(decoding: try canonical(WireEnvelope(seq: seq, message: message)), as: UTF8.self))
+    let envelope = WireEnvelope(matchId: await inbox.matchId, seq: seq, message: message)
+    try await socket.send(String(decoding: try canonical(envelope), as: UTF8.self))
   }
 
   func pick(_ ideology: Ideology, turn: Int, seq: Int) async throws {
@@ -861,11 +861,11 @@ extension PostgresSuite {
           // Liberal's window holds both picks under test.
           let match = try await WiredMatch(engine, sql, p1Base: .liberal)
           engine.clock.advance(by: .seconds(7))
-          try match.p1.pick(pick, turn: 0, seq: 2)
+          try await match.p1.pick(pick, turn: 0, seq: 2)
           _ = try await match.p1.channel.next("moveAccepted")
           _ = try await match.p2.channel.next("opponentLocked")
           engine.clock.advance(by: .milliseconds(1_500))
-          try match.p2.send(.requestSnapshot, seq: 2)
+          try await match.p2.send(.requestSnapshot, seq: 2)
           _ = try await match.p2.channel.next("matchSnapshot")
           let id = match.matchId.uuidString
           /// The frame as sent, but for the random match id.
@@ -875,7 +875,7 @@ extension PostgresSuite {
                 .replacingOccurrences(of: id, with: "00000000-0000-0000-0000-000000000000").utf8)
           }
           let before = try await match.p2.channel.sent.map(frame)
-          try match.p2.pick(.moderate, turn: 0, seq: 3)
+          try await match.p2.pick(.moderate, turn: 0, seq: 3)
           _ = try await match.p2.channel.next("turnResolved")
           let reveal = await match.p2.channel.sent.filter { $0.message.type == "turnResolved" }
           let result = try frame(try #require(reveal.first))
@@ -947,12 +947,12 @@ extension PostgresSuite {
         // Turn 1 opens after the 4 s reveal, so it has now been open for 2 s.
         engine.clock.advance(by: .seconds(6))
         if pickedFirst {
-          try match.p1.pick(.radical, turn: 1, seq: 3)
+          try await match.p1.pick(.radical, turn: 1, seq: 3)
           _ = try await match.p1.channel.next("moveAccepted")
           try match.reference.apply(
             .submitMove(seat: .playerOne, turnIndex: 1, ideology: .radical))
         } else {
-          try match.p2.pick(.reactionary, turn: 1, seq: 3)
+          try await match.p2.pick(.reactionary, turn: 1, seq: 3)
           _ = try await match.p1.channel.next("opponentLocked")
           try match.reference.apply(
             .submitMove(seat: .playerTwo, turnIndex: 1, ideology: .reactionary))
@@ -1001,18 +1001,18 @@ extension PostgresSuite {
         let old = Wire(engine, user: first, closeEndsInput: false)
         let other = Wire(engine, user: second)
         let join = ClientMessage.joinQueue(.valid)
-        try old.send(join, seq: 1)
+        try await old.send(join, seq: 1)
         _ = try await old.channel.next("queueStatus")
-        try other.send(join, seq: 1)
+        try await other.send(join, seq: 1)
         _ = try await old.channel.next("matchFound")
         _ = try await other.channel.next("matchFound")
         let current = Wire(engine, user: first)
         _ = try await current.channel.next("matchSnapshot")
         #expect(try await old.channel.waitForClose() == .sessionReplaced)
 
-        try old.pick(.liberal, turn: 0, seq: 2)
-        try current.pick(.moderate, turn: 0, seq: 2)
-        try other.pick(.conservative, turn: 0, seq: 2)
+        try await old.pick(.liberal, turn: 0, seq: 2)
+        try await current.pick(.moderate, turn: 0, seq: 2)
+        try await other.pick(.conservative, turn: 0, seq: 2)
         old.input.finish()
         await old.task.value
         _ = try await current.channel.next("turnResolved")
@@ -1032,7 +1032,7 @@ extension PostgresSuite {
       }
     }
 
-    @Test("A corrupted row stops the rebuild: the player is turned away and no epoch is taken")
+    @Test("A corrupted row voids the match: the player is told, no epoch is taken, both are freed")
     func corruptedRow() async throws {
       try await withPostgres { app, sql in
         let engine = PostgresEngine(app)
@@ -1045,20 +1045,21 @@ extension PostgresSuite {
         ).run()
 
         let restarted = PostgresEngine(app)
-        await #expect {
-          try await restarted.registry.roomForReconnect(matchId: match.matchId)
-        } throws: { error in
-          guard case .replayMismatch(let turnIndex, _) = error as? MatchStoreError else {
-            return false
-          }
-          return turnIndex == 0
-        }
         let back = Wire(restarted, user: match.p1User)
-        #expect(
-          try await back.channel.next("error") == .error(WireError(code: .serverBusy)))
-        #expect(try await back.channel.waitForClose() == .serverDraining)
+        #expect(try await back.channel.next("error") == .error(WireError(code: .notInMatch)))
+        #expect(await back.channel.closeCodes.isEmpty)
         #expect(await back.channel.count("matchSnapshot") == 0)
-        #expect(try await matchRow(match.matchId, sql).epoch == 1)
+        let row = try await matchRow(match.matchId, sql)
+        #expect(row.status == "finished")
+        #expect(row.endReason == "voided")
+        #expect(row.outcome == nil)
+        #expect(row.epoch == 1)
+        #expect(try await turnRows(match.matchId, sql).map(\.turnIndex) == [0])
+        for user in [match.p1User, match.p2User] {
+          #expect(try await restarted.store.findActiveMatch(for: user) == nil)
+        }
+        try await back.send(.joinQueue(.valid), seq: 1)
+        #expect(try await back.channel.next().type == "queueStatus")
         await back.disconnect()
       }
     }

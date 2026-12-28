@@ -10,7 +10,7 @@ import Testing
 private struct Connection {
   let channel: FakeOutboundChannel
   let input: AsyncStream<String>.Continuation
-  let pongs = PongFlag()
+  let pongs = PongTracker()
   let pings = PingCounter()
   let task: Task<Void, Never>
 
@@ -19,17 +19,19 @@ private struct Connection {
     self.input = input
     channel = FakeOutboundChannel(onClose: { input.finish() })
     let handler = ClientConnectionHandler(
-      user: AuthenticatedUser(
-        userId: user, username: nil, currentSeasonElo: 1_200, look: .boarMagnate),
+      user: AuthenticatedUser(userId: user),
       transport: channel, heartbeat: Heartbeat(ping: { [pings] in pings.add() }, pongs: pongs),
       store: engine.flaky, matchmaker: engine.matchmaker, registry: engine.registry,
       clock: engine.clock, config: engine.config, logger: engine.logger)
     task = Task { await handler.run(incoming: incoming) }
   }
 
-  func send(_ message: ClientMessage, seq: Int, version: Int = GameWire.protocolVersion) throws {
+  func send(
+    _ message: ClientMessage, seq: Int, matchId: UUID? = nil,
+    version: Int = GameWire.protocolVersion
+  ) throws {
     let data = try JSONEncoder().encode(
-      WireEnvelope(protocolVersion: version, seq: seq, message: message))
+      WireEnvelope(protocolVersion: version, matchId: matchId, seq: seq, message: message))
     input.yield(String(decoding: data, as: UTF8.self))
   }
 
@@ -108,10 +110,12 @@ struct ClientConnectionTests {
     #expect(
       try await connection.channel.next() == .opponentPresence(Presence(isConnected: true)))
 
-    try connection.send(.submitMove(SubmitMove(turnIndex: 0, ideology: .moderate)), seq: 1)
+    let matchId = match.room.matchId
+    try connection.send(
+      .submitMove(SubmitMove(turnIndex: 0, ideology: .moderate)), seq: 1, matchId: matchId)
     #expect(
       try await connection.channel.next() == .moveAccepted(MoveAck(turnIndex: 0, clientSeq: 1)))
-    try connection.send(.requestSnapshot, seq: 2)
+    try connection.send(.requestSnapshot, seq: 2, matchId: matchId)
     #expect(try await connection.channel.next().progress?.yourPendingMove == .moderate)
 
     await connection.disconnect()
@@ -141,11 +145,39 @@ struct ClientConnectionTests {
     await engine.join(user, on: playing)
     await engine.join(await engine.addUser(), on: opponent)
     _ = try await playing.next("matchFound")
-    try idle.send(.quitMatch, seq: 4)
+    let matchId = try #require(try await engine.store.findActiveMatch(for: user))
+    try idle.send(.quitMatch, seq: 4, matchId: matchId)
     #expect(
       try await idle.channel.next() == .error(WireError(code: .notInMatch, clientSeq: 4)))
     #expect(try await engine.store.findActiveMatch(for: user) != nil)
     await idle.disconnect()
+  }
+
+  @Test("A match message that names no match, or another one, is refused and changes nothing")
+  func wrongMatchId() async throws {
+    let engine = Engine()
+    let match = try await engine.startMatch()
+    let connection = Connection(engine, user: match.p1User)
+    _ = try await connection.channel.next("opponentPresence")
+    let move = ClientMessage.submitMove(SubmitMove(turnIndex: 0, ideology: .moderate))
+    var seq = 0
+    for wrong in [nil, UUID()] {
+      for message in [move, .quitMatch, .requestSnapshot] {
+        seq += 1
+        try connection.send(message, seq: seq, matchId: wrong)
+        #expect(
+          try await connection.channel.next()
+            == .error(WireError(code: .notInMatch, clientSeq: seq)))
+      }
+    }
+    let stored = try await engine.store.loadMatch(matchId: match.room.matchId)
+    #expect(stored.status == .inProgress)
+    #expect(stored.turns.map(\.p1Move) == [nil])
+
+    try connection.send(move, seq: 7, matchId: match.room.matchId)
+    #expect(
+      try await connection.channel.next() == .moveAccepted(MoveAck(turnIndex: 0, clientSeq: 7)))
+    await connection.disconnect()
   }
 
   @Test("Unknown types and malformed payloads are answered without closing")
@@ -210,7 +242,7 @@ struct ClientConnectionTests {
     // Pings go out at 10, 20 and 30 s; only the second is answered.
     for tick in 1...4 {
       try await engine.clock.waitForSleeper(at: .seconds(10 * tick))
-      if tick == 3 { connection.pongs.mark() }
+      if tick == 3 { connection.pongs.pongReceived() }
       #expect(await connection.channel.closeCodes.isEmpty)
       engine.clock.advance(by: .seconds(10))
     }
@@ -225,5 +257,21 @@ struct ClientConnectionTests {
     await engine.join(await engine.addUser(), on: other)
     await engine.matchmaker.drain()
     #expect(await other.count("matchFound") == 0)
+  }
+
+  @Test("Pongs sent before any ping do not count towards later ones")
+  func unsolicitedPongs() async throws {
+    let engine = Engine()
+    let connection = Connection(engine, user: await engine.addUser())
+    for _ in 0..<5 { connection.pongs.pongReceived() }
+    // Pings at 10 and 20 s go unanswered.
+    for deadline in [10, 20, 30] {
+      try await engine.clock.waitForSleeper(at: .seconds(deadline))
+      #expect(await connection.channel.closeCodes.isEmpty)
+      engine.clock.advance(by: .seconds(10))
+    }
+    #expect(try await connection.channel.waitForClose() == .roomMoved)
+    #expect(connection.pings.count == 2)
+    await connection.task.value
   }
 }

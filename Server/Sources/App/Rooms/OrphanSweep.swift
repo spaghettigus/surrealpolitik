@@ -45,6 +45,10 @@ public actor OrphanSweep<C: Clock> where C.Duration == Duration {
       for matchId in orphans where !Task.isCancelled {
         do {
           _ = try await registry.roomForReconnect(matchId: matchId)
+        } catch MatchStoreError.matchVoided {
+          // Ended, which is what the sweep is for. The store has logged why.
+        } catch MatchStoreError.unsupportedRulesVersion(let version) {
+          logger.notice("Left orphan \(matchId) to a server that knows rules version \(version)")
         } catch {
           // One unreadable match must not keep the rest from ending.
           logger.error("Could not take over orphan \(matchId): \(String(reflecting: error))")

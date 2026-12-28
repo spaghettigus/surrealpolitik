@@ -39,6 +39,32 @@ struct DatabaseSettingsTests {
     }
   }
 
+  @Test("Pool size and timeout have defaults, are read from the environment, and must make sense")
+  func pool() throws {
+    func settings(_ variables: [String: String]) throws -> DatabaseSettings {
+      try DatabaseSettings.fromEnvironment(
+        for: .development, defaultName: "surrealpolitik_dev", lookup: { variables[$0] })
+    }
+    let size = "SURREALPOLITIK_DB_POOL_SIZE"
+    let timeout = "SURREALPOLITIK_DB_POOL_TIMEOUT_SECONDS"
+    let standard = try settings([:])
+    #expect(standard.poolSizePerEventLoop == 4)
+    #expect(standard.poolTimeoutSeconds == 5)
+    for socket in [[:], ["SURREALPOLITIK_DB_SOCKET_PATH": "/tmp/pg"]] {
+      let custom = try settings(socket.merging([size: "64", timeout: "2"]) { $1 })
+      #expect(custom.poolSizePerEventLoop == 64)
+      #expect(custom.poolTimeoutSeconds == 2)
+    }
+    for bad in ["0", "65", "four", "4 ", ""] {
+      #expect(throws: DatabaseSettingsError.invalidPoolSize(bad)) { try settings([size: bad]) }
+    }
+    for bad in ["0", "61", "soon"] {
+      #expect(throws: DatabaseSettingsError.invalidPoolTimeout(bad)) {
+        try settings([timeout: bad])
+      }
+    }
+  }
+
   @Test("Production requires explicit credentials, host or socket, and TLS on TCP")
   func productionGuards() throws {
     #expect(throws: DatabaseSettingsError.missingRequiredVariable("SURREALPOLITIK_DB_USER")) {
@@ -64,14 +90,17 @@ struct DatabaseSettingsTests {
     #expect(secure.endpoint == .tcp(host: "db.internal", port: 5432, tls: .require))
     _ = try secure.makePostgresConfiguration()
 
-    var insecure = baseProd
-    insecure["SURREALPOLITIK_DB_TLS"] = "disable"
-    #expect(throws: DatabaseSettingsError.insecureProductionConfiguration) {
-      try DatabaseSettings.fromEnvironment(
-        for: .production,
-        defaultName: "ignored",
-        lookup: { insecure[$0] }
-      )
+    // `prefer` falls back to plain text when the server offers no TLS.
+    for mode in ["disable", "prefer"] {
+      var insecure = baseProd
+      insecure["SURREALPOLITIK_DB_TLS"] = mode
+      #expect(throws: DatabaseSettingsError.insecureProductionConfiguration, "\(mode)") {
+        try DatabaseSettings.fromEnvironment(
+          for: .production,
+          defaultName: "ignored",
+          lookup: { insecure[$0] }
+        )
+      }
     }
 
     let socketProd: [String: String] = [

@@ -83,7 +83,7 @@ See [docs/design.md](docs/design.md) for the exact matchup rule, the spinning pi
 ## Repository layout
 
 - `Packages/GameCore/`: Pure synchronous Swift 6 game rules, spinning 3-choice pinwheel window, multi-category topic schedules, Alignment Quiz scoring, match reducer, and seeded computer opponents. Zero external dependencies; builds and tests on macOS and Linux.
-- `Packages/GameWire/`: The messages the app and server exchange over a WebSocket, and the rules for what each player may see. Builds and tests on macOS and Linux.
+- [`Packages/GameWire/`](Packages/GameWire/README.md): The messages the app and server exchange over a WebSocket, and the rules for what each player may see. Builds and tests on macOS and Linux.
 - `Server/`: Vapor 4 and Postgres 17 match server: matchmaking by rating, server-run turn timers, and matches that survive a restart. Builds and tests on macOS and Linux.
 - `Packages/GameUI/`: Injectable theater theme tokens, 5-wedge Brass Pinwheel, modal Debate Roadmap, Alignment Quiz, Wardrobe customizer, procedural PCM sound engine, Rive 6.32.1 avatar engine with four bundled `.riv` character rigs (`boar`, `octopus`, `vulture`, `elephant`), and SwiftUI screens.
 - `Assets/RiveSrc/`: Rive RML sources for all four character rigs.

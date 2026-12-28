@@ -92,8 +92,7 @@ struct MatchRebuilderTests {
       version: RuleSet.currentVersion + 1, turnTimeLimitMilliseconds: 15_000,
       forfeitAfterConsecutiveMisses: 2)
     #expect(
-      throws: MatchStoreError.invalidStoredData(
-        "unknown rules version \(RuleSet.currentVersion + 1)")
+      throws: MatchStoreError.unsupportedRulesVersion(RuleSet.currentVersion + 1)
     ) {
       try MatchRebuilder.rebuild(from: bundle)
     }

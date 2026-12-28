@@ -4,7 +4,7 @@ import GameCore
 public enum MatchRebuilder {
   public static func rebuild(from bundle: PersistedMatchBundle) throws -> MatchState {
     guard bundle.rules.version <= RuleSet.currentVersion else {
-      throw MatchStoreError.invalidStoredData("unknown rules version \(bundle.rules.version)")
+      throw MatchStoreError.unsupportedRulesVersion(bundle.rules.version)
     }
     var state = MatchState(
       p1Bases: try bases(.playerOne, in: bundle),
@@ -55,8 +55,18 @@ public enum MatchRebuilder {
       else {
         throw mismatch(state.history.count, "the stored ending differs from the replay")
       }
+    case .voided:
+      throw MatchStoreError.invalidStoredData("a voided match has no state to rebuild")
     }
     return state
+  }
+
+  /// Whether `error` means the stored match itself is unusable, rather than the database.
+  static func isUnrebuildable(_ error: any Error) -> Bool {
+    switch error as? MatchStoreError {
+    case .replayMismatch, .invalidStoredData: true
+    default: false
+    }
   }
 
   private static func bases(

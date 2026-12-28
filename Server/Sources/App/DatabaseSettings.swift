@@ -7,6 +7,8 @@ public enum DatabaseSettingsError: Error, Equatable, Sendable {
   case missingRequiredVariable(String)
   case invalidPort(String)
   case invalidTLSMode(String)
+  case invalidPoolSize(String)
+  case invalidPoolTimeout(String)
   case insecureProductionConfiguration
 }
 
@@ -27,17 +29,26 @@ public struct DatabaseSettings: Sendable, Equatable {
   public var user: String
   public var password: String
   public var name: String
+  /// Most connections each event loop may open, so the server's total is this times the loops.
+  public var poolSizePerEventLoop: Int
+  /// How long an operation waits for a free connection before it fails.
+  public var poolTimeoutSeconds: Int
 
-  public init(endpoint: DatabaseEndpoint, user: String, password: String, name: String) {
+  public init(
+    endpoint: DatabaseEndpoint, user: String, password: String, name: String,
+    poolSizePerEventLoop: Int = 4, poolTimeoutSeconds: Int = 5
+  ) {
     self.endpoint = endpoint
     self.user = user
     self.password = password
     self.name = name
+    self.poolSizePerEventLoop = poolSizePerEventLoop
+    self.poolTimeoutSeconds = poolTimeoutSeconds
   }
 
   /// Reads database configuration from the environment.
   /// Production requires explicit credentials and either a Unix domain socket (such as Cloud SQL)
-  /// or TCP with TLS enabled. Non-production defaults match the local Postgres 17 container.
+  /// or TCP with TLS required. Non-production defaults match the local Postgres 17 container.
   public static func fromEnvironment(
     for environment: Environment,
     defaultName: String,
@@ -72,12 +83,25 @@ public struct DatabaseSettings: Sendable, Equatable {
       name = nonEmpty("SURREALPOLITIK_DB_NAME") ?? defaultName
     }
 
+    var poolSize = 4
+    if let raw = lookup("SURREALPOLITIK_DB_POOL_SIZE") {
+      guard let parsed = Int(raw), (1...64).contains(parsed) else { throw .invalidPoolSize(raw) }
+      poolSize = parsed
+    }
+    var poolTimeout = 5
+    if let raw = lookup("SURREALPOLITIK_DB_POOL_TIMEOUT_SECONDS") {
+      guard let parsed = Int(raw), (1...60).contains(parsed) else { throw .invalidPoolTimeout(raw) }
+      poolTimeout = parsed
+    }
+
     if let socketPath = nonEmpty("SURREALPOLITIK_DB_SOCKET_PATH") {
       return DatabaseSettings(
         endpoint: .unixDomainSocket(path: socketPath),
         user: user,
         password: password,
-        name: name
+        name: name,
+        poolSizePerEventLoop: poolSize,
+        poolTimeoutSeconds: poolTimeout
       )
     }
 
@@ -111,7 +135,8 @@ public struct DatabaseSettings: Sendable, Equatable {
       tls = isProduction ? .require : .disable
     }
 
-    if isProduction && tls == .disable {
+    // `prefer` would carry on in plain text if the server, or someone in between, refused TLS.
+    if isProduction && tls != .require {
       throw .insecureProductionConfiguration
     }
 
@@ -119,7 +144,9 @@ public struct DatabaseSettings: Sendable, Equatable {
       endpoint: .tcp(host: host, port: port, tls: tls),
       user: user,
       password: password,
-      name: name
+      name: name,
+      poolSizePerEventLoop: poolSize,
+      poolTimeoutSeconds: poolTimeout
     )
   }
 
@@ -158,6 +185,11 @@ public struct DatabaseSettings: Sendable, Equatable {
   }
 
   public func register(on app: Application) throws {
-    app.databases.use(.postgres(configuration: try makePostgresConfiguration()), as: .psql)
+    app.databases.use(
+      .postgres(
+        configuration: try makePostgresConfiguration(),
+        maxConnectionsPerEventLoop: poolSizePerEventLoop,
+        connectionPoolTimeout: .seconds(Int64(poolTimeoutSeconds))),
+      as: .psql)
   }
 }

@@ -8,7 +8,9 @@ import Logging
 /// It sees only a text stream and an `OutboundChannel`, so tests drive it without a socket.
 public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Duration {
   private let user: AuthenticatedUser
-  private let channel: SequencedChannel
+  /// Whoever closes this connection must do it here, not on the transport, so that messages already
+  /// read from the socket are dropped too.
+  let channel: SequencedChannel
   private let heartbeat: Heartbeat
   private let store: any MatchStore
   private let matchmaker: MatchmakerActor<C>
@@ -108,37 +110,41 @@ public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Du
     } catch {
       return await reply(.invalidPayload, to: header.seq)
     }
-    await dispatch(envelope.message, seq: envelope.seq)
+    await dispatch(envelope)
   }
 
-  private func dispatch(_ message: ClientMessage, seq: Int) async {
-    switch message {
+  private func dispatch(_ envelope: WireEnvelope<ClientMessage>) async {
+    let seq = envelope.seq
+    switch envelope.message {
     case .joinQueue(let join):
       await matchmaker.joinQueue(
         userId: user.userId, channel: channel, join: join, clientSeq: seq)
     case .leaveQueue:
       await matchmaker.leaveQueue(userId: user.userId, connectionId: channel.id)
     case .submitMove(let move):
-      await inMatch(seq) { room, seat in
+      await inMatch(envelope) { room, seat in
         await room.submitMove(
           seat: seat, turnIndex: move.turnIndex, ideology: move.ideology, clientSeq: seq)
       }
     case .quitMatch:
-      await inMatch(seq) { room, seat in await room.quitMatch(seat: seat) }
+      await inMatch(envelope) { room, seat in await room.quitMatch(seat: seat) }
     case .requestSnapshot:
-      await inMatch(seq) { room, seat in await room.requestSnapshot(seat: seat) }
+      await inMatch(envelope) { room, seat in await room.requestSnapshot(seat: seat) }
     case .unknown:
       await reply(.unknownMessageType, to: seq)
     }
   }
 
-  /// Only the connection holding the seat may act in it; a second idle one is not in the match.
+  /// Only the connection holding the seat may act in it, and only on the match it names: turn
+  /// indices restart at 0, so a pick re-sent after a reconnect could otherwise land in a later match.
   private func inMatch(
-    _ seq: Int, _ body: (MatchRoomActor<C>, PlayerSeat) async -> Void
+    _ envelope: WireEnvelope<ClientMessage>,
+    _ body: (MatchRoomActor<C>, PlayerSeat) async -> Void
   ) async {
     guard let (room, seat) = await registry.seat(of: user.userId),
+      envelope.matchId == room.matchId,
       await room.isAttached(seat: seat, connectionId: channel.id)
-    else { return await reply(.notInMatch, to: seq) }
+    else { return await reply(.notInMatch, to: envelope.seq) }
     await body(room, seat)
   }
 

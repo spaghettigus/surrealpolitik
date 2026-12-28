@@ -71,9 +71,7 @@ public struct PostgresMatchStore: MatchStore {
         }
       }
 
-      let times = try await insertTurn(
-        plan.turn, matchId: input.matchId, epoch: 1, delayMs: input.introMs,
-        windowMs: plan.limitMs + input.graceMs, on: sql)
+      let times = try await insertTurn(plan.turn, matchId: input.matchId, epoch: 1, on: sql)
       return CreatedMatchRecord(
         matchId: input.matchId, seasonId: seasonId, roomEpoch: 1, txnNow: txnNow,
         openedAt: times.openedAt, deadlineAt: times.deadlineAt,
@@ -158,21 +156,8 @@ public struct PostgresMatchStore: MatchStore {
 
       switch write.continuation {
       case .nextTurn(let next):
-        let match = try await one(
-          sql.raw(
-            """
-            SELECT rules::text AS rules, reveal_ms, grace_ms FROM matches
-            WHERE id = \(bind: write.matchId)
-            """))
-        let rules = try StoredValues.decode(
-          RuleSet.self, from: match.decode(column: "rules", as: String.self))
-        guard let limitMs = rules.turnTimeLimitMilliseconds else {
-          throw MatchStoreError.invalidStoredData("an online match has no time limit")
-        }
         let times = try await insertTurn(
-          next, matchId: write.matchId, epoch: write.roomEpoch,
-          delayMs: match.decode(column: "reveal_ms", as: Int.self),
-          windowMs: limitMs + match.decode(column: "grace_ms", as: Int.self), on: sql)
+          next, matchId: write.matchId, epoch: write.roomEpoch, on: sql)
         return TurnResolutionReceipt(
           txnNow: txnNow, nextOpenedAt: times.openedAt, nextDeadlineAt: times.deadlineAt)
       case .finish(let finish):
@@ -187,9 +172,7 @@ public struct PostgresMatchStore: MatchStore {
   public func recordQuitForfeit(_ write: QuitForfeitWrite) async throws {
     try await transaction { sql in
       try await fence(matchId: write.matchId, epoch: write.roomEpoch, on: sql)
-      try await sql.raw(
-        "DELETE FROM match_turns WHERE match_id = \(bind: write.matchId) AND resolved_at IS NULL"
-      ).run()
+      try await deleteOpenTurn(matchId: write.matchId, on: sql)
       try await finish(
         matchId: write.matchId,
         MatchFinishInput(outcome: .winner(write.quitter.opponent), endReason: .forfeitQuit),
@@ -202,6 +185,42 @@ public struct PostgresMatchStore: MatchStore {
   public func takeoverMatch(
     matchId: UUID, newOwnerInstance: UUID, resumeWindowMs: Int
   ) async throws -> TakeoverResult {
+    let row = try await sql().raw(
+      "SELECT status, room_epoch, rules_version FROM matches WHERE id = \(bind: matchId)"
+    ).first()
+    guard let row else { throw MatchStoreError.matchNotFound }
+    guard try row.decode(column: "status", as: String.self) == "in_progress" else {
+      throw MatchStoreError.matchNotInProgress
+    }
+    // Before anything is decoded: a newer server may store shapes this one cannot read.
+    let rulesVersion = try row.decode(column: "rules_version", as: Int.self)
+    guard rulesVersion <= RuleSet.currentVersion else {
+      throw MatchStoreError.unsupportedRulesVersion(rulesVersion)
+    }
+    // Read before the attempt, so voiding is refused if another server takes over meanwhile.
+    let epoch = try row.decode(column: "room_epoch", as: Int.self)
+    do {
+      return try await rebuildAsOwner(
+        matchId: matchId, newOwnerInstance: newOwnerInstance, resumeWindowMs: resumeWindowMs)
+    } catch  where MatchRebuilder.isUnrebuildable(error) {
+      try await voidMatch(matchId: matchId, epoch: epoch)
+      database().logger.error("Voided match \(matchId): \(String(reflecting: error))")
+      throw MatchStoreError.matchVoided
+    }
+  }
+
+  /// Ends a match that cannot be rebuilt, without a result, and frees both players.
+  func voidMatch(matchId: UUID, epoch: Int) async throws {
+    try await transaction { sql in
+      try await fence(matchId: matchId, epoch: epoch, on: sql)
+      try await deleteOpenTurn(matchId: matchId, on: sql)
+      try await end(matchId: matchId, outcome: nil, reason: StoredValues.voided, on: sql)
+    }
+  }
+
+  private func rebuildAsOwner(
+    matchId: UUID, newOwnerInstance: UUID, resumeWindowMs: Int
+  ) async throws -> TakeoverResult {
     try await transaction { sql in
       // Bumping first takes the row lock, so an in-flight write of the old owner lands before
       // the rows are read, and any later one is fenced out.
@@ -212,10 +231,8 @@ public struct PostgresMatchStore: MatchStore {
         RETURNING room_epoch, grace_ms, rules::text AS rules, now() AS txn_now
         """
       ).all()
-      guard let match = bumped.first else {
-        let exists = try await sql.raw("SELECT 1 FROM matches WHERE id = \(bind: matchId)").all()
-        throw exists.isEmpty ? MatchStoreError.matchNotFound : .matchNotInProgress
-      }
+      // It ended after the caller read it.
+      guard let match = bumped.first else { throw MatchStoreError.matchNotInProgress }
       let epoch = try match.decode(column: "room_epoch", as: Int.self)
       let rules = try StoredValues.decode(
         RuleSet.self, from: match.decode(column: "rules", as: String.self))
@@ -287,20 +304,14 @@ public struct PostgresMatchStore: MatchStore {
   public func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser? {
     let row = try await sql().raw(
       """
-      SELECT u.id, u.username, u.current_season_elo, u.look::text AS look
-      FROM user_sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = \(bind: SessionTokenHasher.hash(bearerToken))
-        AND s.revoked_at IS NULL AND s.expires_at > now()
+      SELECT user_id FROM user_sessions
+      WHERE token_hash = \(bind: SessionTokenHasher.hash(bearerToken))
+        AND revoked_at IS NULL AND expires_at > now()
       """
     ).first()
-    guard let row else { return nil }
-    return AuthenticatedUser(
-      userId: try row.decode(column: "id", as: UUID.self),
-      username: try row.decode(column: "username", as: String?.self),
-      currentSeasonElo: try row.decode(column: "current_season_elo", as: Int.self),
-      look: try row.decode(column: "look", as: String?.self).map {
-        try StoredValues.decode(CandidateLook.self, from: $0)
-      })
+    return try row.map {
+      AuthenticatedUser(userId: try $0.decode(column: "user_id", as: UUID.self))
+    }
   }
 
   public func loadUserRating(userId: UUID) async throws -> Int? {
@@ -343,8 +354,7 @@ public struct PostgresMatchStore: MatchStore {
   }
 
   private func insertTurn(
-    _ turn: NextTurnInput, matchId: UUID, epoch: Int, delayMs: Int, windowMs: Int,
-    on sql: any SQLDatabase
+    _ turn: NextTurnInput, matchId: UUID, epoch: Int, on sql: any SQLDatabase
   ) async throws -> (openedAt: Date, deadlineAt: Date) {
     let row = try await one(
       sql.raw(
@@ -353,8 +363,8 @@ public struct PostgresMatchStore: MatchStore {
                                  opened_epoch, opened_at, deadline_at)
         VALUES (\(bind: matchId), \(bind: turn.turnIndex), \(bind: turn.isSuddenDeath),
                 \(bind: turn.category.rawValue), \(bind: turn.promptId), \(bind: epoch),
-                now() + \(bind: delayMs) * interval '1 millisecond',
-                now() + \(bind: delayMs + windowMs) * interval '1 millisecond')
+                now() + \(bind: turn.revealMs) * interval '1 millisecond',
+                now() + \(bind: turn.revealMs + turn.windowMs) * interval '1 millisecond')
         RETURNING opened_at, deadline_at
         """))
     return (
@@ -363,14 +373,27 @@ public struct PostgresMatchStore: MatchStore {
     )
   }
 
+  private func deleteOpenTurn(matchId: UUID, on sql: any SQLDatabase) async throws {
+    try await sql.raw(
+      "DELETE FROM match_turns WHERE match_id = \(bind: matchId) AND resolved_at IS NULL"
+    ).run()
+  }
+
   private func finish(
     matchId: UUID, _ finish: MatchFinishInput, on sql: any SQLDatabase
+  ) async throws {
+    try await end(
+      matchId: matchId, outcome: StoredValues.outcome(finish.outcome),
+      reason: StoredValues.endReason(finish.endReason), on: sql)
+  }
+
+  private func end(
+    matchId: UUID, outcome: String?, reason: String, on sql: any SQLDatabase
   ) async throws {
     try await sql.raw(
       """
       UPDATE matches SET status = 'finished', finished_at = now(),
-        outcome = \(bind: StoredValues.outcome(finish.outcome)),
-        end_reason = \(bind: StoredValues.endReason(finish.endReason))
+        outcome = \(bind: outcome), end_reason = \(bind: reason)
       WHERE id = \(bind: matchId)
       """
     ).run()
@@ -390,17 +413,16 @@ public struct PostgresMatchStore: MatchStore {
       """
     ).first()
     guard let row else { throw MatchStoreError.matchNotFound }
-    let statusText = try row.decode(column: "status", as: String.self)
-    guard let status = PersistedMatchStatus(rawValue: statusText) else {
-      throw MatchStoreError.invalidStoredData("status \(statusText)")
-    }
+    let endReason = try row.decode(column: "end_reason", as: String?.self)
+    let status = try StoredValues.status(
+      row.decode(column: "status", as: String.self), endReason: endReason)
     let players = try await sql.raw(
       """
       SELECT seat, user_id, is_active, bases::text AS bases, look::text AS look, half_points,
              elo_before
       FROM match_players WHERE match_id = \(bind: matchId) ORDER BY seat
       """
-    ).all().map(player)
+    ).all().map { try player($0, logger: sql.logger) }
     let turns = try await sql.raw(
       "SELECT * FROM match_turns WHERE match_id = \(bind: matchId) ORDER BY turn_index"
     ).all().map(turn)
@@ -420,24 +442,29 @@ public struct PostgresMatchStore: MatchStore {
       outcome: try row.decode(column: "outcome", as: String?.self).map {
         try StoredValues.outcome($0)
       },
-      endReason: try row.decode(column: "end_reason", as: String?.self).map {
-        try StoredValues.endReason($0)
-      },
+      endReason: status == .voided ? nil : try endReason.map { try StoredValues.endReason($0) },
       players: players,
       turns: turns)
   }
 
-  private func player(_ row: any SQLRow) throws -> PersistedMatchPlayer {
-    PersistedMatchPlayer(
+  private func player(_ row: any SQLRow, logger: Logger) throws -> PersistedMatchPlayer {
+    var look: CandidateLook?
+    if let text = try row.decode(column: "look", as: String?.self) {
+      do {
+        look = try StoredValues.decode(CandidateLook.self, from: text)
+      } catch {
+        // A look is only drawn, so a bad one must not cost the players their match.
+        logger.warning("Ignored a stored look: \(String(reflecting: error))")
+      }
+    }
+    return PersistedMatchPlayer(
       seat: try StoredValues.seat(row.decode(column: "seat", as: Int.self)),
       userId: try row.decode(column: "user_id", as: UUID?.self),
       isActive: try row.decode(column: "is_active", as: Bool.self),
       bases: try row.decode(column: "bases", as: String?.self).map {
         try StoredValues.decode(CategoryBaseProfile.self, from: $0)
       },
-      look: try row.decode(column: "look", as: String?.self).map {
-        try StoredValues.decode(CandidateLook.self, from: $0)
-      },
+      look: look,
       halfPoints: try row.decode(column: "half_points", as: Int.self),
       eloBefore: try row.decode(column: "elo_before", as: Int?.self))
   }

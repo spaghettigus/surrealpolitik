@@ -5,7 +5,7 @@ import GameCore
 /// write paths; it does not model foreign keys.
 public actor InMemoryMatchStore: MatchStore {
   private struct Session {
-    var user: AuthenticatedUser
+    var userId: UUID
     var expiresAt: Date
     var revoked: Bool
   }
@@ -13,7 +13,8 @@ public actor InMemoryMatchStore: MatchStore {
   private let now: @Sendable () -> Date
   private var beforeWrite: (@Sendable () async -> Void)?
   private var matches: [UUID: PersistedMatchBundle] = [:]
-  private var users: [UUID: AuthenticatedUser] = [:]
+  /// Ratings by user.
+  private var users: [UUID: Int] = [:]
   private var sessions: [Data: Session] = [:]
 
   public init(now: @escaping @Sendable () -> Date = { Date() }) {
@@ -25,14 +26,21 @@ public actor InMemoryMatchStore: MatchStore {
     beforeWrite = hook
   }
 
-  public func addUser(_ user: AuthenticatedUser) {
-    users[user.userId] = user
+  /// Alters a stored match behind the store's back, as a bad row or another server would.
+  func edit(_ matchId: UUID, _ change: @Sendable (inout PersistedMatchBundle) -> Void) {
+    if var match = matches[matchId] {
+      change(&match)
+      matches[matchId] = match
+    }
+  }
+
+  public func addUser(_ userId: UUID, rating: Int) {
+    users[userId] = rating
   }
 
   public func addSession(token: String, userId: UUID, expiresAt: Date, revoked: Bool = false) {
-    guard let user = users[userId] else { return }
     sessions[SessionTokenHasher.hash(token)] = Session(
-      user: user, expiresAt: expiresAt, revoked: revoked)
+      userId: userId, expiresAt: expiresAt, revoked: revoked)
   }
 
   // Each write awaits the hook first, then validates and mutates without suspending again.
@@ -54,7 +62,7 @@ public actor InMemoryMatchStore: MatchStore {
     let txnNow = now()
     let seasonId = Self.seasonId(for: txnNow)
     let openedAt = txnNow.addingMilliseconds(input.introMs)
-    let deadlineAt = openedAt.addingMilliseconds(plan.limitMs + input.graceMs)
+    let deadlineAt = openedAt.addingMilliseconds(plan.turn.windowMs)
     let players = [
       (PlayerSeat.playerOne, input.playerOne, plan.p1Bases),
       (.playerTwo, input.playerTwo, plan.p2Bases),
@@ -124,11 +132,8 @@ public actor InMemoryMatchStore: MatchStore {
     var deadlineAt: Date?
     switch write.continuation {
     case .nextTurn(let next):
-      guard let limitMs = match.rules.turnTimeLimitMilliseconds else {
-        throw MatchStoreError.invalidStoredData("an online match has no time limit")
-      }
-      let opened = txnNow.addingMilliseconds(match.revealMs)
-      let deadline = opened.addingMilliseconds(limitMs + match.graceMs)
+      let opened = txnNow.addingMilliseconds(next.revealMs)
+      let deadline = opened.addingMilliseconds(next.windowMs)
       match.turns.append(
         Self.openTurn(next, epoch: write.roomEpoch, openedAt: opened, deadlineAt: deadline))
       openedAt = opened
@@ -154,8 +159,32 @@ public actor InMemoryMatchStore: MatchStore {
     matchId: UUID, newOwnerInstance: UUID, resumeWindowMs: Int
   ) async throws -> TakeoverResult {
     await beforeWrite?()
-    guard var match = matches[matchId] else { throw MatchStoreError.matchNotFound }
+    guard let match = matches[matchId] else { throw MatchStoreError.matchNotFound }
     guard match.status == .inProgress else { throw MatchStoreError.matchNotInProgress }
+    guard match.rules.version <= RuleSet.currentVersion else {
+      throw MatchStoreError.unsupportedRulesVersion(match.rules.version)
+    }
+    do {
+      return try rebuildAsOwner(
+        match, newOwnerInstance: newOwnerInstance, resumeWindowMs: resumeWindowMs)
+    } catch  where MatchRebuilder.isUnrebuildable(error) {
+      try voidMatch(matchId: matchId, epoch: match.roomEpoch)
+      throw MatchStoreError.matchVoided
+    }
+  }
+
+  func voidMatch(matchId: UUID, epoch: Int) throws {
+    var match = try fenced(matchId, epoch: epoch)
+    match.turns.removeAll { $0.result == nil }
+    match.status = .voided
+    for player in match.players.indices { match.players[player].isActive = false }
+    matches[matchId] = match
+  }
+
+  private func rebuildAsOwner(
+    _ stored: PersistedMatchBundle, newOwnerInstance: UUID, resumeWindowMs: Int
+  ) throws -> TakeoverResult {
+    var match = stored
     guard let limitMs = match.rules.turnTimeLimitMilliseconds,
       let index = openTurnIndex(in: match)
     else {
@@ -171,7 +200,7 @@ public actor InMemoryMatchStore: MatchStore {
     match.turns[index].deadlineAt = deadlineAt
     // Rebuild before saving: a mismatch must leave the match untouched.
     let state = try MatchRebuilder.rebuild(from: match)
-    matches[matchId] = match
+    matches[match.matchId] = match
     return TakeoverResult(
       bundle: match, newEpoch: match.roomEpoch, rebuiltState: state,
       openTurnOpenedAt: openedAt, openTurnDeadlineAt: deadlineAt, txnNow: txnNow)
@@ -204,11 +233,11 @@ public actor InMemoryMatchStore: MatchStore {
     guard let session = sessions[SessionTokenHasher.hash(bearerToken)], !session.revoked,
       session.expiresAt > now()
     else { return nil }
-    return session.user
+    return AuthenticatedUser(userId: session.userId)
   }
 
   public func loadUserRating(userId: UUID) async throws -> Int? {
-    users[userId]?.currentSeasonElo
+    users[userId]
   }
 
   private func activeMatch(for userId: UUID) -> UUID? {

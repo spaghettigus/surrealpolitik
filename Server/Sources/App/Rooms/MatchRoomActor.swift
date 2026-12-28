@@ -94,6 +94,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   private let logger: Logger
   private let revealMs: Int
   private let graceMs: Int
+  private let limitMs: Int
 
   private var state: MatchState
   /// Estimated when a turn resolves, then corrected by the stored window once its write commits.
@@ -104,6 +105,8 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   private var outbox: [RoomEffect] = []
   private var drainTask: Task<Void, Never>?
   private var timerTask: Task<Void, Never>?
+  /// The pause before a failed write is tried again. Cancelled when the room closes.
+  private var retryPause: Task<Void, Never>?
   private var isStopped = false
   private var isShuttingDown = false
 
@@ -111,8 +114,9 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   /// `open` replaces a seat's connection instead of being overwritten by it.
   public init(
     matchId: UUID, roomEpoch: Int, state: MatchState, seats: RoomSeats, revealMs: Int, graceMs: Int,
-    window: StoredTurnWindow, store: any MatchStore, clock: C, lifecycle: RoomLifecycle,
-    logger: Logger, seatChannels: [PlayerSeat: any OutboundChannel] = [:]
+    turnTimeLimitMs: Int, window: StoredTurnWindow, store: any MatchStore, clock: C,
+    lifecycle: RoomLifecycle, logger: Logger,
+    seatChannels: [PlayerSeat: any OutboundChannel] = [:]
   ) {
     self.matchId = matchId
     self.roomEpoch = roomEpoch
@@ -120,6 +124,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
     self.seats = seats
     self.revealMs = revealMs
     self.graceMs = graceMs
+    limitMs = turnTimeLimitMs
     self.store = store
     self.clock = clock
     self.lifecycle = lifecycle
@@ -241,7 +246,11 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   }
 
   private var continuation: TurnResolutionWrite.Continuation {
-    if let next = NextTurnInput(state: state) { return .nextTurn(next) }
+    if let next = NextTurnInput(
+      state: state, revealMs: revealMs, graceMs: graceMs, turnTimeLimitMs: limitMs)
+    {
+      return .nextTurn(next)
+    }
     guard case .finished(let outcome) = state.phase else {
       preconditionFailure("a match is either awaiting moves or finished")
     }
@@ -307,18 +316,22 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
     await stop()
   }
 
-  /// Commits what players have already been promised, then closes their sockets.
+  /// Gives each queued write one try, sends what depends on it, then closes the sockets.
   public func drainForShutdown() async {
     isShuttingDown = true
     cancelTimer()
+    retryPause?.cancel()
     while let drainTask { await drainTask.value }
     await stop()
   }
 
-  private func stop() async {
+  /// Closes the sockets now, without waiting for a write in flight. Nothing it would have
+  /// acknowledged goes out; the next reconnect rebuilds the match from whatever was committed.
+  func stop() async {
     guard !isStopped else { return }
     isStopped = true
     cancelTimer()
+    retryPause?.cancel()
     outbox = []
     let channels = Array(seatChannels.values)
     seatChannels = [:]
@@ -360,8 +373,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   }
 
   private func commit(_ write: RoomEffect.Write) async throws {
-    let retries = 2
-    var attempt = 0
+    var delays: [Duration] = [.milliseconds(100), .milliseconds(400)]
     while true {
       do {
         switch write {
@@ -373,11 +385,26 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
       } catch let error as MatchStoreError {
         // The store answered, fenced out or otherwise; asking again cannot change that.
         throw error
-      } catch  where attempt < retries && !isStopped {
-        attempt += 1
-        logger.warning("Retrying a write for \(matchId): \(String(reflecting: error))")
+      } catch {
+        guard !delays.isEmpty, canRetry else { throw error }
+        logger.warning("Will retry a write for \(matchId): \(String(reflecting: error))")
+        await pause(for: delays.removeFirst())
+        guard canRetry else { throw error }
       }
     }
+  }
+
+  /// A server that is shutting down has no time left to spend on retries.
+  private var canRetry: Bool { !isStopped && !isShuttingDown }
+
+  /// Its own task, so that closing the room can cut the wait short without cancelling a write.
+  private func pause(for delay: Duration) async {
+    let pause = Task { [clock] in
+      do { try await clock.sleep(for: delay) } catch { return }
+    }
+    retryPause = pause
+    await pause.value
+    retryPause = nil
   }
 
   /// Moves the open turn onto its stored window.
@@ -393,8 +420,6 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   }
 
   // MARK: - Timer
-
-  private var limitMs: Int { state.rules.turnTimeLimitMilliseconds ?? 15_000 }
 
   /// Database times become offsets from the local clock, so the two never need to agree.
   private static func anchor(

@@ -3,11 +3,17 @@
 Vapor 4 + Postgres 17 backend for online matches. `ServerRuntime` owns and orders the parts:
 
 - `Connections`: one `ClientConnectionHandler` per socket, reading its messages in one loop.
+  `ConnectionTracker` keeps one live socket per user; `WebSocketLimitHandler` enforces size limits.
 - `Matchmaking`: `MatchmakerActor` pairs queued players by rating.
 - `Rooms`: one `MatchRoomActor` per live match, found through `RoomRegistry`.
 - `Store`, `Migrations`, `Auth`: durable matches, the schema, and session-token lookup.
 
-Routes: `WS /v1/ws` (needs `Authorization: Bearer`), `GET /healthz/live`, `GET /healthz/ready`.
+| Route | Answers |
+|---|---|
+| `WS /v1/ws` | Upgrades a request with a valid `Authorization: Bearer` token. `401` without one, `503` while draining or when too many tokens are being looked up at once. |
+| `GET /healthz/live` | The process is up. |
+| `GET /healthz/ready` | Postgres answers and the server is not draining. |
+| `GET /healthz/startup` | Postgres answers and the takeover listener is subscribed. Use it as the startup probe only. |
 
 Messages are defined in `Packages/GameWire`; turns are judged by `Packages/GameCore`.
 
@@ -31,16 +37,21 @@ The repository README shows how to start Postgres 17. From this directory:
 | `SURREALPOLITIK_DB_NAME` | `surrealpolitik_dev`, or `surrealpolitik_test` under `swift test` |
 | `SURREALPOLITIK_DB_TLS` | `disable` (`prefer` and `require` also work) |
 | `SURREALPOLITIK_DB_SOCKET_PATH` | unset; when set, it replaces host, port and TLS |
+| `SURREALPOLITIK_DB_POOL_SIZE` | `4` connections per event loop (1 to 64), in production too |
+| `SURREALPOLITIK_DB_POOL_TIMEOUT_SECONDS` | `5` seconds to wait for a free one (1 to 60), in production too |
 
-`--env production` has no defaults for credentials or host, and refuses TCP without TLS.
+`--env production` has no defaults for credentials or host, and accepts TCP only with TLS
+`require`. The server logs its event-loop count and pool size when it starts.
 
 Tests drop and truncate tables, so they refuse a database whose name does not end in `_test`. Two
-runs on one database disturb each other; give each its own `SURREALPOLITIK_DB_NAME`.
+runs on one database disturb each other; give each its own `SURREALPOLITIK_DB_NAME`. The first test
+that needs Postgres rebuilds the schema, so an edited migration is always the one under test.
 
 ## Testing
 
 Timers run on `TestClock`: advance the clock, never sleep. Most engine suites use
-`InMemoryMatchStore`. `Gate5Tests` runs the assembled server on Postgres: scripted matches compared
+`InMemoryMatchStore`. `ServerLimitTests` drives the real HTTP server with a bare TCP client that
+ignores close frames and stops reading. `Gate5Tests` runs the assembled server on Postgres: scripted matches compared
 with a local `MatchReducer` run, restart and handoff between two servers, and what the opponent can
 see before a turn is revealed.
 
@@ -49,12 +60,28 @@ see before a turn is revealed.
 - A room reduces and assigns its state before anything suspends. One outbox then commits each write
   before sending the messages that depend on it.
 - One server owns a match at a time, by `room_epoch`. A refused or repeatedly failing write closes
-  the room and its sockets with `4001`; reconnecting takes the match over and rebuilds it.
+  the room and its sockets with `4001`; reconnecting takes the match over and rebuilds it. A write
+  that never reached Postgres is tried again after 100 ms and 400 ms.
+- A match that cannot be rebuilt is voided: it ends without a result and both players are free. A
+  match with a newer `rules_version` is left alone for the server that wrote it, so raise
+  `RuleSet.currentVersion` whenever the shape of stored rules or schedules changes.
+- A match message must carry the `matchId` it is about. Without it, or with another match's, the
+  answer is `notInMatch`.
 - `NOTIFY` only makes a superseded room stop sooner. The epoch fence is what keeps it from writing.
 - The shown timer leaves out the grace period. While a turn has yet to open, `opensInMs` counts down
   and `remainingMs` stays at the full limit.
-- Shutdown empties the queue (`4002`), commits and closes rooms (`4001`), then closes idle sockets
-  (`4002`), all before Vapor stops the database pool.
+- Shutdown closes idle sockets (`4002`), then empties the queue (`4002`) and commits and closes
+  rooms (`4001`) side by side, before Vapor stops the database pool. It has 7 seconds; whatever is
+  still waiting on Postgres then has its sockets closed anyway.
+
+## Sockets
+
+- One live socket per user. A new one closes the last with `4003`.
+- A message over 16 KiB, or in more than 64 fragments, closes the socket with `4005`.
+- A client that stops reading is dropped once 256 KiB is waiting for it.
+- A client that does not answer a close frame within 2 seconds is cut off.
+
+The numbers are in `ConnectionConfig`.
 
 ## Using the store
 

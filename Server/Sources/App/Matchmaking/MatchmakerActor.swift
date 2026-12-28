@@ -261,6 +261,9 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
   // MARK: - Shutdown
 
+  /// Everyone queued, or being written into a match.
+  var waitingUsers: Set<UUID> { Set(tickets.keys).union(pairing.keys) }
+
   /// Empties the queue and waits for matches already being written.
   public func drain() async {
     isDraining = true

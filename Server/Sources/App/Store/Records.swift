@@ -59,9 +59,12 @@ public struct CreatedMatchRecord: Sendable {
   public let p2Bases: CategoryBaseProfile
 }
 
-public enum PersistedMatchStatus: String, Sendable {
-  case inProgress = "in_progress"
+public enum PersistedMatchStatus: Sendable {
+  case inProgress
   case finished
+  /// Ended by the store because it could not be rebuilt. It has no outcome or end reason, and
+  /// ratings and season records must leave it out.
+  case voided
 }
 
 public struct PersistedMatchPlayer: Sendable, Equatable {
@@ -142,21 +145,35 @@ public struct NextTurnInput: Sendable {
   public var isSuddenDeath: Bool
   public var category: TopicCategory
   public var promptId: String?
+  /// Delay before the turn opens: the last turn's reveal, or the intro for turn 0.
+  public var revealMs: Int
+  public var graceMs: Int
+  public var turnTimeLimitMs: Int
 
-  public init(turnIndex: Int, isSuddenDeath: Bool, category: TopicCategory, promptId: String?) {
+  public init(
+    turnIndex: Int, isSuddenDeath: Bool, category: TopicCategory, promptId: String?,
+    revealMs: Int, graceMs: Int, turnTimeLimitMs: Int
+  ) {
     self.turnIndex = turnIndex
     self.isSuddenDeath = isSuddenDeath
     self.category = category
     self.promptId = promptId
+    self.revealMs = revealMs
+    self.graceMs = graceMs
+    self.turnTimeLimitMs = turnTimeLimitMs
   }
 
   /// The turn `state` is waiting on, or `nil` once the match has finished.
-  public init?(state: MatchState) {
+  public init?(state: MatchState, revealMs: Int, graceMs: Int, turnTimeLimitMs: Int) {
     guard case .awaitingMoves(let turnIndex, let isSuddenDeath) = state.phase else { return nil }
     self.init(
       turnIndex: turnIndex, isSuddenDeath: isSuddenDeath, category: state.currentCategory,
-      promptId: state.currentPrompt?.id)
+      promptId: state.currentPrompt?.id, revealMs: revealMs, graceMs: graceMs,
+      turnTimeLimitMs: turnTimeLimitMs)
   }
+
+  /// From the turn opening to its deadline.
+  var windowMs: Int { turnTimeLimitMs + graceMs }
 }
 
 public struct MatchFinishInput: Sendable {

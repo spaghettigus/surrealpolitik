@@ -10,6 +10,10 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case turnStateConflict(String)
   case replayMismatch(turnIndex: Int, detail: String)
   case invalidStoredData(String)
+  /// Written by a newer server than this one. The match is healthy; that server must run it.
+  case unsupportedRulesVersion(Int)
+  /// The match could not be rebuilt, so the store ended it without a result.
+  case matchVoided
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -23,6 +27,11 @@ public protocol MatchStore: Sendable {
   /// W3: deletes the open turn and finishes the match against the quitter.
   func recordQuitForfeit(_ write: QuitForfeitWrite) async throws
   /// Bumps the room epoch, rebuilds the match and restarts the open turn's timer.
+  ///
+  /// A match this server should understand but cannot rebuild is ended as voided, which frees its
+  /// players, and `matchVoided` is thrown. So a change to the shape of stored `rules` or `schedule`
+  /// must raise `RuleSet.currentVersion`: an older server still running then throws
+  /// `unsupportedRulesVersion` and leaves the match alone instead of voiding it.
   func takeoverMatch(
     matchId: UUID, newOwnerInstance: UUID, resumeWindowMs: Int
   ) async throws -> TakeoverResult

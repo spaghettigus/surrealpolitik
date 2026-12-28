@@ -51,7 +51,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
       p1UserId: playerOne.userId, p2UserId: playerTwo.userId, p1Look: looks.0, p2Look: looks.1)
     return try await run(input.matchId) { [self] in
       let created = try await store.createMatch(input)
-      let room = makeRoom(
+      let room = try makeRoom(
         matchId: created.matchId, epoch: created.roomEpoch,
         state: MatchState(
           p1Bases: created.p1Bases, p2Bases: created.p2Bases, rules: input.rules,
@@ -74,7 +74,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
     return try await run(matchId) { [self] in
       let taken = try await store.takeoverMatch(
         matchId: matchId, newOwnerInstance: instanceId, resumeWindowMs: config.resumeWindowMs)
-      let room = makeRoom(
+      let room = try makeRoom(
         matchId: matchId, epoch: taken.newEpoch, state: taken.rebuiltState,
         seats: Self.seats(in: taken.bundle), revealMs: taken.bundle.revealMs,
         graceMs: taken.bundle.graceMs,
@@ -111,10 +111,14 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
   private nonisolated func makeRoom(
     matchId: UUID, epoch: Int, state: MatchState, seats: RoomSeats, revealMs: Int, graceMs: Int,
     window: StoredTurnWindow, seatChannels: [PlayerSeat: any OutboundChannel] = [:]
-  ) -> Room {
-    Room(
+  ) throws -> Room {
+    // Both stores refuse such a match before it gets this far.
+    guard let limitMs = state.rules.turnTimeLimitMilliseconds else {
+      throw MatchStoreError.invalidRules("an online match needs a positive turn time limit")
+    }
+    return Room(
       matchId: matchId, roomEpoch: epoch, state: state, seats: seats, revealMs: revealMs,
-      graceMs: graceMs, window: window, store: store, clock: clock,
+      graceMs: graceMs, turnTimeLimitMs: limitMs, window: window, store: store, clock: clock,
       lifecycle: RoomLifecycle(
         finished: { [weak self] in await self?.roomFinished($0) },
         evicted: { [weak self] in await self?.evict(matchId: $0, epoch: $1) }),
@@ -187,8 +191,8 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
       let room = try await roomForReconnect(matchId: matchId)
       guard let seat = room.seats.seat(of: userId) else { throw RoomRegistryError.notAPlayer }
       await room.attach(seat: seat, channel: channel)
-    } catch MatchStoreError.matchNotInProgress {
-      // It ended between the lookup and the takeover.
+    } catch MatchStoreError.matchNotInProgress, MatchStoreError.matchVoided {
+      // It ended between the lookup and the takeover, or because of it.
       await channel.send(.error(WireError(code: .notInMatch, clientSeq: clientSeq)))
     } catch {
       if error as? RoomRegistryError != .draining {
@@ -201,12 +205,26 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
 
   // MARK: - Shutdown
 
-  /// Refuses new rooms, waits for the ones being built, then commits and closes every room.
+  /// Everyone seated in a room here.
+  var seatedUsers: Set<UUID> { Set(matchIdByUser.keys) }
+
+  /// Refuses new rooms, then commits and closes every room, including those still being built.
+  /// Each room drains on its own, so one slow write does not hold up the others.
   public func drain() async {
     isDraining = true
-    for task in Array(inFlight.values) { _ = await task.result }
     await withTaskGroup { group in
       for room in rooms.values { group.addTask { await room.drainForShutdown() } }
+      for task in inFlight.values {
+        group.addTask {
+          if case .success(let room) = await task.result { await room.drainForShutdown() }
+        }
+      }
     }
+  }
+
+  /// Closes every room without waiting for its writes.
+  func stopAll() async {
+    isDraining = true
+    for room in Array(rooms.values) { await room.stop() }
   }
 }

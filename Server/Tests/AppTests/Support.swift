@@ -2,6 +2,7 @@ import Fluent
 import FluentPostgresDriver
 import Foundation
 import GameCore
+import Synchronization
 import Testing
 import VaporTesting
 
@@ -10,6 +11,24 @@ import VaporTesting
 /// Every suite that touches Postgres nests here, so tests never share the database concurrently.
 @Suite("Postgres", .serialized)
 enum PostgresSuite {}
+
+private let schemaIsFresh = Mutex(false)
+
+/// Migrates the test database, rebuilding it once per run so that every suite, not only the
+/// migration one, runs against the migrations as they are written now.
+func migrateTestSchema(_ app: Application) async throws {
+  try await app.autoMigrate()
+  guard
+    schemaIsFresh.withLock({ isFresh in
+      defer { isFresh = true }
+      return !isFresh
+    })
+  else {
+    return
+  }
+  try await app.autoRevert()
+  try await app.autoMigrate()
+}
 
 /// Runs `body` against an empty, migrated test database.
 func withPostgres(
@@ -25,7 +44,7 @@ func withPostgres(
       ServerMigrations.register(on: app)
     },
     { app in
-      try await app.autoMigrate()
+      try await migrateTestSchema(app)
       let sql = try #require(app.db(.psql) as? any SQLDatabase)
       try await sql.raw("TRUNCATE users, seasons, matches CASCADE").run()
       try await body(app, sql)
@@ -44,6 +63,7 @@ struct Harness: Sendable {
   let addSession:
     @Sendable (_ token: String, _ user: UUID, _ lifetimeSeconds: Int, _ revoked: Bool)
       async throws -> Void
+  let voidMatch: @Sendable (_ matchId: UUID, _ epoch: Int) async throws -> Void
 }
 
 func withStore(_ backend: Backend, _ body: @Sendable (Harness) async throws -> Void) async throws {
@@ -54,22 +74,23 @@ func withStore(_ backend: Backend, _ body: @Sendable (Harness) async throws -> V
       Harness(
         store: store,
         addUser: { elo in
-          let user = AuthenticatedUser(
-            userId: UUID(), username: nil, currentSeasonElo: elo, look: .boarMagnate)
-          await store.addUser(user)
-          return user.userId
+          let user = UUID()
+          await store.addUser(user, rating: elo)
+          return user
         },
         addSession: { token, user, lifetime, revoked in
           await store.addSession(
             token: token, userId: user, expiresAt: Date().addingTimeInterval(Double(lifetime)),
             revoked: revoked)
-        }))
+        },
+        voidMatch: { try await store.voidMatch(matchId: $0, epoch: $1) }))
   case .postgres:
     try await withPostgres { app, _ in
       let database: @Sendable () -> any Database = { app.db(.psql) }
+      let store = PostgresMatchStore(database: database)
       try await body(
         Harness(
-          store: PostgresMatchStore(database: database),
+          store: store,
           addUser: { elo in
             let id = UUID()
             let sql = try #require(database() as? any SQLDatabase)
@@ -95,7 +116,8 @@ func withStore(_ backend: Backend, _ body: @Sendable (Harness) async throws -> V
                       CASE WHEN \(bind: revoked) THEN now() END)
               """
             ).run()
-          }))
+          },
+          voidMatch: { try await store.voidMatch(matchId: $0, epoch: $1) }))
     }
   }
 }
@@ -143,11 +165,15 @@ struct Room {
   let matchId: UUID
   var epoch = 1
   var state: MatchState
+  let revealMs: Int
+  let graceMs: Int
 
   init(store: any MatchStore, input: NewMatchInput) async throws {
     let record = try await store.createMatch(input)
     self.store = store
     matchId = record.matchId
+    revealMs = input.revealMs
+    graceMs = input.graceMs
     state = MatchState(
       p1Bases: record.p1Bases, p2Bases: record.p2Bases, rules: input.rules,
       schedule: input.schedule)
@@ -203,7 +229,11 @@ struct Room {
       continuation = .finish(
         MatchFinishInput(outcome: outcome, endReason: try #require(state.endReason)))
     } else {
-      continuation = .nextTurn(try #require(NextTurnInput(state: state)))
+      let limitMs = try #require(state.rules.turnTimeLimitMilliseconds)
+      continuation = .nextTurn(
+        try #require(
+          NextTurnInput(
+            state: state, revealMs: revealMs, graceMs: graceMs, turnTimeLimitMs: limitMs)))
     }
     return TurnResolutionWrite(
       matchId: matchId, roomEpoch: epoch, resolution: resolution, p1LatencyMs: nil,

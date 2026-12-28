@@ -39,6 +39,18 @@ enum StoredValues {
     }
   }
 
+  /// `end_reason` decides between a scored ending and a voided one; `status` alone does not say.
+  static func status(_ text: String, endReason: String?) throws -> PersistedMatchStatus {
+    switch (text, endReason) {
+    case ("in_progress", _): .inProgress
+    case ("finished", voided): .voided
+    case ("finished", _): .finished
+    default: throw MatchStoreError.invalidStoredData("status \(text)")
+    }
+  }
+
+  static let voided = "voided"
+
   static func seat(_ number: Int) throws -> PlayerSeat {
     switch number {
     case 1: .playerOne

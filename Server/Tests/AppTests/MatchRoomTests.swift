@@ -300,12 +300,17 @@ struct MatchRoomTests {
     #expect(await kept.p1.closeCodes.isEmpty)
   }
 
-  @Test("A dropped connection is retried twice")
+  @Test("A dropped connection is retried after 100 ms, then after 400 ms")
   func retry() async throws {
     let engine = Engine()
     let match = try await engine.startMatch()
     engine.flaky.failNextWrites([ConnectionDropped(), ConnectionDropped()])
     await match.room.submitMove(seat: .playerOne, turnIndex: 0, ideology: .moderate, clientSeq: 1)
+    try await engine.clock.waitForSleeper(at: .milliseconds(100))
+    engine.clock.advance(by: .milliseconds(100))
+    try await engine.clock.waitForSleeper(at: .milliseconds(500))
+    #expect(await match.p1.count("moveAccepted") == 0)
+    engine.clock.advance(by: .milliseconds(400))
     #expect(try await match.p1.next() == .moveAccepted(MoveAck(turnIndex: 0, clientSeq: 1)))
   }
 
@@ -315,6 +320,10 @@ struct MatchRoomTests {
     let match = try await engine.startMatch()
     engine.flaky.failNextWrites([ConnectionDropped(), ConnectionDropped(), ConnectionDropped()])
     await match.room.submitMove(seat: .playerOne, turnIndex: 0, ideology: .moderate, clientSeq: 1)
+    for deadline in [100, 500] {
+      try await engine.clock.waitForSleeper(at: .milliseconds(deadline))
+      engine.clock.advance(by: .milliseconds(deadline) - engine.clock.now.offset)
+    }
     #expect(try await match.p1.waitForClose() == .roomMoved)
     #expect(await match.p1.count("moveAccepted") == 0)
     try await eventually { await engine.registry.seat(of: match.p1User) == nil }
@@ -419,6 +428,83 @@ struct MatchRoomTests {
     await #expect(throws: RoomRegistryError.draining) {
       try await engine.registry.roomForReconnect(matchId: match.room.matchId)
     }
+  }
+
+  // The clock never moves in the next two, so a retry that waited for it would hang them.
+
+  @Test("Shutdown cuts short the wait before a retry")
+  func shutdownDuringRetry() async throws {
+    let engine = Engine()
+    let match = try await engine.startMatch()
+    engine.flaky.failNextWrites([ConnectionDropped()])
+    await match.room.submitMove(seat: .playerOne, turnIndex: 0, ideology: .liberal, clientSeq: 1)
+    try await engine.clock.waitForSleeper(at: .milliseconds(100))
+    await engine.registry.drain()
+    #expect(await match.p1.count("moveAccepted") == 0)
+    #expect(await match.p1.closeCodes == [.roomMoved])
+    #expect(engine.clock.deadlines.isEmpty)
+  }
+
+  @Test("A write that fails during shutdown is not retried")
+  func noRetriesWhileDraining() async throws {
+    let engine = Engine()
+    let match = try await engine.startMatch()
+    let gate = await engine.holdWrites()
+    await match.room.submitMove(seat: .playerOne, turnIndex: 0, ideology: .liberal, clientSeq: 1)
+    try await gate.waitForArrivals(1)
+    await match.room.submitMove(seat: .playerTwo, turnIndex: 0, ideology: .moderate, clientSeq: 1)
+    let drain = Task { await engine.registry.drain() }
+    try await eventually { engine.clock.deadlines.isEmpty }
+    engine.flaky.failNextWrites([ConnectionDropped()])
+    await gate.open()
+    await drain.value
+    #expect(await match.p1.count("moveAccepted") == 1)
+    #expect(await match.p1.count("turnResolved") == 0)
+    #expect(await match.p2.closeCodes == [.roomMoved])
+  }
+
+  // MARK: - Matches that cannot be rebuilt
+
+  /// A stored match whose first turn no replay can reach.
+  private func corruptMatch(_ engine: Engine, _ user: UUID) async throws -> UUID {
+    let matchId = try await engine.storedMatch(user, await engine.addUser())
+    await engine.store.edit(matchId) { $0.turns[0].turnIndex = 5 }
+    return matchId
+  }
+
+  @Test("Reconnecting to a match that cannot be rebuilt says so, and the player can queue again")
+  func reattachToVoided() async throws {
+    let engine = Engine()
+    let user = await engine.addUser()
+    let matchId = try await corruptMatch(engine, user)
+    let channel = FakeOutboundChannel()
+    await engine.registry.reattach(userId: user, to: matchId, channel: channel, clientSeq: nil)
+    #expect(try await channel.next() == .error(WireError(code: .notInMatch)))
+    #expect(await channel.closeCodes.isEmpty)
+    await engine.join(user, on: channel)
+    #expect(try await channel.next().type == "queueStatus")
+  }
+
+  @Test("The orphan sweep voids a corrupt match once and leaves a newer server's alone")
+  func sweepVoids() async throws {
+    let engine = Engine()
+    let corrupt = try await corruptMatch(engine, await engine.addUser())
+    let newer = try await engine.storedMatch(await engine.addUser(), await engine.addUser())
+    await engine.store.edit(newer) {
+      $0.rules = RuleSet(
+        version: RuleSet.currentVersion + 1, turnTimeLimitMilliseconds: 15_000,
+        forfeitAfterConsecutiveMisses: 2)
+    }
+    engine.clock.advance(by: .seconds(60))
+    let sweep = OrphanSweep(
+      store: engine.store, registry: engine.registry, clock: engine.clock, config: engine.config,
+      logger: engine.logger)
+    await sweep.start()
+    try await engine.clock.waitForSleeper(at: .seconds(90))
+    #expect(try await engine.store.loadMatch(matchId: corrupt).status == .voided)
+    #expect(try await engine.store.loadMatch(matchId: newer).status == .inProgress)
+    #expect(try await engine.store.findOrphanedMatches(slackSeconds: 30, limit: 10) == [newer])
+    await sweep.stop()
   }
 
   // MARK: - Endings

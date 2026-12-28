@@ -5,7 +5,6 @@ import GameCore
 enum MatchValidation {
   struct OpeningPlan {
     let turn: NextTurnInput
-    let limitMs: Int
     let p1Bases: CategoryBaseProfile
     let p2Bases: CategoryBaseProfile
   }
@@ -18,10 +17,13 @@ enum MatchValidation {
     let p2Bases = try pruned(input.playerTwo.bases, to: input.schedule)
     let state = MatchState(
       p1Bases: p1Bases, p2Bases: p2Bases, rules: input.rules, schedule: input.schedule)
-    guard let turn = NextTurnInput(state: state) else {
+    guard
+      let turn = NextTurnInput(
+        state: state, revealMs: input.introMs, graceMs: input.graceMs, turnTimeLimitMs: limitMs)
+    else {
       throw MatchStoreError.invalidRules("the match has no first turn")
     }
-    return OpeningPlan(turn: turn, limitMs: limitMs, p1Bases: p1Bases, p2Bases: p2Bases)
+    return OpeningPlan(turn: turn, p1Bases: p1Bases, p2Bases: p2Bases)
   }
 
   /// Keeps only the scheduled categories; the others are never stored.

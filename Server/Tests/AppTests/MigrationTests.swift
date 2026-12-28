@@ -148,6 +148,18 @@ private let violations: [Violation] = [
     "matches_finished_shape",
     match(other, status: finished.status, reason: finished.reason, finished: finished.at)),
   check("matches_finished_shape", match(other, outcome: finished.outcome)),
+  // A `CHECK` that evaluates to NULL passes, so a missing reason needs its own test.
+  check(
+    "matches_finished_shape",
+    match(other, status: finished.status, outcome: finished.outcome, finished: finished.at)),
+  check("matches_finished_shape", match(other, status: finished.status, finished: finished.at)),
+  check(
+    "matches_finished_shape",
+    match(
+      other, status: finished.status, outcome: finished.outcome, reason: "'voided'",
+      finished: finished.at)),
+  check("matches_finished_shape", match(other, status: finished.status, reason: "'voided'")),
+  check("matches_finished_shape", match(other, reason: "'voided'")),
 
   unique("match_players_pkey", player(match1, 1, user2, active: false)),
   check("match_players_seat_check", player(match1, 3, user2, active: false)),
@@ -238,6 +250,23 @@ extension PostgresSuite {
         }
         #expect(error?.serverInfo?[.sqlState] == violation.state)
         #expect(error?.serverInfo?[.constraintName] == violation.constraint)
+      }
+    }
+
+    @Test("A match may end in any scored way, or voided without an outcome")
+    func acceptedEndings() async throws {
+      try await withFreshSchema { _, sql in
+        try await sql.raw("\(unsafeRaw: seed[3])").run()
+        let scored = ["completed", "forfeit_quit", "forfeit_missed_turns", "double_forfeit"]
+        for (index, reason) in (scored + ["voided"]).enumerated() {
+          let ended = match(
+            "'00000000-0000-0000-0000-0000000000b\(index)'", status: finished.status,
+            outcome: reason == "voided" ? "NULL" : finished.outcome, reason: "'\(reason)'",
+            finished: finished.at)
+          try await sql.raw("\(unsafeRaw: ended)").run()
+        }
+        let row = try await sql.raw("SELECT count(*) AS n FROM matches").first()
+        #expect(try #require(row).decode(column: "n", as: Int.self) == 5)
       }
     }
 

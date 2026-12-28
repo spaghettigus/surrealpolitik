@@ -63,6 +63,9 @@ actor FakeOutboundChannel: OutboundChannel {
     return closeCodes[0]
   }
 
+  /// The match the server last spoke of, which is what a client puts on its own match messages.
+  var matchId: UUID? { sent.last { $0.matchId != nil }?.matchId }
+
   func count(_ type: String) -> Int {
     sent.count { $0.message.type == type }
   }
@@ -117,6 +120,8 @@ struct ConnectionDropped: Error {}
 final class FlakyStore: MatchStore {
   let base: InMemoryMatchStore
   private let failures = Mutex<[any Error]>([])
+  /// Runs before every session lookup, so a test can hold it.
+  let beforeLookup = Mutex<(@Sendable () async -> Void)?>(nil)
 
   init(_ base: InMemoryMatchStore) {
     self.base = base
@@ -161,7 +166,8 @@ final class FlakyStore: MatchStore {
     try await base.findOrphanedMatches(slackSeconds: slackSeconds, limit: limit)
   }
   func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser? {
-    try await base.authenticateSession(bearerToken: bearerToken)
+    await beforeLookup.withLock { $0 }?()
+    return try await base.authenticateSession(bearerToken: bearerToken)
   }
   func loadUserRating(userId: UUID) async throws -> Int? {
     try await base.loadUserRating(userId: userId)
@@ -192,10 +198,9 @@ struct Engine {
   }
 
   func addUser(rating: Int = 1_200) async -> UUID {
-    let user = AuthenticatedUser(
-      userId: UUID(), username: nil, currentSeasonElo: rating, look: .boarMagnate)
-    await store.addUser(user)
-    return user.userId
+    let user = UUID()
+    await store.addUser(user, rating: rating)
+    return user
   }
 
   func holdWrites() async -> WriteGate {

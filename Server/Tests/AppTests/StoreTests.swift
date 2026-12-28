@@ -206,7 +206,8 @@ extension PostgresSuite {
         var skipping = try room.write(resolution)
         skipping.continuation = .nextTurn(
           NextTurnInput(
-            turnIndex: 2, isSuddenDeath: false, category: .monetarySurrealism, promptId: nil))
+            turnIndex: 2, isSuddenDeath: false, category: .monetarySurrealism, promptId: nil,
+            revealMs: 0, graceMs: 0, turnTimeLimitMs: 15_000))
         await #expect(throws: MatchStoreError.turnStateConflict("turn 2 cannot follow turn 0")) {
           try await harness.store.resolveTurn(skipping)
         }
@@ -345,18 +346,36 @@ extension PostgresSuite {
       }
     }
 
-    @Test("Takeover refuses unknown, finished and corrupt matches", arguments: Backend.allCases)
-    func refusedTakeover(_ backend: Backend) async throws {
+    @Test(
+      "W2 times the next turn from the write, not from the match row", arguments: Backend.allCases)
+    func carriedTiming(_ backend: Backend) async throws {
       try await withStore(backend) { harness in
         var room = try await Room(
           store: harness.store,
           input: Fixtures.input(harness.addUser(1200), harness.addUser(1200)))
-        func takeOver(_ id: UUID) async throws {
-          _ = try await harness.store.takeoverMatch(
-            matchId: id, newOwnerInstance: UUID(), resumeWindowMs: 0)
-        }
-        await #expect(throws: MatchStoreError.matchNotFound) { try await takeOver(UUID()) }
+        let step = try MatchReducer.reduce(state: room.state, event: .turnTimedOut(turnIndex: 0))
+        room.state = step.state
+        var write = try room.write(try #require(step.resolution))
+        write.continuation = .nextTurn(
+          try #require(
+            NextTurnInput(state: room.state, revealMs: 1_000, graceMs: 500, turnTimeLimitMs: 2_000))
+        )
+        let receipt = try await harness.store.resolveTurn(write)
+        let opened = try #require(receipt.nextOpenedAt)
+        #expect(seconds(from: receipt.txnNow, to: opened, isAbout: 1))
+        #expect(seconds(from: opened, to: try #require(receipt.nextDeadlineAt), isAbout: 2.5))
+      }
+    }
 
+    @Test(
+      "Takeover voids a match it cannot replay and frees both players", arguments: Backend.allCases)
+    func voided(_ backend: Backend) async throws {
+      try await withStore(backend) { harness in
+        let users = [try await harness.addUser(1200), try await harness.addUser(1200)]
+        let quick = RuleSet(turnTimeLimitMilliseconds: 1, forfeitAfterConsecutiveMisses: 2)
+        var input = Fixtures.input(users[0], users[1], rules: quick, introMs: 0, graceMs: 0)
+        input.revealMs = 0
+        var room = try await Room(store: harness.store, input: input)
         // A resolution whose score the reducer would never produce.
         let step = try MatchReducer.reduce(state: room.state, event: .turnTimedOut(turnIndex: 0))
         room.state = step.state
@@ -367,16 +386,177 @@ extension PostgresSuite {
           p1AnchorAfter: real.p1AnchorAfter, p2AnchorAfter: real.p2AnchorAfter,
           p1DeltaHalfPoints: 4, p2DeltaHalfPoints: 0, p1TotalHalfPoints: 4, p2TotalHalfPoints: 0)
         _ = try await harness.store.resolveTurn(room.write(forged))
-        let before = try await harness.store.loadMatch(matchId: room.matchId)
-        let error = await #expect(throws: MatchStoreError.self) {
-          try await takeOver(room.matchId)
+        try await Task.sleep(for: .milliseconds(20))
+        let store = harness.store
+        #expect(
+          try await store.findOrphanedMatches(slackSeconds: 0, limit: 10) == [room.matchId])
+
+        func takeOver() async throws {
+          _ = try await store.takeoverMatch(
+            matchId: room.matchId, newOwnerInstance: UUID(), resumeWindowMs: 0)
         }
-        if case .replayMismatch(turnIndex: 0, detail: _) = error {
-        } else {
-          Issue.record("expected replayMismatch at turn 0, got \(String(describing: error))")
+        await #expect(throws: MatchStoreError.matchVoided) { try await takeOver() }
+
+        let match = try await store.loadMatch(matchId: room.matchId)
+        #expect(match.status == .voided)
+        #expect(match.outcome == nil)
+        #expect(match.endReason == nil)
+        #expect(match.roomEpoch == 1)
+        #expect(match.players.map(\.isActive) == [false, false])
+        #expect(match.turns.map(\.turnIndex) == [0])
+        #expect(try await store.findOrphanedMatches(slackSeconds: 0, limit: 10).isEmpty)
+        for user in users { #expect(try await store.findActiveMatch(for: user) == nil) }
+        await #expect(throws: MatchStoreError.matchNotInProgress) { try await takeOver() }
+        _ = try await store.createMatch(Fixtures.input(users[0], users[1]))
+      }
+    }
+
+    @Test("Takeover leaves a match from a newer server untouched", arguments: Backend.allCases)
+    func newerRules(_ backend: Backend) async throws {
+      try await withStore(backend) { harness in
+        let version = RuleSet.currentVersion + 1
+        let first = try await harness.addUser(1200)
+        let newer = RuleSet(
+          version: version, turnTimeLimitMilliseconds: 15_000, forfeitAfterConsecutiveMisses: 2)
+        let input = Fixtures.input(first, try await harness.addUser(1200), rules: newer)
+        _ = try await harness.store.createMatch(input)
+        let before = try await harness.store.loadMatch(matchId: input.matchId)
+        await #expect(throws: MatchStoreError.unsupportedRulesVersion(version)) {
+          try await harness.store.takeoverMatch(
+            matchId: input.matchId, newOwnerInstance: UUID(), resumeWindowMs: 0)
         }
-        // The refused takeover changed nothing: no epoch bump, no timer reset.
-        #expect(try await harness.store.loadMatch(matchId: room.matchId) == before)
+        #expect(try await harness.store.loadMatch(matchId: input.matchId) == before)
+        #expect(before.status == .inProgress)
+        #expect(try await harness.store.findActiveMatch(for: first) == input.matchId)
+      }
+    }
+
+    @Test("Voiding is fenced like any other write", arguments: Backend.allCases)
+    func fencedVoid(_ backend: Backend) async throws {
+      try await withStore(backend) { harness in
+        let input = Fixtures.input(try await harness.addUser(1200), try await harness.addUser(1200))
+        _ = try await harness.store.createMatch(input)
+        _ = try await harness.store.takeoverMatch(
+          matchId: input.matchId, newOwnerInstance: UUID(), resumeWindowMs: 0)
+        let before = try await harness.store.loadMatch(matchId: input.matchId)
+        await #expect(throws: MatchStoreError.fencedOut) {
+          try await harness.voidMatch(input.matchId, 1)
+        }
+        #expect(try await harness.store.loadMatch(matchId: input.matchId) == before)
+      }
+    }
+
+    @Test("Stored rules a newer server wrote are never decoded, and unreadable ones of ours void")
+    func undecodableRules() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(database: { app.db(.psql) })
+        for (version, expected) in [
+          (RuleSet.currentVersion, MatchStoreError.matchVoided),
+          (RuleSet.currentVersion + 1, .unsupportedRulesVersion(RuleSet.currentVersion + 1)),
+        ] {
+          let input = Fixtures.input(try await addUser(sql), try await addUser(sql))
+          _ = try await store.createMatch(input)
+          try await sql.raw(
+            """
+            UPDATE matches SET rules_version = \(bind: version),
+              rules = jsonb_build_object('version', \(bind: version)::integer)
+            WHERE id = \(bind: input.matchId)
+            """
+          ).run()
+          await #expect(throws: expected) {
+            try await store.takeoverMatch(
+              matchId: input.matchId, newOwnerInstance: UUID(), resumeWindowMs: 0)
+          }
+          let active = try await store.findActiveMatch(for: input.playerOne.userId)
+          #expect(active == (version == RuleSet.currentVersion ? nil : input.matchId))
+        }
+      }
+    }
+
+    @Test(
+      "A takeover that fails after another server took the match does not void it",
+      .timeLimit(.minutes(1)))
+    func contestedVoid() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(database: { app.db(.psql) })
+        let input = Fixtures.input(try await addUser(sql), try await addUser(sql))
+        _ = try await store.createMatch(input)
+        try await sql.raw("UPDATE match_turns SET turn_index = 5").run()
+
+        let pending = try await app.db(.psql).transaction { transaction in
+          let holder = try #require(transaction as? any SQLDatabase)
+          try await holder.raw("UPDATE matches SET room_epoch = 2").run()
+          let pending = Task {
+            try await store.takeoverMatch(
+              matchId: input.matchId, newOwnerInstance: UUID(), resumeWindowMs: 0)
+          }
+          // It has read epoch 1 and now waits for this transaction's row lock.
+          try await eventually {
+            // Outside that transaction, which would keep reading one cached view of the activity.
+            try await sql.raw(
+              """
+              SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'
+              """
+            ).first() != nil
+          }
+          return pending
+        }
+        await #expect(throws: MatchStoreError.fencedOut) { try await pending.value }
+        let match = try await store.loadMatch(matchId: input.matchId)
+        #expect(match.status == .inProgress)
+        #expect(match.roomEpoch == 2)
+        #expect(match.players.map(\.isActive) == [true, true])
+      }
+    }
+
+    @Test("A look that no longer decodes costs neither the session nor the match")
+    func malformedLooks() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(database: { app.db(.psql) })
+        let input = Fixtures.input(try await addUser(sql), try await addUser(sql))
+        _ = try await store.createMatch(input)
+        try await sql.raw("UPDATE users SET look = '{\"face\":\"boar\"}'").run()
+        try await sql.raw("UPDATE match_players SET look = '{\"face\":\"boar\"}'").run()
+        try await sql.raw(
+          """
+          INSERT INTO user_sessions (id, user_id, token_hash, created_at, expires_at)
+          VALUES (\(bind: UUID()), \(bind: input.playerOne.userId),
+                  \(bind: SessionTokenHasher.hash("token")), now(), now() + interval '1 hour')
+          """
+        ).run()
+
+        #expect(
+          try await store.authenticateSession(bearerToken: "token")?.userId
+            == input.playerOne.userId)
+        #expect(
+          try await store.loadMatch(matchId: input.matchId).players.map(\.look) == [nil, nil])
+        let taken = try await store.takeoverMatch(
+          matchId: input.matchId, newOwnerInstance: UUID(), resumeWindowMs: 0)
+        #expect(taken.newEpoch == 2)
+        #expect(taken.bundle.players.map(\.look) == [nil, nil])
+      }
+    }
+
+    private func addUser(_ sql: any SQLDatabase) async throws -> UUID {
+      let id = UUID()
+      try await sql.raw(
+        "INSERT INTO users (id, created_at, updated_at) VALUES (\(bind: id), now(), now())"
+      ).run()
+      return id
+    }
+
+    @Test("Takeover refuses unknown and finished matches", arguments: Backend.allCases)
+    func refusedTakeover(_ backend: Backend) async throws {
+      try await withStore(backend) { harness in
+        let room = try await Room(
+          store: harness.store,
+          input: Fixtures.input(harness.addUser(1200), harness.addUser(1200)))
+        func takeOver(_ id: UUID) async throws {
+          _ = try await harness.store.takeoverMatch(
+            matchId: id, newOwnerInstance: UUID(), resumeWindowMs: 0)
+        }
+        await #expect(throws: MatchStoreError.matchNotFound) { try await takeOver(UUID()) }
 
         try await harness.store.recordQuitForfeit(
           QuitForfeitWrite(matchId: room.matchId, roomEpoch: 1, quitter: .playerTwo))
@@ -426,8 +606,7 @@ extension PostgresSuite {
 
         #expect(
           try await authenticator.authenticate(bearerToken: "good")
-            == AuthenticatedUser(
-              userId: user, username: nil, currentSeasonElo: 1450, look: .boarMagnate))
+            == AuthenticatedUser(userId: user))
         for token in ["wrong", "expired", "revoked", ""] {
           #expect(try await authenticator.authenticate(bearerToken: token) == nil, "\(token)")
         }
@@ -487,7 +666,7 @@ extension PostgresSuite {
           matchId: input.matchId, roomEpoch: 1, turnIndex: 0, seat: .playerOne, move: .moderate,
           latencyMs: nil)
 
-        // The pool is one connection per event loop, so the writer needs a different loop.
+        // Separate loops, so the writer can never wait for the holder's pool.
         let loops = app.eventLoopGroup.makeIterator().map(\.self)
         try #require(loops.count > 1)
         let holder = try #require(

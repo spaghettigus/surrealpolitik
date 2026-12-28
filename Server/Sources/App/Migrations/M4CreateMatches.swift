@@ -17,13 +17,18 @@ public struct M4CreateMatches: SQLMigration {
       reveal_ms      integer NOT NULL CHECK (reveal_ms >= 0),
       grace_ms       integer NOT NULL CHECK (grace_ms >= 0),
       outcome        text CHECK (outcome IN ('p1_win','p2_win','draw')),
-      end_reason     text CHECK (end_reason IN ('completed','forfeit_quit','forfeit_missed_turns','double_forfeit')),
+      end_reason     text CHECK (end_reason IN ('completed','forfeit_quit','forfeit_missed_turns','double_forfeit','voided')),
       started_at     timestamptz NOT NULL,
       finished_at    timestamptz,
       CONSTRAINT matches_rules_version_ck CHECK ((rules->>'version')::integer = rules_version),
       CONSTRAINT matches_finished_shape CHECK (
         (status = 'in_progress' AND outcome IS NULL AND end_reason IS NULL AND finished_at IS NULL) OR
-        (status = 'finished' AND outcome IS NOT NULL AND end_reason IS NOT NULL AND finished_at IS NOT NULL))
+        (status = 'finished' AND outcome IS NOT NULL AND end_reason IS NOT NULL
+           AND end_reason IN ('completed','forfeit_quit','forfeit_missed_turns','double_forfeit')
+           AND finished_at IS NOT NULL) OR
+        -- Ended by the store because it could not be rebuilt. No result, so never rated.
+        (status = 'finished' AND outcome IS NULL AND end_reason IS NOT NULL
+           AND end_reason = 'voided' AND finished_at IS NOT NULL))
     )
     """,
     """

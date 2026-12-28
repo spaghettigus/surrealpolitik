@@ -4,6 +4,7 @@ import Foundation
 import GameCore
 import GameWire
 import NIOHTTP1
+import NIOWebSocket
 import Testing
 import VaporTesting
 
@@ -55,7 +56,8 @@ private final class SocketClient: Sendable {
   }
 
   func send(_ message: ClientMessage, seq: Int) async throws {
-    let data = try JSONEncoder().encode(WireEnvelope(seq: seq, message: message))
+    let data = try JSONEncoder().encode(
+      WireEnvelope(matchId: await received.matchId, seq: seq, message: message))
     try await send(String(decoding: data, as: UTF8.self))
   }
 
@@ -64,24 +66,29 @@ private final class SocketClient: Sendable {
   }
 
   /// One text message split over several frames, each within the frame limit.
-  func sendFragments(count: Int, bytes: Int) async throws {
+  func sendFragments(count: Int, bytes: Int) {
+    // No write promises: the server may close the socket before the last frame is out.
     for index in 0..<count {
-      try await socket.send(
+      socket.send(
         raw: Data(repeating: 32, count: bytes), opcode: index == 0 ? .text : .continuation,
-        fin: index == count - 1)
+        fin: index == count - 1, promise: nil)
     }
   }
 
   /// One text message carried by the first frame and finished by `continuations` empty ones.
   func sendPadded(_ text: String, continuations: Int) {
-    // No write promises: the server may close the socket before the last frame is out.
     socket.send(raw: Data(text.utf8), opcode: .text, fin: false, promise: nil)
     for index in 1...continuations {
       socket.send(raw: Data(), opcode: .continuation, fin: index == continuations, promise: nil)
     }
   }
 
-  var isClosed: Bool { socket.isClosed }
+  /// The exact code the server closed with, known to `WireCloseCode` or not.
+  func waitForSocketClose() async throws -> WebSocketErrorCode? {
+    try await socket.onClose.get()
+    return socket.closeCode
+  }
+
   func count(_ type: String) async -> Int { await received.count(type) }
 
   func next() async throws -> ServerMessage { try await received.next() }
@@ -123,7 +130,7 @@ private func withServer(_ body: @Sendable (RunningServer) async throws -> Void) 
   try #require(settings.name.hasSuffix("_test"), "refusing to wipe \(settings.name)")
   try await withApp { app in
     let runtime = try configure(app, database: settings)
-    try await app.autoMigrate()
+    try await migrateTestSchema(app)
     let sql = try #require(app.db(.psql) as? any SQLDatabase)
     try await sql.raw("TRUNCATE users, seasons, matches CASCADE").run()
     try await app.asyncBoot()
@@ -208,8 +215,13 @@ extension PostgresSuite {
       try await withServer { server in
         let client = try await server.connect(try await server.addPlayer())
         _ = try await client.next()
-        try await client.sendFragments(count: 5, bytes: 4_096)
-        try await eventually { client.isClosed }
+        client.sendFragments(count: 5, bytes: 4_096)
+        #expect(try await client.waitForSocketClose() == .unknown(4005))
+
+        let single = try await server.connect(try await server.addPlayer())
+        _ = try await single.next()
+        single.sendFragments(count: 1, bytes: server.runtime.config.maxFrameSize + 1)
+        #expect(try await single.waitForSocketClose() == .unknown(4005))
       }
     }
 
@@ -227,7 +239,7 @@ extension PostgresSuite {
           try await client.next() == .error(WireError(code: .unknownMessageType, clientSeq: 1)))
 
         client.sendPadded(taunt(2), continuations: 65)
-        try await eventually { client.isClosed }
+        #expect(try await client.waitForSocketClose() == .unknown(4005))
         #expect(await client.count("error") == 1)
       }
     }
@@ -268,6 +280,16 @@ extension PostgresSuite {
         else { throw UnexpectedMessage() }
         #expect(hello.hasActiveMatch)
         #expect(snapshot.history.map(\.yourMove) == [.liberal])
+      }
+    }
+
+    @Test("A stored look that no longer decodes does not keep its player from connecting")
+    func malformedLook() async throws {
+      try await withServer { server in
+        let token = try await server.addPlayer()
+        try await server.sql.raw("UPDATE users SET look = '{\"face\":\"boar\"}'").run()
+        let client = try await server.connect(token)
+        #expect(try await client.next().type == "hello")
       }
     }
 

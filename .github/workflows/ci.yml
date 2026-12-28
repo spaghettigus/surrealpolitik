@@ -108,6 +108,12 @@ jobs:
           xcrun swift-format lint --strict --recursive \
             Packages/GameCore/Sources \
             Packages/GameCore/Tests \
+            Packages/GameWire/Package.swift \
+            Packages/GameWire/Sources \
+            Packages/GameWire/Tests \
+            Server/Package.swift \
+            Server/Sources \
+            Server/Tests \
             Packages/GameUI/Sources \
             Packages/GameUI/Tests \
             App/Sources \

@@ -78,7 +78,7 @@ public struct BrassPinwheelView: View {
   public var body: some View {
     let radius = diameter * 0.5
     let hubDiameter = diameter * 0.24
-    let rimPad: CGFloat = 28
+    let rimPad: CGFloat = 34
 
     ZStack {
       // 1. Visual 5-wedge disc with exact polar spatial tap detection across the entire circle
@@ -102,20 +102,29 @@ public struct BrassPinwheelView: View {
         handlePolarTap(at: location, radius: radius, hubRadius: hubDiameter * 0.5)
       }
 
-      // 2. Center non-button brass rotation spindle hub
-      centerHub(diameter: hubDiameter)
-        .allowsHitTesting(false)
-
-      // 3. Dedicated polar-centroid interactive buttons (zero overlapping bounding boxes!)
+      // 2. Visual wedge labels (strictly non-hit-testing so label bounds never bleed across spokes!)
       ForEach(slots) { slot in
-        wedgeLabelButton(for: slot, radius: radius)
+        wedgeLabelVisual(for: slot, radius: radius)
+          .allowsHitTesting(false)
       }
 
-      // 4. Upright outer-rim 2× jewels (`★ YOU 2×`, `★ OPP 2×`, or split `★ BOTH 2×`)
+      // 3. Center non-button brass rotation spindle hub (decorative; hidden from VoiceOver)
+      centerHub(diameter: hubDiameter)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+
+      // 4. Compact strictly-inscribed 44x44 polar-centroid buttons (zero cross-wedge overlap!)
+      //    All touches outside the inscribed 44pt circle fall through to exact polar handlePolarTap.
+      ForEach(slots) { slot in
+        wedgeCentroidButton(for: slot, radius: radius)
+      }
+
+      // 5. Upright outer-rim 2× jewels strictly outside the disc rim (decorative; announced by slice labels)
       ForEach(slots) { slot in
         if let jewel = jewelKind(for: slot.ideology) {
           outerRimJewel(kind: jewel, atDegrees: slot.centerDegrees, radius: radius)
             .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
       }
     }
@@ -175,8 +184,7 @@ public struct BrassPinwheelView: View {
       .frame(width: diameter, height: diameter)
   }
 
-  private func wedgeLabelButton(for slot: SliceSlot, radius: CGFloat) -> some View {
-    let isFocused = focused == slot.ideology
+  private func labelPosition(for slot: SliceSlot, radius: CGFloat) -> CGPoint {
     let labelRadius = radius * (slot.isActive ? 0.60 : 0.58)
     // Nudge bottom locked labels slightly outward from the vertical center spoke so CONSERVATIVE stays well clear.
     let labelDegrees: Double =
@@ -186,12 +194,79 @@ public struct BrassPinwheelView: View {
       default: slot.centerDegrees
       }
     let rad = labelDegrees * .pi / 180.0
-    let labelX = cos(rad) * labelRadius
-    let labelY = sin(rad) * labelRadius
+    return CGPoint(x: cos(rad) * labelRadius, y: sin(rad) * labelRadius)
+  }
+
+  private func wedgeLabelVisual(for slot: SliceSlot, radius: CGFloat) -> some View {
+    let isFocused = focused == slot.ideology
+    let pos = labelPosition(for: slot, radius: radius)
     let winPts = Scoring.halfPointsForWin(pick: slot.ideology, base: playerBase, rules: rules)
     let compactWin = HalfPointFormatter.formatCompactWin(winPts)
     let uniformTitleSize: CGFloat = diameter < 240 ? 8.1 : (diameter < 280 ? 9.6 : 10.8)
     let uniformMetaSize: CGFloat = diameter < 240 ? 10.0 : 11.5
+
+    return VStack(spacing: isFocused ? 4 : 2.5) {
+      if !slot.isActive {
+        Image(systemName: "lock.fill")
+          .font(.system(size: 9.5, weight: .semibold))
+          .foregroundStyle(theme.palette.inkSecondary)
+      }
+
+      Text(slot.ideology.displayName.uppercased())
+        .font(.system(size: uniformTitleSize, weight: .heavy))
+        .tracking(-0.3)
+        .foregroundStyle(
+          slot.isActive ? theme.palette.inkPrimary : theme.palette.inkPrimary.opacity(0.68)
+        )
+        .lineLimit(1)
+        .minimumScaleFactor(0.74)
+        .padding(.horizontal, 2)
+
+      if isFocused {
+        Text("CAST \(compactWin)")
+          .font(theme.typography.jewelBadge)
+          .monospacedDigit()
+          .foregroundStyle(theme.palette.inkOnDark)
+          .lineLimit(1)
+          .minimumScaleFactor(0.76)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 4.5)
+          .background(theme.palette.hudEspresso, in: Capsule())
+      } else if let focused {
+        if focused.defeats(slot.ideology) {
+          Text("✓ Beats")
+            .font(.system(size: uniformMetaSize, weight: .bold))
+            .foregroundStyle(theme.palette.winEmerald)
+            .lineLimit(1)
+        } else {
+          Text("✕ Loses")
+            .font(.system(size: uniformMetaSize, weight: .bold))
+            .foregroundStyle(theme.palette.loseCrimson)
+            .lineLimit(1)
+        }
+      } else if slot.isActive {
+        Text("Win \(compactWin)")
+          .font(.system(size: uniformMetaSize, weight: .semibold))
+          .monospacedDigit()
+          .foregroundStyle(
+            slot.ideology == playerBase
+              ? theme.palette.youGoldDeep
+              : theme.palette.inkSecondary
+          )
+          .lineLimit(1)
+      }
+    }
+    .frame(width: radius * 0.72, height: max(48, radius * 0.44))
+    .offset(x: pos.x, y: pos.y)
+    .accessibilityHidden(true)
+  }
+
+  /// Strictly-inscribed 44×44 circular hit zone at each wedge's polar centroid.
+  /// Its 22pt radius stays strictly inside the 72° wedge's inscribed circle (≥35pt even on 200pt wheels),
+  /// guaranteeing zero cross-wedge mis-casts while giving VoiceOver & XCUITest exact non-overlapping buttons.
+  private func wedgeCentroidButton(for slot: SliceSlot, radius: CGFloat) -> some View {
+    let isFocused = focused == slot.ideology
+    let pos = labelPosition(for: slot, radius: radius)
 
     return Button {
       guard isEnabled, slot.isActive else { return }
@@ -201,63 +276,13 @@ public struct BrassPinwheelView: View {
         onTapSlice(slot.ideology)
       }
     } label: {
-      VStack(spacing: isFocused ? 4 : 2.5) {
-        if !slot.isActive {
-          Image(systemName: "lock.fill")
-            .font(.system(size: 9.5, weight: .semibold))
-            .foregroundStyle(theme.palette.inkSecondary)
-        }
-
-        Text(slot.ideology.displayName.uppercased())
-          .font(.system(size: uniformTitleSize, weight: .heavy))
-          .tracking(-0.3)
-          .foregroundStyle(
-            slot.isActive ? theme.palette.inkPrimary : theme.palette.inkPrimary.opacity(0.68)
-          )
-          .lineLimit(1)
-          .minimumScaleFactor(0.74)
-          .padding(.horizontal, 2)
-
-        if isFocused {
-          Text("CAST \(compactWin)")
-            .font(theme.typography.jewelBadge)
-            .monospacedDigit()
-            .foregroundStyle(theme.palette.inkOnDark)
-            .lineLimit(1)
-            .minimumScaleFactor(0.76)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4.5)
-            .background(theme.palette.hudEspresso, in: Capsule())
-        } else if let focused {
-          if focused.defeats(slot.ideology) {
-            Text("✓ Win")
-              .font(.system(size: uniformMetaSize, weight: .bold))
-              .foregroundStyle(theme.palette.winEmerald)
-              .lineLimit(1)
-          } else {
-            Text("✕ Lose")
-              .font(.system(size: uniformMetaSize, weight: .bold))
-              .foregroundStyle(theme.palette.loseCrimson)
-              .lineLimit(1)
-          }
-        } else if slot.isActive {
-          Text("Win \(compactWin)")
-            .font(.system(size: uniformMetaSize, weight: .semibold))
-            .monospacedDigit()
-            .foregroundStyle(
-              slot.ideology == playerBase
-                ? theme.palette.youGoldDeep
-                : theme.palette.inkSecondary
-            )
-            .lineLimit(1)
-        }
-      }
-      .frame(width: radius * 0.72, height: max(48, radius * 0.44))
-      .contentShape(Rectangle())
+      Color.clear
+        .frame(width: 44, height: 44)
+        .contentShape(Circle())
     }
     .buttonStyle(.plain)
     .disabled(!isEnabled || !slot.isActive)
-    .offset(x: labelX, y: labelY)
+    .offset(x: pos.x, y: pos.y)
     .accessibilityIdentifier("pinwheel.slot.\(slot.slotName)")
     .accessibilityLabel(sliceAccessibilityLabel(for: slot, isFocused: isFocused))
     .accessibilityAddTraits(isFocused ? .isSelected : [])
@@ -329,11 +354,11 @@ public struct BrassPinwheelView: View {
     let rad = deg * .pi / 180.0
     let cosVal = cos(rad)
     let sinVal = sin(rad)
-    // Horizontally wide capsules sit completely outside the left/right rim so they never overlap wedge labels.
-    let extraHorizontalPush: CGFloat = abs(cosVal) > 0.7 ? 20 : 4
-    let extraVerticalPush: CGFloat = abs(sinVal) > 0.7 ? 12 : 4
-    let x = cosVal * (radius + extraHorizontalPush)
-    let y = sinVal * (radius + extraVerticalPush)
+    // Place side jewels outside the rim at the top-outer shoulder of the side wedge so even
+    // 12-character names (CONSERVATIVE / REACTIONARY) and split BOTH 2× jewels never cover wedge text.
+    let isSide = abs(cosVal) > 0.7
+    let x = isSide ? (cosVal > 0 ? radius + 12 : -(radius + 12)) : cosVal * (radius + 6)
+    let y = isSide ? -(radius * 0.56) : sinVal * (radius + 14)
 
     return Group {
       switch kind {
@@ -341,7 +366,7 @@ public struct BrassPinwheelView: View {
         Text("★ YOU 2×")
           .font(theme.typography.jewelBadge)
           .foregroundStyle(theme.palette.inkPrimary)
-          .padding(.horizontal, 9)
+          .padding(.horizontal, 8)
           .padding(.vertical, 3.5)
           .background(theme.palette.youGold, in: Capsule())
           .overlay(Capsule().stroke(theme.palette.vellumElevated, lineWidth: 2))
@@ -351,7 +376,7 @@ public struct BrassPinwheelView: View {
         Text("★ OPP 2×")
           .font(theme.typography.jewelBadge)
           .foregroundStyle(theme.palette.inkOnDark)
-          .padding(.horizontal, 9)
+          .padding(.horizontal, 8)
           .padding(.vertical, 3.5)
           .background(theme.palette.oppCobalt, in: Capsule())
           .overlay(Capsule().stroke(theme.palette.vellumElevated, lineWidth: 2))
@@ -359,16 +384,16 @@ public struct BrassPinwheelView: View {
 
       case .both:
         HStack(spacing: 0) {
-          Text("★ YOU")
+          Text("★ BOTH")
             .font(theme.typography.jewelBadge)
             .foregroundStyle(theme.palette.inkPrimary)
-            .padding(.horizontal, 7)
+            .padding(.horizontal, 6.5)
             .padding(.vertical, 3.5)
             .background(theme.palette.youGold)
-          Text("OPP 2×")
+          Text("2×")
             .font(theme.typography.jewelBadge)
             .foregroundStyle(theme.palette.inkOnDark)
-            .padding(.horizontal, 7)
+            .padding(.horizontal, 6.5)
             .padding(.vertical, 3.5)
             .background(theme.palette.oppCobalt)
         }

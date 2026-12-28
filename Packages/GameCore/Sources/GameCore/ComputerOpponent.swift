@@ -68,6 +68,7 @@ public enum ComputerOpponent {
     nextCategoryBase: Ideology? = nil,
     turnsRemainingInCategory: Int = 3,
     enforceDialWindow: Bool = true,
+    rules: RuleSet = .standardOffline,
     using rng: inout some RandomNumberGenerator
   ) -> Ideology {
     let allowedMoves = enforceDialWindow ? myAnchor.availableDialOptions : Ideology.allCases
@@ -94,33 +95,46 @@ public enum ComputerOpponent {
       return weightedPick(weights: weights, using: &rng) ?? allowedMoves.first ?? myAnchor
 
     case .strategist:
-      var bestScore = Int.min
-      var bestMoves: [Ideology] = []
+      var scoredMoves: [(ideology: Ideology, score: Int)] = []
 
       for candidate in allowedMoves {
         var totalScore = immediatePayoffScore(
           candidate: candidate,
           myBase: myBase,
           opponentBase: opponentBase,
-          opponentMoves: opponentAllowedMoves
+          opponentMoves: opponentAllowedMoves,
+          rules: rules
         )
 
         if let nextBase = nextCategoryBase, turnsRemainingInCategory <= 2 {
-          let stepWeight = turnsRemainingInCategory <= 1 ? 4 : 2
+          let stepWeight = turnsRemainingInCategory <= 1 ? 6 : 2
           let stepsCloser =
             myAnchor.circularDistance(to: nextBase) - candidate.circularDistance(to: nextBase)
           totalScore += stepsCloser * stepWeight
         }
 
-        if totalScore > bestScore {
-          bestScore = totalScore
-          bestMoves = [candidate]
-        } else if totalScore == bestScore {
-          bestMoves.append(candidate)
-        }
+        scoredMoves.append((candidate, totalScore))
       }
 
-      return bestMoves.randomElement(using: &rng) ?? myAnchor
+      guard let maxScore = scoredMoves.map(\.score).max() else { return myAnchor }
+      // Weighted pick strongly favors the top-scoring move while mixing close runners-up so
+      // players cannot deterministically exploit the AI on every turn.
+      var weights = [0, 0, 0, 0, 0]
+      for entry in scoredMoves {
+        let gapFromBest = maxScore - entry.score
+        let weight: Int =
+          if gapFromBest == 0 {
+            10
+          } else if gapFromBest <= 4 {
+            3
+          } else if gapFromBest <= 8 {
+            1
+          } else {
+            0
+          }
+        weights[entry.ideology.rawValue] = weight
+      }
+      return weightedPick(weights: weights, using: &rng) ?? myAnchor
     }
   }
 
@@ -136,7 +150,8 @@ public enum ComputerOpponent {
     candidate: Ideology,
     myBase: Ideology,
     opponentBase: Ideology,
-    opponentMoves: [Ideology]
+    opponentMoves: [Ideology],
+    rules: RuleSet
   ) -> Int {
     var total = 0
     for opponentMove in opponentMoves {
@@ -145,7 +160,8 @@ public enum ComputerOpponent {
         p1Move: candidate,
         p2Move: opponentMove,
         p1Base: myBase,
-        p2Base: opponentBase
+        p2Base: opponentBase,
+        rules: rules
       )
       total += weight * (score.p1HalfPoints - score.p2HalfPoints)
     }

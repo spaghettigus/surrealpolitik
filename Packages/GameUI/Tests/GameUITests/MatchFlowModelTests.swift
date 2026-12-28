@@ -38,12 +38,21 @@ struct MatchFlowModelTests {
     model.castFocusedIdeology()
     #expect(!model.isRevealingTurn)
 
-    // Second tap / castFocusedIdeology after 250ms casts cleanly
+    // Second tap through tapPinwheelSlice after 250ms casts cleanly
     now = now.advanced(by: .milliseconds(200))
-    model.castFocusedIdeology()
+    model.tapPinwheelSlice(target)
     #expect(model.isRevealingTurn)
     #expect(model.focusedIdeology == nil)
     #expect(model.ballotCastHapticCount == 1)
+
+    // Verify castFocusedIdeology also casts cleanly after 250ms on Turn 2
+    model.advanceAfterReveal()
+    let turn2Target = model.currentAnchor
+    model.tapPinwheelSlice(turn2Target)
+    now = now.advanced(by: .milliseconds(300))
+    model.castFocusedIdeology()
+    #expect(model.isRevealingTurn)
+    #expect(model.ballotCastHapticCount == 2)
   }
 
   @Test("Locked slice taps are ignored cleanly")
@@ -69,6 +78,17 @@ struct MatchFlowModelTests {
       profileStore: store,
       soundPlayer: SilentSoundPlayer()
     )
+
+    // Verify stepping back in Quiz preserves prior answers without discarding progress
+    model.openAlignmentQuiz()
+    model.selectQuizAnswer(.reactionary)
+    model.advanceQuiz()
+    #expect(model.quizIndex == 1)
+    model.previousQuizQuestion()
+    #expect(model.quizIndex == 0)
+    #expect(model.currentQuizLeaning == .reactionary)
+    model.previousQuizQuestion()
+    #expect(model.screen == .home)
 
     model.openAlignmentQuiz()
     #expect(model.screen == .quiz)
@@ -151,31 +171,54 @@ struct MatchFlowModelTests {
     #expect(sawSharedBase)
   }
 
-  @Test("Full 3x3=9 match plays deterministically to Result and Play Again resets")
+  @Test("Full 3x3=9 match plays deterministically across two seeded runs and Play Again resets")
   func fullNineTurnMatchAndReplay() {
-    let model = MatchFlowModel(
-      seed: 2026,
-      profileStore: InMemoryCandidateProfileStore(),
-      soundPlayer: SilentSoundPlayer()
-    )
-    model.startMatch()
+    func playSeededRun(seed: UInt64) -> ([VisibleTurnResolution], Int, Int, [SoundCue]) {
+      let clock = ContinuousClock()
+      var now = clock.now
+      let sound = SilentSoundPlayer()
+      let model = MatchFlowModel(
+        seed: seed,
+        profileStore: InMemoryCandidateProfileStore(),
+        soundPlayer: sound,
+        focusGuardDuration: .milliseconds(250),
+        nowProvider: { now }
+      )
+      model.startMatch()
 
-    var turns = 0
-    while model.screen != .result, turns < 15 {
-      let pick = model.availableOptions[turns % model.availableOptions.count]
-      model.castBallot(pick)
-      #expect(model.isRevealingTurn)
-      model.advanceAfterReveal()
-      turns += 1
+      var turns = 0
+      while model.screen != .result, turns < 15 {
+        let pick = model.availableOptions[turns % model.availableOptions.count]
+        model.tapPinwheelSlice(pick)
+        now = now.advanced(by: .milliseconds(300))
+        model.tapPinwheelSlice(pick)
+        #expect(model.isRevealingTurn)
+        model.advanceAfterReveal()
+        turns += 1
+      }
+
+      #expect(model.screen == .result)
+      #expect(turns >= 9)
+      #expect(model.matchCompleteHapticCount == 1)
+
+      let history = model.visibleState?.history ?? []
+      let myPts = model.visibleState?.myHalfPoints ?? 0
+      let oppPts = model.visibleState?.opponentHalfPoints ?? 0
+      model.playAgain()
+      #expect(model.screen == .debate)
+      #expect(model.visibleState?.history.isEmpty == true)
+      return (history, myPts, oppPts, sound.playedCues)
     }
 
-    #expect(model.screen == .result)
-    #expect(turns >= 9)
-    #expect(model.matchCompleteHapticCount == 1)
-
-    model.playAgain()
-    #expect(model.screen == .debate)
-    #expect(model.visibleState?.history.isEmpty == true)
+    let first = playSeededRun(seed: 2026)
+    let second = playSeededRun(seed: 2026)
+    #expect(first.0 == second.0)
+    #expect(first.1 == second.1)
+    #expect(first.2 == second.2)
+    // Verify finale cue matches outcome (no victory fanfare on loss)
+    if first.1 < first.2 {
+      #expect(first.3.contains(.defeatThud))
+    }
   }
 
   @Test("Wardrobe customizer persists archetype, accessory, and silk tint")

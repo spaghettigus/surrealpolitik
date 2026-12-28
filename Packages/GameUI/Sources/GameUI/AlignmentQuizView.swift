@@ -8,6 +8,7 @@ public struct AlignmentQuizView: View {
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init(model: MatchFlowModel) {
     self.model = model
@@ -21,44 +22,61 @@ public struct AlignmentQuizView: View {
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
-      let sheetFraction: CGFloat = isCompactSE ? 0.57 : (isRegular ? 0.48 : 0.54)
-
-      ZStack(alignment: .bottom) {
+      ZStack(alignment: .top) {
         TheaterStageBackdrop(
           route: .quiz,
-          showBoardFloor: true,
-          floorHeight: h * sheetFraction + 32,
+          showBoardFloor: false,
           dimmed: false,
           spotlightSide: .centerSolo
         )
 
-        // Live full-body Rive candidate standing cleanly on the wooden stage above the quiz sheet
         VStack(spacing: 0) {
           topQuizHeader(isCompactSE: isCompactSE)
             .frame(maxWidth: contentMaxW)
             .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .padding(.top, isCompactSE ? 4 : 8)
 
-          Spacer(minLength: 4)
+          // Stage viewport above the quiz sheet: full-body candidate stands cleanly on the floor!
+          GeometryReader { stageProxy in
+            let stageH = stageProxy.size.height
+            let avatarH = min(max(118, stageH - 16), isRegular ? 420 : 190)
 
-          AvatarView(
-            look: model.playerLook,
-            pose: model.playerPose,
-            mirrored: true,
-            shoutTriggerCount: model.playerShoutCount
-          )
-          .frame(height: min(h * (isCompactSE ? 0.28 : 0.32), isRegular ? 420 : 270))
-          .padding(.bottom, h * sheetFraction + 4)
+            ZStack(alignment: .bottom) {
+              StageFloorBand(
+                height: isRegular ? 52 : 30,
+                horizontalInset: theme.curtainWidth(for: .quiz, containerWidth: w)
+              )
+
+              AvatarView(
+                look: model.playerLook,
+                pose: model.playerPose,
+                mirrored: true,
+                shoutTriggerCount: model.playerShoutCount
+              )
+              .frame(height: avatarH)
+              .padding(.bottom, isRegular ? 10 : 2)
+            }
+            .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+          }
+          .frame(maxWidth: .infinity, minHeight: isCompactSE ? 120 : 155, maxHeight: .infinity)
+
+          quizSheet(isCompactSE: isCompactSE)
+            .frame(maxWidth: contentMaxW)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(width: w, height: h)
 
-        // Opaque matte-vellum lower sheet with question, all 5 choices, and live Gold Leaning pill
-        quizSheet(isCompactSE: isCompactSE)
-          .frame(maxWidth: contentMaxW)
+        if let errorMessage = model.errorMessage {
+          SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+            .frame(maxWidth: contentMaxW)
+            .padding(.horizontal, 16)
+            .padding(.top, isCompactSE ? 58 : 70)
+        }
       }
     }
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    .sensoryFeedback(.selection, trigger: model.wheelTickHapticCount) { _, _ in true }
+    .sensoryFeedback(.selection, trigger: model.wheelTickHapticCount) { _, _ in
+      !reduceMotion
+    }
   }
 
   private func topQuizHeader(isCompactSE: Bool) -> some View {
@@ -67,27 +85,33 @@ public struct AlignmentQuizView: View {
     let categories = TopicCategory.allCases
     let activeCategoryIdx =
       model.currentQuizQuestion.flatMap { categories.firstIndex(of: $0.category) } ?? 0
+    let backTitle =
+      model.quizIndex > 0 ? "BACK · \(current)/\(total)" : "HOME · \(current)/\(total)"
 
     return HStack(spacing: 10) {
       Button {
-        model.exitQuizToHome()
+        model.previousQuizQuestion()
       } label: {
         HStack(spacing: 5) {
           Image(systemName: "chevron.left")
             .font(.caption.weight(.bold))
-          Text("QUIZ · \(current)/\(total)")
+          Text(backTitle)
             .font(theme.typography.hudPill)
             .monospacedDigit()
         }
         .foregroundStyle(theme.palette.inkOnDark)
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .frame(minHeight: theme.metrics.minTapTarget)
         .background(theme.palette.hudEspresso, in: Capsule())
         .overlay(Capsule().stroke(theme.palette.hudBorder, lineWidth: 1))
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("quiz.backButton")
-      .accessibilityLabel("Back to home, quiz question \(current) of \(total)")
+      .accessibilityLabel(
+        model.quizIndex > 0
+          ? "Previous question, currently \(current) of \(total)"
+          : "Return home, question \(current) of \(total)"
+      )
 
       Spacer(minLength: 4)
 
@@ -115,13 +139,9 @@ public struct AlignmentQuizView: View {
     let selectedIdeology = question.flatMap { model.quizAnswers[$0.id] }
     let displayedChoices = question?.choices ?? []
 
-    return VStack(alignment: .leading, spacing: isCompactSE ? 10 : 12) {
-      if let errorMessage = model.errorMessage {
-        SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
-      }
-
+    return VStack(alignment: .leading, spacing: isCompactSE ? 8 : 10) {
       if let question {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 4) {
           Text(question.category.displayName.uppercased())
             .font(theme.typography.jewelBadge)
             .tracking(0.8)
@@ -130,7 +150,8 @@ public struct AlignmentQuizView: View {
           Text(question.prompt)
             .font(
               isCompactSE
-                ? .system(.headline, design: .serif, weight: .bold) : theme.typography.stageTitle
+                ? .system(.headline, design: .serif, weight: .bold)
+                : .system(.title3, design: .serif, weight: .bold)
             )
             .foregroundStyle(theme.palette.inkPrimary)
             .fixedSize(horizontal: false, vertical: true)
@@ -138,15 +159,15 @@ public struct AlignmentQuizView: View {
         }
 
         ScrollView {
-          VStack(spacing: 9) {
+          VStack(spacing: 7) {
             ForEach(displayedChoices) { choice in
               let isSelected = selectedIdeology == choice.ideology
               Button {
                 model.selectQuizAnswer(choice.ideology)
               } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                   Text("\"\(choice.text)\"")
-                    .font(theme.typography.body.weight(isSelected ? .semibold : .regular))
+                    .font(theme.typography.caption.weight(isSelected ? .semibold : .regular))
                     .foregroundStyle(theme.palette.inkPrimary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -155,21 +176,21 @@ public struct AlignmentQuizView: View {
 
                   if isSelected {
                     Image(systemName: "checkmark.circle.fill")
-                      .font(.body)
+                      .font(.subheadline)
                       .foregroundStyle(theme.palette.hudEspresso)
                   }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, isCompactSE ? 10 : 12)
+                .padding(.horizontal, 12)
+                .padding(.vertical, isCompactSE ? 8 : 9)
                 .frame(
                   maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading
                 )
                 .background(
                   isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
-                  in: RoundedRectangle(cornerRadius: 14)
+                  in: RoundedRectangle(cornerRadius: 12)
                 )
                 .overlay {
-                  RoundedRectangle(cornerRadius: 14)
+                  RoundedRectangle(cornerRadius: 12)
                     .stroke(
                       isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
                       lineWidth: isSelected ? 1.8 : 1
@@ -181,21 +202,13 @@ public struct AlignmentQuizView: View {
               .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
           }
-          .padding(.top, 4)
-          .padding(.bottom, 18)
+          .padding(.top, 3)
+          .padding(.bottom, 6)
           .padding(.horizontal, 2)
         }
         .id(question.id)
-        .frame(maxHeight: isCompactSE ? 215 : 270)
-        .overlay(alignment: .bottom) {
-          LinearGradient(
-            colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
-            startPoint: .top,
-            endPoint: .bottom
-          )
-          .frame(height: 20)
-          .allowsHitTesting(false)
-        }
+        .scrollIndicators(.visible)
+        .frame(minHeight: isCompactSE ? 230 : 285, maxHeight: isCompactSE ? 275 : 350)
       }
 
       // Bottom leaning status + trailing primary Next/Start button

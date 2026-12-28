@@ -23,56 +23,106 @@ public struct DebateView: View {
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
-      let stageFloorH: CGFloat =
-        if model.isRevealingTurn {
-          max(210, h * 0.28)
-        } else {
-          isCompactSE ? h * 0.56 : (isRegular ? h * 0.49 : h * 0.53)
-        }
-
       ZStack(alignment: .bottom) {
-        // 1. Unified Light Surreal 1920s Theater backdrop (floor aligns directly beneath debaters!)
+        // 1. Unified Light Surreal 1920s Theater backdrop (floor band lives cleanly inside stage viewport!)
         TheaterStageBackdrop(
           route: model.activeRoute,
-          showBoardFloor: true,
-          floorHeight: stageFloorH,
+          showBoardFloor: false,
           dimmed: model.isShowingRoadmap,
           spotlightSide: spotlightSide
         )
 
-        // 2. Full-body Rive debaters standing tall on the wooden theater floor
-        stageAvatarsLayer(
-          containerWidth: w,
-          containerHeight: h,
-          isCompactSE: isCompactSE,
-          isRegular: isRegular
-        )
-        .frame(width: min(w, contentMaxW), height: h, alignment: .bottom)
-        .frame(width: w, height: h, alignment: .bottom)
-        .clipped()
-        .accessibilityHidden(model.isShowingRoadmap)
-
-        // 3. Top dark-espresso HUD row inside the crimson pelmet
+        // 2. Non-scrolling arena VStack: Top HUD + Grounded Stage Viewport + Opaque Bottom Sheet
         VStack(spacing: 0) {
           topHUDRow(isCompactSE: isCompactSE)
             .frame(maxWidth: contentMaxW)
             .padding(.horizontal, isCompactSE ? 12 : 16)
-            .padding(.top, isCompactSE ? 6 : 8)
+            .padding(.top, isCompactSE ? 4 : 8)
 
-          if model.isRevealingTurn, let resolution = model.lastResolution {
-            revealMatchupPill(resolution: resolution)
-              .padding(.top, isCompactSE ? 60 : 72)
-              .transition(.opacity.combined(with: .scale(scale: 0.94)))
+          // Stage viewport fills exact remaining room above the tray/footer; floor & shoes always align!
+          GeometryReader { stageProxy in
+            let stageW = min(stageProxy.size.width, contentMaxW)
+            let stageH = stageProxy.size.height
+            let floorH: CGFloat =
+              model.isRevealingTurn ? max(110, stageH * 0.24) : (isRegular ? 58 : 38)
+            let avatarH = min(
+              max(150, stageH - (model.isRevealingTurn ? 104 : 26)),
+              isRegular ? (model.isRevealingTurn ? 560 : 480) : (model.isRevealingTurn ? 380 : 340)
+            )
+            let isYouWinner = model.lastResolution?.winner == .you
+            let isOppWinner = model.lastResolution?.winner == .opponent
+
+            ZStack(alignment: .bottom) {
+              StageFloorBand(
+                height: floorH,
+                horizontalInset: theme.curtainWidth(for: model.activeRoute, containerWidth: w)
+              )
+
+              ZStack(alignment: .bottom) {
+                HStack(alignment: .bottom, spacing: isCompactSE ? -18 : -10) {
+                  AvatarView(
+                    look: model.playerLook,
+                    pose: model.playerPose,
+                    mirrored: true,
+                    shoutTriggerCount: model.playerShoutCount,
+                    winTriggerCount: model.playerWinCount,
+                    loseTriggerCount: model.playerLoseCount,
+                    isActive: !model.isShowingRoadmap
+                  )
+                  .frame(height: avatarH)
+                  .scaleEffect(isYouWinner ? 1.06 : (isOppWinner ? 0.90 : 1.0), anchor: .bottom)
+                  .offset(y: isOppWinner ? 10 : 0)
+                  .zIndex(isYouWinner ? 2 : 1)
+
+                  AvatarView(
+                    look: model.opponentLook,
+                    pose: model.opponentPose,
+                    mirrored: false,
+                    shoutTriggerCount: model.opponentShoutCount,
+                    winTriggerCount: model.opponentWinCount,
+                    loseTriggerCount: model.opponentLoseCount,
+                    isActive: !model.isShowingRoadmap
+                  )
+                  .frame(height: avatarH)
+                  .scaleEffect(isOppWinner ? 1.06 : (isYouWinner ? 0.90 : 1.0), anchor: .bottom)
+                  .offset(y: isYouWinner ? 10 : 0)
+                  .zIndex(isOppWinner ? 2 : 1)
+                }
+                .padding(.horizontal, isCompactSE ? 10 : 18)
+                .padding(
+                  .bottom, model.isRevealingTurn ? (isRegular ? 24 : 18) : (isRegular ? 10 : 4)
+                )
+
+                if model.isRevealingTurn, let resolution = model.lastResolution {
+                  let deltaVal =
+                    resolution.winner == .you
+                    ? HalfPointFormatter.formatDelta(resolution.yourDeltaHalfPoints)
+                    : HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints)
+                  RevealSurrealOverlay(
+                    winner: resolution.winner,
+                    deltaText: deltaVal,
+                    avatarHeight: avatarH
+                  )
+                  .id(resolution.turnIndex)
+                }
+              }
+              .frame(width: stageW, height: stageH, alignment: .bottom)
+
+              if model.isRevealingTurn, let resolution = model.lastResolution {
+                VStack(spacing: 0) {
+                  revealMatchupPill(resolution: resolution)
+                    .padding(.top, isCompactSE ? 54 : 68)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                  Spacer(minLength: 0)
+                }
+                .frame(width: stageW, height: stageH)
+              }
+            }
+            .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+            .clipped()
           }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-          Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .disabled(model.isShowingRoadmap)
-        .accessibilityHidden(model.isShowingRoadmap)
-
-        // 4. Lower opaque-vellum sheet: Pinwheel tray during Debate, compact footer during Reveal
-        Group {
           if model.isRevealingTurn {
             revealFooterSheet(isCompactSE: isCompactSE)
               .frame(maxWidth: contentMaxW)
@@ -88,10 +138,23 @@ public struct DebateView: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
           }
         }
+        .frame(width: w, height: h)
         .disabled(model.isShowingRoadmap)
         .accessibilityHidden(model.isShowingRoadmap)
 
-        // 5. Modal matte-cream Topic Roadmap overlay sheet with tap-to-dismiss scrim
+        // 3. Floating non-shifting error banner overlay (motion-presence compliant!)
+        if let errorMessage = model.errorMessage, !model.isShowingRoadmap {
+          VStack {
+            SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+              .frame(maxWidth: contentMaxW)
+              .padding(.horizontal, 16)
+              .padding(.top, isCompactSE ? 58 : 70)
+            Spacer(minLength: 0)
+          }
+          .zIndex(15)
+        }
+
+        // 4. Modal matte-cream Topic Roadmap overlay sheet with tap-to-dismiss scrim
         if model.isShowingRoadmap, let state = model.visibleState {
           Color.black.opacity(0.001)
             .ignoresSafeArea()
@@ -156,12 +219,11 @@ public struct DebateView: View {
             .foregroundStyle(theme.palette.youGold)
         }
         .padding(.horizontal, isCompactSE ? 10 : 13)
-        .padding(.vertical, 7)
+        .frame(minHeight: theme.metrics.minTapTarget)
         .background(theme.palette.hudEspresso, in: Capsule())
         .overlay(Capsule().stroke(theme.palette.hudBorder, lineWidth: 1))
       }
       .buttonStyle(.plain)
-      .frame(minHeight: 36)
       .accessibilityIdentifier("debate.roadmapButton")
       .accessibilityLabel("Topic roadmap, \(model.compactCategoryProgressLabel)")
 
@@ -202,85 +264,7 @@ public struct DebateView: View {
     .dynamicTypeSize(...DynamicTypeSize.large)
   }
 
-  // MARK: - Full-Body Rive Stage Layer
-
-  private func stageAvatarsLayer(
-    containerWidth: CGFloat,
-    containerHeight: CGFloat,
-    isCompactSE: Bool,
-    isRegular: Bool
-  ) -> some View {
-    let stageBottomClearance: CGFloat =
-      if model.isRevealingTurn {
-        isCompactSE ? 86 : (isRegular ? 132 : 88)
-      } else {
-        // Reserve full tray height so both candidates' feet & shadows stand cleanly on the stage boards!
-        isCompactSE
-          ? containerHeight * 0.545
-          : (isRegular ? containerHeight * 0.455 : containerHeight * 0.505)
-      }
-    let stageTopPad: CGFloat = isCompactSE ? 64 : 84
-    let availableH = max(160, containerHeight - stageTopPad - stageBottomClearance)
-    let avatarH = min(
-      availableH * (model.isRevealingTurn ? 0.80 : 0.96),
-      isRegular ? (model.isRevealingTurn ? 540 : 480) : 365
-    )
-    let isYouWinner = model.lastResolution?.winner == .you
-    let isOppWinner = model.lastResolution?.winner == .opponent
-
-    return ZStack(alignment: .bottom) {
-      HStack(alignment: .bottom, spacing: isCompactSE ? -18 : -10) {
-        // YOU (Left stage, mirrored = true so character faces RIGHT toward rival!)
-        AvatarView(
-          look: model.playerLook,
-          pose: model.playerPose,
-          mirrored: true,
-          shoutTriggerCount: model.playerShoutCount,
-          winTriggerCount: model.playerWinCount,
-          loseTriggerCount: model.playerLoseCount,
-          isActive: !model.isShowingRoadmap
-        )
-        .frame(height: avatarH)
-        .scaleEffect(isYouWinner ? 1.06 : (isOppWinner ? 0.90 : 1.0), anchor: .bottom)
-        .offset(y: isOppWinner ? 10 : 0)
-        .zIndex(isYouWinner ? 2 : 1)
-
-        // OPP (Right stage, mirrored = false so character faces LEFT toward you!)
-        AvatarView(
-          look: model.opponentLook,
-          pose: model.opponentPose,
-          mirrored: false,
-          shoutTriggerCount: model.opponentShoutCount,
-          winTriggerCount: model.opponentWinCount,
-          loseTriggerCount: model.opponentLoseCount,
-          isActive: !model.isShowingRoadmap
-        )
-        .frame(height: avatarH)
-        .scaleEffect(isOppWinner ? 1.06 : (isYouWinner ? 0.90 : 1.0), anchor: .bottom)
-        .offset(y: isYouWinner ? 10 : 0)
-        .zIndex(isOppWinner ? 2 : 1)
-      }
-      .padding(.horizontal, isCompactSE ? 10 : 18)
-
-      if model.isRevealingTurn, let resolution = model.lastResolution {
-        let deltaVal =
-          resolution.winner == .you
-          ? HalfPointFormatter.formatDelta(resolution.yourDeltaHalfPoints)
-          : HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints)
-        RevealSurrealOverlay(
-          winner: resolution.winner,
-          deltaText: deltaVal,
-          avatarHeight: avatarH
-        )
-        .id(resolution.turnIndex)
-      }
-    }
-    .padding(.top, stageTopPad)
-    .padding(.bottom, stageBottomClearance)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-  }
-
-  // MARK: - Debate Lower Frosted-Vellum Sheet (Question + Brass Pinwheel)
+  // MARK: - Debate Lower Opaque-Vellum Sheet (Question + Brass Pinwheel)
 
   private func pinwheelTraySheet(
     containerWidth: CGFloat,
@@ -294,7 +278,7 @@ public struct DebateView: View {
     let wheelDiameter = min(max(194, min(maxWheelByWidth, maxWheelByHeight)), maxCap)
 
     return VStack(spacing: isCompactSE ? 4 : 7) {
-      // Question headline & detail (strictly capped on SE so AX1 never balloons over the stage!)
+      // Question headline & detail (strictly capped on SE so AX1 scales cleanly without overflow!)
       VStack(spacing: isCompactSE ? 2 : 4) {
         Text(model.currentPrompt.headline)
           .font(
@@ -318,11 +302,6 @@ public struct DebateView: View {
       .dynamicTypeSize(...(isCompactSE ? DynamicTypeSize.xLarge : DynamicTypeSize.xxLarge))
       .padding(.horizontal, isCompactSE ? 14 : 20)
       .padding(.top, isCompactSE ? 10 : 15)
-
-      if let errorMessage = model.errorMessage {
-        SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
-          .padding(.horizontal, 14)
-      }
 
       // Clean 5-Wedge Brass Pinwheel
       BrassPinwheelView(
@@ -458,47 +437,41 @@ public struct DebateView: View {
       case .none: theme.palette.inkPrimary
       }
 
-    return VStack(spacing: 10) {
-      if let errorMessage = model.errorMessage {
-        SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+    return HStack(spacing: 12) {
+      VStack(alignment: .leading, spacing: 3) {
+        Text(model.revealTitle)
+          .font(.system(isCompactSE ? .headline : .title3, design: .serif, weight: .bold))
+          .foregroundStyle(headlineColor)
+          .lineLimit(1)
+          .minimumScaleFactor(0.78)
+          .accessibilityIdentifier("debate.revealHeadline")
+
+        Text(model.revealSubtitle)
+          .font(theme.typography.questionDetail)
+          .foregroundStyle(theme.palette.inkSecondary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.82)
       }
 
-      HStack(spacing: 12) {
-        VStack(alignment: .leading, spacing: 3) {
-          Text(model.revealTitle)
-            .font(.system(isCompactSE ? .headline : .title3, design: .serif, weight: .bold))
-            .foregroundStyle(headlineColor)
-            .lineLimit(1)
-            .minimumScaleFactor(0.78)
-            .accessibilityIdentifier("debate.revealHeadline")
+      Spacer(minLength: 8)
 
-          Text(model.revealSubtitle)
-            .font(theme.typography.questionDetail)
-            .foregroundStyle(theme.palette.inkSecondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.82)
+      Button {
+        model.advanceAfterReveal()
+      } label: {
+        HStack(spacing: 6) {
+          Text(model.advanceButtonTitle)
+          Image(systemName: "arrow.right")
+            .font(.footnote.weight(.bold))
         }
-
-        Spacer(minLength: 8)
-
-        Button {
-          model.advanceAfterReveal()
-        } label: {
-          HStack(spacing: 6) {
-            Text(model.advanceButtonTitle)
-            Image(systemName: "arrow.right")
-              .font(.footnote.weight(.bold))
-          }
-          .font(theme.typography.actionButton)
-          .foregroundStyle(theme.palette.inkOnDark)
-          .padding(.horizontal, 20)
-          .padding(.vertical, 13)
-          .background(theme.palette.hudEspresso, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .frame(minHeight: theme.metrics.minTapTarget)
-        .accessibilityIdentifier("debate.primaryAction")
+        .font(theme.typography.actionButton)
+        .foregroundStyle(theme.palette.inkOnDark)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 13)
+        .background(theme.palette.hudEspresso, in: Capsule())
       }
+      .buttonStyle(.plain)
+      .frame(minHeight: theme.metrics.minTapTarget)
+      .accessibilityIdentifier("debate.primaryAction")
     }
     .padding(.horizontal, isCompactSE ? 16 : 20)
     .padding(.top, isCompactSE ? 14 : 18)

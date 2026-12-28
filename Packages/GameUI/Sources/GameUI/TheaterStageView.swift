@@ -380,6 +380,39 @@ public struct RevealSurrealOverlay: View {
   }
 }
 
+/// Warm wooden theater floor strip anchored directly beneath full-body debaters inside
+/// a stage viewport so every candidate's shoes and shadow rest squarely on the boards.
+public struct StageFloorBand: View {
+  public let height: CGFloat
+  public let horizontalInset: CGFloat
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(height: CGFloat = 46, horizontalInset: CGFloat = 0) {
+    self.height = height
+    self.horizontalInset = horizontalInset
+  }
+
+  public var body: some View {
+    ZStack(alignment: .top) {
+      LinearGradient(
+        colors: [theme.palette.stageBoards, theme.palette.stageSunlitBottom],
+        startPoint: .top,
+        endPoint: .bottom
+      )
+      .frame(maxWidth: .infinity)
+      .frame(height: height)
+
+      Rectangle()
+        .fill(theme.palette.stageBoardsLine)
+        .frame(height: 1.5)
+    }
+    .padding(.horizontal, horizontalInset)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+}
+
 /// Compact inline notice banner for persistence or gameplay errors across any screen.
 public struct SurrealErrorBanner: View {
   public let message: String

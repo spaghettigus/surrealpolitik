@@ -23,13 +23,10 @@ public struct CustomizerView: View {
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
-      let sheetFraction: CGFloat = isCompactSE ? 0.50 : (isRegular ? 0.39 : 0.45)
-
-      ZStack(alignment: .bottom) {
+      ZStack(alignment: .top) {
         TheaterStageBackdrop(
           route: .customizer,
-          showBoardFloor: true,
-          floorHeight: h * sheetFraction + 32,
+          showBoardFloor: false,
           dimmed: false,
           spotlightSide: .centerSolo
         )
@@ -38,25 +35,44 @@ public struct CustomizerView: View {
           topHeader
             .frame(maxWidth: contentMaxW)
             .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .padding(.top, isCompactSE ? 4 : 8)
 
-          Spacer(minLength: 4)
+          GeometryReader { stageProxy in
+            let stageH = stageProxy.size.height
+            let avatarH = min(max(150, stageH - 28), isRegular ? 520 : 340)
 
-          AvatarView(
-            look: model.playerLook,
-            pose: model.playerPose,
-            mirrored: true,
-            shoutTriggerCount: model.playerShoutCount,
-            winTriggerCount: model.playerWinCount,
-            loseTriggerCount: model.playerLoseCount
-          )
-          .frame(height: min(h * (isCompactSE ? 0.35 : 0.40), isRegular ? 490 : 340))
-          .padding(.bottom, h * sheetFraction + 2)
+            ZStack(alignment: .bottom) {
+              StageFloorBand(
+                height: isRegular ? 58 : 42,
+                horizontalInset: theme.curtainWidth(for: .customizer, containerWidth: w)
+              )
+
+              AvatarView(
+                look: model.playerLook,
+                pose: model.playerPose,
+                mirrored: true,
+                shoutTriggerCount: model.playerShoutCount,
+                winTriggerCount: model.playerWinCount,
+                loseTriggerCount: model.playerLoseCount
+              )
+              .frame(height: avatarH)
+              .padding(.bottom, isRegular ? 12 : 4)
+            }
+            .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+          wardrobeSheet(isCompactSE: isCompactSE)
+            .frame(maxWidth: contentMaxW)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(width: w, height: h)
 
-        wardrobeSheet(isCompactSE: isCompactSE)
-          .frame(maxWidth: contentMaxW)
+        if let errorMessage = model.errorMessage {
+          SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+            .frame(maxWidth: contentMaxW)
+            .padding(.horizontal, 16)
+            .padding(.top, isCompactSE ? 58 : 70)
+        }
       }
     }
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -75,7 +91,7 @@ public struct CustomizerView: View {
         }
         .foregroundStyle(theme.palette.inkOnDark)
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .frame(minHeight: theme.metrics.minTapTarget)
         .background(theme.palette.hudEspresso, in: Capsule())
         .overlay(Capsule().stroke(theme.palette.hudBorder, lineWidth: 1))
       }
@@ -94,11 +110,7 @@ public struct CustomizerView: View {
   }
 
   private func wardrobeSheet(isCompactSE: Bool) -> some View {
-    VStack(alignment: .leading, spacing: isCompactSE ? 10 : 14) {
-      if let errorMessage = model.errorMessage {
-        SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
-      }
-
+    VStack(alignment: .leading, spacing: isCompactSE ? 10 : 12) {
       // 1. Species Archetype row
       VStack(alignment: .leading, spacing: 6) {
         Text("CANDIDATE")
@@ -115,7 +127,7 @@ public struct CustomizerView: View {
                 .font(theme.typography.sliceMeta)
                 .foregroundStyle(isSelected ? theme.palette.inkPrimary : theme.palette.inkSecondary)
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, minHeight: 38)
+                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
                 .background(
                   isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
                   in: RoundedRectangle(cornerRadius: 12)
@@ -152,7 +164,7 @@ public struct CustomizerView: View {
                 .foregroundStyle(isSelected ? theme.palette.inkPrimary : theme.palette.inkSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
-                .frame(maxWidth: .infinity, minHeight: 36)
+                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
                 .padding(.horizontal, 4)
                 .background(
                   isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
@@ -204,7 +216,7 @@ public struct CustomizerView: View {
                 }
             }
             .buttonStyle(.plain)
-            .frame(minWidth: 40, minHeight: 40)
+            .frame(minWidth: 44, minHeight: 44)
             .accessibilityIdentifier("customizer.color.\(colorName)")
             .accessibilityLabel("\(colorName.capitalized) silk tint")
             .accessibilityAddTraits(isSelected ? .isSelected : [])

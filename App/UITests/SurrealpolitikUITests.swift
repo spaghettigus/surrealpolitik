@@ -54,26 +54,41 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(doneRoadmap.waitForExistence(timeout: 3))
     doneRoadmap.tap()
 
-    // 4. Play Turn 1 via Brass Pinwheel: first tap focuses left wedge, second tap casts!
+    // 4. Play all turns to Result via 2-tap Brass Pinwheel -> verify Result -> Debate Again!
     let leftSlice = app.buttons["pinwheel.slot.left"]
-    XCTAssertTrue(leftSlice.waitForExistence(timeout: 4))
-    leftSlice.tap()
-
-    let caption = app.staticTexts["debate.pinwheelCaption"]
-    XCTAssertTrue(caption.waitForExistence(timeout: 2))
-    XCTAssertTrue(
-      caption.label.contains("Opens ") || caption.label.contains("Holds "),
-      "Expected focused rotation caption, got: \(caption.label)"
-    )
-
-    // Second tap on focused slice casts immediately
-    leftSlice.tap()
-
+    let centerSlice = app.buttons["pinwheel.slot.center"]
     let nextBtn = app.buttons["debate.primaryAction"]
-    XCTAssertTrue(nextBtn.waitForExistence(timeout: 4))
-    nextBtn.tap()
+    let resultTitle = app.staticTexts["result.outcomeTitle"]
 
-    // Verify we returned cleanly to Debate Turn 2
-    XCTAssertTrue(app.staticTexts["debate.promptHeadline"].waitForExistence(timeout: 3))
+    var turn = 0
+    while !resultTitle.exists && turn < 12 {
+      let targetSlice = turn.isMultiple(of: 2) ? leftSlice : centerSlice
+      XCTAssertTrue(
+        targetSlice.waitForExistence(timeout: 4), "Missing pinwheel slice on turn \(turn)")
+      targetSlice.tap()
+
+      if turn == 0 {
+        let caption = app.staticTexts["debate.pinwheelCaption"]
+        XCTAssertTrue(caption.waitForExistence(timeout: 2))
+        XCTAssertTrue(
+          caption.label.contains("Opens ") || caption.label.contains("Holds "),
+          "Expected focused rotation caption, got: \(caption.label)"
+        )
+      }
+
+      // Second tap on focused slice casts immediately (after 250ms guard naturally clears in XCUITest)
+      targetSlice.tap()
+      XCTAssertTrue(nextBtn.waitForExistence(timeout: 4), "Missing reveal action on turn \(turn)")
+      nextBtn.tap()
+      turn += 1
+    }
+
+    // 5. Verify Match Result screen and Play Again loop
+    XCTAssertTrue(
+      resultTitle.waitForExistence(timeout: 4), "Expected Match Result screen after full match")
+    let playAgainBtn = app.buttons["result.playAgainButton"]
+    XCTAssertTrue(playAgainBtn.waitForExistence(timeout: 3))
+    playAgainBtn.tap()
+    XCTAssertTrue(app.staticTexts["debate.promptHeadline"].waitForExistence(timeout: 4))
   }
 }

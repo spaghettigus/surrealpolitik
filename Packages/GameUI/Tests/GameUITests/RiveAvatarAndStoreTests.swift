@@ -1,6 +1,7 @@
 import Foundation
 import GameCore
 import GameUI
+import RiveRuntime
 import Testing
 
 @MainActor
@@ -84,6 +85,9 @@ struct RiveAvatarAndStoreTests {
     #expect(try await controller.currentBoundEnumValue(path: "pose") == "victorious")
     #expect(try await controller.currentBoundBoolValue(path: "mirrored") == false)
     #expect(try await controller.currentBoundBoolValue(path: "reduceMotion") == true)
+    let boundTint = try await controller.currentBoundColorValue(path: "accessoryTint")
+    let expectedCobalt = SurrealpolitikTheme.lightSurreal.palette.accessoryARGB(for: "cobalt")
+    #expect(boundTint == RiveRuntime.Color(expectedCobalt))
   }
 
   @Test(

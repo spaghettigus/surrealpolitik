@@ -173,9 +173,11 @@ public final class MatchFlowModel {
 
     loadPersistedProfile()
 
-    if let stage = launchConfiguration?.initialStage {
-      applyInitialStage(stage)
-    }
+    #if DEBUG
+      if let stage = launchConfiguration?.initialStage {
+        applyInitialStage(stage)
+      }
+    #endif
   }
 
   // MARK: - Pure Projections
@@ -437,7 +439,7 @@ public final class MatchFlowModel {
     switch strategy {
     case .random: "Unpredictable whims inside its 3-slice window."
     case .loyal: "Clings tightly to its 2× category base."
-    case .optimal: "Mixes moves using the exact Nash matrix."
+    case .optimal: "Mixes Nash-weighted picks inside its 3-slice window."
     case .strategist: "Reads your window and plans ahead for upcoming topics."
     }
   }
@@ -582,10 +584,19 @@ public final class MatchFlowModel {
       playerBases = AlignmentQuiz.computeProfile(answersByCategory: grouped, defaultBase: .liberal)
       persistBaseProfile()
       soundPlayer.play(.victoryFanfare)
-      startMatch()
+      startMatch(playSound: false)
     } else {
       quizIndex += 1
       soundPlayer.play(.paperRustle)
+    }
+  }
+
+  public func previousQuizQuestion() {
+    if quizIndex > 0 {
+      quizIndex -= 1
+      soundPlayer.play(.paperRustle)
+    } else {
+      exitQuizToHome()
     }
   }
 
@@ -607,7 +618,7 @@ public final class MatchFlowModel {
 
   // MARK: - Match Intents
 
-  public func startMatch() {
+  public func startMatch(playSound: Bool = true) {
     let opponentPresets: [CandidateLook] = [
       .vultureSenator, .octopusDiva, .elephantPomp, .boarMagnate,
     ].filter { $0.face != playerLook.face }
@@ -629,7 +640,9 @@ public final class MatchFlowModel {
     lastFocusChangedAt = nil
     lastResolution = nil
     isShowingRoadmap = false
-    soundPlayer.play(.paperRustle)
+    if playSound {
+      soundPlayer.play(.paperRustle)
+    }
     screen = .debate
   }
 
@@ -688,6 +701,7 @@ public final class MatchFlowModel {
       nextCategoryBase: nextCategoryBase,
       turnsRemainingInCategory: turnsRemaining,
       enforceDialWindow: state.rules.enforceDialWindow,
+      rules: state.rules,
       using: &opponentRng
     )
 
@@ -738,7 +752,14 @@ public final class MatchFlowModel {
 
     if matchState?.isFinished == true {
       matchCompleteHapticCount += 1
-      soundPlayer.play(.victoryFanfare)
+      switch visibleState?.phase {
+      case .finished(.youWon):
+        soundPlayer.play(.victoryFanfare)
+      case .finished(.opponentWon):
+        soundPlayer.play(.defeatThud)
+      default:
+        soundPlayer.play(.deadlockBell)
+      }
       screen = .result
     } else {
       soundPlayer.play(.paperRustle)

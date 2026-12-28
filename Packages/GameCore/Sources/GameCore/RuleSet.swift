@@ -1,4 +1,7 @@
 public struct RuleSet: Codable, Hashable, Sendable {
+  public static let currentVersion: Int = 2
+
+  public let version: Int
   public let categoriesPerMatch: Int
   public let questionsPerCategory: Int
   public let standardTurns: Int
@@ -8,10 +11,15 @@ public struct RuleSet: Codable, Hashable, Sendable {
   public let farWinHalfPoints: Int
   public let missedTurnOpponentHalfPoints: Int
   public let samePickHalfPoints: Int
-  public let turnTimeLimit: Duration?
+  public let turnTimeLimitMilliseconds: Int?
   public let enforceDialWindow: Bool
 
+  public var turnTimeLimit: Duration? {
+    turnTimeLimitMilliseconds.map { .milliseconds($0) }
+  }
+
   public init(
+    version: Int = RuleSet.currentVersion,
     categoriesPerMatch: Int = 3,
     questionsPerCategory: Int = 3,
     standardTurns: Int? = nil,
@@ -21,9 +29,10 @@ public struct RuleSet: Codable, Hashable, Sendable {
     farWinHalfPoints: Int = 1,
     missedTurnOpponentHalfPoints: Int = 2,
     samePickHalfPoints: Int = 0,
-    turnTimeLimit: Duration? = nil,
+    turnTimeLimitMilliseconds: Int? = nil,
     enforceDialWindow: Bool = true
   ) {
+    self.version = version
     self.categoriesPerMatch = categoriesPerMatch
     self.questionsPerCategory = questionsPerCategory
     self.standardTurns = standardTurns ?? (categoriesPerMatch * questionsPerCategory)
@@ -33,12 +42,46 @@ public struct RuleSet: Codable, Hashable, Sendable {
     self.farWinHalfPoints = farWinHalfPoints
     self.missedTurnOpponentHalfPoints = missedTurnOpponentHalfPoints
     self.samePickHalfPoints = samePickHalfPoints
-    self.turnTimeLimit = turnTimeLimit
+    self.turnTimeLimitMilliseconds = turnTimeLimitMilliseconds
     self.enforceDialWindow = enforceDialWindow
   }
 
-  public static let standardOffline = RuleSet(turnTimeLimit: nil)
-  public static let standardOnline = RuleSet(turnTimeLimit: .seconds(15))
+  public init(
+    version: Int = RuleSet.currentVersion,
+    categoriesPerMatch: Int = 3,
+    questionsPerCategory: Int = 3,
+    standardTurns: Int? = nil,
+    maxSuddenDeathTurns: Int = 3,
+    baseWinHalfPoints: Int = 4,
+    adjacentWinHalfPoints: Int = 2,
+    farWinHalfPoints: Int = 1,
+    missedTurnOpponentHalfPoints: Int = 2,
+    samePickHalfPoints: Int = 0,
+    turnTimeLimit: Duration?,
+    enforceDialWindow: Bool = true
+  ) {
+    let millis: Int? = turnTimeLimit.map { duration in
+      let (seconds, attoseconds) = duration.components
+      return Int(seconds * 1_000 + attoseconds / 1_000_000_000_000_000)
+    }
+    self.init(
+      version: version,
+      categoriesPerMatch: categoriesPerMatch,
+      questionsPerCategory: questionsPerCategory,
+      standardTurns: standardTurns,
+      maxSuddenDeathTurns: maxSuddenDeathTurns,
+      baseWinHalfPoints: baseWinHalfPoints,
+      adjacentWinHalfPoints: adjacentWinHalfPoints,
+      farWinHalfPoints: farWinHalfPoints,
+      missedTurnOpponentHalfPoints: missedTurnOpponentHalfPoints,
+      samePickHalfPoints: samePickHalfPoints,
+      turnTimeLimitMilliseconds: millis,
+      enforceDialWindow: enforceDialWindow
+    )
+  }
+
+  public static let standardOffline = RuleSet(turnTimeLimitMilliseconds: nil)
+  public static let standardOnline = RuleSet(turnTimeLimitMilliseconds: 15_000)
 
   public var maxTotalTurns: Int {
     standardTurns + maxSuddenDeathTurns

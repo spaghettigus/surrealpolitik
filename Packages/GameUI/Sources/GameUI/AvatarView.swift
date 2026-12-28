@@ -79,7 +79,8 @@ public struct AvatarView: View {
         initialLook: look,
         pose: pose,
         mirrored: mirrored,
-        reduceMotion: reduceMotion
+        reduceMotion: reduceMotion,
+        theme: theme
       )
       controller.setPaused(shouldPause)
     }
@@ -125,7 +126,8 @@ public struct AvatarView: View {
       look: look,
       pose: pose,
       mirrored: mirrored,
-      reduceMotion: reduceMotion
+      reduceMotion: reduceMotion,
+      theme: theme
     )
   }
 

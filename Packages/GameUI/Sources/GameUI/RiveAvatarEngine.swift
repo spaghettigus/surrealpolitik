@@ -109,6 +109,7 @@ struct RiveAvatarInputs: Equatable, Sendable {
   var pose: CandidatePose
   var mirrored: Bool
   var reduceMotion: Bool
+  var accessoryARGB: UInt32
 }
 
 /// Retains one avatar's `Rive` player + `ViewModelInstance`.
@@ -143,13 +144,15 @@ public final class RiveAvatarController {
     initialLook: CandidateLook,
     pose: CandidatePose,
     mirrored: Bool,
-    reduceMotion: Bool
+    reduceMotion: Bool,
+    theme: SurrealpolitikTheme = .lightSurreal
   ) async {
     let inputs = RiveAvatarInputs(
       look: initialLook,
       pose: pose,
       mirrored: mirrored,
-      reduceMotion: reduceMotion
+      reduceMotion: reduceMotion,
+      accessoryARGB: theme.palette.accessoryARGB(for: initialLook.accessoryColor)
     )
     if latestInputs == nil {
       latestInputs = inputs
@@ -175,13 +178,15 @@ public final class RiveAvatarController {
     look: CandidateLook,
     pose: CandidatePose,
     mirrored: Bool,
-    reduceMotion: Bool
+    reduceMotion: Bool,
+    theme: SurrealpolitikTheme = .lightSurreal
   ) {
     let inputs = RiveAvatarInputs(
       look: look,
       pose: pose,
       mirrored: mirrored,
-      reduceMotion: reduceMotion
+      reduceMotion: reduceMotion,
+      accessoryARGB: theme.palette.accessoryARGB(for: look.accessoryColor)
     )
     latestInputs = inputs
 
@@ -288,10 +293,9 @@ public final class RiveAvatarController {
   private func write(_ inputs: RiveAvatarInputs, to instance: ViewModelInstance) {
     if inputs.look.unknownParts.isEmpty {
       instance.setValue(of: EnumProperty(path: "accessory"), to: inputs.look.accessory)
-      let argb = SurrealpolitikTheme.lightSurreal.palette.accessoryARGB(
-        for: inputs.look.accessoryColor
+      instance.setValue(
+        of: ColorProperty(path: "accessoryTint"), to: RiveRuntime.Color(inputs.accessoryARGB)
       )
-      instance.setValue(of: ColorProperty(path: "accessoryTint"), to: RiveRuntime.Color(argb))
     }
     instance.setValue(of: EnumProperty(path: "pose"), to: inputs.pose.rawValue)
     instance.setValue(of: BoolProperty(path: "mirrored"), to: inputs.mirrored)

@@ -88,6 +88,9 @@ public struct TopicRoadmapSheet: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isModal)
+    .accessibilityAction(.escape) {
+      onDismiss()
+    }
   }
 
   private func topicCard(blockIndex: Int, block: TopicBlock) -> some View {

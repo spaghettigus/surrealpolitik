@@ -32,7 +32,16 @@ The full 5x5 matchup table (`W` = row defeats column, `L` = row loses to column,
 
 Every distinct pair has exactly one winner, and every ideology wins 2 matchups and loses 2 matchups. There are no mutual wins and no deadlocks.
 
-## 2. Integer half-points and the exact Nash balance table
+## 2. Spinning 3-option pinwheel and multi-category strategy
+
+A standard match consists of 3 topic categories with 3 visible questions each (9 standard turns), followed by up to 3 sudden-death turns if tied.
+
+- **Per-category bases:** Each candidate holds a separate 2x base for every topic category (`CategoryBaseProfile`), calibrated through the 15-question Alignment Quiz (3 dilemmas per category across all 5 ideologies) and saved per account.
+- **3-active-option dial window:** Each seat maintains its own `currentAnchor: Ideology`, starting on Turn 1 at that seat's base for Topic 1. On any turn, only the 3 adjacent slices `[anchor - 1, anchor, anchor + 1]` (mod 5) are playable; the opposite 2 slices are locked. Submitting an out-of-window pick throws `MatchError.ideologyOutOfRange`.
+- **Wheel rotation:** Choosing a slice spins your wheel so that pick becomes your next turn's `currentAnchor`. A missed turn leaves your anchor unchanged.
+- **Lookahead planning:** Because all 3 topic categories, all 9 prompts, and both candidates' 2x bases are visible in the Debate Roadmap from Turn 1, players must balance winning the current turn against steering their anchor toward their 2x base before the next topic begins.
+
+## 3. Integer half-points and the exact Nash balance table
 
 All scores are stored and summed as exact integer half-points (`Int`) rather than `Double`. Dividing by 2 happens only at display time.
 
@@ -45,7 +54,7 @@ All scores are stored and summed as exact integer half-points (`Int`) rather tha
 
 Integer half-points eliminate floating-point rounding drift in totals, tie checks, sudden-death transitions, and minimax proofs.
 
-Because each candidate scores more when winning near their own base, the circular gap between bases creates a small per-turn advantage. Define:
+Because each candidate scores more when winning near their own base, the circular gap between bases creates a small per-turn advantage in unconstrained play. Define:
 
 ```text
 gap = (theirBase - yourBase) mod 5
@@ -63,16 +72,10 @@ With your base fixed at `radical` (and all other bases obtained by rotating the 
 
 Two consequences follow directly from this table:
 
-1. **Bases must lock before pairing in multiplayer.** Gaps `1` and `2` carry a real expected edge (`1/13` and `2/31` points per turn). If one player could see the opponent's base before picking their own, they could always counter-pick a favorable gap. Locking bases before matchmaking and revealing them together removes that advantage.
-2. **Gap-0 optimal play ignores the `0.5x` options.** When both candidates share a base, neither optimal strategy ever puts weight on `moderate` or `conservative` (the two opposite, `0.5x` ideologies). That is a direct result of the `4 / 2 / 1` payoff weights, not a bug.
+1. **Bases must lock before pairing in multiplayer.** Gaps `1` and `2` carry a real expected edge (`1/13` and `2/31` points per turn). Locking category bases before matchmaking and revealing them together prevents counter-picking.
+2. **Every 3-slice dial window carries strictly positive Nash weight.** `NashBalanceTests` verifies minimax optimality for all 25 `(yourBase, theirBase)` pairs with exact integer cross-multiplication and confirms that restricting optimal weights to any 3-slice anchor window always retains positive total weight across all 125 `(yourBase, theirBase, anchor)` triples.
 
-`NashBalanceTests` in `Packages/GameCore/Tests/GameCoreTests/NashBalanceTests.swift` verifies minimax optimality for all 25 `(yourBase, theirBase)` pairs with zero floating-point math. Using exact integer cross-multiplication (`weightedDiffSum * valDen >= valNum * yourSum` and `<= valNum * theirSum`), it proves that your optimal mix guarantees at least the table value against every pure opponent pick, and their optimal mix holds you to at most the table value against every pure pick of yours.
+## 4. Architecture and Rive character rigs
 
-## 3. Why `GameCore` is separate
-
-`Packages/GameCore` is an isolated Swift 6 package with zero external dependencies and no UI, server, or database imports:
-
-- **Pure value types:** `Ideology`, `RuleSet`, `Scoring`, `MatchState`, `MatchEvent`, and `TurnResolution` are immutable value types (`struct`, `enum`) conforming to `Sendable` and `Codable`.
-- **Deterministic synchronous reducer:** `MatchReducer.reduce(state:event:)` is a pure `state + event -> state` transition with no hidden side effects, making turn secrecy, ties, sudden death, and timeouts trivial to test exhaustively.
-- **Injected clock and randomness:** `TurnTimer` accepts any Swift `Clock`, and `ComputerOpponent` accepts any `RandomNumberGenerator` (paired with `SeededRandomNumberGenerator`), so identical seeds replay identical matches.
-- **Cross-platform (macOS and Linux):** Keeping `GameCore` free of Apple UI frameworks lets it compile and test on Linux today, so the iOS app and the future multiplayer server share one authoritative rules engine.
+- **`Packages/GameCore`:** Pure Swift 6 value types (`Ideology`, `RuleSet` with explicit `version` and millisecond timer storage, `TopicSchedule`, `CategoryBaseProfile`, `AlignmentQuiz`, `CandidateLook` with `unknownParts` validation, `MatchState`, `MatchReducer`, `ComputerOpponent`). Zero external dependencies; builds and tests on macOS and Linux so the app and future multiplayer server share one authoritative engine.
+- **`Packages/GameUI`:** `@MainActor` SwiftUI screens using an injectable `SurrealpolitikTheme`, isolated behind `AvatarView` and `RiveAvatarEngine` (`RiveRuntime 6.32.1`). Four full-body character rigs (`boar.riv`, `octopus.riv`, `vulture.riv`, `elephant.riv`) share one `CandidateVM` Data Binding contract (`pose`, `accessory`, `accessoryTint`, `mirrored`, `reduceMotion`, `shout`, `winFlourish`, `loseWince`). Species rigs cache once on a single shared `Worker`; accessory, silk tint, pose, and reaction updates mutate the active `ViewModelInstance` in place with zero player rebuilds. `CandidateLook` preserves all 9 schema slots and surfaces a visible `"UNKNOWN PART"` fallback for any unrecognized part name.

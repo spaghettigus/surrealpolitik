@@ -21,18 +21,14 @@ public struct MatchResultView: View {
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
-      let sheetFraction: CGFloat = isCompactSE ? 0.48 : (isRegular ? 0.40 : 0.45)
-
-      ZStack(alignment: .bottom) {
+      ZStack(alignment: .top) {
         TheaterStageBackdrop(
           route: .result,
-          showBoardFloor: true,
-          floorHeight: h * sheetFraction + 34,
+          showBoardFloor: false,
           dimmed: false,
           spotlightSide: resultSpotlight
         )
 
-        // Final stage poses grounded cleanly on the wooden stage floor
         VStack(spacing: 0) {
           HStack {
             Text("FINAL TALLY")
@@ -44,23 +40,42 @@ public struct MatchResultView: View {
           }
           .frame(maxWidth: contentMaxW)
           .padding(.horizontal, 16)
-          .padding(.top, 12)
+          .padding(.top, isCompactSE ? 8 : 12)
           .dynamicTypeSize(...DynamicTypeSize.large)
 
-          Spacer(minLength: 4)
+          GeometryReader { stageProxy in
+            let stageH = stageProxy.size.height
+            let avatarH = min(max(150, stageH - 26), isRegular ? 490 : 325)
 
-          HStack(alignment: .bottom, spacing: -14) {
-            AvatarView(look: model.playerLook, pose: model.playerPose, mirrored: true)
-              .frame(height: min(h * (isCompactSE ? 0.34 : 0.39), isRegular ? 470 : 320))
-            AvatarView(look: model.opponentLook, pose: model.opponentPose, mirrored: false)
-              .frame(height: min(h * (isCompactSE ? 0.34 : 0.39), isRegular ? 470 : 320))
+            ZStack(alignment: .bottom) {
+              StageFloorBand(
+                height: isRegular ? 56 : 40,
+                horizontalInset: theme.curtainWidth(for: .result, containerWidth: w)
+              )
+
+              HStack(alignment: .bottom, spacing: -14) {
+                AvatarView(look: model.playerLook, pose: model.playerPose, mirrored: true)
+                  .frame(height: avatarH)
+                AvatarView(look: model.opponentLook, pose: model.opponentPose, mirrored: false)
+                  .frame(height: avatarH)
+              }
+              .padding(.bottom, isRegular ? 10 : 4)
+            }
+            .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
           }
-          .padding(.bottom, h * sheetFraction + 2)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-        resultSheet(isCompactSE: isCompactSE)
-          .frame(maxWidth: contentMaxW)
+          resultSheet(isCompactSE: isCompactSE)
+            .frame(maxWidth: contentMaxW)
+        }
+        .frame(width: w, height: h)
+
+        if let errorMessage = model.errorMessage {
+          SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+            .frame(maxWidth: contentMaxW)
+            .padding(.horizontal, 16)
+            .padding(.top, isCompactSE ? 58 : 70)
+        }
       }
     }
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -78,10 +93,6 @@ public struct MatchResultView: View {
     let history = model.visibleState?.history ?? []
 
     return VStack(spacing: isCompactSE ? 10 : 14) {
-      if let errorMessage = model.errorMessage {
-        SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
-      }
-
       VStack(spacing: 4) {
         Text(model.outcomeTitle)
           .font(theme.typography.stageTitle)
@@ -104,11 +115,15 @@ public struct MatchResultView: View {
       }
       .accessibilityIdentifier("result.scoreSummary")
 
-      // Compact scrollable turn ledger with clean bottom fade & turn-count cue
+      // Compact scrollable turn ledger with visible scroll indicator & turn-count cue
       VStack(alignment: .leading, spacing: 4) {
-        Text("TURN LOG · \(history.count) TURNS")
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkSecondary)
+        Text(
+          history.count > 4
+            ? "TURN LOG · \(history.count) TURNS · SCROLL"
+            : "TURN LOG · \(history.count) TURNS"
+        )
+        .font(theme.typography.jewelBadge)
+        .foregroundStyle(theme.palette.inkSecondary)
 
         ScrollView {
           VStack(spacing: 6) {
@@ -148,6 +163,7 @@ public struct MatchResultView: View {
           }
           .padding(.bottom, 12)
         }
+        .scrollIndicators(.visible)
         .frame(maxHeight: isCompactSE ? 104 : 138)
         .overlay(alignment: .bottom) {
           LinearGradient(

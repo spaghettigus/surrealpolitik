@@ -1,0 +1,262 @@
+import Fluent
+import FluentPostgresDriver
+import Testing
+import VaporTesting
+
+@testable import App
+
+private let tables = [
+  "users", "user_sessions", "seasons", "matches", "match_players", "match_turns",
+]
+
+private let user1 = "'00000000-0000-0000-0000-000000000001'"
+private let user2 = "'00000000-0000-0000-0000-000000000002'"
+private let match1 = "'00000000-0000-0000-0000-0000000000a1'"
+private let match2 = "'00000000-0000-0000-0000-0000000000a2'"
+private let nobody = "'00000000-0000-0000-0000-0000000000ff'"
+private let hash = "decode(repeat('ab', 32), 'hex')"
+
+/// Valid rows that every violation below starts from.
+private let seed = [
+  "INSERT INTO users VALUES (\(user1), 'Ada', 1200, 1200, NULL, now(), now())",
+  "INSERT INTO users VALUES (\(user2), NULL, 1200, 1200, '{}', now(), now())",
+  "INSERT INTO user_sessions VALUES (\(user1), \(user1), \(hash), now(), now() + interval '1 day')",
+  "INSERT INTO seasons VALUES ('2026-Q4', '2026-10-01Z', '2027-01-01Z')",
+  match(match1), match(match2),
+  player(match1, 1, user1, active: true),
+  turn(match1, 0, resolved: false),
+]
+
+private func match(
+  _ id: String, season: String = "'2026-Q4'", status: String = "'in_progress'",
+  epoch: Int = 1, version: Int = 3, reveal: Int = 0, grace: Int = 0,
+  outcome: String = "NULL", reason: String = "NULL", finished: String = "NULL"
+) -> String {
+  """
+  INSERT INTO matches VALUES (\(id), \(season), \(status), \(epoch), \(user1), \(version),
+    '{"version":3}', '{}', \(reveal), \(grace), \(outcome), \(reason), now(), \(finished))
+  """
+}
+
+private func player(
+  _ match: String, _ seat: Int, _ user: String, active: Bool, bases: String = "'{}'",
+  points: Int = 0
+) -> String {
+  """
+  INSERT INTO match_players VALUES (\(match), \(seat), \(user), \(active), \(bases), NULL,
+    \(points), NULL, NULL)
+  """
+}
+
+private func turn(
+  _ match: String, _ index: Int, resolved: Bool, deadline: String = "now() + interval '1 s'",
+  moves: String = "NULL, NULL", latencies: String = "NULL, NULL", anchors: String? = nil
+) -> String {
+  let scores = resolved ? "0, 0, 0, 0, \(anchors ?? "0, 0")" : "NULL, NULL, NULL, NULL, NULL, NULL"
+  return """
+    INSERT INTO match_turns VALUES (\(match), \(index), false, 'c', NULL, 1, now(), \(deadline),
+      \(moves), \(latencies), \(resolved ? "now()" : "NULL"), \(scores))
+    """
+}
+
+struct Violation: Sendable, CustomTestStringConvertible {
+  let constraint: String
+  let state: String
+  let statement: String
+  /// Removes a second constraint that would otherwise be reported first.
+  var setup: String?
+  var testDescription: String { "\(constraint): \(statement.split(separator: "\n").joined())" }
+}
+
+private func check(_ constraint: String, _ statement: String) -> Violation {
+  Violation(constraint: constraint, state: "23514", statement: statement)
+}
+
+private func unique(_ constraint: String, _ statement: String) -> Violation {
+  Violation(constraint: constraint, state: "23505", statement: statement)
+}
+
+private func foreignKey(_ constraint: String, _ statement: String) -> Violation {
+  Violation(constraint: constraint, state: "23503", statement: statement)
+}
+
+private let newUser = "'00000000-0000-0000-0000-000000000003'"
+private let newHash = "decode(repeat('cd', 32), 'hex')"
+
+private func user(_ name: String = "NULL", elo: Int = 1200, best: Int = 1200, look: String = "NULL")
+  -> String
+{
+  "INSERT INTO users VALUES (\(newUser), \(name), \(elo), \(best), \(look), now(), now())"
+}
+
+private func session(
+  id: String = newUser, user: String = user1, hash: String = newHash,
+  expires: String = "now() + interval '1 day'"
+) -> String {
+  "INSERT INTO user_sessions VALUES (\(id), \(user), \(hash), now(), \(expires))"
+}
+
+private func season(_ id: String, _ start: String, _ end: String) -> String {
+  "INSERT INTO seasons VALUES ('\(id)', '\(start)', '\(end)')"
+}
+
+private let finished = (status: "'finished'", outcome: "'draw'", reason: "'completed'", at: "now()")
+private let other = "'00000000-0000-0000-0000-0000000000a3'"
+
+private let violations: [Violation] = [
+  unique("users_pkey", "INSERT INTO users VALUES (\(user1), NULL, 1, 1, NULL, now(), now())"),
+  unique("users_username_lower_key", user("'aDA'")),
+  check("users_current_season_elo_check", user(elo: -1)),
+  check("users_lifetime_best_elo_check", user(best: -1)),
+  check("users_look_check", user(look: "'[]'")),
+
+  unique("user_sessions_pkey", session(id: user1)),
+  unique("user_sessions_token_hash_key", session(hash: hash)),
+  check("user_sessions_token_hash_check", session(hash: "decode('abcd', 'hex')")),
+  check("user_sessions_check", session(expires: "now() - interval '1 day'")),
+  foreignKey("user_sessions_user_id_fkey", session(user: nobody)),
+
+  unique("seasons_pkey", season("2026-Q4", "2030-01-01Z", "2030-04-01Z")),
+  check("seasons_id_check", season("2030-Q5", "2030-01-01Z", "2030-04-01Z")),
+  check("seasons_check", season("2030-Q1", "2030-04-01Z", "2030-04-01Z")),
+  Violation(
+    constraint: "seasons_no_overlap", state: "23P01",
+    statement: season("2027-Q1", "2026-12-31Z", "2027-04-01Z")),
+
+  unique("matches_pkey", match(match1)),
+  foreignKey("matches_season_id_fkey", match(other, season: "'1999-Q1'")),
+  // Any unknown status also breaks the finished shape, which Postgres checks first by name.
+  Violation(
+    constraint: "matches_status_check", state: "23514",
+    statement: match(other, status: "'paused'"),
+    setup: "ALTER TABLE matches DROP CONSTRAINT matches_finished_shape"),
+  check("matches_room_epoch_check", match(other, epoch: 0)),
+  check("matches_rules_version_ck", match(other, version: 2)),
+  check("matches_reveal_ms_check", match(other, reveal: -1)),
+  check("matches_grace_ms_check", match(other, grace: -1)),
+  check(
+    "matches_outcome_check",
+    match(
+      other, status: finished.status, outcome: "'p3_win'", reason: finished.reason,
+      finished: finished.at)),
+  check(
+    "matches_end_reason_check",
+    match(
+      other, status: finished.status, outcome: finished.outcome, reason: "'boredom'",
+      finished: finished.at)),
+  check(
+    "matches_finished_shape",
+    match(other, status: finished.status, reason: finished.reason, finished: finished.at)),
+  check("matches_finished_shape", match(other, outcome: finished.outcome)),
+
+  unique("match_players_pkey", player(match1, 1, user2, active: false)),
+  check("match_players_seat_check", player(match1, 3, user2, active: false)),
+  check("match_players_half_points_check", player(match1, 2, user2, active: false, points: -1)),
+  foreignKey("match_players_match_id_fkey", player(other, 1, user2, active: false)),
+  foreignKey("match_players_user_id_fkey", player(match1, 2, nobody, active: false)),
+  unique("match_players_distinct_users", player(match1, 2, user1, active: false)),
+  unique("match_players_one_active_per_user", player(match2, 1, user1, active: true)),
+  check("match_players_active_shape", player(match1, 2, user2, active: true, bases: "NULL")),
+  check("match_players_active_shape", player(match1, 2, "NULL", active: true)),
+
+  unique("match_turns_pkey", turn(match1, 0, resolved: true)),
+  foreignKey("match_turns_match_id_fkey", turn(other, 0, resolved: false)),
+  check("match_turns_turn_index_check", turn(match1, -1, resolved: true)),
+  check("match_turns_check", turn(match1, 1, resolved: true, deadline: "now()")),
+  check("match_turns_p1_move_check", turn(match1, 1, resolved: true, moves: "5, NULL")),
+  check("match_turns_p2_move_check", turn(match1, 1, resolved: true, moves: "NULL, -1")),
+  check("match_turns_p1_latency_ms_check", turn(match1, 1, resolved: true, latencies: "-1, 0")),
+  check("match_turns_p2_latency_ms_check", turn(match1, 1, resolved: true, latencies: "0, -1")),
+  check("match_turns_p1_anchor_after_check", turn(match1, 1, resolved: true, anchors: "5, 0")),
+  check("match_turns_p2_anchor_after_check", turn(match1, 1, resolved: true, anchors: "0, 5")),
+  check("match_turns_resolved_shape", turn(match2, 0, resolved: false, moves: "1, 2")),
+  check("match_turns_resolved_shape", turn(match1, 1, resolved: true, anchors: "0, NULL")),
+  check(
+    "match_turns_resolved_shape",
+    "UPDATE match_turns SET p1_delta_half_points = 1 WHERE match_id = \(match1)"),
+  unique("match_turns_one_open_per_match", turn(match1, 1, resolved: false)),
+]
+
+/// Rebuilds the schema from the current migrations, so an edited statement is really exercised.
+private func withFreshSchema(
+  _ body: @Sendable (Application, any SQLDatabase) async throws -> Void
+) async throws {
+  try await withPostgres { app, sql in
+    try await app.autoRevert()
+    try await app.autoMigrate()
+    try await body(app, sql)
+  }
+}
+
+private func existing(_ sql: any SQLDatabase) async throws -> [String] {
+  var found: [String] = []
+  for table in tables {
+    let row = try await sql.raw("SELECT to_regclass(\(bind: table)) IS NOT NULL AS found").first()
+    if try #require(row).decode(column: "found", as: Bool.self) { found.append(table) }
+  }
+  return found
+}
+
+extension PostgresSuite {
+  @Suite("Migrations M1-M6")
+  struct MigrationTests {
+    @Test("Up, down and up again")
+    func roundTrip() async throws {
+      try await withPostgres { app, sql in
+        #expect(try await existing(sql) == tables)
+        try await app.autoRevert()
+        #expect(try await existing(sql).isEmpty)
+        try await app.autoMigrate()
+        #expect(try await existing(sql) == tables)
+      }
+    }
+
+    @Test("Every constraint and unique index has a violation below")
+    func completeness() async throws {
+      try await withFreshSchema { _, sql in
+        let names = try await sql.raw(
+          """
+          SELECT c.conname::text AS name FROM pg_constraint c
+          WHERE c.conrelid = ANY (\(bind: tables)::regclass[]) AND c.contype IN ('c','f','p','u','x')
+          UNION
+          SELECT i.indexrelid::regclass::text FROM pg_index i
+          WHERE i.indrelid = ANY (\(bind: tables)::regclass[]) AND i.indisunique
+          """
+        ).all().map { try $0.decode(column: "name", as: String.self) }
+        #expect(Set(names) == Set(violations.map(\.constraint)))
+      }
+    }
+
+    @Test("Postgres rejects each violation", arguments: violations)
+    func rejects(_ violation: Violation) async throws {
+      try await withFreshSchema { _, sql in
+        for statement in seed + [violation.setup].compactMap(\.self) {
+          try await sql.raw("\(unsafeRaw: statement)").run()
+        }
+        let error = await #expect(throws: PSQLError.self) {
+          try await sql.raw("\(unsafeRaw: violation.statement)").run()
+        }
+        #expect(error?.serverInfo?[.sqlState] == violation.state)
+        #expect(error?.serverInfo?[.constraintName] == violation.constraint)
+      }
+    }
+
+    @Test("The deletes the schema allows cascade or null out")
+    func deletes() async throws {
+      try await withPostgres { _, sql in
+        for statement in seed { try await sql.raw("\(unsafeRaw: statement)").run() }
+        func count(_ query: String) async throws -> Int {
+          let row = try await sql.raw("SELECT count(*) AS n FROM \(unsafeRaw: query)").first()
+          return try #require(row).decode(column: "n", as: Int.self)
+        }
+        try await sql.raw("UPDATE match_players SET is_active = false").run()
+        try await sql.raw("DELETE FROM users WHERE id = \(unsafeRaw: user1)").run()
+        #expect(try await count("user_sessions") == 0)
+        #expect(try await count("match_players WHERE user_id IS NULL") == 1)
+        try await sql.raw("DELETE FROM matches").run()
+        #expect(try await count("match_players") == 0)
+        #expect(try await count("match_turns") == 0)
+      }
+    }
+  }
+}

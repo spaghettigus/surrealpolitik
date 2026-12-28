@@ -83,7 +83,8 @@ public nonisolated enum HalfPointFormatter {
   }
 }
 
-/// Drives the full Surrealpolitik V2 offline experience strictly through `GameCore`.
+/// Screen state for the whole Surrealpolitik experience. A `MatchDriving` runs the match itself and
+/// reports back through `handle(_:)`.
 @MainActor
 @Observable
 public final class MatchFlowModel {
@@ -98,7 +99,8 @@ public final class MatchFlowModel {
   public private(set) var customizerPreviewPose: CandidatePose = .idle
 
   // Active match state
-  public private(set) var matchState: MatchState?
+  public private(set) var board: MatchBoard?
+  public private(set) var matchEnding: MatchEnding?
   public private(set) var focusedIdeology: Ideology?
   public private(set) var lastResolution: VisibleTurnResolution?
   public private(set) var gameplayErrorMessage: String?
@@ -112,6 +114,14 @@ public final class MatchFlowModel {
     }
     return parts.isEmpty ? nil : parts.joined(separator: " ")
   }
+
+  // Online match state; an offline match leaves these at their defaults
+  public private(set) var linkStatus: LinkStatus = .idle
+  public private(set) var queueProgress: QueueProgress?
+  public private(set) var isOpponentConnected: Bool = true
+  /// The turn whose pick the driver has confirmed but not yet resolved.
+  public private(set) var lockedTurnIndex: Int?
+  public private(set) var opponentLockedTurnIndex: Int?
 
   // Alignment Quiz state (3 questions for the active category or full 3-topic onboarding)
   public private(set) var quizQuestions: [AlignmentQuizQuestion] = []
@@ -134,6 +144,7 @@ public final class MatchFlowModel {
 
   public let rules: RuleSet
 
+  private let driver: any MatchDriving
   private let baseSeed: UInt64
   private let accountKey: String
   private let profileStore: any CandidateProfileStoring
@@ -142,10 +153,10 @@ public final class MatchFlowModel {
   private let focusGuardDuration: Duration
 
   private var matchCounter: UInt64 = 0
-  private var rng: SeededRandomNumberGenerator
-  private var opponentRng: SeededRandomNumberGenerator
   private var lastFocusChangedAt: ContinuousClock.Instant?
 
+  /// An injected `driver` should share `seed`: rematches are seeded from it, so a `LocalMatchDriver`
+  /// built with another seed replays its first match but not its rematches.
   public init(
     rules: RuleSet = .standardOffline,
     seed: UInt64? = nil,
@@ -154,7 +165,8 @@ public final class MatchFlowModel {
     soundPlayer: any SoundPlaying = ProceduralSoundPlayer(),
     focusGuardDuration: Duration = .milliseconds(250),
     nowProvider: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now },
-    launchConfiguration: MatchLaunchConfiguration? = nil
+    launchConfiguration: MatchLaunchConfiguration? = nil,
+    driver: (any MatchDriving)? = nil
   ) {
     self.rules = rules
     let resolvedSeed =
@@ -166,11 +178,11 @@ public final class MatchFlowModel {
     self.focusGuardDuration = focusGuardDuration
     self.nowProvider = nowProvider
     self.isMuted = soundPlayer.isMuted
-    self.rng = SeededRandomNumberGenerator(seed: resolvedSeed)
-    self.opponentRng = SeededRandomNumberGenerator(
-      seed: Self.opponentSeed(from: resolvedSeed, matchIndex: 0)
-    )
+    self.driver = driver ?? LocalMatchDriver(seed: resolvedSeed)
 
+    self.driver.attach { [weak self] update in
+      self?.handle(update)
+    }
     loadPersistedProfile()
 
     #if DEBUG
@@ -183,7 +195,25 @@ public final class MatchFlowModel {
   // MARK: - Pure Projections
 
   public var visibleState: PlayerVisibleMatchState? {
-    matchState?.visibleState(for: .playerOne)
+    board?.visibleState
+  }
+
+  /// Full two-seat state, which only an offline match has.
+  public var matchState: MatchState? {
+    // Reading `board` first is what lets SwiftUI observe this: the driver is not observable.
+    guard board != nil else { return nil }
+    return (driver as? LocalMatchDriver)?.matchState
+  }
+
+  /// The final result, or `nil` while the match is still being played.
+  private var matchOutcome: VisibleMatchOutcome? {
+    if let matchEnding {
+      return matchEnding.outcome
+    }
+    if case .finished(let outcome) = visibleState?.phase {
+      return outcome
+    }
+    return nil
   }
 
   public var isRevealingTurn: Bool {
@@ -278,11 +308,13 @@ public final class MatchFlowModel {
   }
 
   public var playerScoreText: String {
-    HalfPointFormatter.formatScore(visibleState?.myHalfPoints ?? 0)
+    HalfPointFormatter.formatScore(
+      matchEnding?.yourTotalHalfPoints ?? visibleState?.myHalfPoints ?? 0)
   }
 
   public var opponentScoreText: String {
-    HalfPointFormatter.formatScore(visibleState?.opponentHalfPoints ?? 0)
+    HalfPointFormatter.formatScore(
+      matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0)
   }
 
   /// Dynamic live pose for the player's Rive avatar across Debate, Focus, Reveal, Quiz, and Result.
@@ -298,9 +330,9 @@ public final class MatchFlowModel {
       }
       return .idle
     case .result:
-      switch visibleState?.phase {
-      case .finished(.youWon): return .victorious
-      case .finished(.opponentWon): return .defeated
+      switch matchOutcome {
+      case .youWon: return .victorious
+      case .opponentWon: return .defeated
       default: return .deadlock
       }
     case .debate:
@@ -322,9 +354,9 @@ public final class MatchFlowModel {
   public var opponentPose: CandidatePose {
     switch screen {
     case .result:
-      switch visibleState?.phase {
-      case .finished(.youWon): return .defeated
-      case .finished(.opponentWon): return .victorious
+      switch matchOutcome {
+      case .youWon: return .defeated
+      case .opponentWon: return .victorious
       default: return .deadlock
       }
     case .debate:
@@ -395,27 +427,31 @@ public final class MatchFlowModel {
   }
 
   public var advanceButtonTitle: String {
-    guard let state = visibleState else { return "Next" }
-    switch state.phase {
-    case .finished: return "Results"
-    case .awaitingMoves(_, let isSuddenDeath):
-      return isSuddenDeath ? "Tiebreak" : "Next"
+    if matchOutcome != nil {
+      return "Results"
     }
+    if case .awaitingMoves(_, isSuddenDeath: true) = visibleState?.phase {
+      return "Tiebreak"
+    }
+    return "Next"
   }
 
   public var outcomeTitle: String {
-    switch visibleState?.phase {
-    case .finished(.youWon): return "Landslide Victory"
-    case .finished(.opponentWon): return "Opposition Wins"
+    switch matchOutcome {
+    case .youWon: return "Landslide Victory"
+    case .opponentWon: return "Opposition Wins"
     default: return "Deadlocked Chamber"
     }
   }
 
   public var outcomeSubtitle: String {
-    switch visibleState?.phase {
-    case .finished(.youWon):
+    if let message = matchEnding?.summaryMessage {
+      return message
+    }
+    switch matchOutcome {
+    case .youWon:
       return "The gallery erupts in confetti and top hats."
-    case .finished(.opponentWon):
+    case .opponentWon:
       return "Your rival claims the chandelier spotlight tonight."
     default:
       return "Even sudden death could not break the tie."
@@ -606,7 +642,7 @@ public final class MatchFlowModel {
   }
 
   public func openRoadmap() {
-    guard matchState != nil else { return }
+    guard board != nil else { return }
     isShowingRoadmap = true
     soundPlayer.play(.paperRustle)
   }
@@ -619,31 +655,22 @@ public final class MatchFlowModel {
   // MARK: - Match Intents
 
   public func startMatch(playSound: Bool = true) {
-    let opponentPresets: [CandidateLook] = [
-      .vultureSenator, .octopusDiva, .elephantPomp, .boarMagnate,
-    ].filter { $0.face != playerLook.face }
-    opponentLook = opponentPresets.randomElement(using: &rng) ?? .vultureSenator
-
-    var oppMap: [TopicCategory: Ideology] = [:]
-    for category in TopicCategory.allCases {
-      oppMap[category] = Ideology.allCases.randomElement(using: &rng) ?? .conservative
-    }
-    let opponentProfile = CategoryBaseProfile(bases: oppMap, defaultBase: .conservative)
-
-    matchState = MatchState.start(
-      p1Bases: playerBases,
-      p2Bases: opponentProfile,
-      rules: rules,
-      using: &rng
-    )
-    focusedIdeology = nil
-    lastFocusChangedAt = nil
-    lastResolution = nil
-    isShowingRoadmap = false
+    beginMatch(seed: nil)
     if playSound {
       soundPlayer.play(.paperRustle)
     }
-    screen = .debate
+  }
+
+  private func beginMatch(seed: UInt64?) {
+    driver.begin(
+      MatchRequest(
+        playerBases: playerBases,
+        playerLook: playerLook,
+        opponentStrategy: selectedStrategy,
+        rules: rules,
+        seed: seed
+      )
+    )
   }
 
   /// Option 1 Neutral-Idle + 2-Tap Pinwheel Interaction:
@@ -686,62 +713,13 @@ public final class MatchFlowModel {
   }
 
   public func castBallot(_ ideology: Ideology) {
-    guard let state = matchState, !isRevealingTurn else { return }
-    let turnIndex = state.currentTurnIndex ?? state.history.count
-    let upcoming = state.schedule.upcomingCategory(afterTurn: turnIndex)
-    let nextCategoryBase = upcoming.map { state.p2Bases.base(for: $0.category) }
-    let turnsRemaining = state.schedule.turnsRemainingInCurrentCategory(atTurn: turnIndex)
-
-    let opponentPick = ComputerOpponent.chooseMove(
-      strategy: selectedStrategy,
-      myAnchor: state.p2Anchor,
-      myBase: state.currentP2Base,
-      opponentBase: state.currentP1Base,
-      opponentAnchor: state.p1Anchor,
-      nextCategoryBase: nextCategoryBase,
-      turnsRemainingInCategory: turnsRemaining,
-      enforceDialWindow: state.rules.enforceDialWindow,
-      rules: state.rules,
-      using: &opponentRng
-    )
-
-    do {
-      let afterPlayerOne = try MatchReducer.reduce(
-        state: state,
-        event: .submitMove(seat: .playerOne, turnIndex: turnIndex, ideology: ideology)
-      )
-      let afterPlayerTwo = try MatchReducer.reduce(
-        state: afterPlayerOne.state,
-        event: .submitMove(seat: .playerTwo, turnIndex: turnIndex, ideology: opponentPick)
-      )
-
-      matchState = afterPlayerTwo.state
-      let visibleRes = afterPlayerTwo.resolution?.visible(for: .playerOne)
-      lastResolution = visibleRes
-      focusedIdeology = nil
-      lastFocusChangedAt = nil
-      gameplayErrorMessage = nil
-      ballotCastHapticCount += 1
-
-      if let visibleRes {
-        switch visibleRes.winner {
-        case .you:
-          playerWinCount += 1
-          opponentLoseCount += 1
-          soundPlayer.play(.victoryFanfare)
-        case .opponent:
-          playerLoseCount += 1
-          opponentWinCount += 1
-          soundPlayer.play(.defeatThud)
-        case .none:
-          playerShoutCount += 1
-          opponentShoutCount += 1
-          soundPlayer.play(.deadlockBell)
-        }
+    guard let state = visibleState, !isRevealingTurn else { return }
+    let turnIndex =
+      switch state.phase {
+      case .awaitingMoves(let turnIndex, _): turnIndex
+      case .finished: state.history.count
       }
-    } catch {
-      gameplayErrorMessage = describe(error)
-    }
+    driver.submit(turnIndex: turnIndex, ideology: ideology)
   }
 
   public func advanceAfterReveal() {
@@ -750,40 +728,139 @@ public final class MatchFlowModel {
     focusedIdeology = nil
     lastFocusChangedAt = nil
 
-    if matchState?.isFinished == true {
-      matchCompleteHapticCount += 1
-      switch visibleState?.phase {
-      case .finished(.youWon):
-        soundPlayer.play(.victoryFanfare)
-      case .finished(.opponentWon):
-        soundPlayer.play(.defeatThud)
-      default:
-        soundPlayer.play(.deadlockBell)
-      }
-      screen = .result
+    if matchOutcome != nil {
+      presentResult()
     } else {
       soundPlayer.play(.paperRustle)
     }
   }
 
+  private func presentResult() {
+    matchCompleteHapticCount += 1
+    switch matchOutcome {
+    case .youWon:
+      soundPlayer.play(.victoryFanfare)
+    case .opponentWon:
+      soundPlayer.play(.defeatThud)
+    default:
+      soundPlayer.play(.deadlockBell)
+    }
+    screen = .result
+  }
+
   public func playAgain() {
     matchCounter &+= 1
-    let nextMatchSeed = Self.matchSeed(from: baseSeed, matchIndex: matchCounter)
-    rng = SeededRandomNumberGenerator(seed: nextMatchSeed)
-    opponentRng = SeededRandomNumberGenerator(
-      seed: Self.opponentSeed(from: baseSeed, matchIndex: matchCounter)
-    )
-    startMatch()
+    beginMatch(seed: Self.matchSeed(from: baseSeed, matchIndex: matchCounter))
+    soundPlayer.play(.paperRustle)
   }
 
   public func returnToHome() {
-    matchState = nil
-    lastResolution = nil
-    focusedIdeology = nil
+    driver.leave()
+    board = nil
+    clearMatchProgress()
     isShowingRoadmap = false
     gameplayErrorMessage = nil
     soundPlayer.play(.paperRustle)
     screen = .home
+  }
+
+  // MARK: - Driver Updates
+
+  private func handle(_ update: MatchUpdate) {
+    switch update {
+    case .searching(let progress):
+      queueProgress = progress
+
+    case .started(let newBoard):
+      clearMatchProgress()
+      isOpponentConnected = true
+      replaceBoard(with: newBoard)
+      isShowingRoadmap = false
+      screen = .debate
+
+    case .synced(let newBoard):
+      clearMatchProgress()
+      replaceBoard(with: newBoard)
+      screen = .debate
+
+    case .moveLocked(let turnIndex):
+      lockedTurnIndex = turnIndex
+
+    case .opponentLocked(let turnIndex):
+      opponentLockedTurnIndex = turnIndex
+
+    case .opponentPresence(let isConnected):
+      isOpponentConnected = isConnected
+
+    case .resolved(let resolution, let newBoard):
+      replaceBoard(with: newBoard)
+      reveal(resolution)
+
+    case .finished(let ending):
+      matchEnding = ending
+      // A reveal on screen keeps its moment; `advanceAfterReveal()` then shows the result.
+      if !isRevealingTurn {
+        focusedIdeology = nil
+        lastFocusChangedAt = nil
+        isShowingRoadmap = false
+        presentResult()
+      }
+
+    case .rejected(let problem):
+      gameplayErrorMessage = describe(problem)
+
+    case .link(let status):
+      linkStatus = status
+      if case .stopped(let reason) = status {
+        gameplayErrorMessage = reason
+      }
+    }
+  }
+
+  private func replaceBoard(with newBoard: MatchBoard) {
+    board = newBoard
+    opponentLook = newBoard.opponentLook
+    let state = newBoard.visibleState
+    if case .awaitingMoves(let turnIndex, _) = state.phase {
+      lockedTurnIndex = state.myPendingMove == nil ? nil : turnIndex
+      opponentLockedTurnIndex = state.opponentHasSubmitted ? turnIndex : nil
+    } else {
+      lockedTurnIndex = nil
+      opponentLockedTurnIndex = nil
+    }
+  }
+
+  private func clearMatchProgress() {
+    matchEnding = nil
+    lastResolution = nil
+    focusedIdeology = nil
+    lastFocusChangedAt = nil
+    queueProgress = nil
+    lockedTurnIndex = nil
+    opponentLockedTurnIndex = nil
+  }
+
+  private func reveal(_ resolution: VisibleTurnResolution) {
+    lastResolution = resolution
+    focusedIdeology = nil
+    lastFocusChangedAt = nil
+    gameplayErrorMessage = nil
+    ballotCastHapticCount += 1
+
+    switch resolution.winner {
+    case .you:
+      playerWinCount += 1
+      opponentLoseCount += 1
+      soundPlayer.play(.victoryFanfare)
+    case .opponent:
+      playerLoseCount += 1
+      opponentWinCount += 1
+      soundPlayer.play(.defeatThud)
+    case .none:
+      playerShoutCount += 1
+      opponentShoutCount += 1
+      soundPlayer.play(.deadlockBell)
+    }
   }
 
   // MARK: - Persistence
@@ -883,59 +960,43 @@ public final class MatchFlowModel {
 
   private func stageReveal(desiredWinner: RelativeWinner) {
     startMatch()
-    guard let state = matchState else { return }
-    let p1Pick = state.currentP1Base
+    guard let localDriver = driver as? LocalMatchDriver else { return }
+    let p1Pick = currentPlayerBase
     let p2Pick: Ideology =
       switch desiredWinner {
       case .you: p1Pick.shifted(by: 1)  // p1 defeats p1+1
       case .opponent: p1Pick.shifted(by: 2)  // p1+2 defeats p1
       case .none: p1Pick
       }
-    // Construct deterministic single-turn reveal via MatchReducer (explicit error handling, no try?)
-    let baseState = MatchState(
-      p1Bases: state.p1Bases,
-      p2Bases: state.p2Bases,
-      rules: state.rules,
-      schedule: state.schedule,
-      p1StartingAnchor: p1Pick,
-      p2StartingAnchor: p2Pick
-    )
     do {
-      let r1 = try MatchReducer.reduce(
-        state: baseState,
-        event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: p1Pick)
-      )
-      let r2 = try MatchReducer.reduce(
-        state: r1.state,
-        event: .submitMove(seat: .playerTwo, turnIndex: 0, ideology: p2Pick)
-      )
-      matchState = r2.state
-      lastResolution = r2.resolution?.visible(for: .playerOne)
+      guard
+        let staged = try localDriver.stageFirstTurn(playerPick: p1Pick, opponentPick: p2Pick)
+      else { return }
+      replaceBoard(with: staged.board)
+      lastResolution = staged.resolution
       focusedIdeology = nil
     } catch {
-      gameplayErrorMessage = describe(error)
+      gameplayErrorMessage = describe(LocalMatchDriver.problem(for: error))
     }
   }
 
-  private func describe(_ error: MatchError) -> String {
-    switch error {
+  private func describe(_ problem: MoveProblem) -> String {
+    switch problem {
     case .matchFinished:
       return "This debate has already concluded."
     case .alreadySubmitted:
       return "A ballot was already recorded for this turn."
     case .staleTurn:
       return "That turn has already closed."
-    case .ideologyOutOfRange:
+    case .outOfWindow:
       return "That stance is locked on the current wheel rotation."
+    case .transportError(let message):
+      return message
     }
   }
 
   private static func matchSeed(from baseSeed: UInt64, matchIndex: UInt64) -> UInt64 {
     baseSeed &+ (matchIndex &* 10_007)
-  }
-
-  private static func opponentSeed(from baseSeed: UInt64, matchIndex: UInt64) -> UInt64 {
-    matchSeed(from: baseSeed, matchIndex: matchIndex) ^ 0x517c_c1b7_2722_0a95
   }
 }
 

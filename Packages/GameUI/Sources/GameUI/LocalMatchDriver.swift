@@ -1,0 +1,196 @@
+import GameCore
+
+/// Plays an offline match against `ComputerOpponent`, answering every call synchronously.
+@MainActor
+public final class LocalMatchDriver: MatchDriving {
+  public typealias OpponentBasesGenerator =
+    @MainActor (inout SeededRandomNumberGenerator) -> CategoryBaseProfile
+
+  /// Full two-seat state of the match in progress; `nil` before `begin(_:)` and after `leave()`.
+  public private(set) var matchState: MatchState?
+
+  private let promptPool: [DebatePrompt]
+  private let makeOpponentBases: OpponentBasesGenerator
+
+  private var sink: (@MainActor (MatchUpdate) -> Void)?
+  private var rng: SeededRandomNumberGenerator
+  private var opponentRng: SeededRandomNumberGenerator
+  private var strategy: ComputerStrategy = .strategist
+  private var opponentLook: CandidateLook = .vultureSenator
+
+  public init(
+    seed: UInt64 = .random(in: 1...UInt64.max),
+    promptPool: [DebatePrompt] = DebatePrompts.all,
+    makeOpponentBases: @escaping OpponentBasesGenerator = LocalMatchDriver.randomOpponentBases
+  ) {
+    self.promptPool = promptPool
+    self.makeOpponentBases = makeOpponentBases
+    self.rng = SeededRandomNumberGenerator(seed: seed)
+    self.opponentRng = SeededRandomNumberGenerator(seed: Self.opponentSeed(from: seed))
+  }
+
+  // MARK: - MatchDriving
+
+  public func attach(_ sink: @escaping @MainActor (MatchUpdate) -> Void) {
+    self.sink = sink
+  }
+
+  public func begin(_ request: MatchRequest) {
+    if let seed = request.seed {
+      rng = SeededRandomNumberGenerator(seed: seed)
+      opponentRng = SeededRandomNumberGenerator(seed: Self.opponentSeed(from: seed))
+    }
+    strategy = request.opponentStrategy
+
+    // Draw order (look, bases, schedule) is what makes a seed replay the same match.
+    let rivals: [CandidateLook] = [
+      .vultureSenator, .octopusDiva, .elephantPomp, .boarMagnate,
+    ].filter { $0.face != request.playerLook.face }
+    opponentLook = rivals.randomElement(using: &rng) ?? .vultureSenator
+    let opponentBases = makeOpponentBases(&rng)
+    let state = MatchState.start(
+      p1Bases: request.playerBases,
+      p2Bases: opponentBases,
+      rules: request.rules,
+      using: &rng,
+      promptPool: promptPool
+    )
+    matchState = state
+    sink?(.started(board(for: state)))
+  }
+
+  public func submit(turnIndex: Int, ideology: Ideology) {
+    guard let state = matchState else {
+      sink?(.rejected(.matchFinished))
+      return
+    }
+    // The computer picks before the player's move is checked, so a refused move still advances its
+    // random stream.
+    let opponentPick = chooseOpponentMove(in: state)
+    do {
+      let (next, resolution) = try Self.playTurn(
+        turnIndex, playerPick: ideology, opponentPick: opponentPick, in: state)
+      matchState = next
+      sink?(.resolved(resolution, board(for: next)))
+      if let ending = Self.ending(of: next) {
+        sink?(.finished(ending))
+      }
+    } catch {
+      sink?(.rejected(Self.problem(for: error)))
+    }
+  }
+
+  public func leave() {
+    matchState = nil
+    sink?(.link(.idle))
+  }
+
+  // MARK: - Launch Staging
+
+  /// Restarts the current match with both anchors on the given picks and plays its first turn.
+  /// Returns the result instead of reporting it, so a staged frame plays no cues or haptics.
+  func stageFirstTurn(
+    playerPick: Ideology, opponentPick: Ideology
+  ) throws(MatchError) -> (resolution: VisibleTurnResolution, board: MatchBoard)? {
+    guard let state = matchState else { return nil }
+    let staged = MatchState(
+      p1Bases: state.p1Bases,
+      p2Bases: state.p2Bases,
+      rules: state.rules,
+      schedule: state.schedule,
+      p1StartingAnchor: playerPick,
+      p2StartingAnchor: opponentPick
+    )
+    let (next, resolution) = try Self.playTurn(
+      0, playerPick: playerPick, opponentPick: opponentPick, in: staged)
+    matchState = next
+    return (resolution, board(for: next))
+  }
+
+  // MARK: - Turn Resolution
+
+  private func chooseOpponentMove(in state: MatchState) -> Ideology {
+    let turnIndex = state.currentTurnIndex ?? state.history.count
+    let upcoming = state.schedule.upcomingCategory(afterTurn: turnIndex)
+    return ComputerOpponent.chooseMove(
+      strategy: strategy,
+      myAnchor: state.p2Anchor,
+      myBase: state.currentP2Base,
+      opponentBase: state.currentP1Base,
+      opponentAnchor: state.p1Anchor,
+      nextCategoryBase: upcoming.map { state.p2Bases.base(for: $0.category) },
+      turnsRemainingInCategory: state.schedule.turnsRemainingInCurrentCategory(atTurn: turnIndex),
+      enforceDialWindow: state.rules.enforceDialWindow,
+      rules: state.rules,
+      using: &opponentRng
+    )
+  }
+
+  private static func playTurn(
+    _ turnIndex: Int, playerPick: Ideology, opponentPick: Ideology, in state: MatchState
+  ) throws(MatchError) -> (state: MatchState, resolution: VisibleTurnResolution) {
+    let afterPlayer = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerOne, turnIndex: turnIndex, ideology: playerPick)
+    )
+    let afterOpponent = try MatchReducer.reduce(
+      state: afterPlayer.state,
+      event: .submitMove(seat: .playerTwo, turnIndex: turnIndex, ideology: opponentPick)
+    )
+    guard let resolution = afterOpponent.resolution else {
+      preconditionFailure("MatchReducer must resolve a turn once both seats have moved")
+    }
+    return (afterOpponent.state, resolution.visible(for: .playerOne))
+  }
+
+  private func board(for state: MatchState) -> MatchBoard {
+    MatchBoard(
+      visibleState: state.visibleState(for: .playerOne),
+      opponentLook: opponentLook,
+      opponentName: Self.opponentName(for: opponentLook)
+    )
+  }
+
+  private static func ending(of state: MatchState) -> MatchEnding? {
+    guard case .finished(let outcome) = state.phase.visible(for: .playerOne) else { return nil }
+    return MatchEnding(
+      outcome: outcome,
+      yourTotalHalfPoints: state.p1HalfPoints,
+      opponentTotalHalfPoints: state.p2HalfPoints
+    )
+  }
+
+  static func problem(for error: MatchError) -> MoveProblem {
+    switch error {
+    case .matchFinished: .matchFinished
+    case .alreadySubmitted: .alreadySubmitted
+    case .staleTurn: .staleTurn
+    case .ideologyOutOfRange: .outOfWindow
+    }
+  }
+
+  // MARK: - Opponent Setup
+
+  public static func randomOpponentBases(
+    using rng: inout SeededRandomNumberGenerator
+  ) -> CategoryBaseProfile {
+    var bases: [TopicCategory: Ideology] = [:]
+    for category in TopicCategory.allCases {
+      bases[category] = Ideology.allCases.randomElement(using: &rng) ?? .conservative
+    }
+    return CategoryBaseProfile(bases: bases, defaultBase: .conservative)
+  }
+
+  private static func opponentName(for look: CandidateLook) -> String {
+    switch look.face {
+    case "octopus": "Octopus Diva"
+    case "elephant": "Elephant Pomp"
+    case "boar": "Boar Magnate"
+    default: "Vulture Senator"
+    }
+  }
+
+  private static func opponentSeed(from seed: UInt64) -> UInt64 {
+    seed ^ 0x517c_c1b7_2722_0a95
+  }
+}

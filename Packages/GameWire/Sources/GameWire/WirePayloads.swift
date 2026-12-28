@@ -1,0 +1,395 @@
+import Foundation
+import GameCore
+
+public struct WireRules: Codable, Hashable, Sendable {
+  public let version: Int
+  public let categoriesPerMatch: Int
+  public let questionsPerCategory: Int
+  public let standardTurns: Int
+  public let maxSuddenDeathTurns: Int
+  public let baseWinHalfPoints: Int
+  public let adjacentWinHalfPoints: Int
+  public let farWinHalfPoints: Int
+  public let missedTurnOpponentHalfPoints: Int
+  public let samePickHalfPoints: Int
+  public let turnTimeLimitMs: Int?
+  public let forfeitAfterConsecutiveMisses: Int?
+  public let enforceDialWindow: Bool
+
+  public init(
+    version: Int,
+    categoriesPerMatch: Int,
+    questionsPerCategory: Int,
+    standardTurns: Int,
+    maxSuddenDeathTurns: Int,
+    baseWinHalfPoints: Int,
+    adjacentWinHalfPoints: Int,
+    farWinHalfPoints: Int,
+    missedTurnOpponentHalfPoints: Int,
+    samePickHalfPoints: Int,
+    turnTimeLimitMs: Int?,
+    forfeitAfterConsecutiveMisses: Int?,
+    enforceDialWindow: Bool
+  ) {
+    self.version = version
+    self.categoriesPerMatch = categoriesPerMatch
+    self.questionsPerCategory = questionsPerCategory
+    self.standardTurns = standardTurns
+    self.maxSuddenDeathTurns = maxSuddenDeathTurns
+    self.baseWinHalfPoints = baseWinHalfPoints
+    self.adjacentWinHalfPoints = adjacentWinHalfPoints
+    self.farWinHalfPoints = farWinHalfPoints
+    self.missedTurnOpponentHalfPoints = missedTurnOpponentHalfPoints
+    self.samePickHalfPoints = samePickHalfPoints
+    self.turnTimeLimitMs = turnTimeLimitMs
+    self.forfeitAfterConsecutiveMisses = forfeitAfterConsecutiveMisses
+    self.enforceDialWindow = enforceDialWindow
+  }
+
+  public init(from rules: RuleSet) {
+    self.init(
+      version: rules.version,
+      categoriesPerMatch: rules.categoriesPerMatch,
+      questionsPerCategory: rules.questionsPerCategory,
+      standardTurns: rules.standardTurns,
+      maxSuddenDeathTurns: rules.maxSuddenDeathTurns,
+      baseWinHalfPoints: rules.baseWinHalfPoints,
+      adjacentWinHalfPoints: rules.adjacentWinHalfPoints,
+      farWinHalfPoints: rules.farWinHalfPoints,
+      missedTurnOpponentHalfPoints: rules.missedTurnOpponentHalfPoints,
+      samePickHalfPoints: rules.samePickHalfPoints,
+      turnTimeLimitMs: rules.turnTimeLimitMilliseconds,
+      forfeitAfterConsecutiveMisses: rules.forfeitAfterConsecutiveMisses,
+      enforceDialWindow: rules.enforceDialWindow
+    )
+  }
+
+  public var ruleSet: RuleSet {
+    RuleSet(
+      version: version,
+      categoriesPerMatch: categoriesPerMatch,
+      questionsPerCategory: questionsPerCategory,
+      standardTurns: standardTurns,
+      maxSuddenDeathTurns: maxSuddenDeathTurns,
+      baseWinHalfPoints: baseWinHalfPoints,
+      adjacentWinHalfPoints: adjacentWinHalfPoints,
+      farWinHalfPoints: farWinHalfPoints,
+      missedTurnOpponentHalfPoints: missedTurnOpponentHalfPoints,
+      samePickHalfPoints: samePickHalfPoints,
+      turnTimeLimitMilliseconds: turnTimeLimitMs,
+      enforceDialWindow: enforceDialWindow,
+      forfeitAfterConsecutiveMisses: forfeitAfterConsecutiveMisses
+    )
+  }
+}
+
+public struct WireTurnTimer: Codable, Hashable, Sendable {
+  public let turnIndex: Int
+  public let opensInMs: Int
+  public let remainingMs: Int
+  public let limitMs: Int
+
+  public init(turnIndex: Int, opensInMs: Int, remainingMs: Int, limitMs: Int) {
+    self.turnIndex = turnIndex
+    self.opensInMs = opensInMs
+    self.remainingMs = remainingMs
+    self.limitMs = limitMs
+  }
+}
+
+public struct WireMatchSetup: Codable, Hashable, Sendable {
+  public let rules: WireRules
+  public let schedule: TopicSchedule
+  public let yourLook: CandidateLook
+  public let opponentLook: CandidateLook
+  public let yourBases: [TopicCategory: Ideology]
+  public let opponentBases: [TopicCategory: Ideology]
+
+  public init(
+    rules: WireRules,
+    schedule: TopicSchedule,
+    yourLook: CandidateLook,
+    opponentLook: CandidateLook,
+    yourBases: [TopicCategory: Ideology],
+    opponentBases: [TopicCategory: Ideology]
+  ) {
+    self.rules = rules
+    self.schedule = schedule
+    self.yourLook = yourLook
+    self.opponentLook = opponentLook
+    self.yourBases = yourBases
+    self.opponentBases = opponentBases
+  }
+}
+
+public struct WireMatchProgress: Codable, Hashable, Sendable {
+  public let phase: WirePhase
+  public let currentCategory: TopicCategory
+  public let currentPromptId: String?
+  public let yourAnchor: Ideology
+  public let opponentAnchor: Ideology
+  public let yourOptions: [Ideology]
+  public let opponentOptions: [Ideology]
+  public let yourTotalHalfPoints: Int
+  public let opponentTotalHalfPoints: Int
+  public let yourPendingMove: Ideology?
+  public let opponentHasLocked: Bool
+  public let yourConsecutiveMisses: Int
+  public let opponentConsecutiveMisses: Int
+  public let timer: WireTurnTimer?
+
+  public init(
+    phase: WirePhase,
+    currentCategory: TopicCategory,
+    currentPromptId: String?,
+    yourAnchor: Ideology,
+    opponentAnchor: Ideology,
+    yourOptions: [Ideology],
+    opponentOptions: [Ideology],
+    yourTotalHalfPoints: Int,
+    opponentTotalHalfPoints: Int,
+    yourPendingMove: Ideology?,
+    opponentHasLocked: Bool,
+    yourConsecutiveMisses: Int,
+    opponentConsecutiveMisses: Int,
+    timer: WireTurnTimer?
+  ) {
+    self.phase = phase
+    self.currentCategory = currentCategory
+    self.currentPromptId = currentPromptId
+    self.yourAnchor = yourAnchor
+    self.opponentAnchor = opponentAnchor
+    self.yourOptions = yourOptions
+    self.opponentOptions = opponentOptions
+    self.yourTotalHalfPoints = yourTotalHalfPoints
+    self.opponentTotalHalfPoints = opponentTotalHalfPoints
+    self.yourPendingMove = yourPendingMove
+    self.opponentHasLocked = opponentHasLocked
+    self.yourConsecutiveMisses = yourConsecutiveMisses
+    self.opponentConsecutiveMisses = opponentConsecutiveMisses
+    self.timer = timer
+  }
+}
+
+public struct WireTurnResult: Codable, Hashable, Sendable {
+  public let turnIndex: Int
+  public let isSuddenDeath: Bool
+  public let category: TopicCategory
+  public let promptId: String?
+  public let yourBase: Ideology
+  public let opponentBase: Ideology
+  public let yourMove: Ideology?
+  public let opponentMove: Ideology?
+  public let yourAnchorAfter: Ideology
+  public let opponentAnchorAfter: Ideology
+  public let yourDeltaHalfPoints: Int
+  public let opponentDeltaHalfPoints: Int
+  public let yourTotalHalfPoints: Int
+  public let opponentTotalHalfPoints: Int
+  public let winner: RelativeWinner
+
+  public init(
+    turnIndex: Int,
+    isSuddenDeath: Bool,
+    category: TopicCategory,
+    promptId: String?,
+    yourBase: Ideology,
+    opponentBase: Ideology,
+    yourMove: Ideology?,
+    opponentMove: Ideology?,
+    yourAnchorAfter: Ideology,
+    opponentAnchorAfter: Ideology,
+    yourDeltaHalfPoints: Int,
+    opponentDeltaHalfPoints: Int,
+    yourTotalHalfPoints: Int,
+    opponentTotalHalfPoints: Int,
+    winner: RelativeWinner
+  ) {
+    self.turnIndex = turnIndex
+    self.isSuddenDeath = isSuddenDeath
+    self.category = category
+    self.promptId = promptId
+    self.yourBase = yourBase
+    self.opponentBase = opponentBase
+    self.yourMove = yourMove
+    self.opponentMove = opponentMove
+    self.yourAnchorAfter = yourAnchorAfter
+    self.opponentAnchorAfter = opponentAnchorAfter
+    self.yourDeltaHalfPoints = yourDeltaHalfPoints
+    self.opponentDeltaHalfPoints = opponentDeltaHalfPoints
+    self.yourTotalHalfPoints = yourTotalHalfPoints
+    self.opponentTotalHalfPoints = opponentTotalHalfPoints
+    self.winner = winner
+  }
+}
+
+// MARK: - Client Payloads
+
+public struct JoinQueue: Codable, Hashable, Sendable {
+  public let bases: [TopicCategory: Ideology]
+  public let look: CandidateLook
+
+  public init(bases: [TopicCategory: Ideology], look: CandidateLook) {
+    self.bases = bases
+    self.look = look
+  }
+}
+
+public struct SubmitMove: Codable, Hashable, Sendable {
+  public let turnIndex: Int
+  public let ideology: Ideology
+
+  public init(turnIndex: Int, ideology: Ideology) {
+    self.turnIndex = turnIndex
+    self.ideology = ideology
+  }
+}
+
+// MARK: - Server Payloads
+
+public struct Hello: Codable, Hashable, Sendable {
+  public let supportedProtocolVersions: [Int]
+  public let hasActiveMatch: Bool
+
+  public init(supportedProtocolVersions: [Int], hasActiveMatch: Bool) {
+    self.supportedProtocolVersions = supportedProtocolVersions
+    self.hasActiveMatch = hasActiveMatch
+  }
+}
+
+public struct QueueStatus: Codable, Hashable, Sendable {
+  public let waitedMs: Int
+  public let ratingBracket: Int
+
+  public init(waitedMs: Int, ratingBracket: Int) {
+    self.waitedMs = waitedMs
+    self.ratingBracket = ratingBracket
+  }
+}
+
+public struct QueueLeft: Codable, Hashable, Sendable {
+  public let reason: QueueLeftReason
+
+  public init(reason: QueueLeftReason) {
+    self.reason = reason
+  }
+}
+
+public struct MatchFound: Codable, Hashable, Sendable {
+  public let setup: WireMatchSetup
+  public let progress: WireMatchProgress
+
+  public init(setup: WireMatchSetup, progress: WireMatchProgress) {
+    self.setup = setup
+    self.progress = progress
+  }
+}
+
+public struct MatchSnapshot: Codable, Hashable, Sendable {
+  public let setup: WireMatchSetup
+  public let progress: WireMatchProgress
+  public let history: [WireTurnResult]
+
+  public init(
+    setup: WireMatchSetup,
+    progress: WireMatchProgress,
+    history: [WireTurnResult]
+  ) {
+    self.setup = setup
+    self.progress = progress
+    self.history = history
+  }
+}
+
+public struct MoveAck: Codable, Hashable, Sendable {
+  public let turnIndex: Int
+  public let clientSeq: Int
+
+  public init(turnIndex: Int, clientSeq: Int) {
+    self.turnIndex = turnIndex
+    self.clientSeq = clientSeq
+  }
+}
+
+public struct MoveRejection: Codable, Hashable, Sendable {
+  public let turnIndex: Int
+  public let clientSeq: Int
+  public let reason: MoveRejectionReason
+  public let allowed: [Ideology]?
+
+  public init(
+    turnIndex: Int,
+    clientSeq: Int,
+    reason: MoveRejectionReason,
+    allowed: [Ideology]? = nil
+  ) {
+    self.turnIndex = turnIndex
+    self.clientSeq = clientSeq
+    self.reason = reason
+    self.allowed = allowed
+  }
+}
+
+public struct TurnRef: Codable, Hashable, Sendable {
+  public let turnIndex: Int
+
+  public init(turnIndex: Int) {
+    self.turnIndex = turnIndex
+  }
+}
+
+public struct Presence: Codable, Hashable, Sendable {
+  public let isConnected: Bool
+
+  public init(isConnected: Bool) {
+    self.isConnected = isConnected
+  }
+}
+
+public struct TurnResolved: Codable, Hashable, Sendable {
+  public let result: WireTurnResult
+  public let progress: WireMatchProgress
+
+  public init(result: WireTurnResult, progress: WireMatchProgress) {
+    self.result = result
+    self.progress = progress
+  }
+}
+
+public struct MatchFinished: Codable, Hashable, Sendable {
+  public let outcome: WireMatchOutcome
+  public let reason: WireEndReason
+  public let forfeitedBy: WireForfeitSide?
+  public let yourTotalHalfPoints: Int
+  public let opponentTotalHalfPoints: Int
+
+  public init(
+    outcome: WireMatchOutcome,
+    reason: WireEndReason,
+    forfeitedBy: WireForfeitSide?,
+    yourTotalHalfPoints: Int,
+    opponentTotalHalfPoints: Int
+  ) {
+    self.outcome = outcome
+    self.reason = reason
+    self.forfeitedBy = forfeitedBy
+    self.yourTotalHalfPoints = yourTotalHalfPoints
+    self.opponentTotalHalfPoints = opponentTotalHalfPoints
+  }
+}
+
+public struct WireError: Codable, Hashable, Sendable {
+  public let code: WireErrorCode
+  public let clientSeq: Int?
+  public let unknownParts: [String: String]?
+
+  public init(
+    code: WireErrorCode,
+    clientSeq: Int? = nil,
+    unknownParts: [String: String]? = nil
+  ) {
+    self.code = code
+    self.clientSeq = clientSeq
+    self.unknownParts = unknownParts
+  }
+}

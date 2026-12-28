@@ -72,7 +72,17 @@ private final class SocketClient: Sendable {
     }
   }
 
+  /// One text message carried by the first frame and finished by `continuations` empty ones.
+  func sendPadded(_ text: String, continuations: Int) {
+    // No write promises: the server may close the socket before the last frame is out.
+    socket.send(raw: Data(text.utf8), opcode: .text, fin: false, promise: nil)
+    for index in 1...continuations {
+      socket.send(raw: Data(), opcode: .continuation, fin: index == continuations, promise: nil)
+    }
+  }
+
   var isClosed: Bool { socket.isClosed }
+  func count(_ type: String) async -> Int { await received.count(type) }
 
   func next() async throws -> ServerMessage { try await received.next() }
   func next(_ type: String) async throws -> ServerMessage { try await received.next(type) }
@@ -200,6 +210,25 @@ extension PostgresSuite {
         _ = try await client.next()
         try await client.sendFragments(count: 5, bytes: 4_096)
         try await eventually { client.isClosed }
+      }
+    }
+
+    @Test("A message padded with endless empty fragments closes the socket undelivered")
+    func tooManyFragments() async throws {
+      try await withServer { server in
+        let client = try await server.connect(try await server.addPlayer())
+        _ = try await client.next()
+        func taunt(_ seq: Int) -> String {
+          #"{"protocolVersion":1,"seq":\#(seq),"type":"taunt","payload":{}}"#
+        }
+        // An ordinary fragmented message still arrives.
+        client.sendPadded(taunt(1), continuations: 8)
+        #expect(
+          try await client.next() == .error(WireError(code: .unknownMessageType, clientSeq: 1)))
+
+        client.sendPadded(taunt(2), continuations: 65)
+        try await eventually { client.isClosed }
+        #expect(await client.count("error") == 1)
       }
     }
 

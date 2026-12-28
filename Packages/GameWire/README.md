@@ -56,7 +56,7 @@ ends encode and decode with the same code.
 
 ## What a player may see
 
-- Messages say "you" and "opponent". They never name a seat or a user.
+- Messages say "you" and "opponent". They never name a seat or a user ID.
 - `opponentHasLocked` says that the opponent has picked. No field can hold what they picked until
   the turn has resolved.
 - Only the bases for the scheduled categories are sent. The others stay on the server.

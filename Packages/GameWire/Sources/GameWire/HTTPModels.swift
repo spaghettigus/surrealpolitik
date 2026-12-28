@@ -16,6 +16,16 @@ public enum WireJSON {
     decoder.dateDecodingStrategy = .iso8601
     return decoder
   }
+
+  /// Normalizes a date to whole seconds toward the past so ISO-8601 round-trips identically.
+  public static func truncateToWholeSecond(_ date: Date) -> Date {
+    Date(timeIntervalSince1970: floor(date.timeIntervalSince1970))
+  }
+
+  /// Normalizes a cooldown or retry deadline to whole seconds toward the future so clients never retry early.
+  public static func ceilingToWholeSecond(_ date: Date) -> Date {
+    Date(timeIntervalSince1970: ceil(date.timeIntervalSince1970))
+  }
 }
 
 /// Response from `POST /v1/auth/apple/challenge`.
@@ -25,12 +35,14 @@ public struct AuthChallengeResponse: Codable, Hashable, Sendable {
 
   public init(nonce: String, expiresAt: Date) {
     self.nonce = nonce
-    self.expiresAt = expiresAt
+    self.expiresAt = WireJSON.truncateToWholeSecond(expiresAt)
   }
 }
 
 /// Request body for `POST /v1/auth/apple`.
-public struct AppleSignInRequest: Codable, Hashable, Sendable {
+public struct AppleSignInRequest: Codable, Hashable, Sendable, CustomStringConvertible,
+  CustomDebugStringConvertible
+{
   public let nonce: String
   public let identityToken: String
   public let authorizationCode: String
@@ -40,19 +52,33 @@ public struct AppleSignInRequest: Codable, Hashable, Sendable {
     self.identityToken = identityToken
     self.authorizationCode = authorizationCode
   }
+
+  public var description: String {
+    "AppleSignInRequest(nonce: <redacted>, identityToken: <redacted>, authorizationCode: <redacted>)"
+  }
+
+  public var debugDescription: String { description }
 }
 
 /// Response from `POST /v1/auth/apple` and debug-only local test sign-in.
-public struct AuthSessionResponse: Codable, Hashable, Sendable {
+public struct AuthSessionResponse: Codable, Hashable, Sendable, CustomStringConvertible,
+  CustomDebugStringConvertible
+{
   public let sessionToken: String
   public let expiresAt: Date
   public let account: AccountProfile
 
   public init(sessionToken: String, expiresAt: Date, account: AccountProfile) {
     self.sessionToken = sessionToken
-    self.expiresAt = expiresAt
+    self.expiresAt = WireJSON.truncateToWholeSecond(expiresAt)
     self.account = account
   }
+
+  public var description: String {
+    "AuthSessionResponse(sessionToken: <redacted>, expiresAt: \(expiresAt), userId: \(account.userId))"
+  }
+
+  public var debugDescription: String { description }
 }
 
 /// Account state returned by `GET /v1/account` and embedded in `AuthSessionResponse`.
@@ -80,7 +106,7 @@ public struct AccountProfile: Codable, Hashable, Sendable {
   ) {
     self.userId = userId
     self.username = username
-    self.usernameNextChangeAt = usernameNextChangeAt
+    self.usernameNextChangeAt = usernameNextChangeAt.map(WireJSON.ceilingToWholeSecond)
     self.currentSeasonElo = currentSeasonElo
     self.lifetimeBestElo = lifetimeBestElo
     self.consentVersion = consentVersion
@@ -121,7 +147,7 @@ public struct LastMatchSummary: Codable, Hashable, Sendable {
     self.opponentLook = opponentLook
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
-    self.finishedAt = finishedAt
+    self.finishedAt = WireJSON.truncateToWholeSecond(finishedAt)
   }
 }
 
@@ -154,6 +180,7 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
   case invalidConsentVersion
   case unauthorized
   case accountNotFound
+  case activeMatchInProgress
   case internalError
   case unknown(String)
 
@@ -168,6 +195,7 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case .invalidConsentVersion: "invalidConsentVersion"
     case .unauthorized: "unauthorized"
     case .accountNotFound: "accountNotFound"
+    case .activeMatchInProgress: "activeMatchInProgress"
     case .internalError: "internalError"
     case .unknown(let value): value
     }
@@ -184,6 +212,7 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case "invalidConsentVersion": self = .invalidConsentVersion
     case "unauthorized": self = .unauthorized
     case "accountNotFound": self = .accountNotFound
+    case "activeMatchInProgress": self = .activeMatchInProgress
     case "internalError": self = .internalError
     default: self = .unknown(rawValue)
     }
@@ -212,7 +241,7 @@ public struct HTTPErrorResponse: Codable, Hashable, Sendable {
     message: String? = nil
   ) {
     self.code = code
-    self.retryAfter = retryAfter
+    self.retryAfter = retryAfter.map(WireJSON.ceilingToWholeSecond)
     self.message = message
   }
 }

@@ -222,6 +222,7 @@ struct HTTPModelsTests {
       (.invalidConsentVersion, #""invalidConsentVersion""#),
       (.unauthorized, #""unauthorized""#),
       (.accountNotFound, #""accountNotFound""#),
+      (.activeMatchInProgress, #""activeMatchInProgress""#),
       (.internalError, #""internalError""#),
     ]
 
@@ -233,5 +234,61 @@ struct HTTPModelsTests {
     let unknown = try Self.decodeJSON(#""futureHttpError""#, as: HTTPErrorCode.self)
     #expect(unknown == .unknown("futureHttpError"))
     #expect(try Self.encodeJSON(unknown) == #""futureHttpError""#)
+  }
+
+  @Test("Fractional-second dates normalize cleanly and retry deadlines round up")
+  func fractionalDateNormalizationAndRoundTrip() throws {
+    let fractional = Date(timeIntervalSince1970: 1_767_225_900.42)
+    let floored = Date(timeIntervalSince1970: 1_767_225_900)
+    let ceiled = Date(timeIntervalSince1970: 1_767_225_901)
+
+    let challenge = AuthChallengeResponse(nonce: "n1", expiresAt: fractional)
+    #expect(challenge.expiresAt == floored)
+    let decodedChallenge = try WireJSON.makeDecoder().decode(
+      AuthChallengeResponse.self, from: WireJSON.makeEncoder().encode(challenge))
+    #expect(decodedChallenge == challenge)
+
+    let error = HTTPErrorResponse(code: .usernameCooldown, retryAfter: fractional)
+    #expect(error.retryAfter == ceiled)
+    let decodedError = try WireJSON.makeDecoder().decode(
+      HTTPErrorResponse.self, from: WireJSON.makeEncoder().encode(error))
+    #expect(decodedError == error)
+
+    let profile = AccountProfile(
+      userId: Self.fixedUserId,
+      username: "Orator",
+      usernameNextChangeAt: fractional,
+      currentSeasonElo: 1200,
+      lifetimeBestElo: 1200
+    )
+    #expect(profile.usernameNextChangeAt == ceiled)
+    let decodedProfile = try WireJSON.makeDecoder().decode(
+      AccountProfile.self, from: WireJSON.makeEncoder().encode(profile))
+    #expect(decodedProfile == profile)
+  }
+
+  @Test("Auth DTO descriptions redact tokens and nonces")
+  func authDescriptionsRedactSecrets() {
+    let request = AppleSignInRequest(
+      nonce: "secret-nonce-value",
+      identityToken: "secret-jwt-value",
+      authorizationCode: "secret-auth-code"
+    )
+    let requestText = "\(request) \(String(reflecting: request))"
+    #expect(!requestText.contains("secret-nonce-value"))
+    #expect(!requestText.contains("secret-jwt-value"))
+    #expect(!requestText.contains("secret-auth-code"))
+
+    let session = AuthSessionResponse(
+      sessionToken: "secret-session-bearer",
+      expiresAt: Self.sessionExpiresAt,
+      account: AccountProfile(
+        userId: Self.fixedUserId,
+        currentSeasonElo: 1200,
+        lifetimeBestElo: 1200
+      )
+    )
+    let sessionText = "\(session) \(String(reflecting: session))"
+    #expect(!sessionText.contains("secret-session-bearer"))
   }
 }

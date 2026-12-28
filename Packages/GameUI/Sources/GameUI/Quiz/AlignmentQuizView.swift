@@ -123,7 +123,7 @@ public struct AlignmentQuizView: View {
                 ? theme.palette.youGold
                 : (idx == activeCategoryIdx
                   ? theme.palette.inkPrimary
-                  : theme.palette.hairline)
+                  : theme.palette.inkMuted.opacity(0.45))
             )
             .frame(width: isCompactSE ? 16 : 22, height: 5)
         }

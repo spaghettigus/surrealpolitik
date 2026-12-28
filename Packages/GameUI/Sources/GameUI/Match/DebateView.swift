@@ -373,7 +373,7 @@ public struct DebateView: View {
       )
       .overlay {
         if youWon {
-          Capsule().stroke(theme.palette.winEmerald, lineWidth: 1.5)
+          Capsule().stroke(theme.palette.inkPrimary.opacity(0.45), lineWidth: 1.5)
         }
       }
 

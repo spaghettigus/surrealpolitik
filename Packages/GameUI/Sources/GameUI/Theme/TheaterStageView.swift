@@ -65,9 +65,10 @@ public struct TheaterStageBackdrop: View {
       let w = proxy.size.width
       let h = proxy.size.height
       let isRegular = horizontalSizeClass == .regular
-      let archAspect: CGFloat = 285.0 / 718.0
-      let archHeight: CGFloat = isRegular ? min(w * archAspect, 240) : w * archAspect
-      let curtainHeight: CGFloat = isRegular ? min(h * 0.66, 600) : min(h * 0.58, 410)
+      let archAspect: CGFloat = 570.0 / 1436.0
+      let archHeight: CGFloat = isRegular ? min(w * archAspect, h * 0.28) : w * archAspect
+      let curtainW: CGFloat = isRegular ? min(w * 0.225, 196) : w * 0.225
+      let curtainHeight: CGFloat = max(h * 0.72, h - archHeight * 0.42)
       let curtainFallbackW = theme.curtainWidth(for: route, containerWidth: w)
 
       ZStack(alignment: .top) {
@@ -108,28 +109,26 @@ public struct TheaterStageBackdrop: View {
         HStack(alignment: .top, spacing: 0) {
           broadsheetCurtain(
             asset: .curtainLeft,
+            width: curtainW,
             height: curtainHeight,
-            fallbackWidth: curtainFallbackW,
-            isRegular: isRegular
+            fallbackWidth: curtainFallbackW
           )
           Spacer(minLength: 0)
           broadsheetCurtain(
             asset: .curtainRight,
+            width: curtainW,
             height: curtainHeight,
-            fallbackWidth: curtainFallbackW,
-            isRegular: isRegular
+            fallbackWidth: curtainFallbackW
           )
         }
-        .padding(.top, archHeight * 0.34)
+        .padding(.top, archHeight * 0.62)
         .allowsHitTesting(false)
 
         // 6. Full-bleed hand-etched Art Deco proscenium arch with hanging crescent moon & stars
         if let arch = BroadsheetArtAsset.image(for: .archTop) {
           Image(uiImage: arch)
             .resizable()
-            .aspectRatio(contentMode: isRegular ? .fill : .fit)
             .frame(width: w, height: archHeight, alignment: .top)
-            .clipped()
             .allowsHitTesting(false)
         } else {
           Rectangle()
@@ -155,17 +154,19 @@ public struct TheaterStageBackdrop: View {
   @ViewBuilder
   private func broadsheetCurtain(
     asset: BroadsheetArtAsset,
+    width: CGFloat,
     height: CGFloat,
-    fallbackWidth: CGFloat,
-    isRegular: Bool
+    fallbackWidth: CGFloat
   ) -> some View {
     if let img = BroadsheetArtAsset.image(for: asset) {
-      let maxWidth: CGFloat = isRegular ? 156 : 96
       Image(uiImage: img)
         .resizable()
-        .aspectRatio(contentMode: .fit)
-        .frame(height: height)
-        .frame(maxWidth: maxWidth, alignment: asset == .curtainLeft ? .leading : .trailing)
+        .aspectRatio(contentMode: .fill)
+        .frame(
+          width: width, height: height,
+          alignment: asset == .curtainLeft ? .topLeading : .topTrailing
+        )
+        .clipped()
     } else {
       Rectangle()
         .fill(theme.palette.curtainRed)
@@ -463,16 +464,14 @@ public struct StageFloorBand: View {
         ZStack(alignment: .top) {
           Image(uiImage: floorImage)
             .resizable()
-            .aspectRatio(contentMode: .fill)
             .frame(maxWidth: .infinity)
-            .frame(height: max(height + 16, 62), alignment: .top)
-            .clipped()
+            .frame(height: height)
 
           Rectangle()
-            .fill(theme.palette.stageBoardsLine.opacity(0.35))
+            .fill(theme.palette.stageBoardsLine.opacity(0.6))
             .frame(height: theme.metrics.hairlineWidth)
         }
-        .frame(height: height, alignment: .bottom)
+        .frame(height: height)
         .clipped()
       } else {
         ZStack(alignment: .top) {

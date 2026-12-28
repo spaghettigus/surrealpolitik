@@ -88,7 +88,7 @@ public struct BrassPinwheelView: View {
         }
 
         Circle()
-          .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+          .stroke(theme.palette.inkSecondary.opacity(0.55), lineWidth: 1.2)
           .frame(width: diameter, height: diameter)
 
         Circle()
@@ -183,8 +183,8 @@ public struct BrassPinwheelView: View {
       .fill(fillColor)
       .overlay {
         shape.stroke(
-          isFocused ? theme.palette.youGoldDeep : theme.palette.hairline,
-          lineWidth: isFocused ? 2.0 : theme.metrics.hairlineWidth
+          isFocused ? theme.palette.youGoldDeep : theme.palette.inkSecondary.opacity(0.5),
+          lineWidth: isFocused ? 2.0 : 1.1
         )
       }
       .frame(width: diameter, height: diameter)

@@ -34,6 +34,32 @@ struct AudioControllerTests {
     }
   }
 
+  @Test("All bundled SFX and bell .m4a files decode cleanly to canonical stereo 44.1kHz PCM")
+  func allSfxAndBellsDecodeToCanonicalPCM() throws {
+    let uniqueSfxNames = Set(SoundCue.allCases.flatMap(\.assetResourceNames))
+    for name in uniqueSfxNames {
+      let url = try #require(AudioBundleResolver.sfxURL(named: name))
+      let buffer = try #require(
+        AudioController.loadCanonicalPCMBuffer(from: url),
+        "Failed to decode SFX to canonical PCM: \(name).m4a"
+      )
+      #expect(buffer.frameLength > 0)
+      #expect(buffer.format.channelCount == AudioController.canonicalChannelCount)
+      #expect(buffer.format.sampleRate == AudioController.canonicalSampleRate)
+    }
+
+    for bell in BellTone.allCases {
+      let url = try #require(AudioBundleResolver.url(for: bell))
+      let buffer = try #require(
+        AudioController.loadCanonicalPCMBuffer(from: url),
+        "Failed to decode bell to canonical PCM: \(bell.resourceName).m4a"
+      )
+      #expect(buffer.frameLength > 0)
+      #expect(buffer.format.channelCount == AudioController.canonicalChannelCount)
+      #expect(buffer.format.sampleRate == AudioController.canonicalSampleRate)
+    }
+  }
+
   @Test("MusicalKey midiNote computes exact root and scale degrees")
   func musicalKeyMidiNotes() {
     #expect(MusicalKey.cMajor.midiNote(degree: 1, octave: 3) == 48)

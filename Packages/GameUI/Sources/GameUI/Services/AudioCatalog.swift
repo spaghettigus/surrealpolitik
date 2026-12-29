@@ -152,9 +152,9 @@ public nonisolated enum MusicTrack: String, CaseIterable, Codable, Hashable, Sen
 
   public var bpm: Int {
     switch self {
-    case .mastheadCelebration: 150
+    case .mastheadCelebration, .campaignStinger: 150
     case .chamberWaitingBed, .debateFloorBattle: 170
-    case .parlorPrelude, .broadsheetMarch, .campaignStinger: 120
+    case .parlorPrelude, .broadsheetMarch: 120
     case .parlorWaltz, .midnightFilibuster: 100
     case .velvetCaucus: 130
     }

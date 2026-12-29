@@ -17,6 +17,9 @@ public final class AudioController: AudioControlling {
   private static let fadeOutDurationSeconds: TimeInterval = 0.35
   private static let fadeInDurationSeconds: TimeInterval = 0.80
   private static let duckedMusicVolume: Float = 0.20
+  private static let sfxVoicePoolCount = 4
+  static let canonicalSampleRate: Double = 44_100
+  static let canonicalChannelCount: AVAudioChannelCount = 2
 
   public var isMusicMuted: Bool {
     didSet {
@@ -44,7 +47,8 @@ public final class AudioController: AudioControlling {
 
   private let defaults: UserDefaults
   private var engine: AVAudioEngine?
-  private var sfxNode: AVAudioPlayerNode?
+  private var sfxNodes: [AVAudioPlayerNode] = []
+  private var nextSfxVoiceIndex = 0
   private var bellNode: AVAudioPlayerNode?
   private var bellVarispeed: AVAudioUnitVarispeed?
   private var sfxBuffers: [String: AVAudioPCMBuffer] = [:]
@@ -76,11 +80,13 @@ public final class AudioController: AudioControlling {
     }
     lastPlayedAt[cue] = now
 
-    guard ensureEngineReady(), let sfxNode else { return }
+    guard ensureEngineReady(), !sfxNodes.isEmpty else { return }
     guard let buffer = resolveSfxBuffer(for: cue) else { return }
-    sfxNode.scheduleBuffer(buffer, at: nil, options: [])
-    if !sfxNode.isPlaying {
-      sfxNode.play()
+    let node = sfxNodes[nextSfxVoiceIndex]
+    nextSfxVoiceIndex = (nextSfxVoiceIndex + 1) % sfxNodes.count
+    node.scheduleBuffer(buffer, at: nil, options: .interrupts)
+    if !node.isPlaying {
+      node.play()
     }
   }
 
@@ -99,6 +105,16 @@ public final class AudioController: AudioControlling {
   }
 
   public func setMusic(_ track: MusicTrack?) {
+    setMusic(track, forceRestart: false)
+  }
+
+  public func setMusic(_ track: MusicTrack?, forceRestart: Bool) {
+    if !forceRestart, track == activeMusicTrack {
+      if track == nil || isMusicMuted || musicPlayer?.isPlaying == true {
+        return
+      }
+    }
+
     activeMusicTrack = track
     activeKey = track?.key ?? .cMajor
 
@@ -256,26 +272,33 @@ public final class AudioController: AudioControlling {
     if let engine, engine.isRunning {
       return true
     }
-    guard ensureAudioSessionConfigured() else { return false }
+    guard ensureAudioSessionConfigured(),
+      let canonicalFormat = Self.makeCanonicalPCMFormat()
+    else { return false }
 
     do {
       let audioEngine = engine ?? AVAudioEngine()
-      let sfx = sfxNode ?? AVAudioPlayerNode()
+      let voices =
+        sfxNodes.isEmpty
+        ? (0..<Self.sfxVoicePoolCount).map { _ in AVAudioPlayerNode() }
+        : sfxNodes
       let bell = bellNode ?? AVAudioPlayerNode()
       let varispeed = bellVarispeed ?? AVAudioUnitVarispeed()
 
       if engine == nil {
-        audioEngine.attach(sfx)
+        for voice in voices {
+          audioEngine.attach(voice)
+          audioEngine.connect(voice, to: audioEngine.mainMixerNode, format: canonicalFormat)
+        }
         audioEngine.attach(bell)
         audioEngine.attach(varispeed)
-        audioEngine.connect(sfx, to: audioEngine.mainMixerNode, format: nil)
-        audioEngine.connect(bell, to: varispeed, format: nil)
-        audioEngine.connect(varispeed, to: audioEngine.mainMixerNode, format: nil)
+        audioEngine.connect(bell, to: varispeed, format: canonicalFormat)
+        audioEngine.connect(varispeed, to: audioEngine.mainMixerNode, format: canonicalFormat)
       }
 
       try audioEngine.start()
       engine = audioEngine
-      sfxNode = sfx
+      sfxNodes = voices
       bellNode = bell
       bellVarispeed = varispeed
       return true
@@ -290,7 +313,7 @@ public final class AudioController: AudioControlling {
       if let cached = sfxBuffers[key] {
         return cached
       }
-      if let loaded = loadPCMBuffer(from: foleyURL) {
+      if let loaded = Self.loadCanonicalPCMBuffer(from: foleyURL) {
         sfxBuffers[key] = loaded
         return loaded
       }
@@ -301,17 +324,19 @@ public final class AudioController: AudioControlling {
       return cached
     }
     if let url = AudioBundleResolver.sfxURL(named: resourceName),
-      let loaded = loadPCMBuffer(from: url)
+      let loaded = Self.loadCanonicalPCMBuffer(from: url)
     {
       sfxBuffers[resourceName] = loaded
       return loaded
     }
 
-    if let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1),
-      let fallback = ProceduralSoundPlayer.synthesizeBuffer(for: cue, format: format)
+    if let monoFormat = AVAudioFormat(
+      standardFormatWithSampleRate: Self.canonicalSampleRate, channels: 1),
+      let monoBuffer = ProceduralSoundPlayer.synthesizeBuffer(for: cue, format: monoFormat),
+      let canonical = Self.convertToCanonicalFormat(monoBuffer)
     {
-      sfxBuffers[resourceName] = fallback
-      return fallback
+      sfxBuffers[resourceName] = canonical
+      return canonical
     }
     return nil
   }
@@ -321,7 +346,7 @@ public final class AudioController: AudioControlling {
       return cached
     }
     guard let url = AudioBundleResolver.url(for: bell),
-      let loaded = loadPCMBuffer(from: url)
+      let loaded = Self.loadCanonicalPCMBuffer(from: url)
     else { return nil }
     bellBuffers[bell] = loaded
     return loaded
@@ -342,18 +367,62 @@ public final class AudioController: AudioControlling {
     }
   }
 
-  private func loadPCMBuffer(from url: URL) -> AVAudioPCMBuffer? {
+  static func makeCanonicalPCMFormat() -> AVAudioFormat? {
+    AVAudioFormat(
+      standardFormatWithSampleRate: canonicalSampleRate,
+      channels: canonicalChannelCount
+    )
+  }
+
+  static func loadCanonicalPCMBuffer(from url: URL) -> AVAudioPCMBuffer? {
     do {
       let file = try AVAudioFile(forReading: url)
       let frameCount = AVAudioFrameCount(file.length)
       guard frameCount > 0,
-        let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frameCount)
+        let sourceBuffer = AVAudioPCMBuffer(
+          pcmFormat: file.processingFormat, frameCapacity: frameCount)
       else { return nil }
-      try file.read(into: buffer)
-      return buffer
+      try file.read(into: sourceBuffer)
+      return convertToCanonicalFormat(sourceBuffer)
     } catch {
       return nil
     }
+  }
+
+  static func convertToCanonicalFormat(_ sourceBuffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+    guard let targetFormat = makeCanonicalPCMFormat() else { return nil }
+    let srcFormat = sourceBuffer.format
+    if srcFormat.sampleRate == targetFormat.sampleRate,
+      srcFormat.channelCount == targetFormat.channelCount,
+      srcFormat.commonFormat == targetFormat.commonFormat,
+      srcFormat.isInterleaved == targetFormat.isInterleaved
+    {
+      return sourceBuffer
+    }
+    guard let converter = AVAudioConverter(from: srcFormat, to: targetFormat) else { return nil }
+    let ratio = targetFormat.sampleRate / max(1, srcFormat.sampleRate)
+    let estimatedFrames = AVAudioFrameCount(ceil(Double(sourceBuffer.frameLength) * ratio)) + 64
+    guard
+      let outputBuffer = AVAudioPCMBuffer(
+        pcmFormat: targetFormat, frameCapacity: max(1, estimatedFrames))
+    else { return nil }
+
+    var didProvideInput = false
+    var conversionError: NSError?
+    let status = converter.convert(to: outputBuffer, error: &conversionError) { _, outStatus in
+      if didProvideInput {
+        outStatus.pointee = .endOfStream
+        return nil
+      }
+      didProvideInput = true
+      outStatus.pointee = .haveData
+      return sourceBuffer
+    }
+    guard conversionError == nil,
+      status == .haveData || status == .inputRanDry || status == .endOfStream,
+      outputBuffer.frameLength > 0
+    else { return nil }
+    return outputBuffer
   }
 }
 

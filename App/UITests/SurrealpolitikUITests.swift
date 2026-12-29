@@ -101,4 +101,255 @@ final class SurrealpolitikUITests: XCTestCase {
     playAgainBtn.tap()
     XCTAssertTrue(app.staticTexts["debate.promptHeadline"].waitForExistence(timeout: 4))
   }
+
+  func testPlaytestAllStrategiesFullMatches() throws {
+    let app = launchApp(stage: "home")
+    let strategies = [
+      (rawValue: "random", displayName: "Wildcard"),
+      (rawValue: "optimal", displayName: "Balanced"),
+      (rawValue: "strategist", displayName: "Strategist"),
+    ]
+
+    for strategy in strategies {
+      let started = Date()
+      let menu = app.buttons["home.strategyMenu"]
+      XCTAssertTrue(menu.waitForExistence(timeout: 5))
+      menu.tap()
+
+      let identified = app.buttons["home.strategy.\(strategy.rawValue)"]
+      let item =
+        identified.waitForExistence(timeout: 2) ? identified : app.buttons[strategy.displayName]
+      XCTAssertTrue(item.waitForExistence(timeout: 3), "No menu item for \(strategy.displayName)")
+      item.tap()
+      XCTAssertTrue(
+        waitForLabel(of: menu, toContain: strategy.displayName),
+        "Strategy menu did not switch to \(strategy.displayName): \(menu.label)")
+
+      app.buttons["home.startDebateButton"].tap()
+      let turns = playToResult(app)
+
+      let outcome = app.staticTexts["result.outcomeTitle"]
+      XCTAssertTrue(outcome.waitForExistence(timeout: 4), "No result vs \(strategy.displayName)")
+      let summary = app.descendants(matching: .any).matching(identifier: "result.scoreSummary")
+      XCTAssertTrue(summary.firstMatch.exists)
+      let score = summary.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }
+        .joined(separator: " ")
+      XCTAssertFalse(score.isEmpty, "Empty score summary vs \(strategy.displayName)")
+      assertNoFallbacksOrErrors(app)
+
+      let elapsed = Int(Date().timeIntervalSince(started).rounded())
+      let report = XCTAttachment(
+        string: "\(strategy.displayName): \(turns) turns, \(outcome.label), \(score), \(elapsed)s")
+      report.name = "playtest-\(strategy.rawValue)"
+      report.lifetime = .keepAlways
+      add(report)
+
+      app.buttons["result.homeButton"].tap()
+    }
+    XCTAssertTrue(app.buttons["home.startDebateButton"].waitForExistence(timeout: 5))
+  }
+
+  func testWardrobeAllFourSpeciesAccessoriesAndPoses() throws {
+    let app = launchApp(stage: "home")
+    let wardrobe = app.buttons["home.wardrobeButton"]
+    XCTAssertTrue(wardrobe.waitForExistence(timeout: 5))
+    wardrobe.tap()
+
+    for face in ["boar", "vulture", "octopus", "elephant"] {
+      tapSelecting(app.buttons["customizer.face.\(face)"])
+      // Positive control: the live avatar names its species, so the fallback query can see it.
+      let avatar = app.descendants(matching: .any).matching(
+        NSPredicate(format: "label BEGINSWITH %@", "\(face.capitalized) candidate wearing"))
+      XCTAssertTrue(avatar.firstMatch.waitForExistence(timeout: 4), "No live \(face) avatar")
+      assertNoFallbacksOrErrors(app)
+    }
+
+    for accessory in ["top_hat", "bowler", "slicked_part", "opera_glasses", "carnation"] {
+      tapSelecting(app.buttons["customizer.accessory.\(accessory)"])
+      assertNoFallbacksOrErrors(app)
+    }
+    for color in ["vermilion", "gold", "cobalt", "emerald", "plum", "ivory"] {
+      tapSelecting(app.buttons["customizer.color.\(color)"])
+    }
+    for pose in ["idle", "speaking", "smug", "shocked", "victorious", "defeated", "deadlock"] {
+      tapSelecting(app.buttons["customizer.pose.\(pose)"])
+      assertNoFallbacksOrErrors(app)
+    }
+
+    app.buttons["customizer.doneButton"].tap()
+    XCTAssertTrue(app.buttons["home.startDebateButton"].waitForExistence(timeout: 4))
+  }
+
+  func testAlignmentQuizFullCompletionAndBack() throws {
+    let app = launchApp(stage: "home")
+    let quiz = app.buttons["home.quizButton"]
+    XCTAssertTrue(quiz.waitForExistence(timeout: 5))
+    quiz.tap()
+
+    let prompt = app.staticTexts["quiz.prompt"]
+    XCTAssertTrue(prompt.waitForExistence(timeout: 4))
+    for ideology in ["radical", "liberal", "moderate", "conservative", "reactionary"] {
+      XCTAssertTrue(app.buttons["quiz.choice.\(ideology)"].exists, "Missing \(ideology) choice")
+    }
+
+    let firstPrompt = prompt.label
+    let next = app.buttons["quiz.nextButton"]
+    XCTAssertFalse(next.isEnabled, "Next must wait for an answer")
+    let firstChoice = tapVisibleQuizChoice(app)
+    XCTAssertTrue(next.isEnabled)
+    next.tap()
+    XCTAssertTrue(waitForLabel(of: prompt, toDifferFrom: firstPrompt), "Q2 prompt did not change")
+
+    app.buttons["quiz.backButton"].tap()
+    XCTAssertTrue(waitForLabel(of: prompt, toContain: firstPrompt), "Q1 prompt did not return")
+    XCTAssertTrue(next.isEnabled, "Prior answer was not restored")
+    XCTAssertTrue(firstChoice.isSelected, "Prior choice is not marked selected")
+
+    let headline = app.staticTexts["debate.promptHeadline"]
+    var question = 1
+    while !headline.exists && question <= 15 {
+      let current = prompt.label
+      tapVisibleQuizChoice(app)
+      next.tap()
+      XCTAssertTrue(
+        headline.exists || waitForLabel(of: prompt, toDifferFrom: current),
+        "Quiz stuck on question \(question)")
+      question += 1
+    }
+
+    XCTAssertTrue(headline.waitForExistence(timeout: 5), "Quiz did not start the debate")
+    assertNoFallbacksOrErrors(app)
+  }
+
+  func testLeagueStagedTabsSmoke() throws {
+    #if DEBUG
+      let standings = ["league.standingsList", "league.seasonSummaryCard"]
+      let hall = ["league.hallOfFameContent", "league.hallPodium", "league.hallClosingCard"]
+      let reports = ["league.metaReportsContent", "league.matrixSection", "league.privacyGateCard"]
+
+      let app = launchApp(stage: "league-standings")
+      XCTAssertTrue(app.staticTexts["league.headerTitle"].waitForExistence(timeout: 5))
+      assertAnyExists(app, standings)
+
+      // This stage preloads Standings only. The other tabs ask the server, which launchApp
+      // points at a closed port, so they show their Retry state.
+      app.buttons["league.tab.hallOfFame"].tap()
+      assertAnyExists(app, hall + ["league.hallRetryButton"])
+      dismissNoticeIfShown(app)
+      app.buttons["league.tab.reports"].tap()
+      assertAnyExists(app, reports + ["league.reportsRetryButton"])
+      dismissNoticeIfShown(app)
+      app.buttons["league.tab.standings"].tap()
+      assertAnyExists(app, standings)
+
+      app.buttons["league.closeButton"].tap()
+      XCTAssertTrue(app.buttons["home.playOnlineButton"].waitForExistence(timeout: 5))
+
+      // Each tab's content, from its own preloaded stage.
+      assertAnyExists(launchApp(stage: "league-hall"), hall)
+      assertAnyExists(launchApp(stage: "league-matrix"), reports)
+    #else
+      throw XCTSkip("The league launch stages exist only in Debug builds")
+    #endif
+  }
+
+  // MARK: - Helpers
+
+  private func launchApp(stage: String) -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "--surrealpolitik-seed", "1924", "--surrealpolitik-stage", stage,
+      // Debug override: a closed loopback port, so no test reaches the live server.
+      "--surrealpolitik-server-url", "http://127.0.0.1:9",
+    ]
+    app.launch()
+    return app
+  }
+
+  /// The League's failure notice covers its tab bar, so close it before the next tab tap.
+  private func dismissNoticeIfShown(_ app: XCUIApplication) {
+    let dismiss = app.buttons["Dismiss notice"]
+    guard dismiss.waitForExistence(timeout: 2) else { return }
+    let screenshot = XCTAttachment(screenshot: app.screenshot())
+    screenshot.name = "league-notice"
+    screenshot.lifetime = .keepAlways
+    add(screenshot)
+    dismiss.tap()
+  }
+
+  /// Plays the debate on screen until the result appears and returns the turns played.
+  private func playToResult(_ app: XCUIApplication) -> Int {
+    let slices = ["left", "center", "right"].map { app.buttons["pinwheel.slot.\($0)"] }
+    let reveal = app.buttons["debate.primaryAction"]
+    let result = app.staticTexts["result.outcomeTitle"]
+
+    var turn = 0
+    while !result.exists && turn < 13 {
+      let slice = slices[turn % slices.count]
+      XCTAssertTrue(slice.waitForExistence(timeout: 4), "Missing pinwheel slice on turn \(turn)")
+      slice.tap()
+      // The app ignores a cast within 250ms of focusing a slice.
+      Thread.sleep(forTimeInterval: 0.3)
+      slice.tap()
+      XCTAssertTrue(reveal.waitForExistence(timeout: 4), "Missing reveal action on turn \(turn)")
+      reveal.tap()
+      turn += 1
+    }
+    return turn
+  }
+
+  private func tapSelecting(_ button: XCUIElement) {
+    XCTAssertTrue(button.waitForExistence(timeout: 3), "Missing \(button)")
+    button.tap()
+    XCTAssertTrue(button.isSelected, "Not selected after tap: \(button)")
+  }
+
+  @discardableResult
+  private func tapVisibleQuizChoice(_ app: XCUIApplication) -> XCUIElement {
+    let choices = ["radical", "liberal", "moderate"].map { app.buttons["quiz.choice.\($0)"] }
+    XCTAssertTrue(choices[0].waitForExistence(timeout: 4))
+    guard let choice = choices.first(where: \.isHittable) else {
+      XCTFail("No visible quiz choice")
+      return choices[0]
+    }
+    choice.tap()
+    return choice
+  }
+
+  private func waitForLabel(of element: XCUIElement, toContain text: String) -> Bool {
+    wait(for: element, matching: NSPredicate(format: "label CONTAINS %@", text))
+  }
+
+  private func waitForLabel(of element: XCUIElement, toDifferFrom text: String) -> Bool {
+    wait(for: element, matching: NSPredicate(format: "exists == true AND label != %@", text))
+  }
+
+  private func wait(for element: XCUIElement, matching predicate: NSPredicate) -> Bool {
+    let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
+    return XCTWaiter().wait(for: [expectation], timeout: 4) == .completed
+  }
+
+  private func assertAnyExists(
+    _ app: XCUIApplication, _ identifiers: [String], file: StaticString = #filePath,
+    line: UInt = #line
+  ) {
+    let match = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier IN %@", identifiers))
+    XCTAssertTrue(
+      match.firstMatch.waitForExistence(timeout: 5), "None of \(identifiers) exist", file: file,
+      line: line)
+  }
+
+  /// `AvatarView` hides its fallback badge text from accessibility, so also check its label.
+  private func assertNoFallbacksOrErrors(
+    _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    XCTAssertFalse(app.staticTexts["STATIC PORTRAIT"].exists, file: file, line: line)
+    XCTAssertFalse(app.staticTexts["UNKNOWN PART"].exists, file: file, line: line)
+    let fallbacks = app.descendants(matching: .any).matching(
+      NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "fallback for", "unknown part"))
+    XCTAssertFalse(fallbacks.firstMatch.exists, "Avatar fallback shown", file: file, line: line)
+    XCTAssertFalse(app.otherElements["surreal.errorBanner"].exists, file: file, line: line)
+    XCTAssertFalse(app.staticTexts["surreal.errorBanner"].exists, file: file, line: line)
+  }
 }

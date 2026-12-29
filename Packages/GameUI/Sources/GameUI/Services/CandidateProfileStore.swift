@@ -6,6 +6,7 @@ import GameCore
 public nonisolated enum CandidateProfileError: Error, Equatable, Sendable {
   case corruptedLookData(accountKey: String)
   case corruptedProfileData(accountKey: String)
+  case corruptedStageData(accountKey: String)
   case encodingFailed
 }
 
@@ -24,6 +25,8 @@ public protocol CandidateProfileStoring: AnyObject {
     _ profile: CategoryBaseProfile,
     accountKey: String
   ) throws(CandidateProfileError)
+  func loadStageLook(accountKey: String) throws(CandidateProfileError) -> StageLook?
+  func saveStageLook(_ stageLook: StageLook, accountKey: String) throws(CandidateProfileError)
   func clear(accountKey: String)
 }
 
@@ -88,10 +91,41 @@ public final class UserDefaultsCandidateProfileStore: CandidateProfileStoring {
     defaults.set(data, forKey: Self.profileKey(for: accountKey))
   }
 
+  public func loadStageLook(accountKey: String) throws(CandidateProfileError) -> StageLook? {
+    let key = Self.stageLookKey(for: accountKey)
+    guard defaults.object(forKey: key) != nil else { return nil }
+    guard let data = defaults.data(forKey: key) else {
+      throw .corruptedStageData(accountKey: accountKey)
+    }
+    do {
+      return try decoder.decode(StageLook.self, from: data)
+    } catch {
+      throw .corruptedStageData(accountKey: accountKey)
+    }
+  }
+
+  public func saveStageLook(
+    _ stageLook: StageLook,
+    accountKey: String
+  ) throws(CandidateProfileError) {
+    let data: Data
+    do {
+      data = try encoder.encode(stageLook)
+    } catch {
+      throw .encodingFailed
+    }
+    defaults.set(data, forKey: Self.stageLookKey(for: accountKey))
+  }
+
   public func clear(accountKey: String) {
     defaults.removeObject(forKey: Self.lookKey(for: accountKey))
     defaults.removeObject(forKey: "surrealpolitik.v2.profile.\(accountKey).look")
     defaults.removeObject(forKey: Self.profileKey(for: accountKey))
+    defaults.removeObject(forKey: Self.stageLookKey(for: accountKey))
+  }
+
+  public static func stageLookKey(for accountKey: String) -> String {
+    "surrealpolitik.v1.profile.\(accountKey).stageLook"
   }
 
   /// V3 look key for the 9-slot mix-and-match `CandidateLook` shape.
@@ -110,6 +144,7 @@ public final class UserDefaultsCandidateProfileStore: CandidateProfileStoring {
 public final class InMemoryCandidateProfileStore: CandidateProfileStoring {
   private var looks: [String: CandidateLook] = [:]
   private var profiles: [String: CategoryBaseProfile] = [:]
+  private var stageLooks: [String: StageLook] = [:]
 
   public init() {}
 
@@ -134,8 +169,20 @@ public final class InMemoryCandidateProfileStore: CandidateProfileStoring {
     profiles[accountKey] = profile
   }
 
+  public func loadStageLook(accountKey: String) throws(CandidateProfileError) -> StageLook? {
+    stageLooks[accountKey]
+  }
+
+  public func saveStageLook(
+    _ stageLook: StageLook,
+    accountKey: String
+  ) throws(CandidateProfileError) {
+    stageLooks[accountKey] = stageLook
+  }
+
   public func clear(accountKey: String) {
     looks.removeValue(forKey: accountKey)
     profiles.removeValue(forKey: accountKey)
+    stageLooks.removeValue(forKey: accountKey)
   }
 }

@@ -151,7 +151,7 @@ private actor StubOnlineMatchClient: OnlineMatchClient {
     continuation.yield(event)
   }
 
-  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook) async {}
+  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook, stageLook: StageLook?) async {}
   func leaveQueue() async {}
   func submitMove(turnIndex: Int, ideology: Ideology) async {}
   func quitMatch() async {}

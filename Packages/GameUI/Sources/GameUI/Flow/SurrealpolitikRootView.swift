@@ -29,13 +29,13 @@ public struct SurrealpolitikRootView: View {
       Group {
         switch model.screen {
         case .home:
-          HomeView(model: model, accountModel: accountModel)
+          HomeView(model: model, accountModel: accountModel, isActive: !hasActiveOverlay)
         case .quiz:
           AlignmentQuizView(model: model)
         case .customizer:
-          CustomizerView(model: model)
+          CustomizerView(model: model, isActive: !hasActiveOverlay)
         case .debate:
-          DebateView(model: model)
+          DebateView(model: model, isActive: !hasActiveOverlay)
         case .result:
           MatchResultView(model: model, accountModel: accountModel)
         case .league:

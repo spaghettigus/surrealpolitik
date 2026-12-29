@@ -7,13 +7,19 @@ import SwiftUI
 public struct HomeView: View {
   public let model: MatchFlowModel
   public let accountModel: AccountSessionModel?
+  public let isActive: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-  public init(model: MatchFlowModel, accountModel: AccountSessionModel? = nil) {
+  public init(
+    model: MatchFlowModel,
+    accountModel: AccountSessionModel? = nil,
+    isActive: Bool = true
+  ) {
     self.model = model
     self.accountModel = accountModel
+    self.isActive = isActive
   }
 
   public var body: some View {
@@ -24,59 +30,139 @@ public struct HomeView: View {
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
-      ZStack(alignment: .top) {
-        TheaterStageBackdrop(
-          route: .home,
-          showBoardFloor: false,
-          dimmed: false,
-          spotlightSide: .centerSolo
-        )
-
-        VStack(spacing: 0) {
-          topBar(isCompactSE: isCompactSE)
-            .frame(maxWidth: contentMaxW)
-            .padding(.horizontal, 16)
-            .padding(.top, isCompactSE ? 4 : 8)
-
-          // Stage viewport: fills exact room above sheet; floor & avatar always grounded together!
-          GeometryReader { stageProxy in
-            let stageH = stageProxy.size.height
-            let avatarH = min(max(160, stageH - 34), isRegular ? 580 : 375)
-
-            ZStack(alignment: .bottom) {
-              StageFloorBand(
-                height: isRegular ? 64 : 44,
-                horizontalInset: theme.curtainWidth(for: .home, containerWidth: w)
+      VStack(spacing: 0) {
+        PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
+          Text("SURREALPOLITIK")
+            .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
+            .tracking(isCompactSE ? 1.0 : 1.3)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .accessibilityAddTraits(.isHeader)
+        } center: {
+          EmptyView()
+        } trailing: {
+          HStack(spacing: 6) {
+            if let accountModel {
+              Button {
+                accountModel.openAccountOrSignIn()
+              } label: {
+                HStack(spacing: 5) {
+                  Image(
+                    systemName: accountModel.isSignedIn
+                      ? "person.crop.circle.fill" : "person.crop.circle"
+                  )
+                  .font(.caption.weight(.bold))
+                  .foregroundStyle(
+                    accountModel.isSignedIn ? theme.palette.youGold : theme.palette.inkSecondary
+                  )
+                  Text(accountModel.homeAccountPillTitle)
+                    .font(theme.typography.hudPill)
+                    .foregroundStyle(theme.palette.inkPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.76)
+                }
+                .padding(.horizontal, isCompactSE ? 10 : 12)
+                .frame(minHeight: theme.metrics.minTapTarget)
+                .background(theme.palette.vellumElevated, in: Capsule())
+                .overlay(
+                  Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+                )
+              }
+              .buttonStyle(.plain)
+              .accessibilityIdentifier("home.accountButton")
+              .accessibilityLabel(
+                accountModel.isSignedIn
+                  ? "Account, \(accountModel.homeAccountPillTitle)"
+                  : "Sign In"
               )
-
-              AvatarView(
-                look: model.playerLook,
-                pose: .idle,
-                mirrored: true,
-                shoutTriggerCount: model.playerShoutCount
-              )
-              .frame(height: avatarH)
-              .padding(.bottom, isRegular ? 14 : 4)
             }
-            .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+
+            Button {
+              model.toggleMute()
+            } label: {
+              Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(theme.palette.inkPrimary)
+                .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
+                .background(theme.palette.vellumElevated, in: Circle())
+                .overlay(
+                  Circle().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("home.muteButton")
+            .accessibilityLabel(model.isMuted ? "Unmute sound effects" : "Mute sound effects")
+          }
+        }
+        .zIndex(2)
+
+        ZStack(alignment: .top) {
+          TheaterStageBackdrop(
+            route: .home,
+            showBoardFloor: false,
+            dimmed: false,
+            spotlightSide: .centerSolo,
+            ignoresTopSafeArea: false,
+            stageLook: model.playerStageLook,
+            isActive: isActive
+          )
+
+          VStack(spacing: 0) {
+            // Stage viewport: fills exact room above sheet; floor, podium & avatar always grounded!
+            GeometryReader { stageProxy in
+              let stageH = stageProxy.size.height
+              let avatarH = min(max(150, stageH - 28), isRegular ? 560 : 355)
+
+              ZStack(alignment: .bottom) {
+                StageFloorBand(
+                  height: isRegular ? 64 : 44,
+                  horizontalInset: theme.curtainWidth(for: .home, containerWidth: w),
+                  stageThemeId: model.playerStageLook.resolvedThemeForRendering.id,
+                  isFootlightsEnabled: model.playerStageLook.resolvedLightingForRendering.id
+                    == StageCatalog.gildedFootlightsId
+                )
+
+                HStack(alignment: .bottom, spacing: isCompactSE ? -18 : -10) {
+                  AvatarView(
+                    look: model.playerLook,
+                    pose: .idle,
+                    mirrored: true,
+                    shoutTriggerCount: model.playerShoutCount,
+                    isActive: isActive
+                  )
+                  .frame(height: avatarH)
+
+                  StagePodiumView(
+                    podiumId: model.playerStageLook.resolvedPodiumForRendering.id,
+                    height: max(68, avatarH * 0.34)
+                  )
+                  .padding(.bottom, 2)
+                }
+                .padding(.bottom, isRegular ? 14 : 4)
+              }
+              .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            homeSheet(isCompactSE: isCompactSE)
+              .frame(maxWidth: contentMaxW)
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-          homeSheet(isCompactSE: isCompactSE)
+          if let notice = activeBannerMessage {
+            SurrealErrorBanner(message: notice) {
+              model.dismissError()
+              accountModel?.dismissBannerNotice()
+            }
             .frame(maxWidth: contentMaxW)
-        }
-        .frame(width: w, height: h)
-
-        if let notice = activeBannerMessage {
-          SurrealErrorBanner(message: notice) {
-            model.dismissError()
-            accountModel?.dismissBannerNotice()
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
           }
-          .frame(maxWidth: contentMaxW)
-          .padding(.horizontal, 16)
-          .padding(.top, isCompactSE ? 58 : 70)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
+      .frame(width: w, height: h)
     }
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
@@ -84,69 +170,6 @@ public struct HomeView: View {
   private var activeBannerMessage: String? {
     let parts = [model.errorMessage, accountModel?.bannerNotice].compactMap { $0 }
     return parts.isEmpty ? nil : parts.joined(separator: " ")
-  }
-
-  private func topBar(isCompactSE: Bool) -> some View {
-    HStack(spacing: 8) {
-      Text("SURREALPOLITIK")
-        .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
-        .tracking(isCompactSE ? 1.0 : 1.3)
-        .foregroundStyle(theme.palette.inkPrimary)
-        .lineLimit(1)
-        .minimumScaleFactor(0.85)
-        .padding(.horizontal, isCompactSE ? 10 : 12)
-        .frame(minHeight: theme.metrics.minTapTarget)
-        .editorialFloatingPill()
-        .layoutPriority(1)
-        .accessibilityAddTraits(.isHeader)
-
-      Spacer(minLength: 4)
-
-      if let accountModel {
-        Button {
-          accountModel.openAccountOrSignIn()
-        } label: {
-          HStack(spacing: 5) {
-            Image(
-              systemName: accountModel.isSignedIn ? "person.crop.circle.fill" : "person.crop.circle"
-            )
-            .font(.caption.weight(.bold))
-            .foregroundStyle(
-              accountModel.isSignedIn ? theme.palette.youGold : theme.palette.inkSecondary
-            )
-            Text(accountModel.homeAccountPillTitle)
-              .font(theme.typography.hudPill)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .lineLimit(1)
-              .minimumScaleFactor(0.76)
-          }
-          .padding(.horizontal, isCompactSE ? 10 : 13)
-          .frame(minHeight: theme.metrics.minTapTarget)
-          .editorialFloatingPill()
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("home.accountButton")
-        .accessibilityLabel(
-          accountModel.isSignedIn
-            ? "Account, \(accountModel.homeAccountPillTitle)"
-            : "Sign In"
-        )
-      }
-
-      Button {
-        model.toggleMute()
-      } label: {
-        Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-          .font(.footnote.weight(.bold))
-          .foregroundStyle(theme.palette.inkPrimary)
-          .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-          .editorialFloatingPill(isCircle: true)
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("home.muteButton")
-      .accessibilityLabel(model.isMuted ? "Unmute sound effects" : "Mute sound effects")
-    }
-    .dynamicTypeSize(...DynamicTypeSize.large)
   }
 
   private func homeSheet(isCompactSE: Bool) -> some View {

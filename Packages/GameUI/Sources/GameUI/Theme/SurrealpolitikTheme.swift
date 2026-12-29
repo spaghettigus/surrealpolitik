@@ -38,6 +38,21 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let stageBoardsLine: Color
     public let spotlightWarm: Color
 
+    // Midnight Grand Opera dark-stage & Gilded Footlights tokens
+    public let operaNightTop: Color
+    public let operaNightMid: Color
+    public let operaNightBottom: Color
+    public let operaBrassRule: Color
+    public let operaDaylightAmbient: Color
+    public let footlightGlowMid: Color
+    public let footlightGlowBase: Color
+    public let footlightBeamGold: Color
+    public let footlightMoteGold: Color
+    public let darkStageYouSpotlight: Color
+    public let darkStageOppSpotlight: Color
+    public let darkStageSoloSpotlight: Color
+    public let darkStageRevealStar: Color
+
     // Archival cotton-paper editorial iOS chrome
     public let vellumSheet: Color
     public let vellumElevated: Color
@@ -90,6 +105,19 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       stageBoards: Color(red: 0.957, green: 0.949, blue: 0.925),
       stageBoardsLine: Color(red: 0.784, green: 0.769, blue: 0.729),
       spotlightWarm: Color(red: 1.0, green: 0.976, blue: 0.922),
+      operaNightTop: Color(red: 0.055, green: 0.067, blue: 0.145),
+      operaNightMid: Color(red: 0.086, green: 0.098, blue: 0.200),
+      operaNightBottom: Color(red: 0.125, green: 0.114, blue: 0.192),
+      operaBrassRule: Color(red: 0.86, green: 0.68, blue: 0.30),
+      operaDaylightAmbient: Color(red: 0.64, green: 0.74, blue: 0.95),
+      footlightGlowMid: Color(red: 0.94, green: 0.74, blue: 0.34),
+      footlightGlowBase: Color(red: 0.98, green: 0.80, blue: 0.40),
+      footlightBeamGold: Color(red: 0.98, green: 0.84, blue: 0.48),
+      footlightMoteGold: Color(red: 0.99, green: 0.87, blue: 0.54),
+      darkStageYouSpotlight: Color(red: 0.96, green: 0.76, blue: 0.36),
+      darkStageOppSpotlight: Color(red: 0.45, green: 0.66, blue: 0.98),
+      darkStageSoloSpotlight: Color(red: 0.98, green: 0.85, blue: 0.52),
+      darkStageRevealStar: Color(red: 1.0, green: 0.949, blue: 0.761),
       vellumSheet: Color(red: 0.988, green: 0.984, blue: 0.973),
       vellumElevated: Color(red: 1.0, green: 1.0, blue: 1.0),
       lockedStone: Color(red: 0.945, green: 0.941, blue: 0.925),

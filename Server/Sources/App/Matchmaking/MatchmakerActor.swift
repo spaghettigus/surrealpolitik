@@ -90,7 +90,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     let bases: CategoryBaseProfile
     let look: CandidateLook
     switch JoinQueueValidator.validate(join) {
-    case .valid(let validBases, let validLook):
+    case .valid(let validBases, let validLook, _):
       (bases, look) = (validBases, validLook)
     case .incompleteBases:
       return await fail(channel, .incompleteBases, clientSeq)

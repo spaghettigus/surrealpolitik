@@ -1,3 +1,4 @@
+import GameClient
 import GameCore
 
 /// Plays an offline match against `ComputerOpponent`, answering every call synchronously.
@@ -17,6 +18,7 @@ public final class LocalMatchDriver: MatchDriving {
   private var opponentRng: SeededRandomNumberGenerator
   private var strategy: ComputerStrategy = .strategist
   private var opponentLook: CandidateLook = .vultureSenator
+  private var activeStage: ClientMatchStage = ClientMatchStage()
 
   public init(
     seed: UInt64 = .random(in: 1...UInt64.max),
@@ -41,6 +43,14 @@ public final class LocalMatchDriver: MatchDriving {
       opponentRng = SeededRandomNumberGenerator(seed: Self.opponentSeed(from: seed))
     }
     strategy = request.opponentStrategy
+    // Offline Practice always plays on the player's own Home theater stage & podium!
+    activeStage = ClientMatchStage(
+      host: .you,
+      activeThemeId: request.playerStageLook.themeId,
+      activeLightingId: request.playerStageLook.lightingId,
+      yourPodiumId: request.playerStageLook.podiumId,
+      opponentPodiumId: StageCatalog.broadsheetLecternId
+    )
 
     // Draw order (look, bases, schedule) is what makes a seed replay the same match.
     let rivals: [CandidateLook] = [
@@ -148,7 +158,8 @@ public final class LocalMatchDriver: MatchDriving {
       visibleState: state.visibleState(for: .playerOne),
       rules: state.rules,
       opponentLook: opponentLook,
-      opponentName: Self.opponentName(for: opponentLook)
+      opponentName: Self.opponentName(for: opponentLook),
+      stage: activeStage
     )
   }
 

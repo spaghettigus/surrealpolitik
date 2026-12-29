@@ -23,6 +23,7 @@ public struct CustomizerView: View {
   }
 
   public let model: MatchFlowModel
+  public let isActive: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -38,8 +39,9 @@ public struct CustomizerView: View {
   @State private var mixerSaturation: Double = 72
   @State private var mixerLightness: Double = 50
 
-  public init(model: MatchFlowModel) {
+  public init(model: MatchFlowModel, isActive: Bool = true) {
     self.model = model
+    self.isActive = isActive
   }
 
   public var body: some View {
@@ -113,7 +115,9 @@ public struct CustomizerView: View {
             showBoardFloor: false,
             dimmed: false,
             spotlightSide: .centerSolo,
-            ignoresTopSafeArea: false
+            ignoresTopSafeArea: false,
+            stageLook: model.activeWardrobeStageLook,
+            isActive: isActive
           )
 
           VStack(spacing: 0) {
@@ -127,7 +131,10 @@ public struct CustomizerView: View {
               ZStack(alignment: .bottom) {
                 StageFloorBand(
                   height: isRegular ? 58 : 42,
-                  horizontalInset: theme.curtainWidth(for: .customizer, containerWidth: w)
+                  horizontalInset: theme.curtainWidth(for: .customizer, containerWidth: w),
+                  stageThemeId: model.activeWardrobeStageLook.resolvedThemeForRendering.id,
+                  isFootlightsEnabled: model.activeWardrobeStageLook.resolvedLightingForRendering.id
+                    == StageCatalog.gildedFootlightsId
                 )
 
                 AvatarView(
@@ -136,12 +143,24 @@ public struct CustomizerView: View {
                   mirrored: true,
                   shoutTriggerCount: model.playerShoutCount,
                   winTriggerCount: model.playerWinCount,
-                  loseTriggerCount: model.playerLoseCount
+                  loseTriggerCount: model.playerLoseCount,
+                  isActive: isActive
                 )
                 .frame(height: avatarH)
                 .padding(.bottom, isRegular ? 12 : 4)
               }
               .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+              .overlay(alignment: .bottomTrailing) {
+                if selectedSection == .stage {
+                  StagePodiumView(
+                    podiumId: model.activeWardrobeStageLook.resolvedPodiumForRendering.id,
+                    height: max(68, avatarH * 0.36)
+                  )
+                  .padding(.trailing, isRegular ? 54 : (isCompactSE ? 18 : 26))
+                  .padding(.bottom, isRegular ? 14 : 6)
+                  .transition(.opacity)
+                }
+              }
               .overlay(alignment: .top) {
                 if model.isPreviewingLockedPassItems {
                   lockedPreviewBanner
@@ -174,7 +193,9 @@ public struct CustomizerView: View {
       )
     }
     .onAppear {
-      if model.customizerPreviewPose == .dancing {
+      if model.previewedLockedStageCount > 0 {
+        selectedSection = .stage
+      } else if model.customizerPreviewPose == .dancing {
         selectedSection = .emotes
         selectedEmoteSlot = .dance
       } else if selectedSlot == .head,
@@ -903,70 +924,129 @@ public struct CustomizerView: View {
 
   private func stagePreviewTray(isCompactSE: Bool, isRegular: Bool) -> some View {
     let trayHeight: CGFloat = isCompactSE ? 214 : (isRegular ? 238 : 246)
-    let season = PassCatalog.season1
+    let activeStage = model.activeWardrobeStageLook
 
     return ScrollView {
-      VStack(spacing: 10) {
-        HStack(spacing: 12) {
-          VStack(alignment: .leading, spacing: 3) {
-            Text("Standard Broadsheet")
-              .font(theme.typography.sectionHeader)
-              .foregroundStyle(theme.palette.inkPrimary)
-            Text("Free base theater · Fine Cotton arch & perspective floorboards")
-              .font(theme.typography.questionDetail)
-              .foregroundStyle(theme.palette.inkSecondary)
-              .fixedSize(horizontal: false, vertical: true)
-          }
-          Spacer(minLength: 8)
-          Text("ACTIVE")
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(theme.palette.youGoldSurface, in: Capsule())
-            .overlay(Capsule().stroke(theme.palette.hudEspresso, lineWidth: 1.5))
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(
-          RoundedRectangle(cornerRadius: 14)
-            .stroke(theme.palette.hudEspresso, lineWidth: 1.5)
+      VStack(alignment: .leading, spacing: 10) {
+        stagePartRow(
+          header: "THEATER (HOME / AWAY 50-50)",
+          options: StageCatalog.allThemes.map { ($0.id, $0.shortLabel, $0.unlock) },
+          activeId: activeStage.themeId,
+          slot: .theme
         )
 
-        HStack(spacing: 12) {
-          VStack(alignment: .leading, spacing: 3) {
-            Text(season.title)
-              .font(theme.typography.sectionHeader)
-              .foregroundStyle(theme.palette.inkPrimary)
-            Text(
-              "Home / Away 50-50 theater & podium · \(season.subtitle) Level \(season.maxLevel) Capstone"
-            )
-            .font(theme.typography.questionDetail)
-            .foregroundStyle(theme.palette.inkSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-          }
-          Spacer(minLength: 8)
-          Text("LV \(season.maxLevel)")
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.youGoldDeep)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(theme.palette.youGoldSurface, in: Capsule())
-            .overlay(Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 1))
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(
-          RoundedRectangle(cornerRadius: 14)
-            .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+        stagePartRow(
+          header: "PERSONAL PODIUM",
+          options: StageCatalog.allPodiums.map { ($0.id, $0.shortLabel, $0.unlock) },
+          activeId: activeStage.podiumId,
+          slot: .podium
+        )
+
+        stagePartRow(
+          header: "STAGE LIGHTING",
+          options: StageCatalog.allLighting.map { ($0.id, $0.shortLabel, $0.unlock) },
+          activeId: activeStage.lightingId,
+          slot: .lighting
         )
       }
       .padding(.vertical, 2)
     }
     .frame(height: trayHeight)
     .accessibilityIdentifier("customizer.stageTray")
+  }
+
+  private func stagePartRow(
+    header: String,
+    options: [(id: String, label: String, unlock: CosmeticUnlock)],
+    activeId: String,
+    slot: StagePartSlot
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(spacing: 6) {
+        Text(header)
+          .font(theme.typography.jewelBadge)
+          .foregroundStyle(theme.palette.inkSecondary)
+
+        if !options.contains(where: { $0.id == activeId }) {
+          Text("Update to see")
+            .font(theme.typography.jewelBadge)
+            .foregroundStyle(theme.palette.loseCrimson)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(theme.palette.vellumElevated, in: Capsule())
+            .overlay(Capsule().stroke(theme.palette.loseCrimson.opacity(0.6), lineWidth: 0.8))
+        }
+      }
+
+      HStack(spacing: 8) {
+        ForEach(options, id: \.id) { opt in
+          let isSelected = activeId == opt.id
+          let isOwned = PassProgressEngine.isOwned(
+            unlock: opt.unlock, entitlements: model.passEntitlements)
+          let badgeText: String? =
+            if opt.unlock.isFreeBase || isOwned {
+              nil
+            } else if opt.unlock.isCapstone {
+              "LV 11 ★"
+            } else if let level = opt.unlock.level {
+              "LV \(level)"
+            } else {
+              "PASS"
+            }
+          let unlockSpoken: String =
+            if opt.unlock.isFreeBase || isOwned {
+              "Unlocked"
+            } else if opt.unlock.isCapstone {
+              "Pass 1 Capstone, Level 11, preview only"
+            } else if let level = opt.unlock.level {
+              "Pass 1, Level \(level), preview only"
+            } else {
+              "Pass 1 Instant Package, preview only"
+            }
+
+          Button {
+            model.selectStagePart(opt.id, for: slot)
+          } label: {
+            HStack(spacing: 6) {
+              Text(opt.label)
+                .font(theme.typography.sliceMeta)
+                .foregroundStyle(isSelected ? theme.palette.inkPrimary : theme.palette.inkSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+
+              Spacer(minLength: 4)
+
+              if let badgeText {
+                Text(badgeText)
+                  .font(theme.typography.jewelBadge)
+                  .foregroundStyle(theme.palette.youGoldDeep)
+                  .padding(.horizontal, 6)
+                  .padding(.vertical, 2)
+                  .background(theme.palette.youGoldSurface, in: Capsule())
+                  .overlay(Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 0.8))
+              }
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+            .background(
+              isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
+              in: RoundedRectangle(cornerRadius: 12)
+            )
+            .overlay {
+              RoundedRectangle(cornerRadius: 12)
+                .stroke(
+                  isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
+                  lineWidth: isSelected ? 1.8 : theme.metrics.hairlineWidth
+                )
+            }
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("customizer.stage.\(slot.rawValue).\(opt.id)")
+          .accessibilityLabel("\(opt.label), \(unlockSpoken)")
+          .accessibilityAddTraits(isSelected ? .isSelected : [])
+        }
+      }
+    }
   }
 
   // MARK: - Helpers

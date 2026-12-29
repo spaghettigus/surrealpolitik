@@ -25,7 +25,8 @@ public enum WireProjector {
     yourLook: CandidateLook,
     opponentLook: CandidateLook,
     yourUsername: String? = nil,
-    opponentUsername: String? = nil
+    opponentUsername: String? = nil,
+    stage: WireMatchStage? = nil
   ) -> WireMatchSetup {
     let yourProfile = seat == .playerOne ? state.p1Bases : state.p2Bases
     let opponentProfile = seat == .playerOne ? state.p2Bases : state.p1Bases
@@ -37,7 +38,32 @@ public enum WireProjector {
       yourBases: prunedBases(yourProfile, for: state.schedule),
       opponentBases: prunedBases(opponentProfile, for: state.schedule),
       yourUsername: yourUsername,
-      opponentUsername: opponentUsername
+      opponentUsername: opponentUsername,
+      stage: stage
+    )
+  }
+
+  /// Projects a fair 50/50 Home/Away stage assignment relative to `viewer`.
+  public static func stage(
+    hostSeat: PlayerSeat,
+    p1Stage: StageLook,
+    p2Stage: StageLook,
+    viewer: PlayerSeat
+  ) -> WireMatchStage {
+    let hostStage = hostSeat == .playerOne ? p1Stage : p2Stage
+    let yourStage = viewer == .playerOne ? p1Stage : p2Stage
+    let opponentStage = viewer == .playerOne ? p2Stage : p1Stage
+    let wireHost: WireStageHost =
+      switch StageHostCoinFlip.relativeHost(hostSeat: hostSeat, viewer: viewer) {
+      case .you: .you
+      case .opponent: .opponent
+      }
+    return WireMatchStage(
+      host: wireHost,
+      activeThemeId: hostStage.themeId,
+      activeLightingId: hostStage.lightingId,
+      yourPodiumId: yourStage.podiumId,
+      opponentPodiumId: opponentStage.podiumId
     )
   }
 
@@ -151,7 +177,7 @@ public enum WireProjector {
 }
 
 public enum JoinQueueValidationResult: Equatable, Hashable, Sendable {
-  case valid(CategoryBaseProfile, CandidateLook)
+  case valid(CategoryBaseProfile, CandidateLook, StageLook)
   case incompleteBases
   case invalidLook(unknownParts: [String: String])
 }
@@ -168,6 +194,9 @@ public enum JoinQueueValidator {
       return .invalidLook(unknownParts: issues)
     }
 
-    return .valid(CategoryBaseProfile(bases: join.bases), join.look)
+    // Substitute free defaults for any unknown future stage IDs so newer clients are never
+    // blocked from queuing on an older server, while preserving known Pass IDs for ownership checks.
+    let stageLook = (join.stageLook ?? .standardBroadsheet).sanitizedForUnknownParts()
+    return .valid(CategoryBaseProfile(bases: join.bases), join.look, stageLook)
   }
 }

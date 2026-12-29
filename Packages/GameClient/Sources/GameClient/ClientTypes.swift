@@ -207,6 +207,43 @@ public struct ClientTurnDeadline: Equatable, Sendable {
   }
 }
 
+public struct ClientMatchStage: Equatable, Hashable, Sendable {
+  /// `nil` when the server omitted `stage` (older server) or returned an unknown host kind.
+  public let host: RelativeStageHost?
+  public let activeThemeId: String
+  public let activeLightingId: String
+  public let yourPodiumId: String
+  public let opponentPodiumId: String
+
+  public init(
+    host: RelativeStageHost? = nil,
+    activeThemeId: String = StageCatalog.standardBroadsheetId,
+    activeLightingId: String = StageCatalog.parlorDaylightId,
+    yourPodiumId: String = StageCatalog.broadsheetLecternId,
+    opponentPodiumId: String = StageCatalog.broadsheetLecternId
+  ) {
+    self.host = host
+    self.activeThemeId = activeThemeId
+    self.activeLightingId = activeLightingId
+    self.yourPodiumId = yourPodiumId
+    self.opponentPodiumId = opponentPodiumId
+  }
+
+  public var hostStageLook: StageLook {
+    let hostPodiumId: String =
+      switch host {
+      case .you: yourPodiumId
+      case .opponent: opponentPodiumId
+      case nil: StageCatalog.broadsheetLecternId
+      }
+    return StageLook(
+      themeId: activeThemeId,
+      podiumId: hostPodiumId,
+      lightingId: activeLightingId
+    )
+  }
+}
+
 public struct ClientMatchBoard: Equatable, Sendable {
   public let visibleState: PlayerVisibleMatchState
   public let rules: RuleSet
@@ -216,6 +253,7 @@ public struct ClientMatchBoard: Equatable, Sendable {
   public let deadline: ClientTurnDeadline?
   public let opponentConnected: Bool
   public let opponentHasLocked: Bool
+  public let stage: ClientMatchStage
 
   public init(
     visibleState: PlayerVisibleMatchState,
@@ -225,7 +263,8 @@ public struct ClientMatchBoard: Equatable, Sendable {
     opponentUsername: String? = nil,
     deadline: ClientTurnDeadline? = nil,
     opponentConnected: Bool = true,
-    opponentHasLocked: Bool = false
+    opponentHasLocked: Bool = false,
+    stage: ClientMatchStage = ClientMatchStage()
   ) {
     self.visibleState = visibleState
     self.rules = rules
@@ -235,6 +274,7 @@ public struct ClientMatchBoard: Equatable, Sendable {
     self.deadline = deadline
     self.opponentConnected = opponentConnected
     self.opponentHasLocked = opponentHasLocked
+    self.stage = stage
   }
 }
 

@@ -107,28 +107,55 @@ public final class MatchFlowModel {
   // Candidate profile & opponent setup
   public private(set) var playerLook: CandidateLook = .boarMagnate
   public private(set) var customizerPreviewLook: CandidateLook?
+  public private(set) var playerStageLook: StageLook = .standardBroadsheet
+  public private(set) var customizerPreviewStageLook: StageLook?
   public private(set) var opponentLook: CandidateLook = .vultureSenator
   public private(set) var playerBases: CategoryBaseProfile = .defaultSurrealProfile
   public private(set) var selectedStrategy: ComputerStrategy = .strategist
   public private(set) var customizerPreviewPose: CandidatePose = .idle
+  /// Current player Content Pass entitlements (updated from server / StoreKit in Steps 5-6).
+  public private(set) var passEntitlements: [String: PassEntitlement] = [:]
 
-  /// Live look rendered on stage in Wardrobe (includes any locked Pass #1 audition items).
+  /// Live look rendered on stage in Wardrobe (includes any locked Pass audition items).
   public var activeWardrobeLook: CandidateLook {
     customizerPreviewLook ?? playerLook
   }
 
+  /// Live modular stage rendered in Wardrobe (includes any locked Season 1 stage preview).
+  public var activeWardrobeStageLook: StageLook {
+    customizerPreviewStageLook ?? playerStageLook
+  }
+
+  /// Stage presentation active during the current debate (50/50 Home/Away online; always Home offline).
+  public var activeMatchStage: ClientMatchStage {
+    if let board {
+      return board.stage
+    }
+    return ClientMatchStage(
+      host: .you,
+      activeThemeId: playerStageLook.themeId,
+      activeLightingId: playerStageLook.lightingId,
+      yourPodiumId: playerStageLook.podiumId,
+      opponentPodiumId: StageCatalog.broadsheetLecternId
+    )
+  }
+
   /// Locked Content Pass wearable items currently auditioned live in Wardrobe.
   public var previewedLockedPassItems: [CosmeticItem] {
-    activeWardrobeLook.lockedPassItems
+    activeWardrobeLook.lockedPassItems(entitlements: passEntitlements)
   }
 
   /// Locked Content Pass emotes currently auditioned live in Wardrobe.
   public var previewedLockedPassEmotes: [EmoteItem] {
-    activeWardrobeLook.lockedPassEmotes
+    activeWardrobeLook.lockedPassEmotes(entitlements: passEntitlements)
+  }
+
+  public var previewedLockedStageCount: Int {
+    activeWardrobeStageLook.lockedStageUnlocks(entitlements: passEntitlements).count
   }
 
   public var previewedLockedCount: Int {
-    activeWardrobeLook.lockedPassCount()
+    activeWardrobeLook.lockedPassCount(entitlements: passEntitlements) + previewedLockedStageCount
   }
 
   public var isPreviewingLockedPassItems: Bool {
@@ -142,13 +169,17 @@ public final class MatchFlowModel {
   public private(set) var lastResolution: VisibleTurnResolution?
   public private(set) var gameplayErrorMessage: String?
   public private(set) var lookPersistenceError: String?
+  public private(set) var stagePersistenceError: String?
   public private(set) var profilePersistenceError: String?
 
   /// Combined active error/persistence notice displayed across all screens.
   public var errorMessage: String? {
-    let parts = [gameplayErrorMessage, lookPersistenceError, profilePersistenceError].compactMap {
-      $0
-    }
+    let parts = [
+      gameplayErrorMessage,
+      lookPersistenceError,
+      stagePersistenceError,
+      profilePersistenceError,
+    ].compactMap { $0 }
     return parts.isEmpty ? nil : parts.joined(separator: " ")
   }
 
@@ -207,6 +238,8 @@ public final class MatchFlowModel {
   private var matchCounter: UInt64 = 0
   private var lastFocusChangedAt: ContinuousClock.Instant?
   private var isForfeitingOnlineMatch: Bool = false
+  private var didEditLookInCustomizer: Bool = false
+  private var didEditStageInCustomizer: Bool = false
 
   private var activeDriver: any MatchDriving {
     isOnlineSession ? (onlineDriver ?? driver) : driver
@@ -652,14 +685,26 @@ public final class MatchFlowModel {
   public func openCustomizer() {
     customizerPreviewPose = .idle
     customizerPreviewLook = nil
+    customizerPreviewStageLook = nil
+    didEditLookInCustomizer = false
+    didEditStageInCustomizer = false
     soundPlayer.play(.paperRustle)
     screen = .customizer
   }
 
   public func closeCustomizer() {
-    // Discard any unowned Content Pass try-on preview so saved playerLook stays owned & valid.
+    // Discard any unowned Content Pass try-on preview so saved look & stage stay owned & valid.
+    // Only persist slots the player actually modified so opening Wardrobe never overwrites corrupted data.
     customizerPreviewLook = nil
-    persistLook()
+    customizerPreviewStageLook = nil
+    if didEditLookInCustomizer {
+      persistLook()
+    }
+    if didEditStageInCustomizer {
+      persistStageLook()
+    }
+    didEditLookInCustomizer = false
+    didEditStageInCustomizer = false
     soundPlayer.play(.paperRustle)
     screen = .home
   }
@@ -700,11 +745,22 @@ public final class MatchFlowModel {
   /// Base-free items persist immediately to `playerLook`; Pass items audition live on stage
   /// inside `customizerPreviewLook` without overwriting the player's owned saved look.
   public func selectPart(_ value: String, for slot: CandidatePartSlot) {
-    if CosmeticCatalog.isFreeBase(slot: slot, id: value) {
+    let isOwned: Bool =
+      if slot == .silkColor {
+        AccessoryPalette(rawValue: value) != nil
+      } else if let item = CosmeticCatalog.item(slot: slot, id: value) {
+        PassProgressEngine.isOwned(unlock: item.unlock, entitlements: passEntitlements)
+      } else {
+        false
+      }
+
+    if isOwned {
       playerLook.setValue(value, for: slot)
+      didEditLookInCustomizer = true
       if var preview = customizerPreviewLook {
         preview.setValue(value, for: slot)
-        customizerPreviewLook = preview.lockedPassCount() == 0 ? nil : preview
+        customizerPreviewLook =
+          preview.lockedPassCount(entitlements: passEntitlements) == 0 ? nil : preview
       }
       soundPlayer.play(.wheelClick)
       persistLook()
@@ -723,6 +779,7 @@ public final class MatchFlowModel {
     guard slot != .silkColor else { return }
     let clamped = rgb.map { TintGamut.clamp($0) }
     playerLook.setTintRGB(clamped, for: slot)
+    didEditLookInCustomizer = true
     if var preview = customizerPreviewLook {
       preview.setTintRGB(clamped, for: slot)
       customizerPreviewLook = preview
@@ -734,6 +791,7 @@ public final class MatchFlowModel {
   /// Resets every wearable element back to the artist's original hand-painted colors.
   public func clearAllSlotColors() {
     playerLook.clearAllCustomColors()
+    didEditLookInCustomizer = true
     if var preview = customizerPreviewLook {
       preview.clearAllCustomColors()
       customizerPreviewLook = preview
@@ -750,11 +808,17 @@ public final class MatchFlowModel {
       case .reaction: .shocked
       case .dance: .dancing
       }
-    if CosmeticCatalog.isFreeBase(emoteSlot: slot, id: emoteId) {
+    let isOwned =
+      CosmeticCatalog.emote(slot: slot, id: emoteId).map {
+        PassProgressEngine.isOwned(unlock: $0.unlock, entitlements: passEntitlements)
+      } ?? false
+    if isOwned {
       playerLook.setEmoteValue(emoteId, for: slot)
+      didEditLookInCustomizer = true
       if var preview = customizerPreviewLook {
         preview.setEmoteValue(emoteId, for: slot)
-        customizerPreviewLook = preview.lockedPassCount() == 0 ? nil : preview
+        customizerPreviewLook =
+          preview.lockedPassCount(entitlements: passEntitlements) == 0 ? nil : preview
       }
       persistLook()
     } else {
@@ -765,12 +829,48 @@ public final class MatchFlowModel {
     setCustomizerPreviewPose(previewPose)
   }
 
+  /// Selects a modular Stage Theme, Podium, or Lighting part.
+  /// Owned parts persist to `playerStageLook`; unowned Season Pass parts preview live in Wardrobe.
+  public func selectStagePart(_ id: String, for slot: StagePartSlot) {
+    let unlock: CosmeticUnlock? =
+      switch slot {
+      case .theme: StageCatalog.theme(id: id)?.unlock
+      case .podium: StageCatalog.podium(id: id)?.unlock
+      case .lighting: StageCatalog.lighting(id: id)?.unlock
+      }
+    let isOwned =
+      unlock.map { PassProgressEngine.isOwned(unlock: $0, entitlements: passEntitlements) }
+      ?? StageCatalog.isFreeBase(slot: slot, id: id)
+
+    if isOwned {
+      playerStageLook.setValue(id, for: slot)
+      didEditStageInCustomizer = true
+      if var preview = customizerPreviewStageLook {
+        preview.setValue(id, for: slot)
+        let stillLocked = !preview.lockedStageUnlocks(entitlements: passEntitlements).isEmpty
+        customizerPreviewStageLook = stillLocked ? preview : nil
+      }
+      soundPlayer.play(.wheelClick)
+      persistStageLook()
+    } else {
+      var preview = customizerPreviewStageLook ?? playerStageLook
+      preview.setValue(id, for: slot)
+      customizerPreviewStageLook = preview
+      soundPlayer.play(.wheelClick)
+    }
+  }
+
+  public func updatePassEntitlements(_ entitlements: [String: PassEntitlement]) {
+    passEntitlements = entitlements
+  }
+
   public func selectSilkColor(_ color: String) {
     selectPart(color, for: .silkColor)
   }
 
   public func revertLockedWardrobePreview() {
     customizerPreviewLook = nil
+    customizerPreviewStageLook = nil
     if customizerPreviewPose == .dancing {
       customizerPreviewPose = .idle
     }
@@ -780,6 +880,7 @@ public final class MatchFlowModel {
   public func dismissError() {
     gameplayErrorMessage = nil
     lookPersistenceError = nil
+    stagePersistenceError = nil
     profilePersistenceError = nil
   }
 
@@ -882,6 +983,7 @@ public final class MatchFlowModel {
       MatchRequest(
         playerBases: playerBases,
         playerLook: playerLook,
+        playerStageLook: playerStageLook,
         opponentStrategy: selectedStrategy,
         rules: defaultRules,
         seed: nil
@@ -987,6 +1089,7 @@ public final class MatchFlowModel {
       MatchRequest(
         playerBases: playerBases,
         playerLook: playerLook,
+        playerStageLook: playerStageLook,
         opponentStrategy: selectedStrategy,
         rules: defaultRules,
         seed: seed
@@ -1323,6 +1426,16 @@ public final class MatchFlowModel {
     } catch {
       profilePersistenceError = "Saved alignment profile could not be read; using defaults."
     }
+    do {
+      if let savedStage = try profileStore.loadStageLook(accountKey: accountKey) {
+        playerStageLook = savedStage
+        if !savedStage.isValid {
+          stagePersistenceError = "Update to see new stage gear."
+        }
+      }
+    } catch {
+      stagePersistenceError = "Saved theater stage could not be read; using default."
+    }
   }
 
   private func persistLook() {
@@ -1331,6 +1444,15 @@ public final class MatchFlowModel {
       lookPersistenceError = nil
     } catch {
       lookPersistenceError = "Could not save candidate wardrobe."
+    }
+  }
+
+  private func persistStageLook() {
+    do {
+      try profileStore.saveStageLook(playerStageLook, accountKey: accountKey)
+      stagePersistenceError = nil
+    } catch {
+      stagePersistenceError = "Could not save theater stage."
     }
   }
 
@@ -1457,6 +1579,38 @@ public final class MatchFlowModel {
     #endif
     case "debate":
       startMatch()
+    #if DEBUG
+      case "debate-opera":
+        playerLook = CandidateLook(
+          head: "boar",
+          arms: "tentacles",
+          legs: "spats",
+          body: "velvet_bow",
+          outfit: "morning_coat",
+          hair: "powdered_wig",
+          hat: "gilded_fez",
+          glasses: "cat_eye",
+          lapel: "gilded_gavel",
+          silkColor: AccessoryPalette.vermilion.rawValue,
+          slotColors: [.outfit: 0x2855C7, .arms: 0xCF387A]
+        )
+        playerStageLook = .midnightGrandOpera
+        startMatch()
+      case "customizer-stage-opera":
+        openCustomizer()
+        playerLook = CandidateLook(
+          head: "boar",
+          arms: "tentacles",
+          legs: "spats",
+          body: "velvet_bow",
+          outfit: "morning_coat",
+          hat: "gilded_fez",
+          glasses: "cat_eye",
+          silkColor: AccessoryPalette.gold.rawValue,
+          slotColors: [.outfit: 0x993440, .arms: 0x1FA3A8]
+        )
+        customizerPreviewStageLook = .midnightGrandOpera
+    #endif
     case "focus":
       startMatch()
       focusedIdeology = currentAnchor.shifted(by: -1)

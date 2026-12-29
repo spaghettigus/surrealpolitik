@@ -25,6 +25,7 @@ public nonisolated struct TurnDeadline: Sendable, Equatable {
 public nonisolated struct MatchRequest: Sendable, Equatable {
   public let playerBases: CategoryBaseProfile
   public let playerLook: CandidateLook
+  public let playerStageLook: StageLook
   public let opponentStrategy: ComputerStrategy
   public let rules: RuleSet
   /// Restarts the driver's randomness from this seed; `nil` continues its current random stream.
@@ -33,12 +34,14 @@ public nonisolated struct MatchRequest: Sendable, Equatable {
   public init(
     playerBases: CategoryBaseProfile,
     playerLook: CandidateLook,
+    playerStageLook: StageLook = .standardBroadsheet,
     opponentStrategy: ComputerStrategy,
     rules: RuleSet,
     seed: UInt64? = nil
   ) {
     self.playerBases = playerBases
     self.playerLook = playerLook
+    self.playerStageLook = playerStageLook
     self.opponentStrategy = opponentStrategy
     self.rules = rules
     self.seed = seed
@@ -55,6 +58,7 @@ public nonisolated struct MatchBoard: Sendable, Equatable {
   public let opponentUsername: String?
   public let deadline: TurnDeadline?
   public let isOnline: Bool
+  public let stage: ClientMatchStage
 
   public init(
     visibleState: PlayerVisibleMatchState,
@@ -64,7 +68,8 @@ public nonisolated struct MatchBoard: Sendable, Equatable {
     yourUsername: String? = nil,
     opponentUsername: String? = nil,
     deadline: TurnDeadline? = nil,
-    isOnline: Bool = false
+    isOnline: Bool = false,
+    stage: ClientMatchStage = ClientMatchStage()
   ) {
     self.visibleState = visibleState
     self.rules = rules
@@ -74,6 +79,7 @@ public nonisolated struct MatchBoard: Sendable, Equatable {
     self.opponentUsername = opponentUsername
     self.deadline = deadline
     self.isOnline = isOnline
+    self.stage = stage
   }
 }
 

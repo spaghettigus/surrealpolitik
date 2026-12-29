@@ -22,6 +22,42 @@ struct RiveAvatarAndStoreTests {
     )
   }
 
+  @Test("Modular stage themes stay <= 1.2 MB each and podiums stay <= 80 KB each")
+  func modularStageAssetSizeCaps() throws {
+    func totalBytes(_ assets: [StageArtAsset]) throws -> Int {
+      var sum = 0
+      for asset in assets {
+        let url = try #require(
+          StageArtAsset.url(for: asset), "Missing modular stage asset \(asset.rawValue)")
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        let bytes = try #require(attrs[.size] as? NSNumber).intValue
+        #expect(bytes > 0)
+        #expect(StageArtAsset.image(for: asset) != nil)
+        sum += bytes
+      }
+      return sum
+    }
+
+    let broadsheetBytes = try totalBytes(StageArtAsset.broadsheetThemeAssets)
+    let operaBytes = try totalBytes(StageArtAsset.operaThemeAssets)
+    #expect(
+      broadsheetBytes <= StageArtAsset.maxThemeBytes,
+      "Standard Broadsheet exceeds 1.2 MB cap (\(broadsheetBytes) bytes)"
+    )
+    #expect(
+      operaBytes <= StageArtAsset.maxThemeBytes,
+      "Midnight Grand Opera exceeds 1.2 MB cap (\(operaBytes) bytes)"
+    )
+
+    for podium in StageArtAsset.podiumAssets {
+      let bytes = try totalBytes([podium])
+      #expect(
+        bytes <= StageArtAsset.maxPodiumBytes,
+        "Podium \(podium.rawValue) exceeds 80 KB cap (\(bytes) bytes)"
+      )
+    }
+  }
+
   @Test("Profile store throws explicit errors on corrupted look or base data")
   func storeThrowsOnCorruptedPayloads() throws {
     let suiteName = "surrealpolitik.test.\(UUID().uuidString)"
@@ -290,5 +326,42 @@ struct RiveAvatarAndStoreTests {
     #expect(try await controller.currentBoundEnumValue(path: "hat") == "none")
 
     #expect(controller.playerCreationCount == 1)
+  }
+
+  @Test(
+    "UserDefaultsCandidateProfileStore stage look round-trips, handles missing, and rejects corrupt data"
+  )
+  func stageLookPersistenceRoundTripAndCorruption() throws {
+    let suiteName = "surrealpolitik.test.stage.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let store = UserDefaultsCandidateProfileStore(defaults: defaults)
+    #expect(try store.loadStageLook(accountKey: "guest") == nil)
+
+    try store.saveStageLook(.midnightGrandOpera, accountKey: "guest")
+    #expect(try store.loadStageLook(accountKey: "guest") == .midnightGrandOpera)
+
+    // Corrupt stage payload throws `.corruptedStageData`, separate from `.corruptedLookData`
+    defaults.set(
+      Data("not-json".utf8), forKey: UserDefaultsCandidateProfileStore.stageLookKey(for: "guest"))
+    #expect(throws: CandidateProfileError.corruptedStageData(accountKey: "guest")) {
+      _ = try store.loadStageLook(accountKey: "guest")
+    }
+
+    // Opening and closing Wardrobe without editing stage must NOT overwrite corrupt saved stage
+    let model = MatchFlowModel(profileStore: store)
+    #expect(model.stagePersistenceError != nil)
+    #expect(model.lookPersistenceError == nil)
+    model.openCustomizer()
+    model.closeCustomizer()
+    #expect(throws: CandidateProfileError.corruptedStageData(accountKey: "guest")) {
+      _ = try store.loadStageLook(accountKey: "guest")
+    }
+
+    // Saving a valid stage explicitly clears `stagePersistenceError` without touching `lookPersistenceError`
+    model.selectStagePart(StageCatalog.standardBroadsheetId, for: .theme)
+    #expect(model.stagePersistenceError == nil)
+    #expect(try store.loadStageLook(accountKey: "guest") == .standardBroadsheet)
   }
 }

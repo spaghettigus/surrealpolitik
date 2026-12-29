@@ -31,3 +31,7 @@ infra/*.tfvars
 !infra/terraform.tfvars.example
 
 # Note: Package.resolved is intentionally committed for reproducible builds.
+
+# Python cache
+__pycache__/
+*.pyc

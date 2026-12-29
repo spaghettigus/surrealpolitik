@@ -226,7 +226,7 @@ The server reads `server_deploy_generation` (created by migration M10) during st
    ```
 3. Run **Deploy Infrastructure** with `environment = production`, `deploy_stage = full`, `plan_only = true`, then `plan_only = false`, to create `surrealpolitik-server` and the quarterly Cloud Scheduler trigger (`surrealpolitik-season-rollover`).
 
-Note on `.terraform.lock.hcl`: if you later run Terraform locally, commit `infra/.terraform.lock.hcl` to pin exact provider checksums.
+`infra/.terraform.lock.hcl` pins the exact Google provider version and checksums, so every plan and apply uses the same provider. To upgrade, run `terraform init -upgrade` and commit the updated file.
 
 ## 3. Custom Domain Cutover (`api.surrealpolitik.surrealdente.com`)
 

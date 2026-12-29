@@ -39,8 +39,12 @@ The repository README shows how to start Postgres 17. From this directory:
     swift run Run serve
     swift test
 
+Run `migrate` before `serve`: a serving boot needs the newest schema and fails without it. `serve`
+listens on `--port` if given, else on `PORT` (1 to 65535, which Cloud Run sets), else on 8080.
+
 | Variable | Default outside production |
 |---|---|
+| `PORT` | unset, so `8080` |
 | `SURREALPOLITIK_DB_HOST` | `127.0.0.1` |
 | `SURREALPOLITIK_DB_PORT` | `5439` |
 | `SURREALPOLITIK_DB_USER` | `surrealpolitik` |
@@ -77,7 +81,8 @@ Timers run on `TestClock`: advance the clock, never sleep. Most engine suites us
 `InMemoryMatchStore`. `ServerLimitTests` drives the real HTTP server with a bare TCP client that
 ignores close frames and stops reading. `Gate5Tests` runs the assembled server on Postgres: scripted matches compared
 with a local `MatchReducer` run, restart and handoff between two servers, and what the opponent can
-see before a turn is revealed.
+see before a turn is revealed. `DeployHandoffTests` boots a second server beside a busy one and
+checks that the first hands everything over.
 
 ## How a match stays correct
 
@@ -94,9 +99,28 @@ see before a turn is revealed.
 - `NOTIFY` only makes a superseded room stop sooner. The epoch fence is what keeps it from writing.
 - The shown timer leaves out the grace period. While a turn has yet to open, `opensInMs` counts down
   and `remainingMs` stays at the full limit.
-- Shutdown closes idle sockets (`4002`), then empties the queue (`4002`) and commits and closes
-  rooms (`4001`) side by side, before Vapor stops the database pool. It has 7 seconds; whatever is
-  still waiting on Postgres then has its sockets closed anyway.
+- A drain closes idle sockets (`4002`), then empties the queue (`4002`) and commits and closes
+  rooms (`4001`) side by side. It starts once, on a newer deploy or on shutdown. Shutdown waits for
+  it for 7 seconds, before Vapor stops the database pool; whatever is still waiting on Postgres then
+  has its sockets closed anyway.
+
+## Deploys
+
+Cloud Run keeps an old revision's sockets open while the new one starts, so the server hands over
+by itself:
+
+- Each serving boot takes the next number from the `server_deploy_generation` sequence and sends
+  `deploy|<generation>` on the room channel. `migrate`, `routes` and `--help` take none.
+- A server that hears a higher number than its own drains: `/healthz/ready` and `/v1/ws` answer
+  `503`, and clients reconnect to the new server, which takes their matches over.
+- A notice sent while `LISTEN` was down is lost, so each new subscription reads the sequence.
+
+A drained server never serves again, which has two consequences:
+
+- Run at most one instance. A second one, from autoscaling or a tagged revision without traffic,
+  drains the first.
+- The number is taken at boot, before the new server has passed its startup probe. If that revision
+  then fails, redeploy or restart the old one.
 
 ## Sockets
 
@@ -104,8 +128,28 @@ see before a turn is revealed.
 - A message over 16 KiB, or in more than 64 fragments, closes the socket with `4005`.
 - A client that stops reading is dropped once 256 KiB is waiting for it.
 - A client that does not answer a close frame within 2 seconds is cut off.
+- A socket is closed with `4001` after 55 minutes, ahead of Cloud Run's 3600-second request timeout,
+  so the client reconnects at once.
 
 The numbers are in `ConnectionConfig`.
+
+## Docker and Cloud Build
+
+`Dockerfile` builds from the repository root, so that `GameCore` and `GameWire` are in the context:
+
+    docker build -f Server/Dockerfile .
+
+The build stage compiles a Release `Run` with a static Swift standard library and fails if the debug
+sign-in route is in the binary. The runtime stage is `ubuntu:noble`, runs as the unprivileged
+`surrealpolitik` user and serves in production on port 8080. Its `CMD` passes `--port`, so `PORT`
+has no effect in the image: keep the Cloud Run container port at 8080. Migrate with the same image
+and the arguments `migrate --env production --yes`.
+
+`cloudbuild.yaml` builds, smoke-tests and pushes the image. It takes `_IMAGE`, `_CACHE` and, for a
+build submitted by hand, `COMMIT_SHA`:
+
+    gcloud builds submit . --config Server/cloudbuild.yaml \
+      --substitutions=_IMAGE=<image>,_CACHE=<cache-image>,COMMIT_SHA=$(git rev-parse HEAD)
 
 ## Using the store
 

@@ -162,6 +162,12 @@ final class FlakyStore: MatchStore {
   func findActiveMatch(for userId: UUID) async throws -> UUID? {
     try await base.findActiveMatch(for: userId)
   }
+  func claimDeployGeneration() async throws -> Int64 {
+    await base.claimDeployGeneration()
+  }
+  func currentDeployGeneration() async throws -> Int64 {
+    await base.currentDeployGeneration()
+  }
   func findOrphanedMatches(slackSeconds: Int, limit: Int) async throws -> [UUID] {
     try await base.findOrphanedMatches(slackSeconds: slackSeconds, limit: limit)
   }

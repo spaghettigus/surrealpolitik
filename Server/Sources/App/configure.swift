@@ -5,7 +5,7 @@ import Vapor
 /// Sets the server up on Postgres.
 ///
 /// `startsBackgroundWork` must be `false` for one-off commands: `migrate` boots the application too,
-/// and must not take over matches on its way.
+/// and must not take over matches, or drain the serving instance, on its way.
 @discardableResult
 public func configure(
   _ app: Application, database settings: DatabaseSettings,

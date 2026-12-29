@@ -620,6 +620,58 @@ extension PostgresSuite {
       }
     }
 
+    @Test("Deploy generations start at 0 and each claim is higher", arguments: Backend.allCases)
+    func deployGenerations(_ backend: Backend) async throws {
+      try await withStore(backend) { harness in
+        let store = harness.store
+        let unclaimed = try await store.currentDeployGeneration()
+        let first = try await store.claimDeployGeneration()
+        let afterFirst = try await store.currentDeployGeneration()
+        let second = try await store.claimDeployGeneration()
+        let afterSecond = try await store.currentDeployGeneration()
+        #expect([unclaimed, first, afterFirst, second, afterSecond] == [0, 1, 1, 2, 2])
+      }
+    }
+
+    @Test("Simultaneous claims never share a generation", arguments: Backend.allCases)
+    func deployGenerationRace(_ backend: Backend) async throws {
+      try await withStore(backend) { harness in
+        let claimed = try await withThrowingTaskGroup(of: Int64.self) { group in
+          for _ in 0..<8 { group.addTask { try await harness.store.claimDeployGeneration() } }
+          return try await group.reduce(into: []) { $0.append($1) }
+        }
+        let current = try await harness.store.currentDeployGeneration()
+        #expect(claimed.sorted() == Array(1...8))
+        #expect(current == 8)
+      }
+    }
+
+    @Test("A claim announces its generation on the room channel")
+    func deployNotification() async throws {
+      try await withStore(.postgres) { harness in
+        let settings = try DatabaseSettings.fromEnvironment(
+          for: .testing, defaultName: "surrealpolitik_test")
+        let connection = try await PostgresConnection.connect(
+          configuration: try settings.makePostgresConnectionConfiguration(),
+          id: 1, logger: Logger(label: "listen"))
+        do {
+          try await connection.listen(on: PostgresMatchStore.notificationChannel) { notifications in
+            _ = try await harness.store.claimDeployGeneration()
+            // A second notification bounds the wait if the claim sent none.
+            try await connection.query(
+              "SELECT pg_notify('surrealpolitik_room', 'sentinel')", logger: Logger(label: "listen")
+            )
+            var iterator = notifications.makeAsyncIterator()
+            #expect(try await iterator.next()?.payload == "deploy|1")
+          }
+        } catch {
+          try await connection.close()
+          throw error
+        }
+        try await connection.close()
+      }
+    }
+
     @Test("Takeover announces the new owner on the room channel")
     func notification() async throws {
       try await withStore(.postgres) { harness in

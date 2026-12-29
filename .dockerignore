@@ -1,0 +1,13 @@
+# For `docker build -f Server/Dockerfile .`, which needs only Server, GameCore and GameWire.
+.git
+**/.build
+App
+Packages/GameUI
+Packages/GameClient
+Assets
+docs
+infra
+**/Local.xcconfig
+**/.DS_Store
+**/*.xcworkspace
+**/*.xcodeproj

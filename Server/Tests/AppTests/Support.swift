@@ -49,6 +49,7 @@ func withPostgres(
       try await sql.raw(
         "TRUNCATE users, seasons, matches, auth_nonces, apple_revocations CASCADE"
       ).run()
+      try await sql.raw("ALTER SEQUENCE server_deploy_generation RESTART").run()
       try await body(app, sql)
     })
 }

@@ -264,7 +264,7 @@ private func existing(_ sql: any SQLDatabase) async throws -> [String] {
 }
 
 extension PostgresSuite {
-  @Suite("Migrations M1-M6, M8-M9")
+  @Suite("Migrations M1-M6, M8-M10")
   struct MigrationTests {
     @Test("Up, down and up again")
     func roundTrip() async throws {
@@ -274,6 +274,30 @@ extension PostgresSuite {
         #expect(try await existing(sql).isEmpty)
         try await app.autoMigrate()
         #expect(try await existing(sql) == tables)
+      }
+    }
+
+    @Test("The deploy generation sequence only moves forward, and reverts with the schema")
+    func deploySequence() async throws {
+      try await withFreshSchema { app, sql in
+        func exists() async throws -> Bool {
+          let row = try await sql.raw(
+            "SELECT to_regclass('server_deploy_generation') IS NOT NULL AS found"
+          ).first()
+          return try #require(row).decode(column: "found", as: Bool.self)
+        }
+        func next() async throws -> Int64 {
+          let row = try await sql.raw(
+            "SELECT nextval('server_deploy_generation') AS generation"
+          ).first()
+          return try #require(row).decode(column: "generation", as: Int64.self)
+        }
+        #expect(try await exists())
+        #expect(try await [next(), next(), next()] == [1, 2, 3])
+        try await app.autoRevert()
+        #expect(try await !exists())
+        try await app.autoMigrate()
+        #expect(try await next() == 1)
       }
     }
 

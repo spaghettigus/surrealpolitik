@@ -46,6 +46,10 @@ public protocol MatchStore: Sendable {
 
   func loadMatch(matchId: UUID) async throws -> PersistedMatchBundle
   func findActiveMatch(for userId: UUID) async throws -> UUID?
+  /// Takes the next server generation and announces it, so every older server drains.
+  func claimDeployGeneration() async throws -> Int64
+  /// The newest generation any server has claimed, or 0 before the first claim.
+  func currentDeployGeneration() async throws -> Int64
   /// In-progress matches whose open turn is past its deadline by more than `slackSeconds`.
   func findOrphanedMatches(slackSeconds: Int, limit: Int) async throws -> [UUID]
   func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser?

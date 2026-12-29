@@ -17,7 +17,7 @@ import VaporTesting
 // MARK: - The oracle
 
 /// The same inputs replayed through `MatchReducer` alone, with no server code.
-private struct Reference {
+struct Reference {
   private(set) var state: MatchState
 
   init(p1: CategoryBaseProfile, p2: CategoryBaseProfile, schedule: TopicSchedule) {
@@ -150,7 +150,7 @@ private func turnRows(_ matchId: UUID, _ sql: any SQLDatabase) async throws -> [
   ).all().map(TurnRow.init)
 }
 
-private struct MatchRow: Equatable {
+struct MatchRow: Equatable {
   var status: String
   var epoch: Int
   var owner: UUID
@@ -158,7 +158,7 @@ private struct MatchRow: Equatable {
   var endReason: String?
 }
 
-private func matchRow(_ matchId: UUID, _ sql: any SQLDatabase) async throws -> MatchRow {
+func matchRow(_ matchId: UUID, _ sql: any SQLDatabase) async throws -> MatchRow {
   let row = try #require(
     try await sql.raw(
       """
@@ -214,7 +214,7 @@ private func expectStored(
     try players.map { try $0.decode(column: "is_active", as: Bool.self) } == [false, false], label)
 }
 
-private func addPlayer(
+func addPlayer(
   _ sql: any SQLDatabase, rating: Int = 1_200, username: String? = nil
 ) async throws -> (user: UUID, token: String) {
   let (user, token) = (UUID(), UUID().uuidString)
@@ -573,15 +573,16 @@ private func playScript(
 // MARK: - Whole servers
 
 /// One server process: its own `Application`, clock, database pool and LISTEN connection.
-private struct Instance: Sendable {
+struct ServerInstance: Sendable {
   let app: Application
   let runtime: ServerRuntime<TestClock>
   let clock: TestClock
   let port: Int
 
+  /// `background: false` boots as `migrate` does: no listener loop, sweeps or deploy claim.
   static func boot(
-    listening: Bool, store wrap: @Sendable (PostgresMatchStore) -> any MatchStore
-  ) async throws -> Instance {
+    listening: Bool, background: Bool, store wrap: @Sendable (PostgresMatchStore) -> any MatchStore
+  ) async throws -> ServerInstance {
     let settings = try DatabaseSettings.fromEnvironment(
       for: .testing, defaultName: "surrealpolitik_test")
     let app = try await Application.make(.testing)
@@ -590,12 +591,13 @@ private struct Instance: Sendable {
       let clock = TestClock()
       let runtime = try configure(
         app, store: wrap(PostgresMatchStore(database: { app.db(.psql) })), clock: clock,
-        notifications: listening ? try settings.makePostgresConnectionConfiguration() : nil)
+        notifications: listening ? try settings.makePostgresConnectionConfiguration() : nil,
+        startsBackgroundWork: background)
       try await app.asyncBoot()
       app.http.server.configuration.shutdownTimeout = .seconds(1)
       try await app.server.start(address: .hostname("127.0.0.1", port: 0))
       let port = try #require(app.http.server.shared.localAddress?.port)
-      return Instance(app: app, runtime: runtime, clock: clock, port: port)
+      return ServerInstance(app: app, runtime: runtime, clock: clock, port: port)
     } catch {
       try await app.asyncShutdown()
       throw error
@@ -611,12 +613,13 @@ private struct Instance: Sendable {
   }
 }
 
-private func withInstance(
-  listening: Bool = true,
+func withInstance(
+  listening: Bool = true, background: Bool = true,
   store wrap: @Sendable (PostgresMatchStore) -> any MatchStore = { $0 },
-  _ body: (Instance) async throws -> Void
+  _ body: (ServerInstance) async throws -> Void
 ) async throws {
-  let instance = try await Instance.boot(listening: listening, store: wrap)
+  let instance = try await ServerInstance.boot(
+    listening: listening, background: background, store: wrap)
   do {
     try await body(instance)
   } catch {
@@ -627,11 +630,12 @@ private func withInstance(
 }
 
 /// A client over a real socket.
-private struct Client: Sendable {
+struct RemotePlayer: Sendable {
   let inbox: FakeOutboundChannel
   let socket: WebSocket
 
-  static func connect(_ port: Int, token: String?, query: String = "") async throws -> Client {
+  static func connect(_ port: Int, token: String?, query: String = "") async throws -> RemotePlayer
+  {
     var headers = HTTPHeaders()
     if let token { headers.bearerAuthorization = BearerAuthorization(token: token) }
     let inbox = FakeOutboundChannel()
@@ -662,7 +666,7 @@ private struct Client: Sendable {
         await inbox.close(code: wireCode)
       }
     }
-    return Client(inbox: inbox, socket: socket)
+    return RemotePlayer(inbox: inbox, socket: socket)
   }
 
   func send(_ message: ClientMessage, seq: Int) async throws {
@@ -677,25 +681,28 @@ private struct Client: Sendable {
   func next(_ type: String) async throws -> ServerMessage { try await inbox.next(type) }
 }
 
-/// A match where seat 1 has picked in turn 1, after turn 0 was played out.
-private struct Interrupted {
+/// A match where seat 1 has picked in the open turn and seat 2 has not.
+struct Interrupted {
   let matchId: UUID
   let tokens: [String]
+  /// The turn holding seat 1's pick: 0, or 1 after turn 0 was played out.
+  let turn: Int
   var reference: Reference
+  var pick: Ideology { turn == 0 ? .liberal : .radical }
 
   static let p1Username = "TakeoverOne"
   static let p2Username = "TakeoverTwo"
 
-  static func play(on server: Instance, _ sql: any SQLDatabase) async throws -> (
-    Interrupted, Client, Client
-  ) {
+  static func play(
+    on server: ServerInstance, _ sql: any SQLDatabase, pickingIn turn: Int = 1
+  ) async throws -> (Interrupted, RemotePlayer, RemotePlayer) {
     let tokens = [
       try await addPlayer(sql, username: Self.p1Username).token,
       try await addPlayer(sql, username: Self.p2Username).token,
     ]
-    let a = try await Client.connect(server.port, token: tokens[0])
+    let a = try await RemotePlayer.connect(server.port, token: tokens[0])
     _ = try await a.next("hello")
-    let b = try await Client.connect(server.port, token: tokens[1])
+    let b = try await RemotePlayer.connect(server.port, token: tokens[1])
     _ = try await b.next("hello")
     let bases = CategoryBaseProfile.uniform(.moderate)
     let join = ClientMessage.joinQueue(JoinQueue(bases: bases.bases, look: .boarMagnate))
@@ -707,22 +714,27 @@ private struct Interrupted {
     _ = try await b.next("matchFound")
     var reference = Reference(p1: bases, p2: bases, schedule: found.setup.schedule)
 
-    try await a.pick(.liberal, turn: 0, seq: 2)
-    _ = try await a.next("moveAccepted")
-    try await b.pick(.conservative, turn: 0, seq: 2)
-    _ = try await a.next("turnResolved")
-    _ = try await b.next("turnResolved")
-    try reference.apply(.submitMove(seat: .playerOne, turnIndex: 0, ideology: .liberal))
-    try reference.apply(.submitMove(seat: .playerTwo, turnIndex: 0, ideology: .conservative))
-
-    try await a.pick(.radical, turn: 1, seq: 3)
-    _ = try await a.next("moveAccepted")
-    try reference.apply(.submitMove(seat: .playerOne, turnIndex: 1, ideology: .radical))
+    if turn == 1 {
+      try await a.pick(.liberal, turn: 0, seq: 2)
+      _ = try await a.next("moveAccepted")
+      try await b.pick(.conservative, turn: 0, seq: 2)
+      _ = try await a.next("turnResolved")
+      _ = try await b.next("turnResolved")
+      try reference.apply(.submitMove(seat: .playerOne, turnIndex: 0, ideology: .liberal))
+      try reference.apply(.submitMove(seat: .playerTwo, turnIndex: 0, ideology: .conservative))
+    }
 
     let matchId = try #require(envelope.matchId)
+    var interrupted = Interrupted(
+      matchId: matchId, tokens: tokens, turn: turn, reference: reference)
+    try await a.pick(interrupted.pick, turn: turn, seq: 3)
+    _ = try await a.next("moveAccepted")
+    try interrupted.reference.apply(
+      .submitMove(seat: .playerOne, turnIndex: turn, ideology: interrupted.pick))
+
     // Committed before the acknowledgment arrived, so nothing later has to save it.
-    #expect(try await turnRows(matchId, sql).map(\.p1Move) == [1, 0])
-    return (Interrupted(matchId: matchId, tokens: tokens, reference: reference), a, b)
+    #expect(try await turnRows(matchId, sql).last?.p1Move == interrupted.pick.rawValue)
+    return (interrupted, a, b)
   }
 
   /// What `seat` should see on the server that took over: the whole match and a fresh timer.
@@ -737,14 +749,14 @@ private struct Interrupted {
       progress: WireProjector.progress(
         state: state, seat: seat,
         timer: WireTurnTimer(
-          turnIndex: 1, opensInMs: 5_000, remainingMs: 15_000, limitMs: 15_000)),
+          turnIndex: turn, opensInMs: 5_000, remainingMs: 15_000, limitMs: 15_000)),
       history: state.history.map { received($0, by: seat) })
   }
 
   /// Reconnects both players at once and checks what each is shown.
-  func resume(on server: Instance) async throws -> (Client, Client) {
-    async let first = Client.connect(server.port, token: tokens[0])
-    async let second = Client.connect(server.port, token: tokens[1])
+  func resume(on server: ServerInstance) async throws -> (RemotePlayer, RemotePlayer) {
+    async let first = RemotePlayer.connect(server.port, token: tokens[0])
+    async let second = RemotePlayer.connect(server.port, token: tokens[1])
     let clients = try await (first, second)
     for (seat, client) in [(PlayerSeat.playerOne, clients.0), (.playerTwo, clients.1)] {
       guard case .hello(let hello) = try await client.inbox.next(),
@@ -753,21 +765,21 @@ private struct Interrupted {
       #expect(hello.hasActiveMatch)
       #expect(try canonical(snapshot) == canonical(self.snapshot(for: seat)))
     }
-    #expect(self.snapshot(for: .playerOne).progress.yourPendingMove == .radical)
+    #expect(self.snapshot(for: .playerOne).progress.yourPendingMove == pick)
     #expect(self.snapshot(for: .playerTwo).progress.opponentHasLocked)
     return clients
   }
 
   /// Plays the match out over `a` and `b` and compares Postgres with the reference.
   mutating func finish(
-    _ a: Client, _ b: Client, on server: Instance, _ sql: any SQLDatabase
+    _ a: RemotePlayer, _ b: RemotePlayer, on server: ServerInstance, _ sql: any SQLDatabase
   ) async throws {
     var rng = SeededRandomNumberGenerator(seed: 1_923)
     var seq = 10
     while let turn = reference.state.currentTurnIndex {
       seq += 1
-      // Seat 1's pick for turn 1 was made on the first server.
-      if turn > 1 {
+      // Seat 1's pick for the interrupted turn was made on the first server.
+      if turn > self.turn {
         let pick = try #require(reference.options(.playerOne).randomElement(using: &rng))
         try await a.pick(pick, turn: turn, seq: seq)
         _ = try await a.next("moveAccepted")
@@ -830,6 +842,12 @@ private final class SlowTakeoverStore: MatchStore {
   }
   func loadMatch(matchId: UUID) async throws -> PersistedMatchBundle {
     try await base.loadMatch(matchId: matchId)
+  }
+  func claimDeployGeneration() async throws -> Int64 {
+    try await base.claimDeployGeneration()
+  }
+  func currentDeployGeneration() async throws -> Int64 {
+    try await base.currentDeployGeneration()
   }
   func findOrphanedMatches(slackSeconds: Int, limit: Int) async throws -> [UUID] {
     try await base.findOrphanedMatches(slackSeconds: slackSeconds, limit: limit)
@@ -1196,9 +1214,11 @@ extension PostgresSuite {
           }
           let (interrupted, a, b) = try await Interrupted.play(on: first, sql)
           var match = interrupted
-          try await withInstance(store: { SlowTakeoverStore($0) }) { second in
+          // No deploy claim: the first server must learn of the takeover itself, not drain.
+          try await withInstance(background: false, store: { SlowTakeoverStore($0) }) { second in
             let (c, d) = try await match.resume(on: second)
             #expect(try await matchRow(match.matchId, sql).epoch == 2)
+            #expect(!first.runtime.isDraining)
             if !listening {
               // The old server has heard nothing, and finds out when its write is refused.
               #expect(await a.inbox.closeCodes.isEmpty)
@@ -1276,13 +1296,14 @@ extension PostgresSuite {
           ]
           for attempt in attempts {
             do {
-              _ = try await Client.connect(server.port, token: attempt.token, query: attempt.query)
+              _ = try await RemotePlayer.connect(
+                server.port, token: attempt.token, query: attempt.query)
               Issue.record("upgraded with \(attempt)")
             } catch WebSocketClient.Error.invalidResponseStatus(let head) {
               #expect(head.status == .unauthorized)
             }
           }
-          let client = try await Client.connect(server.port, token: player.token)
+          let client = try await RemotePlayer.connect(server.port, token: player.token)
           #expect(
             try await client.next("hello")
               == .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false)))
@@ -1296,8 +1317,8 @@ extension PostgresSuite {
         let cheat = try await addPlayer(sql, rating: 1_337)
         let other = try await addPlayer(sql, rating: 1_340)
         try await withInstance { server in
-          let a = try await Client.connect(server.port, token: cheat.token)
-          let b = try await Client.connect(server.port, token: other.token)
+          let a = try await RemotePlayer.connect(server.port, token: cheat.token)
+          let b = try await RemotePlayer.connect(server.port, token: other.token)
           let join = String(
             decoding: try canonical(WireEnvelope(seq: 1, message: ClientMessage.joinQueue(.valid))),
             as: UTF8.self)
@@ -1330,7 +1351,7 @@ extension PostgresSuite {
         try await withInstance { server in
           let cap = server.runtime.config.maxFrameSize
           /// A valid `joinQueue` padded with whitespace to `bytes`, sent in 4,000-byte frames.
-          func send(_ client: Client, bytes: Int) async throws {
+          func send(_ client: RemotePlayer, bytes: Int) async throws {
             var data = try canonical(
               WireEnvelope(seq: 1, message: ClientMessage.joinQueue(.valid)))
             data.append(Data(repeating: 32, count: bytes - data.count))
@@ -1348,7 +1369,7 @@ extension PostgresSuite {
               offset = end
             }
           }
-          let within = try await Client.connect(server.port, token: players[0].token)
+          let within = try await RemotePlayer.connect(server.port, token: players[0].token)
           _ = try await within.next("hello")
           try await send(within, bytes: cap)
           try await eventually {
@@ -1357,7 +1378,7 @@ extension PostgresSuite {
           }
           #expect(await within.inbox.count("queueStatus") == 1)
 
-          let over = try await Client.connect(server.port, token: players[1].token)
+          let over = try await RemotePlayer.connect(server.port, token: players[1].token)
           _ = try await over.next("hello")
           try await send(over, bytes: cap + 1)
           try await eventually {
@@ -1377,7 +1398,7 @@ extension PostgresSuite {
         let player = try await addPlayer(sql)
         try await withInstance { server in
           let limit = server.runtime.config.rateLimit
-          let client = try await Client.connect(server.port, token: player.token)
+          let client = try await RemotePlayer.connect(server.port, token: player.token)
           _ = try await client.next("hello")
           // The test clock never moves, so all of these fall in one window.
           for seq in 1...limit {

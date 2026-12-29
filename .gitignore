@@ -21,4 +21,13 @@ Local.xcconfig
 # Rive CLI local build outputs
 Assets/RiveSrc/*/build/
 
+# Terraform local state, plans, and variable files
+infra/.terraform/
+infra/*.tfstate
+infra/*.tfstate.*
+infra/tfplan
+infra/backend.hcl
+infra/*.tfvars
+!infra/terraform.tfvars.example
+
 # Note: Package.resolved is intentionally committed for reproducible builds.

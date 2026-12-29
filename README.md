@@ -90,6 +90,7 @@ Each folder has a README that says what lives there and how it handles state, da
 - [`Packages/GameUI/`](Packages/GameUI/README.md): Injectable Fine Cotton Broadsheet theme tokens, illustrated theater stage, 5-wedge pinwheel, modal Debate Roadmap, online sign-in/account/queue sheets, Alignment Quiz, Wardrobe customizer, procedural PCM sound engine, Rive 6.32.1 avatar engine with four bundled `.riv` character rigs (`boar`, `octopus`, `vulture`, `elephant`), and SwiftUI screens.
 - [`Assets/RiveSrc/`](Assets/RiveSrc/README.md): Rive RML sources for all four character rigs.
 - [`App/`](App/README.md): Thin iOS 26+ Xcode app target and end-to-end UI tests.
+- [`infra/`](infra/README.md): Terraform configuration for Google Cloud Run, Cloud SQL (PostgreSQL 17), Artifact Registry, and Secret Manager containers.
 
 ## What comes next
 

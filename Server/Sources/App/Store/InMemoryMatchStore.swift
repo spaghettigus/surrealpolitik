@@ -33,6 +33,7 @@ public actor InMemoryMatchStore: MatchStore {
   private var sessions: [Data: Session] = [:]
   private var nonces: [Data: Date] = [:]
   private var appleRevocations: [UUID: AppleRevocationRecord] = [:]
+  private var deployGeneration: Int64 = 0
 
   public init(now: @escaping @Sendable () -> Date = { Date() }) {
     self.now = now
@@ -300,6 +301,15 @@ public actor InMemoryMatchStore: MatchStore {
       }
     }
     return match
+  }
+
+  public func claimDeployGeneration() -> Int64 {
+    deployGeneration += 1
+    return deployGeneration
+  }
+
+  public func currentDeployGeneration() -> Int64 {
+    deployGeneration
   }
 
   public func findActiveMatch(for userId: UUID) async throws -> UUID? {

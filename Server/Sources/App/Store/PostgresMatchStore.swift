@@ -299,6 +299,30 @@ public struct PostgresMatchStore: MatchStore {
     }
   }
 
+  // MARK: - Deploys
+
+  public func claimDeployGeneration() async throws -> Int64 {
+    try await transaction { sql in
+      let row = try await one(
+        sql.raw("SELECT nextval('server_deploy_generation') AS generation"))
+      let generation = try row.decode(column: "generation", as: Int64.self)
+      try await sql.raw(
+        "SELECT pg_notify(\(bind: Self.notificationChannel), \(bind: "deploy|\(generation)"))"
+      ).run()
+      return generation
+    }
+  }
+
+  public func currentDeployGeneration() async throws -> Int64 {
+    let row = try await one(
+      sql().raw(
+        """
+        SELECT CASE WHEN is_called THEN last_value ELSE 0 END AS generation
+        FROM server_deploy_generation
+        """))
+    return try row.decode(column: "generation", as: Int64.self)
+  }
+
   // MARK: - Reads
 
   /// Throws unless Postgres answers.

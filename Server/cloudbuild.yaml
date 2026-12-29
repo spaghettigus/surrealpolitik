@@ -1,0 +1,72 @@
+# Builds, checks and pushes the server image. Submit from the repository root:
+#
+#   gcloud builds submit . --config Server/cloudbuild.yaml \
+#     --substitutions=_IMAGE=<image>,_CACHE=<cache-image>,COMMIT_SHA=$(git rev-parse HEAD)
+#
+# The classic builder (DOCKER_BUILDKIT=0) reuses layers from the images pulled first, so each stage
+# is pushed under its own cache tag.
+steps:
+  - id: pull-cache
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        # Neither exists on the first build.
+        docker pull '${_CACHE}:build' || true
+        docker pull '${_CACHE}:runtime' || true
+
+  - id: build-stage
+    name: gcr.io/cloud-builders/docker
+    env: [DOCKER_BUILDKIT=0]
+    args:
+      - build
+      - --target=build
+      - --cache-from=${_CACHE}:build
+      - --tag=${_CACHE}:build
+      - --file=Server/Dockerfile
+      - .
+
+  - id: runtime-stage
+    name: gcr.io/cloud-builders/docker
+    env: [DOCKER_BUILDKIT=0]
+    args:
+      - build
+      - --cache-from=${_CACHE}:build
+      - --cache-from=${_CACHE}:runtime
+      - --tag=${_CACHE}:runtime
+      - --tag=${_IMAGE}:$COMMIT_SHA
+      - --file=Server/Dockerfile
+      - .
+
+  - id: smoke
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        image='${_IMAGE}:$COMMIT_SHA'
+        test "$$(docker run --rm --entrypoint id "$$image" -u)" -ne 0
+        # The first grep proves the second one can see into the binary.
+        docker run --rm --entrypoint sh "$$image" -c \
+          'grep -q surrealpolitik_room /app/Run && ! grep -q test-signin-local /app/Run'
+        docker run --rm "$$image" --help
+
+  - id: push-cache
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -e
+        docker push '${_CACHE}:build'
+        docker push '${_CACHE}:runtime'
+
+images:
+  - ${_IMAGE}:$COMMIT_SHA
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: 1800s

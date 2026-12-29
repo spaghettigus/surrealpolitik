@@ -25,7 +25,7 @@ public struct MatchmakingQueueSheet: View {
       VStack(spacing: 16) {
         VStack(spacing: 6) {
           if isSeasonClosing {
-            Text("SEASON CLOSING")
+            Text("QUARTERLY ROLLOVER")
               .font(theme.typography.jewelBadge)
               .tracking(0.8)
               .foregroundStyle(theme.palette.medalGold)
@@ -44,7 +44,7 @@ public struct MatchmakingQueueSheet: View {
 
           Text(
             isSeasonClosing
-              ? "Final quarterly standings are being tallied. Pairing resumes automatically in moments."
+              ? "Final quarterly standings are settling. Your wait time is preserved and pairing resumes automatically once the tally closes."
               : "Pairing you with a rival debater."
           )
           .font(theme.typography.questionDetail)

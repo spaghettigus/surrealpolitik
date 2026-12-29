@@ -5,7 +5,6 @@ import SwiftUI
 /// (or 5-pip qualification progress card), and two-column iPad Regular split.
 public struct StandingsTabView: View {
   public let model: LeagueViewModel
-  public let badges: [ClientSeasonBadge]
   public let isCompactSE: Bool
   public let isRegular: Bool
 
@@ -13,12 +12,10 @@ public struct StandingsTabView: View {
 
   public init(
     model: LeagueViewModel,
-    badges: [ClientSeasonBadge] = [],
     isCompactSE: Bool,
     isRegular: Bool
   ) {
     self.model = model
-    self.badges = badges
     self.isCompactSE = isCompactSE
     self.isRegular = isRegular
   }
@@ -32,9 +29,7 @@ public struct StandingsTabView: View {
 
           VStack(alignment: .leading, spacing: 12) {
             yourStandingSection(leaderboard: leaderboard)
-            if !badges.isEmpty {
-              SeasonBadgesShelfView(badges: badges)
-            }
+            seasonSummaryCard(leaderboard: leaderboard)
             Spacer(minLength: 0)
           }
           .frame(width: 248)
@@ -76,24 +71,29 @@ public struct StandingsTabView: View {
       .padding(.horizontal, 4)
 
       if leaderboard.entries.isEmpty {
-        VStack(spacing: 6) {
-          Text("No Ranked Candidates Yet")
-            .font(theme.typography.sectionHeader)
-            .foregroundStyle(theme.palette.inkPrimary)
-          Text(
-            "Complete \(leaderboard.minimumMatches) rated debates this season to claim the opening rank."
+        ScrollView {
+          VStack(spacing: 6) {
+            Text("No Ranked Candidates Yet")
+              .font(theme.typography.sectionHeader)
+              .foregroundStyle(theme.palette.inkPrimary)
+            Text(
+              "Complete \(leaderboard.minimumMatches) rated debates this season to claim the opening rank."
+            )
+            .font(theme.typography.questionDetail)
+            .foregroundStyle(theme.palette.inkSecondary)
+            .multilineTextAlignment(.center)
+          }
+          .padding(18)
+          .frame(maxWidth: .infinity)
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+          .overlay(
+            RoundedRectangle(cornerRadius: 14)
+              .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
           )
-          .font(theme.typography.questionDetail)
-          .foregroundStyle(theme.palette.inkSecondary)
-          .multilineTextAlignment(.center)
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(
-          RoundedRectangle(cornerRadius: 14)
-            .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-        )
+        .refreshable {
+          await model.refreshActiveTab()
+        }
       } else {
         ScrollView {
           LazyVStack(spacing: 6) {
@@ -104,6 +104,9 @@ public struct StandingsTabView: View {
           .padding(.bottom, 18)
         }
         .scrollIndicators(.visible)
+        .refreshable {
+          await model.refreshActiveTab()
+        }
         .overlay(alignment: .bottom) {
           LinearGradient(
             colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
@@ -120,6 +123,8 @@ public struct StandingsTabView: View {
 
   private func standingRow(_ entry: ClientSeasonStandingEntry) -> some View {
     let tier = LeagueViewModel.standingTierLabel(for: entry.rank)
+    let eloText = LeagueViewModel.formatElo(entry.currentSeasonElo)
+    let peakText = LeagueViewModel.formatElo(entry.lifetimeBestElo)
     return HStack(spacing: 10) {
       RankSealBadge(rank: entry.rank)
 
@@ -130,7 +135,7 @@ public struct StandingsTabView: View {
           .lineLimit(1)
           .minimumScaleFactor(0.8)
 
-        Text("Peak \(entry.lifetimeBestElo) · \(tier)")
+        Text("Peak \(peakText) · \(tier)")
           .font(theme.typography.questionDetail)
           .monospacedDigit()
           .foregroundStyle(theme.palette.inkSecondary)
@@ -141,7 +146,7 @@ public struct StandingsTabView: View {
       Spacer(minLength: 4)
 
       VStack(alignment: .trailing, spacing: 1) {
-        Text("\(entry.currentSeasonElo)")
+        Text(eloText)
           .font(.system(.headline, design: .serif, weight: .bold))
           .monospacedDigit()
           .foregroundStyle(theme.palette.inkPrimary)
@@ -160,14 +165,16 @@ public struct StandingsTabView: View {
     )
     .accessibilityElement(children: .combine)
     .accessibilityLabel(
-      "Rank \(entry.rank), \(entry.username), rating \(entry.currentSeasonElo), peak \(entry.lifetimeBestElo), \(tier)"
+      "Rank \(entry.rank), \(entry.username), rating \(eloText), peak \(peakText), \(tier)"
     )
   }
 
   @ViewBuilder
   private func yourStandingSection(leaderboard: ClientLeaderboard) -> some View {
     let standing = leaderboard.yourStanding
-    if let rank = standing.rank, model.isQualifiedForStandings {
+    let eloText = LeagueViewModel.formatElo(standing.currentSeasonElo)
+    let peakText = LeagueViewModel.formatElo(standing.lifetimeBestElo)
+    if model.isQualifiedForStandings {
       // Sticky Burnt Sienna "Your Standing" archival card
       VStack(alignment: .leading, spacing: 6) {
         HStack {
@@ -175,7 +182,7 @@ public struct StandingsTabView: View {
             .font(theme.typography.jewelBadge)
             .foregroundStyle(theme.palette.youGoldDeep)
           Spacer()
-          Text("RANK #\(rank)")
+          Text(standing.rank.map { "RANK #\($0)" } ?? "RANKED")
             .font(theme.typography.jewelBadge)
             .monospacedDigit()
             .foregroundStyle(theme.palette.inkOnDark)
@@ -192,7 +199,7 @@ public struct StandingsTabView: View {
               .lineLimit(1)
               .minimumScaleFactor(0.8)
             Text(
-              "Peak \(standing.lifetimeBestElo) · \(standing.matchesPlayed) rated \(standing.matchesPlayed == 1 ? "debate" : "debates")"
+              "Peak \(peakText) · \(standing.matchesPlayed) rated \(standing.matchesPlayed == 1 ? "debate" : "debates")"
             )
             .font(theme.typography.questionDetail)
             .monospacedDigit()
@@ -203,7 +210,7 @@ public struct StandingsTabView: View {
 
           Spacer(minLength: 8)
 
-          Text("\(standing.currentSeasonElo)")
+          Text(eloText)
             .font(.system(.title3, design: .serif, weight: .bold))
             .monospacedDigit()
             .foregroundStyle(theme.palette.youGoldDeep)
@@ -230,7 +237,7 @@ public struct StandingsTabView: View {
             .font(theme.typography.jewelBadge)
             .foregroundStyle(theme.palette.youGoldDeep)
           Spacer()
-          Text("RATING \(standing.currentSeasonElo)")
+          Text("RATING \(eloText)")
             .font(theme.typography.jewelBadge)
             .monospacedDigit()
             .foregroundStyle(theme.palette.inkSecondary)
@@ -264,6 +271,54 @@ public struct StandingsTabView: View {
       )
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("league.qualificationCard")
+    }
+  }
+
+  private func seasonSummaryCard(leaderboard: ClientLeaderboard) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text("SEASON SUMMARY")
+        .font(theme.typography.jewelBadge)
+        .foregroundStyle(theme.palette.inkSecondary)
+
+      VStack(alignment: .leading, spacing: 6) {
+        summaryRow(label: "Quarter", value: leaderboard.seasonId)
+        summaryRow(
+          label: "Qualification",
+          value: "\(leaderboard.minimumMatches) rated debates"
+        )
+        summaryRow(
+          label: "Ranked",
+          value: "\(leaderboard.entries.count) listed"
+        )
+        summaryRow(
+          label: "Schedule",
+          value: LeagueViewModel.utcResetDateLabel(leaderboard.seasonEndsAt)
+        )
+      }
+    }
+    .padding(14)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+    .overlay(
+      RoundedRectangle(cornerRadius: 14)
+        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+    )
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("league.seasonSummaryCard")
+  }
+
+  private func summaryRow(label: String, value: String) -> some View {
+    HStack {
+      Text(label)
+        .font(theme.typography.questionDetail)
+        .foregroundStyle(theme.palette.inkSecondary)
+      Spacer(minLength: 6)
+      Text(value)
+        .font(theme.typography.caption)
+        .monospacedDigit()
+        .foregroundStyle(theme.palette.inkPrimary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
     }
   }
 

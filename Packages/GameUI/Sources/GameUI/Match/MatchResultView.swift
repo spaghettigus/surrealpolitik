@@ -51,11 +51,11 @@ public struct MatchResultView: View {
 
           GeometryReader { stageProxy in
             let stageH = stageProxy.size.height
-            let avatarH = min(max(150, stageH - 26), isRegular ? 490 : 325)
+            let avatarH = min(max(130, stageH - 22), isRegular ? 490 : 325)
 
             ZStack(alignment: .bottom) {
               StageFloorBand(
-                height: isRegular ? 56 : 40,
+                height: isRegular ? 56 : (isCompactSE ? 32 : 40),
                 horizontalInset: theme.curtainWidth(for: .result, containerWidth: w)
               )
 
@@ -105,11 +105,19 @@ public struct MatchResultView: View {
 
   private func resultSheet(isCompactSE: Bool) -> some View {
     let history = model.visibleState?.history ?? []
+    let hasRating = model.matchEnding?.yourRating != nil
+    let yourTotal = model.matchEnding?.yourTotalHalfPoints ?? model.visibleState?.myHalfPoints ?? 0
+    let oppTotal =
+      model.matchEnding?.opponentTotalHalfPoints ?? model.visibleState?.opponentHalfPoints ?? 0
+    let showConcludedBeforeBallot = history.isEmpty && yourTotal == 0 && oppTotal == 0
 
-    return VStack(spacing: isCompactSE ? 10 : 14) {
-      VStack(spacing: 4) {
+    return VStack(spacing: isCompactSE ? (hasRating ? 8 : 10) : 14) {
+      VStack(spacing: isCompactSE ? 2 : 4) {
         Text(model.outcomeTitle)
-          .font(theme.typography.stageTitle)
+          .font(
+            isCompactSE && hasRating
+              ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle
+          )
           .foregroundStyle(theme.palette.inkPrimary)
           .accessibilityIdentifier("result.outcomeTitle")
 
@@ -117,14 +125,24 @@ public struct MatchResultView: View {
           .font(theme.typography.questionDetail)
           .foregroundStyle(theme.palette.inkSecondary)
           .multilineTextAlignment(.center)
+          .lineLimit(2)
       }
 
       // Score plaque (Burnt Sienna = YOU, Cobalt = OPP)
       HStack(spacing: 12) {
         scorePlaque(
-          label: "YOU", score: model.playerScoreText, color: theme.palette.youGold, onDark: true)
+          label: "YOU",
+          score: model.playerScoreText,
+          color: theme.palette.youGold,
+          onDark: true,
+          compact: isCompactSE && hasRating
+        )
         scorePlaque(
-          label: "OPP", score: model.opponentScoreText, color: theme.palette.oppCobalt, onDark: true
+          label: "OPP",
+          score: model.opponentScoreText,
+          color: theme.palette.oppCobalt,
+          onDark: true,
+          compact: isCompactSE && hasRating
         )
       }
       .accessibilityIdentifier("result.scoreSummary")
@@ -133,12 +151,14 @@ public struct MatchResultView: View {
         ratingDeltaPlaque(
           rating: rating,
           isDoubleForfeit: model.matchEnding?.endReason == .doubleForfeit,
-          previousBest: accountModel?.account?.lifetimeBestElo
+          previousBest: model.matchEnding?.previousLifetimeBestElo
+            ?? accountModel?.account?.lifetimeBestElo,
+          compact: isCompactSE
         )
       }
 
       // Compact scrollable turn ledger (hidden when a forfeit ends the debate before turn 1 scores)
-      if history.isEmpty {
+      if showConcludedBeforeBallot {
         Text("Concluded before the first ballot was scored.")
           .font(theme.typography.questionDetail)
           .foregroundStyle(theme.palette.inkSecondary)
@@ -150,7 +170,7 @@ public struct MatchResultView: View {
             RoundedRectangle(cornerRadius: 12)
               .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
           )
-      } else {
+      } else if !history.isEmpty {
         VStack(alignment: .leading, spacing: 4) {
           Text("TURN LOG · \(history.count) \(history.count == 1 ? "TURN" : "TURNS")")
             .font(theme.typography.jewelBadge)
@@ -195,7 +215,7 @@ public struct MatchResultView: View {
             .padding(.bottom, 12)
           }
           .scrollIndicators(.visible)
-          .frame(maxHeight: isCompactSE ? 104 : 138)
+          .frame(maxHeight: isCompactSE ? (hasRating ? 78 : 104) : 138)
           .overlay(alignment: .bottom) {
             LinearGradient(
               colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
@@ -237,8 +257,8 @@ public struct MatchResultView: View {
       }
     }
     .padding(.horizontal, 18)
-    .padding(.top, isCompactSE ? 14 : 18)
-    .padding(.bottom, isCompactSE ? 10 : 16)
+    .padding(.top, isCompactSE ? (hasRating ? 10 : 14) : 18)
+    .padding(.bottom, isCompactSE ? 8 : 16)
     .frame(maxWidth: .infinity)
     .editorialPaperSheet()
   }
@@ -246,7 +266,8 @@ public struct MatchResultView: View {
   private func ratingDeltaPlaque(
     rating: ClientRatingChange,
     isDoubleForfeit: Bool,
-    previousBest: Int?
+    previousBest: Int?,
+    compact: Bool
   ) -> some View {
     let delta = rating.delta
     let deltaText = delta > 0 ? "+\(delta)" : "\(delta)"
@@ -267,36 +288,18 @@ public struct MatchResultView: View {
         if rating.after > previousBest {
           return "NEW CAREER BEST"
         }
-        return "CAREER BEST \(previousBest)"
+        return "CAREER BEST \(LeagueViewModel.formatElo(previousBest))"
       }
       return nil
     }()
 
-    return HStack(spacing: 10) {
-      VStack(alignment: .leading, spacing: 2) {
+    return VStack(spacing: compact ? 3 : 4) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text("SEASON RATING")
           .font(theme.typography.jewelBadge)
           .foregroundStyle(theme.palette.inkSecondary)
 
-        Text("\(rating.before) → \(rating.after)")
-          .font(.system(.headline, design: .serif, weight: .bold))
-          .monospacedDigit()
-          .foregroundStyle(theme.palette.inkPrimary)
-      }
-
-      Spacer(minLength: 8)
-
-      VStack(alignment: .trailing, spacing: 3) {
-        Text(deltaText)
-          .font(theme.typography.jewelBadge)
-          .monospacedDigit()
-          .foregroundStyle(delta == 0 ? theme.palette.inkSecondary : theme.palette.inkOnDark)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 4)
-          .background(
-            delta == 0 ? theme.palette.lockedStone : deltaColor,
-            in: Capsule()
-          )
+        Spacer(minLength: 4)
 
         if let subCaption {
           Text(subCaption)
@@ -309,9 +312,31 @@ public struct MatchResultView: View {
             .minimumScaleFactor(0.8)
         }
       }
+
+      HStack(alignment: .center, spacing: 8) {
+        Text(
+          "\(LeagueViewModel.formatElo(rating.before)) → \(LeagueViewModel.formatElo(rating.after))"
+        )
+        .font(.system(.headline, design: .serif, weight: .bold))
+        .monospacedDigit()
+        .foregroundStyle(theme.palette.inkPrimary)
+
+        Spacer(minLength: 4)
+
+        Text(deltaText)
+          .font(theme.typography.jewelBadge)
+          .monospacedDigit()
+          .foregroundStyle(delta == 0 ? theme.palette.inkSecondary : theme.palette.inkOnDark)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 4)
+          .background(
+            delta == 0 ? theme.palette.lockedStone : deltaColor,
+            in: Capsule()
+          )
+      }
     }
     .padding(.horizontal, 14)
-    .padding(.vertical, 10)
+    .padding(.vertical, compact ? 8 : 10)
     .frame(maxWidth: .infinity)
     .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
     .overlay(
@@ -322,7 +347,13 @@ public struct MatchResultView: View {
     .accessibilityIdentifier("result.ratingDelta")
   }
 
-  private func scorePlaque(label: String, score: String, color: Color, onDark: Bool) -> some View {
+  private func scorePlaque(
+    label: String,
+    score: String,
+    color: Color,
+    onDark: Bool,
+    compact: Bool = false
+  ) -> some View {
     HStack {
       Text(label)
         .font(theme.typography.jewelBadge)
@@ -335,7 +366,7 @@ public struct MatchResultView: View {
         .foregroundStyle(onDark ? theme.palette.inkOnDark : theme.palette.inkPrimary)
     }
     .padding(.horizontal, 16)
-    .padding(.vertical, 10)
+    .padding(.vertical, compact ? 7 : 10)
     .frame(maxWidth: .infinity)
     .background(color, in: RoundedRectangle(cornerRadius: 14))
   }

@@ -25,7 +25,7 @@ public struct RankSealBadge: View {
       switch tier {
       case .seasonChampion: .gold
       case .seasonPodium: .silver
-      case .seasonTopTen: .bronze
+      case .seasonTopTen: .neutral
       case .unknown: .neutral
       }
     }
@@ -54,7 +54,7 @@ public struct RankSealBadge: View {
       .padding(.vertical, 4)
       .frame(minWidth: 34)
       .background(surfaceColor, in: Capsule())
-      .overlay(Capsule().stroke(foregroundColor.opacity(0.45), lineWidth: 1))
+      .overlay(Capsule().stroke(borderColor, lineWidth: 1))
   }
 
   private var foregroundColor: Color {
@@ -62,7 +62,7 @@ public struct RankSealBadge: View {
     case .gold: theme.palette.medalGold
     case .silver: theme.palette.medalSilver
     case .bronze: theme.palette.medalBronze
-    case .neutral: theme.palette.inkSecondary
+    case .neutral: theme.palette.medalSlate
     }
   }
 
@@ -71,7 +71,16 @@ public struct RankSealBadge: View {
     case .gold: theme.palette.medalGoldSurface
     case .silver: theme.palette.medalSilverSurface
     case .bronze: theme.palette.medalBronzeSurface
-    case .neutral: theme.palette.lockedStone
+    case .neutral: theme.palette.medalSlateSurface
+    }
+  }
+
+  private var borderColor: Color {
+    switch style {
+    case .gold: theme.palette.medalGold.opacity(0.45)
+    case .silver: theme.palette.medalSilver.opacity(0.45)
+    case .bronze: theme.palette.medalBronzeBorder
+    case .neutral: theme.palette.medalSlateBorder
     }
   }
 }
@@ -129,7 +138,7 @@ public struct SeasonBadgesShelfView: View {
   private func badgeSealShortLabel(_ tier: ClientBadgeTier) -> String {
     switch tier {
     case .seasonChampion: "#1"
-    case .seasonPodium: "TOP 3"
+    case .seasonPodium: "PODIUM"
     case .seasonTopTen: "TOP 10"
     case .unknown: "HONOR"
     }
@@ -174,8 +183,8 @@ public struct LeagueView: View {
 
         VStack(spacing: isCompactSE ? 8 : 12) {
           topBar(isCompactSE: isCompactSE)
+            .padding(.horizontal, isRegular ? 0 : 16)
             .frame(maxWidth: contentMaxW)
-            .padding(.horizontal, 16)
             .padding(.top, isCompactSE ? 4 : 8)
 
           // Main cotton-paper editorial sheet
@@ -187,14 +196,14 @@ public struct LeagueView: View {
               case .standings:
                 StandingsTabView(
                   model: model,
-                  badges: accountModel?.account?.badges ?? [],
                   isCompactSE: isCompactSE,
                   isRegular: isRegular
                 )
               case .hallOfFame:
                 HallOfFameTabView(
                   model: model,
-                  isCompactSE: isCompactSE
+                  isCompactSE: isCompactSE,
+                  isRegular: isRegular
                 )
               case .reports:
                 MetaReportsTabView(
@@ -221,7 +230,6 @@ public struct LeagueView: View {
         }
       }
     }
-    .dynamicTypeSize(...DynamicTypeSize.xLarge)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: model.activeTab)
     .task {
       await model.loadInitialIfNeeded()
@@ -290,5 +298,6 @@ public struct LeagueView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
       }
     }
+    .dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
 }

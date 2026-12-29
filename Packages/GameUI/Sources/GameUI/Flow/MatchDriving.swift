@@ -99,6 +99,8 @@ public nonisolated struct MatchEnding: Sendable, Equatable {
   public let summaryMessage: String?
   /// Rating change committed for this online match, or `nil` for offline / unrated matches.
   public let yourRating: ClientRatingChange?
+  /// Player's lifetime best Elo captured before applying `yourRating`, used to detect a new career best.
+  public let previousLifetimeBestElo: Int?
 
   public init(
     outcome: VisibleMatchOutcome,
@@ -106,7 +108,8 @@ public nonisolated struct MatchEnding: Sendable, Equatable {
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int,
     summaryMessage: String? = nil,
-    yourRating: ClientRatingChange? = nil
+    yourRating: ClientRatingChange? = nil,
+    previousLifetimeBestElo: Int? = nil
   ) {
     self.outcome = outcome
     self.endReason = endReason
@@ -114,6 +117,7 @@ public nonisolated struct MatchEnding: Sendable, Equatable {
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
     self.summaryMessage = summaryMessage
     self.yourRating = yourRating
+    self.previousLifetimeBestElo = previousLifetimeBestElo
   }
 }
 

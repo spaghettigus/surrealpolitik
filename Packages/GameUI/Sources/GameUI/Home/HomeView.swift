@@ -257,7 +257,11 @@ public struct HomeView: View {
           }
           .font(theme.typography.sliceMeta)
           .foregroundStyle(theme.palette.inkPrimary)
-          .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+          .frame(
+            minWidth: theme.metrics.minTapTarget,
+            maxWidth: .infinity,
+            minHeight: theme.metrics.minTapTarget
+          )
           .background(theme.palette.vellumElevated, in: Capsule())
           .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
@@ -278,7 +282,11 @@ public struct HomeView: View {
           }
           .font(theme.typography.sliceMeta)
           .foregroundStyle(theme.palette.inkPrimary)
-          .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+          .frame(
+            minWidth: theme.metrics.minTapTarget,
+            maxWidth: .infinity,
+            minHeight: theme.metrics.minTapTarget
+          )
           .background(theme.palette.vellumElevated, in: Capsule())
           .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
@@ -302,7 +310,11 @@ public struct HomeView: View {
           }
           .font(theme.typography.sliceMeta)
           .foregroundStyle(theme.palette.inkPrimary)
-          .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+          .frame(
+            minWidth: theme.metrics.minTapTarget,
+            maxWidth: .infinity,
+            minHeight: theme.metrics.minTapTarget
+          )
           .background(theme.palette.vellumElevated, in: Capsule())
           .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
@@ -312,13 +324,15 @@ public struct HomeView: View {
       }
 
       if let account = accountModel?.account {
-        Text("Season Rating \(account.currentSeasonElo) · Best \(account.lifetimeBestElo)")
-          .font(theme.typography.questionDetail)
-          .monospacedDigit()
-          .foregroundStyle(theme.palette.inkSecondary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.82)
-          .accessibilityIdentifier("home.seasonStandingCaption")
+        Text(
+          "Season Rating \(LeagueViewModel.formatElo(account.currentSeasonElo)) · Best \(LeagueViewModel.formatElo(account.lifetimeBestElo))"
+        )
+        .font(theme.typography.questionDetail)
+        .monospacedDigit()
+        .foregroundStyle(theme.palette.inkSecondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.82)
+        .accessibilityIdentifier("home.seasonStandingCaption")
       }
     }
     .padding(.horizontal, 18)

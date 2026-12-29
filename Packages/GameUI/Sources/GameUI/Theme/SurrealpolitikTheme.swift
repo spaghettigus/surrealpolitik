@@ -61,6 +61,10 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let medalSilverSurface: Color
     public let medalBronze: Color
     public let medalBronzeSurface: Color
+    public let medalBronzeBorder: Color
+    public let medalSlate: Color
+    public let medalSlateSurface: Color
+    public let medalSlateBorder: Color
 
     // Neutral archival ink ramp for global Meta Reports charts (never borrows semantic colors)
     public let chartInkStrong: Color
@@ -104,8 +108,12 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       medalGoldSurface: Color(red: 0.992, green: 0.961, blue: 0.875),
       medalSilver: Color(red: 0.278, green: 0.314, blue: 0.365),
       medalSilverSurface: Color(red: 0.937, green: 0.945, blue: 0.957),
-      medalBronze: Color(red: 0.514, green: 0.275, blue: 0.133),
-      medalBronzeSurface: Color(red: 0.973, green: 0.929, blue: 0.894),
+      medalBronze: Color(red: 0.463, green: 0.353, blue: 0.204),
+      medalBronzeSurface: Color(red: 0.941, green: 0.910, blue: 0.855),
+      medalBronzeBorder: Color(red: 0.796, green: 0.718, blue: 0.596),
+      medalSlate: Color(red: 0.290, green: 0.318, blue: 0.357),
+      medalSlateSurface: Color(red: 0.925, green: 0.933, blue: 0.945),
+      medalSlateBorder: Color(red: 0.788, green: 0.808, blue: 0.839),
       chartInkStrong: Color(red: 0.165, green: 0.176, blue: 0.200),
       chartInkMid: Color(red: 0.341, green: 0.361, blue: 0.396),
       chartInkLight: Color(red: 0.553, green: 0.569, blue: 0.596),

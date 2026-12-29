@@ -79,7 +79,8 @@ public struct DeleteAccountConfirmDialog: View {
     VStack(alignment: .leading, spacing: 8) {
       bullet("Permanently deletes your stage name, season badges, rating, and online profile.")
       bullet("Signs you out and forfeits any active online debate.")
-      bullet("Past matches and any Hall of Fame place stay listed as 'Former Candidate'.")
+      bullet(
+        "Past matches and any Hall of Fame place stay listed as \u{201C}Former Candidate\u{201D}.")
       bullet("This cannot be undone.")
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -88,8 +89,9 @@ public struct DeleteAccountConfirmDialog: View {
   private func bullet(_ text: String) -> some View {
     HStack(alignment: .top, spacing: 8) {
       Text("•")
-        .font(theme.typography.body)
+        .font(theme.typography.questionDetail.weight(.bold))
         .foregroundStyle(theme.palette.loseCrimson)
+        .frame(width: 10, alignment: .leading)
       Text(text)
         .font(theme.typography.questionDetail)
         .foregroundStyle(theme.palette.inkSecondary)

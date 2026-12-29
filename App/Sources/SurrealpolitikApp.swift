@@ -112,11 +112,15 @@ private final class AppComposition {
     account.onReadyToQueueOnline = { [weak flow] in
       flow?.startOnlineMatch()
     }
-    account.onReadyToOpenLeague = { [weak flow, weak league] in
+    account.onReadyToOpenLeague = { [weak flow] in
       flow?.openLeague()
-      Task {
-        await league?.loadInitialIfNeeded()
-      }
+    }
+    flow.currentLifetimeBestElo = { [weak account] in
+      account?.account?.lifetimeBestElo
+    }
+    flow.onOnlineMatchFinished = { [weak account, weak league] change in
+      account?.applyFinishedMatchRating(change)
+      league?.invalidateAfterMatch()
     }
     account.onActiveMatchDetected = { [weak flow] _ in
       flow?.reconnectToActiveOnlineMatch()

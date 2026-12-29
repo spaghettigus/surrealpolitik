@@ -121,6 +121,7 @@ public final class AccountSessionModel {
   private var pendingNonce: String?
   private var challengeGeneration: UInt64 = 0
   private var challengeTask: Task<Void, Never>?
+  private var postMatchRefreshTask: Task<Void, Never>?
 
   public var onReadyToQueueOnline: (@MainActor () -> Void)?
   public var onReadyToOpenLeague: (@MainActor () -> Void)?
@@ -339,7 +340,10 @@ public final class AccountSessionModel {
     guard let existingToken, !existingToken.isEmpty else {
       hasOfflineStoredSession = false
       if isSignedIn {
+        postMatchRefreshTask?.cancel()
+        postMatchRefreshTask = nil
         sessionState = .signedOut
+        onSignedOut?()
       }
       return
     }
@@ -375,8 +379,11 @@ public final class AccountSessionModel {
           notice: "Your session expired. Sign in again to play online."
         )
       } else if case .missingSessionToken = error {
+        postMatchRefreshTask?.cancel()
+        postMatchRefreshTask = nil
         hasOfflineStoredSession = false
         sessionState = .signedOut
+        onSignedOut?()
       } else {
         hasOfflineStoredSession = true
         bannerNotice = "Offline: couldn't refresh your account."
@@ -569,6 +576,8 @@ public final class AccountSessionModel {
       bannerNotice = "Signed out, but could not clear Apple ID verification state from Keychain."
     }
 
+    postMatchRefreshTask?.cancel()
+    postMatchRefreshTask = nil
     hasOfflineStoredSession = false
     pendingOnlinePlay = false
     pendingLeagueOpen = false
@@ -622,6 +631,8 @@ public final class AccountSessionModel {
         "Your account was deleted, but this device's Keychain could not be cleared."
     }
 
+    postMatchRefreshTask?.cancel()
+    postMatchRefreshTask = nil
     hasOfflineStoredSession = false
     pendingOnlinePlay = false
     pendingLeagueOpen = false
@@ -632,6 +643,41 @@ public final class AccountSessionModel {
   }
 
   // MARK: - Driver Session Events
+
+  /// Immediately updates the signed-in account's rating after a finished online match and
+  /// triggers a non-blocking background account refresh.
+  public func applyFinishedMatchRating(_ change: ClientRatingChange) {
+    guard case .signedIn(let current) = sessionState else { return }
+    let updatedBest = max(current.lifetimeBestElo, change.after)
+    let updated = ClientAccount(
+      userId: current.userId,
+      username: current.username,
+      usernameNextChangeAt: current.usernameNextChangeAt,
+      currentSeasonElo: change.after,
+      lifetimeBestElo: updatedBest,
+      consentVersion: current.consentVersion,
+      requiredConsentVersion: current.requiredConsentVersion,
+      activeMatchId: nil,
+      lastMatch: current.lastMatch,
+      badges: current.badges
+    )
+    sessionState = .signedIn(updated)
+
+    let targetUserId = current.userId
+    postMatchRefreshTask?.cancel()
+    postMatchRefreshTask = Task { [weak self] in
+      guard let self else { return }
+      do {
+        let fetched = try await self.accountClient.fetchAccount()
+        guard !Task.isCancelled else { return }
+        if case .signedIn(let latest) = self.sessionState, latest.userId == targetUserId {
+          self.sessionState = .signedIn(fetched)
+        }
+      } catch {
+        // Keep the optimistic post-match rating if the background refresh fails or is cancelled.
+      }
+    }
+  }
 
   public func handleSessionMoved() {
     pendingOnlinePlay = false
@@ -659,7 +705,7 @@ public final class AccountSessionModel {
         username: "BaronessVex",
         usernameNextChangeAt: nil,
         currentSeasonElo: 1_284,
-        lifetimeBestElo: 1_310,
+        lifetimeBestElo: 1_512,
         consentVersion: 1,
         requiredConsentVersion: 1,
         activeMatchId: nil,
@@ -698,7 +744,7 @@ public final class AccountSessionModel {
         username: "BaronessVex",
         usernameNextChangeAt: nil,
         currentSeasonElo: 1_240,
-        lifetimeBestElo: 1_310,
+        lifetimeBestElo: 1_512,
         consentVersion: nil,
         requiredConsentVersion: 1,
         activeMatchId: nil,
@@ -789,6 +835,8 @@ public final class AccountSessionModel {
       appleClearFailed = true
     }
 
+    postMatchRefreshTask?.cancel()
+    postMatchRefreshTask = nil
     pendingOnlinePlay = false
     activeModal = nil
     if tokenClearFailed {

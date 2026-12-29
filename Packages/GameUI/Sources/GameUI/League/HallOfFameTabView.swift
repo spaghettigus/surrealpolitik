@@ -7,12 +7,14 @@ import SwiftUI
 public struct HallOfFameTabView: View {
   public let model: LeagueViewModel
   public let isCompactSE: Bool
+  public let isRegular: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
 
-  public init(model: LeagueViewModel, isCompactSE: Bool) {
+  public init(model: LeagueViewModel, isCompactSE: Bool, isRegular: Bool = false) {
     self.model = model
     self.isCompactSE = isCompactSE
+    self.isRegular = isRegular
   }
 
   public var body: some View {
@@ -21,40 +23,51 @@ public struct HallOfFameTabView: View {
         headerControls(hall: hall)
 
         if hall.status == .closing {
-          closingCard(seasonId: hall.seasonId)
-          Spacer(minLength: 0)
+          ScrollView {
+            closingCard(seasonId: hall.seasonId)
+          }
+          .refreshable {
+            await model.refreshActiveTab()
+          }
         } else if hall.entries.isEmpty {
-          emptyFinalCard(seasonId: hall.seasonId)
-          Spacer(minLength: 0)
+          ScrollView {
+            emptyFinalCard(seasonId: hall.seasonId)
+          }
+          .refreshable {
+            await model.refreshActiveTab()
+          }
         } else {
           let podium = hall.entries.filter { $0.rank <= 3 }
           let remainder = hall.entries.filter { $0.rank > 3 }
 
-          if !podium.isEmpty {
-            podiumView(entries: podium)
-          }
+          ScrollView {
+            VStack(spacing: isCompactSE ? 10 : 12) {
+              if !podium.isEmpty {
+                podiumView(entries: podium)
+              }
 
-          if !remainder.isEmpty {
-            ScrollView {
-              LazyVStack(spacing: 6) {
-                ForEach(remainder, id: \.rank) { entry in
-                  hallRow(entry)
+              if !remainder.isEmpty {
+                LazyVStack(spacing: 6) {
+                  ForEach(remainder, id: \.rank) { entry in
+                    hallRow(entry)
+                  }
                 }
               }
-              .padding(.bottom, 18)
             }
-            .scrollIndicators(.visible)
-            .overlay(alignment: .bottom) {
-              LinearGradient(
-                colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
-                startPoint: .top,
-                endPoint: .bottom
-              )
-              .frame(height: 20)
-              .allowsHitTesting(false)
-            }
-          } else {
-            Spacer(minLength: 0)
+            .padding(.bottom, 18)
+          }
+          .scrollIndicators(.visible)
+          .refreshable {
+            await model.refreshActiveTab()
+          }
+          .overlay(alignment: .bottom) {
+            LinearGradient(
+              colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
+              startPoint: .top,
+              endPoint: .bottom
+            )
+            .frame(height: 20)
+            .allowsHitTesting(false)
           }
         }
       }
@@ -142,8 +155,9 @@ public struct HallOfFameTabView: View {
   private func statusStamp(_ status: ClientHallOfFameStatus) -> some View {
     let isClosing = status == .closing
     let text = isClosing ? "CLOSING" : "FINAL"
-    let tint = isClosing ? theme.palette.medalGold : theme.palette.winEmerald
-    let fill = isClosing ? theme.palette.medalGoldSurface : theme.palette.vellumElevated
+    let tint = isClosing ? theme.palette.medalGold : theme.palette.inkPrimary
+    let fill = isClosing ? theme.palette.medalGoldSurface : theme.palette.vellumSheet
+    let border = isClosing ? theme.palette.medalGold.opacity(0.65) : theme.palette.doubleRule
 
     return Text(text)
       .font(theme.typography.jewelBadge)
@@ -152,7 +166,7 @@ public struct HallOfFameTabView: View {
       .padding(.horizontal, 10)
       .padding(.vertical, 6)
       .background(fill, in: Capsule())
-      .overlay(Capsule().stroke(tint.opacity(0.65), lineWidth: 1))
+      .overlay(Capsule().stroke(border, lineWidth: 1))
       .accessibilityIdentifier("league.hallStatusStamp")
   }
 
@@ -223,7 +237,10 @@ public struct HallOfFameTabView: View {
   }
 
   private func podiumCard(entry: ClientHallOfFameEntry, isChampion: Bool) -> some View {
-    let portraitSize: CGFloat = isChampion ? (isCompactSE ? 58 : 68) : (isCompactSE ? 48 : 56)
+    let portraitSize: CGFloat =
+      isRegular
+      ? (isChampion ? 76 : 64)
+      : (isChampion ? 64 : 54)
     let ringColor: Color =
       switch entry.rank {
       case 1: theme.palette.medalGold
@@ -231,6 +248,7 @@ public struct HallOfFameTabView: View {
       default: theme.palette.medalBronze
       }
     let titleLabel = entry.rank == 1 ? "Champion" : "Podium"
+    let eloText = entry.finalElo.map(LeagueViewModel.formatElo) ?? "--"
 
     return VStack(spacing: isCompactSE ? 4 : 6) {
       RankSealBadge(rank: entry.rank)
@@ -245,7 +263,7 @@ public struct HallOfFameTabView: View {
         .lineLimit(1)
         .minimumScaleFactor(0.75)
 
-      Text(entry.finalElo.map(String.init) ?? "--")
+      Text(eloText)
         .font(.system(.subheadline, design: .serif, weight: .bold))
         .monospacedDigit()
         .foregroundStyle(theme.palette.inkPrimary)
@@ -265,7 +283,7 @@ public struct HallOfFameTabView: View {
     )
     .accessibilityElement(children: .combine)
     .accessibilityLabel(
-      "Rank \(entry.rank), \(titleLabel), \(entry.isFormerCandidate ? "Former Candidate" : entry.displayName), final rating \(entry.finalElo.map(String.init) ?? "unavailable")"
+      "Rank \(entry.rank), \(titleLabel), \(entry.isFormerCandidate ? "Former Candidate" : entry.displayName), final rating \(entry.finalElo.map(LeagueViewModel.formatElo) ?? "unavailable")"
     )
   }
 
@@ -284,8 +302,8 @@ public struct HallOfFameTabView: View {
           pose: .idle,
           mirrored: entry.rank == 1
         )
-        .frame(width: size * 1.35, height: size * 1.35)
-        .offset(y: size * 0.24)
+        .frame(width: size * 2.25, height: size * 2.25)
+        .offset(y: size * 0.44)
       }
       .frame(width: size, height: size)
       .clipShape(Circle())
@@ -304,7 +322,8 @@ public struct HallOfFameTabView: View {
   }
 
   private func hallRow(_ entry: ClientHallOfFameEntry) -> some View {
-    HStack(spacing: 10) {
+    let eloText = entry.finalElo.map(LeagueViewModel.formatElo) ?? "--"
+    return HStack(spacing: 10) {
       RankSealBadge(rank: entry.rank)
 
       VStack(alignment: .leading, spacing: 2) {
@@ -325,7 +344,7 @@ public struct HallOfFameTabView: View {
 
       Spacer(minLength: 4)
 
-      Text(entry.finalElo.map(String.init) ?? "--")
+      Text(eloText)
         .font(.system(.headline, design: .serif, weight: .bold))
         .monospacedDigit()
         .foregroundStyle(
@@ -341,7 +360,7 @@ public struct HallOfFameTabView: View {
     )
     .accessibilityElement(children: .combine)
     .accessibilityLabel(
-      "Rank \(entry.rank), \(entry.isFormerCandidate ? "Former Candidate" : entry.displayName), final rating \(entry.finalElo.map(String.init) ?? "unavailable")"
+      "Rank \(entry.rank), \(entry.isFormerCandidate ? "Former Candidate" : entry.displayName), final rating \(entry.finalElo.map(LeagueViewModel.formatElo) ?? "unavailable")"
     )
   }
 }

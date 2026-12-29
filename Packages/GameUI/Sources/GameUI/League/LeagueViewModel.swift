@@ -44,6 +44,13 @@ public nonisolated struct MatrixPair: Equatable, Hashable, Sendable {
   }
 }
 
+/// Pure matchup relation between two ideology picks for matrix styling.
+public nonisolated enum MatchupRelation: Equatable, Hashable, Sendable {
+  case tie
+  case defeats
+  case defeatedBy
+}
+
 /// Owns League standings, Hall of Fame, and Meta Reports state, loading, and pure display math.
 @MainActor
 @Observable
@@ -55,18 +62,51 @@ public final class LeagueViewModel {
   public private(set) var metaReports: ClientMetaReports?
   public private(set) var selectedHallSeasonId: String?
   public private(set) var selectedMetaSeasonId: String?
+  public private(set) var pendingHallSeasonId: String?
+  public private(set) var pendingMetaSeasonId: String?
+  public private(set) var failedHallSeasonId: String?
+  public private(set) var failedMetaSeasonId: String?
   public private(set) var selectedMatrixPair: MatrixPair?
   public private(set) var selectedPartSlot: CandidatePartSlot = .face
-  public private(set) var isLoading: Bool = false
+  public private(set) var isLoadingStandings: Bool = false
+  public private(set) var isLoadingHall: Bool = false
+  public private(set) var isLoadingMeta: Bool = false
   public private(set) var errorMessage: String?
+
+  public var isLoading: Bool {
+    switch activeTab {
+    case .standings: isLoadingStandings
+    case .hallOfFame: isLoadingHall
+    case .reports: isLoadingMeta
+    }
+  }
 
   public var onUnauthorized: (@MainActor () -> Void)?
 
   private let fetcher: any LeagueDataFetching
-  private var loadGeneration: UInt64 = 0
+  private let nowProvider: @MainActor () -> Date
+  private let staleInterval: TimeInterval
 
-  public init(fetcher: any LeagueDataFetching) {
+  private var standingsGeneration: UInt64 = 0
+  private var hallGeneration: UInt64 = 0
+  private var metaGeneration: UInt64 = 0
+
+  private var standingsTask: Task<Void, Never>?
+  private var hallTask: Task<Void, Never>?
+  private var metaTask: Task<Void, Never>?
+
+  private var standingsLoadedAt: Date?
+  private var hallLoadedAt: Date?
+  private var metaLoadedAt: Date?
+
+  public init(
+    fetcher: any LeagueDataFetching,
+    nowProvider: @escaping @MainActor () -> Date = { Date() },
+    staleInterval: TimeInterval = 60
+  ) {
     self.fetcher = fetcher
+    self.nowProvider = nowProvider
+    self.staleInterval = staleInterval
   }
 
   // MARK: - Computed Display Helpers
@@ -84,7 +124,19 @@ public final class LeagueViewModel {
 
   public var isQualifiedForStandings: Bool {
     guard let standing = leaderboard?.yourStanding else { return false }
-    return standing.rank != nil && standing.matchesPlayed >= standing.minimumMatches
+    return standing.matchesPlayed >= standing.minimumMatches
+  }
+
+  public var isOutsideTopHundred: Bool {
+    guard let standing = leaderboard?.yourStanding else { return false }
+    return standing.matchesPlayed >= standing.minimumMatches && standing.rank == nil
+  }
+
+  public func matchupRelation(pick: Ideology, opponent: Ideology) -> MatchupRelation {
+    if pick == opponent {
+      return .tie
+    }
+    return pick.defeats(opponent) ? .defeats : .defeatedBy
   }
 
   public var remainingQualificationMatches: Int {
@@ -122,7 +174,10 @@ public final class LeagueViewModel {
 
   public var sortedLoyaltyBuckets: [ClientBaseLoyaltyBucket] {
     guard let buckets = metaReports?.baseLoyalty else { return [] }
-    let byDistance = Dictionary(uniqueKeysWithValues: buckets.map { ($0.distance, $0) })
+    let byDistance = Dictionary(
+      buckets.map { ($0.distance, $0) },
+      uniquingKeysWith: { _, latest in latest }
+    )
     return [0, 1, 2].map { distance in
       byDistance[distance]
         ?? ClientBaseLoyaltyBucket(
@@ -160,7 +215,10 @@ public final class LeagueViewModel {
   /// Normalizes the server's 17 pick-speed buckets (`-1` Early through `15` = 15s+).
   public var normalizedPickSpeedBuckets: [ClientPickSpeedBucket] {
     let raw = metaReports?.pickSpeed ?? []
-    let counts = Dictionary(uniqueKeysWithValues: raw.map { ($0.secondBucket, $0.picks) })
+    let counts = Dictionary(
+      raw.map { ($0.secondBucket, $0.picks) },
+      uniquingKeysWith: { _, latest in latest }
+    )
     return (-1...15).map { bucket in
       ClientPickSpeedBucket(secondBucket: bucket, picks: counts[bucket] ?? 0)
     }
@@ -218,6 +276,10 @@ public final class LeagueViewModel {
 
   // MARK: - Formatting Helpers
 
+  public nonisolated static func formatElo(_ value: Int) -> String {
+    value.formatted(.number)
+  }
+
   public nonisolated static func pickSpeedBucketLabel(_ bucket: Int) -> String {
     switch bucket {
     case ..<0: "Early"
@@ -228,10 +290,12 @@ public final class LeagueViewModel {
   }
 
   public nonisolated static func loyaltyTitle(for distance: Int) -> String {
+    let halfPoints = Scoring.halfPointsForWin(distance: distance)
+    let multiplier = HalfPointFormatter.formatMultiplier(halfPoints: halfPoints)
     switch distance {
-    case 0: "Own Stance (2x)"
-    case 1: "Neighbor (1x)"
-    default: "Opposite (0.5x)"
+    case 0: return "Own Stance (\(multiplier))"
+    case 1: return "Neighbor (\(multiplier))"
+    default: return "Opposite (\(multiplier))"
     }
   }
 
@@ -286,19 +350,45 @@ public final class LeagueViewModel {
 
   // MARK: - Intents
 
+  /// Marks loaded standings and reports stale so the next League open automatically refetches.
+  public func invalidateAfterMatch() {
+    standingsLoadedAt = nil
+    hallLoadedAt = nil
+    metaLoadedAt = nil
+  }
+
   public func loadInitialIfNeeded() async {
     switch activeTab {
     case .standings:
-      if leaderboard == nil {
+      if leaderboard == nil || isStale(standingsLoadedAt) {
         await loadLeaderboard()
       }
     case .hallOfFame:
-      if hallOfFame == nil {
-        await loadHallOfFame(seasonId: selectedHallSeasonId)
+      if hallOfFame == nil || isStale(hallLoadedAt) {
+        await loadHallOfFame(seasonId: failedHallSeasonId ?? selectedHallSeasonId)
       }
     case .reports:
-      if metaReports == nil {
-        await loadMetaReports(seasonId: selectedMetaSeasonId)
+      if metaReports == nil || isStale(metaLoadedAt) {
+        await loadMetaReports(seasonId: failedMetaSeasonId ?? selectedMetaSeasonId)
+      }
+    }
+  }
+
+  public func selectTabAndLoad(_ tab: LeagueTab) async {
+    activeTab = tab
+    errorMessage = nil
+    switch tab {
+    case .standings:
+      if leaderboard == nil || isStale(standingsLoadedAt) {
+        await loadLeaderboard()
+      }
+    case .hallOfFame:
+      if hallOfFame == nil || isStale(hallLoadedAt) {
+        await loadHallOfFame(seasonId: failedHallSeasonId ?? selectedHallSeasonId)
+      }
+    case .reports:
+      if metaReports == nil || isStale(metaLoadedAt) {
+        await loadMetaReports(seasonId: failedMetaSeasonId ?? selectedMetaSeasonId)
       }
     }
   }
@@ -306,8 +396,27 @@ public final class LeagueViewModel {
   public func selectTab(_ tab: LeagueTab) {
     activeTab = tab
     errorMessage = nil
-    Task { [weak self] in
-      await self?.loadInitialIfNeeded()
+    switch tab {
+    case .standings:
+      guard leaderboard == nil || isStale(standingsLoadedAt) else { return }
+      standingsTask?.cancel()
+      standingsTask = Task { [weak self] in
+        await self?.loadLeaderboard()
+      }
+    case .hallOfFame:
+      guard hallOfFame == nil || isStale(hallLoadedAt) else { return }
+      let targetSeason = failedHallSeasonId ?? selectedHallSeasonId
+      hallTask?.cancel()
+      hallTask = Task { [weak self] in
+        await self?.loadHallOfFame(seasonId: targetSeason)
+      }
+    case .reports:
+      guard metaReports == nil || isStale(metaLoadedAt) else { return }
+      let targetSeason = failedMetaSeasonId ?? selectedMetaSeasonId
+      metaTask?.cancel()
+      metaTask = Task { [weak self] in
+        await self?.loadMetaReports(seasonId: targetSeason)
+      }
     }
   }
 
@@ -315,20 +424,44 @@ public final class LeagueViewModel {
     activeReportSection = section
   }
 
-  public func selectHallSeason(_ seasonId: String) {
-    guard selectedHallSeasonId != seasonId || hallOfFame?.seasonId != seasonId else { return }
-    selectedHallSeasonId = seasonId
+  public func selectHallSeasonAndLoad(_ seasonId: String) async {
+    guard
+      selectedHallSeasonId != seasonId || hallOfFame?.seasonId != seasonId
+        || failedHallSeasonId == seasonId
+    else { return }
     errorMessage = nil
-    Task { [weak self] in
+    await loadHallOfFame(seasonId: seasonId)
+  }
+
+  public func selectHallSeason(_ seasonId: String) {
+    guard
+      selectedHallSeasonId != seasonId || hallOfFame?.seasonId != seasonId
+        || failedHallSeasonId == seasonId
+    else { return }
+    errorMessage = nil
+    hallTask?.cancel()
+    hallTask = Task { [weak self] in
       await self?.loadHallOfFame(seasonId: seasonId)
     }
   }
 
-  public func selectMetaSeason(_ seasonId: String) {
-    guard selectedMetaSeasonId != seasonId || metaReports?.seasonId != seasonId else { return }
-    selectedMetaSeasonId = seasonId
+  public func selectMetaSeasonAndLoad(_ seasonId: String) async {
+    guard
+      selectedMetaSeasonId != seasonId || metaReports?.seasonId != seasonId
+        || failedMetaSeasonId == seasonId
+    else { return }
     errorMessage = nil
-    Task { [weak self] in
+    await loadMetaReports(seasonId: seasonId)
+  }
+
+  public func selectMetaSeason(_ seasonId: String) {
+    guard
+      selectedMetaSeasonId != seasonId || metaReports?.seasonId != seasonId
+        || failedMetaSeasonId == seasonId
+    else { return }
+    errorMessage = nil
+    metaTask?.cancel()
+    metaTask = Task { [weak self] in
       await self?.loadMetaReports(seasonId: seasonId)
     }
   }
@@ -347,9 +480,9 @@ public final class LeagueViewModel {
     case .standings:
       await loadLeaderboard()
     case .hallOfFame:
-      await loadHallOfFame(seasonId: selectedHallSeasonId)
+      await loadHallOfFame(seasonId: failedHallSeasonId ?? selectedHallSeasonId)
     case .reports:
-      await loadMetaReports(seasonId: selectedMetaSeasonId)
+      await loadMetaReports(seasonId: failedMetaSeasonId ?? selectedMetaSeasonId)
     }
   }
 
@@ -358,7 +491,17 @@ public final class LeagueViewModel {
   }
 
   public func resetOnSignOut() {
-    loadGeneration &+= 1
+    standingsTask?.cancel()
+    standingsTask = nil
+    hallTask?.cancel()
+    hallTask = nil
+    metaTask?.cancel()
+    metaTask = nil
+
+    standingsGeneration &+= 1
+    hallGeneration &+= 1
+    metaGeneration &+= 1
+
     activeTab = .standings
     activeReportSection = .matrix
     leaderboard = nil
@@ -366,9 +509,18 @@ public final class LeagueViewModel {
     metaReports = nil
     selectedHallSeasonId = nil
     selectedMetaSeasonId = nil
+    pendingHallSeasonId = nil
+    pendingMetaSeasonId = nil
+    failedHallSeasonId = nil
+    failedMetaSeasonId = nil
     selectedMatrixPair = nil
     selectedPartSlot = .face
-    isLoading = false
+    isLoadingStandings = false
+    isLoadingHall = false
+    isLoadingMeta = false
+    standingsLoadedAt = nil
+    hallLoadedAt = nil
+    metaLoadedAt = nil
     errorMessage = nil
   }
 
@@ -376,47 +528,68 @@ public final class LeagueViewModel {
 
   #if DEBUG
     public func applyDebugVisualStage(_ stage: String) {
-      loadGeneration &+= 1
-      isLoading = false
+      standingsTask?.cancel()
+      standingsTask = nil
+      hallTask?.cancel()
+      hallTask = nil
+      metaTask?.cancel()
+      metaTask = nil
+
+      standingsGeneration &+= 1
+      hallGeneration &+= 1
+      metaGeneration &+= 1
+      isLoadingStandings = false
+      isLoadingHall = false
+      isLoadingMeta = false
       errorMessage = nil
+
+      let now = nowProvider()
 
       switch stage {
       case "league-standings":
         activeTab = .standings
         leaderboard = DebugLeagueFixtures.standingsQualified
+        standingsLoadedAt = now
       case "league-unranked":
         activeTab = .standings
         leaderboard = DebugLeagueFixtures.standingsUnranked
+        standingsLoadedAt = now
       case "league-hall":
         activeTab = .hallOfFame
         hallOfFame = DebugLeagueFixtures.hallOfFameFinal
         selectedHallSeasonId = DebugLeagueFixtures.hallOfFameFinal.seasonId
+        hallLoadedAt = now
       case "league-hall-closing":
         activeTab = .hallOfFame
         hallOfFame = DebugLeagueFixtures.hallOfFameClosing
         selectedHallSeasonId = DebugLeagueFixtures.hallOfFameClosing.seasonId
+        hallLoadedAt = now
       case "league-matrix":
         activeTab = .reports
         activeReportSection = .matrix
         metaReports = DebugLeagueFixtures.metaReportsAvailable
         selectedMetaSeasonId = DebugLeagueFixtures.metaReportsAvailable.seasonId
         selectedMatrixPair = MatrixPair(pick: .radical, opponent: .liberal)
+        metaLoadedAt = now
       case "league-loyalty":
         activeTab = .reports
         activeReportSection = .loyalty
         metaReports = DebugLeagueFixtures.metaReportsAvailable
         selectedMetaSeasonId = DebugLeagueFixtures.metaReportsAvailable.seasonId
+        metaLoadedAt = now
       case "league-parts":
         activeTab = .reports
         activeReportSection = .parts
         metaReports = DebugLeagueFixtures.metaReportsAvailable
         selectedMetaSeasonId = DebugLeagueFixtures.metaReportsAvailable.seasonId
         selectedPartSlot = .face
+        metaLoadedAt = now
       case "league-privacy-gate":
         activeTab = .reports
         activeReportSection = .matrix
         metaReports = DebugLeagueFixtures.metaReportsPrivacyGate
         selectedMetaSeasonId = DebugLeagueFixtures.metaReportsPrivacyGate.seasonId
+        metaLoadedAt = now
       default:
         break
       }
@@ -425,70 +598,88 @@ public final class LeagueViewModel {
 
   // MARK: - Loaders
 
+  private func isStale(_ loadedAt: Date?) -> Bool {
+    guard let loadedAt else { return true }
+    return nowProvider().timeIntervalSince(loadedAt) >= staleInterval
+  }
+
   private func loadLeaderboard() async {
-    loadGeneration &+= 1
-    let generation = loadGeneration
-    isLoading = true
+    standingsGeneration &+= 1
+    let generation = standingsGeneration
+    isLoadingStandings = true
     errorMessage = nil
     defer {
-      if generation == loadGeneration {
-        isLoading = false
+      if generation == standingsGeneration {
+        isLoadingStandings = false
       }
     }
 
     do {
       let fetched = try await fetcher.fetchLeaderboard()
-      guard generation == loadGeneration else { return }
+      guard !Task.isCancelled, generation == standingsGeneration else { return }
       leaderboard = fetched
+      standingsLoadedAt = nowProvider()
     } catch {
-      guard generation == loadGeneration else { return }
+      guard !Task.isCancelled, generation == standingsGeneration else { return }
       handleFetchError(error)
     }
   }
 
   private func loadHallOfFame(seasonId: String?) async {
-    loadGeneration &+= 1
-    let generation = loadGeneration
-    isLoading = true
+    hallGeneration &+= 1
+    let generation = hallGeneration
+    isLoadingHall = true
+    pendingHallSeasonId = seasonId
+    failedHallSeasonId = nil
     errorMessage = nil
     defer {
-      if generation == loadGeneration {
-        isLoading = false
+      if generation == hallGeneration {
+        isLoadingHall = false
+        pendingHallSeasonId = nil
       }
     }
 
     do {
       let fetched = try await fetcher.fetchHallOfFame(seasonId: seasonId)
-      guard generation == loadGeneration else { return }
+      guard !Task.isCancelled, generation == hallGeneration else { return }
       hallOfFame = fetched
       selectedHallSeasonId = fetched.seasonId
+      failedHallSeasonId = nil
+      hallLoadedAt = nowProvider()
     } catch {
-      guard generation == loadGeneration else { return }
+      guard !Task.isCancelled, generation == hallGeneration else { return }
+      failedHallSeasonId = seasonId
       handleFetchError(error)
     }
   }
 
   private func loadMetaReports(seasonId: String?) async {
-    loadGeneration &+= 1
-    let generation = loadGeneration
-    isLoading = true
+    metaGeneration &+= 1
+    let generation = metaGeneration
+    isLoadingMeta = true
+    pendingMetaSeasonId = seasonId
+    failedMetaSeasonId = nil
     errorMessage = nil
     defer {
-      if generation == loadGeneration {
-        isLoading = false
+      if generation == metaGeneration {
+        isLoadingMeta = false
+        pendingMetaSeasonId = nil
       }
     }
 
     do {
       let fetched = try await fetcher.fetchMetaReports(seasonId: seasonId)
-      guard generation == loadGeneration else { return }
+      guard !Task.isCancelled, generation == metaGeneration else { return }
       metaReports = fetched
       selectedMetaSeasonId = fetched.seasonId
+      failedMetaSeasonId = nil
+      metaLoadedAt = nowProvider()
       if selectedMatrixPair == nil && fetched.isAvailable {
         selectedMatrixPair = MatrixPair(pick: .radical, opponent: .liberal)
       }
     } catch {
-      guard generation == loadGeneration else { return }
+      guard !Task.isCancelled, generation == metaGeneration else { return }
+      failedMetaSeasonId = seasonId
       handleFetchError(error)
     }
   }

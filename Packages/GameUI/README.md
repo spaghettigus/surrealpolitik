@@ -23,7 +23,7 @@ about how things look, or `Services/` if it stores or plays something.
 ## State
 
 - `MatchFlowModel` owns match and screen state, `AccountSessionModel` owns Sign in with Apple session state, stage name claiming, consent, account deletion, and modal presentation, and `LeagueViewModel` owns seasonal Standings, Hall of Fame, and Meta Reports behind `LeagueDataFetching` (conformed by `AccountHTTPClient`, with `InMemoryLeagueDataFetcher` for tests). `SurrealpolitikRootView` holds all three in `@State` and hands them to child screens.
-- Stored state on both models is `private(set)`. A screen changes something by calling a method named for what the player did: `tapPinwheelSlice`, `advanceQuiz`, `closeCustomizer`, `requestPlayOnline`, `claimUsername`, `deleteAccount`.
+- Stored state on all three models is `private(set)`. A screen changes something by calling a method named for what the player did: `tapPinwheelSlice`, `advanceQuiz`, `closeCustomizer`, `requestPlayOnline`, `claimUsername`, `deleteAccount`.
 - Match execution sits behind the `MatchDriving` protocol (`Flow/MatchDriving.swift`). Offline Practice matches run through `LocalMatchDriver`, and online matches run through `OnlineMatchDriver`, which bridges `GameClient`'s `AsyncStream<ClientMatchEvent>` in a single structured `Task` cancelled on `leave()`. `GameUI` links `GameClient` and never imports `GameWire`. Screens read `visibleState`, the match as this player may see it, never the raw state.
 - Whatever can be worked out is a computed property (`playerPose`, `currentPrompt`,
   `errorMessage`), so there is no second copy to fall out of step.

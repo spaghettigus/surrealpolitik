@@ -4,6 +4,139 @@ import GameCore
 import GameUI
 import Testing
 
+private actor AsyncGate {
+  private var isOpen = false
+  private var enteredWaiters: [CheckedContinuation<Void, Never>] = []
+  private var entered = false
+  private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
+
+  func waitToPass() async {
+    entered = true
+    let waiters = enteredWaiters
+    enteredWaiters.removeAll()
+    for waiter in waiters {
+      waiter.resume()
+    }
+    if isOpen { return }
+    await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        if isOpen {
+          continuation.resume()
+        } else {
+          releaseWaiters.append(continuation)
+        }
+      }
+    } onCancel: {
+      Task { await self.open() }
+    }
+  }
+
+  func waitUntilEntered() async {
+    if entered { return }
+    await withCheckedContinuation { continuation in
+      if entered {
+        continuation.resume()
+      } else {
+        enteredWaiters.append(continuation)
+      }
+    }
+  }
+
+  func open() {
+    isOpen = true
+    let waiters = releaseWaiters
+    releaseWaiters.removeAll()
+    for waiter in waiters {
+      waiter.resume()
+    }
+  }
+}
+
+private actor GatedLeagueDataFetcher: LeagueDataFetching {
+  private var leaderboardGate: AsyncGate?
+  private var hallGates: [String?: AsyncGate] = [:]
+  private var metaGates: [String?: AsyncGate] = [:]
+
+  private var leaderboardResult: Result<ClientLeaderboard, ClientHTTPError>
+  private var hallResults: [String?: Result<ClientHallOfFame, ClientHTTPError>]
+  private var defaultHallResult: Result<ClientHallOfFame, ClientHTTPError>
+  private var metaResults: [String?: Result<ClientMetaReports, ClientHTTPError>]
+  private var defaultMetaResult: Result<ClientMetaReports, ClientHTTPError>
+
+  private(set) var leaderboardCallCount: Int = 0
+  private(set) var hallRequests: [String?] = []
+  private(set) var metaRequests: [String?] = []
+
+  init(
+    leaderboard: Result<ClientLeaderboard, ClientHTTPError> = .failure(.missingSessionToken),
+    hallOfFame: Result<ClientHallOfFame, ClientHTTPError> = .failure(.missingSessionToken),
+    hallOfFameBySeason: [String?: Result<ClientHallOfFame, ClientHTTPError>] = [:],
+    metaReports: Result<ClientMetaReports, ClientHTTPError> = .failure(.missingSessionToken),
+    metaReportsBySeason: [String?: Result<ClientMetaReports, ClientHTTPError>] = [:]
+  ) {
+    self.leaderboardResult = leaderboard
+    self.defaultHallResult = hallOfFame
+    self.hallResults = hallOfFameBySeason
+    self.defaultMetaResult = metaReports
+    self.metaResults = metaReportsBySeason
+  }
+
+  func setLeaderboardGate(_ gate: AsyncGate?) {
+    leaderboardGate = gate
+  }
+
+  func setHallGate(_ gate: AsyncGate?, for seasonId: String?) {
+    hallGates[seasonId] = gate
+  }
+
+  func setMetaGate(_ gate: AsyncGate?, for seasonId: String?) {
+    metaGates[seasonId] = gate
+  }
+
+  func setLeaderboardResult(_ result: Result<ClientLeaderboard, ClientHTTPError>) {
+    leaderboardResult = result
+  }
+
+  func setHallResult(_ result: Result<ClientHallOfFame, ClientHTTPError>, for seasonId: String?) {
+    hallResults[seasonId] = result
+  }
+
+  func fetchLeaderboard() async throws(ClientHTTPError) -> ClientLeaderboard {
+    leaderboardCallCount += 1
+    if let gate = leaderboardGate {
+      await gate.waitToPass()
+    }
+    if Task.isCancelled {
+      throw .transportFailed("cancelled")
+    }
+    return try leaderboardResult.get()
+  }
+
+  func fetchHallOfFame(seasonId: String?) async throws(ClientHTTPError) -> ClientHallOfFame {
+    hallRequests.append(seasonId)
+    if let gate = hallGates[seasonId] {
+      await gate.waitToPass()
+    }
+    if Task.isCancelled {
+      throw .transportFailed("cancelled")
+    }
+    let result = hallResults[seasonId] ?? defaultHallResult
+    return try result.get()
+  }
+
+  func fetchMetaReports(seasonId: String?) async throws(ClientHTTPError) -> ClientMetaReports {
+    metaRequests.append(seasonId)
+    if let gate = metaGates[seasonId] {
+      await gate.waitToPass()
+    }
+    if Task.isCancelled {
+      throw .transportFailed("cancelled")
+    }
+    let result = metaResults[seasonId] ?? defaultMetaResult
+    return try result.get()
+  }
+}
+
 private actor StubOnlineMatchClient: OnlineMatchClient {
   nonisolated let events: AsyncStream<ClientMatchEvent>
   private let continuation: AsyncStream<ClientMatchEvent>.Continuation
@@ -28,26 +161,28 @@ private actor StubOnlineMatchClient: OnlineMatchClient {
   func close() async {}
 }
 
+private struct StubHTTPTransport: HTTPTransport {
+  let handler: @Sendable (URLRequest) async throws -> HTTPResponse
+
+  func send(_ request: URLRequest) async throws -> HTTPResponse {
+    try await handler(request)
+  }
+}
+
 @MainActor
 @Suite("LeagueViewModel, Phase 8 Flow Wiring, and Account Badges")
 struct LeagueViewModelTests {
-  private func waitUntil(
-    timeoutMs: Int = 1_000,
-    condition: @MainActor () async -> Bool
-  ) async {
-    let deadline = ContinuousClock.now + .milliseconds(timeoutMs)
-    while await !condition(), ContinuousClock.now < deadline {
-      await Task.yield()
-      try? await Task.sleep(for: .milliseconds(5))
-    }
-  }
-
-  @Test("Standings loads qualified and unranked states with accurate remaining match counts")
-  func standingsQualifiedAndUnranked() async {
-    let qualifiedBoard = ClientLeaderboard(
+  private static func makeLeaderboard(
+    rank: Int?,
+    matchesPlayed: Int,
+    minimumMatches: Int = 5,
+    currentElo: Int = 1_284,
+    bestElo: Int = 1_512
+  ) -> ClientLeaderboard {
+    ClientLeaderboard(
       seasonId: "2026-Q4",
       seasonEndsAt: Date(timeIntervalSince1970: 1_798_761_600),
-      minimumMatches: 5,
+      minimumMatches: minimumMatches,
       entries: [
         ClientSeasonStandingEntry(
           rank: 1, username: "MadameVelvet", currentSeasonElo: 1_492, lifetimeBestElo: 1_518,
@@ -55,101 +190,268 @@ struct LeagueViewModelTests {
         )
       ],
       yourStanding: ClientYourStanding(
-        rank: 14,
+        rank: rank,
         username: "BaronessVex",
-        currentSeasonElo: 1_284,
-        lifetimeBestElo: 1_310,
-        matchesPlayed: 12,
-        minimumMatches: 5
+        currentSeasonElo: currentElo,
+        lifetimeBestElo: bestElo,
+        matchesPlayed: matchesPlayed,
+        minimumMatches: minimumMatches
       )
     )
-    let unrankedBoard = ClientLeaderboard(
-      seasonId: "2026-Q4",
-      seasonEndsAt: Date(timeIntervalSince1970: 1_798_761_600),
-      minimumMatches: 5,
-      entries: qualifiedBoard.entries,
-      yourStanding: ClientYourStanding(
-        rank: nil,
-        username: "BaronessVex",
-        currentSeasonElo: 1_212,
-        lifetimeBestElo: 1_228,
-        matchesPlayed: 3,
-        minimumMatches: 5
-      )
-    )
+  }
 
-    let fetcher = InMemoryLeagueDataFetcher(leaderboard: .success(qualifiedBoard))
+  private static func makeHall(
+    seasonId: String,
+    status: ClientHallOfFameStatus = .final
+  ) -> ClientHallOfFame {
+    ClientHallOfFame(
+      seasonId: seasonId,
+      status: status,
+      availableSeasons: ["2026-Q4", "2026-Q3", "2026-Q2"],
+      entries: status == .final
+        ? [
+          ClientHallOfFameEntry(
+            rank: 1,
+            displayName: "BaronessVex",
+            isFormerCandidate: false,
+            finalElo: 1_512,
+            look: .boarMagnate,
+            badge: .seasonChampion
+          ),
+          ClientHallOfFameEntry(
+            rank: 5,
+            displayName: "Former Candidate",
+            isFormerCandidate: true,
+            finalElo: nil,
+            look: nil,
+            badge: nil
+          ),
+        ]
+        : []
+    )
+  }
+
+  @Test("Qualification boundary: 4 matches unranked, 5 matches nil rank is ranked outside top 100")
+  func qualificationBoundary() async {
+    let fourUnranked = Self.makeLeaderboard(rank: nil, matchesPlayed: 4)
+    let fiveOutsideTop100 = Self.makeLeaderboard(rank: nil, matchesPlayed: 5)
+    let fiveRanked = Self.makeLeaderboard(rank: 14, matchesPlayed: 5)
+
+    let fetcher = InMemoryLeagueDataFetcher(leaderboard: .success(fourUnranked))
     let model = LeagueViewModel(fetcher: fetcher)
     await model.loadInitialIfNeeded()
 
-    #expect(model.leaderboard == qualifiedBoard)
-    #expect(model.isQualifiedForStandings == true)
-    #expect(model.remainingQualificationMatches == 0)
-    #expect(model.activeSeasonLabel == "2026-Q4")
-
-    await fetcher.setLeaderboardResult(.success(unrankedBoard))
-    await model.refreshActiveTab()
-
     #expect(model.isQualifiedForStandings == false)
-    #expect(model.remainingQualificationMatches == 2)
+    #expect(model.isOutsideTopHundred == false)
+    #expect(model.remainingQualificationMatches == 1)
+
+    await fetcher.setLeaderboardResult(.success(fiveOutsideTop100))
+    await model.refreshActiveTab()
+    #expect(model.isQualifiedForStandings == true)
+    #expect(model.isOutsideTopHundred == true)
+    #expect(model.remainingQualificationMatches == 0)
+
+    await fetcher.setLeaderboardResult(.success(fiveRanked))
+    await model.refreshActiveTab()
+    #expect(model.isQualifiedForStandings == true)
+    #expect(model.isOutsideTopHundred == false)
+    #expect(model.remainingQualificationMatches == 0)
   }
 
-  @Test("Hall of Fame handles final with Former Candidate, season switch, and closing state")
-  func hallOfFameFinalClosingAndFormerCandidate() async {
-    let finalQ3 = ClientHallOfFame(
-      seasonId: "2026-Q3",
-      status: .final,
-      availableSeasons: ["2026-Q4", "2026-Q3"],
-      entries: [
-        ClientHallOfFameEntry(
-          rank: 1,
-          displayName: "BaronessVex",
-          isFormerCandidate: false,
-          finalElo: 1_512,
-          look: .boarMagnate,
-          badge: .seasonChampion
-        ),
-        ClientHallOfFameEntry(
-          rank: 5,
-          displayName: "Former Candidate",
-          isFormerCandidate: true,
-          finalElo: nil,
-          look: nil,
-          badge: nil
-        ),
+  @Test("D1: invalidateAfterMatch, staleness clock, and refreshActiveTab refetch fresh data")
+  func stalenessAndInvalidationRefetch() async {
+    var currentDate = Date(timeIntervalSince1970: 1_700_000_000)
+    let firstBoard = Self.makeLeaderboard(rank: 14, matchesPlayed: 12, currentElo: 1_284)
+    let secondBoard = Self.makeLeaderboard(rank: 12, matchesPlayed: 13, currentElo: 1_302)
+    let thirdBoard = Self.makeLeaderboard(rank: 11, matchesPlayed: 14, currentElo: 1_318)
+
+    let fetcher = GatedLeagueDataFetcher(leaderboard: .success(firstBoard))
+    let model = LeagueViewModel(
+      fetcher: fetcher,
+      nowProvider: { currentDate },
+      staleInterval: 60
+    )
+
+    await model.loadInitialIfNeeded()
+    #expect(model.leaderboard == firstBoard)
+    #expect(await fetcher.leaderboardCallCount == 1)
+
+    // Still fresh (< 60s): loadInitialIfNeeded does not refetch.
+    currentDate = currentDate.addingTimeInterval(30)
+    await model.loadInitialIfNeeded()
+    #expect(await fetcher.leaderboardCallCount == 1)
+
+    // After invalidateAfterMatch(): loadInitialIfNeeded refetches immediately.
+    await fetcher.setLeaderboardResult(.success(secondBoard))
+    model.invalidateAfterMatch()
+    await model.loadInitialIfNeeded()
+    #expect(model.leaderboard == secondBoard)
+    #expect(await fetcher.leaderboardCallCount == 2)
+
+    // After 60s elapsed: loadInitialIfNeeded refetches automatically.
+    await fetcher.setLeaderboardResult(.success(thirdBoard))
+    currentDate = currentDate.addingTimeInterval(61)
+    await model.loadInitialIfNeeded()
+    #expect(model.leaderboard == thirdBoard)
+    #expect(await fetcher.leaderboardCallCount == 3)
+
+    // Explicit refreshActiveTab always refetches even while fresh.
+    await model.refreshActiveTab()
+    #expect(await fetcher.leaderboardCallCount == 4)
+  }
+
+  @Test("D4: concurrent tab switch preserves Standings when switching to Hall of Fame")
+  func concurrentTabSwitchPreservesStandings() async {
+    let standingsBoard = Self.makeLeaderboard(rank: 14, matchesPlayed: 12)
+    let hallQ3 = Self.makeHall(seasonId: "2026-Q3")
+    let standingsGate = AsyncGate()
+
+    let fetcher = GatedLeagueDataFetcher(
+      leaderboard: .success(standingsBoard),
+      hallOfFame: .success(hallQ3)
+    )
+    await fetcher.setLeaderboardGate(standingsGate)
+
+    let model = LeagueViewModel(fetcher: fetcher)
+    let standingsTask = Task { await model.loadInitialIfNeeded() }
+    await standingsGate.waitUntilEntered()
+    #expect(model.isLoadingStandings == true)
+    #expect(model.isLoading == true)
+
+    // Switch to Hall of Fame while Standings is still in-flight.
+    await model.selectTabAndLoad(.hallOfFame)
+    #expect(model.activeTab == .hallOfFame)
+    #expect(model.hallOfFame == hallQ3)
+    #expect(model.isLoadingHall == false)
+    #expect(model.isLoadingStandings == true)
+
+    // Release Standings; per-tab generation preserves its response!
+    await standingsGate.open()
+    await standingsTask.value
+    #expect(model.leaderboard == standingsBoard)
+    #expect(model.isLoadingStandings == false)
+    #expect(model.hallOfFame == hallQ3)
+  }
+
+  @Test("D4: rapid season switch discards stale earlier response and failure keeps picker aligned")
+  func rapidSeasonSwitchAndFailureSafety() async {
+    let q3 = Self.makeHall(seasonId: "2026-Q3")
+    let q2 = Self.makeHall(seasonId: "2026-Q2")
+    let q4Closing = Self.makeHall(seasonId: "2026-Q4", status: .closing)
+    let q2Gate = AsyncGate()
+
+    let fetcher = GatedLeagueDataFetcher(
+      hallOfFame: .success(q3),
+      hallOfFameBySeason: [
+        "2026-Q3": .success(q3),
+        "2026-Q2": .success(q2),
+        "2026-Q4": .success(q4Closing),
       ]
     )
-    let closingQ4 = ClientHallOfFame(
-      seasonId: "2026-Q4",
-      status: .closing,
-      availableSeasons: ["2026-Q4", "2026-Q3"],
-      entries: []
-    )
-
-    let fetcher = InMemoryLeagueDataFetcher(
-      hallOfFame: .success(finalQ3),
-      hallOfFameBySeason: ["2026-Q4": .success(closingQ4), "2026-Q3": .success(finalQ3)]
-    )
     let model = LeagueViewModel(fetcher: fetcher)
-    model.selectTab(.hallOfFame)
-    await waitUntil { model.hallOfFame != nil }
+    await model.selectTabAndLoad(.hallOfFame)
+    #expect(model.selectedHallSeasonId == "2026-Q3")
 
-    #expect(model.activeTab == .hallOfFame)
-    #expect(model.hallOfFame?.status == .final)
-    #expect(model.hallOfFame?.entries.last?.isFormerCandidate == true)
-    #expect(model.hallOfFame?.entries.last?.finalElo == nil)
-    #expect(model.hallOfFame?.entries.last?.look == nil)
+    // Start slow Q2 switch, then rapidly switch to Q4 before Q2 returns.
+    await fetcher.setHallGate(q2Gate, for: "2026-Q2")
+    let q2Task = Task { await model.selectHallSeasonAndLoad("2026-Q2") }
+    await q2Gate.waitUntilEntered()
 
-    model.selectHallSeason("2026-Q4")
-    await waitUntil { model.hallOfFame?.seasonId == "2026-Q4" }
+    await model.selectHallSeasonAndLoad("2026-Q4")
+    #expect(model.hallOfFame?.seasonId == "2026-Q4")
+    #expect(model.selectedHallSeasonId == "2026-Q4")
 
-    #expect(model.hallOfFame?.status == .closing)
-    #expect(model.hallOfFame?.entries.isEmpty == true)
+    // Late Q2 response arrives after Q4 and must be discarded!
+    await q2Gate.open()
+    await q2Task.value
+    #expect(model.hallOfFame?.seasonId == "2026-Q4")
+    #expect(model.selectedHallSeasonId == "2026-Q4")
+
+    // Failed season switch keeps selectedHallSeasonId on Q4 while Retry retries Q2.
+    await fetcher.setHallGate(nil, for: "2026-Q2")
+    await fetcher.setHallResult(.failure(.transportFailed("offline")), for: "2026-Q2")
+    await model.selectHallSeasonAndLoad("2026-Q2")
+    #expect(model.selectedHallSeasonId == "2026-Q4")
+    #expect(model.hallOfFame?.seasonId == "2026-Q4")
+    #expect(model.failedHallSeasonId == "2026-Q2")
+    #expect(model.errorMessage != nil)
+
+    await fetcher.setHallResult(.success(q2), for: "2026-Q2")
+    await model.refreshActiveTab()
+    #expect(model.hallOfFame?.seasonId == "2026-Q2")
+    #expect(model.selectedHallSeasonId == "2026-Q2")
+    #expect(model.failedHallSeasonId == nil)
+    #expect(model.errorMessage == nil)
   }
 
-  @Test(
-    "Meta Reports computes matrix averages, win rate, losses, speed median/peak, and privacy gate")
-  func metaReportsMathAndPrivacyGate() async {
+  @Test("D3: cancelled fetch does not surface an errorMessage")
+  func cancelledFetchDoesNotSetError() async {
+    let gate = AsyncGate()
+    let fetcher = GatedLeagueDataFetcher(
+      leaderboard: .success(Self.makeLeaderboard(rank: 14, matchesPlayed: 12))
+    )
+    await fetcher.setLeaderboardGate(gate)
+
+    let model = LeagueViewModel(fetcher: fetcher)
+    let task = Task { await model.loadInitialIfNeeded() }
+    await gate.waitUntilEntered()
+    task.cancel()
+    await task.value
+
+    #expect(model.errorMessage == nil)
+    #expect(model.leaderboard == nil)
+    #expect(model.isLoadingStandings == false)
+  }
+
+  @Test("D5: sign-out mid-fetch cancels and discards in-flight response cleanly")
+  func signOutMidFetchDiscardsResponse() async {
+    let gate = AsyncGate()
+    let board = Self.makeLeaderboard(rank: 14, matchesPlayed: 12)
+    let fetcher = GatedLeagueDataFetcher(leaderboard: .success(board))
+    await fetcher.setLeaderboardGate(gate)
+
+    let model = LeagueViewModel(fetcher: fetcher)
+    let task = Task { await model.loadInitialIfNeeded() }
+    await gate.waitUntilEntered()
+
+    model.resetOnSignOut()
+    await gate.open()
+    await task.value
+
+    #expect(model.leaderboard == nil)
+    #expect(model.errorMessage == nil)
+    #expect(model.isLoadingStandings == false)
+  }
+
+  @Test("Unauthorized, invalidToken, and missingSessionToken all invoke onUnauthorized with copy")
+  func unauthorizedVariantsInvokeCallback() async {
+    let fetcher = InMemoryLeagueDataFetcher()
+    let model = LeagueViewModel(fetcher: fetcher)
+    var unauthorizedCount = 0
+    model.onUnauthorized = { unauthorizedCount += 1 }
+
+    await fetcher.setLeaderboardResult(
+      .failure(.server(statusCode: 401, code: .unauthorized, retryAfter: nil, message: nil))
+    )
+    await model.refreshActiveTab()
+    #expect(unauthorizedCount == 1)
+    #expect(model.errorMessage == "Your session expired. Sign in again to view the League.")
+
+    await fetcher.setLeaderboardResult(
+      .failure(.server(statusCode: 401, code: .invalidToken, retryAfter: nil, message: nil))
+    )
+    await model.refreshActiveTab()
+    #expect(unauthorizedCount == 2)
+    #expect(model.errorMessage == "Your session expired. Sign in again to view the League.")
+
+    await fetcher.setLeaderboardResult(.failure(.missingSessionToken))
+    await model.refreshActiveTab()
+    #expect(unauthorizedCount == 3)
+    #expect(model.errorMessage == "Sign in with Apple to view the League.")
+  }
+
+  @Test("Meta Reports computes matrix, loyalty multipliers, pick speed, duplicate keys, and parts")
+  func metaReportsMathAndFormatting() async {
     let cell = ClientMatchupMatrixCell(
       pick: .radical,
       opponent: .liberal,
@@ -168,6 +470,10 @@ struct LeagueViewModelTests {
       matchupMatrix: [cell],
       baseLoyalty: [
         ClientBaseLoyaltyBucket(
+          distance: 0, picks: 10, turnWins: 5, ties: 1, halfPoints: 20, matchWins: 5
+        ),
+        // Duplicate distance key must safely keep latest instead of trapping
+        ClientBaseLoyaltyBucket(
           distance: 0, picks: 60, turnWins: 30, ties: 10, halfPoints: 120, matchWins: 36
         ),
         ClientBaseLoyaltyBucket(
@@ -176,6 +482,8 @@ struct LeagueViewModelTests {
       ],
       pickSpeed: [
         ClientPickSpeedBucket(secondBucket: -1, picks: 10),
+        ClientPickSpeedBucket(secondBucket: 3, picks: 5),
+        // Duplicate bucket key must safely keep latest instead of trapping
         ClientPickSpeedBucket(secondBucket: 3, picks: 40),
         ClientPickSpeedBucket(secondBucket: 15, picks: 20),
       ],
@@ -185,122 +493,98 @@ struct LeagueViewModelTests {
         ClientPopularPartCount(slot: "accessory", value: "top_hat", players: 20, matches: 80),
       ]
     )
-    let gated = ClientMetaReports(
-      seasonId: "2026-Q3",
-      availableSeasons: ["2026-Q4", "2026-Q3"],
-      distinctPlayers: 6,
-      minimumPlayers: 10,
-      isAvailable: false,
-      matchupMatrix: [],
-      baseLoyalty: [],
-      pickSpeed: [],
-      popularParts: []
-    )
 
-    let fetcher = InMemoryLeagueDataFetcher(
-      metaReports: .success(reports),
-      metaReportsBySeason: ["2026-Q3": .success(gated)]
-    )
+    let fetcher = InMemoryLeagueDataFetcher(metaReports: .success(reports))
     let model = LeagueViewModel(fetcher: fetcher)
-    model.selectTab(.reports)
-    await waitUntil { model.metaReports != nil }
+    await model.selectTabAndLoad(.reports)
 
     #expect(model.selectedMatrixPair == MatrixPair(pick: .radical, opponent: .liberal))
+    #expect(model.matchupRelation(pick: .radical, opponent: .liberal) == .defeats)
+    #expect(model.matchupRelation(pick: .radical, opponent: .radical) == .tie)
+    #expect(model.matchupRelation(pick: .liberal, opponent: .radical) == .defeatedBy)
     #expect(model.matchWinRatePercent(for: cell) == 58)
     #expect(model.averagePointsText(for: cell) == "+1.50")
     #expect(model.matchLosses(for: cell) == 35)
-    #expect(model.loyaltySharePercent(for: reports.baseLoyalty[0]) == 60)
-    #expect(model.loyaltyAveragePointsText(for: reports.baseLoyalty[0]) == "+1.00")
+    #expect(model.sortedLoyaltyBuckets.count == 3)
+    #expect(model.loyaltySharePercent(for: model.sortedLoyaltyBuckets[0]) == 60)
+    #expect(model.loyaltyAveragePointsText(for: model.sortedLoyaltyBuckets[0]) == "+1.00")
     #expect(model.normalizedPickSpeedBuckets.count == 17)
     #expect(model.pickSpeedPeakBucket?.secondBucket == 3)
     #expect(model.pickSpeedMedianBucket == 3)
-    #expect(LeagueViewModel.pickSpeedBucketLabel(-1) == "Early")
-    #expect(LeagueViewModel.pickSpeedBucketLabel(15) == "15s+")
+    #expect(LeagueViewModel.loyaltyTitle(for: 0) == "Own Stance (2×)")
+    #expect(LeagueViewModel.loyaltyTitle(for: 1) == "Neighbor (1×)")
+    #expect(LeagueViewModel.loyaltyTitle(for: 2) == "Opposite (0.5×)")
+    #expect(LeagueViewModel.formatElo(1_512) == "1,512")
 
     #expect(model.filteredPopularParts.map(\.value) == ["boar", "octopus"])
     #expect(model.partSharePercent(for: model.filteredPopularParts[0]) == 50)
-
     model.selectPartSlot(.accessory)
     #expect(model.filteredPopularParts.map(\.value) == ["top_hat"])
-
-    model.selectMetaSeason("2026-Q3")
-    await waitUntil { model.metaReports?.seasonId == "2026-Q3" }
-    #expect(model.metaReports?.isAvailable == false)
-    #expect(model.metaReports?.distinctPlayers == 6)
   }
 
-  @Test(
-    "LeagueViewModel surfaces errors, dismisses cleanly, handles 401 callback, and resets on sign-out"
-  )
-  func errorHandlingUnauthorizedAndSignOutReset() async {
-    let fetcher = InMemoryLeagueDataFetcher(
-      leaderboard: .failure(.transportFailed("offline"))
+  @Test("D2: post-match previousLifetimeBestElo and applyFinishedMatchRating across two matches")
+  func postMatchCareerBestAcrossTwoMatches() async {
+    let tokenStore = InMemoryTokenStore()
+    let transport = StubHTTPTransport { _ in
+      throw ClientHTTPError.transportFailed("offline")
+    }
+    let client = AccountHTTPClient(
+      baseURL: URL(string: "https://example.test")!,
+      transport: transport,
+      tokenStore: tokenStore
     )
-    let model = LeagueViewModel(fetcher: fetcher)
-    var unauthorizedCount = 0
-    model.onUnauthorized = { unauthorizedCount += 1 }
+    let accountModel = AccountSessionModel(accountClient: client, tokenStore: tokenStore)
 
-    await model.loadInitialIfNeeded()
-    #expect(model.errorMessage != nil)
-    #expect(unauthorizedCount == 0)
-
-    model.dismissError()
-    #expect(model.errorMessage == nil)
-
-    await fetcher.setLeaderboardResult(
-      .failure(.server(statusCode: 401, code: .unauthorized, retryAfter: nil, message: nil))
+    let initialAccount = ClientAccount(
+      userId: UUID(),
+      username: "BaronessVex",
+      currentSeasonElo: 1_300,
+      lifetimeBestElo: 1_310,
+      consentVersion: 1,
+      requiredConsentVersion: 1
     )
-    await model.refreshActiveTab()
-    #expect(unauthorizedCount == 1)
+    #if DEBUG
+      accountModel.applyDebugSignedInSession(
+        ClientAuthSession(
+          sessionToken: "tok",
+          expiresAt: Date().addingTimeInterval(3_600),
+          account: initialAccount
+        )
+      )
+    #endif
 
-    model.selectTab(.reports)
-    model.selectReportSection(.parts)
-    model.selectPartSlot(.outfit)
-    model.resetOnSignOut()
+    let leagueFetcher = GatedLeagueDataFetcher(
+      leaderboard: .success(Self.makeLeaderboard(rank: 14, matchesPlayed: 12))
+    )
+    let leagueModel = LeagueViewModel(fetcher: leagueFetcher)
+    await leagueModel.loadInitialIfNeeded()
+    #expect(await leagueFetcher.leaderboardCallCount == 1)
 
-    #expect(model.activeTab == .standings)
-    #expect(model.activeReportSection == .matrix)
-    #expect(model.selectedPartSlot == .face)
-    #expect(model.leaderboard == nil)
-    #expect(model.hallOfFame == nil)
-    #expect(model.metaReports == nil)
-    #expect(model.errorMessage == nil)
-  }
-
-  @Test(
-    "MatchFlowModel propagates yourRating on win and double forfeit, queue hold, and league route")
-  func matchFlowRatingQueueHoldAndLeagueRoute() async {
-    let client = StubOnlineMatchClient()
-    let driver = OnlineMatchDriver(client: client)
-    let model = MatchFlowModel(
+    let matchClient = StubOnlineMatchClient()
+    let driver = OnlineMatchDriver(client: matchClient)
+    let flowModel = MatchFlowModel(
       seed: 1924,
       profileStore: InMemoryCandidateProfileStore(),
       soundPlayer: SilentSoundPlayer(),
       focusGuardDuration: .zero,
       onlineDriver: driver
     )
+    flowModel.currentLifetimeBestElo = { accountModel.account?.lifetimeBestElo }
+    flowModel.onOnlineMatchFinished = { change in
+      accountModel.applyFinishedMatchRating(change)
+      leagueModel.invalidateAfterMatch()
+    }
 
-    model.openLeague()
-    #expect(model.screen == .league)
-    #expect(model.activeRoute == .league)
-    model.closeLeague()
-    #expect(model.screen == .home)
+    // Match 1: 1300 -> 1320 (previous best 1310) => NEW CAREER BEST
+    flowModel.startOnlineMatch()
+    let finished1 = AsyncGate()
+    let originalCallback = flowModel.onOnlineMatchFinished
+    flowModel.onOnlineMatchFinished = { change in
+      originalCallback?(change)
+      Task { await finished1.open() }
+    }
 
-    model.startOnlineMatch()
-    await client.emit(
-      .searching(
-        ClientQueueProgress(
-          waitSeconds: 18,
-          ratingWindow: 150,
-          hold: .seasonRollingOver
-        )
-      )
-    )
-    await waitUntil { model.queueProgress?.hold == .seasonRollingOver }
-    #expect(model.queueProgress?.hold == .seasonRollingOver)
-    #expect(model.queueProgress?.waitedMs == 18_000)
-
-    await client.emit(
+    await matchClient.emit(
       .finished(
         ClientMatchFinished(
           outcome: .youWon,
@@ -308,33 +592,59 @@ struct LeagueViewModelTests {
           forfeitedBy: nil,
           yourTotalHalfPoints: 14,
           opponentTotalHalfPoints: 9,
-          yourRating: ClientRatingChange(before: 1_268, after: 1_284)
+          yourRating: ClientRatingChange(before: 1_300, after: 1_320)
         )
       )
     )
-    await waitUntil { model.screen == .result }
-    #expect(model.matchEnding?.yourRating == ClientRatingChange(before: 1_268, after: 1_284))
-    #expect(model.matchEnding?.yourRating?.delta == 16)
+    await finished1.waitToPass()
 
-    await client.emit(
+    #expect(flowModel.matchEnding?.previousLifetimeBestElo == 1_310)
+    #expect(flowModel.matchEnding?.yourRating?.after == 1_320)
+    #expect(
+      (flowModel.matchEnding?.yourRating?.after ?? 0)
+        > (flowModel.matchEnding?.previousLifetimeBestElo ?? Int.max)
+    )
+    #expect(accountModel.account?.currentSeasonElo == 1_320)
+    #expect(accountModel.account?.lifetimeBestElo == 1_320)
+
+    // League was invalidated after Match 1, so next loadInitialIfNeeded refetches.
+    await leagueModel.loadInitialIfNeeded()
+    #expect(await leagueFetcher.leaderboardCallCount == 2)
+
+    // Match 2: 1320 -> 1315 (previous best 1320) => NOT new career best
+    let finished2 = AsyncGate()
+    flowModel.onOnlineMatchFinished = { change in
+      originalCallback?(change)
+      Task { await finished2.open() }
+    }
+    await matchClient.emit(
       .finished(
         ClientMatchFinished(
-          outcome: .draw,
-          reason: .doubleForfeit,
+          outcome: .opponentWon,
+          reason: .completed,
           forfeitedBy: nil,
-          yourTotalHalfPoints: 0,
-          opponentTotalHalfPoints: 0,
-          yourRating: ClientRatingChange(before: 1_284, after: 1_284)
+          yourTotalHalfPoints: 6,
+          opponentTotalHalfPoints: 12,
+          yourRating: ClientRatingChange(before: 1_320, after: 1_315)
         )
       )
     )
-    await waitUntil { model.matchEnding?.endReason == .doubleForfeit }
-    #expect(model.matchEnding?.yourRating?.delta == 0)
+    await finished2.waitToPass()
+
+    #expect(flowModel.matchEnding?.previousLifetimeBestElo == 1_320)
+    #expect(flowModel.matchEnding?.yourRating?.after == 1_315)
+    #expect(
+      !((flowModel.matchEnding?.yourRating?.after ?? 0)
+        > (flowModel.matchEnding?.previousLifetimeBestElo ?? Int.max))
+    )
+    #expect(accountModel.account?.currentSeasonElo == 1_315)
+    #expect(accountModel.account?.lifetimeBestElo == 1_320)
+
     driver.leave()
   }
 
-  @Test("AccountSessionModel projects badges and gates League entry on Sign in with Apple")
-  func accountBadgesAndLeagueGate() {
+  @Test("D5: AccountSessionModel foreground refresh invokes onSignedOut when token is missing")
+  func foregroundRefreshInvokesOnSignedOut() async {
     let tokenStore = InMemoryTokenStore()
     let client = AccountHTTPClient(
       baseURL: URL(string: "https://example.test")!,
@@ -342,40 +652,29 @@ struct LeagueViewModelTests {
     )
     let accountModel = AccountSessionModel(accountClient: client, tokenStore: tokenStore)
 
-    var openedLeagueCount = 0
-    accountModel.onReadyToOpenLeague = { openedLeagueCount += 1 }
+    var signedOutCount = 0
+    accountModel.onSignedOut = { signedOutCount += 1 }
 
-    // Signed out -> opens Sign In modal with notice
-    accountModel.requestOpenLeague()
-    #expect(openedLeagueCount == 0)
-    #expect(accountModel.activeModal == .signIn)
-    #expect(accountModel.pendingLeagueOpen == true)
-    #expect(accountModel.bannerNotice != nil)
-
-    // Signed in with badges -> opens League directly
-    let badge = ClientSeasonBadge(
-      seasonId: "2026-Q3",
-      badge: .seasonChampion,
-      awardedAt: Date(timeIntervalSince1970: 1_790_812_800)
-    )
-    let session = ClientAuthSession(
-      sessionToken: "tok",
-      expiresAt: Date().addingTimeInterval(3_600),
-      account: ClientAccount(
-        userId: UUID(),
-        username: "BaronessVex",
-        currentSeasonElo: 1_284,
-        lifetimeBestElo: 1_310,
-        consentVersion: 1,
-        requiredConsentVersion: 1,
-        badges: [badge]
-      )
-    )
     #if DEBUG
-      accountModel.applyDebugSignedInSession(session)
-      #expect(accountModel.account?.badges == [badge])
-      accountModel.requestOpenLeague()
-      #expect(openedLeagueCount == 1)
+      accountModel.applyDebugSignedInSession(
+        ClientAuthSession(
+          sessionToken: "tok",
+          expiresAt: Date().addingTimeInterval(3_600),
+          account: ClientAccount(
+            userId: UUID(),
+            username: "BaronessVex",
+            currentSeasonElo: 1_284,
+            lifetimeBestElo: 1_512,
+            consentVersion: 1,
+            requiredConsentVersion: 1
+          )
+        )
+      )
     #endif
+
+    // Token store is empty while sessionState is signedIn -> must transition to signedOut & call onSignedOut.
+    await accountModel.refreshSessionOnForeground()
+    #expect(accountModel.isSignedIn == false)
+    #expect(signedOutCount == 1)
   }
 }

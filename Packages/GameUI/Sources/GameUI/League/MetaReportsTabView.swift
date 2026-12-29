@@ -18,11 +18,16 @@ public struct MetaReportsTabView: View {
   public var body: some View {
     if let meta = model.metaReports {
       VStack(spacing: isCompactSE ? 8 : 10) {
-        subNavigationRow(meta: meta)
+        subNavigationRow
+        seasonMetadataRow(meta: meta)
 
         if !meta.isAvailable {
-          privacyGateCard(meta: meta)
-          Spacer(minLength: 0)
+          ScrollView {
+            privacyGateCard(meta: meta)
+          }
+          .refreshable {
+            await model.refreshActiveTab()
+          }
         } else {
           switch model.activeReportSection {
           case .matrix:
@@ -68,7 +73,7 @@ public struct MetaReportsTabView: View {
 
   // MARK: - Sub-navigation
 
-  private func subNavigationRow(meta: ClientMetaReports) -> some View {
+  private var subNavigationRow: some View {
     HStack(spacing: 6) {
       ForEach(LeagueReportSection.allCases, id: \.self) { section in
         let isSelected = model.activeReportSection == section
@@ -80,14 +85,18 @@ public struct MetaReportsTabView: View {
             .foregroundStyle(isSelected ? theme.palette.inkOnDark : theme.palette.inkPrimary)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+            .frame(
+              minWidth: theme.metrics.minTapTarget,
+              maxWidth: .infinity,
+              minHeight: theme.metrics.minTapTarget
+            )
             .background(
-              isSelected ? theme.palette.chartInkStrong : theme.palette.vellumElevated,
+              isSelected ? theme.palette.hudEspresso : theme.palette.vellumElevated,
               in: Capsule()
             )
             .overlay(
               Capsule().stroke(
-                isSelected ? theme.palette.chartInkStrong : theme.palette.hairline,
+                isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
                 lineWidth: theme.metrics.hairlineWidth
               )
             )
@@ -96,7 +105,17 @@ public struct MetaReportsTabView: View {
         .accessibilityIdentifier("league.reportSection.\(section.rawValue)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
       }
+    }
+    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+  }
 
+  private func seasonMetadataRow(meta: ClientMetaReports) -> some View {
+    let candidateSummary =
+      meta.isAvailable
+      ? "\(meta.distinctPlayers) CANDIDATES"
+      : "\(meta.distinctPlayers) OF \(meta.minimumPlayers) CANDIDATES"
+
+    return HStack(spacing: 10) {
       if meta.availableSeasons.count > 1 {
         Menu {
           ForEach(meta.availableSeasons, id: \.self) { season in
@@ -111,23 +130,49 @@ public struct MetaReportsTabView: View {
             }
           }
         } label: {
-          HStack(spacing: 4) {
+          HStack(spacing: 6) {
             Text(meta.seasonId)
-              .font(theme.typography.jewelBadge)
+              .font(theme.typography.actionButton)
               .monospacedDigit()
               .lineLimit(1)
             Image(systemName: "chevron.down")
               .font(.caption2.weight(.bold))
           }
           .foregroundStyle(theme.palette.inkPrimary)
-          .padding(.horizontal, 10)
-          .frame(minHeight: theme.metrics.minTapTarget)
+          .padding(.horizontal, 14)
+          .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+          .fixedSize(horizontal: true, vertical: false)
           .background(theme.palette.vellumElevated, in: Capsule())
           .overlay(Capsule().stroke(theme.palette.doubleRule, lineWidth: 1))
         }
         .accessibilityIdentifier("league.metaSeasonMenu")
         .accessibilityLabel("Select report season, currently \(meta.seasonId)")
+      } else {
+        Text(meta.seasonId)
+          .font(theme.typography.actionButton)
+          .monospacedDigit()
+          .lineLimit(1)
+          .foregroundStyle(theme.palette.inkPrimary)
+          .padding(.horizontal, 14)
+          .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+          .fixedSize(horizontal: true, vertical: false)
+          .background(theme.palette.vellumElevated, in: Capsule())
+          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
       }
+
+      Spacer(minLength: 4)
+
+      Text(candidateSummary)
+        .font(theme.typography.jewelBadge)
+        .monospacedDigit()
+        .tracking(0.6)
+        .foregroundStyle(theme.palette.inkSecondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.82)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(theme.palette.vellumSheet, in: Capsule())
+        .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
     }
   }
 
@@ -245,6 +290,9 @@ public struct MetaReportsTabView: View {
       .padding(.bottom, 12)
     }
     .scrollIndicators(.visible)
+    .refreshable {
+      await model.refreshActiveTab()
+    }
     .accessibilityIdentifier("league.matrixSection")
   }
 
@@ -254,16 +302,18 @@ public struct MetaReportsTabView: View {
     let winPct = cell.map { model.matchWinRatePercent(for: $0) } ?? 0
     let avgText = cell.map { model.averagePointsText(for: $0) } ?? "+0.00"
     let hasData = (cell?.picks ?? 0) > 0
+    let relation = model.matchupRelation(pick: row, opponent: col)
 
     let fillColor: Color = {
       guard hasData else { return theme.palette.lockedStone }
-      if row == col {
+      switch relation {
+      case .tie:
         return theme.palette.chartTrack
-      }
-      if row.defeats(col) {
+      case .defeats:
         return theme.palette.chartInkStrong.opacity(0.14)
+      case .defeatedBy:
+        return theme.palette.vellumSheet
       }
-      return theme.palette.vellumSheet
     }()
 
     return Button {
@@ -427,15 +477,27 @@ public struct MetaReportsTabView: View {
           .frame(height: 88, alignment: .bottom)
           .padding(.top, 4)
 
-          HStack {
-            Text("Early")
-            Spacer()
-            Text("5s")
-            Spacer()
-            Text("10s")
-            Spacer()
-            Text("15s+")
+          GeometryReader { axisProxy in
+            let totalWidth = axisProxy.size.width
+            let bucketCount: CGFloat = 17
+            let spacing: CGFloat = 3
+            let barWidth = max(1, (totalWidth - spacing * (bucketCount - 1)) / bucketCount)
+            let centerX: (Int) -> CGFloat = { index in
+              CGFloat(index) * (barWidth + spacing) + barWidth / 2
+            }
+
+            ZStack(alignment: .topLeading) {
+              Text("Early")
+                .position(x: max(14, centerX(0)), y: 8)
+              Text("5s")
+                .position(x: centerX(6), y: 8)
+              Text("10s")
+                .position(x: centerX(11), y: 8)
+              Text("15s+")
+                .position(x: min(totalWidth - 14, centerX(16)), y: 8)
+            }
           }
+          .frame(height: 16)
           .font(.caption2)
           .monospacedDigit()
           .foregroundStyle(theme.palette.inkMuted)
@@ -467,6 +529,9 @@ public struct MetaReportsTabView: View {
       .padding(.bottom, 12)
     }
     .scrollIndicators(.visible)
+    .refreshable {
+      await model.refreshActiveTab()
+    }
     .accessibilityIdentifier("league.loyaltySection")
   }
 
@@ -476,7 +541,7 @@ public struct MetaReportsTabView: View {
     let parts = model.filteredPopularParts
 
     return VStack(alignment: .leading, spacing: 10) {
-      // 9-slot horizontally scrollable chip strip (>= 44pt tall)
+      // 9-slot horizontally scrollable chip strip (>= 44pt tall) with trailing scroll fade cue
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 6) {
           ForEach(CandidatePartSlot.allCases, id: \.self) { slot in
@@ -489,14 +554,14 @@ public struct MetaReportsTabView: View {
                 .foregroundStyle(isSelected ? theme.palette.inkOnDark : theme.palette.inkPrimary)
                 .lineLimit(1)
                 .padding(.horizontal, 12)
-                .frame(minHeight: theme.metrics.minTapTarget)
+                .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
                 .background(
-                  isSelected ? theme.palette.chartInkStrong : theme.palette.vellumElevated,
+                  isSelected ? theme.palette.hudEspresso : theme.palette.vellumElevated,
                   in: Capsule()
                 )
                 .overlay(
                   Capsule().stroke(
-                    isSelected ? theme.palette.chartInkStrong : theme.palette.hairline,
+                    isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
                     lineWidth: theme.metrics.hairlineWidth
                   )
                 )
@@ -507,20 +572,34 @@ public struct MetaReportsTabView: View {
           }
         }
         .padding(.vertical, 2)
+        .padding(.trailing, 24)
+      }
+      .overlay(alignment: .trailing) {
+        LinearGradient(
+          colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
+          startPoint: .leading,
+          endPoint: .trailing
+        )
+        .frame(width: 28)
+        .allowsHitTesting(false)
       }
 
       if parts.isEmpty {
-        Text("No wardrobe data recorded for this slot yet.")
-          .font(theme.typography.questionDetail)
-          .foregroundStyle(theme.palette.inkSecondary)
-          .padding(16)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
-          .overlay(
-            RoundedRectangle(cornerRadius: 14)
-              .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-          )
-        Spacer(minLength: 0)
+        ScrollView {
+          Text("No wardrobe data recorded for this slot yet.")
+            .font(theme.typography.questionDetail)
+            .foregroundStyle(theme.palette.inkSecondary)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(
+              RoundedRectangle(cornerRadius: 14)
+                .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+            )
+        }
+        .refreshable {
+          await model.refreshActiveTab()
+        }
       } else {
         ScrollView {
           VStack(spacing: 8) {
@@ -568,6 +647,9 @@ public struct MetaReportsTabView: View {
           .padding(.bottom, 12)
         }
         .scrollIndicators(.visible)
+        .refreshable {
+          await model.refreshActiveTab()
+        }
       }
     }
     .accessibilityIdentifier("league.partsSection")

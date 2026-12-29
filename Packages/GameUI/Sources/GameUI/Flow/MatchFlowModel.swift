@@ -163,6 +163,9 @@ public final class MatchFlowModel {
   public private(set) var ballotCastHapticCount: Int = 0
   public private(set) var matchCompleteHapticCount: Int = 0
 
+  public var currentLifetimeBestElo: (@MainActor () -> Int?)?
+  public var onOnlineMatchFinished: (@MainActor (ClientRatingChange) -> Void)?
+
   public var rules: RuleSet {
     board?.rules ?? defaultRules
   }
@@ -1067,7 +1070,21 @@ public final class MatchFlowModel {
       isShowingForfeitConfirm = false
       isForfeitingOnlineMatch = false
       connectionStoppedNotice = nil
-      matchEnding = ending
+      let previousBest =
+        ending.previousLifetimeBestElo
+        ?? (isFromOnlineDriver ? currentLifetimeBestElo?() : nil)
+      matchEnding = MatchEnding(
+        outcome: ending.outcome,
+        endReason: ending.endReason,
+        yourTotalHalfPoints: ending.yourTotalHalfPoints,
+        opponentTotalHalfPoints: ending.opponentTotalHalfPoints,
+        summaryMessage: ending.summaryMessage,
+        yourRating: ending.yourRating,
+        previousLifetimeBestElo: previousBest
+      )
+      if isFromOnlineDriver, let ratingChange = ending.yourRating {
+        onOnlineMatchFinished?(ratingChange)
+      }
       if let reason = ending.endReason, reason != .completed {
         announce("\(outcomeTitle). \(outcomeSubtitle)")
       }
@@ -1378,15 +1395,60 @@ public final class MatchFlowModel {
           summaryMessage: "Your rival left the chamber."
         )
       case "online-result-elo":
+        var completedState = MatchState.start(
+          p1Bases: .uniform(.liberal),
+          p2Bases: .uniform(.conservative),
+          rules: .standardOnline,
+          using: &rng
+        )
+        // 9 legal turns summing cleanly to 14 half-points (7.0) vs 9 half-points (4.5).
+        let scriptedTurns: [(Ideology, Ideology)] = [
+          (.liberal, .moderate),
+          (.liberal, .moderate),
+          (.liberal, .moderate),
+          (.moderate, .conservative),
+          (.liberal, .conservative),
+          (.radical, .reactionary),
+          (.radical, .reactionary),
+          (.liberal, .radical),
+          (.radical, .radical),
+        ]
+        for (turnIndex, pair) in scriptedTurns.enumerated() {
+          do {
+            let step1 = try MatchReducer.reduce(
+              state: completedState,
+              event: .submitMove(seat: .playerOne, turnIndex: turnIndex, ideology: pair.0)
+            )
+            let step2 = try MatchReducer.reduce(
+              state: step1.state,
+              event: .submitMove(seat: .playerTwo, turnIndex: turnIndex, ideology: pair.1)
+            )
+            completedState = step2.state
+          } catch {
+            assertionFailure("Invalid scripted debug turn \(turnIndex): \(error)")
+          }
+        }
+        let completedBoard = MatchBoard(
+          visibleState: completedState.visibleState(for: .playerOne),
+          rules: .standardOnline,
+          opponentLook: .vultureSenator,
+          opponentName: "LordOctavius",
+          yourUsername: "BaronessVex",
+          opponentUsername: "LordOctavius",
+          deadline: nil,
+          isOnline: true
+        )
+        replaceBoard(with: completedBoard)
         screen = .result
         linkStatus = .idle
         matchEnding = MatchEnding(
           outcome: .youWon,
           endReason: .completed,
-          yourTotalHalfPoints: 14,
-          opponentTotalHalfPoints: 9,
+          yourTotalHalfPoints: completedState.p1HalfPoints,
+          opponentTotalHalfPoints: completedState.p2HalfPoints,
           summaryMessage: nil,
-          yourRating: ClientRatingChange(before: 1_268, after: 1_284)
+          yourRating: ClientRatingChange(before: 1_268, after: 1_284),
+          previousLifetimeBestElo: 1_512
         )
       default:
         break

@@ -131,7 +131,7 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
         rank: 14,
         username: "BaronessVex",
         currentSeasonElo: 1_284,
-        lifetimeBestElo: 1_310,
+        lifetimeBestElo: 1_512,
         matchesPlayed: 12,
         minimumMatches: 5
       )
@@ -144,9 +144,9 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
       entries: sampleEntries,
       yourStanding: ClientYourStanding(
         rank: nil,
-        username: "BaronessVex",
+        username: "NovicePip",
         currentSeasonElo: 1_212,
-        lifetimeBestElo: 1_228,
+        lifetimeBestElo: 1_212,
         matchesPlayed: 3,
         minimumMatches: 5
       )
@@ -224,6 +224,8 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
     )
 
     public static let metaReportsAvailable: ClientMetaReports = {
+      let winAveragePoints: [Double] = [1.42, 1.18, 1.64, 0.88, 1.32, 1.56, 0.94, 1.24, 1.48, 1.06]
+      var winIndex = 0
       var matrix: [ClientMatchupMatrixCell] = []
       for pick in Ideology.allCases {
         for opponent in Ideology.allCases {
@@ -244,9 +246,12 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
               )
             )
           } else if pick.defeats(opponent) {
-            let matchWins = Int(Double(picks) * 0.58)
+            let winRate = 0.54 + Double(seedOffset % 9) * 0.012
+            let matchWins = Int((Double(picks) * winRate).rounded())
             let matchDraws = 4
-            let halfPoints = picks * 3  // average +1.5 pts on winning matchup
+            let avgPts = winAveragePoints[winIndex % winAveragePoints.count]
+            winIndex += 1
+            let halfPoints = Int((Double(picks) * avgPts * 2.0).rounded())
             matrix.append(
               ClientMatchupMatrixCell(
                 pick: pick,
@@ -259,7 +264,8 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
               )
             )
           } else {
-            let matchWins = Int(Double(picks) * 0.41)
+            let winRate = 0.37 + Double(seedOffset % 8) * 0.011
+            let matchWins = Int((Double(picks) * winRate).rounded())
             let matchDraws = 4
             matrix.append(
               ClientMatchupMatrixCell(
@@ -352,8 +358,8 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
     }()
 
     public static let metaReportsPrivacyGate = ClientMetaReports(
-      seasonId: "2026-Q4",
-      availableSeasons: ["2026-Q4"],
+      seasonId: "2027-Q1",
+      availableSeasons: ["2027-Q1", "2026-Q4"],
       distinctPlayers: 6,
       minimumPlayers: 10,
       isAvailable: false,

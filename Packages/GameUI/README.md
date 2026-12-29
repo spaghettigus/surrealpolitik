@@ -8,14 +8,15 @@ question goes to [`GameCore`](../GameCore/README.md).
 | Folder | What it holds |
 |---|---|
 | `Flow/` | Start here. `SurrealpolitikRootView` picks the screen and overlays online modals; `MatchFlowModel` owns match and screen state; `AccountSessionModel` owns Sign in with Apple, stage name, consent, and deletion; `MatchDriving`, `LocalMatchDriver`, and `OnlineMatchDriver` decouple match execution from the UI model. |
-| `Home/`, `Quiz/`, `Wardrobe/` | One screen each: the lobby (with Play Online, Practice, Quiz, Wardrobe, and League entry), the Alignment Quiz, and the candidate customizer. |
+| `Home/`, `Quiz/`, `Wardrobe/` | One screen each: the lobby (with Play Online, Practice, Quiz, Wardrobe, Pass, and League entry), the Alignment Quiz, and the 9-slot mix-and-match candidate + modular stage customizer. |
+| `Pass/` | Semi-annual Election Pass hub & StoreKit 2 purchasing: `PassViewModel`, `PassHubView` (non-expiring Pass Library + 11-level track), `StoreKitPurchaseService` (`PurchaseServing`, launch-owned `Transaction.updates`, `Transaction.unfinished` drain, `AppStore.sync()`, verify-before-finish), and `PassPurchaseSheet` (`displayPrice`-only localized pricing + Restore Purchases). |
 | `League/` | Quarterly League hub: `LeagueDataFetching`, `LeagueViewModel`, `LeagueView` (with shared `RankSealBadge` and `SeasonBadgesShelfView`), `StandingsTabView`, `HallOfFameTabView`, and `MetaReportsTabView`. |
 | `Match/` | The debate arena (`DebateView`), its pinwheel and roadmap sheet, and `MatchResultView` (with post-match Season Rating Elo delta plaque). |
 | `Online/` | Fine Cotton Broadsheet online modals: `EditorialModalCard`, `MatchmakingQueueSheet` (including season-closing rollover hold notice), `SignInSheet`, `StageNameSheet`, `ConsentSheet`, `AccountSheet` (with earned Season Badges shelf), and confirmation/notice dialogs (`OnlineDialogs`, including R10 Hall of Fame notice on deletion). |
 | `Avatar/` | `AvatarView`, the only way a screen draws a candidate, and the Rive engine behind it. |
 | `Theme/` | `SurrealpolitikTheme` (Fine Cotton Broadsheet palette, typography, metrics) and shared theater pieces: illustrated backdrop, floor, integrated `PlaybillMarqueeHeader`, editorial paper sheets, floating pills, and error banner. |
 | `Services/` | What touches the device: sound out, the saved profile, `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), and debug-only test launch support. Each is behind a protocol with a silent or in-memory stand-in. |
-| `Resources/` | One unified composite `candidate.riv` rig (source in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md)) and the five bundled Fine Cotton Broadsheet stage PNG assets (proscenium arch, left and right ink-engraved curtains, perspective floorboards, and cotton paper grain tile). |
+| `Resources/` | One unified composite `candidate.riv` rig (source in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md)), modular WebP theater stage backdrops (`Standard Broadsheet` + `Midnight Grand Opera`) & sculpted podium overlays loaded via `StageArtAsset`, and the cotton paper grain tile. |
 
 A new screen gets its own folder. A file that two or more screens use goes in `Theme/` if it is
 about how things look, or `Services/` if it stores or plays something.
@@ -106,5 +107,6 @@ Two launch arguments make a run repeatable:
   `online-session-moved`, `online-queue`, `online-queue-closing`, `online-debate`,
   `online-reconnecting`, `online-forfeit-confirm`, `online-result-forfeit`,
   `online-result-elo`, `league-standings`, `league-unranked`, `league-hall`,
-  `league-hall-closing`, `league-matrix`, `league-loyalty`, `league-parts`, or
-  `league-privacy-gate`.
+  `league-hall-closing`, `league-matrix`, `league-loyalty`, `league-parts`,
+  `league-privacy-gate`, `customizer-unhinged`, `customizer-pass1`, `customizer-emotes`,
+  `customizer-stage-opera`, `debate-opera`, `pass-hub`, or `pass-purchase`.

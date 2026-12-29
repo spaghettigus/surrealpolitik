@@ -18,15 +18,59 @@ public struct PassFeatureConfig: Sendable {
     let enabled = raw == "1" || raw == "true" || raw == "yes"
     return PassFeatureConfig(purchasesEnabled: enabled)
   }
+
+  /// Builds the production Apple JWS verifier from environment variables.
+  /// - Fails closed in `--env production` when `purchasesEnabled == true` and root CAs are missing.
+  /// - `SURREALPOLITIK_ALLOW_SANDBOX_IAP` defaults to `true` (required for Apple App Review, which
+  ///   tests production builds against the Sandbox environment); set to `false` to block Sandbox
+  ///   receipts when desired. Production logs a warning whenever a Sandbox transaction is granted.
+  public static func makeAppStoreVerifier(
+    for environment: Environment,
+    purchasesEnabled: Bool
+  ) throws -> any AppStoreJWSVerifying {
+    let bundleId =
+      Environment.get("SURREALPOLITIK_APPLE_BUNDLE_ID") ?? "com.surrealdente.surrealpolitik"
+    let allowSandbox: Bool
+    if let rawSandbox = Environment.get("SURREALPOLITIK_ALLOW_SANDBOX_IAP")?.trimmingCharacters(
+      in: .whitespacesAndNewlines
+    ).lowercased() {
+      allowSandbox = rawSandbox == "1" || rawSandbox == "true" || rawSandbox == "yes"
+    } else {
+      allowSandbox = true
+    }
+
+    if let rawPEMs = Environment.get("SURREALPOLITIK_APPLE_ROOT_CA_PEMS") {
+      let pems = X5CAppStoreJWSVerifier.splitPEMCertificates(rawPEMs)
+      guard !pems.isEmpty else {
+        throw AppStoreVerificationError.verifierNotConfigured
+      }
+      return try X5CAppStoreJWSVerifier(
+        rootCertificatePEMs: pems,
+        expectedBundleId: bundleId,
+        allowXcodeEnvironment: environment != .production,
+        allowSandboxEnvironment: allowSandbox
+      )
+    }
+    if environment == .production && purchasesEnabled {
+      throw AppStoreVerificationError.verifierNotConfigured
+    }
+    return UnconfiguredAppStoreJWSVerifier()
+  }
+}
+
+private struct AppStoreNotificationEnvelope: Decodable {
+  let signedPayload: String
 }
 
 enum PassRoutes {
-  static func register(
+  static func register<C: Clock>(
     on app: Application,
     sessions: BearerSessionAuthenticator,
     store: any MatchStore,
-    config: PassFeatureConfig
-  ) {
+    config: PassFeatureConfig,
+    appStoreVerifier: any AppStoreJWSVerifying,
+    notificationRateLimiter: AuthRateLimiter<C>
+  ) where C.Duration == Duration {
     let protected = app.grouped("v1").grouped(sessions, AuthenticatedUserGuardMiddleware())
 
     protected.get("passes") { request async throws -> Response in
@@ -70,6 +114,175 @@ enum PassRoutes {
         return try AuthRoutes.errorResponse(
           .notFound, code: .accountNotFound, message: "Account not found.")
       }
+    }
+
+    protected.on(.POST, "purchases", "verify", body: .collect(maxSize: "64kb")) {
+      request async throws -> Response in
+      guard config.purchasesEnabled else {
+        return try AuthRoutes.errorResponse(
+          .forbidden, code: .purchasesDisabled,
+          message: "Content Pass purchases are not enabled yet.")
+      }
+      let user = try request.auth.require(AuthenticatedUser.self)
+      let body: VerifyPurchaseRequest
+      do {
+        body = try AuthRoutes.decodeWireBody(VerifyPurchaseRequest.self, from: request)
+      } catch {
+        return try AuthRoutes.errorResponse(
+          .badRequest, code: .invalidPurchaseReceipt,
+          message: "Missing signed StoreKit transaction.")
+      }
+
+      let verified: VerifiedAppStoreTransaction
+      do {
+        verified = try await appStoreVerifier.verifyTransaction(
+          signedTransactionInfo: body.signedTransactionInfo)
+      } catch AppStoreVerificationError.verifierNotConfigured {
+        request.logger.error("App Store JWS verifier is not configured; returning 503.")
+        return try AuthRoutes.errorResponse(
+          .serviceUnavailable, code: .internalError,
+          message: "App Store verification is temporarily unavailable.")
+      } catch {
+        request.logger.warning(
+          "Rejected StoreKit JWS for \(user.userId): \(String(reflecting: error))")
+        return try AuthRoutes.errorResponse(
+          .badRequest, code: .invalidPurchaseReceipt,
+          message: "Could not verify App Store transaction signature.")
+      }
+
+      guard let resolved = AppStoreProductCatalog.resolve(productId: verified.productId) else {
+        return try AuthRoutes.errorResponse(
+          .badRequest, code: .invalidPurchaseReceipt,
+          message: "Unrecognized App Store product identifier.")
+      }
+
+      if verified.environment == .sandbox && request.application.environment == .production {
+        request.logger.warning(
+          "Accepting Sandbox IAP receipt in production for user \(user.userId), product \(verified.productId), origTxn \(verified.originalTransactionId)"
+        )
+      }
+
+      do {
+        let library = try await store.recordVerifiedPurchase(
+          userId: user.userId,
+          transaction: verified,
+          seasonId: resolved.seasonId,
+          kind: resolved.kind
+        )
+        return try AuthRoutes.wireResponse(
+          .ok,
+          Self.response(from: library, purchasesEnabled: config.purchasesEnabled)
+        )
+      } catch MatchStoreError.passNotOwned {
+        return try AuthRoutes.errorResponse(
+          .conflict, code: .passNotOwned,
+          message: "Purchase the Election Pass before unlocking Pass Completion.")
+      } catch MatchStoreError.purchaseBoundToAnotherAccount {
+        return try AuthRoutes.errorResponse(
+          .conflict, code: .purchaseBoundToAnotherAccount,
+          message: "This App Store purchase is already linked to another account.")
+      } catch MatchStoreError.purchaseRevoked {
+        return try AuthRoutes.errorResponse(
+          .conflict, code: .purchaseRevoked,
+          message: "This App Store purchase has been refunded or revoked.")
+      } catch MatchStoreError.accountNotFound {
+        return try AuthRoutes.errorResponse(
+          .notFound, code: .accountNotFound, message: "Account not found.")
+      }
+    }
+
+    // Public App Store Server Notifications V2 webhook (REFUND / REVOKE / REFUND_REVERSED).
+    // Uses its own rate limiter with proxy-aware clientKey, explicit body cap, and 503 on store/config failures.
+    // Runs regardless of `config.purchasesEnabled` so refunds/reversals always apply cleanly.
+    app.on(.POST, "v1", "apple", "appstore-notifications", body: .collect(maxSize: "64kb")) {
+      request async throws -> Response in
+      let clientKey = AuthRateLimiter<C>.clientKey(for: request)
+      guard await notificationRateLimiter.allow(key: clientKey) else {
+        return try AuthRoutes.errorResponse(
+          .tooManyRequests, code: .internalError, message: "Too many notification requests.")
+      }
+
+      let envelope: AppStoreNotificationEnvelope
+      do {
+        envelope = try AuthRoutes.decodeWireBody(AppStoreNotificationEnvelope.self, from: request)
+      } catch {
+        return try AuthRoutes.errorResponse(
+          .badRequest, code: .invalidToken, message: "Invalid notification payload.")
+      }
+
+      let notification: VerifiedAppStoreNotification
+      do {
+        notification = try await appStoreVerifier.verifyNotification(
+          signedPayload: envelope.signedPayload)
+      } catch AppStoreVerificationError.verifierNotConfigured {
+        request.logger.error("App Store JWS verifier is not configured; returning 503.")
+        return try AuthRoutes.errorResponse(
+          .serviceUnavailable, code: .internalError,
+          message: "App Store verification is temporarily unavailable.")
+      } catch {
+        request.logger.warning(
+          "Rejected App Store Server Notification V2: \(String(reflecting: error))")
+        return try AuthRoutes.errorResponse(
+          .unauthorized, code: .invalidToken, message: "Invalid App Store notification signature.")
+      }
+
+      let isRevocation =
+        notification.notificationType == "REFUND" || notification.notificationType == "REVOKE"
+      let isReversal = notification.notificationType == "REFUND_REVERSED"
+
+      if isRevocation || isReversal, let signedTxn = notification.signedTransactionInfo {
+        let verifiedTxn: VerifiedAppStoreTransaction
+        do {
+          verifiedTxn = try await appStoreVerifier.verifyTransaction(
+            signedTransactionInfo: signedTxn)
+        } catch AppStoreVerificationError.verifierNotConfigured {
+          request.logger.error("App Store JWS verifier is not configured; returning 503.")
+          return try AuthRoutes.errorResponse(
+            .serviceUnavailable, code: .internalError,
+            message: "App Store verification is temporarily unavailable.")
+        } catch {
+          request.logger.warning(
+            "Rejected inner signedTransactionInfo in \(notification.notificationType): \(String(reflecting: error))"
+          )
+          return try AuthRoutes.errorResponse(
+            .unauthorized, code: .invalidToken,
+            message: "Invalid signed transaction inside App Store notification.")
+        }
+
+        guard let resolved = AppStoreProductCatalog.resolve(productId: verifiedTxn.productId) else {
+          request.logger.info(
+            "Ignoring \(notification.notificationType) for unrecognized product \(verifiedTxn.productId)"
+          )
+          return Response(status: .ok)
+        }
+
+        do {
+          if isRevocation {
+            let revokedAt = verifiedTxn.revocationDate ?? Date()
+            _ = try await store.applyPurchaseRevocation(
+              transaction: verifiedTxn,
+              seasonId: resolved.seasonId,
+              kind: resolved.kind,
+              revokedAt: revokedAt
+            )
+          } else {
+            _ = try await store.applyPurchaseReversal(
+              transaction: verifiedTxn,
+              seasonId: resolved.seasonId,
+              kind: resolved.kind
+            )
+          }
+        } catch {
+          request.logger.error(
+            "Store failure applying \(notification.notificationType) for \(verifiedTxn.originalTransactionId): \(String(reflecting: error))"
+          )
+          return try AuthRoutes.errorResponse(
+            .serviceUnavailable, code: .internalError,
+            message: "Temporary storage error processing App Store notification.")
+        }
+      }
+
+      return Response(status: .ok)
     }
   }
 

@@ -235,6 +235,45 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
   }
 
   private func createMatch(_ first: Ticket, _ second: Ticket) async {
+    // Re-check ownership immediately before pairing to close any mid-queue refund/revocation race.
+    var unownedByUser: [UUID: [String: String]] = [:]
+    for ticket in [first, second] {
+      do {
+        let lib = try await store.loadUserPassLibrary(userId: ticket.userId)
+        let entitlements = lib.entitlementsBySeason
+        var unowned = ticket.look.unownedPartReasons(entitlements: entitlements)
+        for (slot, itemId) in ticket.stageLook.unownedStageReasons(entitlements: entitlements) {
+          unowned[slot] = itemId
+        }
+        if !unowned.isEmpty {
+          unownedByUser[ticket.userId] = unowned
+        }
+      } catch MatchStoreError.accountNotFound {
+        // Handled cleanly by the store call below if needed.
+      } catch {
+        logger.error(
+          "Could not re-check pass ownership for \(ticket.userId): \(String(reflecting: error))")
+        for t in [first, second] { await restore(t, telling: .serverBusy) }
+        return
+      }
+    }
+    if !unownedByUser.isEmpty {
+      for ticket in [first, second] {
+        if let unowned = unownedByUser[ticket.userId] {
+          let departure = pairing.removeValue(forKey: ticket.userId)?.departure
+          if departure != .disconnected {
+            await ticket.channel.send(
+              .error(
+                WireError(
+                  code: .unownedItem, clientSeq: ticket.clientSeq, unknownParts: unowned)))
+          }
+        } else {
+          await restore(ticket, telling: nil)
+        }
+      }
+      return
+    }
+
     do {
       let hostSeat = pickStageHost()
       _ = try await registry.createRoom(

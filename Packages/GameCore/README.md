@@ -15,7 +15,7 @@ The package is small and stays flat. Files group like this:
 | `MatchState`, `MatchEvent`, `MatchReducer` | A match, what can happen to it (moves, timeouts, forfeits), and the one function that applies it. |
 | `TopicCategory`, `Prompts`, `AlignmentQuiz` | Categories, per-category bases, the turn schedule, and the written prompts and quiz questions. |
 | `ComputerOpponent` | The four computer strategies and the seeded random generator. |
-| `CandidateLook`, `CosmeticCatalog`, `TintGamut`, `PassCatalog` | Extensible 9-slot mix-and-match look (`parts` + `emotes` + per-slot custom colors), integer `TintGamut` guardrails, semi-annual 11-level Content Pass rules, and honest validation. |
+| `CandidateLook`, `CosmeticCatalog`, `TintGamut`, `StageCatalog`, `PassCatalog` | Extensible 9-slot mix-and-match look (`parts` + `emotes` + per-slot custom colors), integer `TintGamut` guardrails, modular `StageLook` themes/podiums/lighting, semi-annual 11-level Content Pass rules, and honest validation. |
 
 Why the rules are fair, with the exact balance table, is in
 [docs/design.md](../../docs/design.md).

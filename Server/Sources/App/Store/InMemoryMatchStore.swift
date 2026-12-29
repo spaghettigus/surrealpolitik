@@ -53,9 +53,25 @@ public actor InMemoryMatchStore: MatchStore {
   /// Badge names by user, then season.
   private var badges: [UUID: [String: String]] = [:]
   private var badgeAwardedAt: [UUID: [String: Date]] = [:]
+  private struct PurchaseRow {
+    var originalTransactionId: String
+    var transactionId: String
+    var userId: UUID?
+    var productId: String
+    var seasonId: String
+    var kind: PurchaseKind
+    var environment: AppStoreEnvironment
+    var status: String
+    var appAccountToken: UUID?
+    var purchasedAt: Date
+    var revokedAt: Date?
+    var signedAt: Date
+  }
+
   private var userPasses: [UUID: [String: UserPassRecord]] = [:]
   private var userActivePass: [UUID: String] = [:]
   private var passMatchCredits: Set<String> = []
+  private var purchaseTransactions: [String: PurchaseRow] = [:]
 
   public init(now: @escaping @Sendable () -> Date = { Date() }) {
     self.now = now
@@ -710,6 +726,11 @@ public actor InMemoryMatchStore: MatchStore {
     userActivePass.removeValue(forKey: userId)
     let userPrefix = "\(userId.uuidString):"
     passMatchCredits = passMatchCredits.filter { !$0.hasPrefix(userPrefix) }
+    for (origId, var row) in purchaseTransactions where row.userId == userId {
+      row.userId = nil
+      row.appAccountToken = nil
+      purchaseTransactions[origId] = row
+    }
     sessions = sessions.filter { $0.value.userId != userId }
     users.removeValue(forKey: userId)
     return .deleted(revocationId: revocationId)
@@ -750,19 +771,193 @@ public actor InMemoryMatchStore: MatchStore {
     }
     guard users[userId] != nil else { throw MatchStoreError.accountNotFound }
     let current = now()
-    let existing = userPasses[userId]?[seasonId]
-    let nextOwnsPass = (existing?.ownsPass ?? false) || ownsPass
-    let nextOwnsCompletion = (existing?.ownsCompletion ?? false) || ownsCompletion
-    let updated = UserPassRecord(
-      seasonId: seasonId,
-      ownsPass: nextOwnsPass,
-      ownsCompletion: nextOwnsCompletion,
-      earnedPoints: existing?.earnedPoints ?? 0,
-      purchasedAt: existing?.purchasedAt ?? (nextOwnsPass ? current : nil),
-      completedAt: existing?.completedAt ?? (nextOwnsCompletion ? current : nil)
-    )
-    userPasses[userId, default: [:]][seasonId] = updated
+    let seasonDef = PassCatalog.season(id: seasonId)
+    if ownsPass,
+      !purchaseTransactions.values.contains(where: {
+        $0.userId == userId && $0.seasonId == seasonId && $0.kind == .pass && $0.status == "active"
+      })
+    {
+      let grantId = "grant:\(UUID().uuidString.lowercased()):pass"
+      purchaseTransactions[grantId] = PurchaseRow(
+        originalTransactionId: grantId,
+        transactionId: grantId,
+        userId: userId,
+        productId: seasonDef?.passProductId ?? "grant.pass.\(seasonId)",
+        seasonId: seasonId,
+        kind: .pass,
+        environment: .production,
+        status: "active",
+        appAccountToken: userId,
+        purchasedAt: current,
+        revokedAt: nil,
+        signedAt: current
+      )
+    }
+    if ownsCompletion,
+      !purchaseTransactions.values.contains(where: {
+        $0.userId == userId && $0.seasonId == seasonId && $0.kind == .completion
+          && $0.status == "active"
+      })
+    {
+      let grantId = "grant:\(UUID().uuidString.lowercased()):completion"
+      purchaseTransactions[grantId] = PurchaseRow(
+        originalTransactionId: grantId,
+        transactionId: grantId,
+        userId: userId,
+        productId: seasonDef?.completionProductId ?? "grant.completion.\(seasonId)",
+        seasonId: seasonId,
+        kind: .completion,
+        environment: .production,
+        status: "active",
+        appAccountToken: userId,
+        purchasedAt: current,
+        revokedAt: nil,
+        signedAt: current
+      )
+    }
+    recomputePassFromTransactions(userId: userId, seasonId: seasonId)
     return try await loadUserPassLibrary(userId: userId)
+  }
+
+  public func recordVerifiedPurchase(
+    userId: UUID,
+    transaction: VerifiedAppStoreTransaction,
+    seasonId: String,
+    kind: PurchaseKind
+  ) async throws -> UserPassLibrary {
+    guard seasonId.count >= 3, seasonId.count <= 32 else {
+      throw MatchStoreError.invalidPassSeason
+    }
+    if let revokedAt = transaction.revocationDate {
+      _ = try await applyPurchaseRevocation(
+        transaction: transaction,
+        seasonId: seasonId,
+        kind: kind,
+        revokedAt: revokedAt
+      )
+      throw MatchStoreError.purchaseRevoked
+    }
+    guard users[userId] != nil else { throw MatchStoreError.accountNotFound }
+
+    if let token = transaction.appAccountToken, token != userId, users[token] != nil {
+      throw MatchStoreError.purchaseBoundToAnotherAccount
+    }
+    let safeToken: UUID? = (transaction.appAccountToken == userId) ? userId : nil
+
+    if let existing = purchaseTransactions[transaction.originalTransactionId] {
+      if let owner = existing.userId, owner != userId {
+        throw MatchStoreError.purchaseBoundToAnotherAccount
+      }
+      if existing.status == "revoked" && transaction.signedDate <= existing.signedAt {
+        throw MatchStoreError.purchaseRevoked
+      }
+    }
+
+    if kind == .completion {
+      guard userPasses[userId]?[seasonId]?.ownsPass == true else {
+        throw MatchStoreError.passNotOwned
+      }
+    }
+
+    let existing = purchaseTransactions[transaction.originalTransactionId]
+    let nextSignedAt = max(existing?.signedAt ?? transaction.signedDate, transaction.signedDate)
+    purchaseTransactions[transaction.originalTransactionId] = PurchaseRow(
+      originalTransactionId: transaction.originalTransactionId,
+      transactionId: transaction.signedDate >= (existing?.signedAt ?? .distantPast)
+        ? transaction.transactionId : (existing?.transactionId ?? transaction.transactionId),
+      userId: userId,
+      productId: transaction.productId,
+      seasonId: seasonId,
+      kind: kind,
+      environment: transaction.environment,
+      status: "active",
+      appAccountToken: safeToken ?? existing?.appAccountToken,
+      purchasedAt: existing?.purchasedAt ?? transaction.purchaseDate,
+      revokedAt: nil,
+      signedAt: nextSignedAt
+    )
+    recomputePassFromTransactions(userId: userId, seasonId: seasonId)
+    return try await loadUserPassLibrary(userId: userId)
+  }
+
+  @discardableResult
+  public func applyPurchaseRevocation(
+    transaction: VerifiedAppStoreTransaction,
+    seasonId: String,
+    kind: PurchaseKind,
+    revokedAt: Date
+  ) async throws -> UUID? {
+    if var existing = purchaseTransactions[transaction.originalTransactionId] {
+      guard transaction.signedDate >= existing.signedAt else {
+        return existing.userId
+      }
+      existing.transactionId = transaction.transactionId
+      existing.status = "revoked"
+      existing.revokedAt = revokedAt
+      existing.signedAt = max(existing.signedAt, transaction.signedDate)
+      purchaseTransactions[transaction.originalTransactionId] = existing
+      if let ownerId = existing.userId {
+        recomputePassFromTransactions(userId: ownerId, seasonId: existing.seasonId)
+      }
+      return existing.userId
+    }
+    purchaseTransactions[transaction.originalTransactionId] = PurchaseRow(
+      originalTransactionId: transaction.originalTransactionId,
+      transactionId: transaction.transactionId,
+      userId: nil,
+      productId: transaction.productId,
+      seasonId: seasonId,
+      kind: kind,
+      environment: transaction.environment,
+      status: "revoked",
+      appAccountToken: nil,
+      purchasedAt: transaction.purchaseDate,
+      revokedAt: revokedAt,
+      signedAt: transaction.signedDate
+    )
+    return nil
+  }
+
+  @discardableResult
+  public func applyPurchaseReversal(
+    transaction: VerifiedAppStoreTransaction,
+    seasonId: String,
+    kind: PurchaseKind
+  ) async throws -> UUID? {
+    guard var existing = purchaseTransactions[transaction.originalTransactionId] else {
+      return nil
+    }
+    guard transaction.signedDate >= existing.signedAt else {
+      return existing.userId
+    }
+    existing.transactionId = transaction.transactionId
+    existing.status = "active"
+    existing.revokedAt = nil
+    existing.signedAt = max(existing.signedAt, transaction.signedDate)
+    purchaseTransactions[transaction.originalTransactionId] = existing
+    if let ownerId = existing.userId {
+      recomputePassFromTransactions(userId: ownerId, seasonId: existing.seasonId)
+    }
+    return existing.userId
+  }
+
+  private func recomputePassFromTransactions(userId: UUID, seasonId: String) {
+    let active = purchaseTransactions.values.filter {
+      $0.userId == userId && $0.seasonId == seasonId && $0.status == "active"
+    }
+    let hasPass = active.contains { $0.kind == .pass }
+    let hasCompletion = hasPass && active.contains { $0.kind == .completion }
+    let passDate = active.filter { $0.kind == .pass }.map(\.purchasedAt).min()
+    let compDate = active.filter { $0.kind == .completion }.map(\.purchasedAt).min()
+    let existing = userPasses[userId]?[seasonId]
+    userPasses[userId, default: [:]][seasonId] = UserPassRecord(
+      seasonId: seasonId,
+      ownsPass: hasPass,
+      ownsCompletion: hasCompletion,
+      earnedPoints: existing?.earnedPoints ?? 0,
+      purchasedAt: hasPass ? (existing?.purchasedAt ?? passDate ?? now()) : nil,
+      completedAt: hasCompletion ? (existing?.completedAt ?? compDate ?? now()) : nil
+    )
   }
 
   public func claimDueAppleRevocations(limit: Int, leaseSeconds: Int) async throws

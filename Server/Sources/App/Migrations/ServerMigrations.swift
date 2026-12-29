@@ -11,7 +11,7 @@ public enum ServerMigrations {
         M5CreateMatchPlayers(), M6CreateMatchTurns(),
         M8AlterUsersForAuth(), M9CreateAuthNoncesAndRevocations(),
         M10CreateDeployGeneration(), M7CreateHallOfFameAndBadges(),
-        M13CreatePassTables(),
+        M13CreatePassTables(), M14CreatePurchaseTransactions(),
       ],
       to: .psql
     )

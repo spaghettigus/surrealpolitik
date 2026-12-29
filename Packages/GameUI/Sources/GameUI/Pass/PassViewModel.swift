@@ -18,6 +18,12 @@ public nonisolated struct PassRewardSummary: Equatable, Hashable, Sendable, Iden
   }
 }
 
+/// Visual tone for purchase sheet informational vs confirmed-unlock notices.
+public nonisolated enum PurchaseNoticeStyle: Equatable, Sendable {
+  case success
+  case info
+}
+
 /// Async data boundary for Content Pass status, active pass switching, and purchase verification.
 public nonisolated protocol PassDataFetching: Sendable {
   func fetchPassStatus() async throws(ClientHTTPError) -> ClientPassStatus
@@ -96,6 +102,22 @@ public actor InMemoryPassDataFetcher: PassDataFetching {
         message: "Content Pass purchases are not enabled yet."
       )
     }
+    if signedTransactionInfo.contains("revoked") {
+      throw .server(
+        statusCode: 409,
+        code: .purchaseRevoked,
+        retryAfter: nil,
+        message: "This App Store purchase has been refunded or revoked."
+      )
+    }
+    if signedTransactionInfo.contains("other-account") {
+      throw .server(
+        statusCode: 409,
+        code: .purchaseBoundToAnotherAccount,
+        retryAfter: nil,
+        message: "This App Store purchase is already linked to another account."
+      )
+    }
     let seasonId = PassCatalog.season1Id
     var entitlements = status.entitlements
     let existing = entitlements[seasonId] ?? PassEntitlement(seasonId: seasonId)
@@ -147,20 +169,35 @@ public final class PassViewModel {
   public private(set) var viewedSeasonId: String
   public private(set) var isLoading: Bool = false
   public private(set) var isSwitchingPass: Bool = false
+  public private(set) var isPurchasing: Bool = false
+  public private(set) var isRestoring: Bool = false
+  public private(set) var isShowingPurchaseSheet: Bool = false
+  public private(set) var productsById: [String: StoreProductInfo] = [:]
+  public private(set) var isLoadingProducts: Bool = false
+  public private(set) var purchaseNotice: String?
+  public private(set) var purchaseNoticeStyle: PurchaseNoticeStyle = .info
   public private(set) var errorMessage: String?
 
   public var onEntitlementsChanged: (@MainActor ([String: PassEntitlement]) -> Void)?
   public var onUnauthorized: (@MainActor () -> Void)?
 
   private let fetcher: any PassDataFetching
+  private let purchaseService: any PurchaseServing
   private var isDebugStaged: Bool = false
-  private var requestGeneration: UInt64 = 0
+  /// Bumped ONLY on account sign-out/switch so foreground refreshes triggered by Apple's
+  /// StoreKit payment sheet never invalidate an active purchase or restore flow.
+  private var sessionGeneration: UInt64 = 0
+  /// Bumped by `refresh()` and `setActivePass()` (plus sign-out) to discard stale reads.
+  private var refreshGeneration: UInt64 = 0
+  private var isDrainingUnfinished: Bool = false
 
   public init(
     fetcher: any PassDataFetching = InMemoryPassDataFetcher(),
+    purchaseService: any PurchaseServing = InMemoryPurchaseService(),
     initialStatus: ClientPassStatus = ClientPassStatus()
   ) {
     self.fetcher = fetcher
+    self.purchaseService = purchaseService
     self.status = initialStatus
     self.viewedSeasonId = initialStatus.selectedActivePassId
   }
@@ -219,64 +256,364 @@ public final class PassViewModel {
     errorMessage = nil
   }
 
-  /// Clears all cached entitlements and invalidates any in-flight network requests on sign-out.
+  public func openPurchaseSheet() {
+    purchaseNotice = nil
+    errorMessage = nil
+    isShowingPurchaseSheet = true
+  }
+
+  public func closePurchaseSheet() {
+    guard !isPurchasing && !isRestoring else { return }
+    isShowingPurchaseSheet = false
+  }
+
+  /// Clears all cached entitlements and invalidates any in-flight account requests on sign-out.
   public func resetOnSignOut() {
-    requestGeneration &+= 1
+    sessionGeneration &+= 1
+    refreshGeneration &+= 1
     isLoading = false
     isSwitchingPass = false
+    isPurchasing = false
+    isRestoring = false
+    isShowingPurchaseSheet = false
+    purchaseNotice = nil
+    purchaseNoticeStyle = .info
     errorMessage = nil
     applyStatus(ClientPassStatus())
   }
 
+  public func startStoreUpdateListener() async {
+    await purchaseService.startTransactionUpdates { [weak self] entitlement in
+      await self?.handleStoreTransactionUpdate(entitlement)
+    }
+  }
+
+  public func stopStoreUpdateListener() async {
+    await purchaseService.stopTransactionUpdates()
+  }
+
+  public func loadStoreProducts() async {
+    guard !isLoadingProducts else { return }
+    isLoadingProducts = true
+    defer { isLoadingProducts = false }
+    let ids = PassCatalog.allSeasons.flatMap { [$0.passProductId, $0.completionProductId] }
+    let loaded = await purchaseService.loadProducts(productIds: ids)
+    var mapped = productsById
+    for item in loaded {
+      mapped[item.id] = item
+    }
+    productsById = mapped
+  }
+
+  public func purchasePass(seasonId: String, appAccountToken: UUID? = nil) async {
+    guard !isPurchasing, !isRestoring else { return }
+    guard status.purchasesEnabled else {
+      errorMessage = "Content Pass purchases are not open yet."
+      return
+    }
+    guard let appAccountToken else {
+      errorMessage = "Sign in to your account before purchasing the Election Pass."
+      return
+    }
+    guard let season = PassCatalog.season(id: seasonId) else {
+      errorMessage = "That Content Pass season is not available."
+      return
+    }
+    await executePurchase(
+      productId: season.passProductId,
+      appAccountToken: appAccountToken,
+      successNotice: "Election Pass unlocked! Your Opening Night Package is ready in Wardrobe."
+    )
+  }
+
+  public func purchaseCompletion(seasonId: String, appAccountToken: UUID? = nil) async {
+    guard !isPurchasing, !isRestoring else { return }
+    guard status.purchasesEnabled else {
+      errorMessage = "Content Pass purchases are not open yet."
+      return
+    }
+    guard let appAccountToken else {
+      errorMessage = "Sign in to your account before purchasing Pass Completion."
+      return
+    }
+    guard canOfferCompletion(for: seasonId), let season = PassCatalog.season(id: seasonId) else {
+      errorMessage = "Own the Election Pass before unlocking Pass Completion."
+      return
+    }
+    await executePurchase(
+      productId: season.completionProductId,
+      appAccountToken: appAccountToken,
+      successNotice: "Pass Completion unlocked! All 11 levels and Midnight Grand Opera are yours."
+    )
+  }
+
+  public func restorePurchases() async {
+    guard !isPurchasing, !isRestoring else { return }
+    let sessionGen = sessionGeneration
+    isRestoring = true
+    errorMessage = nil
+    purchaseNotice = nil
+    defer {
+      isRestoring = false
+    }
+
+    let entitlements: [VerifiedStoreEntitlement]
+    do {
+      entitlements = try await purchaseService.restoreEntitlements()
+    } catch {
+      guard sessionGeneration == sessionGen else { return }
+      errorMessage = "Could not sync App Store purchases right now. Please try again."
+      return
+    }
+
+    guard sessionGeneration == sessionGen else { return }
+    if entitlements.isEmpty {
+      purchaseNoticeStyle = .info
+      purchaseNotice = "No active App Store purchases found for this Apple Account."
+      return
+    }
+
+    var verifiedCount = 0
+    var itemErrors: [String] = []
+    for item in entitlements {
+      let settlement = await verifyAndSettle(item, sessionGen: sessionGen)
+      switch settlement {
+      case .verified:
+        verifiedCount += 1
+      case .revoked(let message), .boundToAnotherAccount(let message), .transientError(let message):
+        itemErrors.append(message)
+      case .unauthorized, .staleSession:
+        return
+      }
+    }
+
+    guard sessionGeneration == sessionGen else { return }
+    if verifiedCount > 0 {
+      purchaseNoticeStyle = .success
+      purchaseNotice =
+        verifiedCount == 1
+        ? "1 App Store purchase restored."
+        : "\(verifiedCount) App Store purchases restored."
+    }
+    if let firstError = itemErrors.first {
+      errorMessage = firstError
+    }
+  }
+
+  private func executePurchase(
+    productId: String,
+    appAccountToken: UUID?,
+    successNotice: String
+  ) async {
+    let sessionGen = sessionGeneration
+    isPurchasing = true
+    errorMessage = nil
+    purchaseNotice = nil
+    defer {
+      isPurchasing = false
+    }
+
+    let outcome: StorePurchaseOutcome
+    do {
+      outcome = try await purchaseService.purchase(
+        productId: productId,
+        appAccountToken: appAccountToken
+      )
+    } catch StorePurchaseError.productUnavailable {
+      guard sessionGeneration == sessionGen else { return }
+      errorMessage = "That product is not currently available on the App Store."
+      return
+    } catch StorePurchaseError.unverifiedTransaction {
+      guard sessionGeneration == sessionGen else { return }
+      errorMessage = "App Store could not verify that purchase on this device."
+      return
+    } catch {
+      guard sessionGeneration == sessionGen else { return }
+      errorMessage = "Purchase could not be completed. Please try again."
+      return
+    }
+
+    guard sessionGeneration == sessionGen else { return }
+    switch outcome {
+    case .verified(let entitlement):
+      let settlement = await verifyAndSettle(entitlement, sessionGen: sessionGen)
+      guard sessionGeneration == sessionGen else { return }
+      switch settlement {
+      case .verified:
+        purchaseNoticeStyle = .success
+        purchaseNotice = successNotice
+      case .revoked(let message), .boundToAnotherAccount(let message), .transientError(let message):
+        errorMessage = message
+      case .unauthorized, .staleSession:
+        break
+      }
+    case .pending:
+      purchaseNoticeStyle = .info
+      purchaseNotice =
+        "Purchase is pending approval. Your Pass will unlock automatically once approved."
+    case .userCancelled:
+      break
+    }
+  }
+
+  private enum SettlementResult {
+    case verified
+    case revoked(String)
+    case boundToAnotherAccount(String)
+    case transientError(String)
+    case unauthorized
+    case staleSession
+  }
+
+  /// Verifies a single StoreKit JWS on the server and enforces verify-before-finish rules:
+  /// - Success: updates entitlements, then calls `finish()`.
+  /// - `purchaseRevoked`: calls `finish()`, refreshes status so UI drops revoked entitlements.
+  /// - `purchaseBoundToAnotherAccount`: calls `finish()` so relaunch stops looping (the true
+  ///   owner can still recover finished non-consumables via Restore Purchases).
+  /// - `passNotOwned`, 401, 403, 5xx, network errors, or stale session: NEVER calls `finish()`.
+  private func verifyAndSettle(
+    _ entitlement: VerifiedStoreEntitlement,
+    sessionGen: UInt64
+  ) async -> SettlementResult {
+    do {
+      let updated = try await fetcher.verifyPurchase(signedTransactionInfo: entitlement.signedJWS)
+      guard sessionGeneration == sessionGen else { return .staleSession }
+      // Supersede any older in-flight refresh() so a pre-grant response cannot hide this purchase.
+      refreshGeneration &+= 1
+      isLoading = false
+      applyStatus(updated)
+      await entitlement.finish()
+      return .verified
+    } catch let error where Self.isUnauthorized(error) {
+      guard sessionGeneration == sessionGen else { return .staleSession }
+      resetOnSignOut()
+      onUnauthorized?()
+      return .unauthorized
+    } catch let error {
+      guard sessionGeneration == sessionGen else { return .staleSession }
+      if case .server(_, let code, _, _) = error {
+        switch code {
+        case .purchaseRevoked:
+          await entitlement.finish()
+          if let fresh = try? await fetcher.fetchPassStatus(), sessionGeneration == sessionGen {
+            applyStatus(fresh)
+          }
+          return .revoked(Self.describe(error))
+        case .purchaseBoundToAnotherAccount:
+          await entitlement.finish()
+          return .boundToAnotherAccount(Self.describe(error))
+        default:
+          break
+        }
+      }
+      return .transientError(Self.describe(error))
+    }
+  }
+
+  private func handleStoreTransactionUpdate(_ entitlement: VerifiedStoreEntitlement) async {
+    let sessionGen = sessionGeneration
+    guard !isPurchasing, !isRestoring, status.purchasesEnabled else { return }
+    let settlement = await verifyAndSettle(entitlement, sessionGen: sessionGen)
+    guard sessionGeneration == sessionGen else { return }
+    switch settlement {
+    case .boundToAnotherAccount(let message), .revoked(let message):
+      errorMessage = message
+    case .verified, .transientError, .unauthorized, .staleSession:
+      break
+    }
+  }
+
+  /// Processes any StoreKit `Transaction.unfinished` entitlements that arrived while signed out,
+  /// offline, or before purchases enabled. Runs safely after sign-in / refresh.
+  public func drainUnfinishedTransactions() async {
+    let sessionGen = sessionGeneration
+    await drainUnfinishedTransactions(sessionGen: sessionGen)
+  }
+
+  private func drainUnfinishedTransactions(sessionGen: UInt64) async {
+    guard !isDebugStaged, !isPurchasing, !isRestoring, !isDrainingUnfinished,
+      status.purchasesEnabled, sessionGeneration == sessionGen
+    else {
+      return
+    }
+    isDrainingUnfinished = true
+    defer { isDrainingUnfinished = false }
+
+    let pending = await purchaseService.unfinishedEntitlements()
+    guard sessionGeneration == sessionGen else { return }
+    for item in pending {
+      guard !isPurchasing, !isRestoring, sessionGeneration == sessionGen else { break }
+      let result = await verifyAndSettle(item, sessionGen: sessionGen)
+      switch result {
+      case .boundToAnotherAccount(let message), .revoked(let message):
+        errorMessage = message
+      case .unauthorized, .staleSession:
+        return
+      case .verified, .transientError:
+        break
+      }
+    }
+  }
+
   public func refresh() async {
-    guard !isDebugStaged else { return }
-    requestGeneration &+= 1
-    let gen = requestGeneration
+    guard !isDebugStaged, !isPurchasing, !isRestoring else { return }
+    refreshGeneration &+= 1
+    let sessionGen = sessionGeneration
+    let refreshGen = refreshGeneration
     isLoading = true
     errorMessage = nil
     defer {
-      if requestGeneration == gen {
+      if refreshGeneration == refreshGen {
         isLoading = false
       }
     }
     do {
       let fresh = try await fetcher.fetchPassStatus()
-      guard requestGeneration == gen else { return }
+      guard sessionGeneration == sessionGen, refreshGeneration == refreshGen,
+        !isPurchasing, !isRestoring
+      else {
+        return
+      }
       applyStatus(fresh)
+      if fresh.purchasesEnabled {
+        await drainUnfinishedTransactions(sessionGen: sessionGen)
+      }
     } catch .missingSessionToken {
-      guard requestGeneration == gen else { return }
+      guard sessionGeneration == sessionGen, refreshGeneration == refreshGen else { return }
       // Signed-out preview shows free catalog transparently without an error banner.
     } catch let error where Self.isUnauthorized(error) {
-      guard requestGeneration == gen else { return }
+      guard sessionGeneration == sessionGen, refreshGeneration == refreshGen else { return }
       resetOnSignOut()
       onUnauthorized?()
     } catch {
-      guard requestGeneration == gen else { return }
+      guard sessionGeneration == sessionGen, refreshGeneration == refreshGen else { return }
       errorMessage = Self.describe(error)
     }
   }
 
   public func setActivePass(_ seasonId: String) async {
-    requestGeneration &+= 1
-    let gen = requestGeneration
+    guard !isPurchasing, !isRestoring else { return }
+    refreshGeneration &+= 1
+    let sessionGen = sessionGeneration
+    let refreshGen = refreshGeneration
     isSwitchingPass = true
     errorMessage = nil
     defer {
-      if requestGeneration == gen {
+      if refreshGeneration == refreshGen {
         isSwitchingPass = false
       }
     }
     do {
       let updated = try await fetcher.setActivePass(seasonId: seasonId)
-      guard requestGeneration == gen else { return }
+      guard sessionGeneration == sessionGen, refreshGeneration == refreshGen else { return }
       applyStatus(updated)
       viewedSeasonId = updated.selectedActivePassId
     } catch let error where Self.isUnauthorized(error) {
-      guard requestGeneration == gen else { return }
+      guard sessionGeneration == sessionGen, refreshGeneration == refreshGen else { return }
       resetOnSignOut()
       onUnauthorized?()
     } catch {
-      guard requestGeneration == gen else { return }
+      guard sessionGeneration == sessionGen, refreshGeneration == refreshGen else { return }
       errorMessage = Self.describe(error)
     }
   }
@@ -284,12 +621,25 @@ public final class PassViewModel {
   #if DEBUG
     public func applyDebugVisualStage(_ stage: String) {
       isDebugStaged = true
+      let isPurchaseStage = stage == "pass-purchase"
       let season1 = PassEntitlement(
         seasonId: PassCatalog.season1Id,
-        ownsPass: stage == "pass-hub",
+        ownsPass: true,
         ownsCompletion: false,
-        earnedPoints: stage == "pass-hub" ? 3_800 : 1_200
+        earnedPoints: isPurchaseStage ? 2_600 : 3_800
       )
+      productsById = [
+        PassCatalog.season1.passProductId: StoreProductInfo(
+          id: PassCatalog.season1.passProductId,
+          displayName: "\(PassCatalog.season1.title) Pass",
+          displayPrice: PassCatalog.season1.passPriceDisplay
+        ),
+        PassCatalog.season1.completionProductId: StoreProductInfo(
+          id: PassCatalog.season1.completionProductId,
+          displayName: "\(PassCatalog.season1.title) Completion",
+          displayPrice: PassCatalog.season1.completionPriceDisplay
+        ),
+      ]
       applyStatus(
         ClientPassStatus(
           activeSeasonId: PassCatalog.season1Id,
@@ -297,6 +647,7 @@ public final class PassViewModel {
           purchasesEnabled: true,
           entitlements: [PassCatalog.season1Id: season1]
         ))
+      isShowingPurchaseSheet = isPurchaseStage
     }
   #endif
 
@@ -418,6 +769,12 @@ public final class PassViewModel {
         return message ?? "That Content Pass season is not available."
       case .purchasesDisabled:
         return message ?? "Content Pass purchases are not open yet."
+      case .invalidPurchaseReceipt:
+        return message ?? "Could not verify your App Store purchase receipt."
+      case .purchaseBoundToAnotherAccount:
+        return message ?? "This App Store purchase is already linked to another account."
+      case .purchaseRevoked:
+        return message ?? "This App Store purchase was refunded or revoked."
       case .unauthorized, .invalidToken:
         return "Sign in again to sync your Content Pass progress."
       default:

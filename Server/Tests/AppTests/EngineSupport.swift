@@ -200,6 +200,25 @@ final class FlakyStore: MatchStore {
     try await base.grantPassEntitlement(
       userId: userId, seasonId: seasonId, ownsPass: ownsPass, ownsCompletion: ownsCompletion)
   }
+  func recordVerifiedPurchase(
+    userId: UUID, transaction: VerifiedAppStoreTransaction, seasonId: String, kind: PurchaseKind
+  ) async throws -> UserPassLibrary {
+    try await base.recordVerifiedPurchase(
+      userId: userId, transaction: transaction, seasonId: seasonId, kind: kind)
+  }
+  @discardableResult
+  func applyPurchaseRevocation(
+    transaction: VerifiedAppStoreTransaction, seasonId: String, kind: PurchaseKind, revokedAt: Date
+  ) async throws -> UUID? {
+    try await base.applyPurchaseRevocation(
+      transaction: transaction, seasonId: seasonId, kind: kind, revokedAt: revokedAt)
+  }
+  @discardableResult
+  func applyPurchaseReversal(
+    transaction: VerifiedAppStoreTransaction, seasonId: String, kind: PurchaseKind
+  ) async throws -> UUID? {
+    try await base.applyPurchaseReversal(transaction: transaction, seasonId: seasonId, kind: kind)
+  }
   func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date {
     try await base.storeAuthNonce(hash: hash, ttlSeconds: ttlSeconds)
   }

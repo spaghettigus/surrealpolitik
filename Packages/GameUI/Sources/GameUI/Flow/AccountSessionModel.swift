@@ -897,6 +897,10 @@ public final class AccountSessionModel {
         return "Content Pass purchases are not open yet."
       case .invalidPurchaseReceipt:
         return "Could not verify that App Store purchase."
+      case .purchaseBoundToAnotherAccount:
+        return "That App Store purchase is already linked to another Surrealpolitik account."
+      case .purchaseRevoked:
+        return "That App Store purchase was refunded or revoked."
       case .internalError, .unknown:
         return message ?? "Something went wrong. Please try again."
       }

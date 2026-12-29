@@ -178,6 +178,7 @@ public struct PassHubView: View {
     }
     .task {
       await model.refresh()
+      await model.loadStoreProducts()
     }
   }
 
@@ -391,11 +392,13 @@ public struct PassHubView: View {
           }
 
           if showPurchaseAction, let onOpenPurchaseSheet {
+            let passPrice = model.productsById[season.passProductId]?.displayPrice
+            let completionPrice = model.productsById[season.completionProductId]?.displayPrice
             if !entitlement.ownsPass {
               Button {
                 onOpenPurchaseSheet()
               } label: {
-                Text("Get Pass · \(season.passPriceDisplay)")
+                Text(passPrice.map { "Get Pass · \($0)" } ?? "Get Election Pass")
                   .font(theme.typography.actionButton)
                   .foregroundStyle(theme.palette.inkOnDark)
                   .lineLimit(1)
@@ -409,7 +412,7 @@ public struct PassHubView: View {
               Button {
                 onOpenPurchaseSheet()
               } label: {
-                Text("Pass Completion (\(season.completionPriceDisplay))")
+                Text(completionPrice.map { "Pass Completion (\($0))" } ?? "Pass Completion")
                   .font(theme.typography.sliceMeta)
                   .foregroundStyle(theme.palette.inkSecondary)
                   .lineLimit(1)
@@ -490,11 +493,12 @@ public struct PassHubView: View {
     entitlement: PassEntitlement
   ) -> some View {
     let rewards = PassViewModel.instantPackageRewards(for: season.id)
+    let passPrice = model.productsById[season.passProductId]?.displayPrice
     let statusText: String =
       if entitlement.ownsPass {
         "UNLOCKED"
-      } else if model.status.purchasesEnabled {
-        "INSTANT · \(season.passPriceDisplay)"
+      } else if model.status.purchasesEnabled, let passPrice {
+        "INSTANT · \(passPrice)"
       } else {
         "INCLUDED IN PASS"
       }

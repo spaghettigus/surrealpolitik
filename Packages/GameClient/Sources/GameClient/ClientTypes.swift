@@ -419,6 +419,8 @@ public enum ClientHTTPErrorCode: Equatable, Hashable, Sendable {
   case passAlreadyCompleted
   case purchasesDisabled
   case invalidPurchaseReceipt
+  case purchaseBoundToAnotherAccount
+  case purchaseRevoked
   case internalError
   case unknown(String)
 }
@@ -620,6 +622,8 @@ extension ClientHTTPErrorCode {
     case .passAlreadyCompleted: self = .passAlreadyCompleted
     case .purchasesDisabled: self = .purchasesDisabled
     case .invalidPurchaseReceipt: self = .invalidPurchaseReceipt
+    case .purchaseBoundToAnotherAccount: self = .purchaseBoundToAnotherAccount
+    case .purchaseRevoked: self = .purchaseRevoked
     case .internalError: self = .internalError
     case .unknown(let raw): self = .unknown(raw)
     }

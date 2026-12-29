@@ -27,6 +27,8 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case invalidPassSeason
   case passNotOwned
   case passAlreadyCompleted
+  case purchaseBoundToAnotherAccount
+  case purchaseRevoked
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -70,6 +72,25 @@ public protocol MatchStore: Sendable {
   func grantPassEntitlement(
     userId: UUID, seasonId: String, ownsPass: Bool, ownsCompletion: Bool
   ) async throws -> UserPassLibrary
+  func recordVerifiedPurchase(
+    userId: UUID,
+    transaction: VerifiedAppStoreTransaction,
+    seasonId: String,
+    kind: PurchaseKind
+  ) async throws -> UserPassLibrary
+  @discardableResult
+  func applyPurchaseRevocation(
+    transaction: VerifiedAppStoreTransaction,
+    seasonId: String,
+    kind: PurchaseKind,
+    revokedAt: Date
+  ) async throws -> UUID?
+  @discardableResult
+  func applyPurchaseReversal(
+    transaction: VerifiedAppStoreTransaction,
+    seasonId: String,
+    kind: PurchaseKind
+  ) async throws -> UUID?
 
   func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date
   func consumeAuthNonce(hash: Data) async throws -> Bool

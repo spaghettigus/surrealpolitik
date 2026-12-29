@@ -8,7 +8,7 @@ import VaporTesting
 private let tables = [
   "users", "user_sessions", "seasons", "matches", "match_players", "match_turns",
   "auth_nonces", "apple_revocations", "seasonal_hall_of_fame", "user_badges",
-  "user_passes", "user_active_pass", "pass_match_credits",
+  "user_passes", "user_active_pass", "pass_match_credits", "purchase_transactions",
 ]
 
 private let user1 = "'00000000-0000-0000-0000-000000000001'"
@@ -37,6 +37,7 @@ private let seed = [
   "INSERT INTO user_passes (user_id, season_id, owns_pass, owns_completion, earned_points, purchased_at) VALUES (\(user1), '2027-s1', true, false, 100, now())",
   "INSERT INTO user_active_pass (user_id, active_season_id) VALUES (\(user1), '2027-s1')",
   "INSERT INTO pass_match_credits (user_id, match_id, season_id, points_awarded) VALUES (\(user1), \(match1), '2027-s1', 100)",
+  "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at) VALUES ('orig-1', 'txn-1', \(user1), 'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1', 'pass', 'Production', 'active', now())",
 ]
 
 private func place(
@@ -354,6 +355,52 @@ private let violations: [Violation] = [
     "pass_match_credits_points_awarded_check",
     "INSERT INTO pass_match_credits (user_id, match_id, season_id, points_awarded) VALUES (\(user2), \(match2), '2027-s1', -1)"
   ),
+
+  // M14: StoreKit 2 purchase_transactions ledger
+  unique(
+    "purchase_transactions_pkey",
+    "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at) VALUES ('orig-1', 'txn-dup', \(user2), 'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1', 'pass', 'Production', 'active', now())"
+  ),
+  foreignKey(
+    "purchase_transactions_user_id_fkey",
+    "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at) VALUES ('orig-fk', 'txn-fk', \(nobody), 'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1', 'pass', 'Production', 'active', now())"
+  ),
+  check(
+    "purchase_transactions_original_id_check",
+    "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at) VALUES ('', 'txn-2', \(user2), 'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1', 'pass', 'Production', 'active', now())"
+  ),
+  check(
+    "purchase_transactions_txn_id_check",
+    "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at) VALUES ('orig-2', '', \(user2), 'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1', 'pass', 'Production', 'active', now())"
+  ),
+  check(
+    "purchase_transactions_product_id_check",
+    "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at) VALUES ('orig-3', 'txn-3', \(user2), 'ab', '2027-s1', 'pass', 'Production', 'active', now())"
+  ),
+  check(
+    "purchase_transactions_season_id_check",
+    "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at) VALUES ('orig-4', 'txn-4', \(user2), 'com.surrealdente.surrealpolitik.pass.2027s1', 's1', 'pass', 'Production', 'active', now())"
+  ),
+  check(
+    "purchase_transactions_kind_check",
+    "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at) VALUES ('orig-5', 'txn-5', \(user2), 'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1', 'bundle', 'Production', 'active', now())"
+  ),
+  check(
+    "purchase_transactions_environment_check",
+    "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at) VALUES ('orig-6', 'txn-6', \(user2), 'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1', 'pass', 'Staging', 'active', now())"
+  ),
+  check(
+    "purchase_transactions_status_check",
+    "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at) VALUES ('orig-7', 'txn-7', \(user2), 'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1', 'pass', 'Production', 'pending', now())"
+  ),
+  check(
+    "purchase_transactions_revoked_shape",
+    "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at, revoked_at) VALUES ('orig-8', 'txn-8', \(user2), 'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1', 'pass', 'Production', 'revoked', now(), NULL)"
+  ),
+  check(
+    "purchase_transactions_revoked_shape",
+    "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at, revoked_at) VALUES ('orig-9', 'txn-9', \(user2), 'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1', 'pass', 'Production', 'active', now(), now())"
+  ),
 ]
 
 /// Rebuilds the schema from the current migrations, so an edited statement is really exercised.
@@ -477,6 +524,8 @@ extension PostgresSuite {
         #expect(try await count("user_passes") == 0)
         #expect(try await count("user_active_pass") == 0)
         #expect(try await count("pass_match_credits") == 0)
+        // Deleting a user detaches purchase_transactions (ON DELETE SET NULL) so Restore can rebind.
+        #expect(try await count("purchase_transactions WHERE user_id IS NULL") == 1)
         try await sql.raw("DELETE FROM matches").run()
         #expect(try await count("match_players") == 0)
         #expect(try await count("match_turns") == 0)
@@ -588,6 +637,41 @@ extension PostgresSuite {
           ).first()
           #expect(try #require(row).decode(column: "found", as: Bool.self) == true)
         }
+      }
+    }
+
+    @Test("M14 reverts while purchase_transactions is empty, and refuses once rows exist")
+    func m14RevertRefusesNonEmptyLedger() async throws {
+      try await withFreshSchema { app, sql in
+        let m14 = M14CreatePurchaseTransactions()
+        try await m14.revert(on: app.db(.psql))
+        let dropped = try await sql.raw(
+          "SELECT to_regclass('purchase_transactions') IS NOT NULL AS found"
+        ).first()
+        #expect(try #require(dropped).decode(column: "found", as: Bool.self) == false)
+
+        try await m14.prepare(on: app.db(.psql))
+        for statement in seed { try await sql.raw("\(unsafeRaw: statement)").run() }
+        try await sql.raw(
+          """
+          INSERT INTO purchase_transactions (
+            original_transaction_id, transaction_id, user_id, product_id, season_id,
+            purchase_kind, environment, status, purchased_at, signed_at
+          )
+          VALUES (
+            'orig-keep', 'txn-keep', \(unsafeRaw: user1),
+            'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1',
+            'pass', 'Production', 'active', now(), now()
+          )
+          """
+        ).run()
+
+        let error = await #expect(throws: PSQLError.self) {
+          try await m14.revert(on: app.db(.psql))
+        }
+        #expect(error?.serverInfo?[.sqlState] == "P0001")
+        #expect(error?.serverInfo?[.message]?.contains("M14 revert refused") == true)
+        try await sql.raw("TRUNCATE purchase_transactions").run()
       }
     }
   }

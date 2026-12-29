@@ -54,7 +54,8 @@ public struct SurrealpolitikRootView: View {
           PassHubView(
             model: passModel,
             onClose: { model.closePassHub() },
-            onTryOnInWardrobe: { model.openCustomizer() }
+            onTryOnInWardrobe: { model.openCustomizer() },
+            onOpenPurchaseSheet: { passModel.openPurchaseSheet() }
           )
         }
       }
@@ -75,12 +76,26 @@ public struct SurrealpolitikRootView: View {
           .transition(.opacity)
           .zIndex(40)
       }
+
+      if passModel.isShowingPurchaseSheet, let season = passModel.activeSeasonDefinition {
+        PassPurchaseSheet(
+          model: passModel,
+          season: season,
+          appAccountToken: accountModel?.account?.userId,
+          onDismiss: { passModel.closePurchaseSheet() }
+        )
+        .transition(.opacity)
+        .zIndex(45)
+      }
     }
     .environment(\.surrealpolitikTheme, theme)
     .preferredColorScheme(.light)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: model.screen)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.isSearchingOnline)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: accountModel?.activeModal)
+    .animation(
+      reduceMotion ? nil : .easeInOut(duration: 0.18), value: passModel.isShowingPurchaseSheet
+    )
     .sensoryFeedback(.success, trigger: model.matchCompleteHapticCount) { _, _ in
       !reduceMotion
     }
@@ -92,7 +107,7 @@ public struct SurrealpolitikRootView: View {
   }
 
   private var hasActiveOverlay: Bool {
-    model.isSearchingOnline || accountModel?.activeModal != nil
+    model.isSearchingOnline || accountModel?.activeModal != nil || passModel.isShowingPurchaseSheet
   }
 
   @ViewBuilder

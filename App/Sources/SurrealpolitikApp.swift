@@ -109,14 +109,20 @@ private final class AppComposition {
 
     #if DEBUG
       let initialStageForPass = MatchLaunchConfiguration.fromProcessArguments().initialStage
+      let isPassVisualStage = initialStageForPass?.hasPrefix("pass-") == true
       let passFetcher: any PassDataFetching =
-        (initialStageForPass?.hasPrefix("pass-") == true)
+        isPassVisualStage
         ? InMemoryPassDataFetcher()
         : HTTPPassDataFetcher(client: client)
+      let purchaseService: any PurchaseServing =
+        isPassVisualStage
+        ? InMemoryPurchaseService()
+        : StoreKitPurchaseService()
     #else
       let passFetcher: any PassDataFetching = HTTPPassDataFetcher(client: client)
+      let purchaseService: any PurchaseServing = StoreKitPurchaseService()
     #endif
-    let pass = PassViewModel(fetcher: passFetcher)
+    let pass = PassViewModel(fetcher: passFetcher, purchaseService: purchaseService)
     self.passModel = pass
 
     driver.onSessionReplaced = { [weak flow, weak account] in
@@ -210,6 +216,7 @@ private final class AppComposition {
         return
       }
     #endif
+    await passModel.startStoreUpdateListener()
     await accountModel.refreshSessionOnForeground()
     await passModel.refresh()
   }

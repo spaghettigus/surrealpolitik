@@ -26,10 +26,12 @@ Open and play in Xcode:
 open App/Surrealpolitik.xcodeproj
 ```
 
-Pick any iPhone or iPad simulator and press Run. For running on a physical device, create an ignored `App/Config/Local.xcconfig` containing:
+Pick any iPhone or iPad simulator and press Run. For running on a physical device or pointing Release/TestFlight builds at a custom server URL (such as a `*.run.app` or staging URL), create an ignored `App/Config/Local.xcconfig` containing:
 
 ```xcconfig
 DEVELOPMENT_TEAM = <YOUR_TEAM_ID>
+// Optional override (escape // with /$()/ so xcconfig does not parse a comment):
+SURREALPOLITIK_SERVER_URL = https:/$()/<service-url-host>
 ```
 
 Run the app unit and UI tests from the command line:

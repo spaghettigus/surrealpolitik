@@ -4,11 +4,14 @@ The iOS app target. It is a shell: `SurrealpolitikApp` shows `GameUI`'s `Surreal
 and nothing else. Screens, state and rules belong in the packages.
 
 - `Config/Base.xcconfig` holds every build setting: bundle id, the iOS 26 minimum, Swift 6 with
-  main-actor default isolation, and warnings as errors. Signing overrides go in an ignored
-  `Config/Local.xcconfig`, described in the [root README](../README.md).
-- Release builds connect to `https://api.surrealpolitik.surrealdente.com` (`wss://api.surrealpolitik.surrealdente.com/v1/ws`).
-  Debug builds also accept `--surrealpolitik-server-url <url>` as a launch argument to point at a
-  local or staging server.
+  main-actor default isolation, warnings as errors, and the default `SURREALPOLITIK_SERVER_URL`
+  (`https://api.surrealpolitik.surrealdente.com`), injected through `Config/Info.plist`. Signing
+  overrides (`DEVELOPMENT_TEAM`) and optional server URL overrides (`*.run.app` for Internal
+  TestFlight or staging) go in an ignored `Config/Local.xcconfig`, described in the
+  [root README](../README.md) and [infra/README.md](../infra/README.md).
+- Release builds reject cleartext `http://` overrides and derive `wss://<host>/v1/ws`
+  automatically from `SURREALPOLITIK_SERVER_URL`. Debug builds also accept
+  `--surrealpolitik-server-url <url>` as a launch argument to point at a local or staging server.
 - `UITests/` plays one full match end to end. It launches with `--surrealpolitik-seed` and
   `--surrealpolitik-stage` so every run plays the same match; both are described in the
   [GameUI README](../Packages/GameUI/README.md).

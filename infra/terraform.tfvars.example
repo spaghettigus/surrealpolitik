@@ -1,8 +1,9 @@
 # Copy to terraform.tfvars (gitignored) for local plans.
 # Never commit real project IDs, Apple IDs, or secrets.
 
-project_id = "your-gcp-project-id"
-region     = "us-central1"
+project_id  = "your-gcp-project-id"
+environment = "production"
+region      = "us-central1"
 
 # Set enable_cloud_run = false on the first bootstrap apply so Artifact Registry,
 # Cloud SQL, and Secret Manager containers exist before secrets and the first image.
@@ -11,12 +12,13 @@ enable_cloud_run = true
 # Always pin to an immutable @sha256:... digest built from Server/cloudbuild.yaml.
 image = "us-central1-docker.pkg.dev/your-gcp-project-id/surrealpolitik/server@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
-min_instances          = 0
-db_tier                = "db-f1-micro"
-db_name                = "surrealpolitik"
-db_user                = "surrealpolitik"
-db_deletion_protection = true
-db_pool_size           = 4
+min_instances                     = 0
+db_tier                           = "db-f1-micro"
+db_name                           = "surrealpolitik"
+db_user                           = "surrealpolitik"
+db_deletion_protection            = true
+db_point_in_time_recovery_enabled = true
+db_pool_size                      = 4
 
 apple_team_id                     = "YOURTEAMID"
 apple_key_id                      = "YOURKEYID0"

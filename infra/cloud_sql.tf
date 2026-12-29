@@ -22,7 +22,8 @@ resource "google_sql_database_instance" "postgres" {
 
     backup_configuration {
       enabled                        = true
-      point_in_time_recovery_enabled = false
+      point_in_time_recovery_enabled = var.db_point_in_time_recovery_enabled
+      transaction_log_retention_days = var.db_point_in_time_recovery_enabled ? 7 : null
 
       backup_retention_settings {
         retained_backups = 7

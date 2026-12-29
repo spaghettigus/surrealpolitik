@@ -53,15 +53,26 @@ private final class AppComposition {
   let leagueModel: LeagueViewModel
 
   init() {
-    let defaultBaseURL = URL(string: "https://api.surrealpolitik.surrealdente.com")!
+    let infoPlistServerURL =
+      Bundle.main.object(
+        forInfoDictionaryKey: "SURREALPOLITIK_SERVER_URL"
+      ) as? String
     #if DEBUG
       let debugArgs = DebugTestLaunchArguments.fromProcessArguments()
-      let resolvedBaseURL = debugArgs.serverURL ?? defaultBaseURL
-      let wsURL = DebugTestLaunchArguments.websocketURL(from: resolvedBaseURL)
+      let endpoint = ServerEndpointConfiguration.resolve(
+        infoPlistValue: infoPlistServerURL,
+        debugOverrideURL: debugArgs.serverURL,
+        allowCleartextHTTP: true
+      )
     #else
-      let resolvedBaseURL = defaultBaseURL
-      let wsURL = URL(string: "wss://api.surrealpolitik.surrealdente.com/v1/ws")!
+      let endpoint = ServerEndpointConfiguration.resolve(
+        infoPlistValue: infoPlistServerURL,
+        allowCleartextHTTP: false
+      )
     #endif
+
+    let resolvedBaseURL = endpoint.httpBaseURL
+    let wsURL = endpoint.websocketURL
 
     self.baseURL = resolvedBaseURL
     let store = KeychainTokenStore()

@@ -803,7 +803,7 @@ extension PostgresSuite {
     )
     func eloUpdatesAcrossEndings(_ backend: Backend) async throws {
       try await withStore(backend) { harness in
-        // 1. Normal win (1400 beats 1200 -> +8 / -8; loser lifetime_best_elo stays 1200).
+        // 1. Normal win (1400 defeats 1200 -> +8 / -8; loser lifetime_best_elo stays 1200).
         let p1 = try await harness.addUser(1_400)
         let p2 = try await harness.addUser(1_200)
         var room1 = try await Room(store: harness.store, input: Fixtures.input(p1, p2))

@@ -10,11 +10,15 @@ enum Entrypoint {
     do {
       let settings = try DatabaseSettings.fromEnvironment(
         for: environment, defaultName: "surrealpolitik_dev")
-      // Without a command name Vapor serves.
-      let command = environment.commandInput.arguments.first ?? "serve"
-      try configure(
-        app, database: settings,
-        startsBackgroundWork: command == "serve" || command.hasPrefix("-"))
+      let arguments = environment.commandInput.arguments
+      let isServing = LaunchArguments.serves(arguments)
+      if isServing,
+        let port = try LaunchArguments.port(
+          environment: Environment.get("PORT"), arguments: arguments)
+      {
+        app.http.server.configuration.port = port
+      }
+      try configure(app, database: settings, startsBackgroundWork: isServing)
       try await app.execute()
     } catch {
       app.logger.report(error: error)

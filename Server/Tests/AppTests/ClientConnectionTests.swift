@@ -231,6 +231,36 @@ struct ClientConnectionTests {
     #expect(await connection.channel.count("error") == engine.config.rateLimit)
   }
 
+  @Test("A socket is closed with 4001 once it reaches its longest lifetime, and not before")
+  func lifetime() async throws {
+    let engine = Engine()
+    let lifetime = engine.config.maxSocketLifetime
+    #expect(lifetime < .seconds(3_600), "Cloud Run would cut the request off first")
+    let connection = Connection(engine, user: await engine.addUser())
+    _ = try await connection.channel.next("hello")
+    try await engine.clock.waitForSleeper(at: lifetime)
+    engine.clock.advance(by: lifetime - .milliseconds(1))
+    #expect(engine.clock.deadlines.contains(lifetime))
+    #expect(await connection.channel.closeCodes.isEmpty)
+
+    engine.clock.advance(by: .milliseconds(1))
+    #expect(try await connection.channel.waitForClose() == .roomMoved)
+    await connection.task.value
+  }
+
+  @Test("A socket that closes earlier takes its lifetime timer with it")
+  func lifetimeCancelled() async throws {
+    let engine = Engine()
+    let lifetime = engine.config.maxSocketLifetime
+    let connection = Connection(engine, user: await engine.addUser())
+    _ = try await connection.channel.next("hello")
+    try await engine.clock.waitForSleeper(at: lifetime)
+    await connection.disconnect()
+    #expect(!engine.clock.deadlines.contains(lifetime))
+    engine.clock.advance(by: lifetime)
+    #expect(await connection.channel.closeCodes.isEmpty)
+  }
+
   @Test("Two missed pongs in a row close the connection and drop its ticket")
   func missedPongs() async throws {
     let engine = Engine()

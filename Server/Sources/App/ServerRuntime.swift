@@ -1,5 +1,6 @@
 import Foundation
 import GameWire
+import NIOConcurrencyHelpers
 import PostgresNIO
 import Synchronization
 import Vapor
@@ -20,6 +21,10 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
   let connections = ConnectionTracker()
   private let startsBackgroundWork: Bool
   private let draining = Atomic(false)
+  /// This server's deploy generation; 0 until it has claimed one.
+  private let deployGeneration = Atomic<Int64>(0)
+  /// Started once, by a newer deploy or by shutdown, whichever comes first.
+  private let drainTask = NIOLockedValueBox<Task<Void, Never>?>(nil)
 
   init(
     store: any MatchStore, clock: C, config: ConnectionConfig,
@@ -80,9 +85,16 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
   // MARK: - Lifecycle
 
   public func didBootAsync(_ application: Application) async throws {
+    // Never for `migrate`: claiming a generation drains the server that is serving players.
     guard startsBackgroundWork else { return }
+    // Claimed before listening, so this server never drains on its own announcement.
+    let generation = try await store.claimDeployGeneration()
+    deployGeneration.store(generation, ordering: .releasing)
+    logger.notice("Serving as deploy generation \(generation)")
     // Listen before taking anything over, so no notice about our own rooms is missed.
-    await listener?.start()
+    await listener?.start(
+      onDeployGeneration: { [weak self] in self?.handleDeployGeneration($0) },
+      onReconnect: { [weak self] in await self?.catchUpOnDeploys() })
     await matchmaker.start()
     await orphanSweep.start()
     await revocationOutbox?.start()
@@ -94,13 +106,10 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
   /// and a killed server closes no sockets. A drain that overruns is left behind, not cancelled:
   /// a write it is waiting for may still commit.
   public func shutdownAsync(_ application: Application) async {
-    draining.store(true, ordering: .releasing)
-    let busy = await matchmaker.waitingUsers.union(registry.seatedUsers)
-    await connections.closeAll(code: .serverDraining, except: busy)
-
+    let drain = startDraining()
     let (finished, signal) = AsyncStream.makeStream(of: Bool.self)
     Task {
-      await drain()
+      await drain.value
       signal.yield(true)
     }
     let deadline = Task { [clock, config] in
@@ -118,8 +127,44 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
     await connections.closeAll(code: .serverDraining)
   }
 
+  // MARK: - Draining
+
+  /// A newer server announced itself: hand everything over to it.
+  ///
+  /// Only starts the drain. The listener calls this, and the drain waits for the listener to stop.
+  func handleDeployGeneration(_ observed: Int64) {
+    let mine = deployGeneration.load(ordering: .acquiring)
+    guard mine > 0, observed > mine else { return }
+    if !isDraining {
+      logger.notice("Draining for deploy generation \(observed); this server is \(mine)")
+    }
+    _ = startDraining()
+  }
+
+  /// Catches up on a deploy announced while the listener was not subscribed.
+  private func catchUpOnDeploys() async {
+    do {
+      handleDeployGeneration(try await store.currentDeployGeneration())
+    } catch {
+      logger.error("Could not read the deploy generation: \(String(reflecting: error))")
+    }
+  }
+
+  /// Refuses new work at once, and returns the one task that hands over the rest.
+  private func startDraining() -> Task<Void, Never> {
+    drainTask.withLockedValue { task in
+      if let task { return task }
+      draining.store(true, ordering: .releasing)
+      let started = Task { await drain() }
+      task = started
+      return started
+    }
+  }
+
   /// Side by side, so that whichever is stuck does not use up the others' time.
   private func drain() async {
+    let busy = await matchmaker.waitingUsers.union(registry.seatedUsers)
+    await connections.closeAll(code: .serverDraining, except: busy)
     await withTaskGroup { [matchmaker, orphanSweep, listener, registry, revocationOutbox] group in
       group.addTask { await matchmaker.drain() }
       group.addTask { await orphanSweep.stop() }

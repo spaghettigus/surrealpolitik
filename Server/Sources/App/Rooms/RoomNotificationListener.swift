@@ -20,6 +20,24 @@ struct RoomNotice: Equatable {
   }
 }
 
+/// Everything that arrives on the room channel.
+enum ServerNotification: Equatable {
+  case roomTakeover(RoomNotice)
+  /// A server booted and claimed this generation, sent as `deploy|generation`.
+  case deployGeneration(Int64)
+
+  init?(payload: String) {
+    let parts = payload.split(separator: "|", omittingEmptySubsequences: false)
+    if parts.count == 2, parts[0] == "deploy" {
+      guard let generation = Int64(parts[1]) else { return nil }
+      self = .deployGeneration(generation)
+    } else {
+      guard let notice = RoomNotice(payload: payload) else { return nil }
+      self = .roomTakeover(notice)
+    }
+  }
+}
+
 /// Waits 1, 2, 4, 8 and then 15 seconds between attempts, so an outage does not fill the log.
 struct ListenerBackoff {
   private var seconds = 1
@@ -34,10 +52,11 @@ struct ListenerBackoff {
   }
 }
 
-/// Hears takeovers by other servers on its own connection, outside the Fluent pool.
+/// Hears takeovers and deploys by other servers on its own connection, outside the Fluent pool.
 ///
 /// Notices sent while the connection is down are lost, so each new subscription first compares every
-/// local room with Postgres. Until then the epoch fence still refuses a superseded room's writes.
+/// local room with Postgres and then calls `onReconnect`. Until then the epoch fence still refuses a
+/// superseded room's writes.
 public actor RoomNotificationListener<C: Clock> where C.Duration == Duration {
   private let configuration: PostgresConnection.Configuration
   private let registry: RoomRegistry<C>
@@ -59,13 +78,18 @@ public actor RoomNotificationListener<C: Clock> where C.Duration == Duration {
     self.logger = logger
   }
 
-  public func start() {
+  /// `onDeployGeneration` hears every deploy announcement. `onReconnect` runs after each
+  /// subscription, the first included. Neither may await `stop`, which waits for them to return.
+  public func start(
+    onDeployGeneration: (@Sendable (Int64) async -> Void)? = nil,
+    onReconnect: (@Sendable () async -> Void)? = nil
+  ) {
     guard loop == nil else { return }
     loop = Task {
       var backoff = ListenerBackoff()
       while !Task.isCancelled {
         do {
-          try await listen()
+          try await listen(onDeployGeneration: onDeployGeneration, onReconnect: onReconnect)
         } catch {
           if Task.isCancelled { return }
           logger.error("Room listener lost its connection: \(String(reflecting: error))")
@@ -84,20 +108,27 @@ public actor RoomNotificationListener<C: Clock> where C.Duration == Duration {
     listening.store(false, ordering: .releasing)
   }
 
-  private nonisolated func listen() async throws {
+  private nonisolated func listen(
+    onDeployGeneration: (@Sendable (Int64) async -> Void)?,
+    onReconnect: (@Sendable () async -> Void)?
+  ) async throws {
     let connection = try await PostgresConnection.connect(
       configuration: configuration, id: 1, logger: logger)
     do {
       try await connection.listen(on: PostgresMatchStore.notificationChannel) { notifications in
         listening.store(true, ordering: .releasing)
         await registry.reconcile()
+        await onReconnect?()
         for try await notification in notifications {
-          guard let notice = RoomNotice(payload: notification.payload) else {
+          switch ServerNotification(payload: notification.payload) {
+          case .roomTakeover(let notice):
+            await registry.handleRoomNotification(
+              matchId: notice.matchId, epoch: notice.epoch, ownerInstance: notice.owner)
+          case .deployGeneration(let generation):
+            await onDeployGeneration?(generation)
+          case nil:
             logger.error("Ignored a malformed room notice: \(notification.payload)")
-            continue
           }
-          await registry.handleRoomNotification(
-            matchId: notice.matchId, epoch: notice.epoch, ownerInstance: notice.owner)
         }
       }
     } catch {

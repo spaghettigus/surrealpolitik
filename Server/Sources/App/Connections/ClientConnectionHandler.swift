@@ -43,6 +43,10 @@ public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Du
       // If the client is in fact alive, reconnecting straight away is what it should do.
       if isSilent { await channel.close(code: .roomMoved) }
     }
+    let lifetime = Task {
+      do { try await clock.sleep(for: config.maxSocketLifetime) } catch { return }
+      await channel.close(code: .roomMoved)
+    }
 
     if await attach() {
       var limiter = RateLimiter(
@@ -59,7 +63,9 @@ public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Du
     }
 
     pings.cancel()
+    lifetime.cancel()
     await pings.value
+    await lifetime.value
     await matchmaker.disconnect(userId: user.userId, connectionId: channel.id)
     await registry.detach(userId: user.userId, connectionId: channel.id)
   }

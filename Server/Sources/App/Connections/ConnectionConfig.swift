@@ -10,6 +10,9 @@ public struct ConnectionConfig: Sendable {
   public var closeGracePeriod: Duration = .seconds(2)
   public var pingInterval: Duration = .seconds(10)
   public var maxMissedPongs = 2
+  /// How long a socket may stay open. Cloud Run cuts a request off after 3600 seconds, so the server
+  /// asks the client to reconnect first.
+  public var maxSocketLifetime: Duration = .seconds(55 * 60)
   /// Messages one connection may send per `rateLimitWindow`.
   public var rateLimit = 30
   public var rateLimitWindow: Duration = .seconds(10)

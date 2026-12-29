@@ -10,6 +10,7 @@ public actor OrphanSweep<C: Clock> where C.Duration == Duration {
   private let config: ConnectionConfig
   private let logger: Logger
   private var loop: Task<Void, Never>?
+  private var isStopped = false
 
   public init(
     store: any MatchStore, registry: RoomRegistry<C>, clock: C, config: ConnectionConfig,
@@ -23,7 +24,7 @@ public actor OrphanSweep<C: Clock> where C.Duration == Duration {
   }
 
   public func start() {
-    guard loop == nil else { return }
+    guard loop == nil, !isStopped else { return }
     loop = Task {
       while !Task.isCancelled {
         await sweep()
@@ -32,7 +33,9 @@ public actor OrphanSweep<C: Clock> where C.Duration == Duration {
     }
   }
 
+  /// For good: a deploy can drain the server while it is still booting, before `start`.
   public func stop() async {
+    isStopped = true
     loop?.cancel()
     await loop?.value
     loop = nil

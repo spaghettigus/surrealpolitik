@@ -273,15 +273,15 @@ Start Internal TestFlight on the default Cloud Run `*.run.app` URL (`terraform o
      --substitutions="_IMAGE=${IMAGE_REPO}/server,_CACHE=${IMAGE_REPO}/server-cache,COMMIT_SHA=$(git rev-parse HEAD)"
    ```
    Copy the resulting `<IMAGE_REPO>/server@sha256:<digest>` into `NEW_IMAGE`.
-2. **Preview Terraform changes:** Run **Deploy Infrastructure** with `environment = production`, `plan_only = true`, `deploy_stage = full`, and `image = $NEW_IMAGE`. Confirm the expected diff and zero secret values, and note the `plan_run_id`.
-3. **Run expand-only migrations with `$NEW_IMAGE` BEFORE serving traffic:**
+2. **Run expand-only migrations with `$NEW_IMAGE` BEFORE planning or serving traffic:**
    ```bash
    gcloud run jobs update surrealpolitik-migrate \
      --region="$REGION" \
      --image="$NEW_IMAGE"
    gcloud run jobs execute surrealpolitik-migrate --region="$REGION" --wait
    ```
-4. **Roll out the new Cloud Run revision and update jobs:** Run **Deploy Infrastructure** with `plan_only = false`, `deploy_stage = full`, the `plan_run_id` from step 2, and `image` empty (the saved plan already holds `$NEW_IMAGE`). The plan is read from `gs://${TFSTATE_BUCKET}` and removed after apply. Save `$NEW_IMAGE` as the `SERVER_IMAGE` GitHub Environment variable once `/healthz/ready` is healthy.
+3. **Preview Terraform changes:** Run **Deploy Infrastructure** with `environment = production`, `plan_only = true`, `deploy_stage = full`, and `image = $NEW_IMAGE`. Because `surrealpolitik-migrate` was already updated in step 2, nothing changes out-of-band between the plan and the apply. Confirm the expected diff and zero secret values, and note the `plan_run_id`.
+4. **Roll out the new Cloud Run revision and update remaining jobs:** Run **Deploy Infrastructure** with `plan_only = false`, `deploy_stage = full`, the `plan_run_id` from step 3, and `image` empty (the saved plan already holds `$NEW_IMAGE`). The plan is read from `gs://${TFSTATE_BUCKET}` and removed after apply. Save `$NEW_IMAGE` as the `SERVER_IMAGE` GitHub Environment variable once `/healthz/ready` is healthy.
 5. **Deploy handoff check:** Active matches automatically bump `server_deploy_generation`, notify the previous revision to drain gracefully, and reconnect clients on the new revision.
 
 ### 4.2 Rolling back a bad server release

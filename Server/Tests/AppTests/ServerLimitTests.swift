@@ -146,7 +146,7 @@ private func withMemoryServer(
   config.serverShutdownSeconds = 1
   try await withApp { [config] app in
     let (store, clock) = (InMemoryMatchStore(), TestClock())
-    let runtime = configure(
+    let runtime = try configure(
       app, store: store, clock: clock, config: config, startsBackgroundWork: false)
     try await app.server.start(address: .hostname("127.0.0.1", port: 0))
     do {
@@ -277,7 +277,8 @@ struct SessionLookupTests {
     let gate = WriteGate()
     store.beforeLookup.withLock { $0 = { await gate.pass() } }
     try await withApp { [config] app in
-      configure(app, store: store, clock: TestClock(), config: config, startsBackgroundWork: false)
+      try configure(
+        app, store: store, clock: TestClock(), config: config, startsBackgroundWork: false)
       @Sendable func status(_ token: String = "junk") async throws -> HTTPStatus {
         var status = HTTPStatus.ok
         try await app.testing().test(
@@ -312,8 +313,10 @@ struct ShutdownTests {
           NewMatchPlayer(
             userId: user, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: 1_200)
         }
+        let p1 = await server.addPlayer().user
+        let p2 = await server.addPlayer().user
         let room = try await registry.createRoom(
-          schedule: Fixtures.schedule, playerOne: player(UUID()), playerTwo: player(UUID()),
+          schedule: Fixtures.schedule, playerOne: player(p1), playerTwo: player(p2),
           looks: (.boarMagnate, .octopusDiva), channels: (channel, FakeOutboundChannel()))
         return (room, channel)
       }
@@ -357,7 +360,7 @@ struct ShutdownTests {
   @Test("Vapor is given two seconds, so the whole shutdown fits in Cloud Run's ten")
   func budget() async throws {
     try await withApp { app in
-      let runtime = configure(app, store: InMemoryMatchStore(), clock: TestClock())
+      let runtime = try configure(app, store: InMemoryMatchStore(), clock: TestClock())
       #expect(app.http.server.configuration.shutdownTimeout == .seconds(2))
       #expect(runtime.config.drainDeadlineSeconds + runtime.config.serverShutdownSeconds < 10)
     }
@@ -403,7 +406,7 @@ struct RoomListenerTests {
     ) async throws -> [HTTPStatus] {
       var statuses: [HTTPStatus] = []
       try await withApp { app in
-        configure(
+        try configure(
           app, store: InMemoryMatchStore(), clock: TestClock(),
           notifications: listener
             ? try Self.unreachable() : nil,

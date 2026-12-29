@@ -85,6 +85,19 @@ jobs:
       - name: Test Server
         run: swift test --package-path Server
 
+      - name: Verify test-signin-local is stripped from Release Server binary
+        shell: bash
+        run: |
+          swift build --package-path Server --product Run
+          swift build -c release --package-path Server --product Run
+          DEBUG_BIN="$(swift build --package-path Server --show-bin-path)/Run"
+          RELEASE_BIN="$(swift build -c release --package-path Server --show-bin-path)/Run"
+          DEBUG_HITS="$(strings "$DEBUG_BIN" | grep -c 'test-signin-local' || true)"
+          RELEASE_HITS="$(strings "$RELEASE_BIN" | grep -c 'test-signin-local' || true)"
+          echo "Server binary test-signin-local hits: debug=$DEBUG_HITS release=$RELEASE_HITS"
+          test "$DEBUG_HITS" -ge 1
+          test "$RELEASE_HITS" -eq 0
+
   app-ios:
     name: App (iOS)
     runs-on: xcode-27
@@ -111,6 +124,9 @@ jobs:
             Packages/GameWire/Package.swift \
             Packages/GameWire/Sources \
             Packages/GameWire/Tests \
+            Packages/GameClient/Package.swift \
+            Packages/GameClient/Sources \
+            Packages/GameClient/Tests \
             Server/Package.swift \
             Server/Sources \
             Server/Tests \
@@ -118,6 +134,9 @@ jobs:
             Packages/GameUI/Tests \
             App/Sources \
             App/UITests
+
+      - name: Test GameClient
+        run: swift test --package-path Packages/GameClient
 
       - name: Run iOS unit and UI tests
         run: |
@@ -165,7 +184,26 @@ jobs:
             -project App/Surrealpolitik.xcodeproj \
             -scheme Surrealpolitik \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath /tmp/ci-debug-dd \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Verify test-signin-local is stripped from Release iOS app binary
+        shell: bash
+        run: |
+          xcodebuild build \
+            -project App/Surrealpolitik.xcodeproj \
+            -scheme Surrealpolitik \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -derivedDataPath /tmp/ci-release-dd \
+            CODE_SIGNING_ALLOWED=NO
+          DEBUG_APP="/tmp/ci-debug-dd/Build/Products/Debug-iphonesimulator/Surrealpolitik.app"
+          RELEASE_APP="/tmp/ci-release-dd/Build/Products/Release-iphonesimulator/Surrealpolitik.app"
+          DEBUG_HITS="$(find "$DEBUG_APP" -type f -exec strings {} + | grep -c 'test-signin-local' || true)"
+          RELEASE_HITS="$(find "$RELEASE_APP" -type f -exec strings {} + | grep -c 'test-signin-local' || true)"
+          echo "iOS app test-signin-local hits: debug=$DEBUG_HITS release=$RELEASE_HITS"
+          test "$DEBUG_HITS" -ge 1
+          test "$RELEASE_HITS" -eq 0
 
   ci:
     name: ci

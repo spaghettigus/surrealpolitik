@@ -2,11 +2,9 @@
 
 [![ci](https://github.com/spaghettigus/surrealpolitik/actions/workflows/ci.yml/badge.svg)](https://github.com/spaghettigus/surrealpolitik/actions/workflows/ci.yml)
 
-A native Swift 6 iPhone and iPad debate game set in a sunlit 1920s surrealist theater. Two full-body animated candidates debate across three political topics (9 turns): each turn both secretly pick from three active slices on a spinning five-ideology brass pinwheel, one defeats the other, and points scale with how close the pick is to each candidate's base for the active topic.
+A native Swift 6 iPhone and iPad debate game set in a Fine Cotton Broadsheet 1920s surrealist theater. Two full-body animated candidates debate across three political topics (9 turns): each turn both secretly pick from three active slices on a spinning five-ideology pinwheel, one defeats the other, and points scale with how close the pick is to each candidate's base for the active topic.
 
-Currently plays complete offline matches against four computer strategies (Wildcard, Loyalist, Balanced, and a lookahead Strategist), with a 15-question Alignment Quiz, a live 4-species Rive Wardrobe customizer, and procedural 1920s sound effects.
-
-An online match server is in `Server/`. The app does not connect to it yet.
+Plays both offline against four computer strategies (Wildcard, Loyalist, Balanced, and a lookahead Strategist) and online against other players with Sign in with Apple, stage names, consent controls, in-app account deletion, live matchmaking, and automatic reconnect. Includes a 15-question Alignment Quiz, a live 4-species Rive Wardrobe customizer, and procedural 1920s sound effects.
 
 ![Surrealpolitik: The Debate match screen on iPhone](docs/debate-preview.png)
 
@@ -14,11 +12,12 @@ An online match server is in `Server/`. The app does not connect to it yet.
 
 Requirements: Xcode 27 (Swift 6.4.4, pinned in `.swift-version`) and an iOS Simulator runtime (minimum deployment target iOS 26.0).
 
-Run the rules and wire format tests on macOS or Linux:
+Run the rules, wire format, and client networking tests:
 
 ```bash
 swift test --package-path Packages/GameCore
 swift test --package-path Packages/GameWire
+swift test --package-path Packages/GameClient
 ```
 
 Open and play in Xcode:
@@ -62,7 +61,7 @@ swift run --package-path Server Run migrate
 swift run --package-path Server Run serve
 ```
 
-To use another database, set `SURREALPOLITIK_DB_HOST`, `SURREALPOLITIK_DB_PORT`, `SURREALPOLITIK_DB_USER`, `SURREALPOLITIK_DB_PASSWORD` and `SURREALPOLITIK_DB_NAME`. The tests empty their database, so its name must end in `_test`. There is no sign-in yet; see [Server/README.md](Server/README.md).
+To use another database, set `SURREALPOLITIK_DB_HOST`, `SURREALPOLITIK_DB_PORT`, `SURREALPOLITIK_DB_USER`, `SURREALPOLITIK_DB_PASSWORD` and `SURREALPOLITIK_DB_NAME`. The tests empty their database, so its name must end in `_test`. See [Server/README.md](Server/README.md) for Sign in with Apple, account deletion, and production environment settings.
 
 ## How scoring and the spinning pinwheel work
 
@@ -85,13 +84,14 @@ See [docs/design.md](docs/design.md) for the exact matchup rule, the spinning pi
 Each folder has a README that says what lives there and how it handles state, data and layout. Read it before changing that folder.
 
 - [`Packages/GameCore/`](Packages/GameCore/README.md): Pure synchronous Swift 6 game rules, spinning 3-choice pinwheel window, multi-category topic schedules, Alignment Quiz scoring, match reducer, and seeded computer opponents. Zero external dependencies; builds and tests on macOS and Linux.
-- [`Packages/GameWire/`](Packages/GameWire/README.md): The messages the app and server exchange over a WebSocket, and the rules for what each player may see. Builds and tests on macOS and Linux.
-- [`Server/`](Server/README.md): Vapor 4 and Postgres 17 match server: matchmaking by rating, server-run turn timers, and matches that survive a restart. Builds and tests on macOS and Linux.
-- [`Packages/GameUI/`](Packages/GameUI/README.md): Injectable theater theme tokens, 5-wedge Brass Pinwheel, modal Debate Roadmap, Alignment Quiz, Wardrobe customizer, procedural PCM sound engine, Rive 6.32.1 avatar engine with four bundled `.riv` character rigs (`boar`, `octopus`, `vulture`, `elephant`), and SwiftUI screens.
+- [`Packages/GameWire/`](Packages/GameWire/README.md): The messages the app and server exchange over HTTP and WebSocket, and the rules for what each player may see. Builds and tests on macOS and Linux.
+- [`Packages/GameClient/`](Packages/GameClient/README.md): Online networking, Sign in with Apple and account HTTP client, reconnect state machine, arrival-anchored turn deadlines, and wire-to-`GameCore` state assembly.
+- [`Server/`](Server/README.md): Vapor 4 and Postgres 17 match server: Sign in with Apple, account deletion with Apple revocation outbox and S2S notifications, matchmaking by rating, server-run turn timers, and matches that survive a restart. Builds and tests on macOS and Linux.
+- [`Packages/GameUI/`](Packages/GameUI/README.md): Injectable Fine Cotton Broadsheet theme tokens, illustrated theater stage, 5-wedge pinwheel, modal Debate Roadmap, online sign-in/account/queue sheets, Alignment Quiz, Wardrobe customizer, procedural PCM sound engine, Rive 6.32.1 avatar engine with four bundled `.riv` character rigs (`boar`, `octopus`, `vulture`, `elephant`), and SwiftUI screens.
 - [`Assets/RiveSrc/`](Assets/RiveSrc/README.md): Rive RML sources for all four character rigs.
 - [`App/`](App/README.md): Thin iOS 26+ Xcode app target and end-to-end UI tests.
 
 ## What comes next
 
-- Online play in the app: sign-in, finding an opponent, and reconnecting
+- Cloud Run + Cloud SQL Terraform deployment
 - Quarterly Elo league, leaderboards, and match history

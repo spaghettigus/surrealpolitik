@@ -46,7 +46,9 @@ func withPostgres(
     { app in
       try await migrateTestSchema(app)
       let sql = try #require(app.db(.psql) as? any SQLDatabase)
-      try await sql.raw("TRUNCATE users, seasons, matches CASCADE").run()
+      try await sql.raw(
+        "TRUNCATE users, seasons, matches, auth_nonces, apple_revocations CASCADE"
+      ).run()
       try await body(app, sql)
     })
 }
@@ -93,13 +95,16 @@ func withStore(_ backend: Backend, _ body: @Sendable (Harness) async throws -> V
           store: store,
           addUser: { elo in
             let id = UUID()
+            let username = "P\(id.uuidString.replacingOccurrences(of: "-", with: "").prefix(8))"
             let sql = try #require(database() as? any SQLDatabase)
             let look = String(
               decoding: try JSONEncoder().encode(CandidateLook.boarMagnate), as: UTF8.self)
             try await sql.raw(
               """
-              INSERT INTO users (id, current_season_elo, look, created_at, updated_at)
-              VALUES (\(bind: id), \(bind: elo), \(bind: look)::jsonb, now(), now())
+              INSERT INTO users (id, username, current_season_elo, look,
+                                 bases_consent_version, bases_consent_at, created_at, updated_at)
+              VALUES (\(bind: id), \(bind: username), \(bind: elo), \(bind: look)::jsonb,
+                      1, now(), now(), now())
               """
             ).run()
             return id

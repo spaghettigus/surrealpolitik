@@ -20,10 +20,22 @@ public func configure(
     """)
   ServerMigrations.register(on: app)
   let store = PostgresMatchStore(database: { app.db(.psql) })
-  return configure(
+  let appleSignIn: AppleSignInService<ContinuousClock>?
+  if startsBackgroundWork {
+    let cipher = try AppleTokenCipher.fromEnvironment(for: app.environment)
+    let appleConfig = try AppleSignInConfig.fromEnvironment(for: app.environment)
+    appleSignIn = AppleSignInService(
+      store: store, cipher: cipher, config: appleConfig, clock: ContinuousClock(),
+      client: app.client, logger: app.logger)
+  } else {
+    appleSignIn = nil
+  }
+  return try configure(
     app, store: store, clock: ContinuousClock(),
     config: config, notifications: try settings.makePostgresConnectionConfiguration(),
     startsBackgroundWork: startsBackgroundWork,
+    appleSignIn: appleSignIn,
+    registerAuthRoutes: startsBackgroundWork,
     checkDatabase: { try await store.ping() })
 }
 
@@ -33,20 +45,70 @@ public func configure<C: Clock>(
   _ app: Application, store: any MatchStore, clock: C,
   config: ConnectionConfig = ConnectionConfig(),
   notifications: PostgresConnection.Configuration? = nil, startsBackgroundWork: Bool = true,
+  appleSignIn: AppleSignInService<C>? = nil,
+  appleRevoker: (any AppleTokenRevoking)? = nil,
+  revocationOutbox: AppleRevocationOutbox<C>? = nil,
+  registerAuthRoutes: Bool = true,
+  authRateLimit: Int = AuthRateLimiter<C>.defaultLimit,
+  authRateWindow: Duration = AuthRateLimiter<C>.defaultWindow,
   checkDatabase: @escaping @Sendable () async throws -> Void = {}
-) -> ServerRuntime<C> where C.Duration == Duration {
+) throws -> ServerRuntime<C> where C.Duration == Duration {
+  let resolvedAppleSignIn: AppleSignInService<C>?
+  if let appleSignIn {
+    resolvedAppleSignIn = appleSignIn
+  } else if registerAuthRoutes {
+    let cipher = try AppleTokenCipher.fromEnvironment(for: app.environment)
+    let appleConfig = try AppleSignInConfig.fromEnvironment(for: app.environment)
+    resolvedAppleSignIn = AppleSignInService(
+      store: store, cipher: cipher, config: appleConfig, clock: clock,
+      client: app.client, logger: app.logger)
+  } else {
+    resolvedAppleSignIn = nil
+  }
+
+  let resolvedRevocationOutbox: AppleRevocationOutbox<C>?
+  if let revocationOutbox {
+    resolvedRevocationOutbox = revocationOutbox
+  } else if let resolvedAppleSignIn {
+    let revoker =
+      appleRevoker
+      ?? HTTPAppleTokenRevoker(
+        config: resolvedAppleSignIn.config, client: app.client, logger: app.logger)
+    resolvedRevocationOutbox = AppleRevocationOutbox(
+      store: store,
+      cipher: resolvedAppleSignIn.cipher,
+      mintClientSecret: { try await resolvedAppleSignIn.mintClientSecret() },
+      revoker: revoker,
+      clock: clock,
+      logger: app.logger)
+  } else {
+    resolvedRevocationOutbox = nil
+  }
+
   let runtime = ServerRuntime(
     store: store, clock: clock, config: config, notifications: notifications,
-    startsBackgroundWork: startsBackgroundWork, logger: app.logger)
+    startsBackgroundWork: startsBackgroundWork, logger: app.logger,
+    revocationOutbox: resolvedRevocationOutbox)
   app.http.server.configuration.shutdownTimeout = .seconds(Int64(config.serverShutdownSeconds))
   // Registered after the database, so it shuts down first.
   app.lifecycle.use(runtime)
-  routes(app, runtime: runtime, checkDatabase: checkDatabase)
+  let authRateLimiter = AuthRateLimiter(
+    limit: authRateLimit, window: authRateWindow, clock: clock)
+  let notificationRateLimiter = AuthRateLimiter(
+    limit: max(120, authRateLimit), window: authRateWindow,
+    maxGlobalRequestsPerWindow: 1_000, clock: clock)
+  routes(
+    app, runtime: runtime, appleSignIn: resolvedAppleSignIn,
+    authRateLimiter: authRateLimiter, notificationRateLimiter: notificationRateLimiter,
+    checkDatabase: checkDatabase)
   return runtime
 }
 
 private func routes<C: Clock>(
   _ app: Application, runtime: ServerRuntime<C>,
+  appleSignIn: AppleSignInService<C>?,
+  authRateLimiter: AuthRateLimiter<C>,
+  notificationRateLimiter: AuthRateLimiter<C>,
   checkDatabase: @escaping @Sendable () async throws -> Void
 ) where C.Duration == Duration {
   app.get("healthz", "live") { _ in HTTPStatus.ok }
@@ -85,4 +147,21 @@ private func routes<C: Clock>(
     }
     return response
   }
+
+  if let appleSignIn {
+    let accountDeletion = AccountDeletionService(
+      store: runtime.store,
+      matchmaker: runtime.matchmaker,
+      registry: runtime.registry,
+      connections: runtime.connections,
+      revocationOutbox: runtime.revocationOutbox,
+      logger: app.logger)
+    AuthRoutes.register(
+      on: app, runtime: runtime, sessions: sessions, appleSignIn: appleSignIn,
+      accountDeletion: accountDeletion, rateLimiter: authRateLimiter,
+      notificationRateLimiter: notificationRateLimiter)
+  }
+  #if DEBUG
+    DebugTestSignIn.register(on: app, store: runtime.store)
+  #endif
 }

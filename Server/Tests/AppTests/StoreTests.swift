@@ -540,8 +540,13 @@ extension PostgresSuite {
 
     private func addUser(_ sql: any SQLDatabase) async throws -> UUID {
       let id = UUID()
+      let username = "P\(id.uuidString.replacingOccurrences(of: "-", with: "").prefix(8))"
       try await sql.raw(
-        "INSERT INTO users (id, created_at, updated_at) VALUES (\(bind: id), now(), now())"
+        """
+        INSERT INTO users (id, username, bases_consent_version, bases_consent_at,
+                           created_at, updated_at)
+        VALUES (\(bind: id), \(bind: username), 1, now(), now(), now())
+        """
       ).run()
       return id
     }
@@ -606,7 +611,7 @@ extension PostgresSuite {
 
         #expect(
           try await authenticator.authenticate(bearerToken: "good")
-            == AuthenticatedUser(userId: user))
+            == AuthenticatedUser(userId: user, sessionTokenHash: SessionTokenHasher.hash("good")))
         for token in ["wrong", "expired", "revoked", ""] {
           #expect(try await authenticator.authenticate(bearerToken: token) == nil, "\(token)")
         }
@@ -656,8 +661,13 @@ extension PostgresSuite {
         let users = [UUID(), UUID()]
         let sql = try #require(app.db(.psql) as? any SQLDatabase)
         for id in users {
+          let username = "P\(id.uuidString.replacingOccurrences(of: "-", with: "").prefix(8))"
           try await sql.raw(
-            "INSERT INTO users (id, created_at, updated_at) VALUES (\(bind: id), now(), now())"
+            """
+            INSERT INTO users (id, username, bases_consent_version, bases_consent_at,
+                               created_at, updated_at)
+            VALUES (\(bind: id), \(bind: username), 1, now(), now(), now())
+            """
           ).run()
         }
         let input = Fixtures.input(users[0], users[1])
@@ -748,7 +758,11 @@ struct InMemoryMatchStoreTests {
   @Test("A write suspended by the hook is checked against what happened meanwhile")
   func suspendedWrite() async throws {
     let store = InMemoryMatchStore()
-    let input = Fixtures.input(UUID(), UUID())
+    let p1 = UUID()
+    let p2 = UUID()
+    await store.addUser(p1, rating: 1_200)
+    await store.addUser(p2, rating: 1_200)
+    let input = Fixtures.input(p1, p2)
     _ = try await store.createMatch(input)
     let gate = Gate()
     await store.setBeforeWrite { await gate.pass() }

@@ -1,6 +1,7 @@
 import FluentPostgresDriver
 import Foundation
 import GameCore
+import GameWire
 
 public struct PostgresMatchStore: MatchStore {
   public static let notificationChannel = "surrealpolitik_room"
@@ -28,6 +29,35 @@ public struct PostgresMatchStore: MatchStore {
     }
 
     return try await transaction { sql in
+      // Lock both user rows in deterministic order and re-verify username + consent mid-pairing.
+      let userRows = try await sql.raw(
+        """
+        SELECT id, username, bases_consent_version
+        FROM users
+        WHERE id IN (\(bind: input.playerOne.userId), \(bind: input.playerTwo.userId))
+        ORDER BY id
+        FOR UPDATE
+        """
+      ).all()
+      var lockedUsers: [UUID: (username: String?, consentVersion: Int?)] = [:]
+      for row in userRows {
+        let id = try row.decode(column: "id", as: UUID.self)
+        let username = try row.decode(column: "username", as: String?.self)
+        let consentVersion = try row.decode(column: "bases_consent_version", as: Int?.self)
+        lockedUsers[id] = (username, consentVersion)
+      }
+      for player in [input.playerOne, input.playerTwo] {
+        guard let info = lockedUsers[player.userId] else {
+          throw MatchStoreError.accountNotFound
+        }
+        guard let username = info.username, !username.isEmpty else {
+          throw MatchStoreError.usernameRequired(userId: player.userId)
+        }
+        guard info.consentVersion == GameWire.currentConsentVersion else {
+          throw MatchStoreError.consentRequired(userId: player.userId)
+        }
+      }
+
       // Seasons are calendar quarters in UTC, decided by the database clock.
       let season = try await one(
         sql.raw(
@@ -302,21 +332,576 @@ public struct PostgresMatchStore: MatchStore {
   }
 
   public func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser? {
+    let tokenHash = SessionTokenHasher.hash(bearerToken)
     let row = try await sql().raw(
       """
-      SELECT user_id FROM user_sessions
-      WHERE token_hash = \(bind: SessionTokenHasher.hash(bearerToken))
+      SELECT id, user_id, (expires_at < now() + interval '89 days') AS should_slide
+      FROM user_sessions
+      WHERE token_hash = \(bind: tokenHash)
         AND revoked_at IS NULL AND expires_at > now()
       """
     ).first()
-    return try row.map {
-      AuthenticatedUser(userId: try $0.decode(column: "user_id", as: UUID.self))
+    guard let row else { return nil }
+    let sessionId = try row.decode(column: "id", as: UUID.self)
+    let userId = try row.decode(column: "user_id", as: UUID.self)
+    if try row.decode(column: "should_slide", as: Bool.self) {
+      try await sql().raw(
+        """
+        UPDATE user_sessions
+        SET expires_at = now() + interval '90 days'
+        WHERE id = \(bind: sessionId)
+          AND revoked_at IS NULL
+          AND expires_at < now() + interval '89 days'
+        """
+      ).run()
     }
+    return AuthenticatedUser(userId: userId, sessionTokenHash: tokenHash)
+  }
+
+  public func isSessionActive(tokenHash: Data) async throws -> Bool {
+    try await sql().raw(
+      """
+      SELECT 1
+      FROM user_sessions
+      WHERE token_hash = \(bind: tokenHash)
+        AND revoked_at IS NULL AND expires_at > now()
+      """
+    ).first() != nil
   }
 
   public func loadUserRating(userId: UUID) async throws -> Int? {
     try await sql().raw("SELECT current_season_elo FROM users WHERE id = \(bind: userId)")
       .first()?.decode(column: "current_season_elo", as: Int.self)
+  }
+
+  public func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo? {
+    guard
+      let row = try await sql().raw(
+        """
+        SELECT username, bases_consent_version, current_season_elo
+        FROM users WHERE id = \(bind: userId)
+        """
+      ).first()
+    else { return nil }
+    return UserQueueInfo(
+      username: try row.decode(column: "username", as: String?.self),
+      consentVersion: try row.decode(column: "bases_consent_version", as: Int?.self),
+      rating: try row.decode(column: "current_season_elo", as: Int.self))
+  }
+
+  // MARK: - Auth & Account
+
+  public func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date {
+    let row = try await one(
+      sql().raw(
+        """
+        INSERT INTO auth_nonces (nonce_hash, expires_at, created_at)
+        VALUES (\(bind: hash), now() + \(bind: ttlSeconds) * interval '1 second', now())
+        RETURNING expires_at
+        """))
+    return try row.decode(column: "expires_at", as: Date.self)
+  }
+
+  public func consumeAuthNonce(hash: Data) async throws -> Bool {
+    let rows = try await sql().raw(
+      """
+      DELETE FROM auth_nonces
+      WHERE nonce_hash = \(bind: hash) AND expires_at > now()
+      RETURNING 1 AS consumed
+      """
+    ).all()
+    return !rows.isEmpty
+  }
+
+  @discardableResult
+  public func purgeExpiredAuthNonces() async throws -> Int {
+    let rows = try await sql().raw(
+      """
+      DELETE FROM auth_nonces
+      WHERE expires_at <= now()
+      RETURNING 1 AS deleted
+      """
+    ).all()
+    return rows.count
+  }
+
+  public func signInWithApple(
+    appleSub: String,
+    encryptedRefreshToken: Data,
+    tokenKeyVersion: Int16,
+    sessionTokenHash: Data,
+    sessionLifetimeDays: Int
+  ) async throws -> AppleSignInResult {
+    try await transaction { sql in
+      let userRow = try await one(
+        sql.raw(
+          """
+          INSERT INTO users (id, apple_sub, apple_refresh_token_enc, apple_token_key_version,
+                             created_at, updated_at)
+          VALUES (\(bind: UUID()), \(bind: appleSub), \(bind: encryptedRefreshToken),
+                  \(bind: tokenKeyVersion), now(), now())
+          ON CONFLICT (apple_sub) WHERE apple_sub IS NOT NULL
+          DO UPDATE SET
+            apple_refresh_token_enc = EXCLUDED.apple_refresh_token_enc,
+            apple_token_key_version = EXCLUDED.apple_token_key_version,
+            updated_at = now()
+          RETURNING id
+          """))
+      let userId = try userRow.decode(column: "id", as: UUID.self)
+      let sessionRow = try await one(
+        sql.raw(
+          """
+          INSERT INTO user_sessions (id, user_id, token_hash, created_at, expires_at)
+          VALUES (\(bind: UUID()), \(bind: userId), \(bind: sessionTokenHash), now(),
+                  now() + \(bind: sessionLifetimeDays) * interval '1 day')
+          RETURNING expires_at
+          """))
+      let expiresAt = try sessionRow.decode(column: "expires_at", as: Date.self)
+      return AppleSignInResult(userId: userId, expiresAt: expiresAt)
+    }
+  }
+
+  public func revokeSession(bearerToken: String) async throws {
+    try await sql().raw(
+      """
+      UPDATE user_sessions
+      SET revoked_at = now()
+      WHERE token_hash = \(bind: SessionTokenHasher.hash(bearerToken)) AND revoked_at IS NULL
+      """
+    ).run()
+  }
+
+  @discardableResult
+  public func revokeAllSessions(for userId: UUID, createdBefore: Date? = nil) async throws -> Int {
+    let rows: [any SQLRow]
+    if let createdBefore {
+      rows = try await sql().raw(
+        """
+        UPDATE user_sessions
+        SET revoked_at = now()
+        WHERE user_id = \(bind: userId)
+          AND revoked_at IS NULL
+          AND created_at <= \(bind: createdBefore)
+        RETURNING 1 AS revoked
+        """
+      ).all()
+    } else {
+      rows = try await sql().raw(
+        """
+        UPDATE user_sessions
+        SET revoked_at = now()
+        WHERE user_id = \(bind: userId) AND revoked_at IS NULL
+        RETURNING 1 AS revoked
+        """
+      ).all()
+    }
+    return rows.count
+  }
+
+  public func loadAccountProfile(userId: UUID) async throws -> AccountProfile? {
+    try await loadAccountProfile(userId: userId, on: try sql())
+  }
+
+  public func updateUsername(userId: UUID, username: String) async throws -> AccountProfile {
+    try await transaction { sql in
+      let row = try await sql.raw(
+        """
+        SELECT username, username_changed_at,
+               (username_changed_at + interval '30 days') AS next_change_at,
+               (username_changed_at IS NOT NULL
+                 AND username_changed_at + interval '30 days' > now()) AS in_cooldown
+        FROM users WHERE id = \(bind: userId)
+        FOR UPDATE
+        """
+      ).first()
+      guard let row else { throw MatchStoreError.accountNotFound }
+      let existingUsername = try row.decode(column: "username", as: String?.self)
+      let changedAt = try row.decode(column: "username_changed_at", as: Date?.self)
+      let inCooldown = try row.decode(column: "in_cooldown", as: Bool.self)
+      let isFirstClaim = existingUsername == nil && changedAt == nil
+      if !isFirstClaim, inCooldown,
+        let nextChangeAt = try row.decode(column: "next_change_at", as: Date?.self)
+      {
+        throw MatchStoreError.usernameCooldown(retryAfter: nextChangeAt)
+      }
+
+      do {
+        try await sql.raw(
+          """
+          UPDATE users
+          SET username = \(bind: username), username_changed_at = now(), updated_at = now()
+          WHERE id = \(bind: userId)
+          """
+        ).run()
+      } catch let error as PSQLError
+        where error.serverInfo?[.sqlState] == "23505"
+        && error.serverInfo?[.constraintName] == "users_username_lower_key"
+      {
+        throw MatchStoreError.usernameTaken
+      }
+
+      guard let profile = try await loadAccountProfile(userId: userId, on: sql) else {
+        throw MatchStoreError.accountNotFound
+      }
+      return profile
+    }
+  }
+
+  public func updateConsent(userId: UUID, version: Int) async throws -> AccountProfile {
+    guard version == GameWire.currentConsentVersion else {
+      throw MatchStoreError.invalidConsentVersion
+    }
+    return try await transaction { sql in
+      let updated = try await sql.raw(
+        """
+        UPDATE users
+        SET bases_consent_version = \(bind: Int16(version)), bases_consent_at = now(), updated_at = now()
+        WHERE id = \(bind: userId)
+        RETURNING id
+        """
+      ).first()
+      guard updated != nil else { throw MatchStoreError.accountNotFound }
+      guard let profile = try await loadAccountProfile(userId: userId, on: sql) else {
+        throw MatchStoreError.accountNotFound
+      }
+      return profile
+    }
+  }
+
+  public func withdrawConsent(userId: UUID) async throws -> AccountProfile {
+    try await transaction { sql in
+      let updated = try await sql.raw(
+        """
+        UPDATE users
+        SET bases_consent_version = NULL, bases_consent_at = NULL, updated_at = now()
+        WHERE id = \(bind: userId)
+        RETURNING id
+        """
+      ).first()
+      guard updated != nil else { throw MatchStoreError.accountNotFound }
+      try await sql.raw(
+        """
+        UPDATE match_players mp
+        SET bases = NULL
+        FROM matches m
+        WHERE mp.match_id = m.id
+          AND mp.user_id = \(bind: userId)
+          AND mp.is_active = false
+          AND m.status = 'finished'
+        """
+      ).run()
+      guard let profile = try await loadAccountProfile(userId: userId, on: sql) else {
+        throw MatchStoreError.accountNotFound
+      }
+      return profile
+    }
+  }
+
+  public func findUserId(byAppleSub appleSub: String) async throws -> UUID? {
+    try await sql().raw("SELECT id FROM users WHERE apple_sub = \(bind: appleSub)")
+      .first()?.decode(column: "id", as: UUID.self)
+  }
+
+  public func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws
+    -> UserDeletionOutcome
+  {
+    try await transaction { sql in
+      guard
+        let userRow = try await sql.raw(
+          """
+          SELECT apple_refresh_token_enc, apple_token_key_version
+          FROM users
+          WHERE id = \(bind: userId)
+          FOR UPDATE
+          """
+        ).first()
+      else {
+        return .notFound
+      }
+
+      let hasActiveMatch =
+        try await sql.raw(
+          """
+          SELECT 1 FROM match_players
+          WHERE user_id = \(bind: userId) AND is_active = true
+          LIMIT 1
+          """
+        ).first() != nil
+      if hasActiveMatch {
+        throw MatchStoreError.activeMatchInProgress
+      }
+
+      var revocationId: UUID?
+      if enqueueRevocation,
+        let encryptedToken = try userRow.decode(
+          column: "apple_refresh_token_enc", as: Data?.self),
+        let keyVersion = try userRow.decode(
+          column: "apple_token_key_version", as: Int16?.self)
+      {
+        let inserted = try await one(
+          sql.raw(
+            """
+            INSERT INTO apple_revocations (refresh_token_enc, token_key_version, attempts, next_attempt_at)
+            VALUES (\(bind: encryptedToken), \(bind: keyVersion), 0, now())
+            RETURNING id
+            """))
+        revocationId = try inserted.decode(column: "id", as: UUID.self)
+      }
+
+      // Lock affected matches in deterministic ID order with FOR NO KEY UPDATE to serialize
+      // concurrent deletions of two past opponents without blocking concurrent SELECT reads.
+      _ = try await sql.raw(
+        """
+        SELECT id FROM matches
+        WHERE id IN (SELECT match_id FROM match_players WHERE user_id = \(bind: userId))
+        ORDER BY id
+        FOR NO KEY UPDATE
+        """
+      ).all()
+
+      try await sql.raw(
+        """
+        UPDATE match_turns mt
+        SET p1_latency_ms = CASE WHEN mp.seat = 1 THEN NULL ELSE mt.p1_latency_ms END,
+            p2_latency_ms = CASE WHEN mp.seat = 2 THEN NULL ELSE mt.p2_latency_ms END
+        FROM match_players mp
+        WHERE mt.match_id = mp.match_id
+          AND mp.user_id = \(bind: userId)
+        """
+      ).run()
+
+      try await sql.raw(
+        """
+        UPDATE match_players
+        SET bases = NULL, look = NULL, elo_before = NULL, elo_after = NULL
+        WHERE user_id = \(bind: userId)
+        """
+      ).run()
+
+      try await sql.raw("DELETE FROM users WHERE id = \(bind: userId)").run()
+
+      return .deleted(revocationId: revocationId)
+    }
+  }
+
+  public func claimDueAppleRevocations(limit: Int, leaseSeconds: Int) async throws
+    -> [AppleRevocationRecord]
+  {
+    try await sql().raw(
+      """
+      UPDATE apple_revocations
+      SET next_attempt_at = now() + \(bind: leaseSeconds) * interval '1 second'
+      WHERE id IN (
+        SELECT id FROM apple_revocations
+        WHERE next_attempt_at <= now()
+        ORDER BY next_attempt_at ASC
+        LIMIT \(bind: limit)
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING id, refresh_token_enc, token_key_version, attempts, next_attempt_at
+      """
+    ).all().map { row in
+      AppleRevocationRecord(
+        id: try row.decode(column: "id", as: UUID.self),
+        encryptedRefreshToken: try row.decode(column: "refresh_token_enc", as: Data.self),
+        tokenKeyVersion: try row.decode(column: "token_key_version", as: Int16.self),
+        attempts: try row.decode(column: "attempts", as: Int.self),
+        nextAttemptAt: try row.decode(column: "next_attempt_at", as: Date.self))
+    }
+  }
+
+  public func claimAppleRevocation(id: UUID, leaseSeconds: Int) async throws
+    -> AppleRevocationRecord?
+  {
+    guard
+      let row = try await sql().raw(
+        """
+        UPDATE apple_revocations
+        SET next_attempt_at = now() + \(bind: leaseSeconds) * interval '1 second'
+        WHERE id = \(bind: id) AND next_attempt_at <= now()
+        RETURNING id, refresh_token_enc, token_key_version, attempts, next_attempt_at
+        """
+      ).first()
+    else {
+      return nil
+    }
+    return AppleRevocationRecord(
+      id: try row.decode(column: "id", as: UUID.self),
+      encryptedRefreshToken: try row.decode(column: "refresh_token_enc", as: Data.self),
+      tokenKeyVersion: try row.decode(column: "token_key_version", as: Int16.self),
+      attempts: try row.decode(column: "attempts", as: Int.self),
+      nextAttemptAt: try row.decode(column: "next_attempt_at", as: Date.self))
+  }
+
+  public func deleteAppleRevocation(id: UUID) async throws {
+    try await sql().raw("DELETE FROM apple_revocations WHERE id = \(bind: id)").run()
+  }
+
+  public func recordAppleRevocationFailure(
+    id: UUID, nextAttemptDelaySeconds: Int, incrementAttempts: Bool
+  ) async throws {
+    let delta = incrementAttempts ? 1 : 0
+    try await sql().raw(
+      """
+      UPDATE apple_revocations
+      SET attempts = attempts + \(bind: delta),
+          next_attempt_at = now() + \(bind: nextAttemptDelaySeconds) * interval '1 second'
+      WHERE id = \(bind: id)
+      """
+    ).run()
+  }
+
+  #if DEBUG
+    public func createDebugTestSession(
+      handle: String,
+      withConsent: Bool,
+      sessionTokenHash: Data,
+      sessionLifetimeDays: Int
+    ) async throws -> AppleSignInResult {
+      try await transaction { sql in
+        let sub = "debug-local:\(handle.lowercased())"
+        let consentVersion: Int16? = withConsent ? Int16(GameWire.currentConsentVersion) : nil
+        let userRow = try await one(
+          sql.raw(
+            """
+            INSERT INTO users (id, username, apple_sub, bases_consent_version, bases_consent_at,
+                               created_at, updated_at)
+            VALUES (\(bind: UUID()), \(bind: handle), \(bind: sub), \(bind: consentVersion),
+                    CASE WHEN \(bind: withConsent) THEN now() ELSE NULL END, now(), now())
+            ON CONFLICT (apple_sub) WHERE apple_sub IS NOT NULL
+            DO UPDATE SET
+              username = COALESCE(users.username, EXCLUDED.username),
+              bases_consent_version = CASE
+                WHEN \(bind: withConsent) THEN EXCLUDED.bases_consent_version
+                ELSE users.bases_consent_version
+              END,
+              bases_consent_at = CASE
+                WHEN \(bind: withConsent) THEN COALESCE(users.bases_consent_at, now())
+                ELSE users.bases_consent_at
+              END,
+              updated_at = now()
+            RETURNING id
+            """))
+        let userId = try userRow.decode(column: "id", as: UUID.self)
+        let sessionRow = try await one(
+          sql.raw(
+            """
+            INSERT INTO user_sessions (id, user_id, token_hash, created_at, expires_at)
+            VALUES (\(bind: UUID()), \(bind: userId), \(bind: sessionTokenHash), now(),
+                    now() + \(bind: sessionLifetimeDays) * interval '1 day')
+            RETURNING expires_at
+            """))
+        return AppleSignInResult(
+          userId: userId,
+          expiresAt: try sessionRow.decode(column: "expires_at", as: Date.self))
+      }
+    }
+  #endif
+
+  private func loadAccountProfile(
+    userId: UUID, on sql: any SQLDatabase
+  ) async throws -> AccountProfile? {
+    let row = try await sql.raw(
+      """
+      SELECT id, username,
+             (username_changed_at + interval '30 days') AS next_change_at,
+             (username_changed_at IS NOT NULL
+               AND username_changed_at + interval '30 days' > now()) AS in_cooldown,
+             current_season_elo, lifetime_best_elo, bases_consent_version
+      FROM users WHERE id = \(bind: userId)
+      """
+    ).first()
+    guard let row else { return nil }
+    let inCooldown = try row.decode(column: "in_cooldown", as: Bool.self)
+    let nextChangeAt: Date? =
+      inCooldown ? try row.decode(column: "next_change_at", as: Date?.self) : nil
+    let activeMatchId = try await sql.raw(
+      "SELECT match_id FROM match_players WHERE user_id = \(bind: userId) AND is_active"
+    ).first()?.decode(column: "match_id", as: UUID.self)
+    let lastMatch = try await loadLastMatchSummary(userId: userId, on: sql)
+
+    return AccountProfile(
+      userId: try row.decode(column: "id", as: UUID.self),
+      username: try row.decode(column: "username", as: String?.self),
+      usernameNextChangeAt: nextChangeAt,
+      currentSeasonElo: try row.decode(column: "current_season_elo", as: Int.self),
+      lifetimeBestElo: try row.decode(column: "lifetime_best_elo", as: Int.self),
+      consentVersion: try row.decode(column: "bases_consent_version", as: Int?.self),
+      requiredConsentVersion: GameWire.currentConsentVersion,
+      activeMatchId: activeMatchId,
+      lastMatch: lastMatch)
+  }
+
+  private func loadLastMatchSummary(
+    userId: UUID, on sql: any SQLDatabase
+  ) async throws -> LastMatchSummary? {
+    let row = try await sql.raw(
+      """
+      SELECT m.id, m.outcome, m.end_reason, m.finished_at,
+             me.seat AS my_seat, me.half_points AS my_points,
+             opp.half_points AS opp_points, opp.look::text AS opp_look,
+             opp.user_id AS opp_user_id,
+             opp_user.username AS opp_username
+      FROM match_players me
+      JOIN matches m ON m.id = me.match_id
+      JOIN match_players opp ON opp.match_id = m.id AND opp.seat != me.seat
+      LEFT JOIN users opp_user ON opp_user.id = opp.user_id
+      WHERE me.user_id = \(bind: userId)
+        AND m.status = 'finished'
+        AND m.end_reason IS NOT NULL
+        AND m.end_reason <> 'voided'
+        AND m.outcome IS NOT NULL
+        AND m.finished_at IS NOT NULL
+      ORDER BY m.finished_at DESC
+      LIMIT 1
+      """
+    ).first()
+    guard let row else { return nil }
+    let mySeat = try StoredValues.seat(row.decode(column: "my_seat", as: Int.self))
+    let rawOutcome = try StoredValues.outcome(row.decode(column: "outcome", as: String.self))
+    let rawReason = try StoredValues.endReason(row.decode(column: "end_reason", as: String.self))
+    let wireOutcome: WireMatchOutcome =
+      switch rawOutcome {
+      case .winner(let winner): winner == mySeat ? .youWon : .opponentWon
+      case .draw: .draw
+      }
+    let wireReason: WireEndReason =
+      switch rawReason {
+      case .completed: .completed
+      case .forfeitQuit: .forfeitQuit
+      case .forfeitMissedTurns: .forfeitMissedTurns
+      case .doubleForfeit: .doubleForfeit
+      }
+    let forfeitedBy: WireForfeitSide? =
+      switch rawReason {
+      case .forfeitQuit, .forfeitMissedTurns:
+        switch wireOutcome {
+        case .youWon: .opponent
+        case .opponentWon: .you
+        default: nil
+        }
+      case .completed, .doubleForfeit:
+        nil
+      }
+    var opponentLook: CandidateLook?
+    if let text = try row.decode(column: "opp_look", as: String?.self) {
+      opponentLook = try? StoredValues.decode(CandidateLook.self, from: text)
+    }
+    let oppUserId = try row.decode(column: "opp_user_id", as: UUID?.self)
+    let opponentUsername: String? =
+      oppUserId == nil
+      ? "Former Candidate"
+      : try row.decode(column: "opp_username", as: String?.self)
+    return LastMatchSummary(
+      matchId: try row.decode(column: "id", as: UUID.self),
+      outcome: wireOutcome,
+      reason: wireReason,
+      forfeitedBy: forfeitedBy,
+      opponentUsername: opponentUsername,
+      opponentLook: opponentLook,
+      yourTotalHalfPoints: try row.decode(column: "my_points", as: Int.self),
+      opponentTotalHalfPoints: try row.decode(column: "opp_points", as: Int.self),
+      finishedAt: try row.decode(column: "finished_at", as: Date.self))
   }
 
   // MARK: - Helpers
@@ -397,8 +982,32 @@ public struct PostgresMatchStore: MatchStore {
       WHERE id = \(bind: matchId)
       """
     ).run()
+    // Lock both players' user rows in deterministic UUID order so any overlapping
+    // uncommitted withdrawConsent transaction commits before we read bases_consent_version.
+    _ = try await sql.raw(
+      """
+      SELECT id FROM users
+      WHERE id IN (
+        SELECT user_id FROM match_players
+        WHERE match_id = \(bind: matchId) AND user_id IS NOT NULL
+      )
+      ORDER BY id
+      FOR SHARE
+      """
+    ).all()
     try await sql.raw(
-      "UPDATE match_players SET is_active = false WHERE match_id = \(bind: matchId)"
+      """
+      UPDATE match_players mp
+      SET is_active = false,
+          bases = CASE
+            WHEN EXISTS (
+              SELECT 1 FROM users u
+              WHERE u.id = mp.user_id AND u.bases_consent_version IS NULL
+            ) THEN NULL
+            ELSE mp.bases
+          END
+      WHERE mp.match_id = \(bind: matchId)
+      """
     ).run()
   }
 
@@ -418,9 +1027,12 @@ public struct PostgresMatchStore: MatchStore {
       row.decode(column: "status", as: String.self), endReason: endReason)
     let players = try await sql.raw(
       """
-      SELECT seat, user_id, is_active, bases::text AS bases, look::text AS look, half_points,
-             elo_before
-      FROM match_players WHERE match_id = \(bind: matchId) ORDER BY seat
+      SELECT mp.seat, mp.user_id, mp.is_active, mp.bases::text AS bases, mp.look::text AS look,
+             mp.half_points, mp.elo_before, u.username
+      FROM match_players mp
+      LEFT JOIN users u ON u.id = mp.user_id
+      WHERE mp.match_id = \(bind: matchId)
+      ORDER BY mp.seat
       """
     ).all().map { try player($0, logger: sql.logger) }
     let turns = try await sql.raw(
@@ -466,7 +1078,8 @@ public struct PostgresMatchStore: MatchStore {
       },
       look: look,
       halfPoints: try row.decode(column: "half_points", as: Int.self),
-      eloBefore: try row.decode(column: "elo_before", as: Int?.self))
+      eloBefore: try row.decode(column: "elo_before", as: Int?.self),
+      username: try row.decode(column: "username", as: String?.self))
   }
 
   private func turn(_ row: any SQLRow) throws -> PersistedMatchTurn {

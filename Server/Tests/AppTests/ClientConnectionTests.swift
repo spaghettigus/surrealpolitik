@@ -274,4 +274,32 @@ struct ClientConnectionTests {
     #expect(connection.pings.count == 2)
     await connection.task.value
   }
+
+  @Test("Session revoked between middleware auth and attach closes with 4004 without sending hello")
+  func revokedSessionDuringUpgradeClosesWithoutHello() async throws {
+    let engine = Engine()
+    let user = await engine.addUser()
+    await engine.store.addSession(
+      token: "toctou-token", userId: user,
+      expiresAt: Date(timeIntervalSince1970: 1_800_000_000 + 90 * 86_400))
+    let authenticated = try #require(
+      try await engine.store.authenticateSession(bearerToken: "toctou-token"))
+
+    // Revoke the session after middleware authentication, before ClientConnectionHandler.attach().
+    try await engine.store.revokeSession(bearerToken: "toctou-token")
+
+    let (incoming, input) = AsyncStream.makeStream(of: String.self)
+    let channel = FakeOutboundChannel(onClose: { input.finish() })
+    let pongs = PongTracker()
+    let handler = ClientConnectionHandler(
+      user: authenticated,
+      transport: channel, heartbeat: Heartbeat(ping: {}, pongs: pongs),
+      store: engine.flaky, matchmaker: engine.matchmaker, registry: engine.registry,
+      clock: engine.clock, config: engine.config, logger: engine.logger)
+    let task = Task { await handler.run(incoming: incoming) }
+
+    #expect(try await channel.waitForClose() == .unauthorized)
+    await task.value
+    #expect(await channel.sent.isEmpty)
+  }
 }

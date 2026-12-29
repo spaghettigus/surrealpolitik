@@ -1,4 +1,5 @@
 import Foundation
+import GameWire
 
 public enum MatchStoreError: Error, Equatable, Sendable {
   /// The `room_epoch` fence matched no row: another owner holds the match, or it has finished.
@@ -14,6 +15,13 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case unsupportedRulesVersion(Int)
   /// The match could not be rebuilt, so the store ended it without a result.
   case matchVoided
+  case accountNotFound
+  case usernameTaken
+  case usernameCooldown(retryAfter: Date)
+  case invalidConsentVersion
+  case usernameRequired(userId: UUID)
+  case consentRequired(userId: UUID)
+  case activeMatchInProgress
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -41,5 +49,50 @@ public protocol MatchStore: Sendable {
   /// In-progress matches whose open turn is past its deadline by more than `slackSeconds`.
   func findOrphanedMatches(slackSeconds: Int, limit: Int) async throws -> [UUID]
   func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser?
+  func isSessionActive(tokenHash: Data) async throws -> Bool
   func loadUserRating(userId: UUID) async throws -> Int?
+  func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo?
+
+  func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date
+  func consumeAuthNonce(hash: Data) async throws -> Bool
+  @discardableResult
+  func purgeExpiredAuthNonces() async throws -> Int
+  func signInWithApple(
+    appleSub: String,
+    encryptedRefreshToken: Data,
+    tokenKeyVersion: Int16,
+    sessionTokenHash: Data,
+    sessionLifetimeDays: Int
+  ) async throws -> AppleSignInResult
+  func revokeSession(bearerToken: String) async throws
+  @discardableResult
+  func revokeAllSessions(for userId: UUID, createdBefore: Date?) async throws -> Int
+  func loadAccountProfile(userId: UUID) async throws -> AccountProfile?
+  func updateUsername(userId: UUID, username: String) async throws -> AccountProfile
+  func updateConsent(userId: UUID, version: Int) async throws -> AccountProfile
+  func withdrawConsent(userId: UUID) async throws -> AccountProfile
+  func findUserId(byAppleSub appleSub: String) async throws -> UUID?
+  func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws -> UserDeletionOutcome
+  func claimDueAppleRevocations(limit: Int, leaseSeconds: Int) async throws
+    -> [AppleRevocationRecord]
+  func claimAppleRevocation(id: UUID, leaseSeconds: Int) async throws -> AppleRevocationRecord?
+  func deleteAppleRevocation(id: UUID) async throws
+  func recordAppleRevocationFailure(
+    id: UUID, nextAttemptDelaySeconds: Int, incrementAttempts: Bool) async throws
+
+  #if DEBUG
+    func createDebugTestSession(
+      handle: String,
+      withConsent: Bool,
+      sessionTokenHash: Data,
+      sessionLifetimeDays: Int
+    ) async throws -> AppleSignInResult
+  #endif
+}
+
+extension MatchStore {
+  @discardableResult
+  public func revokeAllSessions(for userId: UUID) async throws -> Int {
+    try await revokeAllSessions(for: userId, createdBefore: nil)
+  }
 }

@@ -208,8 +208,8 @@ public struct BrassPinwheelView: View {
     let pos = labelPosition(for: slot, radius: radius)
     let winPts = Scoring.halfPointsForWin(pick: slot.ideology, base: playerBase, rules: rules)
     let compactWin = HalfPointFormatter.formatCompactWin(winPts)
-    let uniformTitleSize: CGFloat = diameter < 240 ? 8.1 : (diameter < 280 ? 9.6 : 10.8)
-    let uniformMetaSize: CGFloat = diameter < 240 ? 10.0 : 11.5
+    let uniformTitleSize: CGFloat = diameter < 280 ? 11.0 : 11.5
+    let uniformMetaSize: CGFloat = diameter < 240 ? 11.0 : 11.5
 
     return VStack(spacing: isFocused ? 4 : 2.5) {
       if !slot.isActive {

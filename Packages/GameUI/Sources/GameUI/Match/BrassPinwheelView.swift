@@ -88,11 +88,16 @@ public struct BrassPinwheelView: View {
         }
 
         Circle()
-          .stroke(theme.palette.inkPrimary.opacity(0.65), lineWidth: 1.4)
+          .stroke(theme.palette.inkSecondary.opacity(0.55), lineWidth: 1.2)
+          .frame(width: diameter, height: diameter)
+
+        Circle()
+          .inset(by: 3)
+          .stroke(theme.palette.doubleRule.opacity(0.75), lineWidth: 0.75)
           .frame(width: diameter, height: diameter)
 
         ActiveTopArcShape()
-          .stroke(theme.palette.brassAccent, style: StrokeStyle(lineWidth: 4.0, lineCap: .round))
+          .stroke(theme.palette.brassAccent, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
           .frame(width: diameter + 2, height: diameter + 2)
       }
       .frame(width: diameter, height: diameter)
@@ -159,6 +164,7 @@ public struct BrassPinwheelView: View {
 
   private func wedgeVisual(for slot: SliceSlot) -> some View {
     let isFocused = focused == slot.ideology
+    let isPlayerBase = slot.ideology == playerBase
     let shape = PinwheelWedgeShape(
       startAngle: .degrees(slot.centerDegrees - 36.0),
       endAngle: .degrees(slot.centerDegrees + 36.0)
@@ -167,7 +173,7 @@ public struct BrassPinwheelView: View {
       if isFocused {
         theme.palette.youGoldSurface
       } else if slot.isActive {
-        theme.palette.vellumElevated
+        isPlayerBase ? theme.palette.youGoldSurface.opacity(0.65) : theme.palette.vellumElevated
       } else {
         theme.palette.lockedStone
       }
@@ -177,8 +183,8 @@ public struct BrassPinwheelView: View {
       .fill(fillColor)
       .overlay {
         shape.stroke(
-          isFocused ? theme.palette.youGoldDeep : theme.palette.inkPrimary.opacity(0.35),
-          lineWidth: isFocused ? 2.2 : 1.0
+          isFocused ? theme.palette.youGoldDeep : theme.palette.inkSecondary.opacity(0.5),
+          lineWidth: isFocused ? 2.0 : 1.1
         )
       }
       .frame(width: diameter, height: diameter)
@@ -209,14 +215,14 @@ public struct BrassPinwheelView: View {
       if !slot.isActive {
         Image(systemName: "lock.fill")
           .font(.system(size: 9.5, weight: .semibold))
-          .foregroundStyle(theme.palette.inkSecondary)
+          .foregroundStyle(theme.palette.inkMuted)
       }
 
       Text(slot.ideology.displayName.uppercased())
         .font(.system(size: uniformTitleSize, weight: .heavy))
         .tracking(-0.3)
         .foregroundStyle(
-          slot.isActive ? theme.palette.inkPrimary : theme.palette.inkPrimary.opacity(0.68)
+          slot.isActive ? theme.palette.inkPrimary : theme.palette.inkMuted
         )
         .lineLimit(1)
         .minimumScaleFactor(0.74)
@@ -365,7 +371,7 @@ public struct BrassPinwheelView: View {
       case .you:
         Text("★ YOU 2×")
           .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkPrimary)
+          .foregroundStyle(theme.palette.inkOnDark)
           .padding(.horizontal, 8)
           .padding(.vertical, 3.5)
           .background(theme.palette.youGold, in: Capsule())
@@ -386,7 +392,7 @@ public struct BrassPinwheelView: View {
         HStack(spacing: 0) {
           Text("★ BOTH")
             .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.inkPrimary)
+            .foregroundStyle(theme.palette.inkOnDark)
             .padding(.horizontal, 6.5)
             .padding(.vertical, 3.5)
             .background(theme.palette.youGold)

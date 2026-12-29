@@ -80,7 +80,10 @@ public struct HomeView: View {
       Text("SURREALPOLITIK")
         .font(.system(.subheadline, design: .serif, weight: .bold))
         .tracking(2.0)
-        .foregroundStyle(theme.palette.youGoldSurface)
+        .foregroundStyle(theme.palette.inkPrimary)
+        .padding(.horizontal, 14)
+        .frame(minHeight: theme.metrics.minTapTarget)
+        .editorialFloatingPill()
         .accessibilityAddTraits(.isHeader)
 
       Spacer(minLength: 8)
@@ -90,10 +93,9 @@ public struct HomeView: View {
       } label: {
         Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
           .font(.footnote.weight(.bold))
-          .foregroundStyle(theme.palette.inkOnDark)
-          .frame(width: 44, height: 44)
-          .background(theme.palette.hudEspresso, in: Circle())
-          .overlay(Circle().stroke(theme.palette.hudBorder, lineWidth: 1))
+          .foregroundStyle(theme.palette.inkPrimary)
+          .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
+          .editorialFloatingPill(isCircle: true)
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("home.muteButton")
@@ -185,7 +187,7 @@ public struct HomeView: View {
           }
           .font(theme.typography.sliceMeta)
           .foregroundStyle(theme.palette.inkPrimary)
-          .frame(maxWidth: .infinity, minHeight: 42)
+          .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
           .background(theme.palette.vellumElevated, in: Capsule())
           .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
@@ -203,7 +205,7 @@ public struct HomeView: View {
           }
           .font(theme.typography.sliceMeta)
           .foregroundStyle(theme.palette.inkPrimary)
-          .frame(maxWidth: .infinity, minHeight: 42)
+          .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
           .background(theme.palette.vellumElevated, in: Capsule())
           .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
@@ -215,16 +217,6 @@ public struct HomeView: View {
     .padding(.top, isCompactSE ? 14 : 18)
     .padding(.bottom, isCompactSE ? 10 : 16)
     .frame(maxWidth: .infinity)
-    .background {
-      UnevenRoundedRectangle(
-        topLeadingRadius: theme.metrics.sheetCornerRadius,
-        bottomLeadingRadius: 0,
-        bottomTrailingRadius: 0,
-        topTrailingRadius: theme.metrics.sheetCornerRadius
-      )
-      .fill(theme.palette.vellumSheet)
-      .shadow(color: .black.opacity(0.08), radius: 14, y: -4)
-      .ignoresSafeArea(edges: .bottom)
-    }
+    .editorialPaperSheet()
   }
 }

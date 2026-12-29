@@ -34,13 +34,16 @@ public struct MatchResultView: View {
             Text("FINAL TALLY")
               .font(.system(.subheadline, design: .serif, weight: .bold))
               .tracking(1.8)
-              .foregroundStyle(theme.palette.youGoldSurface)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .padding(.horizontal, 14)
+              .frame(minHeight: theme.metrics.minTapTarget)
+              .editorialFloatingPill()
               .accessibilityAddTraits(.isHeader)
             Spacer()
           }
           .frame(maxWidth: contentMaxW)
           .padding(.horizontal, 16)
-          .padding(.top, isCompactSE ? 8 : 12)
+          .padding(.top, isCompactSE ? 4 : 8)
           .dynamicTypeSize(...DynamicTypeSize.large)
 
           GeometryReader { stageProxy in
@@ -105,10 +108,10 @@ public struct MatchResultView: View {
           .multilineTextAlignment(.center)
       }
 
-      // Score plaque (Gold = YOU, Cobalt = OPP)
+      // Score plaque (Burnt Sienna = YOU, Cobalt = OPP)
       HStack(spacing: 12) {
         scorePlaque(
-          label: "YOU", score: model.playerScoreText, color: theme.palette.youGold, onDark: false)
+          label: "YOU", score: model.playerScoreText, color: theme.palette.youGold, onDark: true)
         scorePlaque(
           label: "OPP", score: model.opponentScoreText, color: theme.palette.oppCobalt, onDark: true
         )
@@ -208,17 +211,7 @@ public struct MatchResultView: View {
     .padding(.top, isCompactSE ? 14 : 18)
     .padding(.bottom, isCompactSE ? 10 : 16)
     .frame(maxWidth: .infinity)
-    .background {
-      UnevenRoundedRectangle(
-        topLeadingRadius: theme.metrics.sheetCornerRadius,
-        bottomLeadingRadius: 0,
-        bottomTrailingRadius: 0,
-        topTrailingRadius: theme.metrics.sheetCornerRadius
-      )
-      .fill(theme.palette.vellumSheet)
-      .shadow(color: .black.opacity(0.08), radius: 14, y: -4)
-      .ignoresSafeArea(edges: .bottom)
-    }
+    .editorialPaperSheet()
   }
 
   private func scorePlaque(label: String, score: String, color: Color, onDark: Bool) -> some View {

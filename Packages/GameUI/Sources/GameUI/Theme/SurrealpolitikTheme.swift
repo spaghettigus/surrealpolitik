@@ -1,7 +1,7 @@
 import GameCore
 import SwiftUI
 
-/// High-level route identity for route-aware chrome across the Light Surreal 1920s Theater.
+/// High-level route identity for route-aware chrome across the Fine Cotton Broadsheet theater.
 public nonisolated enum SurrealpolitikRoute: Equatable, Hashable, Sendable {
   case home
   case quiz
@@ -12,7 +12,7 @@ public nonisolated enum SurrealpolitikRoute: Equatable, Hashable, Sendable {
   case result
 }
 
-/// Abstracted theme tokens for Surrealpolitik V2 (Light Surreal 1920s Theater + Quiet iOS Chrome).
+/// Abstracted theme tokens for Surrealpolitik V2 (Fine Cotton Broadsheet Theater + Editorial Chrome).
 /// Mirrors Flutter-style injectable theme extensions via SwiftUI `EnvironmentValues`.
 public struct SurrealpolitikTheme: Equatable, Sendable {
   public struct Palette: Equatable, Sendable {
@@ -25,8 +25,9 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let oppCobaltSurface: Color
     public let winEmerald: Color
     public let loseCrimson: Color
+    public let urgentCrimson: Color
 
-    // Light Surreal 1920s Theater surfaces
+    // Fine Cotton Broadsheet theater surfaces
     public let curtainRed: Color
     public let curtainShadow: Color
     public let stageSunlitTop: Color
@@ -36,7 +37,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let stageBoardsLine: Color
     public let spotlightWarm: Color
 
-    // Quiet, clean matte-vellum iOS chrome
+    // Archival cotton-paper editorial iOS chrome
     public let vellumSheet: Color
     public let vellumElevated: Color
     public let lockedStone: Color
@@ -49,36 +50,41 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let inkMuted: Color
     public let inkOnDark: Color
     public let hairline: Color
+    public let doubleRule: Color
+    public let paperGrainOpacity: Double
 
     public static let lightSurrealTheater = Palette(
-      youGold: Color(red: 0.85, green: 0.65, blue: 0.21),
-      youGoldDeep: Color(red: 0.56, green: 0.39, blue: 0.06),
-      youGoldSurface: Color(red: 0.96, green: 0.85, blue: 0.52),
-      oppCobalt: Color(red: 0.16, green: 0.36, blue: 0.76),
-      oppCobaltDeep: Color(red: 0.11, green: 0.24, blue: 0.54),
-      oppCobaltSurface: Color(red: 0.85, green: 0.90, blue: 0.98),
-      winEmerald: Color(red: 0.11, green: 0.49, blue: 0.32),
-      loseCrimson: Color(red: 0.72, green: 0.17, blue: 0.15),
-      curtainRed: Color(red: 0.58, green: 0.12, blue: 0.12),
-      curtainShadow: Color(red: 0.38, green: 0.07, blue: 0.07),
-      stageSunlitTop: Color(red: 0.996, green: 0.984, blue: 0.941),
-      stageSunlitMid: Color(red: 0.984, green: 0.953, blue: 0.863),
-      stageSunlitBottom: Color(red: 0.953, green: 0.894, blue: 0.745),
-      stageBoards: Color(red: 0.898, green: 0.808, blue: 0.635),
-      stageBoardsLine: Color(red: 0.722, green: 0.608, blue: 0.435),
-      spotlightWarm: Color(red: 1.0, green: 0.976, blue: 0.875),
-      vellumSheet: Color(red: 0.980, green: 0.961, blue: 0.914),
-      vellumElevated: Color(red: 1.0, green: 0.992, blue: 0.969),
-      lockedStone: Color(red: 0.878, green: 0.847, blue: 0.788),
-      hudEspresso: Color(red: 0.165, green: 0.118, blue: 0.090),
-      hudBorder: Color(red: 0.48, green: 0.36, blue: 0.22),
-      brassAccent: Color(red: 0.79, green: 0.59, blue: 0.22),
-      brassSoft: Color(red: 0.93, green: 0.87, blue: 0.73),
-      inkPrimary: Color(red: 0.125, green: 0.094, blue: 0.075),
-      inkSecondary: Color(red: 0.365, green: 0.314, blue: 0.263),
-      inkMuted: Color(red: 0.525, green: 0.471, blue: 0.412),
-      inkOnDark: Color(red: 0.992, green: 0.976, blue: 0.937),
-      hairline: Color(red: 0.824, green: 0.776, blue: 0.690)
+      youGold: Color(red: 0.651, green: 0.251, blue: 0.047),
+      youGoldDeep: Color(red: 0.486, green: 0.176, blue: 0.031),
+      youGoldSurface: Color(red: 0.996, green: 0.953, blue: 0.918),
+      oppCobalt: Color(red: 0.094, green: 0.267, blue: 0.761),
+      oppCobaltDeep: Color(red: 0.063, green: 0.180, blue: 0.541),
+      oppCobaltSurface: Color(red: 0.933, green: 0.957, blue: 1.0),
+      winEmerald: Color(red: 0.071, green: 0.447, blue: 0.212),
+      loseCrimson: Color(red: 0.725, green: 0.110, blue: 0.110),
+      urgentCrimson: Color(red: 0.600, green: 0.106, blue: 0.106),
+      curtainRed: Color(red: 0.918, green: 0.910, blue: 0.882),
+      curtainShadow: Color(red: 0.839, green: 0.827, blue: 0.788),
+      stageSunlitTop: Color(red: 1.0, green: 1.0, blue: 1.0),
+      stageSunlitMid: Color(red: 0.988, green: 0.984, blue: 0.973),
+      stageSunlitBottom: Color(red: 0.965, green: 0.961, blue: 0.941),
+      stageBoards: Color(red: 0.957, green: 0.949, blue: 0.925),
+      stageBoardsLine: Color(red: 0.784, green: 0.769, blue: 0.729),
+      spotlightWarm: Color(red: 1.0, green: 0.976, blue: 0.922),
+      vellumSheet: Color(red: 0.988, green: 0.984, blue: 0.973),
+      vellumElevated: Color(red: 1.0, green: 1.0, blue: 1.0),
+      lockedStone: Color(red: 0.945, green: 0.941, blue: 0.925),
+      hudEspresso: Color(red: 0.078, green: 0.082, blue: 0.094),
+      hudBorder: Color(red: 0.839, green: 0.831, blue: 0.808),
+      brassAccent: Color(red: 0.188, green: 0.196, blue: 0.220),
+      brassSoft: Color(red: 0.910, green: 0.902, blue: 0.875),
+      inkPrimary: Color(red: 0.078, green: 0.082, blue: 0.094),
+      inkSecondary: Color(red: 0.267, green: 0.282, blue: 0.314),
+      inkMuted: Color(red: 0.376, green: 0.392, blue: 0.424),
+      inkOnDark: Color(red: 1.0, green: 1.0, blue: 1.0),
+      hairline: Color(red: 0.839, green: 0.831, blue: 0.808),
+      doubleRule: Color(red: 0.729, green: 0.714, blue: 0.682),
+      paperGrainOpacity: 0.22
     )
 
     public func accessoryColor(for name: String) -> Color {

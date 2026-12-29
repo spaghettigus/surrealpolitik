@@ -25,4 +25,10 @@ apple_key_id                      = "YOURKEYID0"
 apple_token_key_version           = "1"
 apple_token_previous_keys_enabled = false
 
+# Pinned Secret Manager version numbers ("latest" is rejected).
+db_password_secret_version               = "1"
+apple_private_key_secret_version         = "1"
+apple_token_key_secret_version           = "1"
+apple_token_previous_keys_secret_version = "1"
+
 artifact_registry_repo_id = "surrealpolitik"

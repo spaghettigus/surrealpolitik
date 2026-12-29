@@ -97,7 +97,7 @@ resource "google_cloud_run_v2_service" "server" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.db_password.secret_id
-            version = "latest"
+            version = var.db_password_secret_version
           }
         }
       }
@@ -108,7 +108,7 @@ resource "google_cloud_run_v2_service" "server" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.apple_private_key.secret_id
-            version = "latest"
+            version = var.apple_private_key_secret_version
           }
         }
       }
@@ -119,7 +119,7 @@ resource "google_cloud_run_v2_service" "server" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.apple_token_key.secret_id
-            version = "latest"
+            version = var.apple_token_key_secret_version
           }
         }
       }
@@ -133,7 +133,7 @@ resource "google_cloud_run_v2_service" "server" {
           value_source {
             secret_key_ref {
               secret  = google_secret_manager_secret.apple_token_previous_keys.secret_id
-              version = "latest"
+              version = var.apple_token_previous_keys_secret_version
             }
           }
         }
@@ -246,7 +246,7 @@ resource "google_cloud_run_v2_job" "migrate" {
           value_source {
             secret_key_ref {
               secret  = google_secret_manager_secret.db_password.secret_id
-              version = "latest"
+              version = var.db_password_secret_version
             }
           }
         }
@@ -338,7 +338,7 @@ resource "google_cloud_run_v2_job" "season_rollover" {
           value_source {
             secret_key_ref {
               secret  = google_secret_manager_secret.db_password.secret_id
-              version = "latest"
+              version = var.db_password_secret_version
             }
           }
         }

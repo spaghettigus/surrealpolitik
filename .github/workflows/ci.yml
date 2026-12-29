@@ -216,6 +216,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The deploy workflow only runs by hand, so a bad pin there would first fail during a deploy.
+      - name: Check pinned actions exist
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pins="$(grep -rhoE '^[[:space:]]*(- )?uses:[[:space:]]*[^[:space:]]+' .github/workflows \
+            | sed -E 's/.*uses:[[:space:]]*//' | { grep -v '^\./' || true; } | sort -u)"
+          test -n "$pins"
+          failed=0
+          while IFS= read -r pin; do
+            sha="${pin##*@}"
+            repo="$(cut -d/ -f1,2 <<< "${pin%@*}")"
+            found=""
+            if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              found="$(gh api "repos/$repo/commits/$sha" --jq .sha < /dev/null || true)"
+            fi
+            if [ "$found" = "$sha" ]; then
+              echo "ok   $pin"
+            else
+              echo "::error::$pin is not a full commit SHA that exists in $repo"
+              failed=1
+            fi
+          done <<< "$pins"
+          exit "$failed"
+
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:

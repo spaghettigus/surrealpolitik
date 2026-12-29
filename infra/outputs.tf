@@ -1,6 +1,6 @@
 output "service_url" {
-  description = "HTTPS URL of the Cloud Run server."
-  value       = google_cloud_run_v2_service.server.uri
+  description = "HTTPS URL of the Cloud Run server (null during bootstrap before Cloud Run is enabled)."
+  value       = try(google_cloud_run_v2_service.server[0].uri, null)
 }
 
 output "cloud_sql_connection_name" {
@@ -19,6 +19,6 @@ output "artifact_registry_repository" {
 }
 
 output "migrate_job_name" {
-  description = "Name of the Cloud Run database migration job."
-  value       = google_cloud_run_v2_job.migrate.name
+  description = "Name of the Cloud Run database migration job (null during bootstrap before Cloud Run is enabled)."
+  value       = try(google_cloud_run_v2_job.migrate[0].name, null)
 }

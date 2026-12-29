@@ -2,7 +2,7 @@ resource "google_service_account" "server" {
   account_id   = local.service_account_id
   display_name = "Surrealpolitik Cloud Run Server"
 
-  depends_on = [google_project_service.apis["iam.googleapis.com"]]
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_project_iam_member" "server_cloudsql_client" {
@@ -21,9 +21,10 @@ resource "google_artifact_registry_repository_iam_member" "server_ar_reader" {
 
 resource "google_secret_manager_secret_iam_member" "server_secret_accessor" {
   for_each = {
-    db_password       = google_secret_manager_secret.db_password.secret_id
-    apple_private_key = google_secret_manager_secret.apple_private_key.secret_id
-    apple_token_key   = google_secret_manager_secret.apple_token_key.secret_id
+    db_password               = google_secret_manager_secret.db_password.secret_id
+    apple_private_key         = google_secret_manager_secret.apple_private_key.secret_id
+    apple_token_key           = google_secret_manager_secret.apple_token_key.secret_id
+    apple_token_previous_keys = google_secret_manager_secret.apple_token_previous_keys.secret_id
   }
 
   project   = var.project_id
@@ -33,9 +34,11 @@ resource "google_secret_manager_secret_iam_member" "server_secret_accessor" {
 }
 
 resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
+  count = var.enable_cloud_run ? 1 : 0
+
   project  = var.project_id
-  location = google_cloud_run_v2_service.server.location
-  name     = google_cloud_run_v2_service.server.name
+  location = google_cloud_run_v2_service.server[0].location
+  name     = google_cloud_run_v2_service.server[0].name
   role     = "roles/run.invoker"
   member   = "allUsers"
 }

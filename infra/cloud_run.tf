@@ -1,9 +1,18 @@
 resource "google_cloud_run_v2_service" "server" {
+  count = var.enable_cloud_run ? 1 : 0
+
   name                = local.service_name
   location            = var.region
   ingress             = "INGRESS_TRAFFIC_ALL"
   deletion_protection = false
   labels              = local.common_labels
+
+  lifecycle {
+    precondition {
+      condition     = length(trimspace(var.image)) > 0
+      error_message = "image must be set to a non-empty container image reference when enable_cloud_run is true."
+    }
+  }
 
   template {
     service_account                  = google_service_account.server.email
@@ -115,6 +124,21 @@ resource "google_cloud_run_v2_service" "server" {
         }
       }
 
+      dynamic "env" {
+        for_each = var.apple_token_previous_keys_enabled ? [1] : []
+
+        content {
+          name = "SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS"
+
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.apple_token_previous_keys.secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+
       startup_probe {
         http_get {
           path = "/healthz/startup"
@@ -139,7 +163,7 @@ resource "google_cloud_run_v2_service" "server" {
   }
 
   depends_on = [
-    google_project_service.apis["run.googleapis.com"],
+    google_project_service.apis,
     google_project_iam_member.server_cloudsql_client,
     google_artifact_registry_repository_iam_member.server_ar_reader,
     google_secret_manager_secret_iam_member.server_secret_accessor,
@@ -148,10 +172,19 @@ resource "google_cloud_run_v2_service" "server" {
 }
 
 resource "google_cloud_run_v2_job" "migrate" {
+  count = var.enable_cloud_run ? 1 : 0
+
   name                = local.migrate_job_name
   location            = var.region
   deletion_protection = false
   labels              = local.common_labels
+
+  lifecycle {
+    precondition {
+      condition     = length(trimspace(var.image)) > 0
+      error_message = "image must be set to a non-empty container image reference when enable_cloud_run is true."
+    }
+  }
 
   template {
     parallelism = 1
@@ -222,7 +255,7 @@ resource "google_cloud_run_v2_job" "migrate" {
   }
 
   depends_on = [
-    google_project_service.apis["run.googleapis.com"],
+    google_project_service.apis,
     google_project_iam_member.server_cloudsql_client,
     google_artifact_registry_repository_iam_member.server_ar_reader,
     google_secret_manager_secret_iam_member.server_secret_accessor,

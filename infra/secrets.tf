@@ -9,7 +9,7 @@ resource "google_secret_manager_secret" "db_password" {
     auto {}
   }
 
-  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_secret_manager_secret" "apple_private_key" {
@@ -20,7 +20,7 @@ resource "google_secret_manager_secret" "apple_private_key" {
     auto {}
   }
 
-  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_secret_manager_secret" "apple_token_key" {
@@ -31,5 +31,16 @@ resource "google_secret_manager_secret" "apple_token_key" {
     auto {}
   }
 
-  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_secret_manager_secret" "apple_token_previous_keys" {
+  secret_id = "surrealpolitik-apple-token-previous-keys"
+  labels    = local.common_labels
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.apis]
 }

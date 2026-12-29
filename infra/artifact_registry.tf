@@ -49,5 +49,5 @@ resource "google_artifact_registry_repository" "server" {
     prevent_destroy = true
   }
 
-  depends_on = [google_project_service.apis["artifactregistry.googleapis.com"]]
+  depends_on = [google_project_service.apis]
 }

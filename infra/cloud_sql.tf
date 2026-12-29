@@ -2,11 +2,11 @@ resource "google_sql_database_instance" "postgres" {
   name                = local.db_instance_name
   region              = var.region
   database_version    = "POSTGRES_17"
-  edition             = "ENTERPRISE"
   deletion_protection = var.db_deletion_protection
 
   settings {
     tier                        = var.db_tier
+    edition                     = "ENTERPRISE"
     availability_type           = "ZONAL"
     deletion_protection_enabled = var.db_deletion_protection
     disk_type                   = "PD_SSD"
@@ -37,7 +37,7 @@ resource "google_sql_database_instance" "postgres" {
     }
   }
 
-  depends_on = [google_project_service.apis["sqladmin.googleapis.com"]]
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_sql_database" "app" {

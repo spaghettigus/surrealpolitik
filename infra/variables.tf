@@ -9,14 +9,16 @@ variable "region" {
   default     = "us-central1"
 }
 
-variable "image" {
-  description = "Container image URI for the Surrealpolitik server. Always pin to an immutable @sha256:... digest."
-  type        = string
+variable "enable_cloud_run" {
+  description = "Create the Cloud Run service and migration job. Set false on initial bootstrap so Registry, Cloud SQL, and Secret Manager containers are created before populating secret versions and building the first image."
+  type        = bool
+  default     = true
+}
 
-  validation {
-    condition     = length(trimspace(var.image)) > 0
-    error_message = "image must be a non-empty container image reference (prefer an immutable @sha256:... digest)."
-  }
+variable "image" {
+  description = "Container image URI for the Surrealpolitik server. Always pin to an immutable @sha256:... digest when enable_cloud_run is true."
+  type        = string
+  default     = ""
 }
 
 variable "min_instances" {
@@ -65,12 +67,6 @@ variable "db_pool_size" {
   }
 }
 
-variable "apple_bundle_id" {
-  description = "iOS app bundle identifier used for Sign in with Apple."
-  type        = string
-  default     = "com.surrealdente.surrealpolitik"
-}
-
 variable "apple_team_id" {
   description = "10-character Apple Developer Team ID."
   type        = string
@@ -95,6 +91,12 @@ variable "apple_token_key_version" {
   description = "Active AES-256-GCM key version for encrypting stored Apple refresh tokens."
   type        = string
   default     = "1"
+}
+
+variable "apple_token_previous_keys_enabled" {
+  description = "Mount surrealpolitik-apple-token-previous-keys as SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS during key rotation (requires a populated secret version)."
+  type        = bool
+  default     = false
 }
 
 variable "artifact_registry_repo_id" {

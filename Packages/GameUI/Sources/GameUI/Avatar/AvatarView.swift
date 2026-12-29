@@ -10,9 +10,11 @@ public struct AvatarView: View {
   public let look: CandidateLook
   public let pose: CandidatePose
   public let mirrored: Bool
+  public let gaze: AvatarGazeTarget
   public let shoutTriggerCount: Int
   public let winTriggerCount: Int
   public let loseTriggerCount: Int
+  public let blinkTriggerCount: Int
   public let isActive: Bool
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -26,18 +28,22 @@ public struct AvatarView: View {
     look: CandidateLook,
     pose: CandidatePose = .idle,
     mirrored: Bool = false,
+    gaze: AvatarGazeTarget = .center,
     shoutTriggerCount: Int = 0,
     winTriggerCount: Int = 0,
     loseTriggerCount: Int = 0,
+    blinkTriggerCount: Int = 0,
     isActive: Bool = true,
     controller: RiveAvatarController? = nil
   ) {
     self.look = look
     self.pose = pose
     self.mirrored = mirrored
+    self.gaze = gaze
     self.shoutTriggerCount = shoutTriggerCount
     self.winTriggerCount = winTriggerCount
     self.loseTriggerCount = loseTriggerCount
+    self.blinkTriggerCount = blinkTriggerCount
     self.isActive = isActive
     _controller = State(initialValue: controller ?? RiveAvatarController())
   }
@@ -91,7 +97,8 @@ public struct AvatarView: View {
         pose: pose,
         mirrored: mirrored,
         reduceMotion: reduceMotion,
-        theme: theme
+        theme: theme,
+        gaze: gaze
       )
       controller.setPaused(shouldPause)
     }
@@ -115,6 +122,9 @@ public struct AvatarView: View {
     .onChange(of: mirrored) { _, _ in
       syncInputs()
     }
+    .onChange(of: gaze) { _, _ in
+      syncInputs()
+    }
     .onChange(of: reduceMotion) { _, _ in
       syncInputs()
     }
@@ -127,6 +137,9 @@ public struct AvatarView: View {
     .onChange(of: loseTriggerCount) { _, _ in
       controller.fireReaction(.loseWince, reduceMotion: reduceMotion)
     }
+    .onChange(of: blinkTriggerCount) { _, _ in
+      controller.fireBlink(reduceMotion: reduceMotion)
+    }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityDescription)
   }
@@ -137,7 +150,8 @@ public struct AvatarView: View {
       pose: pose,
       mirrored: mirrored,
       reduceMotion: reduceMotion,
-      theme: theme
+      theme: theme,
+      gaze: gaze
     )
     controller.setPaused(shouldPause)
   }

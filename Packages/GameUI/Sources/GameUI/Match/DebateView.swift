@@ -173,6 +173,9 @@ public struct DebateView: View {
                           look: model.playerLook,
                           pose: model.playerPose,
                           mirrored: true,
+                          gaze: isYouWinner
+                            ? .skyward
+                            : (model.focusedIdeology != nil ? .pinwheel : .opponent),
                           shoutTriggerCount: model.playerShoutCount,
                           winTriggerCount: model.playerWinCount,
                           loseTriggerCount: model.playerLoseCount,
@@ -195,6 +198,7 @@ public struct DebateView: View {
                           look: model.opponentLook,
                           pose: model.opponentPose,
                           mirrored: false,
+                          gaze: isOppWinner ? .skyward : .opponent,
                           shoutTriggerCount: model.opponentShoutCount,
                           winTriggerCount: model.opponentWinCount,
                           loseTriggerCount: model.opponentLoseCount,

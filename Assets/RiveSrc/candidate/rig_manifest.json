@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 2,
+  "artboard": {
+    "name": "Candidate",
+    "stateMachine": "CandidateSM",
+    "viewModel": "CandidateVM",
+    "width": 680,
+    "height": 880,
+    "floorY": 796.0
+  },
+  "components": {
+    "faceViewModel": {
+      "name": "LooneyFaceVM",
+      "hostPropertyName": "face",
+      "properties": [
+        { "name": "pose", "type": "enum", "enum": "PoseState" },
+        { "name": "reduceMotion", "type": "boolean" },
+        { "name": "gazeX", "type": "number", "range": [-1.0, 1.0] },
+        { "name": "gazeY", "type": "number", "range": [-1.0, 1.0] },
+        { "name": "eyelidColor", "type": "color" },
+        { "name": "headTint", "type": "color" },
+        { "name": "shout", "type": "trigger" },
+        { "name": "winFlourish", "type": "trigger" },
+        { "name": "loseWince", "type": "trigger" },
+        { "name": "blinkNow", "type": "trigger" }
+      ]
+    },
+    "eyesComponent": {
+      "name": "LooneyEyesComponent",
+      "stateMachine": "LooneyEyesSM",
+      "width": 240,
+      "height": 140,
+      "halfEyeSpacing": 27.0,
+      "gazeRangeX": 7.0,
+      "gazeRangeY": 4.5,
+      "blinkLoopSeconds": 4.8
+    },
+    "fxComponent": {
+      "name": "CartoonFXComponent",
+      "stateMachine": "CartoonFXSM",
+      "width": 340,
+      "height": 260
+    }
+  },
+  "species": {
+    "boar": {
+      "faceOffset": { "x": -27.6, "y": -28.8, "scaleX": 1.0, "scaleY": 1.0 },
+      "eyelidColor": "FFB27B5A"
+    },
+    "vulture": {
+      "faceOffset": { "x": -40.4, "y": -41.1, "scaleX": 0.96, "scaleY": 0.84 },
+      "eyelidColor": "FFCFA5A9"
+    },
+    "octopus": {
+      "faceOffset": { "x": -31.8, "y": -4.0, "scaleX": 0.89, "scaleY": 1.46 },
+      "eyelidColor": "FFDE7C82"
+    },
+    "elephant": {
+      "faceOffset": { "x": -32.0, "y": -39.6, "scaleX": 0.82, "scaleY": 0.80 },
+      "eyelidColor": "FFA49F98"
+    }
+  },
+  "wearableSlots": [
+    { "slot": "head", "enumProperty": "head", "tintProperty": "headTint", "accentTintProperty": null, "fallback": "boar" },
+    { "slot": "arms", "enumProperty": "arms", "tintProperty": "armsTint", "accentTintProperty": null, "fallback": "claws" },
+    { "slot": "legs", "enumProperty": "legs", "tintProperty": "legsTint", "accentTintProperty": null, "fallback": "spats" },
+    { "slot": "body", "enumProperty": "body", "tintProperty": "bodyTint", "accentTintProperty": "bodyAccentTint", "fallback": "boar_ruff" },
+    { "slot": "outfit", "enumProperty": "outfit", "tintProperty": "outfitTint", "accentTintProperty": "outfitAccentTint", "fallback": "morning_coat" },
+    { "slot": "hair", "enumProperty": "hair", "tintProperty": "hairTint", "accentTintProperty": "hairAccentTint", "fallback": "none" },
+    { "slot": "hat", "enumProperty": "hat", "tintProperty": "hatTint", "accentTintProperty": "hatAccentTint", "fallback": "none" },
+    { "slot": "glasses", "enumProperty": "glasses", "tintProperty": "glassesTint", "accentTintProperty": "glassesAccentTint", "fallback": "none" },
+    { "slot": "lapel", "enumProperty": "lapel", "tintProperty": "lapelTint", "accentTintProperty": "lapelAccentTint", "fallback": "none" }
+  ],
+  "emoteSlots": [
+    { "slot": "celebration", "enumProperty": "celebration", "fallback": "classic_cheer" },
+    { "slot": "reaction", "enumProperty": "reaction", "fallback": "classic_shock" },
+    { "slot": "dance", "enumProperty": "dance", "fallback": "gentle_sway" }
+  ]
+}

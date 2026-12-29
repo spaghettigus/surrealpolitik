@@ -16,7 +16,7 @@ public nonisolated enum CandidatePose: String, CaseIterable, Equatable, Hashable
   case dancing
 }
 
-/// One-shot reaction triggers exposed on `ReactionLayer` of the unified `candidate.riv` rig.
+/// One-shot reaction triggers exposed on both `CandidateSM` and nested `LooneyFaceVM`.
 public nonisolated enum CandidateReaction: String, CaseIterable, Equatable, Hashable, Sendable {
   case shout
   case winFlourish
@@ -110,23 +110,16 @@ struct RiveAvatarInputs: Equatable, Sendable {
   var mirrored: Bool
   var reduceMotion: Bool
   var silkARGB: UInt32
+  var gaze: AvatarGazeTarget
 }
 
-/// Retains one avatar's unified `Rive` player + `ViewModelInstance`.
-/// Architecture ruling: all 4 base species split into 9 independent live slots, per-element
-/// custom color tinting across every slot, Pass #1 items, and Celebrations/Reactions/Dances
-/// live inside ONE unified `< 5 MB` `candidate.riv` rig cached once in `RiveAvatarLoader`.
-/// Swapping ANY slot, custom color, emote, or pose mutates the retained `ViewModelInstance`
-/// in place with ZERO player rebuilds.
+/// Retains one avatar's unified `Rive` player, root `CandidateVM` instance, and nested
+/// `LooneyFaceVM` instance driven declaratively through `RiveRigSchema`.
+/// Swapping ANY of the 9 wearable slots, custom colors, emotes, gaze targets, or poses mutates
+/// the retained instances in place with ZERO player rebuilds.
 @MainActor
 @Observable
 public final class RiveAvatarController {
-  /// Accent-multiply slots whose silk ribbon/bow follows the slot's custom tint when set,
-  /// or falls back to the look's signature silk color when the slot uses its Original palette.
-  private static let accentMultiplySlots: [CandidatePartSlot] = [
-    .body, .outfit, .hair, .hat, .glasses, .lapel,
-  ]
-
   public private(set) var playerCreationCount: Int = 0
   public private(set) var isLoaded: Bool = false
   public private(set) var loadErrorMessage: String?
@@ -135,6 +128,7 @@ public final class RiveAvatarController {
   private(set) var player: Rive?
 
   @ObservationIgnored private var viewModelInstance: ViewModelInstance?
+  @ObservationIgnored private var faceViewModelInstance: ViewModelInstance?
   @ObservationIgnored private var latestInputs: RiveAvatarInputs?
   @ObservationIgnored private var loadTask: Task<Void, Never>?
   @ObservationIgnored private let loader: RiveAvatarLoader
@@ -148,14 +142,16 @@ public final class RiveAvatarController {
     pose: CandidatePose,
     mirrored: Bool,
     reduceMotion: Bool,
-    theme: SurrealpolitikTheme = .lightSurreal
+    theme: SurrealpolitikTheme = .lightSurreal,
+    gaze: AvatarGazeTarget = .center
   ) async {
     let inputs = RiveAvatarInputs(
       look: initialLook,
       pose: pose,
       mirrored: mirrored,
       reduceMotion: reduceMotion,
-      silkARGB: theme.palette.accessoryARGB(for: initialLook.silkColor)
+      silkARGB: theme.palette.accessoryARGB(for: initialLook.silkColor),
+      gaze: gaze
     )
     if latestInputs == nil {
       latestInputs = inputs
@@ -164,7 +160,7 @@ public final class RiveAvatarController {
     if isLoaded, let viewModelInstance {
       loadErrorMessage = nil
       if let latestInputs {
-        write(latestInputs, to: viewModelInstance)
+        write(latestInputs, to: viewModelInstance, face: faceViewModelInstance)
       }
       return
     }
@@ -181,20 +177,22 @@ public final class RiveAvatarController {
     pose: CandidatePose,
     mirrored: Bool,
     reduceMotion: Bool,
-    theme: SurrealpolitikTheme = .lightSurreal
+    theme: SurrealpolitikTheme = .lightSurreal,
+    gaze: AvatarGazeTarget = .center
   ) {
     let inputs = RiveAvatarInputs(
       look: look,
       pose: pose,
       mirrored: mirrored,
       reduceMotion: reduceMotion,
-      silkARGB: theme.palette.accessoryARGB(for: look.silkColor)
+      silkARGB: theme.palette.accessoryARGB(for: look.silkColor),
+      gaze: gaze
     )
     latestInputs = inputs
 
     if let viewModelInstance, isLoaded {
       loadErrorMessage = nil
-      write(inputs, to: viewModelInstance)
+      write(inputs, to: viewModelInstance, face: faceViewModelInstance)
     } else if loadTask == nil {
       _ = startLoad()
     }
@@ -210,6 +208,16 @@ public final class RiveAvatarController {
   public func fireReaction(_ reaction: CandidateReaction, reduceMotion: Bool) -> Bool {
     guard !reduceMotion, let viewModelInstance else { return false }
     viewModelInstance.fire(trigger: TriggerProperty(path: reaction.rawValue))
+    faceViewModelInstance?.fire(trigger: TriggerProperty(path: reaction.rawValue))
+    return true
+  }
+
+  @discardableResult
+  public func fireBlink(reduceMotion: Bool) -> Bool {
+    guard !reduceMotion, let faceViewModelInstance else { return false }
+    faceViewModelInstance.fire(
+      trigger: TriggerProperty(path: RiveRigSchema.FacePropertyPath.blinkNow)
+    )
     return true
   }
 
@@ -236,6 +244,18 @@ public final class RiveAvatarController {
     try await viewModelInstance?.value(of: ColorProperty(path: path))
   }
 
+  public func currentBoundFaceEnumValue(path: String) async throws -> String? {
+    try await faceViewModelInstance?.value(of: EnumProperty(path: path))
+  }
+
+  public func currentBoundFaceNumberValue(path: String) async throws -> Float? {
+    try await faceViewModelInstance?.value(of: NumberProperty(path: path))
+  }
+
+  public func currentBoundFaceColorValue(path: String) async throws -> RiveRuntime.Color? {
+    try await faceViewModelInstance?.value(of: ColorProperty(path: path))
+  }
+
   private func createPlayer() async {
     loadErrorMessage = nil
     defer {
@@ -244,11 +264,16 @@ public final class RiveAvatarController {
     do {
       let loaded = try await loader.loadCandidateRig()
       guard !Task.isCancelled else { return }
-      let artboard = try await loaded.file.createArtboard("Candidate")
+      let artboard = try await loaded.file.createArtboard(RiveRigSchema.artboardName)
       let instance = try await loaded.file.createViewModelInstance(
         .viewModelDefault(from: .artboardDefault(artboard))
       )
-      let stateMachine = try await artboard.createStateMachine("CandidateSM", binding: instance)
+      let faceInstance = instance.value(
+        of: ViewModelInstanceProperty(path: RiveRigSchema.faceViewModelPath)
+      )
+      let stateMachine = try await artboard.createStateMachine(
+        RiveRigSchema.stateMachineName, binding: instance
+      )
       let rive = try await Rive(
         file: loaded.file,
         artboard: artboard,
@@ -257,12 +282,13 @@ public final class RiveAvatarController {
 
       guard !Task.isCancelled else { return }
       if let latestInputs {
-        write(latestInputs, to: instance)
+        write(latestInputs, to: instance, face: faceInstance)
       }
       // Advance cleanly past initial 120ms pose blend so Frame 1 renders settled (zero bind-pose flash).
       stateMachine.advance(by: 0.016)
       stateMachine.advance(by: 0.20)
       viewModelInstance = instance
+      faceViewModelInstance = faceInstance
       player = rive
       playerCreationCount += 1
       isLoaded = true
@@ -273,59 +299,78 @@ public final class RiveAvatarController {
     }
   }
 
-  private func write(_ inputs: RiveAvatarInputs, to instance: ViewModelInstance) {
-    // 1. Bind all 9 wearable slots (per-slot safe fallback so 1 future item never blanks valid slots)
-    for slot in CandidatePartSlot.wearableSlots {
+  private func write(
+    _ inputs: RiveAvatarInputs,
+    to instance: ViewModelInstance,
+    face: ViewModelInstance?
+  ) {
+    // 1. Bind all 9 modular wearable slots + per-slot tints + accent tints via RiveRigSchema
+    instance.setValue(
+      of: ColorProperty(path: RiveRigSchema.HostPropertyPath.accessoryTint),
+      to: RiveRuntime.Color(inputs.silkARGB)
+    )
+    for binding in RiveRigSchema.wearableSlots {
       instance.setValue(
-        of: EnumProperty(path: slot.rawValue),
-        to: inputs.look.resolvedItemForRendering(slot: slot)
+        of: EnumProperty(path: binding.enumPath),
+        to: inputs.look.resolvedItemForRendering(slot: binding.slot)
       )
+      let tintARGB = RiveRigSchema.resolveSlotTintARGB(for: binding.slot, in: inputs.look)
+      instance.setValue(
+        of: ColorProperty(path: binding.tintPath),
+        to: RiveRuntime.Color(tintARGB)
+      )
+      if let accentPath = binding.accentTintPath {
+        let accentARGB = RiveRigSchema.resolveAccentTintARGB(
+          for: binding.slot, in: inputs.look, silkARGB: inputs.silkARGB)
+        instance.setValue(
+          of: ColorProperty(path: accentPath),
+          to: RiveRuntime.Color(accentARGB)
+        )
+      }
     }
 
     // 2. Bind all 3 performance animation slots (Celebration, Reaction, Dance)
-    for emoteSlot in CandidateEmoteSlot.allCases {
+    for emoteBinding in RiveRigSchema.emoteSlots {
       instance.setValue(
-        of: EnumProperty(path: emoteSlot.rawValue),
-        to: inputs.look.resolvedEmoteForRendering(slot: emoteSlot)
+        of: EnumProperty(path: emoteBinding.enumPath),
+        to: inputs.look.resolvedEmoteForRendering(slot: emoteBinding.slot)
       )
     }
 
-    // 3. Explicitly write EVERY color property so retained ViewModelInstances never leak stale colors.
+    // 3. Sustained pose & runtime toggles on host CandidateVM
     instance.setValue(
-      of: ColorProperty(path: "accessoryTint"),
-      to: RiveRuntime.Color(inputs.silkARGB)
-    )
-    for slot in CandidatePartSlot.wearableSlots {
-      let tintARGB: UInt32
-      if let rgb = inputs.look.tintRGB(for: slot), TintGamut.isAllowed(rgb) {
-        tintARGB = 0xFF00_0000 | UInt32(rgb & 0xFF_FFFF)
-      } else {
-        // Alpha 0x00 leaves the artist's original hand-painted palette 100% untouched.
-        tintARGB = 0x00FF_FFFF
-      }
-      instance.setValue(
-        of: ColorProperty(path: "\(slot.rawValue)Tint"),
-        to: RiveRuntime.Color(tintARGB)
-      )
-    }
-    for slot in Self.accentMultiplySlots {
-      let accentARGB: UInt32
-      if let rgb = inputs.look.tintRGB(for: slot), TintGamut.isAllowed(rgb) {
-        accentARGB = 0xFF00_0000 | UInt32(rgb & 0xFF_FFFF)
-      } else {
-        accentARGB = inputs.silkARGB
-      }
-      instance.setValue(
-        of: ColorProperty(path: "\(slot.rawValue)AccentTint"),
-        to: RiveRuntime.Color(accentARGB)
-      )
-    }
+      of: EnumProperty(path: RiveRigSchema.HostPropertyPath.pose), to: inputs.pose.rawValue)
+    instance.setValue(
+      of: BoolProperty(path: RiveRigSchema.HostPropertyPath.mirrored), to: inputs.mirrored)
+    instance.setValue(
+      of: BoolProperty(path: RiveRigSchema.HostPropertyPath.reduceMotion), to: inputs.reduceMotion)
+    instance.setValue(
+      of: BoolProperty(path: RiveRigSchema.HostPropertyPath.debugStageBg), to: false)
 
-    // 4. Sustained pose & runtime toggles
-    instance.setValue(of: EnumProperty(path: "pose"), to: inputs.pose.rawValue)
-    instance.setValue(of: BoolProperty(path: "mirrored"), to: inputs.mirrored)
-    instance.setValue(of: BoolProperty(path: "reduceMotion"), to: inputs.reduceMotion)
-    instance.setValue(of: BoolProperty(path: "debugStageBg"), to: false)
+    // 4. Sync nested LooneyFaceVM driving reusable `LooneyEyesComponent` & `CartoonFXComponent`
+    if let face {
+      let resolvedHead = inputs.look.resolvedItemForRendering(slot: .head)
+      let headTintARGB = RiveRigSchema.resolveSlotTintARGB(for: .head, in: inputs.look)
+      let gazeOffset =
+        inputs.reduceMotion ? (x: Float(0), y: Float(0)) : inputs.gaze.normalizedOffset
+      face.setValue(
+        of: EnumProperty(path: RiveRigSchema.FacePropertyPath.pose), to: inputs.pose.rawValue)
+      face.setValue(
+        of: BoolProperty(path: RiveRigSchema.FacePropertyPath.reduceMotion), to: inputs.reduceMotion
+      )
+      face.setValue(
+        of: NumberProperty(path: RiveRigSchema.FacePropertyPath.gazeX), to: gazeOffset.x)
+      face.setValue(
+        of: NumberProperty(path: RiveRigSchema.FacePropertyPath.gazeY), to: gazeOffset.y)
+      face.setValue(
+        of: ColorProperty(path: RiveRigSchema.FacePropertyPath.eyelidColor),
+        to: RiveRuntime.Color(RiveRigSchema.eyelidARGB(forHead: resolvedHead))
+      )
+      face.setValue(
+        of: ColorProperty(path: RiveRigSchema.FacePropertyPath.headTint),
+        to: RiveRuntime.Color(headTintARGB)
+      )
+    }
   }
 }
 

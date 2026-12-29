@@ -364,4 +364,85 @@ struct RiveAvatarAndStoreTests {
     #expect(model.stagePersistenceError == nil)
     #expect(try store.loadStageLook(accountKey: "guest") == .standardBroadsheet)
   }
+
+  @Test(
+    "Modular RiveRigSchema and nested LooneyFaceVM bind pose, gaze, per-species eyelids, headTint, blink, and reactions with ZERO rebuilds"
+  )
+  func modularRiveSchemaAndNestedLooneyFaceVMContract() async throws {
+    // 1. Schema covers every single wearable slot & emote slot in GameCore
+    #expect(
+      Set(RiveRigSchema.wearableSlots.map(\.slot)) == Set(CandidatePartSlot.wearableSlots)
+    )
+    #expect(Set(RiveRigSchema.emoteSlots.map(\.slot)) == Set(CandidateEmoteSlot.allCases))
+    for headItem in CosmeticCatalog.items(for: .head) {
+      #expect(
+        RiveRigSchema.speciesFaceProfiles[headItem.id] != nil,
+        "Missing RiveSpeciesFaceProfile for head species \(headItem.id)"
+      )
+    }
+
+    // 2. Live nested LooneyFaceVM contract against bundled unwatermarked candidate.riv
+    let controller = RiveAvatarController()
+    var look = CandidateLook.octopusDiva
+    look.setTintRGB(0x2855C7, for: .head)
+    await controller.loadIfNeeded(
+      initialLook: look,
+      pose: .shocked,
+      mirrored: true,
+      reduceMotion: false,
+      gaze: .opponent
+    )
+    #expect(controller.isLoaded)
+    #expect(controller.playerCreationCount == 1)
+
+    #expect(
+      try await controller.currentBoundFaceEnumValue(path: RiveRigSchema.FacePropertyPath.pose)
+        == "shocked"
+    )
+    let gx = try await controller.currentBoundFaceNumberValue(
+      path: RiveRigSchema.FacePropertyPath.gazeX)
+    let gy = try await controller.currentBoundFaceNumberValue(
+      path: RiveRigSchema.FacePropertyPath.gazeY)
+    #expect(gx == AvatarGazeTarget.opponent.normalizedOffset.x)
+    #expect(gy == AvatarGazeTarget.opponent.normalizedOffset.y)
+    #expect(
+      try await controller.currentBoundFaceColorValue(
+        path: RiveRigSchema.FacePropertyPath.eyelidColor)
+        == RiveRuntime.Color(RiveRigSchema.eyelidARGB(forHead: "octopus"))
+    )
+    #expect(
+      try await controller.currentBoundFaceColorValue(path: RiveRigSchema.FacePropertyPath.headTint)
+        == RiveRuntime.Color(0xFF28_55C7)
+    )
+
+    // Switch species + gaze to pinwheel + reduceMotion true -> zeros gaze and swaps eyelid color with 0 rebuilds
+    controller.apply(
+      look: .vultureSenator,
+      pose: .smug,
+      mirrored: false,
+      reduceMotion: true,
+      gaze: .pinwheel
+    )
+    #expect(
+      try await controller.currentBoundFaceEnumValue(path: RiveRigSchema.FacePropertyPath.pose)
+        == "smug"
+    )
+    #expect(
+      try await controller.currentBoundFaceNumberValue(path: RiveRigSchema.FacePropertyPath.gazeX)
+        == 0.0
+    )
+    #expect(
+      try await controller.currentBoundFaceNumberValue(path: RiveRigSchema.FacePropertyPath.gazeY)
+        == 0.0
+    )
+    #expect(
+      try await controller.currentBoundFaceColorValue(
+        path: RiveRigSchema.FacePropertyPath.eyelidColor)
+        == RiveRuntime.Color(RiveRigSchema.eyelidARGB(forHead: "vulture"))
+    )
+    #expect(controller.fireBlink(reduceMotion: true) == false)
+    #expect(controller.fireBlink(reduceMotion: false) == true)
+    #expect(controller.fireReaction(.loseWince, reduceMotion: false) == true)
+    #expect(controller.playerCreationCount == 1)
+  }
 }

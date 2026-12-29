@@ -340,12 +340,77 @@ struct MatchFlowModelTests {
     #expect(belowDialConfig.arenaPreset == "belowDial")
     #expect(belowDialConfig.resolvedArenaMetrics == .belowDialFooter)
 
+    let defaultModel = MatchFlowModel(
+      seed: 1,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      launchConfiguration: defaultConfig
+    )
+    #expect(defaultModel.debugArenaPresetOverride == nil)
+    #expect(defaultModel.arenaMetrics == .frostedEditorial)
+
     let model = MatchFlowModel(
       seed: 1,
       profileStore: InMemoryCandidateProfileStore(),
       soundPlayer: SilentSoundPlayer(),
       launchConfiguration: sheerConfig
     )
+    #expect(model.debugArenaPresetOverride == .sheerStage)
     #expect(model.arenaMetrics == .sheerStage)
+  }
+
+  @Test("Double-timeout reveal uses distinct subtitle instead of same-stance copy")
+  func doubleTimeoutRevealSubtitle() {
+    final class StubDriver: MatchDriving {
+      var sink: (@MainActor (MatchUpdate) -> Void)?
+      func attach(_ sink: @escaping @MainActor (MatchUpdate) -> Void) { self.sink = sink }
+      func begin(_ request: MatchRequest) {}
+      func submit(turnIndex: Int, ideology: Ideology) {}
+      func leave() {}
+    }
+
+    let driver = StubDriver()
+    let model = MatchFlowModel(
+      seed: 1,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      driver: driver
+    )
+    var rng = SeededRandomNumberGenerator(seed: 1)
+    let state = MatchState.start(
+      p1Bases: .defaultSurrealProfile,
+      p2Bases: .uniform(.conservative),
+      rules: .standardOnline,
+      using: &rng
+    )
+    let board = MatchBoard(
+      visibleState: state.visibleState(for: .playerOne),
+      rules: .standardOnline,
+      opponentLook: .vultureSenator,
+      opponentName: "Rival",
+      isOnline: true
+    )
+    let doubleTimeout = VisibleTurnResolution(
+      turnIndex: 0,
+      isSuddenDeath: false,
+      category: state.currentCategory,
+      prompt: state.currentPrompt ?? DebatePrompts.all[0],
+      yourBase: .liberal,
+      opponentBase: .conservative,
+      yourMove: nil,
+      opponentMove: nil,
+      yourAnchorAfter: .liberal,
+      opponentAnchorAfter: .conservative,
+      yourDeltaHalfPoints: 0,
+      opponentDeltaHalfPoints: 0,
+      yourTotalHalfPoints: 0,
+      opponentTotalHalfPoints: 0
+    )
+    driver.sink?(.started(board))
+    driver.sink?(.resolved(doubleTimeout, board))
+
+    #expect(model.revealTitle == "Tie: Deadlock (0.0)")
+    #expect(model.revealSubtitle == "Both lecterns missed the bell.")
+    #expect(model.revealPunchline?.line.lowercased().contains("silent") == true)
   }
 }

@@ -73,21 +73,21 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
   }
 
   public static let frostedEditorial = DebateArenaMetrics(
-    trayBackgroundOpacity: 0.82,
+    trayBackgroundOpacity: 0.76,
     trayUsesMaterialBlur: true,
     quotePlacement: .aboveDial,
     revealBubbleStyle: .winnerOnStage
   )
 
   public static let sheerStage = DebateArenaMetrics(
-    trayBackgroundOpacity: 0.66,
-    trayUsesMaterialBlur: true,
+    trayBackgroundOpacity: 0.76,
+    trayUsesMaterialBlur: false,
     quotePlacement: .aboveDial,
     revealBubbleStyle: .winnerOnStage
   )
 
   public static let belowDialFooter = DebateArenaMetrics(
-    trayBackgroundOpacity: 0.82,
+    trayBackgroundOpacity: 0.76,
     trayUsesMaterialBlur: true,
     quotePlacement: .belowDial,
     revealBubbleStyle: .inFooter

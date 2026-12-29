@@ -136,7 +136,11 @@ public nonisolated enum HalfPointFormatter {
 public final class MatchFlowModel {
   public private(set) var screen: MatchFlowScreen = .home
   public private(set) var isShowingRoadmap: Bool = false
-  public private(set) var arenaMetrics: DebateArenaMetrics = .frostedEditorial
+  /// Optional debug launch-argument arena override; nil in normal runs so `theme.debateArena` drives layout.
+  public let debugArenaPresetOverride: DebateArenaMetrics?
+  public var arenaMetrics: DebateArenaMetrics {
+    debugArenaPresetOverride ?? .frostedEditorial
+  }
 
   // Candidate profile & opponent setup
   public private(set) var playerLook: CandidateLook = .boarMagnate
@@ -237,7 +241,8 @@ public final class MatchFlowModel {
     onlineDriver: (any MatchDriving)? = nil
   ) {
     self.defaultRules = rules
-    self.arenaMetrics = launchConfiguration?.resolvedArenaMetrics ?? .frostedEditorial
+    self.debugArenaPresetOverride =
+      launchConfiguration?.arenaPreset != nil ? launchConfiguration?.resolvedArenaMetrics : nil
     let resolvedSeed =
       launchConfiguration?.initialSeed ?? seed ?? UInt64.random(in: 1...UInt64.max)
     self.baseSeed = resolvedSeed
@@ -541,6 +546,9 @@ public final class MatchFlowModel {
       }
       return "Regroup on the next rotation."
     case .none:
+      if res.yourMove == nil && res.opponentMove == nil {
+        return "Both lecterns missed the bell."
+      }
       return "Same stance. Neither candidate scores."
     }
   }

@@ -121,25 +121,9 @@ public enum DebateResponses {
       turnIndex: turnIndex
     )
 
-    // Always preserve the bespoke prompt-specific line for the exact loyalty tier.
-    // Incorporate rival betrayal callouts only when the rival genuinely betrayed their own base
-    // (distance 2) on the previous turn AND we are returning fire by stealing their public base.
     let baseLine =
       pickLine(from: baseVariants, seed: seed)
       ?? fallbackLine(category: prompt.category, ideology: selectedIdeology, tier: tier)
-
-    if let last = lastRevealedTurn,
-      let oppMove = last.opponentMove,
-      LoyaltyTier.tier(pick: oppMove, categoryBase: last.opponentBase) == .betrayal,
-      selectedIdeology == opponentPublicCategoryBase,
-      tier == .betrayal,
-      baseVariants.isEmpty
-    {
-      let counterLine =
-        pickLine(from: rivalFlipCallouts(ideology: selectedIdeology), seed: seed) ?? baseLine
-      return CandidateRebuttal(ideology: selectedIdeology, loyaltyTier: tier, line: counterLine)
-    }
-
     return CandidateRebuttal(ideology: selectedIdeology, loyaltyTier: tier, line: baseLine)
   }
 
@@ -296,13 +280,6 @@ public enum DebateResponses {
       hash &*= prime
     }
     return hash
-  }
-
-  private static func rivalFlipCallouts(ideology: Ideology) -> [String] {
-    [
-      "My rival just flopped last turn, so I am stealing \(ideology.displayName) right off their desk!",
-      "If my opponent abandons their creed, I will wear \(ideology.displayName) better than they do!",
-    ]
   }
 
   private static let tieDeadlockLines: [String] = [

@@ -22,10 +22,9 @@ public struct DebateView: View {
       let isCompactSE = h < 700 || w < 380
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
+      let arena = model.debugArenaPresetOverride ?? theme.debateArena
       let effectiveTheme =
-        model.arenaMetrics == theme.debateArena
-        ? theme : theme.withDebateArena(model.arenaMetrics)
-      let arena = effectiveTheme.debateArena
+        arena == theme.debateArena ? theme : theme.withDebateArena(arena)
 
       let hasDebateModal =
         model.isShowingRoadmap || model.isShowingForfeitConfirm
@@ -118,11 +117,18 @@ public struct DebateView: View {
                 resolution.winner == .you
                 ? HalfPointFormatter.formatDelta(resolution.yourDeltaHalfPoints)
                 : HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints)
+              let burstShiftX: CGFloat =
+                switch resolution.winner {
+                case .you: isRegular ? 44 : 34
+                case .opponent: isRegular ? -44 : -34
+                case .none: 0
+                }
               RevealSurrealOverlay(
                 winner: resolution.winner,
                 deltaText: deltaVal,
-                avatarHeight: avatarH * 0.96
+                avatarHeight: avatarH * 0.88
               )
+              .offset(x: burstShiftX, y: isCompactSE ? -6 : -10)
               .padding(.bottom, avatarBottomPadding)
               .id(resolution.turnIndex)
             }
@@ -139,12 +145,12 @@ public struct DebateView: View {
             )
           }
 
-          // Upper-stage reveal matchup pill (never collides with starburst or online pills)
+          // Upper-stage reveal matchup pill (Row 2 countdown hides during reveal so 82/90 clears starburst)
           if model.isRevealingTurn, let resolution = model.lastResolution {
             VStack(spacing: 0) {
               revealMatchupPill(resolution: resolution)
                 .padding(
-                  .top, model.isOnlineMatch ? (isCompactSE ? 116 : 128) : (isCompactSE ? 58 : 70)
+                  .top, model.isOnlineMatch ? (isCompactSE ? 82 : 90) : (isCompactSE ? 56 : 68)
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.94)))
               Spacer(minLength: 0)

@@ -210,11 +210,11 @@ public struct BrassPinwheelView: View {
     let compactWin = HalfPointFormatter.formatCompactWin(winPts)
     let uniformTitleSize: CGFloat =
       if diameter < 236 {
-        9.8
+        9.2
       } else if diameter < 268 {
-        10.6
+        10.2
       } else {
-        11.4
+        11.2
       }
     let uniformMetaSize: CGFloat = diameter < 236 ? 10.5 : 11.2
 
@@ -233,7 +233,7 @@ public struct BrassPinwheelView: View {
         )
         .lineLimit(1)
         .minimumScaleFactor(0.72)
-        .padding(.horizontal, 1)
+        .padding(.horizontal, 2)
 
       if isFocused {
         Text("CAST \(compactWin)")
@@ -269,7 +269,7 @@ public struct BrassPinwheelView: View {
           .lineLimit(1)
       }
     }
-    .frame(width: radius * 0.78, height: max(48, radius * 0.44))
+    .frame(width: radius * 0.72, height: max(48, radius * 0.44))
     .offset(x: pos.x, y: pos.y)
     .accessibilityHidden(true)
   }

@@ -52,6 +52,7 @@ public actor InMemoryMatchStore: MatchStore {
   private var hallOfFame: [HallOfFamePlace] = []
   /// Badge names by user, then season.
   private var badges: [UUID: [String: String]] = [:]
+  private var badgeAwardedAt: [UUID: [String: Date]] = [:]
 
   public init(now: @escaping @Sendable () -> Date = { Date() }) {
     self.now = now
@@ -350,6 +351,7 @@ public actor InMemoryMatchStore: MatchStore {
       guard rank <= 10 else { continue }
       badges[user.id, default: [:]][seasonId] =
         rank == 1 ? "season_champion" : rank <= 3 ? "season_podium" : "season_top_ten"
+      badgeAwardedAt[user.id, default: [:]][seasonId] = now()
     }
     return ranked.count
   }
@@ -565,6 +567,15 @@ public actor InMemoryMatchStore: MatchStore {
       return deadline > current ? deadline : nil
     }
     let lastMatch = lastMatchSummary(for: userId)
+    let userBadges = (badges[userId] ?? [:]).keys.sorted(by: >).compactMap {
+      seasonId -> WireSeasonBadge? in
+      guard let raw = badges[userId]?[seasonId] else { return nil }
+      let awardedAt = badgeAwardedAt[userId]?[seasonId] ?? current
+      return WireSeasonBadge(
+        seasonId: seasonId,
+        badge: WireBadgeTier(rawValue: raw),
+        awardedAt: awardedAt)
+    }
     return AccountProfile(
       userId: user.id,
       username: user.username,
@@ -574,7 +585,8 @@ public actor InMemoryMatchStore: MatchStore {
       consentVersion: user.consentVersion,
       requiredConsentVersion: GameWire.currentConsentVersion,
       activeMatchId: activeMatch(for: userId),
-      lastMatch: lastMatch)
+      lastMatch: lastMatch,
+      badges: userBadges)
   }
 
   public func updateUsername(userId: UUID, username: String) async throws -> AccountProfile {
@@ -688,6 +700,7 @@ public actor InMemoryMatchStore: MatchStore {
       hallOfFame[index].look = nil
     }
     badges.removeValue(forKey: userId)
+    badgeAwardedAt.removeValue(forKey: userId)
     sessions = sessions.filter { $0.value.userId != userId }
     users.removeValue(forKey: userId)
     return .deleted(revocationId: revocationId)

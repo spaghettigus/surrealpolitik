@@ -98,6 +98,7 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
   public let requiredConsentVersion: Int
   public let activeMatchId: UUID?
   public let lastMatch: ClientLastMatch?
+  public let badges: [ClientSeasonBadge]
 
   public init(
     userId: UUID,
@@ -108,7 +109,8 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
     consentVersion: Int? = nil,
     requiredConsentVersion: Int = 1,
     activeMatchId: UUID? = nil,
-    lastMatch: ClientLastMatch? = nil
+    lastMatch: ClientLastMatch? = nil,
+    badges: [ClientSeasonBadge] = []
   ) {
     self.userId = userId
     self.username = username
@@ -119,6 +121,7 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
     self.requiredConsentVersion = requiredConsentVersion
     self.activeMatchId = activeMatchId
     self.lastMatch = lastMatch
+    self.badges = badges
   }
 }
 
@@ -368,6 +371,8 @@ public enum ClientHTTPErrorCode: Equatable, Hashable, Sendable {
   case unauthorized
   case accountNotFound
   case activeMatchInProgress
+  case invalidSeasonId
+  case seasonNotFound
   case internalError
   case unknown(String)
 }
@@ -476,7 +481,8 @@ extension ClientAccount {
       consentVersion: wire.consentVersion,
       requiredConsentVersion: wire.requiredConsentVersion,
       activeMatchId: wire.activeMatchId,
-      lastMatch: wire.lastMatch.map(ClientLastMatch.init(wire:))
+      lastMatch: wire.lastMatch.map(ClientLastMatch.init(wire:)),
+      badges: wire.badges.map(ClientSeasonBadge.init(wire:))
     )
   }
 }
@@ -540,6 +546,8 @@ extension ClientHTTPErrorCode {
     case .unauthorized: self = .unauthorized
     case .accountNotFound: self = .accountNotFound
     case .activeMatchInProgress: self = .activeMatchInProgress
+    case .invalidSeasonId: self = .invalidSeasonId
+    case .seasonNotFound: self = .seasonNotFound
     case .internalError: self = .internalError
     case .unknown(let raw): self = .unknown(raw)
     }

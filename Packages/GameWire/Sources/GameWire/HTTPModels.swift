@@ -92,6 +92,7 @@ public struct AccountProfile: Codable, Hashable, Sendable {
   public let requiredConsentVersion: Int
   public let activeMatchId: UUID?
   public let lastMatch: LastMatchSummary?
+  public let badges: [WireSeasonBadge]
 
   public init(
     userId: UUID,
@@ -102,7 +103,8 @@ public struct AccountProfile: Codable, Hashable, Sendable {
     consentVersion: Int? = nil,
     requiredConsentVersion: Int = GameWire.currentConsentVersion,
     activeMatchId: UUID? = nil,
-    lastMatch: LastMatchSummary? = nil
+    lastMatch: LastMatchSummary? = nil,
+    badges: [WireSeasonBadge] = []
   ) {
     self.userId = userId
     self.username = username
@@ -113,6 +115,21 @@ public struct AccountProfile: Codable, Hashable, Sendable {
     self.requiredConsentVersion = requiredConsentVersion
     self.activeMatchId = activeMatchId
     self.lastMatch = lastMatch
+    self.badges = badges
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    userId = try container.decode(UUID.self, forKey: .userId)
+    username = try container.decodeIfPresent(String.self, forKey: .username)
+    usernameNextChangeAt = try container.decodeIfPresent(Date.self, forKey: .usernameNextChangeAt)
+    currentSeasonElo = try container.decode(Int.self, forKey: .currentSeasonElo)
+    lifetimeBestElo = try container.decode(Int.self, forKey: .lifetimeBestElo)
+    consentVersion = try container.decodeIfPresent(Int.self, forKey: .consentVersion)
+    requiredConsentVersion = try container.decode(Int.self, forKey: .requiredConsentVersion)
+    activeMatchId = try container.decodeIfPresent(UUID.self, forKey: .activeMatchId)
+    lastMatch = try container.decodeIfPresent(LastMatchSummary.self, forKey: .lastMatch)
+    badges = try container.decodeIfPresent([WireSeasonBadge].self, forKey: .badges) ?? []
   }
 }
 
@@ -181,6 +198,8 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
   case unauthorized
   case accountNotFound
   case activeMatchInProgress
+  case invalidSeasonId
+  case seasonNotFound
   case internalError
   case unknown(String)
 
@@ -196,6 +215,8 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case .unauthorized: "unauthorized"
     case .accountNotFound: "accountNotFound"
     case .activeMatchInProgress: "activeMatchInProgress"
+    case .invalidSeasonId: "invalidSeasonId"
+    case .seasonNotFound: "seasonNotFound"
     case .internalError: "internalError"
     case .unknown(let value): value
     }
@@ -213,6 +234,8 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case "unauthorized": self = .unauthorized
     case "accountNotFound": self = .accountNotFound
     case "activeMatchInProgress": self = .activeMatchInProgress
+    case "invalidSeasonId": self = .invalidSeasonId
+    case "seasonNotFound": self = .seasonNotFound
     case "internalError": self = .internalError
     default: self = .unknown(rawValue)
     }

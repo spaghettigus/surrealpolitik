@@ -7,18 +7,22 @@ Vapor 4 + Postgres 17 backend for online matches. `ServerRuntime` owns and order
 - `Matchmaking`: `MatchmakerActor` pairs queued players by rating.
 - `Rooms`: one `MatchRoomActor` per live match, found through `RoomRegistry`.
 - `Store`, `Migrations`, `Auth`: durable matches, the schema, and session-token lookup.
-- `League`: Elo ratings and the quarterly season rollover.
+- `League`: Elo ratings, quarterly season rollover, dedicated `.reports` analytics store, single-flight `LeagueCache`, and leaderboard / Hall of Fame / meta report routes.
 
 | Route | Answers |
 |---|---|
 | `POST /v1/auth/apple/challenge` | Issues a single-use Sign in with Apple nonce (5-minute TTL). Rate-limited per client IP (`429`). |
 | `POST /v1/auth/apple` | Verifies the nonce and RS256 Apple identity token, exchanges the authorization code, encrypts the refresh token, and issues a 90-day sliding bearer session. Rate-limited per client IP (`429`). |
 | `POST /v1/auth/signout` | Authenticated. Revokes the bearer session and closes any live WebSocket for that user with `4004`. |
-| `GET /v1/account` | Authenticated. Returns `AccountProfile` (stage name, cooldown, Elo, consent version, `activeMatchId`, `lastMatch`). |
+| `GET /v1/account` | Authenticated. Returns `AccountProfile` (stage name, cooldown, Elo, consent version, `activeMatchId`, `lastMatch`, `badges`). |
 | `PUT /v1/account/username` | Authenticated. Claims or updates the player's stage name (`409` on case-insensitive clash, `429` during 30-day cooldown). |
 | `PUT /v1/account/consent` | Authenticated. Records acceptance of the current `bases_consent_version`. |
 | `DELETE /v1/account/consent` | Authenticated. Withdraws consent, evicts any queued ticket, clears finished match bases, and clears active match bases when the match finishes. |
 | `DELETE /v1/account` | Authenticated. Evicts any queued ticket, forfeits any active match (`forfeitQuit`), atomically scrubs match seats, turn latency and Hall of Fame places, deletes the user, sessions and badges, closes live sockets (`4004`), and revokes the Apple refresh token via the `apple_revocations` outbox (`204`, or `409 activeMatchInProgress` on race). |
+| `GET /v1/leaderboard` | Authenticated. Returns current season top-100 ranked players and the caller's standing (cached 60 s via `LeagueCache` over the dedicated `.reports` pool). |
+| `GET /v1/hall-of-fame` | Authenticated. Returns the latest finalized (or currently closing) season's Hall of Fame and available seasons (cached 1 h). |
+| `GET /v1/seasons/:seasonId/hall-of-fame` | Authenticated. Returns the requested `YYYY-QN` season's Hall of Fame (`400 invalidSeasonId`, `404 seasonNotFound`, cached 1 h). |
+| `GET /v1/reports/meta` | Authenticated. Returns whole-count matchup matrix, base loyalty, pick speed, and popular parts reports for the current or `?season=YYYY-QN` season once at least 10 distinct players have finished matches (`400 invalidSeasonId`, cached 1 h). |
 | `POST /v1/apple/notifications` | Public, rate-limited. Verifies Apple's signed RS256 Server-to-Server notification JWT against cached JWKS (`401` on invalid signature/aud/iss). Revokes all sessions and closes sockets (`4004`) on `consent-revoked`; forfeits, scrubs, and deletes the account without enqueuing `/auth/revoke` on `account-deleted`; returns `200` idempotently for unknown subjects or event types. |
 | `POST /v1/auth/test-signin-local` | Debug builds only (`#if DEBUG`), non-production, and only when `SURREALPOLITIK_TEST_SIGNIN=1`. Issues a local test session. |
 | `WS /v1/ws` | Upgrades a request with a valid `Authorization: Bearer` token. `401` without one, `503` while draining or when too many tokens are being looked up at once. Re-verifies session activity before sending `hello`. |
@@ -193,4 +197,5 @@ build submitted by hand, `COMMIT_SHA`:
 - Build the room's `MatchState` from the profiles in `CreatedMatchRecord`, not from the ones sent to
   `createMatch`: only the scheduled categories are stored, and `MatchRebuilder` replays from those.
 - `PostgresMatchStore` takes a closure, `{ app.db(.psql) }`, so operations spread across event loops.
+- `PostgresLeagueReportStore` runs exclusively on `{ app.db(.reports) }` (1 connection per event loop) inside a `REPEATABLE READ, READ ONLY` transaction with `statement_timeout = '5s'` and `max_parallel_workers_per_gather = 0`, fronted by `LeagueCache` (60 s TTL for leaderboard, 3,600 s TTL for Hall of Fame and meta reports, invalidated on account deletion, username change, consent withdrawal, and season rollover).
 - `InMemoryMatchStore` is the fake for actor tests. `StoreTests` runs each contract against both.

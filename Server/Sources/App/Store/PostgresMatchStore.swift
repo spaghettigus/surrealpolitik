@@ -980,6 +980,20 @@ public struct PostgresMatchStore: MatchStore {
       "SELECT match_id FROM match_players WHERE user_id = \(bind: userId) AND is_active"
     ).first()?.decode(column: "match_id", as: UUID.self)
     let lastMatch = try await loadLastMatchSummary(userId: userId, on: sql)
+    let badgeRows = try await sql.raw(
+      """
+      SELECT season_id, badge, awarded_at
+      FROM user_badges
+      WHERE user_id = \(bind: userId)
+      ORDER BY season_id DESC
+      """
+    ).all()
+    let badges = try badgeRows.map { badgeRow in
+      WireSeasonBadge(
+        seasonId: try badgeRow.decode(column: "season_id", as: String.self),
+        badge: WireBadgeTier(rawValue: try badgeRow.decode(column: "badge", as: String.self)),
+        awardedAt: try badgeRow.decode(column: "awarded_at", as: Date.self))
+    }
 
     return AccountProfile(
       userId: try row.decode(column: "id", as: UUID.self),
@@ -990,7 +1004,8 @@ public struct PostgresMatchStore: MatchStore {
       consentVersion: try row.decode(column: "bases_consent_version", as: Int?.self),
       requiredConsentVersion: GameWire.currentConsentVersion,
       activeMatchId: activeMatchId,
-      lastMatch: lastMatch)
+      lastMatch: lastMatch,
+      badges: badges)
   }
 
   private func loadLastMatchSummary(

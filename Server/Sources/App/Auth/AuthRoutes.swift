@@ -181,6 +181,7 @@ enum AuthRoutes {
       do {
         let profile = try await runtime.store.updateUsername(
           userId: user.userId, username: body.username)
+        await runtime.onLeagueDataChanged?()
         return try wireResponse(.ok, profile)
       } catch MatchStoreError.usernameTaken {
         return try errorResponse(
@@ -221,6 +222,7 @@ enum AuthRoutes {
       do {
         let profile = try await runtime.store.withdrawConsent(userId: user.userId)
         await runtime.matchmaker.evictUser(user.userId)
+        await runtime.onLeagueDataChanged?()
         return try wireResponse(.ok, profile)
       } catch MatchStoreError.accountNotFound {
         return try errorResponse(.notFound, code: .accountNotFound, message: "Account not found.")
@@ -277,7 +279,7 @@ enum AuthRoutes {
   }
 }
 
-private struct AuthenticatedUserGuardMiddleware: AsyncMiddleware {
+struct AuthenticatedUserGuardMiddleware: AsyncMiddleware {
   func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
     guard request.auth.has(AuthenticatedUser.self) else {
       return try AuthRoutes.errorResponse(

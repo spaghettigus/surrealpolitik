@@ -123,9 +123,14 @@ struct HTTPModelsTests {
       lastMatch: nil
     )
     let expectedMinimal =
-      #"{"currentSeasonElo":1200,"lifetimeBestElo":1200,"requiredConsentVersion":1,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"}"#
+      #"{"badges":[],"currentSeasonElo":1200,"lifetimeBestElo":1200,"requiredConsentVersion":1,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"}"#
     #expect(try Self.encodeJSON(minimal) == expectedMinimal)
     #expect(try Self.decodeJSON(expectedMinimal, as: AccountProfile.self) == minimal)
+
+    // Legacy JSON without `"badges"` still decodes cleanly to an empty array.
+    let legacyMinimal =
+      #"{"currentSeasonElo":1200,"lifetimeBestElo":1200,"requiredConsentVersion":1,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"}"#
+    #expect(try Self.decodeJSON(legacyMinimal, as: AccountProfile.self) == minimal)
 
     let lastMatch = LastMatchSummary(
       matchId: Self.fixedMatchId,
@@ -150,7 +155,7 @@ struct HTTPModelsTests {
       lastMatch: lastMatch
     )
     let expectedFull =
-      #"{"activeMatchId":"11111111-2222-3333-4444-555555555555","consentVersion":1,"currentSeasonElo":1345,"lastMatch":{"finishedAt":"2026-01-01T12:30:45Z","forfeitedBy":"you","matchId":"11111111-2222-3333-4444-555555555555","opponentLook":{"accessory":"top_hat","accessoryColor":"vermilion","arms":"claws","ears":"tusked","eyes":"monocle","face":"boar","legs":"spats","mouth":"snout_cigar","outfit":"morning_coat"},"opponentTotalHalfPoints":8,"opponentUsername":"Lord_Clockwork","outcome":"opponentWon","reason":"forfeitMissedTurns","yourTotalHalfPoints":2},"lifetimeBestElo":1410,"requiredConsentVersion":1,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","username":"Duke_Surreal","usernameNextChangeAt":"2026-01-31T00:00:00Z"}"#
+      #"{"activeMatchId":"11111111-2222-3333-4444-555555555555","badges":[],"consentVersion":1,"currentSeasonElo":1345,"lastMatch":{"finishedAt":"2026-01-01T12:30:45Z","forfeitedBy":"you","matchId":"11111111-2222-3333-4444-555555555555","opponentLook":{"accessory":"top_hat","accessoryColor":"vermilion","arms":"claws","ears":"tusked","eyes":"monocle","face":"boar","legs":"spats","mouth":"snout_cigar","outfit":"morning_coat"},"opponentTotalHalfPoints":8,"opponentUsername":"Lord_Clockwork","outcome":"opponentWon","reason":"forfeitMissedTurns","yourTotalHalfPoints":2},"lifetimeBestElo":1410,"requiredConsentVersion":1,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","username":"Duke_Surreal","usernameNextChangeAt":"2026-01-31T00:00:00Z"}"#
     #expect(try Self.encodeJSON(full) == expectedFull)
     #expect(try Self.decodeJSON(expectedFull, as: AccountProfile.self) == full)
   }
@@ -174,7 +179,7 @@ struct HTTPModelsTests {
       account: account
     )
     let expected =
-      #"{"account":{"consentVersion":1,"currentSeasonElo":1200,"lifetimeBestElo":1200,"requiredConsentVersion":1,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","username":"Duke_Surreal"},"expiresAt":"2026-04-01T00:00:00Z","sessionToken":"c2Vzc2lvbi10b2tlbi0zMi1ieXRlcw"}"#
+      #"{"account":{"badges":[],"consentVersion":1,"currentSeasonElo":1200,"lifetimeBestElo":1200,"requiredConsentVersion":1,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","username":"Duke_Surreal"},"expiresAt":"2026-04-01T00:00:00Z","sessionToken":"c2Vzc2lvbi10b2tlbi0zMi1ieXRlcw"}"#
     #expect(try Self.encodeJSON(value) == expected)
     #expect(try Self.decodeJSON(expected, as: AuthSessionResponse.self) == value)
   }
@@ -223,6 +228,8 @@ struct HTTPModelsTests {
       (.unauthorized, #""unauthorized""#),
       (.accountNotFound, #""accountNotFound""#),
       (.activeMatchInProgress, #""activeMatchInProgress""#),
+      (.invalidSeasonId, #""invalidSeasonId""#),
+      (.seasonNotFound, #""seasonNotFound""#),
       (.internalError, #""internalError""#),
     ]
 

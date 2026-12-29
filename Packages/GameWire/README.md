@@ -14,6 +14,7 @@ ends encode and decode with the same code.
 | `WireEnums` | Reasons, error codes, outcomes and the match phase. |
 | `WireProjector` | Turns a `MatchState` into what one seat may see. `JoinQueueValidator` checks a request to queue. |
 | `HTTPModels` | Typed HTTP request and response DTOs for auth, account, consent, `LastMatchSummary`, `HTTPErrorResponse`, and `WireJSON`. |
+| `LeagueModels` | Typed HTTP response DTOs for seasonal badges, leaderboard, Hall of Fame, and the 4 meta reports. |
 
 ## The envelope
 

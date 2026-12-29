@@ -20,6 +20,7 @@ public func configure(
     """)
   ServerMigrations.register(on: app)
   let store = PostgresMatchStore(database: { app.db(.psql) })
+  let reportStore = PostgresLeagueReportStore(database: { app.db(.reports) })
   let appleSignIn: AppleSignInService<ContinuousClock>?
   if startsBackgroundWork {
     let cipher = try AppleTokenCipher.fromEnvironment(for: app.environment)
@@ -36,6 +37,7 @@ public func configure(
     startsBackgroundWork: startsBackgroundWork,
     appleSignIn: appleSignIn,
     registerAuthRoutes: startsBackgroundWork,
+    reportStore: reportStore,
     checkDatabase: { try await store.ping() })
 }
 
@@ -51,6 +53,8 @@ public func configure<C: Clock>(
   registerAuthRoutes: Bool = true,
   authRateLimit: Int = AuthRateLimiter<C>.defaultLimit,
   authRateWindow: Duration = AuthRateLimiter<C>.defaultWindow,
+  reportStore: (any LeagueReportStore)? = nil,
+  leagueCache: LeagueCache<C>? = nil,
   onLeagueDataChanged: (@Sendable () async -> Void)? = nil,
   checkDatabase: @escaping @Sendable () async throws -> Void = {}
 ) throws -> ServerRuntime<C> where C.Duration == Duration {
@@ -86,14 +90,25 @@ public func configure<C: Clock>(
     resolvedRevocationOutbox = nil
   }
 
+  let resolvedLeagueCache =
+    leagueCache
+    ?? LeagueCache(store: reportStore ?? InMemoryLeagueReportStore(), clock: clock)
+  let combinedOnLeagueDataChanged: @Sendable () async -> Void = {
+    await resolvedLeagueCache.invalidateAll()
+    if let onLeagueDataChanged {
+      await onLeagueDataChanged()
+    }
+  }
+
   let runtime = ServerRuntime(
     store: store, clock: clock, config: config, notifications: notifications,
     startsBackgroundWork: startsBackgroundWork, logger: app.logger,
-    revocationOutbox: resolvedRevocationOutbox, onLeagueDataChanged: onLeagueDataChanged)
+    revocationOutbox: resolvedRevocationOutbox,
+    onLeagueDataChanged: combinedOnLeagueDataChanged)
   app.asyncCommands.use(
     SeasonRolloverCommand(
       service: SeasonRolloverService(
-        store: store, logger: app.logger, onLeagueDataChanged: onLeagueDataChanged),
+        store: store, logger: app.logger, onLeagueDataChanged: combinedOnLeagueDataChanged),
       clock: clock, config: config),
     as: "season-rollover")
   app.http.server.configuration.shutdownTimeout = .seconds(Int64(config.serverShutdownSeconds))
@@ -106,6 +121,7 @@ public func configure<C: Clock>(
     maxGlobalRequestsPerWindow: 1_000, clock: clock)
   routes(
     app, runtime: runtime, appleSignIn: resolvedAppleSignIn,
+    leagueCache: resolvedLeagueCache,
     authRateLimiter: authRateLimiter, notificationRateLimiter: notificationRateLimiter,
     checkDatabase: checkDatabase)
   return runtime
@@ -114,6 +130,7 @@ public func configure<C: Clock>(
 private func routes<C: Clock>(
   _ app: Application, runtime: ServerRuntime<C>,
   appleSignIn: AppleSignInService<C>?,
+  leagueCache: LeagueCache<C>,
   authRateLimiter: AuthRateLimiter<C>,
   notificationRateLimiter: AuthRateLimiter<C>,
   checkDatabase: @escaping @Sendable () async throws -> Void
@@ -169,6 +186,7 @@ private func routes<C: Clock>(
       accountDeletion: accountDeletion, rateLimiter: authRateLimiter,
       notificationRateLimiter: notificationRateLimiter)
   }
+  LeagueRoutes.register(on: app, sessions: sessions, cache: leagueCache)
   #if DEBUG
     DebugTestSignIn.register(on: app, store: runtime.store)
   #endif

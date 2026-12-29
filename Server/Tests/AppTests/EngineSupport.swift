@@ -218,7 +218,7 @@ final class FlakyStore: MatchStore {
   func findUserId(byAppleSub appleSub: String) async throws -> UUID? {
     try await base.findUserId(byAppleSub: appleSub)
   }
-  func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws -> AccountDeletionResult {
+  func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws -> UserDeletionOutcome {
     try await base.deleteAccount(userId: userId, enqueueRevocation: enqueueRevocation)
   }
   func claimDueAppleRevocations(limit: Int, leaseSeconds: Int) async throws

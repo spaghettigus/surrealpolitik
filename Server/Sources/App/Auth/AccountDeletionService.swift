@@ -31,9 +31,9 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
   @discardableResult
   public func deleteAccount(
     userId: UUID, enqueueRevocation: Bool, retryOnActiveMatch: Bool = false
-  ) async throws -> AccountDeletionResult {
+  ) async throws -> UserDeletionOutcome {
     let maxAttempts = retryOnActiveMatch ? 2 : 1
-    var lastResult: AccountDeletionResult = .notFound
+    var lastResult: UserDeletionOutcome = .notFound
 
     for deletionAttempt in 0..<maxAttempts {
       // 1. Evict user from matchmaking queue and wait for any in-flight pairing involving them.

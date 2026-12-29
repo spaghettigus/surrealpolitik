@@ -72,7 +72,7 @@ public protocol MatchStore: Sendable {
   func updateConsent(userId: UUID, version: Int) async throws -> AccountProfile
   func withdrawConsent(userId: UUID) async throws -> AccountProfile
   func findUserId(byAppleSub appleSub: String) async throws -> UUID?
-  func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws -> AccountDeletionResult
+  func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws -> UserDeletionOutcome
   func claimDueAppleRevocations(limit: Int, leaseSeconds: Int) async throws
     -> [AppleRevocationRecord]
   func claimAppleRevocation(id: UUID, leaseSeconds: Int) async throws -> AppleRevocationRecord?

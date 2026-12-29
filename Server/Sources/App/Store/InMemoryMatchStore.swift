@@ -513,7 +513,7 @@ public actor InMemoryMatchStore: MatchStore {
   }
 
   public func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws
-    -> AccountDeletionResult
+    -> UserDeletionOutcome
   {
     await beforeWrite?()
     guard let user = users[userId] else { return .notFound }

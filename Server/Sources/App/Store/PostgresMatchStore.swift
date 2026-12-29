@@ -603,7 +603,7 @@ public struct PostgresMatchStore: MatchStore {
   }
 
   public func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws
-    -> AccountDeletionResult
+    -> UserDeletionOutcome
   {
     try await transaction { sql in
       guard

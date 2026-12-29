@@ -11,6 +11,7 @@ let package = Package(
   ],
   dependencies: [
     .package(path: "../GameCore"),
+    .package(path: "../GameClient"),
     .package(url: "https://github.com/rive-app/rive-ios", from: "6.32.1"),
   ],
   targets: [
@@ -18,6 +19,7 @@ let package = Package(
       name: "GameUI",
       dependencies: [
         "GameCore",
+        "GameClient",
         .product(name: "RiveRuntime", package: "rive-ios"),
       ],
       resources: [
@@ -30,7 +32,7 @@ let package = Package(
     ),
     .testTarget(
       name: "GameUITests",
-      dependencies: ["GameUI", "GameCore"],
+      dependencies: ["GameUI", "GameCore", "GameClient"],
       swiftSettings: [
         .defaultIsolation(MainActor.self),
         .treatAllWarnings(as: .error),

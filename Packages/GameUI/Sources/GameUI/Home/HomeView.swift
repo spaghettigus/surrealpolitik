@@ -1,16 +1,19 @@
 import GameCore
 import SwiftUI
 
-/// Sunlit 1920s Theater Home screen: live full-body Rive candidate center stage,
-/// clean difficulty selector, Start Debate primary button, and Alignment Quiz / Wardrobe access.
+/// Fine Cotton Broadsheet Option A Home screen: live full-body Rive candidate center stage,
+/// editorial white-paper top pills (Brand, Account/Sign In, Mute), primary Play Online CTA,
+/// Practice + Strategy menu row, and Alignment Quiz / Wardrobe utility row.
 public struct HomeView: View {
   public let model: MatchFlowModel
+  public let accountModel: AccountSessionModel?
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-  public init(model: MatchFlowModel) {
+  public init(model: MatchFlowModel, accountModel: AccountSessionModel? = nil) {
     self.model = model
+    self.accountModel = accountModel
   }
 
   public var body: some View {
@@ -30,7 +33,7 @@ public struct HomeView: View {
         )
 
         VStack(spacing: 0) {
-          topBar
+          topBar(isCompactSE: isCompactSE)
             .frame(maxWidth: contentMaxW)
             .padding(.horizontal, 16)
             .padding(.top, isCompactSE ? 4 : 8)
@@ -64,29 +67,71 @@ public struct HomeView: View {
         }
         .frame(width: w, height: h)
 
-        if let errorMessage = model.errorMessage {
-          SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
-            .frame(maxWidth: contentMaxW)
-            .padding(.horizontal, 16)
-            .padding(.top, isCompactSE ? 58 : 70)
+        if let notice = activeBannerMessage {
+          SurrealErrorBanner(message: notice) {
+            model.dismissError()
+            accountModel?.dismissBannerNotice()
+          }
+          .frame(maxWidth: contentMaxW)
+          .padding(.horizontal, 16)
+          .padding(.top, isCompactSE ? 58 : 70)
         }
       }
     }
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
 
-  private var topBar: some View {
-    HStack {
+  private var activeBannerMessage: String? {
+    let parts = [model.errorMessage, accountModel?.bannerNotice].compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " ")
+  }
+
+  private func topBar(isCompactSE: Bool) -> some View {
+    HStack(spacing: 8) {
       Text("SURREALPOLITIK")
-        .font(.system(.subheadline, design: .serif, weight: .bold))
-        .tracking(2.0)
+        .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
+        .tracking(isCompactSE ? 1.0 : 1.3)
         .foregroundStyle(theme.palette.inkPrimary)
-        .padding(.horizontal, 14)
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        .padding(.horizontal, isCompactSE ? 10 : 12)
         .frame(minHeight: theme.metrics.minTapTarget)
         .editorialFloatingPill()
+        .layoutPriority(1)
         .accessibilityAddTraits(.isHeader)
 
-      Spacer(minLength: 8)
+      Spacer(minLength: 4)
+
+      if let accountModel {
+        Button {
+          accountModel.openAccountOrSignIn()
+        } label: {
+          HStack(spacing: 5) {
+            Image(
+              systemName: accountModel.isSignedIn ? "person.crop.circle.fill" : "person.crop.circle"
+            )
+            .font(.caption.weight(.bold))
+            .foregroundStyle(
+              accountModel.isSignedIn ? theme.palette.youGold : theme.palette.inkSecondary
+            )
+            Text(accountModel.homeAccountPillTitle)
+              .font(theme.typography.hudPill)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.76)
+          }
+          .padding(.horizontal, isCompactSE ? 10 : 13)
+          .frame(minHeight: theme.metrics.minTapTarget)
+          .editorialFloatingPill()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home.accountButton")
+        .accessibilityLabel(
+          accountModel.isSignedIn
+            ? "Account, \(accountModel.homeAccountPillTitle)"
+            : "Sign In"
+        )
+      }
 
       Button {
         model.toggleMute()
@@ -105,8 +150,8 @@ public struct HomeView: View {
   }
 
   private func homeSheet(isCompactSE: Bool) -> some View {
-    VStack(spacing: isCompactSE ? 10 : 14) {
-      VStack(spacing: 4) {
+    VStack(spacing: isCompactSE ? 10 : 12) {
+      VStack(spacing: 3) {
         Text("The Grand Debate")
           .font(
             isCompactSE
@@ -118,51 +163,20 @@ public struct HomeView: View {
           .font(theme.typography.questionDetail)
           .foregroundStyle(theme.palette.inkSecondary)
           .multilineTextAlignment(.center)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
       }
 
-      // Opponent strategy selector (explicitly labeled for new players)
-      VStack(alignment: .leading, spacing: 5) {
-        Text("RIVAL STYLE")
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkSecondary)
-
-        HStack(spacing: 6) {
-          ForEach(ComputerStrategy.allCases, id: \.self) { strategy in
-            let isSelected = model.selectedStrategy == strategy
-            Button {
-              model.selectStrategy(strategy)
-            } label: {
-              Text(model.strategyDisplayName(strategy))
-                .font(theme.typography.jewelBadge)
-                .foregroundStyle(isSelected ? theme.palette.inkPrimary : theme.palette.inkSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background(
-                  isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
-                  in: RoundedRectangle(cornerRadius: 11)
-                )
-                .overlay {
-                  RoundedRectangle(cornerRadius: 11)
-                    .stroke(
-                      isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-                      lineWidth: isSelected ? 1.6 : 1
-                    )
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("home.strategy.\(strategy.rawValue)")
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-          }
-        }
-      }
-
-      // Primary CTA: Start Debate
+      // Primary full-width Editorial Ink Black CTA: Play Online
       Button {
-        model.startMatch()
+        if let accountModel {
+          accountModel.requestPlayOnline()
+        } else {
+          model.startOnlineMatch()
+        }
       } label: {
         HStack(spacing: 8) {
-          Text("Start Debate")
+          Text("Play Online")
           Image(systemName: "arrow.right")
             .font(.subheadline.weight(.bold))
         }
@@ -172,9 +186,63 @@ public struct HomeView: View {
         .background(theme.palette.hudEspresso, in: Capsule())
       }
       .buttonStyle(.plain)
-      .accessibilityIdentifier("home.startDebateButton")
+      .accessibilityIdentifier("home.playOnlineButton")
 
-      // Quiet secondary utility row: Alignment Quiz & Wardrobe
+      // Secondary row: Practice + Strategy menu pill
+      HStack(spacing: 10) {
+        Button {
+          model.startMatch()
+        } label: {
+          Text("Practice")
+            .font(theme.typography.actionButton)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(theme.palette.vellumElevated, in: Capsule())
+            .overlay(
+              Capsule().stroke(theme.palette.inkPrimary.opacity(0.65), lineWidth: 1.2)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home.startDebateButton")
+        .accessibilityLabel(
+          "Practice against computer, \(model.strategyDisplayName(model.selectedStrategy))")
+
+        Menu {
+          ForEach(ComputerStrategy.allCases, id: \.self) { strategy in
+            Button {
+              model.selectStrategy(strategy)
+            } label: {
+              if model.selectedStrategy == strategy {
+                Label(model.strategyDisplayName(strategy), systemImage: "checkmark")
+              } else {
+                Text(model.strategyDisplayName(strategy))
+              }
+            }
+            .accessibilityIdentifier("home.strategy.\(strategy.rawValue)")
+          }
+        } label: {
+          HStack(spacing: 5) {
+            Text(model.strategyDisplayName(model.selectedStrategy))
+              .font(theme.typography.actionButton)
+              .lineLimit(1)
+              .minimumScaleFactor(0.76)
+            Image(systemName: "chevron.down")
+              .font(.caption2.weight(.bold))
+          }
+          .foregroundStyle(theme.palette.youGoldDeep)
+          .padding(.horizontal, 14)
+          .frame(minWidth: 124, minHeight: 46)
+          .background(theme.palette.youGoldSurface, in: Capsule())
+          .overlay(
+            Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 1.2)
+          )
+        }
+        .accessibilityIdentifier("home.strategyMenu")
+        .accessibilityLabel(
+          "Practice rival style, \(model.strategyDisplayName(model.selectedStrategy))")
+      }
+
+      // Utility row: Alignment Quiz & Wardrobe
       HStack(spacing: 10) {
         Button {
           model.openAlignmentQuiz()
@@ -184,6 +252,8 @@ public struct HomeView: View {
               .font(.caption.weight(.bold))
               .foregroundStyle(theme.palette.youGoldDeep)
             Text("Alignment Quiz")
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
           }
           .font(theme.typography.sliceMeta)
           .foregroundStyle(theme.palette.inkPrimary)
@@ -202,6 +272,8 @@ public struct HomeView: View {
               .font(.caption.weight(.bold))
               .foregroundStyle(theme.palette.inkPrimary)
             Text("Wardrobe")
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
           }
           .font(theme.typography.sliceMeta)
           .foregroundStyle(theme.palette.inkPrimary)

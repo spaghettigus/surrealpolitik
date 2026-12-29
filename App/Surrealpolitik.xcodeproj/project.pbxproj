@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		A00000070000000000000001 /* GameUI in Frameworks */ = {isa = PBXBuildFile; productRef = A00000060000000000000001 /* GameUI */; };
+		A00000070000000000000002 /* GameClient in Frameworks */ = {isa = PBXBuildFile; productRef = A00000060000000000000002 /* GameClient */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -25,6 +26,8 @@
 		A00000040000000000000002 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		A00000040000000000000003 /* GameUI */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = GameUI; path = ../Packages/GameUI; sourceTree = "<group>"; };
 		A00000040000000000000004 /* SurrealpolitikUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SurrealpolitikUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000040000000000000005 /* GameClient */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = GameClient; path = ../Packages/GameClient; sourceTree = "<group>"; };
+		A00000040000000000000006 /* Surrealpolitik.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Surrealpolitik.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -46,6 +49,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A00000070000000000000001 /* GameUI in Frameworks */,
+				A00000070000000000000002 /* GameClient in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,7 +69,9 @@
 				A00000030000000000000001 /* Sources */,
 				A00000030000000000000002 /* UITests */,
 				A00000020000000000000003 /* Config */,
+				A00000040000000000000006 /* Surrealpolitik.entitlements */,
 				A00000040000000000000003 /* GameUI */,
+				A00000040000000000000005 /* GameClient */,
 				A00000020000000000000002 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -108,6 +114,7 @@
 			name = Surrealpolitik;
 			packageProductDependencies = (
 				A00000060000000000000001 /* GameUI */,
+				A00000060000000000000002 /* GameClient */,
 			);
 			productName = Surrealpolitik;
 			productReference = A00000040000000000000001 /* Surrealpolitik.app */;
@@ -162,6 +169,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				A00000050000000000000001 /* XCLocalSwiftPackageReference "../Packages/GameUI" */,
+				A00000050000000000000002 /* XCLocalSwiftPackageReference "../Packages/GameClient" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A00000020000000000000002 /* Products */;
@@ -257,6 +265,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = A00000040000000000000002 /* Base.xcconfig */;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Surrealpolitik.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -267,6 +276,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = A00000040000000000000002 /* Base.xcconfig */;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Surrealpolitik.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -346,12 +356,20 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Packages/GameUI;
 		};
+		A00000050000000000000002 /* XCLocalSwiftPackageReference "../Packages/GameClient" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Packages/GameClient;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		A00000060000000000000001 /* GameUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = GameUI;
+		};
+		A00000060000000000000002 /* GameClient */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GameClient;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

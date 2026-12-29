@@ -7,12 +7,13 @@ question goes to [`GameCore`](../GameCore/README.md).
 
 | Folder | What it holds |
 |---|---|
-| `Flow/` | Start here. `SurrealpolitikRootView` picks the screen; `MatchFlowModel` is the one model every screen reads; `MatchDriving` and `LocalMatchDriver` decouple match execution from the UI model. |
+| `Flow/` | Start here. `SurrealpolitikRootView` picks the screen and overlays online modals; `MatchFlowModel` owns match and screen state; `AccountSessionModel` owns Sign in with Apple, stage name, consent, and deletion; `MatchDriving`, `LocalMatchDriver`, and `OnlineMatchDriver` decouple match execution from the UI model. |
 | `Home/`, `Quiz/`, `Wardrobe/` | One screen each: the lobby, the Alignment Quiz, the candidate customizer. |
 | `Match/` | The debate arena (`DebateView`), its pinwheel and roadmap sheet, and the result screen. |
+| `Online/` | Fine Cotton Broadsheet online modals: `EditorialModalCard`, `MatchmakingQueueSheet`, `SignInSheet`, `StageNameSheet`, `ConsentSheet`, `AccountSheet`, and confirmation/notice dialogs (`OnlineDialogs`). |
 | `Avatar/` | `AvatarView`, the only way a screen draws a candidate, and the Rive engine behind it. |
 | `Theme/` | `SurrealpolitikTheme` (Fine Cotton Broadsheet palette, typography, metrics) and shared theater pieces: illustrated backdrop, floor, editorial paper sheets, floating pills, and error banner. |
-| `Services/` | What touches the device: sound out and the saved profile. Each is a protocol with a silent or in-memory stand-in. |
+| `Services/` | What touches the device: sound out, the saved profile, `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), and debug-only test launch support. Each is behind a protocol with a silent or in-memory stand-in. |
 | `Resources/` | The four built `.riv` rigs (sources in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md)) and the five bundled Fine Cotton Broadsheet stage PNG assets (proscenium arch, left and right ink-engraved curtains, perspective floorboards, and cotton paper grain tile). |
 
 A new screen gets its own folder. A file that two or more screens use goes in `Theme/` if it is
@@ -20,11 +21,9 @@ about how things look, or `Services/` if it stores or plays something.
 
 ## State
 
-- `MatchFlowModel` is the only screen model. `SurrealpolitikRootView` creates it once and keeps it
-  in `@State`; each screen takes it as `let model`.
-- Its stored state is `private(set)`. A screen changes something by calling a method named for
-  what the player did: `tapPinwheelSlice`, `advanceQuiz`, `closeCustomizer`.
-- Match execution sits behind the `MatchDriving` protocol (`Flow/MatchDriving.swift`). Offline matches run through `LocalMatchDriver`, which owns `GameCore.MatchState` and `ComputerOpponent`, sends events through `MatchReducer`, and emits `MatchUpdate` values (`MatchBoard`, `VisibleTurnResolution`, `MatchEnding`). Screens read `visibleState`, the match as this player may see it, never the raw state.
+- `MatchFlowModel` owns match and screen state, while `AccountSessionModel` owns Sign in with Apple session state, stage name claiming, consent, account deletion, and modal presentation. `SurrealpolitikRootView` holds both in `@State` and hands them to child screens.
+- Stored state on both models is `private(set)`. A screen changes something by calling a method named for what the player did: `tapPinwheelSlice`, `advanceQuiz`, `closeCustomizer`, `requestPlayOnline`, `claimUsername`, `deleteAccount`.
+- Match execution sits behind the `MatchDriving` protocol (`Flow/MatchDriving.swift`). Offline Practice matches run through `LocalMatchDriver`, and online matches run through `OnlineMatchDriver`, which bridges `GameClient`'s `AsyncStream<ClientMatchEvent>` in a single structured `Task` cancelled on `leave()`. `GameUI` links `GameClient` and never imports `GameWire`. Screens read `visibleState`, the match as this player may see it, never the raw state.
 - Whatever can be worked out is a computed property (`playerPose`, `currentPrompt`,
   `errorMessage`), so there is no second copy to fall out of step.
 - Which screen shows is state too: `screen` and `isShowingRoadmap`. There is no navigation stack.
@@ -44,9 +43,7 @@ about how things look, or `Services/` if it stores or plays something.
   types. GameUI keeps no copies of them.
 - Scores stay whole half-points all the way to the screen. `HalfPointFormatter` is the only place
   they become text.
-- Two things are saved on the device, both in `UserDefaults`: the player's look and quiz bases
-  (`CandidateProfileStoring`, under `surrealpolitik.v2.profile.<account>.…`) and the mute switch
-  (`ProceduralSoundPlayer`).
+- Device persistence is split by sensitivity: the player's look and quiz bases (`CandidateProfileStoring`, under `surrealpolitik.v2.profile.<account>.…`) and the mute switch (`ProceduralSoundPlayer`) live in `UserDefaults`, while online bearer session tokens and Apple user identifiers live in the Keychain via `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synced to iCloud).
 - A saved value that cannot be read throws a typed error. The model shows the player a notice and
   carries on with defaults. A look with an unknown part is kept and drawn as a marked fallback,
   never quietly replaced.

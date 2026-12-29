@@ -129,6 +129,17 @@ public struct TheaterStageBackdrop: View {
           Image(uiImage: arch)
             .resizable()
             .frame(width: w, height: archHeight, alignment: .top)
+            .mask {
+              LinearGradient(
+                stops: [
+                  .init(color: .black.opacity(isRegular ? 0.35 : 0.72), location: 0.0),
+                  .init(color: .black, location: isRegular ? 0.16 : 0.10),
+                  .init(color: .black, location: 1.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+              )
+            }
             .allowsHitTesting(false)
         } else {
           Rectangle()
@@ -167,6 +178,23 @@ public struct TheaterStageBackdrop: View {
           alignment: asset == .curtainLeft ? .topLeading : .topTrailing
         )
         .clipped()
+        .mask {
+          LinearGradient(
+            stops: asset == .curtainLeft
+              ? [
+                .init(color: .black, location: 0.0),
+                .init(color: .black, location: 0.74),
+                .init(color: .clear, location: 1.0),
+              ]
+              : [
+                .init(color: .clear, location: 0.0),
+                .init(color: .black, location: 0.26),
+                .init(color: .black, location: 1.0),
+              ],
+            startPoint: .leading,
+            endPoint: .trailing
+          )
+        }
     } else {
       Rectangle()
         .fill(theme.palette.curtainRed)
@@ -351,8 +379,8 @@ public struct RevealSurrealOverlay: View {
     GeometryReader { proxy in
       let w = proxy.size.width
       let h = proxy.size.height
-      let minBurstY: CGFloat = h < 520 ? 118 : 136
-      let burstY = max(minBurstY, h - avatarHeight * 0.96)
+      let minBurstY: CGFloat = h < 520 ? 112 : 126
+      let burstY = max(minBurstY, h - avatarHeight - 36)
       let dizzyY = max(minBurstY + 20, h - avatarHeight * 0.62)
       let tieY = max(minBurstY, h - avatarHeight * 0.86)
 
@@ -473,6 +501,7 @@ public struct StageFloorBand: View {
         }
         .frame(height: height)
         .clipped()
+        .padding(.horizontal, horizontalInset)
       } else {
         ZStack(alignment: .top) {
           LinearGradient(

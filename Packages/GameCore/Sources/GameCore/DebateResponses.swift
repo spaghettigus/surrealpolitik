@@ -22,6 +22,15 @@ public enum LoyaltyTier: String, CaseIterable, Codable, Hashable, Sendable {
     case .betrayal: "SHAMELESS BETRAYAL · 0.5×"
     }
   }
+
+  /// Brief debate-hall crowd reaction shown in the fixed response card header.
+  public var crowdCue: String {
+    switch self {
+    case .trueBeliever: "Base roars!"
+    case .pivot: "Gallery leans in"
+    case .betrayal: "Gallery gasps!"
+    }
+  }
 }
 
 /// Bespoke debate lines for one prompt and one ideology across all three loyalty tiers.

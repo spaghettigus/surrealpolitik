@@ -341,30 +341,35 @@ public struct DebateView: View {
 
       Spacer(minLength: 4)
 
-      HStack(spacing: isCompactSE ? 6 : 11) {
-        HStack(spacing: 4) {
-          Circle()
-            .fill(theme.palette.youGold)
-            .frame(width: 8, height: 8)
-          Text("YOU \(model.playerScoreText)")
-            .font(theme.typography.hudPill)
-            .monospacedDigit()
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
+      VStack(spacing: 3) {
+        HStack(spacing: isCompactSE ? 6 : 11) {
+          HStack(spacing: 4) {
+            Circle()
+              .fill(theme.palette.youGold)
+              .frame(width: 8, height: 8)
+            Text("YOU \(model.playerScoreText)")
+              .font(theme.typography.hudPill)
+              .monospacedDigit()
+              .foregroundStyle(theme.palette.inkPrimary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.75)
+          }
+
+          HStack(spacing: 4) {
+            Circle()
+              .fill(theme.palette.oppCobalt)
+              .frame(width: 8, height: 8)
+            Text("OPP \(model.opponentScoreText)")
+              .font(theme.typography.hudPill)
+              .monospacedDigit()
+              .foregroundStyle(theme.palette.inkPrimary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.75)
+          }
         }
 
-        HStack(spacing: 4) {
-          Circle()
-            .fill(theme.palette.oppCobalt)
-            .frame(width: 8, height: 8)
-          Text("OPP \(model.opponentScoreText)")
-            .font(theme.typography.hudPill)
-            .monospacedDigit()
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-        }
+        // Razor-thin bipartisan crowd-swing hairline showing who currently commands the floor
+        crowdSwingBar
       }
       .padding(.horizontal, isCompactSE ? 9 : 13)
       .frame(minHeight: theme.metrics.minTapTarget)
@@ -375,6 +380,30 @@ public struct DebateView: View {
         "Score, you \(model.playerScoreText), opponent \(model.opponentScoreText)")
     }
     .dynamicTypeSize(...DynamicTypeSize.large)
+  }
+
+  private var crowdSwingBar: some View {
+    let youPts = max(
+      0, model.matchEnding?.yourTotalHalfPoints ?? model.visibleState?.myHalfPoints ?? 0)
+    let oppPts = max(
+      0, model.matchEnding?.opponentTotalHalfPoints ?? model.visibleState?.opponentHalfPoints ?? 0)
+    let total = youPts + oppPts
+    let youShare: CGFloat = total == 0 ? 0.5 : CGFloat(youPts) / CGFloat(total)
+
+    return GeometryReader { barProxy in
+      let barW = barProxy.size.width
+      HStack(spacing: 1) {
+        Capsule()
+          .fill(theme.palette.youGold)
+          .frame(width: max(4, barW * youShare - 0.5))
+        Capsule()
+          .fill(theme.palette.oppCobalt)
+          .frame(maxWidth: .infinity)
+      }
+    }
+    .frame(height: 3)
+    .frame(maxWidth: 118)
+    .accessibilityHidden(true)
   }
 
   // MARK: - Online Stage Overlays (Nameplates under HUD, Countdown, Reconnect, Opponent Locked)
@@ -533,97 +562,60 @@ public struct DebateView: View {
   ) -> some View {
     let maxWheelByWidth = containerWidth - (isCompactSE ? 72 : 84)
     let maxWheelByHeight =
-      containerHeight * (isCompactSE ? 0.305 : (isRegular ? 0.285 : 0.285))
+      containerHeight * (isCompactSE ? 0.305 : (isRegular ? 0.295 : 0.295))
     let maxCap: CGFloat =
       isRegular ? arena.wheelMaxDiameterRegular : arena.wheelMaxDiameterPhone
-    let minDiameter: CGFloat = isCompactSE ? 204 : 236
+    let minDiameter: CGFloat = isCompactSE ? 204 : 238
     let wheelDiameter = min(max(minDiameter, min(maxWheelByWidth, maxWheelByHeight)), maxCap)
 
-    return VStack(spacing: isCompactSE ? 3 : 6) {
-      // 1. Unhinged Moderator Question (2-line cap, no secondary detail blurb)
-      Text(model.currentPrompt.headline)
-        .font(
-          isCompactSE
-            ? .system(.headline, design: .serif, weight: .bold)
-            : theme.typography.questionHeadline
-        )
-        .foregroundStyle(theme.palette.inkPrimary)
-        .multilineTextAlignment(.center)
-        .lineLimit(2)
-        .minimumScaleFactor(0.80)
-        .dynamicTypeSize(...(isCompactSE ? DynamicTypeSize.large : DynamicTypeSize.xLarge))
-        .padding(.horizontal, isCompactSE ? 14 : 20)
-        .padding(.top, isCompactSE ? 10 : 13)
-        .accessibilityIdentifier("debate.promptHeadline")
+    return TimelineView(
+      .periodic(
+        from: .now,
+        by: model.isOnlineMatch && model.board?.deadline != nil ? 0.25 : 60
+      )
+    ) { _ in
+      let isExpired = model.isTurnDeadlineExpired()
+      let wheelActive =
+        !model.isRevealingTurn && !model.isShowingRoadmap && !model.isReconnectingOnline
+        && !model.isMyPickLockedCurrentTurn && !isExpired
 
-      // 2a. Reserved Candidate Rebuttal Box above dial (default)
-      if arena.quotePlacement == .aboveDial {
-        candidateRebuttalBox(isCompactSE: isCompactSE)
-          .padding(.horizontal, isCompactSE ? 12 : 18)
-      }
-
-      // 3. Clean 5-Wedge Brass Pinwheel + Rotation Caption
-      TimelineView(
-        .periodic(
-          from: .now,
-          by: model.isOnlineMatch && model.board?.deadline != nil ? 0.25 : 60
-        )
-      ) { _ in
-        let isExpired = model.isTurnDeadlineExpired()
-        let wheelActive =
-          !model.isRevealingTurn && !model.isShowingRoadmap && !model.isReconnectingOnline
-          && !model.isMyPickLockedCurrentTurn && !isExpired
-        VStack(spacing: isCompactSE ? 4 : 6) {
-          BrassPinwheelView(
-            anchor: model.currentAnchor,
-            playerBase: model.currentPlayerBase,
-            opponentBase: model.currentOpponentBase,
-            focused: model.focusedIdeology,
-            rules: model.rules,
-            diameter: wheelDiameter,
-            isEnabled: wheelActive,
-            onTapSlice: { model.tapPinwheelSlice($0) },
-            onTapCast: { model.castFocusedIdeology() }
+      VStack(spacing: isCompactSE ? 4 : 6) {
+        // 1. Fixed-slot Unhinged Moderator Question (2-line cap)
+        Text(model.currentPrompt.headline)
+          .font(
+            isCompactSE
+              ? .system(.headline, design: .serif, weight: .bold)
+              : theme.typography.questionHeadline
           )
-          .opacity(
-            model.isReconnectingOnline
-              ? 0.45
-              : (model.isMyPickLockedCurrentTurn || isExpired ? 0.65 : 1.0)
-          )
-
-          // 2b. Reserved Candidate Rebuttal Box below dial (preset option)
-          if arena.quotePlacement == .belowDial {
-            candidateRebuttalBox(isCompactSE: isCompactSE)
-              .padding(.horizontal, isCompactSE ? 12 : 18)
-          }
-
-          // 4. Single clean rotation or hold status caption
-          HStack(spacing: 5) {
-            if !isExpired && !model.isMyPickLockedCurrentTurn,
-              let dir = model.focusedTransition?.direction, dir != .hold
-            {
-              Image(systemName: dir == .left ? "arrow.clockwise" : "arrow.counterclockwise")
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(theme.palette.youGoldDeep)
-            }
-            Text(model.pinwheelCaption)
-              .foregroundStyle(
-                isExpired
-                  ? theme.palette.loseCrimson
-                  : (model.focusedIdeology == nil || model.isMyPickLockedCurrentTurn
-                    ? theme.palette.inkSecondary
-                    : theme.palette.youGoldDeep)
-              )
-          }
-          .accessibilityIdentifier("debate.pinwheelCaption")
-          .font(theme.typography.caption)
+          .foregroundStyle(theme.palette.inkPrimary)
+          .multilineTextAlignment(.center)
+          .lineLimit(2)
+          .minimumScaleFactor(0.80)
+          .frame(minHeight: isCompactSE ? 38 : 44, alignment: .center)
           .dynamicTypeSize(...(isCompactSE ? DynamicTypeSize.large : DynamicTypeSize.xLarge))
-          .lineLimit(1)
-          .minimumScaleFactor(0.72)
-          .opacity(model.isReconnectingOnline ? 0 : 1)
-          .padding(.horizontal, 14)
-          .padding(.bottom, isCompactSE ? 8 : 12)
-        }
+          .padding(.horizontal, isCompactSE ? 14 : 20)
+          .padding(.top, isCompactSE ? 10 : 12)
+          .accessibilityIdentifier("debate.promptHeadline")
+
+        // 2. Fixed-height Response + Rotation/Crowd Hint Card (zero layout shift!)
+        candidateRebuttalBox(isCompactSE: isCompactSE, isExpired: isExpired)
+          .padding(.horizontal, isCompactSE ? 12 : 18)
+
+        // 3. Newspaper-tinted 5-Wedge Brass Pinwheel anchored as the lowest widget under the thumb
+        BrassPinwheelView(
+          anchor: model.currentAnchor,
+          playerBase: model.currentPlayerBase,
+          opponentBase: model.currentOpponentBase,
+          focused: model.focusedIdeology,
+          lockedInPick: model.isMyPickLockedCurrentTurn ? model.visibleState?.myPendingMove : nil,
+          rules: model.rules,
+          diameter: wheelDiameter,
+          isEnabled: wheelActive,
+          onTapSlice: { model.tapPinwheelSlice($0) },
+          onTapCast: { model.castFocusedIdeology() }
+        )
+        .opacity(model.isReconnectingOnline ? 0.55 : 1.0)
+        .padding(.bottom, isCompactSE ? 4 : 6)
       }
     }
     .frame(maxWidth: .infinity)
@@ -636,58 +628,126 @@ public struct DebateView: View {
     }
   }
 
-  /// Fixed-height reserved rebuttal box (`steady` visual rule: zero layout jump on first tap).
-  private func candidateRebuttalBox(isCompactSE: Bool) -> some View {
+  /// Fixed-height reserved response + hints card (`steady` visual rule: zero layout shift on first tap,
+  /// keeping the pinwheel anchored cleanly as the lowest widget).
+  private func candidateRebuttalBox(isCompactSE: Bool, isExpired: Bool) -> some View {
     let rebuttal = model.focusedRebuttal
-    let reservedHeight: CGFloat = isCompactSE ? 58 : 66
+    let reservedHeight: CGFloat = isCompactSE ? 80 : 88
 
-    return VStack(spacing: isCompactSE ? 2 : 3) {
-      if let rebuttal {
-        let badgeTint = loyaltyTint(for: rebuttal.loyaltyTier)
-        Text(rebuttal.loyaltyTier.badgeLabel)
-          .font(theme.typography.jewelBadge)
-          .tracking(0.4)
-          .foregroundStyle(badgeTint)
-          .lineLimit(1)
-          .minimumScaleFactor(0.80)
-          .accessibilityIdentifier("debate.loyaltyBadge")
+    return VStack(spacing: isCompactSE ? 3 : 4) {
+      // Top micro-bar: Loyalty badge + live Debate Hall crowd reaction
+      HStack(spacing: 6) {
+        if let rebuttal {
+          let badgeTint = loyaltyTint(for: rebuttal.loyaltyTier)
+          Text(rebuttal.loyaltyTier.badgeLabel)
+            .font(theme.typography.jewelBadge)
+            .tracking(0.4)
+            .foregroundStyle(badgeTint)
+            .lineLimit(1)
+            .minimumScaleFactor(0.78)
+            .accessibilityIdentifier("debate.loyaltyBadge")
 
-        Text("\"\(rebuttal.line)\"")
-          .font(.system(isCompactSE ? .caption : .footnote, design: .serif, weight: .semibold))
-          .foregroundStyle(theme.palette.inkPrimary)
+          Spacer(minLength: 4)
+
+          Text(rebuttal.loyaltyTier.crowdCue)
+            .font(.caption2.weight(.semibold))
+            .italic()
+            .foregroundStyle(badgeTint.opacity(0.92))
+            .lineLimit(1)
+            .minimumScaleFactor(0.78)
+            .accessibilityIdentifier("debate.crowdCue")
+        } else if model.isReconnectingOnline {
+          Text("SIGNAL LOST")
+            .font(theme.typography.jewelBadge)
+            .tracking(0.5)
+            .foregroundStyle(theme.palette.loseCrimson)
+          Spacer(minLength: 4)
+          Text("Picks paused")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(theme.palette.loseCrimson)
+        } else {
+          Text("AT THE PODIUM")
+            .font(theme.typography.jewelBadge)
+            .tracking(0.6)
+            .foregroundStyle(theme.palette.inkMuted)
+          Spacer(minLength: 4)
+          Text("Gallery awaits")
+            .font(.caption2.weight(.medium))
+            .italic()
+            .foregroundStyle(theme.palette.inkMuted)
+        }
+      }
+      .frame(height: 15)
+
+      // Center quote slot: strictly reserved 2-line speech area
+      Group {
+        if let rebuttal {
+          Text("\"\(rebuttal.line)\"")
+            .font(.system(isCompactSE ? .caption : .footnote, design: .serif, weight: .semibold))
+            .foregroundStyle(theme.palette.inkPrimary)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.80)
+            .accessibilityIdentifier("debate.rebuttalLine")
+        } else {
+          Text(
+            model.isReconnectingOnline
+              ? "Reconnecting... picks paused"
+              : "Tap a top stance on the dial to test your rebuttal..."
+          )
+          .font(.system(isCompactSE ? .caption : .footnote, design: .serif).italic())
+          .foregroundStyle(
+            model.isReconnectingOnline ? theme.palette.loseCrimson : theme.palette.inkMuted
+          )
           .multilineTextAlignment(.center)
           .lineLimit(2)
-          .minimumScaleFactor(0.80)
-          .accessibilityIdentifier("debate.rebuttalLine")
-      } else {
-        Text(
-          model.isReconnectingOnline
-            ? "Reconnecting... picks paused"
-            : "Tap a stance on the wheel to test your line..."
-        )
-        .font(.system(isCompactSE ? .caption : .footnote, design: .serif).italic())
-        .foregroundStyle(
-          model.isReconnectingOnline ? theme.palette.loseCrimson : theme.palette.inkMuted
-        )
-        .multilineTextAlignment(.center)
-        .lineLimit(2)
-        .minimumScaleFactor(0.82)
-        .accessibilityIdentifier("debate.rebuttalPlaceholder")
+          .minimumScaleFactor(0.82)
+          .accessibilityIdentifier("debate.rebuttalPlaceholder")
+        }
       }
+      .frame(maxWidth: .infinity, minHeight: isCompactSE ? 32 : 36, alignment: .center)
+
+      Rectangle()
+        .fill(theme.palette.hairline.opacity(0.65))
+        .frame(height: 0.5)
+
+      // Integrated bottom rotation / turn-state hint strip inside the fixed box
+      HStack(spacing: 4) {
+        if !isExpired && !model.isMyPickLockedCurrentTurn && !model.isReconnectingOnline,
+          let dir = model.focusedTransition?.direction, dir != .hold
+        {
+          Image(systemName: dir == .left ? "arrow.clockwise" : "arrow.counterclockwise")
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(theme.palette.youGoldDeep)
+        }
+        Text(model.isReconnectingOnline ? "Reconnecting · Picks paused" : model.pinwheelCaption)
+          .foregroundStyle(
+            isExpired || model.isReconnectingOnline
+              ? theme.palette.loseCrimson
+              : (model.focusedIdeology == nil || model.isMyPickLockedCurrentTurn
+                ? theme.palette.inkSecondary
+                : theme.palette.youGoldDeep)
+          )
+      }
+      .accessibilityIdentifier("debate.pinwheelCaption")
+      .font(.caption2.weight(.semibold))
+      .lineLimit(1)
+      .minimumScaleFactor(0.74)
+      .frame(height: 14)
     }
-    .padding(.horizontal, isCompactSE ? 10 : 14)
-    .padding(.vertical, isCompactSE ? 5 : 6)
+    .padding(.horizontal, isCompactSE ? 10 : 13)
+    .padding(.vertical, isCompactSE ? 6 : 7)
     .frame(maxWidth: .infinity)
     .frame(height: reservedHeight, alignment: .center)
     .background(
-      theme.palette.vellumElevated.opacity(0.72),
+      theme.palette.vellumElevated.opacity(0.92),
       in: RoundedRectangle(cornerRadius: 12)
     )
     .overlay(
       RoundedRectangle(cornerRadius: 12)
         .stroke(
-          rebuttal.map { loyaltyTint(for: $0.loyaltyTier).opacity(0.45) }
-            ?? theme.palette.hairline.opacity(0.85),
+          rebuttal.map { loyaltyTint(for: $0.loyaltyTier).opacity(0.55) }
+            ?? theme.palette.hairline.opacity(0.90),
           lineWidth: 1
         )
     )
@@ -722,16 +782,19 @@ public struct DebateView: View {
     )
 
     return ZStack {
-      if arena.trayUsesMaterialBlur {
+      if arena.trayUsesMaterialBlur && arena.trayMaterialOpacity > 0 {
         sheetShape
           .fill(.ultraThinMaterial)
+          .opacity(arena.trayMaterialOpacity)
           .shadow(color: .black.opacity(shadowOpacity), radius: 14, y: -4)
       }
 
       sheetShape
         .fill(theme.palette.vellumSheet.opacity(arena.trayBackgroundOpacity))
         .shadow(
-          color: .black.opacity(arena.trayUsesMaterialBlur ? 0 : shadowOpacity),
+          color: .black.opacity(
+            arena.trayUsesMaterialBlur && arena.trayMaterialOpacity > 0 ? 0 : shadowOpacity
+          ),
           radius: 14,
           y: -4
         )

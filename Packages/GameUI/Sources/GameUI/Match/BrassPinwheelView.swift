@@ -15,6 +15,7 @@ public struct BrassPinwheelView: View {
   public let playerBase: Ideology
   public let opponentBase: Ideology
   public let focused: Ideology?
+  public let lockedInPick: Ideology?
   public let rules: RuleSet
   public let diameter: CGFloat
   public let isEnabled: Bool
@@ -29,6 +30,7 @@ public struct BrassPinwheelView: View {
     playerBase: Ideology,
     opponentBase: Ideology,
     focused: Ideology?,
+    lockedInPick: Ideology? = nil,
     rules: RuleSet,
     diameter: CGFloat,
     isEnabled: Bool = true,
@@ -39,6 +41,7 @@ public struct BrassPinwheelView: View {
     self.playerBase = playerBase
     self.opponentBase = opponentBase
     self.focused = focused
+    self.lockedInPick = lockedInPick
     self.rules = rules
     self.diameter = diameter
     self.isEnabled = isEnabled
@@ -81,23 +84,35 @@ public struct BrassPinwheelView: View {
     let rimPad: CGFloat = 34
 
     ZStack {
-      // 1. Visual 5-wedge disc with exact polar spatial tap detection across the entire circle
+      // 1. Visual 5-wedge disc with newspaper lithograph tints, engraved hatching, and exact polar tap detection
       ZStack {
         ForEach(slots) { slot in
           wedgeVisual(for: slot)
         }
 
+        // Subtle archival newsprint grain across the entire pinwheel disc
+        if let grain = BroadsheetArtAsset.image(for: .cottonPaperGrain) {
+          Image(uiImage: grain)
+            .resizable(resizingMode: .tile)
+            .opacity(theme.palette.paperGrainOpacity * 0.65)
+            .clipShape(Circle())
+            .allowsHitTesting(false)
+        }
+
         Circle()
-          .stroke(theme.palette.inkSecondary.opacity(0.55), lineWidth: 1.2)
+          .stroke(theme.palette.inkSecondary.opacity(0.62), lineWidth: 1.3)
           .frame(width: diameter, height: diameter)
 
         Circle()
           .inset(by: 3)
-          .stroke(theme.palette.doubleRule.opacity(0.75), lineWidth: 0.75)
+          .stroke(theme.palette.doubleRule.opacity(0.80), lineWidth: 0.8)
           .frame(width: diameter, height: diameter)
 
         ActiveTopArcShape()
-          .stroke(theme.palette.brassAccent, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+          .stroke(
+            isEnabled ? theme.palette.inkPrimary : theme.palette.inkMuted.opacity(0.5),
+            style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+          )
           .frame(width: diameter + 2, height: diameter + 2)
       }
       .frame(width: diameter, height: diameter)
@@ -164,27 +179,60 @@ public struct BrassPinwheelView: View {
 
   private func wedgeVisual(for slot: SliceSlot) -> some View {
     let isFocused = focused == slot.ideology
-    let isPlayerBase = slot.ideology == playerBase
+    let isLockedIn = lockedInPick == slot.ideology
+    let isInactiveWheel = !isEnabled && !isLockedIn
     let shape = PinwheelWedgeShape(
       startAngle: .degrees(slot.centerDegrees - 36.0),
       endAngle: .degrees(slot.centerDegrees + 36.0)
     )
-    let fillColor: Color =
-      if isFocused {
-        theme.palette.youGoldSurface
-      } else if slot.isActive {
-        isPlayerBase ? theme.palette.youGoldSurface.opacity(0.65) : theme.palette.vellumElevated
+    let tintState: SurrealpolitikTheme.Palette.PinwheelSliceTintState =
+      if !slot.isActive {
+        .locked
+      } else if isFocused || isLockedIn {
+        .focused
+      } else if isInactiveWheel {
+        .inactive
       } else {
-        theme.palette.lockedStone
+        .active
       }
+
+    let fillColor = theme.palette.ideologySliceFill(for: slot.ideology, state: tintState)
+    let accentStroke = theme.palette.ideologySliceAccent(for: slot.ideology)
 
     return
       shape
       .fill(fillColor)
       .overlay {
+        if !slot.isActive {
+          // 1920s engraved newspaper diagonal hatching clearly marks mechanically locked wedges
+          Canvas { ctx, size in
+            let step: CGFloat = 7
+            var path = Path()
+            var offset: CGFloat = -size.height
+            while offset < size.width + size.height {
+              path.move(to: CGPoint(x: offset, y: 0))
+              path.addLine(to: CGPoint(x: offset + size.height, y: size.height))
+              offset += step
+            }
+            ctx.stroke(path, with: .color(theme.palette.inkPrimary.opacity(0.10)), lineWidth: 0.9)
+          }
+          .clipShape(shape)
+          .allowsHitTesting(false)
+        } else if isFocused || isLockedIn {
+          // Subtle warm editorial inner spotlight highlight on the selected/locked wedge
+          shape
+            .stroke(accentStroke, lineWidth: 2.6)
+            .clipShape(shape)
+        }
+      }
+      .overlay {
         shape.stroke(
-          isFocused ? theme.palette.youGoldDeep : theme.palette.inkSecondary.opacity(0.5),
-          lineWidth: isFocused ? 2.0 : 1.1
+          isFocused || isLockedIn
+            ? accentStroke
+            : (slot.isActive
+              ? theme.palette.inkSecondary.opacity(0.55)
+              : theme.palette.inkMuted.opacity(0.45)),
+          lineWidth: isFocused || isLockedIn ? 2.2 : 1.1
         )
       }
       .frame(width: diameter, height: diameter)
@@ -207,6 +255,8 @@ public struct BrassPinwheelView: View {
 
   private func wedgeLabelVisual(for slot: SliceSlot, radius: CGFloat) -> some View {
     let isFocused = focused == slot.ideology
+    let isLockedIn = lockedInPick == slot.ideology
+    let isDimmedInactive = !slot.isActive || (!isEnabled && !isLockedIn)
     let pos = labelPosition(for: slot, radius: radius)
     let winPts = Scoring.halfPointsForWin(pick: slot.ideology, base: playerBase, rules: rules)
     let compactWin = HalfPointFormatter.formatCompactWin(winPts)
@@ -220,24 +270,39 @@ public struct BrassPinwheelView: View {
       }
     let uniformMetaSize: CGFloat = diameter < 236 ? 10.5 : 11.2
 
-    return VStack(spacing: isFocused ? 3.5 : 2.5) {
+    return VStack(spacing: isFocused || isLockedIn ? 3.5 : 2.5) {
       if !slot.isActive {
         Image(systemName: "lock.fill")
-          .font(.system(size: 9.5, weight: .semibold))
-          .foregroundStyle(theme.palette.inkMuted)
+          .font(.system(size: 10, weight: .bold))
+          .foregroundStyle(theme.palette.inkSecondary.opacity(0.75))
       }
 
       Text(slot.ideology.displayName.uppercased())
         .font(.system(size: uniformTitleSize, weight: .heavy))
         .tracking(-0.35)
         .foregroundStyle(
-          slot.isActive ? theme.palette.inkPrimary : theme.palette.inkMuted
+          isDimmedInactive
+            ? theme.palette.inkSecondary.opacity(0.68)
+            : theme.palette.inkPrimary
         )
         .lineLimit(1)
         .minimumScaleFactor(0.72)
         .padding(.horizontal, 2)
 
-      if isFocused {
+      if isLockedIn {
+        HStack(spacing: 3) {
+          Image(systemName: "lock.fill")
+            .font(.system(size: 8.5, weight: .bold))
+          Text("LOCKED")
+        }
+        .font(theme.typography.jewelBadge)
+        .foregroundStyle(theme.palette.inkOnDark)
+        .lineLimit(1)
+        .minimumScaleFactor(0.76)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(theme.palette.youGold, in: Capsule())
+      } else if isFocused {
         Text("CAST \(compactWin)")
           .font(theme.typography.jewelBadge)
           .monospacedDigit()
@@ -268,6 +333,12 @@ public struct BrassPinwheelView: View {
               ? theme.palette.youGoldDeep
               : theme.palette.inkSecondary
           )
+          .lineLimit(1)
+      } else {
+        Text("LOCKED")
+          .font(.system(size: 8.5, weight: .bold))
+          .tracking(0.4)
+          .foregroundStyle(theme.palette.inkMuted.opacity(0.85))
           .lineLimit(1)
       }
     }

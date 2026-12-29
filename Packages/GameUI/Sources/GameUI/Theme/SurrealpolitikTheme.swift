@@ -26,6 +26,7 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
   }
 
   public let trayBackgroundOpacity: Double
+  public let trayMaterialOpacity: Double
   public let trayUsesMaterialBlur: Bool
   public let floorHeightFraction: CGFloat
   public let avatarHeightFractionSE: CGFloat
@@ -41,7 +42,8 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
   public let revealBubbleStyle: RevealBubbleStyle
 
   public init(
-    trayBackgroundOpacity: Double = 0.82,
+    trayBackgroundOpacity: Double = 0.78,
+    trayMaterialOpacity: Double = 0.34,
     trayUsesMaterialBlur: Bool = true,
     floorHeightFraction: CGFloat = 0.52,
     avatarHeightFractionSE: CGFloat = 0.45,
@@ -51,12 +53,13 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     avatarStandBottomFractionPhone: CGFloat = 0.40,
     avatarStandBottomFractionRegular: CGFloat = 0.27,
     avatarOverlapFraction: CGFloat = 0.30,
-    wheelMaxDiameterPhone: CGFloat = 252,
-    wheelMaxDiameterRegular: CGFloat = 298,
+    wheelMaxDiameterPhone: CGFloat = 256,
+    wheelMaxDiameterRegular: CGFloat = 302,
     quotePlacement: QuotePlacement = .aboveDial,
     revealBubbleStyle: RevealBubbleStyle = .winnerOnStage
   ) {
     self.trayBackgroundOpacity = trayBackgroundOpacity
+    self.trayMaterialOpacity = trayMaterialOpacity
     self.trayUsesMaterialBlur = trayUsesMaterialBlur
     self.floorHeightFraction = floorHeightFraction
     self.avatarHeightFractionSE = avatarHeightFractionSE
@@ -72,22 +75,27 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     self.revealBubbleStyle = revealBubbleStyle
   }
 
+  /// Recommended midpoint between frosted glass and sheer newsprint: soft 34% material mist under
+  /// 78% warm cotton vellum so lower bodies and boards ghost gently behind crisp card chrome.
   public static let frostedEditorial = DebateArenaMetrics(
-    trayBackgroundOpacity: 0.76,
+    trayBackgroundOpacity: 0.78,
+    trayMaterialOpacity: 0.34,
     trayUsesMaterialBlur: true,
     quotePlacement: .aboveDial,
     revealBubbleStyle: .winnerOnStage
   )
 
   public static let sheerStage = DebateArenaMetrics(
-    trayBackgroundOpacity: 0.76,
+    trayBackgroundOpacity: 0.74,
+    trayMaterialOpacity: 0.0,
     trayUsesMaterialBlur: false,
     quotePlacement: .aboveDial,
     revealBubbleStyle: .winnerOnStage
   )
 
   public static let belowDialFooter = DebateArenaMetrics(
-    trayBackgroundOpacity: 0.76,
+    trayBackgroundOpacity: 0.78,
+    trayMaterialOpacity: 0.34,
     trayUsesMaterialBlur: true,
     quotePlacement: .belowDial,
     revealBubbleStyle: .inFooter
@@ -222,6 +230,83 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       case .plum: 0xFF7C_327A
       case .ivory: 0xFFF2_E7D2
       case nil: 0xFFD9_3829
+      }
+    }
+
+    /// Newspaper lithograph wash for each ideology slice across active, focused, locked, and inactive states.
+    /// Spectrum runs deeper light-blue (Radical) -> light blue (Liberal) -> light purple (Moderate)
+    /// -> light red (Conservative) -> deeper light-red (Reactionary), keeping >= 7:1 ink contrast.
+    public nonisolated enum PinwheelSliceTintState: Equatable, Sendable {
+      case active
+      case focused
+      case locked
+      case inactive
+    }
+
+    public func ideologySliceFill(
+      for ideology: Ideology,
+      state: PinwheelSliceTintState
+    ) -> Color {
+      switch (ideology, state) {
+      // Radical: slightly darker light blue newsprint wash
+      case (.radical, .active):
+        Color(red: 0.808, green: 0.875, blue: 0.945)
+      case (.radical, .focused):
+        Color(red: 0.718, green: 0.816, blue: 0.918)
+      case (.radical, .locked):
+        Color(red: 0.878, green: 0.894, blue: 0.910)
+      case (.radical, .inactive):
+        Color(red: 0.898, green: 0.914, blue: 0.929)
+
+      // Liberal: light sky-blue newsprint wash
+      case (.liberal, .active):
+        Color(red: 0.886, green: 0.933, blue: 0.976)
+      case (.liberal, .focused):
+        Color(red: 0.808, green: 0.886, blue: 0.961)
+      case (.liberal, .locked):
+        Color(red: 0.906, green: 0.918, blue: 0.929)
+      case (.liberal, .inactive):
+        Color(red: 0.922, green: 0.933, blue: 0.945)
+
+      // Moderate: light lavender-purple newsprint wash
+      case (.moderate, .active):
+        Color(red: 0.910, green: 0.878, blue: 0.961)
+      case (.moderate, .focused):
+        Color(red: 0.855, green: 0.804, blue: 0.941)
+      case (.moderate, .locked):
+        Color(red: 0.914, green: 0.902, blue: 0.925)
+      case (.moderate, .inactive):
+        Color(red: 0.929, green: 0.922, blue: 0.937)
+
+      // Conservative: light coral-red newsprint wash
+      case (.conservative, .active):
+        Color(red: 0.973, green: 0.882, blue: 0.882)
+      case (.conservative, .focused):
+        Color(red: 0.949, green: 0.804, blue: 0.804)
+      case (.conservative, .locked):
+        Color(red: 0.933, green: 0.906, blue: 0.906)
+      case (.conservative, .inactive):
+        Color(red: 0.945, green: 0.925, blue: 0.925)
+
+      // Reactionary: slightly darker light red / rose-crimson newsprint wash
+      case (.reactionary, .active):
+        Color(red: 0.933, green: 0.800, blue: 0.808)
+      case (.reactionary, .focused):
+        Color(red: 0.894, green: 0.714, blue: 0.725)
+      case (.reactionary, .locked):
+        Color(red: 0.910, green: 0.875, blue: 0.878)
+      case (.reactionary, .inactive):
+        Color(red: 0.925, green: 0.898, blue: 0.902)
+      }
+    }
+
+    public func ideologySliceAccent(for ideology: Ideology) -> Color {
+      switch ideology {
+      case .radical: Color(red: 0.145, green: 0.310, blue: 0.518)
+      case .liberal: Color(red: 0.184, green: 0.388, blue: 0.620)
+      case .moderate: Color(red: 0.365, green: 0.251, blue: 0.545)
+      case .conservative: Color(red: 0.643, green: 0.220, blue: 0.227)
+      case .reactionary: Color(red: 0.537, green: 0.133, blue: 0.161)
       }
     }
   }

@@ -1,0 +1,231 @@
+resource "google_cloud_run_v2_service" "server" {
+  name                = local.service_name
+  location            = var.region
+  ingress             = "INGRESS_TRAFFIC_ALL"
+  deletion_protection = false
+  labels              = local.common_labels
+
+  template {
+    service_account                  = google_service_account.server.email
+    execution_environment            = "EXECUTION_ENVIRONMENT_GEN2"
+    timeout                          = "3600s"
+    max_instance_request_concurrency = 1000
+
+    scaling {
+      min_instance_count = var.min_instances
+      max_instance_count = 1
+    }
+
+    volumes {
+      name = "cloudsql"
+
+      cloud_sql_instance {
+        instances = [google_sql_database_instance.postgres.connection_name]
+      }
+    }
+
+    containers {
+      image = var.image
+
+      # Leave port name unset so Cloud Run uses HTTP/1.1 end-to-end (required for WebSockets).
+      ports {
+        container_port = 8080
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "512Mi"
+        }
+
+        cpu_idle          = true
+        startup_cpu_boost = true
+      }
+
+      volume_mounts {
+        name       = "cloudsql"
+        mount_path = "/cloudsql"
+      }
+
+      env {
+        name  = "SURREALPOLITIK_DB_SOCKET_PATH"
+        value = "/cloudsql/${google_sql_database_instance.postgres.connection_name}/.s.PGSQL.5432"
+      }
+
+      env {
+        name  = "SURREALPOLITIK_DB_USER"
+        value = var.db_user
+      }
+
+      env {
+        name  = "SURREALPOLITIK_DB_NAME"
+        value = var.db_name
+      }
+
+      env {
+        name  = "SURREALPOLITIK_DB_POOL_SIZE"
+        value = tostring(var.db_pool_size)
+      }
+
+      env {
+        name  = "SURREALPOLITIK_APPLE_TEAM_ID"
+        value = var.apple_team_id
+      }
+
+      env {
+        name  = "SURREALPOLITIK_APPLE_KEY_ID"
+        value = var.apple_key_id
+      }
+
+      env {
+        name  = "SURREALPOLITIK_APPLE_TOKEN_KEY_VERSION"
+        value = var.apple_token_key_version
+      }
+
+      env {
+        name = "SURREALPOLITIK_DB_PASSWORD"
+
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.db_password.secret_id
+            version = "latest"
+          }
+        }
+      }
+
+      env {
+        name = "SURREALPOLITIK_APPLE_PRIVATE_KEY"
+
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.apple_private_key.secret_id
+            version = "latest"
+          }
+        }
+      }
+
+      env {
+        name = "SURREALPOLITIK_APPLE_TOKEN_KEY"
+
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.apple_token_key.secret_id
+            version = "latest"
+          }
+        }
+      }
+
+      startup_probe {
+        http_get {
+          path = "/healthz/startup"
+          port = 8080
+        }
+        initial_delay_seconds = 1
+        period_seconds        = 3
+        timeout_seconds       = 3
+        failure_threshold     = 20
+      }
+
+      liveness_probe {
+        http_get {
+          path = "/healthz/live"
+          port = 8080
+        }
+        period_seconds    = 30
+        timeout_seconds   = 5
+        failure_threshold = 3
+      }
+    }
+  }
+
+  depends_on = [
+    google_project_service.apis["run.googleapis.com"],
+    google_project_iam_member.server_cloudsql_client,
+    google_artifact_registry_repository_iam_member.server_ar_reader,
+    google_secret_manager_secret_iam_member.server_secret_accessor,
+    google_sql_database.app,
+  ]
+}
+
+resource "google_cloud_run_v2_job" "migrate" {
+  name                = local.migrate_job_name
+  location            = var.region
+  deletion_protection = false
+  labels              = local.common_labels
+
+  template {
+    parallelism = 1
+    task_count  = 1
+
+    template {
+      service_account       = google_service_account.server.email
+      execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
+      timeout               = "300s"
+      max_retries           = 0
+
+      volumes {
+        name = "cloudsql"
+
+        cloud_sql_instance {
+          instances = [google_sql_database_instance.postgres.connection_name]
+        }
+      }
+
+      containers {
+        image = var.image
+        args  = ["migrate", "--env", "production", "--yes"]
+
+        resources {
+          limits = {
+            cpu    = "1"
+            memory = "512Mi"
+          }
+        }
+
+        volume_mounts {
+          name       = "cloudsql"
+          mount_path = "/cloudsql"
+        }
+
+        env {
+          name  = "SURREALPOLITIK_DB_SOCKET_PATH"
+          value = "/cloudsql/${google_sql_database_instance.postgres.connection_name}/.s.PGSQL.5432"
+        }
+
+        env {
+          name  = "SURREALPOLITIK_DB_USER"
+          value = var.db_user
+        }
+
+        env {
+          name  = "SURREALPOLITIK_DB_NAME"
+          value = var.db_name
+        }
+
+        env {
+          name  = "SURREALPOLITIK_DB_POOL_SIZE"
+          value = "2"
+        }
+
+        env {
+          name = "SURREALPOLITIK_DB_PASSWORD"
+
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.db_password.secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+    }
+  }
+
+  depends_on = [
+    google_project_service.apis["run.googleapis.com"],
+    google_project_iam_member.server_cloudsql_client,
+    google_artifact_registry_repository_iam_member.server_ar_reader,
+    google_secret_manager_secret_iam_member.server_secret_accessor,
+    google_sql_database.app,
+  ]
+}

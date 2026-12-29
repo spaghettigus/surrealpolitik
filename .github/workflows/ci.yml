@@ -205,9 +205,35 @@ jobs:
           test "$DEBUG_HITS" -ge 1
           test "$RELEASE_HITS" -eq 0
 
+  infra-validate:
+    name: Infra (Terraform)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.14.8
+          terraform_wrapper: false
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive
+
+      - name: Initialize Terraform (no backend)
+        run: terraform init -backend=false -input=false
+
+      - name: Validate Terraform configuration
+        run: terraform validate
+
   ci:
     name: ci
-    needs: [gamecore-linux, gamewire-linux, server-linux, app-ios]
+    needs: [gamecore-linux, gamewire-linux, server-linux, app-ios, infra-validate]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -218,9 +244,10 @@ jobs:
           GAMEWIRE: ${{ needs.gamewire-linux.result }}
           SERVER: ${{ needs.server-linux.result }}
           APP: ${{ needs.app-ios.result }}
+          INFRA: ${{ needs.infra-validate.result }}
         run: |
-          echo "GameCore: $GAMECORE, GameWire: $GAMEWIRE, Server: $SERVER, App: $APP"
-          for result in "$GAMECORE" "$GAMEWIRE" "$SERVER" "$APP"; do
+          echo "GameCore: $GAMECORE, GameWire: $GAMEWIRE, Server: $SERVER, App: $APP, Infra: $INFRA"
+          for result in "$GAMECORE" "$GAMEWIRE" "$SERVER" "$APP" "$INFRA"; do
             test "$result" = "success" || exit 1
           done
           echo "All required checks succeeded."

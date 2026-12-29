@@ -265,85 +265,51 @@ public struct HomeView: View {
           "Practice rival style, \(model.strategyDisplayName(model.selectedStrategy))")
       }
 
-      // Utility row: Quiz, Wardrobe, and League
-      HStack(spacing: isCompactSE ? 6 : 8) {
-        Button {
+      // Utility row: Quiz, Wardrobe, Pass, and League
+      HStack(spacing: isCompactSE ? 5 : 8) {
+        homeUtilityPill(
+          icon: "sparkles",
+          title: "Quiz",
+          accessibilityLabel: "Alignment Quiz",
+          identifier: "home.quizButton",
+          isCompactSE: isCompactSE
+        ) {
           model.openAlignmentQuiz()
-        } label: {
-          HStack(spacing: 5) {
-            Image(systemName: "sparkles")
-              .font(.caption.weight(.bold))
-              .foregroundStyle(theme.palette.inkPrimary)
-            Text("Quiz")
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-          }
-          .font(theme.typography.sliceMeta)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .frame(
-            minWidth: theme.metrics.minTapTarget,
-            maxWidth: .infinity,
-            minHeight: theme.metrics.minTapTarget
-          )
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("home.quizButton")
-        .accessibilityLabel("Alignment Quiz")
 
-        Button {
+        homeUtilityPill(
+          icon: "theatermasks",
+          title: "Wardrobe",
+          accessibilityLabel: "Candidate Wardrobe",
+          identifier: "home.wardrobeButton",
+          isCompactSE: isCompactSE
+        ) {
           model.openCustomizer()
-        } label: {
-          HStack(spacing: 5) {
-            Image(systemName: "theatermasks")
-              .font(.caption.weight(.bold))
-              .foregroundStyle(theme.palette.inkPrimary)
-            Text("Wardrobe")
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-          }
-          .font(theme.typography.sliceMeta)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .frame(
-            minWidth: theme.metrics.minTapTarget,
-            maxWidth: .infinity,
-            minHeight: theme.metrics.minTapTarget
-          )
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("home.wardrobeButton")
 
-        Button {
+        homeUtilityPill(
+          icon: "ticket",
+          title: "Pass",
+          accessibilityLabel: "Election Pass",
+          identifier: "home.passButton",
+          isCompactSE: isCompactSE
+        ) {
+          model.openPassHub()
+        }
+
+        homeUtilityPill(
+          icon: "trophy",
+          title: "League",
+          accessibilityLabel: "League Standings and Reports",
+          identifier: "home.leagueButton",
+          isCompactSE: isCompactSE
+        ) {
           if let accountModel {
             accountModel.requestOpenLeague()
           } else {
             model.openLeague()
           }
-        } label: {
-          HStack(spacing: 5) {
-            Image(systemName: "trophy")
-              .font(.caption.weight(.bold))
-              .foregroundStyle(theme.palette.inkPrimary)
-            Text("League")
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-          }
-          .font(theme.typography.sliceMeta)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .frame(
-            minWidth: theme.metrics.minTapTarget,
-            maxWidth: .infinity,
-            minHeight: theme.metrics.minTapTarget
-          )
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("home.leagueButton")
-        .accessibilityLabel("League Standings and Reports")
       }
 
       if let account = accountModel?.account {
@@ -363,5 +329,40 @@ public struct HomeView: View {
     .padding(.bottom, isCompactSE ? 10 : 16)
     .frame(maxWidth: .infinity)
     .editorialPaperSheet()
+  }
+
+  private func homeUtilityPill(
+    icon: String,
+    title: String,
+    accessibilityLabel: String,
+    identifier: String,
+    isCompactSE: Bool,
+    action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      VStack(spacing: isCompactSE ? 2 : 3) {
+        Image(systemName: icon)
+          .font(.caption.weight(.bold))
+          .foregroundStyle(theme.palette.inkPrimary)
+        Text(title)
+          .font(theme.typography.jewelBadge)
+          .foregroundStyle(theme.palette.inkPrimary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.75)
+      }
+      .padding(.horizontal, 4)
+      .frame(
+        minWidth: theme.metrics.minTapTarget,
+        maxWidth: .infinity,
+        minHeight: isCompactSE ? 44 : 48
+      )
+      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+      .overlay(
+        RoundedRectangle(cornerRadius: 14).stroke(theme.palette.hairline, lineWidth: 1)
+      )
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier(identifier)
+    .accessibilityLabel(accessibilityLabel)
   }
 }

@@ -86,6 +86,8 @@ public struct PassEntitlement: Equatable, Hashable, Codable, Sendable {
 /// Authoritative catalog of semi-annual Content Passes (2 seasons per year).
 public enum PassCatalog {
   public static let season1Id = "2027-s1"
+  /// The currently running semi-annual Content Pass season for new matches.
+  public static let activeSeasonId = season1Id
 
   /// Season 1 (First half of 2027): 11 earned levels = 10,000 pts = 100 completed online games
   /// for a Pass holder (+100 pts/game with 2x speed; +50 base).

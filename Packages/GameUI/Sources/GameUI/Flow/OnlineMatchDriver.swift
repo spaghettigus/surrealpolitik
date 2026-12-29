@@ -337,6 +337,8 @@ public final class OnlineMatchDriver: MatchDriving {
       return "Complete your candidate's stances before debating online."
     case .invalidLook:
       return "Your candidate's wardrobe contains an unrecognized part."
+    case .unownedItem:
+      return "Unequip locked Pass items or complete your Pass before debating online."
     case .unknownMessageType, .invalidPayload, .unknown:
       return "Could not complete that request. Try again."
     }

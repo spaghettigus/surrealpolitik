@@ -56,6 +56,7 @@ public func configure<C: Clock>(
   reportStore: (any LeagueReportStore)? = nil,
   leagueCache: LeagueCache<C>? = nil,
   onLeagueDataChanged: (@Sendable () async -> Void)? = nil,
+  passConfig: PassFeatureConfig = .fromEnvironment(),
   checkDatabase: @escaping @Sendable () async throws -> Void = {}
 ) throws -> ServerRuntime<C> where C.Duration == Duration {
   let resolvedAppleSignIn: AppleSignInService<C>?
@@ -122,6 +123,7 @@ public func configure<C: Clock>(
   routes(
     app, runtime: runtime, appleSignIn: resolvedAppleSignIn,
     leagueCache: resolvedLeagueCache,
+    passConfig: passConfig,
     authRateLimiter: authRateLimiter, notificationRateLimiter: notificationRateLimiter,
     checkDatabase: checkDatabase)
   return runtime
@@ -131,6 +133,7 @@ private func routes<C: Clock>(
   _ app: Application, runtime: ServerRuntime<C>,
   appleSignIn: AppleSignInService<C>?,
   leagueCache: LeagueCache<C>,
+  passConfig: PassFeatureConfig,
   authRateLimiter: AuthRateLimiter<C>,
   notificationRateLimiter: AuthRateLimiter<C>,
   checkDatabase: @escaping @Sendable () async throws -> Void
@@ -187,6 +190,7 @@ private func routes<C: Clock>(
       notificationRateLimiter: notificationRateLimiter)
   }
   LeagueRoutes.register(on: app, sessions: sessions, cache: leagueCache)
+  PassRoutes.register(on: app, sessions: sessions, store: runtime.store, config: passConfig)
   #if DEBUG
     DebugTestSignIn.register(on: app, store: runtime.store)
   #endif

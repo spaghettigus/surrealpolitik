@@ -11,6 +11,7 @@ public nonisolated enum MatchFlowScreen: Equatable, Sendable {
   case debate
   case result
   case league
+  case passHub
 }
 
 /// Dialog state shown when an active online debate's connection stops permanently.
@@ -326,6 +327,7 @@ public final class MatchFlowModel {
     case .debate: return isRevealingTurn ? .reveal : .debate
     case .result: return .result
     case .league: return .league
+    case .passHub: return .passHub
     }
   }
 
@@ -416,7 +418,7 @@ public final class MatchFlowModel {
   /// Dynamic live pose for the player's Rive avatar across Debate, Focus, Reveal, Quiz, and Result.
   public var playerPose: CandidatePose {
     switch screen {
-    case .home, .league:
+    case .home, .league, .passHub:
       return .idle
     case .customizer:
       return customizerPreviewPose
@@ -715,6 +717,16 @@ public final class MatchFlowModel {
   }
 
   public func closeLeague() {
+    soundPlayer.play(.paperRustle)
+    screen = .home
+  }
+
+  public func openPassHub() {
+    soundPlayer.play(.paperRustle)
+    screen = .passHub
+  }
+
+  public func closePassHub() {
     soundPlayer.play(.paperRustle)
     screen = .home
   }
@@ -1643,6 +1655,8 @@ public final class MatchFlowModel {
       case "league-standings", "league-unranked", "league-hall", "league-hall-closing",
         "league-matrix", "league-loyalty", "league-parts", "league-privacy-gate":
         screen = .league
+      case "pass-hub", "pass-purchase":
+        screen = .passHub
       case "online-queue":
         screen = .home
         isOnlineSession = true

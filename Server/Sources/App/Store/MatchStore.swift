@@ -24,6 +24,9 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case activeMatchInProgress
   /// A quarter has ended and its ratings are not reset yet, so no match may start.
   case seasonRollingOver
+  case invalidPassSeason
+  case passNotOwned
+  case passAlreadyCompleted
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -62,6 +65,11 @@ public protocol MatchStore: Sendable {
   func isSessionActive(tokenHash: Data) async throws -> Bool
   func loadUserRating(userId: UUID) async throws -> Int?
   func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo?
+  func loadUserPassLibrary(userId: UUID) async throws -> UserPassLibrary
+  func setActivePass(userId: UUID, seasonId: String) async throws -> UserPassLibrary
+  func grantPassEntitlement(
+    userId: UUID, seasonId: String, ownsPass: Bool, ownsCompletion: Bool
+  ) async throws -> UserPassLibrary
 
   func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date
   func consumeAuthNonce(hash: Data) async throws -> Bool

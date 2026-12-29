@@ -53,6 +53,9 @@ public actor InMemoryMatchStore: MatchStore {
   /// Badge names by user, then season.
   private var badges: [UUID: [String: String]] = [:]
   private var badgeAwardedAt: [UUID: [String: Date]] = [:]
+  private var userPasses: [UUID: [String: UserPassRecord]] = [:]
+  private var userActivePass: [UUID: String] = [:]
+  private var passMatchCredits: Set<String> = []
 
   public init(now: @escaping @Sendable () -> Date = { Date() }) {
     self.now = now
@@ -193,13 +196,14 @@ public actor InMemoryMatchStore: MatchStore {
       PersistedMatchPlayer(
         seat: seat, userId: player.userId, isActive: true, bases: bases, look: player.look,
         halfPoints: 0, eloBefore: users[player.userId]?.currentSeasonElo,
-        username: player.username ?? users[player.userId]?.username)
+        username: player.username ?? users[player.userId]?.username,
+        stageLook: player.stageLook)
     }
     matches[input.matchId] = PersistedMatchBundle(
       matchId: input.matchId, seasonId: seasonId, status: .inProgress, roomEpoch: 1,
       ownerInstance: input.ownerInstance, rules: input.rules, schedule: input.schedule,
-      revealMs: input.revealMs, graceMs: input.graceMs, outcome: nil, endReason: nil,
-      players: players,
+      revealMs: input.revealMs, graceMs: input.graceMs, stageHostSeat: input.stageHostSeat,
+      outcome: nil, endReason: nil, players: players,
       turns: [Self.openTurn(plan.turn, epoch: 1, openedAt: openedAt, deadlineAt: deadlineAt)])
     return CreatedMatchRecord(
       matchId: input.matchId, seasonId: seasonId, roomEpoch: 1, txnNow: txnNow,
@@ -679,6 +683,7 @@ public actor InMemoryMatchStore: MatchStore {
         match.players[index].userId = nil
         match.players[index].bases = nil
         match.players[index].look = nil
+        match.players[index].stageLook = nil
         match.players[index].eloBefore = nil
         match.players[index].eloAfter = nil
         match.players[index].username = nil
@@ -701,9 +706,63 @@ public actor InMemoryMatchStore: MatchStore {
     }
     badges.removeValue(forKey: userId)
     badgeAwardedAt.removeValue(forKey: userId)
+    userPasses.removeValue(forKey: userId)
+    userActivePass.removeValue(forKey: userId)
+    let userPrefix = "\(userId.uuidString):"
+    passMatchCredits = passMatchCredits.filter { !$0.hasPrefix(userPrefix) }
     sessions = sessions.filter { $0.value.userId != userId }
     users.removeValue(forKey: userId)
     return .deleted(revocationId: revocationId)
+  }
+
+  public func loadUserPassLibrary(userId: UUID) async throws -> UserPassLibrary {
+    guard users[userId] != nil else { throw MatchStoreError.accountNotFound }
+    let passes = (userPasses[userId] ?? [:]).values.sorted { $0.seasonId < $1.seasonId }
+    return UserPassLibrary(selectedActivePassId: userActivePass[userId], passes: passes)
+  }
+
+  public func setActivePass(userId: UUID, seasonId: String) async throws -> UserPassLibrary {
+    guard seasonId.count >= 3, seasonId.count <= 32 else {
+      throw MatchStoreError.invalidPassSeason
+    }
+    guard users[userId] != nil else { throw MatchStoreError.accountNotFound }
+    if seasonId != PassCatalog.activeSeasonId {
+      let ownsPass = userPasses[userId]?[seasonId]?.ownsPass ?? false
+      if !ownsPass {
+        if PassCatalog.season(id: seasonId) != nil {
+          throw MatchStoreError.passNotOwned
+        }
+        throw MatchStoreError.invalidPassSeason
+      }
+    }
+    userActivePass[userId] = seasonId
+    return try await loadUserPassLibrary(userId: userId)
+  }
+
+  public func grantPassEntitlement(
+    userId: UUID, seasonId: String, ownsPass: Bool, ownsCompletion: Bool
+  ) async throws -> UserPassLibrary {
+    guard seasonId.count >= 3, seasonId.count <= 32 else {
+      throw MatchStoreError.invalidPassSeason
+    }
+    guard !ownsCompletion || ownsPass else {
+      throw MatchStoreError.passNotOwned
+    }
+    guard users[userId] != nil else { throw MatchStoreError.accountNotFound }
+    let current = now()
+    let existing = userPasses[userId]?[seasonId]
+    let nextOwnsPass = (existing?.ownsPass ?? false) || ownsPass
+    let nextOwnsCompletion = (existing?.ownsCompletion ?? false) || ownsCompletion
+    let updated = UserPassRecord(
+      seasonId: seasonId,
+      ownsPass: nextOwnsPass,
+      ownsCompletion: nextOwnsCompletion,
+      earnedPoints: existing?.earnedPoints ?? 0,
+      purchasedAt: existing?.purchasedAt ?? (nextOwnsPass ? current : nil),
+      completedAt: existing?.completedAt ?? (nextOwnsCompletion ? current : nil)
+    )
+    userPasses[userId, default: [:]][seasonId] = updated
+    return try await loadUserPassLibrary(userId: userId)
   }
 
   public func claimDueAppleRevocations(limit: Int, leaseSeconds: Int) async throws
@@ -917,7 +976,56 @@ public actor InMemoryMatchStore: MatchStore {
         match.players[player].bases = nil
       }
     }
+    if let p1Id, let p2Id {
+      creditPassProgress(match: match, p1Id: p1Id, p2Id: p2Id, finish: finish)
+    }
     return ratingChanges
+  }
+
+  private func creditPassProgress(
+    match: PersistedMatchBundle, p1Id: UUID, p2Id: UUID, finish: MatchFinishInput
+  ) {
+    let resolvedTurns = match.turns.filter {
+      $0.result != nil && $0.p1Move != nil && $0.p2Move != nil
+    }.count
+    for (seat, userId) in [(PlayerSeat.playerOne, p1Id), (PlayerSeat.playerTwo, p2Id)] {
+      let creditKey = "\(userId.uuidString):\(match.matchId.uuidString)"
+      guard passMatchCredits.insert(creditKey).inserted else { continue }
+      let passOutcome = PassCreditClassifier.outcome(
+        for: seat,
+        matchOutcome: finish.outcome,
+        endReason: finish.endReason,
+        resolvedTurns: resolvedTurns
+      )
+
+      let targetSeasonId: String
+      let ownsPass: Bool
+      if let selected = userActivePass[userId],
+        userPasses[userId]?[selected]?.ownsPass == true
+      {
+        targetSeasonId = selected
+        ownsPass = true
+      } else {
+        targetSeasonId = PassCatalog.activeSeasonId
+        ownsPass = userPasses[userId]?[targetSeasonId]?.ownsPass ?? false
+      }
+
+      let seasonDef = PassCatalog.season(id: targetSeasonId) ?? PassCatalog.season1
+      let points = PassProgressEngine.pointsAwarded(
+        for: passOutcome, ownsPass: ownsPass, season: seasonDef)
+      guard points > 0 else { continue }
+
+      let existing = userPasses[userId]?[targetSeasonId]
+      let updated = UserPassRecord(
+        seasonId: targetSeasonId,
+        ownsPass: existing?.ownsPass ?? false,
+        ownsCompletion: existing?.ownsCompletion ?? false,
+        earnedPoints: (existing?.earnedPoints ?? 0) + points,
+        purchasedAt: existing?.purchasedAt,
+        completedAt: existing?.completedAt
+      )
+      userPasses[userId, default: [:]][targetSeasonId] = updated
+    }
   }
 
   private static var utcCalendar: Calendar {

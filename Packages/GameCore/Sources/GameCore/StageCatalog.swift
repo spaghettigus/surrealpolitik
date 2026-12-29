@@ -301,6 +301,28 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
   public var lockedCount: Int {
     lockedStageUnlocks().count
   }
+
+  /// Map of `stage.<slot> -> itemId` for every equipped stage part not owned under `entitlements`.
+  public func unownedStageReasons(entitlements: [String: PassEntitlement] = [:]) -> [String: String]
+  {
+    var unowned: [String: String] = [:]
+    if let t = StageCatalog.theme(id: themeId),
+      !PassProgressEngine.isOwned(unlock: t.unlock, entitlements: entitlements)
+    {
+      unowned["stage.theme"] = t.id
+    }
+    if let p = StageCatalog.podium(id: podiumId),
+      !PassProgressEngine.isOwned(unlock: p.unlock, entitlements: entitlements)
+    {
+      unowned["stage.podium"] = p.id
+    }
+    if let l = StageCatalog.lighting(id: lightingId),
+      !PassProgressEngine.isOwned(unlock: l.unlock, entitlements: entitlements)
+    {
+      unowned["stage.lighting"] = l.id
+    }
+    return unowned
+  }
 }
 
 /// Deterministic, fair 50/50 Home/Away stage host coin flip (zero gameplay bonuses).

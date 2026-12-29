@@ -11,6 +11,7 @@ public nonisolated enum SurrealpolitikRoute: Equatable, Hashable, Sendable {
   case roadmap
   case result
   case league
+  case passHub
 }
 
 /// Abstracted theme tokens for Surrealpolitik V2 (Fine Cotton Broadsheet Theater + Editorial Chrome).
@@ -236,7 +237,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     switch route {
     case .debate, .reveal, .quiz, .home, .customizer, .result:
       return base
-    case .roadmap, .league:
+    case .roadmap, .league, .passHub:
       return base * 0.85
     }
   }

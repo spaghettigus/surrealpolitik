@@ -200,6 +200,11 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
   case activeMatchInProgress
   case invalidSeasonId
   case seasonNotFound
+  case invalidPassSeason
+  case passNotOwned
+  case passAlreadyCompleted
+  case purchasesDisabled
+  case invalidPurchaseReceipt
   case internalError
   case unknown(String)
 
@@ -217,6 +222,11 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case .activeMatchInProgress: "activeMatchInProgress"
     case .invalidSeasonId: "invalidSeasonId"
     case .seasonNotFound: "seasonNotFound"
+    case .invalidPassSeason: "invalidPassSeason"
+    case .passNotOwned: "passNotOwned"
+    case .passAlreadyCompleted: "passAlreadyCompleted"
+    case .purchasesDisabled: "purchasesDisabled"
+    case .invalidPurchaseReceipt: "invalidPurchaseReceipt"
     case .internalError: "internalError"
     case .unknown(let value): value
     }
@@ -236,6 +246,11 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case "activeMatchInProgress": self = .activeMatchInProgress
     case "invalidSeasonId": self = .invalidSeasonId
     case "seasonNotFound": self = .seasonNotFound
+    case "invalidPassSeason": self = .invalidPassSeason
+    case "passNotOwned": self = .passNotOwned
+    case "passAlreadyCompleted": self = .passAlreadyCompleted
+    case "purchasesDisabled": self = .purchasesDisabled
+    case "invalidPurchaseReceipt": self = .invalidPurchaseReceipt
     case "internalError": self = .internalError
     default: self = .unknown(rawValue)
     }

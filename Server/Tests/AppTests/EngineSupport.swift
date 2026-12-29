@@ -188,6 +188,18 @@ final class FlakyStore: MatchStore {
   func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo? {
     try await base.loadUserQueueInfo(userId: userId)
   }
+  func loadUserPassLibrary(userId: UUID) async throws -> UserPassLibrary {
+    try await base.loadUserPassLibrary(userId: userId)
+  }
+  func setActivePass(userId: UUID, seasonId: String) async throws -> UserPassLibrary {
+    try await base.setActivePass(userId: userId, seasonId: seasonId)
+  }
+  func grantPassEntitlement(
+    userId: UUID, seasonId: String, ownsPass: Bool, ownsCompletion: Bool
+  ) async throws -> UserPassLibrary {
+    try await base.grantPassEntitlement(
+      userId: userId, seasonId: seasonId, ownsPass: ownsPass, ownsCompletion: ownsCompletion)
+  }
   func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date {
     try await base.storeAuthNonce(hash: hash, ttlSeconds: ttlSeconds)
   }

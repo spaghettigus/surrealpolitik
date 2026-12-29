@@ -16,6 +16,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     let channel: any OutboundChannel
     let bases: CategoryBaseProfile
     let look: CandidateLook
+    let stageLook: StageLook
     var rating: Int
     let joinedAt: C.Instant
     /// Orders tickets that joined at the same instant.
@@ -24,7 +25,8 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
     var player: NewMatchPlayer {
       NewMatchPlayer(
-        userId: userId, bases: bases, look: look, eloBefore: rating, username: username)
+        userId: userId, bases: bases, look: look, eloBefore: rating, username: username,
+        stageLook: stageLook)
     }
   }
 
@@ -39,6 +41,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
   private let registry: RoomRegistry<C>
   private let clock: C
   private let drawSchedule: @Sendable () -> TopicSchedule
+  private let pickStageHost: @Sendable () -> PlayerSeat
   private let logger: Logger
   private var tickets: [UUID: Ticket] = [:]
   private var ticketsIssued = 0
@@ -56,6 +59,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
   public init(
     store: any MatchStore, registry: RoomRegistry<C>, clock: C, logger: Logger,
     drawSchedule: @escaping @Sendable () -> TopicSchedule = MatchmakerSchedule.random,
+    pickStageHost: @escaping @Sendable () -> PlayerSeat = MatchmakerStageHost.random,
     onSeasonRollingOver: (@Sendable () async -> Void)? = nil
   ) {
     self.store = store
@@ -63,6 +67,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     self.clock = clock
     self.logger = logger
     self.drawSchedule = drawSchedule
+    self.pickStageHost = pickStageHost
     self.onSeasonRollingOver = onSeasonRollingOver
   }
 
@@ -89,9 +94,10 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
   ) async {
     let bases: CategoryBaseProfile
     let look: CandidateLook
+    let stageLook: StageLook
     switch JoinQueueValidator.validate(join) {
-    case .valid(let validBases, let validLook, _):
-      (bases, look) = (validBases, validLook)
+    case .valid(let validBases, let validLook, let validStageLook):
+      (bases, look, stageLook) = (validBases, validLook.sanitizedToKnownSlots(), validStageLook)
     case .incompleteBases:
       return await fail(channel, .incompleteBases, clientSeq)
     case .invalidLook(let unknownParts):
@@ -100,6 +106,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     }
 
     let queueInfo: UserQueueInfo?
+    let passLibrary: UserPassLibrary
     do {
       if let matchId = try await store.findActiveMatch(for: userId) {
         await fail(channel, .alreadyInMatch, clientSeq)
@@ -107,6 +114,11 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
           userId: userId, to: matchId, channel: channel, clientSeq: clientSeq)
       }
       queueInfo = try await store.loadUserQueueInfo(userId: userId)
+      if queueInfo != nil {
+        passLibrary = try await store.loadUserPassLibrary(userId: userId)
+      } else {
+        passLibrary = UserPassLibrary()
+      }
     } catch {
       logger.error("Could not queue \(userId): \(String(reflecting: error))")
       return await fail(channel, .serverBusy, clientSeq)
@@ -117,13 +129,23 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     guard queueInfo?.consentVersion == GameWire.currentConsentVersion else {
       return await fail(channel, .consentRequired, clientSeq)
     }
+    let entitlements = passLibrary.entitlementsBySeason
+    var unowned = look.unownedPartReasons(entitlements: entitlements)
+    for (slot, itemId) in stageLook.unownedStageReasons(entitlements: entitlements) {
+      unowned[slot] = itemId
+    }
+    if !unowned.isEmpty {
+      return await channel.send(
+        .error(WireError(code: .unownedItem, clientSeq: clientSeq, unknownParts: unowned)))
+    }
     let rating = queueInfo?.rating ?? 1_200
     guard !isDraining else { return await turnAway(channel) }
 
     ticketsIssued += 1
     let ticket = Ticket(
       userId: userId, username: username, channel: channel, bases: bases, look: look,
-      rating: rating, joinedAt: clock.now, order: ticketsIssued, clientSeq: clientSeq)
+      stageLook: stageLook, rating: rating, joinedAt: clock.now, order: ticketsIssued,
+      clientSeq: clientSeq)
     let replaced = tickets.updateValue(ticket, forKey: userId)
     if let replaced, replaced.channel.id != channel.id {
       await replaced.channel.send(.queueLeft(QueueLeft(reason: .replaced)))
@@ -214,9 +236,11 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
   private func createMatch(_ first: Ticket, _ second: Ticket) async {
     do {
+      let hostSeat = pickStageHost()
       _ = try await registry.createRoom(
         schedule: drawSchedule(), playerOne: first.player, playerTwo: second.player,
-        looks: (first.look, second.look), channels: (first.channel, second.channel))
+        looks: (first.look, second.look), channels: (first.channel, second.channel),
+        stageHostSeat: hostSeat, stageLooks: (first.stageLook, second.stageLook))
       for ticket in [first, second] { await settleIntoMatch(ticket) }
     } catch MatchStoreError.seasonRollingOver {
       await holdForSeason([first, second])
@@ -444,5 +468,13 @@ public enum MatchmakerSchedule {
       categoriesCount: rules.categoriesPerMatch, questionsPerCategory: rules.questionsPerCategory,
       totalStandardTurns: rules.standardTurns, suddenDeathTurns: rules.maxSuddenDeathTurns,
       using: &generator)
+  }
+}
+
+public enum MatchmakerStageHost {
+  /// Fair 50/50 server coin flip deciding whether playerOne or playerTwo hosts the stage.
+  public static let random: @Sendable () -> PlayerSeat = {
+    var generator = SystemRandomNumberGenerator()
+    return StageHostCoinFlip.pickHost(using: &generator)
   }
 }

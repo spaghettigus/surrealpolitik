@@ -178,6 +178,42 @@ public struct AccountHTTPClient: Sendable {
     return ClientMetaReports(wire: wire)
   }
 
+  public func fetchPassStatus() async throws(ClientHTTPError) -> ClientPassStatus {
+    let response = try await perform(
+      method: "GET",
+      path: "/v1/passes",
+      requiresAuth: true
+    )
+    let wire: PassStatusResponse = try decode(response.body)
+    return ClientPassStatus(wire: wire)
+  }
+
+  public func setActivePass(seasonId: String) async throws(ClientHTTPError) -> ClientPassStatus {
+    let body = try encode(SetActivePassRequest(seasonId: seasonId))
+    let response = try await perform(
+      method: "PUT",
+      path: "/v1/passes/active",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: PassStatusResponse = try decode(response.body)
+    return ClientPassStatus(wire: wire)
+  }
+
+  public func verifyPurchase(
+    signedTransactionInfo: String
+  ) async throws(ClientHTTPError) -> ClientPassStatus {
+    let body = try encode(VerifyPurchaseRequest(signedTransactionInfo: signedTransactionInfo))
+    let response = try await perform(
+      method: "POST",
+      path: "/v1/purchases/verify",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: PassStatusResponse = try decode(response.body)
+    return ClientPassStatus(wire: wire)
+  }
+
   // MARK: - Internal Helpers
 
   internal func loadStoredToken() async throws(ClientHTTPError) -> String? {

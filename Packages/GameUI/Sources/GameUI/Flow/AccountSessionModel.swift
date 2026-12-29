@@ -126,6 +126,7 @@ public final class AccountSessionModel {
   public var onReadyToQueueOnline: (@MainActor () -> Void)?
   public var onReadyToOpenLeague: (@MainActor () -> Void)?
   public var onActiveMatchDetected: (@MainActor (UUID) -> Void)?
+  public var onSignedIn: (@MainActor () -> Void)?
   public var onSignedOut: (@MainActor () -> Void)?
 
   public init(
@@ -459,6 +460,7 @@ public final class AccountSessionModel {
       hasOfflineStoredSession = false
       sessionState = .signedIn(session.account)
       isWorking = false
+      onSignedIn?()
       if pendingOnlinePlay {
         advanceOnboardingOrQueue()
       } else if pendingLeagueOpen {
@@ -885,6 +887,16 @@ public final class AccountSessionModel {
         return "That season identifier is not valid."
       case .seasonNotFound:
         return "That season could not be found."
+      case .invalidPassSeason:
+        return "That Content Pass season is not valid."
+      case .passNotOwned:
+        return "Purchase that Content Pass first."
+      case .passAlreadyCompleted:
+        return "That Content Pass is already complete."
+      case .purchasesDisabled:
+        return "Content Pass purchases are not open yet."
+      case .invalidPurchaseReceipt:
+        return "Could not verify that App Store purchase."
       case .internalError, .unknown:
         return message ?? "Something went wrong. Please try again."
       }

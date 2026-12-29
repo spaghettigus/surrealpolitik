@@ -349,6 +349,7 @@ public enum ClientServerErrorCode: Equatable, Hashable, Sendable {
   case unsupportedProtocol
   case usernameRequired
   case consentRequired
+  case unownedItem
   case unknown(String)
 }
 
@@ -413,8 +414,33 @@ public enum ClientHTTPErrorCode: Equatable, Hashable, Sendable {
   case activeMatchInProgress
   case invalidSeasonId
   case seasonNotFound
+  case invalidPassSeason
+  case passNotOwned
+  case passAlreadyCompleted
+  case purchasesDisabled
+  case invalidPurchaseReceipt
   case internalError
   case unknown(String)
+}
+
+/// Public client representation of a player's non-expiring Content Pass library and progress.
+public struct ClientPassStatus: Equatable, Hashable, Sendable {
+  public let activeSeasonId: String
+  public let selectedActivePassId: String
+  public let purchasesEnabled: Bool
+  public let entitlements: [String: PassEntitlement]
+
+  public init(
+    activeSeasonId: String = PassCatalog.activeSeasonId,
+    selectedActivePassId: String = PassCatalog.activeSeasonId,
+    purchasesEnabled: Bool = false,
+    entitlements: [String: PassEntitlement] = [:]
+  ) {
+    self.activeSeasonId = activeSeasonId
+    self.selectedActivePassId = selectedActivePassId
+    self.purchasesEnabled = purchasesEnabled
+    self.entitlements = entitlements
+  }
 }
 
 public enum ClientHTTPError: Error, Equatable, Sendable {
@@ -568,6 +594,7 @@ extension ClientServerErrorCode {
     case .unsupportedProtocol: self = .unsupportedProtocol
     case .usernameRequired: self = .usernameRequired
     case .consentRequired: self = .consentRequired
+    case .unownedItem: self = .unownedItem
     case .unknown(let raw): self = .unknown(raw)
     }
   }
@@ -588,8 +615,28 @@ extension ClientHTTPErrorCode {
     case .activeMatchInProgress: self = .activeMatchInProgress
     case .invalidSeasonId: self = .invalidSeasonId
     case .seasonNotFound: self = .seasonNotFound
+    case .invalidPassSeason: self = .invalidPassSeason
+    case .passNotOwned: self = .passNotOwned
+    case .passAlreadyCompleted: self = .passAlreadyCompleted
+    case .purchasesDisabled: self = .purchasesDisabled
+    case .invalidPurchaseReceipt: self = .invalidPurchaseReceipt
     case .internalError: self = .internalError
     case .unknown(let raw): self = .unknown(raw)
     }
+  }
+}
+
+extension ClientPassStatus {
+  internal init(wire: PassStatusResponse) {
+    var map: [String: PassEntitlement] = [:]
+    for entry in wire.entitlements {
+      map[entry.seasonId] = entry.coreEntitlement
+    }
+    self.init(
+      activeSeasonId: wire.activeSeasonId,
+      selectedActivePassId: wire.selectedActivePassId,
+      purchasesEnabled: wire.purchasesEnabled,
+      entitlements: map
+    )
   }
 }

@@ -419,6 +419,17 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     validationIssues.isEmpty
   }
 
+  /// Strips any uncatalogued extra `parts` or `emotes` keys while preserving all 10 known
+  /// wearable/silk slots and 3 known emote slots so arbitrary client keys are never persisted
+  /// or forwarded to opponents.
+  public func sanitizedToKnownSlots() -> CandidateLook {
+    let knownPartKeys = Set(CandidatePartSlot.allCases.map(\.rawValue))
+    let knownEmoteKeys = Set(CandidateEmoteSlot.allCases.map(\.rawValue))
+    let filteredParts = parts.filter { knownPartKeys.contains($0.key) }
+    let filteredEmotes = emotes.filter { knownEmoteKeys.contains($0.key) }
+    return CandidateLook(parts: filteredParts, emotes: filteredEmotes)
+  }
+
   /// Safe item value for rendering a single slot on an older client without blanking valid slots.
   public func resolvedItemForRendering(slot: CandidatePartSlot) -> String {
     let raw = value(for: slot)
@@ -455,6 +466,20 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
       }
       return emote
     }
+  }
+
+  /// Map of `slot -> itemId` for every equipped wearable or emote not owned under `entitlements`.
+  /// Used by the server on `joinQueue` to refuse unowned Pass items explicitly without silent repair.
+  public func unownedPartReasons(entitlements: [String: PassEntitlement] = [:]) -> [String: String]
+  {
+    var unowned: [String: String] = [:]
+    for item in lockedPassItems(entitlements: entitlements) {
+      unowned[item.slot.rawValue] = item.id
+    }
+    for emote in lockedPassEmotes(entitlements: entitlements) {
+      unowned[emote.slot.rawValue] = emote.id
+    }
+    return unowned
   }
 
   /// Convenience property for free-only checks.

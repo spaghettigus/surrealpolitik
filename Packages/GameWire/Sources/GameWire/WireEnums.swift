@@ -95,6 +95,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
   case unsupportedProtocol
   case usernameRequired
   case consentRequired
+  case unownedItem
   case unknown(String)
 
   public var rawValue: String {
@@ -109,6 +110,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
     case .unsupportedProtocol: "unsupportedProtocol"
     case .usernameRequired: "usernameRequired"
     case .consentRequired: "consentRequired"
+    case .unownedItem: "unownedItem"
     case .unknown(let value): value
     }
   }
@@ -125,6 +127,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
     case "unsupportedProtocol": self = .unsupportedProtocol
     case "usernameRequired": self = .usernameRequired
     case "consentRequired": self = .consentRequired
+    case "unownedItem": self = .unownedItem
     default: self = .unknown(rawValue)
     }
   }

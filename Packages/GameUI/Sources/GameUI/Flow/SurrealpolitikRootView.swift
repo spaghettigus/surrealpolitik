@@ -6,21 +6,27 @@ public struct SurrealpolitikRootView: View {
   @State private var model: MatchFlowModel
   @State private var accountModel: AccountSessionModel?
   @State private var leagueModel: LeagueViewModel
+  @State private var passModel: PassViewModel
   private let theme: SurrealpolitikTheme
 
   public init(
     model: MatchFlowModel? = nil,
     accountModel: AccountSessionModel? = nil,
     leagueModel: LeagueViewModel? = nil,
+    passModel: PassViewModel? = nil,
     theme: SurrealpolitikTheme = .lightSurreal
   ) {
-    _model = State(
-      initialValue: model ?? MatchFlowModel(launchConfiguration: .fromProcessArguments())
-    )
+    let resolvedModel = model ?? MatchFlowModel(launchConfiguration: .fromProcessArguments())
+    let resolvedPassModel = passModel ?? PassViewModel()
+    resolvedPassModel.onEntitlementsChanged = { [weak resolvedModel] entitlements in
+      resolvedModel?.updatePassEntitlements(entitlements)
+    }
+    _model = State(initialValue: resolvedModel)
     _accountModel = State(initialValue: accountModel)
     _leagueModel = State(
       initialValue: leagueModel ?? LeagueViewModel(fetcher: InMemoryLeagueDataFetcher())
     )
+    _passModel = State(initialValue: resolvedPassModel)
     self.theme = theme
   }
 
@@ -43,6 +49,12 @@ public struct SurrealpolitikRootView: View {
             model: leagueModel,
             accountModel: accountModel,
             onClose: { model.closeLeague() }
+          )
+        case .passHub:
+          PassHubView(
+            model: passModel,
+            onClose: { model.closePassHub() },
+            onTryOnInWardrobe: { model.openCustomizer() }
           )
         }
       }

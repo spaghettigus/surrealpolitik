@@ -151,8 +151,8 @@ public struct MatchResultView: View {
         ratingDeltaPlaque(
           rating: rating,
           isDoubleForfeit: model.matchEnding?.endReason == .doubleForfeit,
-          previousBest: model.matchEnding?.previousLifetimeBestElo
-            ?? accountModel?.account?.lifetimeBestElo,
+          previousBest: model.matchEnding?.previousLifetimeBestElo,
+          knownCareerBest: accountModel?.account?.lifetimeBestElo,
           compact: isCompactSE
         )
       }
@@ -267,6 +267,7 @@ public struct MatchResultView: View {
     rating: ClientRatingChange,
     isDoubleForfeit: Bool,
     previousBest: Int?,
+    knownCareerBest: Int?,
     compact: Bool
   ) -> some View {
     let delta = rating.delta
@@ -289,6 +290,9 @@ public struct MatchResultView: View {
           return "NEW CAREER BEST"
         }
         return "CAREER BEST \(LeagueViewModel.formatElo(previousBest))"
+      }
+      if let knownCareerBest {
+        return "CAREER BEST \(LeagueViewModel.formatElo(knownCareerBest))"
       }
       return nil
     }()

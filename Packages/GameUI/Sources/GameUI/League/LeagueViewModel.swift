@@ -365,11 +365,11 @@ public final class LeagueViewModel {
       }
     case .hallOfFame:
       if hallOfFame == nil || isStale(hallLoadedAt) {
-        await loadHallOfFame(seasonId: failedHallSeasonId ?? selectedHallSeasonId)
+        await loadHallOfFame(seasonId: selectedHallSeasonId)
       }
     case .reports:
       if metaReports == nil || isStale(metaLoadedAt) {
-        await loadMetaReports(seasonId: failedMetaSeasonId ?? selectedMetaSeasonId)
+        await loadMetaReports(seasonId: selectedMetaSeasonId)
       }
     }
   }
@@ -384,11 +384,11 @@ public final class LeagueViewModel {
       }
     case .hallOfFame:
       if hallOfFame == nil || isStale(hallLoadedAt) {
-        await loadHallOfFame(seasonId: failedHallSeasonId ?? selectedHallSeasonId)
+        await loadHallOfFame(seasonId: selectedHallSeasonId)
       }
     case .reports:
       if metaReports == nil || isStale(metaLoadedAt) {
-        await loadMetaReports(seasonId: failedMetaSeasonId ?? selectedMetaSeasonId)
+        await loadMetaReports(seasonId: selectedMetaSeasonId)
       }
     }
   }
@@ -405,14 +405,14 @@ public final class LeagueViewModel {
       }
     case .hallOfFame:
       guard hallOfFame == nil || isStale(hallLoadedAt) else { return }
-      let targetSeason = failedHallSeasonId ?? selectedHallSeasonId
+      let targetSeason = selectedHallSeasonId
       hallTask?.cancel()
       hallTask = Task { [weak self] in
         await self?.loadHallOfFame(seasonId: targetSeason)
       }
     case .reports:
       guard metaReports == nil || isStale(metaLoadedAt) else { return }
-      let targetSeason = failedMetaSeasonId ?? selectedMetaSeasonId
+      let targetSeason = selectedMetaSeasonId
       metaTask?.cancel()
       metaTask = Task { [weak self] in
         await self?.loadMetaReports(seasonId: targetSeason)
@@ -475,6 +475,18 @@ public final class LeagueViewModel {
   }
 
   public func refreshActiveTab() async {
+    errorMessage = nil
+    switch activeTab {
+    case .standings:
+      await loadLeaderboard()
+    case .hallOfFame:
+      await loadHallOfFame(seasonId: selectedHallSeasonId)
+    case .reports:
+      await loadMetaReports(seasonId: selectedMetaSeasonId)
+    }
+  }
+
+  public func retryActiveTab() async {
     errorMessage = nil
     switch activeTab {
     case .standings:
@@ -604,6 +616,7 @@ public final class LeagueViewModel {
   }
 
   private func loadLeaderboard() async {
+    guard !Task.isCancelled else { return }
     standingsGeneration &+= 1
     let generation = standingsGeneration
     isLoadingStandings = true
@@ -626,6 +639,7 @@ public final class LeagueViewModel {
   }
 
   private func loadHallOfFame(seasonId: String?) async {
+    guard !Task.isCancelled else { return }
     hallGeneration &+= 1
     let generation = hallGeneration
     isLoadingHall = true
@@ -654,6 +668,7 @@ public final class LeagueViewModel {
   }
 
   private func loadMetaReports(seasonId: String?) async {
+    guard !Task.isCancelled else { return }
     metaGeneration &+= 1
     let generation = metaGeneration
     isLoadingMeta = true

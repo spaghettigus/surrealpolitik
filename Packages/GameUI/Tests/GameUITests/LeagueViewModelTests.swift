@@ -161,6 +161,14 @@ private actor StubOnlineMatchClient: OnlineMatchClient {
   func close() async {}
 }
 
+private actor SendableCounter {
+  private var count = 0
+  func increment() -> Int {
+    count += 1
+    return count
+  }
+}
+
 private struct StubHTTPTransport: HTTPTransport {
   let handler: @Sendable (URLRequest) async throws -> HTTPResponse
 
@@ -367,7 +375,9 @@ struct LeagueViewModelTests {
     #expect(model.hallOfFame?.seasonId == "2026-Q4")
     #expect(model.selectedHallSeasonId == "2026-Q4")
 
-    // Failed season switch keeps selectedHallSeasonId on Q4 while Retry retries Q2.
+    // Failed season switch keeps selectedHallSeasonId on Q4.
+    // Pull-to-refresh (refreshActiveTab) must refresh the displayed season (Q4),
+    // while explicit Retry (retryActiveTab) targets the failed season (Q2).
     await fetcher.setHallGate(nil, for: "2026-Q2")
     await fetcher.setHallResult(.failure(.transportFailed("offline")), for: "2026-Q2")
     await model.selectHallSeasonAndLoad("2026-Q2")
@@ -378,10 +388,44 @@ struct LeagueViewModelTests {
 
     await fetcher.setHallResult(.success(q2), for: "2026-Q2")
     await model.refreshActiveTab()
+    #expect(model.hallOfFame?.seasonId == "2026-Q4")
+    #expect(model.selectedHallSeasonId == "2026-Q4")
+
+    // Fail Q2 again, then verify explicit retryActiveTab targets Q2.
+    await fetcher.setHallResult(.failure(.transportFailed("offline")), for: "2026-Q2")
+    await model.selectHallSeasonAndLoad("2026-Q2")
+    #expect(model.failedHallSeasonId == "2026-Q2")
+
+    await fetcher.setHallResult(.success(q2), for: "2026-Q2")
+    await model.retryActiveTab()
     #expect(model.hallOfFame?.seasonId == "2026-Q2")
     #expect(model.selectedHallSeasonId == "2026-Q2")
     #expect(model.failedHallSeasonId == nil)
     #expect(model.errorMessage == nil)
+  }
+
+  @Test("D4/D5: production selectTab queued task is cancelled cleanly on resetOnSignOut")
+  func productionSelectTabCancelledOnSignOut() async {
+    let gate = AsyncGate()
+    let fetcher = GatedLeagueDataFetcher(
+      metaReports: .failure(.missingSessionToken)
+    )
+    await fetcher.setMetaGate(gate, for: nil)
+
+    let model = LeagueViewModel(fetcher: fetcher)
+    var unauthorizedCalls = 0
+    model.onUnauthorized = { unauthorizedCalls += 1 }
+
+    // Calls the production fire-and-forget selectTab(_:) intent, then immediately signs out.
+    model.selectTab(.reports)
+    model.resetOnSignOut()
+    await gate.open()
+    await Task.yield()
+
+    #expect(model.activeTab == .standings)
+    #expect(model.metaReports == nil)
+    #expect(model.errorMessage == nil)
+    #expect(unauthorizedCalls == 0)
   }
 
   @Test("D3: cancelled fetch does not surface an errorMessage")
@@ -525,7 +569,25 @@ struct LeagueViewModelTests {
   @Test("D2: post-match previousLifetimeBestElo and applyFinishedMatchRating across two matches")
   func postMatchCareerBestAcrossTwoMatches() async {
     let tokenStore = InMemoryTokenStore()
+    await tokenStore.saveToken("tok")
+    let accountJSON = Data(
+      """
+      {
+        "userId": "00000000-0000-0000-0000-000000000001",
+        "username": "BaronessVex",
+        "currentSeasonElo": 1300,
+        "lifetimeBestElo": 1310,
+        "consentVersion": 1,
+        "requiredConsentVersion": 1,
+        "activeMatchId": null
+      }
+      """.utf8
+    )
+    let counter = SendableCounter()
     let transport = StubHTTPTransport { _ in
+      if await counter.increment() == 1 {
+        return HTTPResponse(statusCode: 200, body: accountJSON)
+      }
       throw ClientHTTPError.transportFailed("offline")
     }
     let client = AccountHTTPClient(
@@ -534,24 +596,8 @@ struct LeagueViewModelTests {
       tokenStore: tokenStore
     )
     let accountModel = AccountSessionModel(accountClient: client, tokenStore: tokenStore)
-
-    let initialAccount = ClientAccount(
-      userId: UUID(),
-      username: "BaronessVex",
-      currentSeasonElo: 1_300,
-      lifetimeBestElo: 1_310,
-      consentVersion: 1,
-      requiredConsentVersion: 1
-    )
-    #if DEBUG
-      accountModel.applyDebugSignedInSession(
-        ClientAuthSession(
-          sessionToken: "tok",
-          expiresAt: Date().addingTimeInterval(3_600),
-          account: initialAccount
-        )
-      )
-    #endif
+    await accountModel.refreshSessionOnForeground()
+    #expect(accountModel.account?.lifetimeBestElo == 1_310)
 
     let leagueFetcher = GatedLeagueDataFetcher(
       leaderboard: .success(Self.makeLeaderboard(rank: 14, matchesPlayed: 12))
@@ -646,33 +692,41 @@ struct LeagueViewModelTests {
   @Test("D5: AccountSessionModel foreground refresh invokes onSignedOut when token is missing")
   func foregroundRefreshInvokesOnSignedOut() async {
     let tokenStore = InMemoryTokenStore()
+    await tokenStore.saveToken("tok")
+    let accountJSON = Data(
+      """
+      {
+        "userId": "00000000-0000-0000-0000-000000000001",
+        "username": "BaronessVex",
+        "currentSeasonElo": 1284,
+        "lifetimeBestElo": 1512,
+        "consentVersion": 1,
+        "requiredConsentVersion": 1,
+        "activeMatchId": null
+      }
+      """.utf8
+    )
+    let counter = SendableCounter()
+    let transport = StubHTTPTransport { _ in
+      if await counter.increment() == 1 {
+        return HTTPResponse(statusCode: 200, body: accountJSON)
+      }
+      throw ClientHTTPError.transportFailed("offline")
+    }
     let client = AccountHTTPClient(
       baseURL: URL(string: "https://example.test")!,
+      transport: transport,
       tokenStore: tokenStore
     )
     let accountModel = AccountSessionModel(accountClient: client, tokenStore: tokenStore)
+    await accountModel.refreshSessionOnForeground()
+    #expect(accountModel.isSignedIn == true)
 
     var signedOutCount = 0
     accountModel.onSignedOut = { signedOutCount += 1 }
 
-    #if DEBUG
-      accountModel.applyDebugSignedInSession(
-        ClientAuthSession(
-          sessionToken: "tok",
-          expiresAt: Date().addingTimeInterval(3_600),
-          account: ClientAccount(
-            userId: UUID(),
-            username: "BaronessVex",
-            currentSeasonElo: 1_284,
-            lifetimeBestElo: 1_512,
-            consentVersion: 1,
-            requiredConsentVersion: 1
-          )
-        )
-      )
-    #endif
-
-    // Token store is empty while sessionState is signedIn -> must transition to signedOut & call onSignedOut.
+    // Clear token store while sessionState is signedIn -> must transition to signedOut & call onSignedOut.
+    await tokenStore.clearToken()
     await accountModel.refreshSessionOnForeground()
     #expect(accountModel.isSignedIn == false)
     #expect(signedOutCount == 1)

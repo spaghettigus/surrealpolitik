@@ -339,7 +339,7 @@ public struct StandingsTabView: View {
         .font(theme.typography.sectionHeader)
         .foregroundStyle(theme.palette.inkPrimary)
       Button {
-        Task { await model.refreshActiveTab() }
+        Task { await model.retryActiveTab() }
       } label: {
         Text("Retry")
           .font(theme.typography.actionButton)

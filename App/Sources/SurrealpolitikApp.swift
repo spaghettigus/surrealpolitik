@@ -129,16 +129,22 @@ private final class AppComposition {
       flow?.handleOnlineSessionTerminated()
       league?.resetOnSignOut()
     }
+
+    #if DEBUG
+      let initialStage = MatchLaunchConfiguration.fromProcessArguments().initialStage
+      if let initialStage, initialStage.hasPrefix("online-") || initialStage.hasPrefix("league-") {
+        account.applyDebugVisualStage(initialStage)
+        if initialStage.hasPrefix("league-") {
+          league.applyDebugVisualStage(initialStage)
+        }
+      }
+    #endif
   }
 
   func bootstrapOnLaunch() async {
     #if DEBUG
       let stage = MatchLaunchConfiguration.fromProcessArguments().initialStage
       if let stage, stage.hasPrefix("online-") || stage.hasPrefix("league-") {
-        accountModel.applyDebugVisualStage(stage)
-        if stage.hasPrefix("league-") {
-          leagueModel.applyDebugVisualStage(stage)
-        }
         return
       }
       let debugArgs = DebugTestLaunchArguments.fromProcessArguments()

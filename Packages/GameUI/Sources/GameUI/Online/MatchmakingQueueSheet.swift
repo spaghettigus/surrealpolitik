@@ -24,23 +24,14 @@ public struct MatchmakingQueueSheet: View {
     ) {
       VStack(spacing: 16) {
         VStack(spacing: 6) {
-          if isSeasonClosing {
-            Text("QUARTERLY ROLLOVER")
-              .font(theme.typography.jewelBadge)
-              .tracking(0.8)
-              .foregroundStyle(theme.palette.medalGold)
-              .padding(.horizontal, 10)
-              .padding(.vertical, 4)
-              .background(theme.palette.medalGoldSurface, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.medalGold.opacity(0.6), lineWidth: 1))
-              .accessibilityIdentifier("online.queueSeasonClosingNotice")
-          }
-
           Text(isSeasonClosing ? "Season Closing" : "Searching the Chamber")
             .font(theme.typography.stageTitle)
             .foregroundStyle(theme.palette.inkPrimary)
             .multilineTextAlignment(.center)
             .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(
+              isSeasonClosing ? "online.queueSeasonClosingNotice" : "online.queueTitle"
+            )
 
           Text(
             isSeasonClosing

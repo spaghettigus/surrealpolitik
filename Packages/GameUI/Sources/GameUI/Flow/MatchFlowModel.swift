@@ -43,17 +43,17 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
   public var resolvedArenaMetrics: DebateArenaMetrics {
     #if DEBUG
       switch arenaPreset {
-      case "sheer":
-        return .sheerStage
-      case "belowDial":
-        return .belowDialFooter
-      case "frosted", nil:
-        return .frostedEditorial
+      case "broadsheetCurtain", "frosted", nil:
+        return .broadsheetCurtain
+      case "dualCurtain", "sheer":
+        return .dualCurtain
+      case "velvetCurtain", "belowDial":
+        return .velvetCurtain
       default:
-        return .frostedEditorial
+        return .broadsheetCurtain
       }
     #else
-      return .frostedEditorial
+      return .broadsheetCurtain
     #endif
   }
 
@@ -507,7 +507,7 @@ public final class MatchFlowModel {
       return "Stance locked · Waiting for rival"
     }
     guard let focused = focusedIdeology, let transition = focusedTransition else {
-      return "Tap a top slice to preview · tap again to cast"
+      return "Tap an upper slice to preview · tap again to cast"
     }
     switch transition.direction {
     case .hold:

@@ -81,11 +81,69 @@ public struct BrassPinwheelView: View {
   public var body: some View {
     let radius = diameter * 0.5
     let hubDiameter = diameter * 0.24
-    let rimPad: CGFloat = 34
+    // Asymmetric framing hugs the non-clickable bottom arc tightly above the bottom safe area,
+    // while preserving crisp clearance for the 12:00 YOU 2x jewel and bottom brass bezel on SE.
+    let topPad: CGFloat = 24
+    let bottomPad: CGFloat = diameter < 220 ? 10 : 7
+    let sidePad: CGFloat = 24
+    let centerYOffset = (topPad - bottomPad) * 0.5
 
     ZStack {
-      // 1. Visual 5-wedge disc with newspaper lithograph tints, engraved hatching, and exact polar tap detection
+      // 1. Heirloom 1920s Brass Bezel + 5-Wedge Lithograph Newsprint Disc
       ZStack {
+        // Burnished antique brass outer bezel with 40 engraved mechanical ticks
+        Circle()
+          .fill(
+            AngularGradient(
+              colors: [
+                theme.palette.brassGoldDeep,
+                theme.palette.brassGoldBright,
+                theme.palette.brassGoldMid,
+                theme.palette.brassGoldDeep,
+                theme.palette.brassGoldBright,
+                theme.palette.brassGoldMid,
+                theme.palette.brassGoldDeep,
+              ],
+              center: .center
+            )
+          )
+          .frame(width: diameter + 10, height: diameter + 10)
+          .shadow(color: .black.opacity(0.18), radius: 7, y: 3)
+
+        Circle()
+          .stroke(theme.palette.inkPrimary.opacity(0.75), lineWidth: 1.2)
+          .frame(width: diameter + 10, height: diameter + 10)
+
+        Canvas { ctx, size in
+          let c = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+          let rOuter = (diameter + 9) * 0.5
+          let rInner = (diameter + 1) * 0.5
+          for i in 0..<40 {
+            let angle = (Double(i) * 9.0) * .pi / 180.0
+            let isMajor = i.isMultiple(of: 8)
+            var tick = Path()
+            tick.move(
+              to: CGPoint(
+                x: c.x + cos(angle) * (isMajor ? rInner - 0.5 : rInner + 1),
+                y: c.y + sin(angle) * (isMajor ? rInner - 0.5 : rInner + 1)
+              )
+            )
+            tick.addLine(
+              to: CGPoint(
+                x: c.x + cos(angle) * rOuter,
+                y: c.y + sin(angle) * rOuter
+              )
+            )
+            ctx.stroke(
+              tick,
+              with: .color(theme.palette.inkPrimary.opacity(isMajor ? 0.65 : 0.32)),
+              lineWidth: isMajor ? 1.4 : 0.8
+            )
+          }
+        }
+        .frame(width: diameter + 12, height: diameter + 12)
+        .allowsHitTesting(false)
+
         ForEach(slots) { slot in
           wedgeVisual(for: slot)
         }
@@ -94,24 +152,20 @@ public struct BrassPinwheelView: View {
         if let grain = BroadsheetArtAsset.image(for: .cottonPaperGrain) {
           Image(uiImage: grain)
             .resizable(resizingMode: .tile)
-            .opacity(theme.palette.paperGrainOpacity * 0.65)
+            .opacity(theme.palette.paperGrainOpacity * 0.72)
             .clipShape(Circle())
+            .frame(width: diameter, height: diameter)
             .allowsHitTesting(false)
         }
 
         Circle()
-          .stroke(theme.palette.inkSecondary.opacity(0.62), lineWidth: 1.3)
-          .frame(width: diameter, height: diameter)
-
-        Circle()
-          .inset(by: 3)
-          .stroke(theme.palette.doubleRule.opacity(0.80), lineWidth: 0.8)
+          .stroke(theme.palette.inkPrimary.opacity(0.75), lineWidth: 1.5)
           .frame(width: diameter, height: diameter)
 
         ActiveTopArcShape()
           .stroke(
-            isEnabled ? theme.palette.inkPrimary : theme.palette.inkMuted.opacity(0.5),
-            style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+            isEnabled ? theme.palette.inkPrimary : theme.palette.inkMuted.opacity(0.55),
+            style: StrokeStyle(lineWidth: 3.8, lineCap: .round)
           )
           .frame(width: diameter + 2, height: diameter + 2)
       }
@@ -121,34 +175,39 @@ public struct BrassPinwheelView: View {
         guard isEnabled else { return }
         handlePolarTap(at: location, radius: radius, hubRadius: hubDiameter * 0.5)
       }
+      .offset(y: centerYOffset)
 
       // 2. Visual wedge labels (strictly non-hit-testing so label bounds never bleed across spokes!)
       ForEach(slots) { slot in
         wedgeLabelVisual(for: slot, radius: radius)
+          .offset(y: centerYOffset)
           .allowsHitTesting(false)
       }
 
-      // 3. Center non-button brass rotation spindle hub (decorative; hidden from VoiceOver)
+      // 3. Center brass rotation spindle hub (decorative; hidden from VoiceOver)
       centerHub(diameter: hubDiameter)
+        .offset(y: centerYOffset)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
 
       // 4. Compact strictly-inscribed 44x44 polar-centroid buttons (zero cross-wedge overlap!)
-      //    All touches outside the inscribed 44pt circle fall through to exact polar handlePolarTap.
       ForEach(slots) { slot in
         wedgeCentroidButton(for: slot, radius: radius)
+          .offset(y: centerYOffset)
       }
 
-      // 5. Upright outer-rim 2× jewels strictly outside the disc rim (decorative; announced by slice labels)
+      // 5. Upright outer-rim 2× jewels tucked cleanly along upper/flank arcs so bottom hugs safe area
       ForEach(slots) { slot in
         if let jewel = jewelKind(for: slot.ideology) {
-          outerRimJewel(kind: jewel, atDegrees: slot.centerDegrees, radius: radius)
+          outerRimJewel(kind: jewel, slot: slot, radius: radius)
+            .opacity(isEnabled ? 1.0 : 0.72)
+            .offset(y: centerYOffset)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
       }
     }
-    .frame(width: diameter + rimPad * 2, height: diameter + rimPad * 2)
+    .frame(width: diameter + sidePad * 2, height: diameter + topPad + bottomPad)
     .dynamicTypeSize(...DynamicTypeSize.large)
     .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82), value: anchor)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: focused)
@@ -204,35 +263,41 @@ public struct BrassPinwheelView: View {
       .fill(fillColor)
       .overlay {
         if !slot.isActive {
-          // 1920s engraved newspaper diagonal hatching clearly marks mechanically locked wedges
+          // 1920s engraved mechanical shutter-plate cross-hatching clearly separates locked wedges
           Canvas { ctx, size in
             let step: CGFloat = 7
-            var path = Path()
+            var hatch1 = Path()
+            var hatch2 = Path()
             var offset: CGFloat = -size.height
             while offset < size.width + size.height {
-              path.move(to: CGPoint(x: offset, y: 0))
-              path.addLine(to: CGPoint(x: offset + size.height, y: size.height))
+              hatch1.move(to: CGPoint(x: offset, y: 0))
+              hatch1.addLine(to: CGPoint(x: offset + size.height, y: size.height))
+              hatch2.move(to: CGPoint(x: offset + size.height, y: 0))
+              hatch2.addLine(to: CGPoint(x: offset, y: size.height))
               offset += step
             }
-            ctx.stroke(path, with: .color(theme.palette.inkPrimary.opacity(0.10)), lineWidth: 0.9)
+            ctx.stroke(
+              hatch1, with: .color(theme.palette.inkPrimary.opacity(0.075)), lineWidth: 0.85)
+            ctx.stroke(
+              hatch2, with: .color(theme.palette.inkPrimary.opacity(0.035)), lineWidth: 0.65)
           }
           .clipShape(shape)
           .allowsHitTesting(false)
         } else if isFocused || isLockedIn {
-          // Subtle warm editorial inner spotlight highlight on the selected/locked wedge
+          // Crisp colored inner ribbon highlighting the focused/cast wedge cleanly without hub mud
           shape
-            .stroke(accentStroke, lineWidth: 2.6)
+            .stroke(accentStroke, lineWidth: 3.6)
             .clipShape(shape)
         }
       }
       .overlay {
         shape.stroke(
           isFocused || isLockedIn
-            ? accentStroke
+            ? theme.palette.brassGoldMid
             : (slot.isActive
               ? theme.palette.inkSecondary.opacity(0.55)
               : theme.palette.inkMuted.opacity(0.45)),
-          lineWidth: isFocused || isLockedIn ? 2.2 : 1.1
+          lineWidth: isFocused || isLockedIn ? 2.0 : 1.1
         )
       }
       .frame(width: diameter, height: diameter)
@@ -262,9 +327,9 @@ public struct BrassPinwheelView: View {
     let compactWin = HalfPointFormatter.formatCompactWin(winPts)
     let uniformTitleSize: CGFloat =
       if diameter < 236 {
-        9.2
+        8.9
       } else if diameter < 268 {
-        10.2
+        10.0
       } else {
         11.2
       }
@@ -281,9 +346,11 @@ public struct BrassPinwheelView: View {
         .font(.system(size: uniformTitleSize, weight: .heavy))
         .tracking(-0.35)
         .foregroundStyle(
-          isDimmedInactive
-            ? theme.palette.inkSecondary.opacity(0.68)
-            : theme.palette.inkPrimary
+          !slot.isActive
+            ? theme.palette.inkSecondary.opacity(0.80)
+            : (isDimmedInactive
+              ? theme.palette.inkPrimary.opacity(0.76)
+              : theme.palette.inkPrimary)
         )
         .lineLimit(1)
         .minimumScaleFactor(0.72)
@@ -329,16 +396,18 @@ public struct BrassPinwheelView: View {
           .font(.system(size: uniformMetaSize, weight: .semibold))
           .monospacedDigit()
           .foregroundStyle(
-            slot.ideology == playerBase
-              ? theme.palette.youGoldDeep
-              : theme.palette.inkSecondary
+            !isEnabled
+              ? theme.palette.inkSecondary.opacity(0.68)
+              : (slot.ideology == playerBase
+                ? theme.palette.youGoldDeep
+                : theme.palette.inkSecondary)
           )
           .lineLimit(1)
       } else {
         Text("LOCKED")
           .font(.system(size: 8.5, weight: .bold))
           .tracking(0.4)
-          .foregroundStyle(theme.palette.inkMuted.opacity(0.85))
+          .foregroundStyle(theme.palette.inkSecondary.opacity(0.72))
           .lineLimit(1)
       }
     }
@@ -374,21 +443,33 @@ public struct BrassPinwheelView: View {
     .accessibilityAddTraits(isFocused ? .isSelected : [])
   }
 
-  // MARK: - Center Brass Spindle Hub (Strictly Non-Button)
+  // MARK: - Center Burnished Brass Spindle Hub (Strictly Non-Button)
 
   private func centerHub(diameter: CGFloat) -> some View {
     let transition = focused.flatMap { anchor.dialTransition(for: $0) }
     return ZStack {
       Circle()
-        .fill(theme.palette.vellumElevated)
-        .overlay(Circle().stroke(theme.palette.inkPrimary.opacity(0.72), lineWidth: 1.5))
+        .fill(
+          LinearGradient(
+            colors: [
+              theme.palette.brassGoldBright,
+              theme.palette.brassGoldMid,
+              theme.palette.brassGoldDeep,
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+          )
+        )
+        .overlay(Circle().stroke(theme.palette.inkPrimary.opacity(0.80), lineWidth: 1.5))
+        .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+
       Circle()
-        .inset(by: 4)
-        .fill(theme.palette.brassSoft.opacity(0.65))
+        .inset(by: 4.5)
+        .fill(theme.palette.vellumElevated)
         .overlay(
           Circle()
-            .inset(by: 4)
-            .stroke(theme.palette.brassAccent, lineWidth: 1.5)
+            .inset(by: 4.5)
+            .stroke(theme.palette.brassGoldDeep.opacity(0.75), lineWidth: 1.2)
         )
 
       Group {
@@ -408,7 +489,7 @@ public struct BrassPinwheelView: View {
         case nil:
           Image(systemName: "sparkle")
             .font(.system(size: diameter * 0.34, weight: .bold))
-            .foregroundStyle(theme.palette.brassAccent)
+            .foregroundStyle(theme.palette.brassGoldDeep)
         }
       }
     }
@@ -434,17 +515,31 @@ public struct BrassPinwheelView: View {
 
   private func outerRimJewel(
     kind: JewelKind,
-    atDegrees deg: Double,
+    slot: SliceSlot,
     radius: CGFloat
   ) -> some View {
-    let rad = deg * .pi / 180.0
-    let cosVal = cos(rad)
-    let sinVal = sin(rad)
-    // Place side jewels outside the rim at the top-outer shoulder of the side wedge so even
-    // 12-character names (CONSERVATIVE / REACTIONARY) and split BOTH 2× jewels never cover wedge text.
-    let isSide = abs(cosVal) > 0.7
-    let x = isSide ? (cosVal > 0 ? radius + 12 : -(radius + 12)) : cosVal * (radius + 6)
-    let y = isSide ? -(radius * 0.56) : sinVal * (radius + 14)
+    // Anchor top jewel at 12:00 crest, side jewels at upper shoulders, and bottom-locked jewels
+    // along the lower-outer flanks (instead of dangling below the bottom tangent) so the wheel
+    // hugs the bottom safe area tightly with zero clipping.
+    let x: CGFloat
+    let y: CGFloat
+    switch slot.offset {
+    case 0:
+      x = 0
+      y = -(radius + 11)
+    case -1:
+      x = -(radius + 6)
+      y = -(radius * 0.56)
+    case 1:
+      x = radius + 6
+      y = -(radius * 0.56)
+    case -2:
+      x = -(radius * 1.04)
+      y = radius * 0.62
+    default:
+      x = radius * 1.04
+      y = radius * 0.62
+    }
 
     return Group {
       switch kind {

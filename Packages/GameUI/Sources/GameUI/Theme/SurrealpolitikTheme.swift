@@ -13,8 +13,17 @@ public nonisolated enum SurrealpolitikRoute: Equatable, Hashable, Sendable {
   case league
 }
 
-/// Tunable layout and translucency tokens for the Debate arena stage and frosted overlay tray.
+/// Tunable layout, curtain style, and translucency tokens for the Debate arena stage.
 public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
+  public nonisolated enum CurtainStyle: String, Equatable, Sendable {
+    /// Scalloped engraved-linen broadsheet curtain rising from the bottom with brass pelmet.
+    case broadsheetCurtain
+    /// Dual rising/falling theater curtains: top question valance + compact lower lectern apron.
+    case dualCurtain
+    /// Deep burgundy-espresso pleated velvet opera curtain with burnished gold trim & cream type.
+    case velvetCurtain
+  }
+
   public nonisolated enum QuotePlacement: String, Equatable, Sendable {
     case aboveDial
     case belowDial
@@ -25,6 +34,7 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     case inFooter
   }
 
+  public let curtainStyle: CurtainStyle
   public let trayBackgroundOpacity: Double
   public let trayMaterialOpacity: Double
   public let trayUsesMaterialBlur: Bool
@@ -42,22 +52,24 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
   public let revealBubbleStyle: RevealBubbleStyle
 
   public init(
-    trayBackgroundOpacity: Double = 0.78,
-    trayMaterialOpacity: Double = 0.34,
+    curtainStyle: CurtainStyle = .broadsheetCurtain,
+    trayBackgroundOpacity: Double = 0.80,
+    trayMaterialOpacity: Double = 0.28,
     trayUsesMaterialBlur: Bool = true,
     floorHeightFraction: CGFloat = 0.52,
-    avatarHeightFractionSE: CGFloat = 0.45,
+    avatarHeightFractionSE: CGFloat = 0.42,
     avatarHeightFractionPhone: CGFloat = 0.46,
     avatarHeightFractionRegular: CGFloat = 0.47,
-    avatarStandBottomFractionSE: CGFloat = 0.44,
-    avatarStandBottomFractionPhone: CGFloat = 0.40,
+    avatarStandBottomFractionSE: CGFloat = 0.37,
+    avatarStandBottomFractionPhone: CGFloat = 0.39,
     avatarStandBottomFractionRegular: CGFloat = 0.27,
     avatarOverlapFraction: CGFloat = 0.30,
-    wheelMaxDiameterPhone: CGFloat = 256,
-    wheelMaxDiameterRegular: CGFloat = 302,
+    wheelMaxDiameterPhone: CGFloat = 262,
+    wheelMaxDiameterRegular: CGFloat = 306,
     quotePlacement: QuotePlacement = .aboveDial,
     revealBubbleStyle: RevealBubbleStyle = .winnerOnStage
   ) {
+    self.curtainStyle = curtainStyle
     self.trayBackgroundOpacity = trayBackgroundOpacity
     self.trayMaterialOpacity = trayMaterialOpacity
     self.trayUsesMaterialBlur = trayUsesMaterialBlur
@@ -75,31 +87,38 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     self.revealBubbleStyle = revealBubbleStyle
   }
 
-  /// Recommended midpoint between frosted glass and sheer newsprint: soft 34% material mist under
-  /// 78% warm cotton vellum so lower bodies and boards ghost gently behind crisp card chrome.
-  public static let frostedEditorial = DebateArenaMetrics(
-    trayBackgroundOpacity: 0.78,
-    trayMaterialOpacity: 0.34,
-    trayUsesMaterialBlur: true,
-    quotePlacement: .aboveDial,
-    revealBubbleStyle: .winnerOnStage
+  /// Concept 1: Rising/falling archival engraved-linen broadsheet curtain with scalloped brass pelmet.
+  public static let broadsheetCurtain = DebateArenaMetrics(
+    curtainStyle: .broadsheetCurtain,
+    trayBackgroundOpacity: 0.82,
+    trayMaterialOpacity: 0.28,
+    trayUsesMaterialBlur: true
   )
 
-  public static let sheerStage = DebateArenaMetrics(
-    trayBackgroundOpacity: 0.74,
-    trayMaterialOpacity: 0.0,
-    trayUsesMaterialBlur: false,
-    quotePlacement: .aboveDial,
-    revealBubbleStyle: .winnerOnStage
+  /// Concept 2: Top scalloped question valance rises up + compact lower rebuttal apron drops down.
+  public static let dualCurtain = DebateArenaMetrics(
+    curtainStyle: .dualCurtain,
+    trayBackgroundOpacity: 0.82,
+    trayMaterialOpacity: 0.28,
+    trayUsesMaterialBlur: true,
+    avatarHeightFractionSE: 0.41,
+    avatarHeightFractionPhone: 0.45,
+    avatarStandBottomFractionSE: 0.33,
+    avatarStandBottomFractionPhone: 0.32
   )
 
-  public static let belowDialFooter = DebateArenaMetrics(
+  /// Concept 3: Dramatic deep burgundy-espresso pleated velvet opera curtain with antique gold filigree.
+  public static let velvetCurtain = DebateArenaMetrics(
+    curtainStyle: .velvetCurtain,
     trayBackgroundOpacity: 0.78,
-    trayMaterialOpacity: 0.34,
-    trayUsesMaterialBlur: true,
-    quotePlacement: .belowDial,
-    revealBubbleStyle: .inFooter
+    trayMaterialOpacity: 0.24,
+    trayUsesMaterialBlur: true
   )
+
+  // Compatibility aliases preserved for existing tests
+  public static let frostedEditorial = broadsheetCurtain
+  public static let sheerStage = dualCurtain
+  public static let belowDialFooter = velvetCurtain
 }
 
 /// Abstracted theme tokens for Surrealpolitik V2 (Fine Cotton Broadsheet Theater + Editorial Chrome).
@@ -161,6 +180,21 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let chartInkLight: Color
     public let chartTrack: Color
 
+    // Art Deco brass bezel & grand opera velvet curtain tokens
+    public let brassGoldBright: Color
+    public let brassGoldMid: Color
+    public let brassGoldDeep: Color
+    public let curtainLinenBase: Color
+    public let curtainLinenPleat: Color
+    public let velvetCurtainBase: Color
+    public let velvetCurtainPleat: Color
+    public let velvetCurtainDeep: Color
+    public let creamOnVelvet: Color
+    public let creamMutedOnVelvet: Color
+    public let warmGoldOnVelvet: Color
+    public let coralOnVelvet: Color
+    public let emeraldOnVelvet: Color
+
     public static let lightSurrealTheater = Palette(
       youGold: Color(red: 0.651, green: 0.251, blue: 0.047),
       youGoldDeep: Color(red: 0.486, green: 0.176, blue: 0.031),
@@ -206,7 +240,20 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       chartInkStrong: Color(red: 0.165, green: 0.176, blue: 0.200),
       chartInkMid: Color(red: 0.341, green: 0.361, blue: 0.396),
       chartInkLight: Color(red: 0.553, green: 0.569, blue: 0.596),
-      chartTrack: Color(red: 0.922, green: 0.918, blue: 0.902)
+      chartTrack: Color(red: 0.922, green: 0.918, blue: 0.902),
+      brassGoldBright: Color(red: 0.878, green: 0.741, blue: 0.412),
+      brassGoldMid: Color(red: 0.714, green: 0.545, blue: 0.204),
+      brassGoldDeep: Color(red: 0.451, green: 0.322, blue: 0.094),
+      curtainLinenBase: Color(red: 0.973, green: 0.957, blue: 0.922),
+      curtainLinenPleat: Color(red: 0.910, green: 0.882, blue: 0.824),
+      velvetCurtainBase: Color(red: 0.196, green: 0.094, blue: 0.118),
+      velvetCurtainPleat: Color(red: 0.133, green: 0.055, blue: 0.075),
+      velvetCurtainDeep: Color(red: 0.086, green: 0.035, blue: 0.047),
+      creamOnVelvet: Color(red: 0.976, green: 0.953, blue: 0.898),
+      creamMutedOnVelvet: Color(red: 0.831, green: 0.784, blue: 0.706),
+      warmGoldOnVelvet: Color(red: 0.933, green: 0.788, blue: 0.427),
+      coralOnVelvet: Color(red: 0.969, green: 0.553, blue: 0.525),
+      emeraldOnVelvet: Color(red: 0.459, green: 0.859, blue: 0.616)
     )
 
     public func accessoryColor(for name: String) -> Color {
@@ -248,55 +295,55 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       state: PinwheelSliceTintState
     ) -> Color {
       switch (ideology, state) {
-      // Radical: slightly darker light blue newsprint wash
+      // Radical: deeper slate-indigo newsprint blue wash
       case (.radical, .active):
-        Color(red: 0.808, green: 0.875, blue: 0.945)
+        Color(red: 0.725, green: 0.824, blue: 0.937)
       case (.radical, .focused):
-        Color(red: 0.718, green: 0.816, blue: 0.918)
+        Color(red: 0.620, green: 0.745, blue: 0.902)
       case (.radical, .locked):
-        Color(red: 0.878, green: 0.894, blue: 0.910)
+        Color(red: 0.835, green: 0.875, blue: 0.918)
       case (.radical, .inactive):
-        Color(red: 0.898, green: 0.914, blue: 0.929)
+        Color(red: 0.859, green: 0.894, blue: 0.929)
 
-      // Liberal: light sky-blue newsprint wash
+      // Liberal: airy powder sky-blue newsprint wash
       case (.liberal, .active):
-        Color(red: 0.886, green: 0.933, blue: 0.976)
+        Color(red: 0.875, green: 0.933, blue: 0.984)
       case (.liberal, .focused):
-        Color(red: 0.808, green: 0.886, blue: 0.961)
+        Color(red: 0.784, green: 0.878, blue: 0.969)
       case (.liberal, .locked):
-        Color(red: 0.906, green: 0.918, blue: 0.929)
+        Color(red: 0.894, green: 0.922, blue: 0.945)
       case (.liberal, .inactive):
-        Color(red: 0.922, green: 0.933, blue: 0.945)
+        Color(red: 0.910, green: 0.933, blue: 0.953)
 
-      // Moderate: light lavender-purple newsprint wash
+      // Moderate: crisp soft lavender-purple newsprint wash
       case (.moderate, .active):
-        Color(red: 0.910, green: 0.878, blue: 0.961)
+        Color(red: 0.894, green: 0.847, blue: 0.965)
       case (.moderate, .focused):
-        Color(red: 0.855, green: 0.804, blue: 0.941)
+        Color(red: 0.816, green: 0.749, blue: 0.937)
       case (.moderate, .locked):
-        Color(red: 0.914, green: 0.902, blue: 0.925)
+        Color(red: 0.902, green: 0.882, blue: 0.933)
       case (.moderate, .inactive):
-        Color(red: 0.929, green: 0.922, blue: 0.937)
+        Color(red: 0.918, green: 0.902, blue: 0.941)
 
-      // Conservative: light coral-red newsprint wash
+      // Conservative: warm light terracotta-coral red newsprint wash
       case (.conservative, .active):
-        Color(red: 0.973, green: 0.882, blue: 0.882)
+        Color(red: 0.976, green: 0.871, blue: 0.863)
       case (.conservative, .focused):
-        Color(red: 0.949, green: 0.804, blue: 0.804)
+        Color(red: 0.953, green: 0.788, blue: 0.776)
       case (.conservative, .locked):
-        Color(red: 0.933, green: 0.906, blue: 0.906)
+        Color(red: 0.937, green: 0.894, blue: 0.890)
       case (.conservative, .inactive):
-        Color(red: 0.945, green: 0.925, blue: 0.925)
+        Color(red: 0.949, green: 0.914, blue: 0.910)
 
-      // Reactionary: slightly darker light red / rose-crimson newsprint wash
+      // Reactionary: deeper antique rose-crimson newsprint wash
       case (.reactionary, .active):
-        Color(red: 0.933, green: 0.800, blue: 0.808)
+        Color(red: 0.918, green: 0.745, blue: 0.757)
       case (.reactionary, .focused):
-        Color(red: 0.894, green: 0.714, blue: 0.725)
+        Color(red: 0.867, green: 0.643, blue: 0.659)
       case (.reactionary, .locked):
-        Color(red: 0.910, green: 0.875, blue: 0.878)
+        Color(red: 0.902, green: 0.835, blue: 0.839)
       case (.reactionary, .inactive):
-        Color(red: 0.925, green: 0.898, blue: 0.902)
+        Color(red: 0.918, green: 0.863, blue: 0.867)
       }
     }
 

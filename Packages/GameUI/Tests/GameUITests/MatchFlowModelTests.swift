@@ -340,6 +340,21 @@ struct MatchFlowModelTests {
     #expect(belowDialConfig.arenaPreset == "belowDial")
     #expect(belowDialConfig.resolvedArenaMetrics == .belowDialFooter)
 
+    let broadsheetConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "broadsheetCurtain",
+    ])
+    #expect(broadsheetConfig.resolvedArenaMetrics == .broadsheetCurtain)
+
+    let dualConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "dualCurtain",
+    ])
+    #expect(dualConfig.resolvedArenaMetrics == .dualCurtain)
+
+    let velvetConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "velvetCurtain",
+    ])
+    #expect(velvetConfig.resolvedArenaMetrics == .velvetCurtain)
+
     let defaultModel = MatchFlowModel(
       seed: 1,
       profileStore: InMemoryCandidateProfileStore(),

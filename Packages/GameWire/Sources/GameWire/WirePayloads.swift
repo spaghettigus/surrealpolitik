@@ -266,10 +266,13 @@ public struct Hello: Codable, Hashable, Sendable {
 public struct QueueStatus: Codable, Hashable, Sendable {
   public let waitedMs: Int
   public let ratingBracket: Int
+  /// Why pairing is paused; absent while it is running.
+  public let hold: WireQueueHoldReason?
 
-  public init(waitedMs: Int, ratingBracket: Int) {
+  public init(waitedMs: Int, ratingBracket: Int, hold: WireQueueHoldReason? = nil) {
     self.waitedMs = waitedMs
     self.ratingBracket = ratingBracket
+    self.hold = hold
   }
 }
 

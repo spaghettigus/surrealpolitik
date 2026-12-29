@@ -299,6 +299,14 @@ public struct AppleSignInResult: Sendable, Equatable {
   }
 }
 
+public enum SeasonRolloverOutcome: Sendable, Equatable {
+  /// No ended season is waiting to be closed.
+  case nothingToDo
+  /// The season has ended but some of its matches have not.
+  case waitingOnMatches(seasonId: String, remaining: Int)
+  case completed(seasonId: String, rankedCount: Int)
+}
+
 public enum UserDeletionOutcome: Sendable, Equatable {
   case deleted(revocationId: UUID?)
   case notFound

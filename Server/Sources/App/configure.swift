@@ -4,8 +4,8 @@ import Vapor
 
 /// Sets the server up on Postgres.
 ///
-/// `startsBackgroundWork` must be `false` for one-off commands: `migrate` boots the application too,
-/// and must not take over matches, or drain the serving instance, on its way.
+/// `startsBackgroundWork` must be `false` for one-off commands: `migrate` and `season-rollover` boot
+/// the application too, and must not take over matches, or drain the serving instance, on the way.
 @discardableResult
 public func configure(
   _ app: Application, database settings: DatabaseSettings,
@@ -51,6 +51,7 @@ public func configure<C: Clock>(
   registerAuthRoutes: Bool = true,
   authRateLimit: Int = AuthRateLimiter<C>.defaultLimit,
   authRateWindow: Duration = AuthRateLimiter<C>.defaultWindow,
+  onLeagueDataChanged: (@Sendable () async -> Void)? = nil,
   checkDatabase: @escaping @Sendable () async throws -> Void = {}
 ) throws -> ServerRuntime<C> where C.Duration == Duration {
   let resolvedAppleSignIn: AppleSignInService<C>?
@@ -88,7 +89,13 @@ public func configure<C: Clock>(
   let runtime = ServerRuntime(
     store: store, clock: clock, config: config, notifications: notifications,
     startsBackgroundWork: startsBackgroundWork, logger: app.logger,
-    revocationOutbox: resolvedRevocationOutbox)
+    revocationOutbox: resolvedRevocationOutbox, onLeagueDataChanged: onLeagueDataChanged)
+  app.asyncCommands.use(
+    SeasonRolloverCommand(
+      service: SeasonRolloverService(
+        store: store, logger: app.logger, onLeagueDataChanged: onLeagueDataChanged),
+      clock: clock, config: config),
+    as: "season-rollover")
   app.http.server.configuration.shutdownTimeout = .seconds(Int64(config.serverShutdownSeconds))
   // Registered after the database, so it shuts down first.
   app.lifecycle.use(runtime)
@@ -155,7 +162,8 @@ private func routes<C: Clock>(
       registry: runtime.registry,
       connections: runtime.connections,
       revocationOutbox: runtime.revocationOutbox,
-      logger: app.logger)
+      logger: app.logger,
+      onLeagueDataChanged: runtime.onLeagueDataChanged)
     AuthRoutes.register(
       on: app, runtime: runtime, sessions: sessions, appleSignIn: appleSignIn,
       accountDeletion: accountDeletion, rateLimiter: authRateLimiter,

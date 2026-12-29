@@ -73,6 +73,39 @@ struct GameClientTests {
     await env.client.close()
   }
 
+  @Test("A queue status carries the server's hold reason to the client", .timeLimit(.minutes(1)))
+  func queueHoldReason() async throws {
+    let env = try await TestEnvironment.make()
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn = try await env.transport.waitForConnection(index: 0)
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: nil, seq: 1,
+        message: .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false))))
+    let holds: [WireQueueHoldReason?] = [nil, .seasonRollingOver, .unknown, nil]
+    for (index, hold) in holds.enumerated() {
+      try conn.emitServer(
+        WireEnvelope(
+          matchId: nil, seq: index + 2,
+          message: .queueStatus(
+            QueueStatus(waitedMs: index * 1_000, ratingBracket: 100, hold: hold))))
+    }
+
+    let events = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .searching(let progress) = $0 { return progress.waitSeconds == 3 }
+        return false
+      })
+    let reported = events.compactMap { event -> ClientQueueProgress? in
+      if case .searching(let progress) = event { return progress }
+      return nil
+    }
+    #expect(reported.map(\.hold) == [nil, .seasonRollingOver, .other, nil])
+
+    await env.client.close()
+  }
+
   @Test(
     "Unacknowledged pick is re-sent once on reconnect snapshot if turn is still open",
     .timeLimit(.minutes(1))

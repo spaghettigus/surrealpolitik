@@ -667,7 +667,8 @@ public actor GameClient {
         waitSeconds: status.waitedMs / 1_000,
         waitedMs: status.waitedMs,
         ratingWindow: status.ratingBracket,
-        queueSize: nil
+        queueSize: nil,
+        hold: status.hold.map(ClientQueueHoldReason.init(wire:))
       )
       continuation.yield(.searching(progress))
 

@@ -156,22 +156,32 @@ public struct ClientAuthSession: Equatable, Hashable, Sendable, CustomStringConv
 
 // MARK: - Match & Queue Types
 
+/// Why the server is holding the queue instead of pairing.
+public enum ClientQueueHoldReason: Equatable, Hashable, Sendable {
+  case seasonRollingOver
+  /// A reason this build does not know yet.
+  case other
+}
+
 public struct ClientQueueProgress: Equatable, Hashable, Sendable {
   public let waitSeconds: Int
   public let waitedMs: Int
   public let ratingWindow: Int
   public let queueSize: Int?
+  public let hold: ClientQueueHoldReason?
 
   public init(
     waitSeconds: Int,
     waitedMs: Int? = nil,
     ratingWindow: Int,
-    queueSize: Int? = nil
+    queueSize: Int? = nil,
+    hold: ClientQueueHoldReason? = nil
   ) {
     self.waitSeconds = waitSeconds
     self.waitedMs = waitedMs ?? (waitSeconds * 1_000)
     self.ratingWindow = ratingWindow
     self.queueSize = queueSize
+    self.hold = hold
   }
 }
 
@@ -378,6 +388,15 @@ public enum ClientHTTPError: Error, Equatable, Sendable {
 }
 
 // MARK: - Internal Wire Mappings
+
+extension ClientQueueHoldReason {
+  internal init(wire: WireQueueHoldReason) {
+    switch wire {
+    case .seasonRollingOver: self = .seasonRollingOver
+    case .unknown: self = .other
+    }
+  }
+}
 
 extension ClientRatingChange {
   internal init(wire: WireRatingChange) {

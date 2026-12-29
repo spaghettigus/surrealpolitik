@@ -10,15 +10,19 @@ public enum SQLDatabaseRequired: Error {
 protocol SQLMigration: AsyncMigration {
   var table: String { get }
   var statements: [String] { get }
+  /// Undoes `statements`. Drops `table` unless the migration says otherwise.
+  var revertStatements: [String] { get }
 }
 
 extension SQLMigration {
+  var revertStatements: [String] { ["DROP TABLE IF EXISTS \(table)"] }
+
   public func prepare(on database: any Database) async throws {
     try await run(statements, on: database)
   }
 
   public func revert(on database: any Database) async throws {
-    try await run(["DROP TABLE IF EXISTS \(table)"], on: database)
+    try await run(revertStatements, on: database)
   }
 
   func run(_ statements: [String], on database: any Database) async throws {

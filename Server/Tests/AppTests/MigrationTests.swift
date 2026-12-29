@@ -7,7 +7,7 @@ import VaporTesting
 
 private let tables = [
   "users", "user_sessions", "seasons", "matches", "match_players", "match_turns",
-  "auth_nonces", "apple_revocations",
+  "auth_nonces", "apple_revocations", "seasonal_hall_of_fame", "user_badges",
 ]
 
 private let user1 = "'00000000-0000-0000-0000-000000000001'"
@@ -31,7 +31,22 @@ private let seed = [
   turn(match1, 0, resolved: false),
   "INSERT INTO auth_nonces (nonce_hash, expires_at) VALUES (\(hash), now() + interval '5 minutes')",
   "INSERT INTO apple_revocations (id, refresh_token_enc, token_key_version) VALUES (\(revocation1), decode('deadbeef', 'hex'), 1)",
+  place(rank: 1, user: user2),
+  badge(user: user1),
 ]
+
+private func place(
+  season: String = "'2026-Q4'", rank: Int, user: String, elo: String = "1200",
+  look: String = "NULL"
+) -> String {
+  "INSERT INTO seasonal_hall_of_fame VALUES (\(season), \(rank), \(user), \(elo), \(look))"
+}
+
+private func badge(
+  user: String, season: String = "'2026-Q4'", name: String = "'season_champion'"
+) -> String {
+  "INSERT INTO user_badges VALUES (\(user), \(season), \(name), now())"
+}
 
 private func match(
   _ id: String, season: String = "'2026-Q4'", status: String = "'in_progress'",
@@ -241,6 +256,27 @@ private let violations: [Violation] = [
     "apple_revocations_attempts_check",
     "INSERT INTO apple_revocations (id, refresh_token_enc, token_key_version, attempts) VALUES (\(revocation2), decode('beef', 'hex'), 1, -1)"
   ),
+
+  unique("seasonal_hall_of_fame_pkey", place(rank: 1, user: user1)),
+  unique("hall_one_rank_per_user", place(rank: 2, user: user2)),
+  check("seasonal_hall_of_fame_rank_check", place(rank: 0, user: user1)),
+  check("seasonal_hall_of_fame_rank_check", place(rank: 101, user: user1)),
+  check("seasonal_hall_of_fame_final_elo_check", place(rank: 2, user: user1, elo: "-1")),
+  check("seasonal_hall_of_fame_look_check", place(rank: 2, user: user1, look: "'[]'")),
+  check("hall_scrubbed_shape", place(rank: 2, user: user1, elo: "NULL")),
+  check("hall_scrubbed_shape", place(rank: 2, user: "NULL")),
+  check("hall_scrubbed_shape", place(rank: 2, user: "NULL", elo: "NULL", look: "'{}'")),
+  foreignKey(
+    "seasonal_hall_of_fame_season_id_fkey",
+    place(season: "'1999-Q1'", rank: 2, user: user1)),
+  foreignKey("seasonal_hall_of_fame_user_id_fkey", place(rank: 2, user: nobody)),
+  // Deleting a user without scrubbing their place first.
+  foreignKey("seasonal_hall_of_fame_user_id_fkey", "DELETE FROM users WHERE id = \(user2)"),
+
+  unique("user_badges_pkey", badge(user: user1, name: "'season_podium'")),
+  check("user_badges_badge_check", badge(user: user2, name: "'season_winner'")),
+  foreignKey("user_badges_user_id_fkey", badge(user: nobody)),
+  foreignKey("user_badges_season_id_fkey", badge(user: user2, season: "'1999-Q1'")),
 ]
 
 /// Rebuilds the schema from the current migrations, so an edited statement is really exercised.
@@ -264,7 +300,7 @@ private func existing(_ sql: any SQLDatabase) async throws -> [String] {
 }
 
 extension PostgresSuite {
-  @Suite("Migrations M1-M6, M8-M10")
+  @Suite("Migrations M1-M10")
   struct MigrationTests {
     @Test("Up, down and up again")
     func roundTrip() async throws {
@@ -360,9 +396,36 @@ extension PostgresSuite {
         try await sql.raw("DELETE FROM users WHERE id = \(unsafeRaw: user1)").run()
         #expect(try await count("user_sessions") == 0)
         #expect(try await count("match_players WHERE user_id IS NULL") == 1)
+        #expect(try await count("user_badges") == 0)
         try await sql.raw("DELETE FROM matches").run()
         #expect(try await count("match_players") == 0)
         #expect(try await count("match_turns") == 0)
+      }
+    }
+
+    @Test("M7 reverts while the Hall of Fame is empty, and refuses once it is not")
+    func m7Revert() async throws {
+      try await withFreshSchema { app, sql in
+        let m7 = M7CreateHallOfFameAndBadges()
+        func present() async throws -> [String] {
+          try await existing(sql).filter { ["seasonal_hall_of_fame", "user_badges"].contains($0) }
+        }
+        try await m7.revert(on: app.db(.psql))
+        #expect(try await present().isEmpty)
+        try await m7.prepare(on: app.db(.psql))
+        #expect(try await present() == ["seasonal_hall_of_fame", "user_badges"])
+
+        for statement in seed { try await sql.raw("\(unsafeRaw: statement)").run() }
+        let error = await #expect(throws: PSQLError.self) {
+          try await m7.revert(on: app.db(.psql))
+        }
+        #expect(error?.serverInfo?[.sqlState] == "P0001")
+        #expect(error?.serverInfo?[.message]?.contains("M7 revert refused") == true)
+        #expect(try await present() == ["seasonal_hall_of_fame", "user_badges"])
+        let row = try await sql.raw("SELECT count(*) AS n FROM seasonal_hall_of_fame").first()
+        #expect(try #require(row).decode(column: "n", as: Int.self) == 1)
+        // Left empty, so the next schema rebuild can revert it.
+        try await sql.raw("TRUNCATE seasonal_hall_of_fame").run()
       }
     }
 

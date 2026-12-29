@@ -172,6 +172,9 @@ final class FlakyStore: MatchStore {
   func findOrphanedMatches(slackSeconds: Int, limit: Int) async throws -> [UUID] {
     try await base.findOrphanedMatches(slackSeconds: slackSeconds, limit: limit)
   }
+  func runSeasonRollover(minimumMatches: Int) async throws -> SeasonRolloverOutcome {
+    try await base.runSeasonRollover(minimumMatches: minimumMatches)
+  }
   func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser? {
     await beforeLookup.withLock { $0 }?()
     return try await base.authenticateSession(bearerToken: bearerToken)

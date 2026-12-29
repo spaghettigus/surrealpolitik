@@ -19,6 +19,11 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
   private let listener: RoomNotificationListener<C>?
   let revocationOutbox: AppleRevocationOutbox<C>?
   let connections = ConnectionTracker()
+  /// Told after a rating reset or an account deletion commits, so cached league data is dropped.
+  let onLeagueDataChanged: (@Sendable () async -> Void)?
+  private let rollover: SeasonRolloverService
+  /// The catch-up attempt made at boot, in case the scheduled job was missed.
+  private let bootRollover = NIOLockedValueBox<Task<Void, Never>?>(nil)
   private let startsBackgroundWork: Bool
   private let draining = Atomic(false)
   /// This server's deploy generation; 0 until it has claimed one.
@@ -29,7 +34,8 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
   init(
     store: any MatchStore, clock: C, config: ConnectionConfig,
     notifications: PostgresConnection.Configuration?, startsBackgroundWork: Bool, logger: Logger,
-    revocationOutbox: AppleRevocationOutbox<C>? = nil
+    revocationOutbox: AppleRevocationOutbox<C>? = nil,
+    onLeagueDataChanged: (@Sendable () async -> Void)? = nil
   ) {
     self.store = store
     self.clock = clock
@@ -37,6 +43,9 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
     self.startsBackgroundWork = startsBackgroundWork
     self.logger = logger
     self.revocationOutbox = revocationOutbox
+    self.onLeagueDataChanged = onLeagueDataChanged
+    rollover = SeasonRolloverService(
+      store: store, logger: logger, onLeagueDataChanged: onLeagueDataChanged)
     registry = RoomRegistry(
       store: store, clock: clock, config: config, instanceId: instanceId, logger: logger)
     matchmaker = MatchmakerActor(store: store, registry: registry, clock: clock, logger: logger)
@@ -95,9 +104,31 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
     await listener?.start(
       onDeployGeneration: { [weak self] in self?.handleDeployGeneration($0) },
       onReconnect: { [weak self] in await self?.catchUpOnDeploys() })
+    await matchmaker.setOnSeasonRollingOver { [weak self] in await self?.rollOverSeasons() }
     await matchmaker.start()
     await orphanSweep.start()
     await revocationOutbox?.start()
+    // Not awaited: a season still being played must not keep the server from serving.
+    bootRollover.withLockedValue { task in
+      task = Task { [weak self] in await self?.rollOverSeasons() }
+    }
+  }
+
+  // MARK: - Seasons
+
+  /// Returns once the boot's own attempt has finished.
+  func waitForBootRollover() async {
+    await bootRollover.withLockedValue { $0 }?.value
+  }
+
+  /// One attempt. Pairing resumes once no ended season is left to close.
+  private func rollOverSeasons() async {
+    do {
+      if case .waitingOnMatches = try await rollover.attempt() { return }
+      await matchmaker.clearSeasonHold()
+    } catch {
+      logger.error("Season rollover failed: \(String(reflecting: error))")
+    }
   }
 
   /// Runs before Vapor stops the HTTP server and the database pool, which draining still needs.
@@ -166,6 +197,7 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
     let busy = await matchmaker.waitingUsers.union(registry.seatedUsers)
     await connections.closeAll(code: .serverDraining, except: busy)
     await withTaskGroup { [matchmaker, orphanSweep, listener, registry, revocationOutbox] group in
+      group.addTask { await self.waitForBootRollover() }
       group.addTask { await matchmaker.drain() }
       group.addTask { await orphanSweep.stop() }
       group.addTask { await listener?.stop() }

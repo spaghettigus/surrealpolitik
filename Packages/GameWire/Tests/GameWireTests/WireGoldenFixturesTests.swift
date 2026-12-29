@@ -467,6 +467,30 @@ struct WireGoldenFixturesTests {
     #expect(projectedNamed.opponentUsername == "Senator_V")
   }
 
+  @Test(
+    "QueueStatus carries a hold reason only while held, and reads ones it does not know",
+    arguments: [
+      (#""ratingBracket":150,"waitedMs":10000"#, nil, true),
+      (
+        #""hold":"seasonRollingOver","ratingBracket":150,"waitedMs":10000"#,
+        WireQueueHoldReason.seasonRollingOver, true
+      ),
+      (
+        #""hold":"serverMaintenance","ratingBracket":150,"waitedMs":10000"#,
+        WireQueueHoldReason.unknown, false
+      ),
+    ] as [(String, WireQueueHoldReason?, Bool)])
+  func queueStatusHold(payload: String, hold: WireQueueHoldReason?, isExact: Bool) throws {
+    let json =
+      #"{"matchId":null,"payload":{\#(payload)},"protocolVersion":1,"seq":2,"type":"queueStatus"}"#
+    let envelope = WireEnvelope<ServerMessage>(
+      matchId: nil, seq: 2,
+      message: .queueStatus(QueueStatus(waitedMs: 10_000, ratingBracket: 150, hold: hold)))
+    #expect(try Self.decodeJSON(json, as: WireEnvelope<ServerMessage>.self) == envelope)
+    // A reason this build does not know cannot be written back as it was.
+    if isExact { #expect(try Self.encodeJSON(envelope) == json) }
+  }
+
   @Test("MatchFinished encodes optional yourRating when present and decodes legacy payloads")
   func matchFinishedOptionalYourRating() throws {
     let legacyJSON =

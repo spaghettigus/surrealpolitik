@@ -37,6 +37,12 @@ public enum Elo {
     return Int((k * (score - expected)).rounded())
   }
 
+  /// The quarterly reset: half the distance from the starting rating, truncated toward zero, as
+  /// Postgres divides integers.
+  public static func compress(_ rating: Int) -> Int {
+    start + (rating - start) / 2
+  }
+
   public static func apply(_ change: Int, to rating: Int) -> Int {
     max(0, rating + change)
   }

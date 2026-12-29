@@ -7,7 +7,8 @@ import Logging
 ///
 /// A ticket freezes the bases and look sent with `joinQueue`, and a user has at most one. Paired
 /// tickets leave the queue before their match is written, so nobody is paired twice; if the write
-/// fails they come back with the wait they had already served.
+/// fails they come back with the wait they had already served. While a season is rolling over the
+/// store refuses new matches, so pairing pauses and the queue says why.
 public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
   private struct Ticket: Sendable {
     let userId: UUID
@@ -15,7 +16,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     let channel: any OutboundChannel
     let bases: CategoryBaseProfile
     let look: CandidateLook
-    let rating: Int
+    var rating: Int
     let joinedAt: C.Instant
     /// Orders tickets that joined at the same instant.
     let order: Int
@@ -46,16 +47,28 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
   private var pairingTasks: [UUID: (users: (UUID, UUID), task: Task<Void, Never>)] = [:]
   private var sweepLoop: Task<Void, Never>?
   private var isDraining = false
+  private var onSeasonRollingOver: (@Sendable () async -> Void)?
+  private var seasonHookTask: Task<Void, Never>?
+  private var seasonHoldUntil: C.Instant?
+  /// Counts finished rollovers, so ratings read before one are read again.
+  private var ratingsGeneration = 0
 
   public init(
     store: any MatchStore, registry: RoomRegistry<C>, clock: C, logger: Logger,
-    drawSchedule: @escaping @Sendable () -> TopicSchedule = MatchmakerSchedule.random
+    drawSchedule: @escaping @Sendable () -> TopicSchedule = MatchmakerSchedule.random,
+    onSeasonRollingOver: (@Sendable () async -> Void)? = nil
   ) {
     self.store = store
     self.registry = registry
     self.clock = clock
     self.logger = logger
     self.drawSchedule = drawSchedule
+    self.onSeasonRollingOver = onSeasonRollingOver
+  }
+
+  /// For an owner whose hook needs the matchmaker it belongs to.
+  public func setOnSeasonRollingOver(_ hook: @escaping @Sendable () async -> Void) {
+    onSeasonRollingOver = hook
   }
 
   public func start() {
@@ -117,7 +130,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
       // Paired, replaced or removed during that send: there is no queued status left to report.
       guard tickets[userId]?.order == ticket.order else { return }
     }
-    await channel.send(.queueStatus(QueueStatus(waitedMs: 0, ratingBracket: Self.bracket(.zero))))
+    await channel.send(.queueStatus(status(waited: .zero)))
     pairWaiting()
   }
 
@@ -170,6 +183,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
   /// Oldest ticket first; each takes the closest rating, then the longer wait.
   private func pairWaiting() {
+    guard !isHeldForSeason else { return }
     let now = clock.now
     var waiting = tickets.values.filter { pairing[$0.userId] == nil }.sorted {
       ($0.joinedAt, $0.order) < ($1.joinedAt, $1.order)
@@ -204,6 +218,8 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
         schedule: drawSchedule(), playerOne: first.player, playerTwo: second.player,
         looks: (first.look, second.look), channels: (first.channel, second.channel))
       for ticket in [first, second] { await settleIntoMatch(ticket) }
+    } catch MatchStoreError.seasonRollingOver {
+      await holdForSeason([first, second])
     } catch MatchStoreError.userAlreadyInActiveMatch(let offender) {
       for ticket in [first, second] {
         if ticket.userId == offender {
@@ -301,17 +317,91 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     }
   }
 
+  // MARK: - Season rollover
+
+  private var isHeldForSeason: Bool {
+    guard let seasonHoldUntil else { return false }
+    return clock.now < seasonHoldUntil
+  }
+
+  /// Puts both tickets back with their waits and fresh ratings, pauses pairing and starts a
+  /// rollover attempt.
+  private func holdForSeason(_ refused: [Ticket]) async {
+    // Before any await, so no sweep pairs while these tickets are on their way back.
+    seasonHoldUntil = clock.now.advanced(by: .seconds(5))
+
+    var refreshed: [Ticket] = []
+    var generation: Int
+    repeat {
+      generation = ratingsGeneration
+      refreshed = []
+      for ticket in refused {
+        if let current = await withCurrentRating(ticket) { refreshed.append(current) }
+      }
+    } while generation != ratingsGeneration
+    for ticket in refused where !refreshed.contains(where: { $0.userId == ticket.userId }) {
+      pairing[ticket.userId] = nil
+    }
+    for ticket in refreshed { await restore(ticket, telling: nil) }
+    for ticket in refreshed where tickets[ticket.userId]?.order == ticket.order {
+      await ticket.channel.send(
+        .queueStatus(status(waited: ticket.joinedAt.duration(to: clock.now))))
+    }
+    startSeasonHook()
+  }
+
+  /// The ticket with the player's stored rating, or `nil` once their account is gone. A failed
+  /// lookup keeps the rating they had.
+  private func withCurrentRating(_ ticket: Ticket) async -> Ticket? {
+    do {
+      guard let info = try await store.loadUserQueueInfo(userId: ticket.userId) else { return nil }
+      var current = ticket
+      current.rating = info.rating
+      return current
+    } catch {
+      logger.error("Could not refresh \(ticket.userId): \(String(reflecting: error))")
+      return ticket
+    }
+  }
+
+  /// One attempt at a time, however many pairings were refused.
+  private func startSeasonHook() {
+    guard seasonHookTask == nil, !isDraining, let hook = onSeasonRollingOver else { return }
+    seasonHookTask = Task {
+      await hook()
+      seasonHookTask = nil
+    }
+  }
+
+  /// Reads every waiting player's rating again, which the reset has moved, then resumes pairing.
+  public func clearSeasonHold() async {
+    ratingsGeneration += 1
+    if seasonHoldUntil != nil { seasonHoldUntil = clock.now.advanced(by: .seconds(5)) }
+    for ticket in Array(tickets.values) {
+      let current = await withCurrentRating(ticket)
+      // Skip tickets that left or were replaced during the lookup.
+      guard let current, tickets[ticket.userId]?.order == ticket.order else { continue }
+      tickets[ticket.userId] = current
+    }
+    seasonHoldUntil = nil
+    guard !isDraining else { return }
+    pairWaiting()
+  }
+
   // MARK: - Messages
+
+  private func status(waited: Duration) -> QueueStatus {
+    QueueStatus(
+      waitedMs: waited.wholeMilliseconds, ratingBracket: Self.bracket(waited),
+      hold: isHeldForSeason ? .seasonRollingOver : nil)
+  }
 
   private func reportWaits() async {
     let now = clock.now
     for ticket in tickets.values.sorted(by: { $0.order < $1.order }) {
       // Skip tickets that were paired or replaced while the last status was being sent.
       guard tickets[ticket.userId]?.order == ticket.order else { continue }
-      let waited = ticket.joinedAt.duration(to: now)
-      await ticket.channel.send(
-        .queueStatus(
-          QueueStatus(waitedMs: waited.wholeMilliseconds, ratingBracket: Self.bracket(waited))))
+      await ticket.channel.send(.queueStatus(status(waited: ticket.joinedAt.duration(to: now))))
     }
   }
 
@@ -341,6 +431,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     tickets = [:]
     for ticket in waiting { await turnAway(ticket.channel) }
     for entry in Array(pairingTasks.values) { await entry.task.value }
+    await seasonHookTask?.value
   }
 }
 

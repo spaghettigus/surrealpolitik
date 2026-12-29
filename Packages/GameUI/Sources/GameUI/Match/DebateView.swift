@@ -19,6 +19,7 @@ public struct DebateView: View {
     GeometryReader { proxy in
       let w = proxy.size.width
       let h = proxy.size.height
+      let bottomSafeInset = proxy.safeAreaInsets.bottom
       let isCompactSE = h < 700 || w < 380
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
@@ -119,16 +120,16 @@ public struct DebateView: View {
                 : HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints)
               let burstShiftX: CGFloat =
                 switch resolution.winner {
-                case .you: isRegular ? 44 : 34
-                case .opponent: isRegular ? -44 : -34
+                case .you: isRegular ? 76 : 56
+                case .opponent: isRegular ? -76 : -56
                 case .none: 0
                 }
               RevealSurrealOverlay(
                 winner: resolution.winner,
                 deltaText: deltaVal,
-                avatarHeight: avatarH * 0.88
+                avatarHeight: avatarH * (resolution.winner == .none ? 0.88 : 0.62)
               )
-              .offset(x: burstShiftX, y: isCompactSE ? -6 : -10)
+              .offset(x: burstShiftX, y: 0)
               .padding(.bottom, avatarBottomPadding)
               .id(resolution.turnIndex)
             }
@@ -177,7 +178,8 @@ public struct DebateView: View {
         .accessibilityHidden(hasDebateModal)
 
         // Layer 3: Floating Frosted Translucent Overlay Tray / Reveal Footer + Lower-Stage Comic Bubble
-        Group {
+        VStack(spacing: 0) {
+          Spacer(minLength: 0)
           if model.isRevealingTurn {
             VStack(spacing: isCompactSE ? 10 : 14) {
               if arena.revealBubbleStyle == .winnerOnStage,
@@ -193,7 +195,8 @@ public struct DebateView: View {
 
               revealFooterSheet(
                 isCompactSE: isCompactSE,
-                arena: arena
+                arena: arena,
+                bottomSafeInset: bottomSafeInset
               )
             }
             .frame(maxWidth: contentMaxW)
@@ -204,12 +207,14 @@ public struct DebateView: View {
               containerHeight: h,
               isCompactSE: isCompactSE,
               isRegular: isRegular,
-              arena: arena
+              arena: arena,
+              bottomSafeInset: bottomSafeInset
             )
             .frame(maxWidth: contentMaxW)
             .transition(.move(edge: .bottom).combined(with: .opacity))
           }
         }
+        .frame(width: w, height: h)
         .disabled(hasDebateModal)
         .accessibilityHidden(hasDebateModal)
 
@@ -523,7 +528,8 @@ public struct DebateView: View {
     containerHeight: CGFloat,
     isCompactSE: Bool,
     isRegular: Bool,
-    arena: DebateArenaMetrics
+    arena: DebateArenaMetrics,
+    bottomSafeInset: CGFloat
   ) -> some View {
     let maxWheelByWidth = containerWidth - (isCompactSE ? 72 : 84)
     let maxWheelByHeight =
@@ -622,7 +628,11 @@ public struct DebateView: View {
     }
     .frame(maxWidth: .infinity)
     .background {
-      frostedTrayBackground(arena: arena, shadowOpacity: 0.10)
+      frostedTrayBackground(
+        arena: arena,
+        shadowOpacity: 0.10,
+        bottomSafeInset: bottomSafeInset
+      )
     }
   }
 
@@ -650,13 +660,19 @@ public struct DebateView: View {
           .minimumScaleFactor(0.80)
           .accessibilityIdentifier("debate.rebuttalLine")
       } else {
-        Text("Tap a stance on the wheel to test your line...")
-          .font(.system(isCompactSE ? .caption : .footnote, design: .serif).italic())
-          .foregroundStyle(theme.palette.inkMuted)
-          .multilineTextAlignment(.center)
-          .lineLimit(2)
-          .minimumScaleFactor(0.82)
-          .accessibilityIdentifier("debate.rebuttalPlaceholder")
+        Text(
+          model.isReconnectingOnline
+            ? "Reconnecting... picks paused"
+            : "Tap a stance on the wheel to test your line..."
+        )
+        .font(.system(isCompactSE ? .caption : .footnote, design: .serif).italic())
+        .foregroundStyle(
+          model.isReconnectingOnline ? theme.palette.loseCrimson : theme.palette.inkMuted
+        )
+        .multilineTextAlignment(.center)
+        .lineLimit(2)
+        .minimumScaleFactor(0.82)
+        .accessibilityIdentifier("debate.rebuttalPlaceholder")
       }
     }
     .padding(.horizontal, isCompactSE ? 10 : 14)
@@ -689,7 +705,8 @@ public struct DebateView: View {
   /// Frosted translucent vellum sheet so lower legs, shoes, and oak boards show through softly.
   private func frostedTrayBackground(
     arena: DebateArenaMetrics,
-    shadowOpacity: Double
+    shadowOpacity: Double,
+    bottomSafeInset: CGFloat
   ) -> some View {
     let sheetShape = UnevenRoundedRectangle(
       topLeadingRadius: theme.metrics.sheetCornerRadius,
@@ -735,6 +752,7 @@ public struct DebateView: View {
         .padding(.top, 3)
         .padding(.horizontal, 3)
     }
+    .padding(.bottom, -(bottomSafeInset + 4))
     .ignoresSafeArea(edges: .bottom)
   }
 
@@ -893,7 +911,8 @@ public struct DebateView: View {
 
   private func revealFooterSheet(
     isCompactSE: Bool,
-    arena: DebateArenaMetrics
+    arena: DebateArenaMetrics,
+    bottomSafeInset: CGFloat
   ) -> some View {
     let winner: RelativeWinner = model.lastResolution?.winner ?? .none
     let headlineColor: Color =
@@ -950,7 +969,11 @@ public struct DebateView: View {
     .padding(.bottom, isCompactSE ? 10 : 14)
     .frame(maxWidth: .infinity)
     .background {
-      frostedTrayBackground(arena: arena, shadowOpacity: 0.10)
+      frostedTrayBackground(
+        arena: arena,
+        shadowOpacity: 0.10,
+        bottomSafeInset: bottomSafeInset
+      )
     }
   }
 }

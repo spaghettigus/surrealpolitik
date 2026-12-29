@@ -53,18 +53,22 @@ public struct AccountSheet: View {
             .fixedSize(horizontal: false, vertical: true)
           ScrollView {
             accountRowsContent
-              .padding(.bottom, 14)
+              .padding(.bottom, 18)
           }
           .scrollIndicators(.visible)
           .scrollBounceBehavior(.basedOnSize)
-          .frame(maxHeight: 330)
+          .frame(maxHeight: 352)
           .overlay(alignment: .bottom) {
             LinearGradient(
-              colors: [theme.palette.vellumElevated.opacity(0), theme.palette.vellumElevated],
+              stops: [
+                .init(color: theme.palette.vellumElevated.opacity(0), location: 0.0),
+                .init(color: theme.palette.vellumElevated.opacity(0.88), location: 0.72),
+                .init(color: theme.palette.vellumElevated, location: 1.0),
+              ],
               startPoint: .top,
               endPoint: .bottom
             )
-            .frame(height: 20)
+            .frame(height: 28)
             .allowsHitTesting(false)
           }
         }

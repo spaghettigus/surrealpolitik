@@ -191,12 +191,14 @@ public struct BrassPinwheelView: View {
   }
 
   private func labelPosition(for slot: SliceSlot, radius: CGFloat) -> CGPoint {
-    let labelRadius = radius * (slot.isActive ? 0.60 : 0.58)
+    // Active side wedges push slightly outward into the wider pie arc so long labels (REACTIONARY)
+    // stay well clear of spoke dividers even when focused with the CAST pill below them.
+    let labelRadius = radius * (slot.isActive ? (slot.offset == 0 ? 0.60 : 0.635) : 0.59)
     // Nudge bottom locked labels slightly outward from the vertical center spoke so CONSERVATIVE stays well clear.
     let labelDegrees: Double =
       switch slot.offset {
-      case -2: slot.centerDegrees + 4.5
-      case 2: slot.centerDegrees - 4.5
+      case -2: slot.centerDegrees + 5.0
+      case 2: slot.centerDegrees - 5.0
       default: slot.centerDegrees
       }
     let rad = labelDegrees * .pi / 180.0

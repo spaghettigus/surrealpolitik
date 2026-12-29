@@ -196,7 +196,7 @@ struct LeagueCacheAndRouteTests {
     await gate.waitUntilEntered()
 
     let taskB = Task { try await cache.leaderboard(for: userB) }
-    while await cache.coalescedHits < 1 {
+    while await cache.coalescedHits < 1, await reportStore.leaderboardCalls < 2 {
       await Task.yield()
     }
     #expect(await reportStore.leaderboardCalls == 1)
@@ -367,8 +367,15 @@ struct LeagueCacheAndRouteTests {
     _ = try await cache.metaReports(seasonId: nil)  // latest available -> 60s
     #expect(await reportStore.metaReportsCalls == 3)
 
+    // At +59s, all 3 variants remain cached.
+    clock.advance(by: .seconds(59))
+    _ = try await cache.metaReports(seasonId: "2026-Q2")
+    _ = try await cache.metaReports(seasonId: "2026-Q1")
+    _ = try await cache.metaReports(seasonId: nil)
+    #expect(await reportStore.metaReportsCalls == 3)
+
     // At +60s, unavailable and latest expire, while explicit available stays cached.
-    clock.advance(by: .seconds(60))
+    clock.advance(by: .seconds(1))
     _ = try await cache.metaReports(seasonId: "2026-Q2")
     #expect(await reportStore.metaReportsCalls == 4)
     _ = try await cache.metaReports(seasonId: nil)
@@ -380,6 +387,102 @@ struct LeagueCacheAndRouteTests {
     clock.advance(by: .seconds(3_540))
     _ = try await cache.metaReports(seasonId: "2026-Q1")
     #expect(await reportStore.metaReportsCalls == 6)
+  }
+
+  @Test(
+    "Hall of Fame and Meta Reports coalesce concurrent callers and honor in-flight invalidation")
+  func hallAndMetaCoalescingAndInvalidation() async throws {
+    let reportStore = InMemoryLeagueReportStore()
+    let oldHall = HallOfFameResponse(
+      seasonId: "2026-Q1",
+      status: .final,
+      availableSeasons: ["2026-Q1"],
+      entries: [
+        HallOfFameEntry(
+          rank: 1, displayName: "OldChamp", isFormerCandidate: false, finalElo: 1_400,
+          look: .boarMagnate, badge: .seasonChampion)
+      ]
+    )
+    let newHall = HallOfFameResponse(
+      seasonId: "2026-Q1",
+      status: .final,
+      availableSeasons: ["2026-Q1"],
+      entries: [
+        HallOfFameEntry(
+          rank: 1, displayName: "Former Candidate", isFormerCandidate: true, finalElo: nil,
+          look: nil, badge: nil)
+      ]
+    )
+    await reportStore.setHallOfFame(oldHall, asDefault: true)
+
+    let oldMeta = MetaReportsResponse(
+      seasonId: "2026-Q1",
+      availableSeasons: ["2026-Q1"],
+      distinctPlayers: 10,
+      minimumPlayers: 10,
+      isAvailable: true,
+      matchupMatrix: [],
+      baseLoyalty: [],
+      pickSpeed: [],
+      popularParts: []
+    )
+    let newMeta = MetaReportsResponse(
+      seasonId: "2026-Q1",
+      availableSeasons: ["2026-Q1"],
+      distinctPlayers: 11,
+      minimumPlayers: 10,
+      isAvailable: true,
+      matchupMatrix: [],
+      baseLoyalty: [],
+      pickSpeed: [],
+      popularParts: []
+    )
+    await reportStore.setMetaReports(oldMeta, asDefault: true)
+
+    let clock = TestClock()
+    let cache = LeagueCache(store: reportStore, clock: clock)
+
+    // 1. Hall of Fame coalescing + in-flight invalidation.
+    let hallGate = AsyncGate()
+    await reportStore.setHooks(onLoadHallOfFame: { await hallGate.enterAndWait() })
+    let h1 = Task { try await cache.hallOfFame(seasonId: "2026-Q1") }
+    await hallGate.waitUntilEntered()
+    let h2 = Task { try await cache.hallOfFame(seasonId: "2026-Q1") }
+    while await cache.coalescedHits < 1, await reportStore.hallOfFameCalls < 2 {
+      await Task.yield()
+    }
+    #expect(await reportStore.hallOfFameCalls == 1)
+    #expect(await cache.coalescedHits == 1)
+    await cache.invalidateAll()
+    await reportStore.setHallOfFame(newHall, asDefault: true)
+    await reportStore.setHooks(onLoadHallOfFame: nil)
+    await hallGate.release()
+    _ = try await h1.value
+    _ = try await h2.value
+    let freshHall = try await cache.hallOfFame(seasonId: "2026-Q1")
+    #expect(freshHall.entries.first?.displayName == "Former Candidate")
+    #expect(await reportStore.hallOfFameCalls == 2)
+
+    // 2. Meta Reports coalescing + in-flight invalidation.
+    let metaGate = AsyncGate()
+    await reportStore.setHooks(onLoadMetaReports: { await metaGate.enterAndWait() })
+    let m1 = Task { try await cache.metaReports(seasonId: "2026-Q1") }
+    await metaGate.waitUntilEntered()
+    let m2 = Task { try await cache.metaReports(seasonId: "2026-Q1") }
+    while await cache.coalescedHits < 2, await reportStore.metaReportsCalls < 2 {
+      await Task.yield()
+    }
+    #expect(await reportStore.metaReportsCalls == 1)
+    #expect(await cache.coalescedHits == 2)
+    await cache.invalidateAll()
+    await reportStore.setMetaReports(newMeta, asDefault: true)
+    await reportStore.setHooks(onLoadMetaReports: nil)
+    await metaGate.release()
+    _ = try await m1.value
+    _ = try await m2.value
+    let freshMeta = try await cache.metaReports(seasonId: "2026-Q1")
+    #expect(freshMeta.distinctPlayers == 11)
+    #expect(await reportStore.metaReportsCalls == 2)
   }
 }
 

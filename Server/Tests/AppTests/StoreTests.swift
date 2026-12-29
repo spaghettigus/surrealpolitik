@@ -937,6 +937,70 @@ extension PostgresSuite {
         #expect(voided.players.map(\.eloAfter) == [nil, nil])
       }
     }
+
+    @Test("voidMatch racing an uncommitted consent withdrawal waits on FOR SHARE and scrubs bases")
+    func voidMatchWaitsForConsentWithdrawal() async throws {
+      try await withPostgres { app, _ in
+        let store = PostgresMatchStore(database: { app.db(.psql) })
+        let users = [UUID(), UUID()]
+        let sql = try #require(app.db(.psql) as? any SQLDatabase)
+        for id in users {
+          let username = "V\(id.uuidString.replacingOccurrences(of: "-", with: "").prefix(8))"
+          try await sql.raw(
+            """
+            INSERT INTO users (id, username, bases_consent_version, bases_consent_at,
+                               created_at, updated_at)
+            VALUES (\(bind: id), \(bind: username), 1, now(), now(), now())
+            """
+          ).run()
+        }
+        let input = Fixtures.input(users[0], users[1])
+        _ = try await store.createMatch(input)
+
+        let loops = app.eventLoopGroup.makeIterator().map(\.self)
+        try #require(loops.count > 1)
+        let holder = try #require(
+          app.databases.database(.psql, logger: app.logger, on: loops[0]))
+        let writer = try #require(
+          app.databases.database(.psql, logger: app.logger, on: loops[1]))
+        let writerStore = PostgresMatchStore(database: { writer })
+
+        // Hold an uncommitted consent withdrawal on users[0] while voidMatch runs concurrently.
+        let voidTask = try await holder.transaction { transaction in
+          let txSQL = try #require(transaction as? any SQLDatabase)
+          try await txSQL.raw(
+            """
+            UPDATE users SET bases_consent_version = NULL, bases_consent_at = NULL
+            WHERE id = \(bind: users[0])
+            """
+          ).run()
+          let task = Task {
+            try await writerStore.voidMatch(matchId: input.matchId, epoch: 1)
+          }
+          try await Task.sleep(for: .milliseconds(250))
+          return task
+        }
+
+        try await voidTask.value
+        let voided = try await store.loadMatch(matchId: input.matchId)
+        #expect(voided.status == .voided)
+        #expect(voided.players.map(\.eloAfter) == [nil, nil])
+        let p1BasesRow = try await sql.raw(
+          """
+          SELECT bases IS NULL AS cleared FROM match_players
+          WHERE match_id = \(bind: input.matchId) AND user_id = \(bind: users[0])
+          """
+        ).first()
+        let p2BasesRow = try await sql.raw(
+          """
+          SELECT bases IS NULL AS cleared FROM match_players
+          WHERE match_id = \(bind: input.matchId) AND user_id = \(bind: users[1])
+          """
+        ).first()
+        #expect(try p1BasesRow?.decode(column: "cleared", as: Bool.self) == true)
+        #expect(try p2BasesRow?.decode(column: "cleared", as: Bool.self) == false)
+      }
+    }
   }
 }
 

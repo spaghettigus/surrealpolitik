@@ -174,12 +174,12 @@ struct LeagueCacheAndRouteTests {
         ranked: [
           RankedLeaderboardRow(
             userId: userA,
-            entry: LeaderboardEntry(
+            entry: SeasonStandingEntry(
               rank: 1, username: "Alpha", currentSeasonElo: 1400, lifetimeBestElo: 1400,
               matchesPlayed: 8)),
           RankedLeaderboardRow(
             userId: userB,
-            entry: LeaderboardEntry(
+            entry: SeasonStandingEntry(
               rank: 2, username: "Beta", currentSeasonElo: 1350, lifetimeBestElo: 1350,
               matchesPlayed: 6)),
         ]
@@ -192,13 +192,19 @@ struct LeagueCacheAndRouteTests {
     let clock = TestClock()
     let cache = LeagueCache(store: reportStore, clock: clock)
 
-    async let reqA = cache.leaderboard(for: userA)
-    async let reqB = cache.leaderboard(for: userB)
-
+    let taskA = Task { try await cache.leaderboard(for: userA) }
     await gate.waitUntilEntered()
+
+    let taskB = Task { try await cache.leaderboard(for: userB) }
+    while await cache.coalescedHits < 1 {
+      await Task.yield()
+    }
+    #expect(await reportStore.leaderboardCalls == 1)
+    #expect(await cache.coalescedHits == 1)
     await gate.release()
 
-    let (boardA, boardB) = try await (reqA, reqB)
+    let boardA = try await taskA.value
+    let boardB = try await taskB.value
     #expect(await reportStore.leaderboardCalls == 1)
     #expect(await reportStore.fallbackCalls == 0)
     #expect(boardA.yourStanding.rank == 1)
@@ -228,7 +234,7 @@ struct LeagueCacheAndRouteTests {
         ranked: [
           RankedLeaderboardRow(
             userId: userId,
-            entry: LeaderboardEntry(
+            entry: SeasonStandingEntry(
               rank: 1, username: "OldName", currentSeasonElo: 1300, lifetimeBestElo: 1300,
               matchesPlayed: 5))
         ]
@@ -255,7 +261,7 @@ struct LeagueCacheAndRouteTests {
         ranked: [
           RankedLeaderboardRow(
             userId: userId,
-            entry: LeaderboardEntry(
+            entry: SeasonStandingEntry(
               rank: 1, username: "NewName", currentSeasonElo: 1300, lifetimeBestElo: 1300,
               matchesPlayed: 5))
         ]
@@ -271,6 +277,109 @@ struct LeagueCacheAndRouteTests {
     let secondResult = try await cache.leaderboard(for: userId)
     #expect(secondResult.entries.first?.username == "NewName")
     #expect(await reportStore.leaderboardCalls == 2)
+  }
+
+  @Test(
+    "Hall of Fame and Meta Reports use 60s TTL for closing/latest/unavailable and 3600s for explicit final/available"
+  )
+  func hallOfFameAndMetaReportsTTLRules() async throws {
+    let reportStore = InMemoryLeagueReportStore()
+    let closingHoF = HallOfFameResponse(
+      seasonId: "2026-Q2",
+      status: .closing,
+      availableSeasons: ["2026-Q1"],
+      entries: []
+    )
+    let finalHoF = HallOfFameResponse(
+      seasonId: "2026-Q1",
+      status: .final,
+      availableSeasons: ["2026-Q1"],
+      entries: [
+        HallOfFameEntry(
+          rank: 1, displayName: "Alpha", isFormerCandidate: false, finalElo: 1400,
+          look: .boarMagnate, badge: .seasonChampion)
+      ]
+    )
+    await reportStore.setHallOfFame(closingHoF)
+    await reportStore.setHallOfFame(finalHoF, asDefault: true)
+
+    let unavailableMeta = MetaReportsResponse(
+      seasonId: "2026-Q2",
+      availableSeasons: ["2026-Q2", "2026-Q1"],
+      distinctPlayers: 5,
+      minimumPlayers: 10,
+      isAvailable: false,
+      matchupMatrix: [],
+      baseLoyalty: [],
+      pickSpeed: [],
+      popularParts: []
+    )
+    let availableMeta = MetaReportsResponse(
+      seasonId: "2026-Q1",
+      availableSeasons: ["2026-Q2", "2026-Q1"],
+      distinctPlayers: 12,
+      minimumPlayers: 10,
+      isAvailable: true,
+      matchupMatrix: [],
+      baseLoyalty: [],
+      pickSpeed: [],
+      popularParts: []
+    )
+    await reportStore.setMetaReports(unavailableMeta)
+    await reportStore.setMetaReports(availableMeta, asDefault: true)
+
+    let clock = TestClock()
+    let cache = LeagueCache(store: reportStore, clock: clock)
+
+    // Populate all 3 Hall of Fame variants at t = 0.
+    _ = try await cache.hallOfFame(seasonId: "2026-Q2")  // closing -> 60s
+    _ = try await cache.hallOfFame(seasonId: "2026-Q1")  // explicit final -> 3,600s
+    _ = try await cache.hallOfFame(seasonId: nil)  // latest final -> 60s
+    #expect(await reportStore.hallOfFameCalls == 3)
+
+    // At t = 59s, all 3 are still cached.
+    clock.advance(by: .seconds(59))
+    _ = try await cache.hallOfFame(seasonId: "2026-Q2")
+    _ = try await cache.hallOfFame(seasonId: "2026-Q1")
+    _ = try await cache.hallOfFame(seasonId: nil)
+    #expect(await reportStore.hallOfFameCalls == 3)
+
+    // At t = 60s, closing and latest expire, while explicit final stays cached!
+    clock.advance(by: .seconds(1))
+    _ = try await cache.hallOfFame(seasonId: "2026-Q2")
+    #expect(await reportStore.hallOfFameCalls == 4)
+    _ = try await cache.hallOfFame(seasonId: nil)
+    #expect(await reportStore.hallOfFameCalls == 5)
+    _ = try await cache.hallOfFame(seasonId: "2026-Q1")
+    #expect(await reportStore.hallOfFameCalls == 5)
+
+    // Explicit final stays cached at t = 3,599s and expires at t = 3,600s.
+    clock.advance(by: .seconds(3_539))
+    _ = try await cache.hallOfFame(seasonId: "2026-Q1")
+    #expect(await reportStore.hallOfFameCalls == 5)
+    clock.advance(by: .seconds(1))
+    _ = try await cache.hallOfFame(seasonId: "2026-Q1")
+    #expect(await reportStore.hallOfFameCalls == 6)
+
+    // Populate all 3 Meta Reports variants at current clock instant.
+    _ = try await cache.metaReports(seasonId: "2026-Q2")  // unavailable -> 60s
+    _ = try await cache.metaReports(seasonId: "2026-Q1")  // explicit available -> 3,600s
+    _ = try await cache.metaReports(seasonId: nil)  // latest available -> 60s
+    #expect(await reportStore.metaReportsCalls == 3)
+
+    // At +60s, unavailable and latest expire, while explicit available stays cached.
+    clock.advance(by: .seconds(60))
+    _ = try await cache.metaReports(seasonId: "2026-Q2")
+    #expect(await reportStore.metaReportsCalls == 4)
+    _ = try await cache.metaReports(seasonId: nil)
+    #expect(await reportStore.metaReportsCalls == 5)
+    _ = try await cache.metaReports(seasonId: "2026-Q1")
+    #expect(await reportStore.metaReportsCalls == 5)
+
+    // Explicit available expires at +3,600s.
+    clock.advance(by: .seconds(3_540))
+    _ = try await cache.metaReports(seasonId: "2026-Q1")
+    #expect(await reportStore.metaReportsCalls == 6)
   }
 }
 
@@ -345,7 +454,7 @@ extension PostgresSuite {
     private struct SeedMatch {
       let id: UUID
       let seasonId: String
-      let outcome: String
+      let outcome: String?
       let endReason: String
       let p1Id: UUID?
       let p2Id: UUID?
@@ -720,8 +829,9 @@ extension PostgresSuite {
           let u2 = users[i2]
 
           let isDoubleForfeit = (m % 25 == 0)
-          let p1Deleted = !isDoubleForfeit && (m % 37 == 0)
-          let p2Withdrawn = !isDoubleForfeit && (m % 29 == 0)
+          let isVoided = !isDoubleForfeit && (m % 41 == 0)
+          let p1Deleted = !isDoubleForfeit && !isVoided && (m % 37 == 0)
+          let p2Withdrawn = !isDoubleForfeit && !isVoided && (m % 29 == 0)
 
           let p1Id: UUID? = p1Deleted ? nil : u1.id
           let p2Id: UUID? = u2.id
@@ -779,11 +889,14 @@ extension PostgresSuite {
                 p1Delta: d1, p2Delta: d2))
           }
 
-          let outcome: String
+          let outcome: String?
           let endReason: String
           if isDoubleForfeit {
             outcome = "draw"
             endReason = "double_forfeit"
+          } else if isVoided {
+            outcome = nil
+            endReason = "voided"
           } else {
             endReason = "completed"
             if p1Total > p2Total {
@@ -795,8 +908,8 @@ extension PostgresSuite {
             }
           }
 
-          let p1EloAfter: Int? = (isDoubleForfeit || p1Id == nil) ? nil : u1.elo
-          let p2EloAfter: Int? = (isDoubleForfeit || p2Id == nil) ? nil : u2.elo
+          let p1EloAfter: Int? = (isDoubleForfeit || isVoided || p1Id == nil) ? nil : u1.elo
+          let p2EloAfter: Int? = (isDoubleForfeit || isVoided || p2Id == nil) ? nil : u2.elo
 
           generatedMatches.append(
             SeedMatch(
@@ -805,12 +918,17 @@ extension PostgresSuite {
               p1Look: p1Look, p2Look: p2Look, p1EloAfter: p1EloAfter, p2EloAfter: p2EloAfter,
               turns: turns))
 
-          // Update Swift reference accumulators.
+          // Update Swift reference accumulators (voided matches are excluded from all reports).
+          guard !isVoided else { continue }
           if let p1Id { distinctPlayers.insert(p1Id) }
           if let p2Id { distinctPlayers.insert(p2Id) }
           if !isDoubleForfeit {
-            if let p1Id, p1EloAfter != nil { ratedMatchesPerUser[p1Id, default: 0] += 1 }
-            if let p2Id, p2EloAfter != nil { ratedMatchesPerUser[p2Id, default: 0] += 1 }
+            if let p1Id, p1EloAfter != nil {
+              ratedMatchesPerUser[p1Id] = (ratedMatchesPerUser[p1Id] ?? 0) + 1
+            }
+            if let p2Id, p2EloAfter != nil {
+              ratedMatchesPerUser[p2Id] = (ratedMatchesPerUser[p2Id] ?? 0) + 1
+            }
           }
 
           for (uid, look) in [(p1Id, p1Look), (p2Id, p2Look)] {
@@ -909,7 +1027,7 @@ extension PostgresSuite {
         }.enumerated().map { idx, pair in
           RankedLeaderboardRow(
             userId: pair.0.id,
-            entry: LeaderboardEntry(
+            entry: SeasonStandingEntry(
               rank: idx + 1, username: pair.0.username, currentSeasonElo: pair.0.elo,
               lifetimeBestElo: pair.0.bestElo, matchesPlayed: pair.1))
         }
@@ -918,8 +1036,9 @@ extension PostgresSuite {
         let reportStore = PostgresLeagueReportStore(database: { app.db(.reports) })
         let sqlReports = try await reportStore.loadMetaReports(
           seasonId: "2026-Q1", minimumPlayers: 10)
+        let expectedDistinctPlayers = distinctPlayers.count
         #expect(sqlReports.isAvailable)
-        #expect(sqlReports.distinctPlayers == distinctPlayers.count)
+        #expect(sqlReports.distinctPlayers == expectedDistinctPlayers)
         #expect(sqlReports.matchupMatrix == expectedMatrix)
         #expect(sqlReports.baseLoyalty == expectedLoyalty)
         #expect(sqlReports.pickSpeed == expectedSpeed)
@@ -1059,6 +1178,168 @@ extension PostgresSuite {
         #expect(!unlocked.pickSpeed.isEmpty)
         #expect(!unlocked.popularParts.isEmpty)
       }
+    }
+
+    @Test(
+      "Voided matches with resolved turns are excluded from distinctPlayers and all 4 meta reports")
+    func voidedMatchesExcludedFromMetaReports() async throws {
+      try await withPostgres { app, sql in
+        try await Self.insertSeason(
+          id: "2026-Q1", startsAt: "2026-01-01T00:00:00Z", endsAt: "2026-04-01T00:00:00Z",
+          on: sql)
+
+        let u1 = try await Self.insertNamedUser(username: "Valid1", elo: 1220, on: sql)
+        let u2 = try await Self.insertNamedUser(username: "Valid2", elo: 1180, on: sql)
+        let v1 = try await Self.insertNamedUser(username: "Voided1", elo: 1200, on: sql)
+        let v2 = try await Self.insertNamedUser(username: "Voided2", elo: 1200, on: sql)
+
+        // One completed match between u1 and u2.
+        try await Self.insertSeedMatch(
+          SeedMatch(
+            id: UUID(), seasonId: "2026-Q1", outcome: "p1_win", endReason: "completed",
+            p1Id: u1, p2Id: u2,
+            p1Bases: Fixtures.profile(.radical), p2Bases: Fixtures.profile(.liberal),
+            p1Look: .boarMagnate, p2Look: .vultureSenator,
+            p1EloAfter: 1220, p2EloAfter: 1180,
+            turns: [
+              SeedTurn(
+                turnIndex: 0, isSuddenDeath: false, category: .monetarySurrealism,
+                p1Move: .radical, p2Move: .liberal, p1LatencyMs: 500, p2LatencyMs: 1_500,
+                p1Delta: 4, p2Delta: 0)
+            ]),
+          on: sql)
+
+        // One voided match (outcome NULL, end_reason = 'voided') with resolved turns, bases,
+        // latencies, and distinct looks that must be completely excluded from reports.
+        try await Self.insertSeedMatch(
+          SeedMatch(
+            id: UUID(), seasonId: "2026-Q1", outcome: nil, endReason: "voided",
+            p1Id: v1, p2Id: v2,
+            p1Bases: Fixtures.profile(.moderate), p2Bases: Fixtures.profile(.conservative),
+            p1Look: .elephantPomp, p2Look: .octopusDiva,
+            p1EloAfter: nil, p2EloAfter: nil,
+            turns: [
+              SeedTurn(
+                turnIndex: 0, isSuddenDeath: false, category: .monetarySurrealism,
+                p1Move: .moderate, p2Move: .conservative, p1LatencyMs: 4_000, p2LatencyMs: 5_000,
+                p1Delta: 4, p2Delta: 0)
+            ]),
+          on: sql)
+
+        let reportStore = PostgresLeagueReportStore(database: { app.db(.reports) })
+        let reports = try await reportStore.loadMetaReports(
+          seasonId: "2026-Q1", minimumPlayers: 1)
+
+        #expect(reports.distinctPlayers == 2)
+        #expect(reports.isAvailable)
+        // Matrix: only (radical, liberal) and (liberal, radical) from the completed match.
+        #expect(reports.matchupMatrix.reduce(0) { $0 + $1.picks } == 2)
+        #expect(
+          reports.matchupMatrix.first { $0.pick == .moderate && $0.opponent == .conservative }?
+            .picks == 0)
+        // Base loyalty: only 2 picks (distance 0 for u1 and u2).
+        #expect(reports.baseLoyalty.reduce(0) { $0 + $1.picks } == 2)
+        // Pick speed: only buckets 0 (500ms) and 1 (1500ms); buckets 4 and 5 absent.
+        #expect(
+          reports.pickSpeed == [
+            PickSpeedBucket(secondBucket: 0, picks: 1),
+            PickSpeedBucket(secondBucket: 1, picks: 1),
+          ])
+        // Popular parts: only boar and vulture faces; elephant and octopus absent.
+        let faces = reports.popularParts.filter { $0.slot == "face" }.map(\.value)
+        #expect(faces == ["boar", "vulture"])
+      }
+    }
+
+    @Test("Consent withdrawal invalidates cached meta reports immediately")
+    func consentWithdrawalInvalidatesMetaReportCache() async throws {
+      let settings = try DatabaseSettings.fromEnvironment(
+        for: .testing, defaultName: "surrealpolitik_test")
+      try #require(settings.name.hasSuffix("_test"), "refusing to wipe \(settings.name)")
+
+      let clock = TestClock()
+      try await withApp(
+        configure: { app in
+          try settings.register(on: app)
+          ServerMigrations.register(on: app)
+          let store = PostgresMatchStore(database: { app.db(.psql) })
+          let reportStore = PostgresLeagueReportStore(database: { app.db(.reports) })
+          _ = try configure(
+            app,
+            store: store,
+            clock: clock,
+            startsBackgroundWork: false,
+            registerAuthRoutes: true,
+            reportStore: reportStore
+          )
+        },
+        { app in
+          try await migrateTestSchema(app)
+          let sql = try #require(app.db(.psql) as? any SQLDatabase)
+          try await sql.raw(
+            "TRUNCATE users, seasons, matches, auth_nonces, apple_revocations CASCADE"
+          ).run()
+
+          try await Self.insertSeason(
+            id: "2026-Q1", startsAt: "2026-01-01T00:00:00Z", endsAt: "2026-04-01T00:00:00Z",
+            on: sql)
+
+          var ids: [UUID] = []
+          for i in 0..<10 {
+            ids.append(try await Self.insertNamedUser(username: "Consent_\(i)", elo: 1200, on: sql))
+          }
+          try await Self.insertSession(token: "u0-tok", userId: ids[0], on: sql)
+          try await Self.insertSession(token: "u1-tok", userId: ids[1], on: sql)
+
+          // Seed 5 matches covering all 10 distinct players (10 total base-loyalty picks).
+          for pair in [(0, 1), (2, 3), (4, 5), (6, 7), (8, 9)] {
+            try await Self.insertSeedMatch(
+              SeedMatch(
+                id: UUID(), seasonId: "2026-Q1", outcome: "p1_win", endReason: "completed",
+                p1Id: ids[pair.0], p2Id: ids[pair.1],
+                p1Bases: Fixtures.profile(.radical), p2Bases: Fixtures.profile(.liberal),
+                p1Look: .boarMagnate, p2Look: .vultureSenator,
+                p1EloAfter: 1210, p2EloAfter: 1190,
+                turns: [
+                  SeedTurn(
+                    turnIndex: 0, isSuddenDeath: false, category: .monetarySurrealism,
+                    p1Move: .radical, p2Move: .liberal, p1LatencyMs: 600, p2LatencyMs: 900,
+                    p1Delta: 4, p2Delta: 0)
+                ]),
+              on: sql)
+          }
+
+          let u0Headers = HTTPHeaders([("Authorization", "Bearer u0-tok")])
+          let u1Headers = HTTPHeaders([("Authorization", "Bearer u1-tok")])
+
+          // Populate the 3,600s explicit-season meta-report cache.
+          try await app.testing().test(
+            .GET, "v1/reports/meta?season=2026-Q1", headers: u1Headers
+          ) { res in
+            #expect(res.status == .ok)
+            let reports = try WireJSON.makeDecoder().decode(
+              MetaReportsResponse.self, from: Data(buffer: res.body))
+            #expect(reports.isAvailable)
+            #expect(reports.baseLoyalty.reduce(0) { $0 + $1.picks } == 10)
+          }
+
+          // Withdraw consent for u0: must invalidate meta-report cache immediately!
+          try await app.testing().test(.DELETE, "v1/account/consent", headers: u0Headers) { res in
+            #expect(res.status == .ok)
+          }
+
+          // Without advancing the clock, u1 must immediately see 9 base-loyalty picks (u0 scrubbed).
+          try await app.testing().test(
+            .GET, "v1/reports/meta?season=2026-Q1", headers: u1Headers
+          ) { res in
+            #expect(res.status == .ok)
+            let reports = try WireJSON.makeDecoder().decode(
+              MetaReportsResponse.self, from: Data(buffer: res.body))
+            #expect(reports.isAvailable)
+            #expect(reports.baseLoyalty.reduce(0) { $0 + $1.picks } == 9)
+          }
+        }
+      )
     }
 
     @Test(

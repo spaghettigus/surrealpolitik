@@ -51,7 +51,7 @@ public struct WireSeasonBadge: Codable, Hashable, Sendable {
 }
 
 /// One ranked player row on `GET /v1/leaderboard`.
-public struct LeaderboardEntry: Codable, Hashable, Sendable {
+public struct SeasonStandingEntry: Codable, Hashable, Sendable {
   public let rank: Int
   public let username: String
   public let currentSeasonElo: Int
@@ -104,14 +104,14 @@ public struct LeaderboardResponse: Codable, Hashable, Sendable {
   public let seasonId: String
   public let seasonEndsAt: Date
   public let minimumMatches: Int
-  public let entries: [LeaderboardEntry]
+  public let entries: [SeasonStandingEntry]
   public let yourStanding: YourLeaderboardStanding
 
   public init(
     seasonId: String,
     seasonEndsAt: Date,
     minimumMatches: Int,
-    entries: [LeaderboardEntry],
+    entries: [SeasonStandingEntry],
     yourStanding: YourLeaderboardStanding
   ) {
     self.seasonId = seasonId

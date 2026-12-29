@@ -74,7 +74,7 @@ struct LeagueModelsTests {
       seasonEndsAt: Self.seasonEndsAt,
       minimumMatches: 5,
       entries: [
-        LeaderboardEntry(
+        SeasonStandingEntry(
           rank: 1,
           username: "Duke_Surreal",
           currentSeasonElo: 1450,

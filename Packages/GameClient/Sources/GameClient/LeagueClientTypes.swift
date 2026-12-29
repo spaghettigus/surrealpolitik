@@ -23,7 +23,7 @@ public struct ClientSeasonBadge: Equatable, Hashable, Sendable {
   }
 }
 
-public struct ClientLeaderboardEntry: Equatable, Hashable, Sendable {
+public struct ClientSeasonStandingEntry: Equatable, Hashable, Sendable {
   public let rank: Int
   public let username: String
   public let currentSeasonElo: Int
@@ -74,14 +74,14 @@ public struct ClientLeaderboard: Equatable, Hashable, Sendable {
   public let seasonId: String
   public let seasonEndsAt: Date
   public let minimumMatches: Int
-  public let entries: [ClientLeaderboardEntry]
+  public let entries: [ClientSeasonStandingEntry]
   public let yourStanding: ClientYourStanding
 
   public init(
     seasonId: String,
     seasonEndsAt: Date,
     minimumMatches: Int,
-    entries: [ClientLeaderboardEntry],
+    entries: [ClientSeasonStandingEntry],
     yourStanding: ClientYourStanding
   ) {
     self.seasonId = seasonId
@@ -276,8 +276,8 @@ extension ClientSeasonBadge {
   }
 }
 
-extension ClientLeaderboardEntry {
-  internal init(wire: LeaderboardEntry) {
+extension ClientSeasonStandingEntry {
+  internal init(wire: SeasonStandingEntry) {
     self.init(
       rank: wire.rank,
       username: wire.username,
@@ -307,7 +307,7 @@ extension ClientLeaderboard {
       seasonId: wire.seasonId,
       seasonEndsAt: wire.seasonEndsAt,
       minimumMatches: wire.minimumMatches,
-      entries: wire.entries.map(ClientLeaderboardEntry.init(wire:)),
+      entries: wire.entries.map(ClientSeasonStandingEntry.init(wire:)),
       yourStanding: ClientYourStanding(wire: wire.yourStanding)
     )
   }

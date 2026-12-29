@@ -48,7 +48,7 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
       let ranked = try rows.map { row in
         RankedLeaderboardRow(
           userId: try row.decode(column: "id", as: UUID.self),
-          entry: LeaderboardEntry(
+          entry: SeasonStandingEntry(
             rank: try row.decode(column: "rank", as: Int.self),
             username: try row.decode(column: "username", as: String.self),
             currentSeasonElo: try row.decode(column: "current_season_elo", as: Int.self),
@@ -230,6 +230,7 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         JOIN match_players mp ON mp.match_id = m.id
         WHERE m.season_id = \(bind: resolvedId)
           AND m.status = 'finished'
+          AND m.end_reason IS DISTINCT FROM 'voided'
           AND mp.user_id IS NOT NULL
         """
       ).first()
@@ -282,7 +283,10 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
       CROSS JOIN LATERAL (VALUES
         (t.p1_move, t.p2_move, t.p1_delta_half_points, 'p1_win'),
         (t.p2_move, t.p1_move, t.p2_delta_half_points, 'p2_win')) AS s(pick, opp, delta, win)
-      WHERE m.season_id = \(bind: seasonId) AND m.status = 'finished' AND t.resolved_at IS NOT NULL
+      WHERE m.season_id = \(bind: seasonId)
+        AND m.status = 'finished'
+        AND m.end_reason IS DISTINCT FROM 'voided'
+        AND t.resolved_at IS NOT NULL
         AND num_nonnulls(t.p1_move, t.p2_move) = 2
       GROUP BY s.pick, s.opp)
     SELECT r.pick, c.opp, COALESCE(x.picks, 0) AS picks, COALESCE(x.turn_wins, 0) AS turn_wins,
@@ -315,6 +319,7 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
       JOIN match_players mp ON mp.match_id = m.id AND mp.seat = s.seat
       WHERE m.season_id = \(bind: seasonId)
         AND m.status = 'finished'
+        AND m.end_reason IS DISTINCT FROM 'voided'
         AND t.resolved_at IS NOT NULL
         AND num_nonnulls(t.p1_move, t.p2_move) = 2
         AND mp.bases IS NOT NULL
@@ -339,7 +344,10 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
            count(*) AS picks
     FROM matches m JOIN match_turns t ON t.match_id = m.id
     CROSS JOIN LATERAL (VALUES (t.p1_latency_ms), (t.p2_latency_ms)) AS s(ms)
-    WHERE m.season_id = \(bind: seasonId) AND m.status = 'finished' AND t.resolved_at IS NOT NULL
+    WHERE m.season_id = \(bind: seasonId)
+      AND m.status = 'finished'
+      AND m.end_reason IS DISTINCT FROM 'voided'
+      AND t.resolved_at IS NOT NULL
       AND s.ms IS NOT NULL
     GROUP BY 1 ORDER BY 1
     """
@@ -350,7 +358,10 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
     SELECT part.slot, part.value, count(DISTINCT mp.user_id) AS players, count(*) AS matches
     FROM matches m JOIN match_players mp ON mp.match_id = m.id
     CROSS JOIN LATERAL jsonb_each_text(mp.look) AS part(slot, value)
-    WHERE m.season_id = \(bind: seasonId) AND m.status = 'finished' AND mp.look IS NOT NULL
+    WHERE m.season_id = \(bind: seasonId)
+      AND m.status = 'finished'
+      AND m.end_reason IS DISTINCT FROM 'voided'
+      AND mp.look IS NOT NULL
       AND part.slot IN ('face','eyes','ears','mouth','arms','legs','outfit','accessory','accessoryColor')
     GROUP BY 1, 2 ORDER BY 1, 3 DESC, 2
     """

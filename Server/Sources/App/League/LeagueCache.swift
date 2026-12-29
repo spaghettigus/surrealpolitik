@@ -25,6 +25,7 @@ public actor LeagueCache<C: Clock> where C.Duration == Duration {
   private let minimumPlayers: Int
 
   private var generation: UInt64 = 0
+  internal private(set) var coalescedHits = 0
 
   private var cachedLeaderboard: CachedEntry<LeaderboardSnapshot>?
   private var inFlightLeaderboard: Task<LeaderboardSnapshot, any Error>?
@@ -113,6 +114,7 @@ public actor LeagueCache<C: Clock> where C.Duration == Duration {
       return entry.value
     }
     if let task = inFlightHallOfFame[key] {
+      coalescedHits += 1
       return try await task.value
     }
     let startedGeneration = generation
@@ -124,8 +126,9 @@ public actor LeagueCache<C: Clock> where C.Duration == Duration {
     do {
       let result = try await task.value
       if generation == startedGeneration {
+        let ttl = (seasonId != nil && result.status == .final) ? archiveTTL : leaderboardTTL
         cachedHallOfFame[key] = CachedEntry(
-          value: result, expiresAt: clock.now.advanced(by: archiveTTL))
+          value: result, expiresAt: clock.now.advanced(by: ttl))
         inFlightHallOfFame[key] = nil
       }
       return result
@@ -147,6 +150,7 @@ public actor LeagueCache<C: Clock> where C.Duration == Duration {
       return entry.value
     }
     if let task = inFlightMetaReports[key] {
+      coalescedHits += 1
       return try await task.value
     }
     let startedGeneration = generation
@@ -159,8 +163,9 @@ public actor LeagueCache<C: Clock> where C.Duration == Duration {
     do {
       let result = try await task.value
       if generation == startedGeneration {
+        let ttl = (seasonId != nil && result.isAvailable) ? archiveTTL : leaderboardTTL
         cachedMetaReports[key] = CachedEntry(
-          value: result, expiresAt: clock.now.advanced(by: archiveTTL))
+          value: result, expiresAt: clock.now.advanced(by: ttl))
         inFlightMetaReports[key] = nil
       }
       return result
@@ -178,6 +183,7 @@ public actor LeagueCache<C: Clock> where C.Duration == Duration {
       return entry.value
     }
     if let task = inFlightLeaderboard {
+      coalescedHits += 1
       return try await task.value
     }
     let startedGeneration = generation

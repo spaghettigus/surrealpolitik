@@ -24,9 +24,9 @@ public enum SeasonIdValidator {
 
 public struct RankedLeaderboardRow: Equatable, Sendable {
   public let userId: UUID
-  public let entry: LeaderboardEntry
+  public let entry: SeasonStandingEntry
 
-  public init(userId: UUID, entry: LeaderboardEntry) {
+  public init(userId: UUID, entry: SeasonStandingEntry) {
     self.userId = userId
     self.entry = entry
   }

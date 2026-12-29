@@ -3,6 +3,17 @@ variable "project_id" {
   type        = string
 }
 
+variable "environment" {
+  description = "Deployment environment label (production or staging)."
+  type        = string
+  default     = "production"
+
+  validation {
+    condition     = contains(["production", "staging"], var.environment)
+    error_message = "environment must be either production or staging."
+  }
+}
+
 variable "region" {
   description = "GCP region for Cloud Run, Cloud SQL, and Artifact Registry."
   type        = string
@@ -58,6 +69,12 @@ variable "db_user" {
 
 variable "db_deletion_protection" {
   description = "Enable Terraform and GCP deletion protection on the Cloud SQL instance."
+  type        = bool
+  default     = true
+}
+
+variable "db_point_in_time_recovery_enabled" {
+  description = "Enable 7-day continuous WAL archiving for point-in-time recovery on Cloud SQL (recommended true for production, false for staging)."
   type        = bool
   default     = true
 }

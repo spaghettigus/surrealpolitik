@@ -5,6 +5,9 @@ SWIFT_VERSION = 6.0
 SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
 SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
 GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_FILE = Config/Info.plist
+// Escape // with /$()/ so xcconfig does not parse it as a comment. Override in Local.xcconfig for TestFlight (*.run.app) or staging.
+SURREALPOLITIK_SERVER_URL = https:/$()/api.surrealpolitik.surrealdente.com
 // RiveRuntime is a dynamic framework that Xcode embeds in Frameworks/.
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
 INFOPLIST_KEY_CFBundleDisplayName = Surrealpolitik

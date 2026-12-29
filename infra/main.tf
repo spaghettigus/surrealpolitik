@@ -7,8 +7,9 @@ locals {
   scheduler_service_account_id = "surrealpolitik-scheduler"
 
   common_labels = {
-    app        = "surrealpolitik"
-    managed_by = "terraform"
+    app         = "surrealpolitik"
+    environment = var.environment
+    managed_by  = "terraform"
   }
 
   required_apis = toset([

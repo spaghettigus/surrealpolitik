@@ -532,9 +532,11 @@ public struct CustomizerView: View {
               .font(theme.typography.jewelBadge)
               .foregroundStyle(theme.palette.inkSecondary)
               .padding(.horizontal, 8)
-              .frame(minHeight: 32)
+              .padding(.vertical, 6)
               .background(theme.palette.vellumElevated, in: Capsule())
               .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+              .frame(minHeight: theme.metrics.minTapTarget)
+              .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("customizer.mixer.resetAll")
@@ -547,8 +549,10 @@ public struct CustomizerView: View {
             .font(theme.typography.jewelBadge)
             .foregroundStyle(theme.palette.inkOnDark)
             .padding(.horizontal, 10)
-            .frame(minHeight: 32)
+            .padding(.vertical, 6)
             .background(theme.palette.hudEspresso, in: Capsule())
+            .frame(minHeight: theme.metrics.minTapTarget)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("customizer.mixer.doneButton")
@@ -595,6 +599,7 @@ public struct CustomizerView: View {
       RoundedRectangle(cornerRadius: 14)
         .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
     )
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("customizer.colorMixerTray")
   }
 

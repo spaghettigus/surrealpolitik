@@ -1,6 +1,7 @@
+import GameClient
 import SwiftUI
 
-/// Non-button flat telemetry matchmaking sheet with a single 44pt+ Cancel button.
+/// Non-button flat telemetry matchmaking sheet with a single 44pt+ Cancel / Leave Queue button.
 public struct MatchmakingQueueSheet: View {
   public let progress: QueueProgress?
   public let onCancel: () -> Void
@@ -12,6 +13,10 @@ public struct MatchmakingQueueSheet: View {
     self.onCancel = onCancel
   }
 
+  private var isSeasonClosing: Bool {
+    progress?.hold == .seasonRollingOver
+  }
+
   public var body: some View {
     EditorialModalCard(
       maxWidth: 380,
@@ -19,33 +24,54 @@ public struct MatchmakingQueueSheet: View {
     ) {
       VStack(spacing: 16) {
         VStack(spacing: 6) {
-          Text("Searching the Chamber")
+          if isSeasonClosing {
+            Text("SEASON CLOSING")
+              .font(theme.typography.jewelBadge)
+              .tracking(0.8)
+              .foregroundStyle(theme.palette.medalGold)
+              .padding(.horizontal, 10)
+              .padding(.vertical, 4)
+              .background(theme.palette.medalGoldSurface, in: Capsule())
+              .overlay(Capsule().stroke(theme.palette.medalGold.opacity(0.6), lineWidth: 1))
+              .accessibilityIdentifier("online.queueSeasonClosingNotice")
+          }
+
+          Text(isSeasonClosing ? "Season Closing" : "Searching the Chamber")
             .font(theme.typography.stageTitle)
             .foregroundStyle(theme.palette.inkPrimary)
             .multilineTextAlignment(.center)
             .accessibilityAddTraits(.isHeader)
 
-          Text("Pairing you with a rival debater.")
-            .font(theme.typography.questionDetail)
-            .foregroundStyle(theme.palette.inkSecondary)
-            .multilineTextAlignment(.center)
+          Text(
+            isSeasonClosing
+              ? "Final quarterly standings are being tallied. Pairing resumes automatically in moments."
+              : "Pairing you with a rival debater."
+          )
+          .font(theme.typography.questionDetail)
+          .foregroundStyle(theme.palette.inkSecondary)
+          .multilineTextAlignment(.center)
+          .fixedSize(horizontal: false, vertical: true)
         }
 
         // Flat non-button telemetry readout
         VStack(spacing: 8) {
           HStack(spacing: 8) {
             ProgressView()
-              .tint(theme.palette.youGold)
+              .tint(isSeasonClosing ? theme.palette.medalGold : theme.palette.youGold)
             Text("Waiting \(formattedWait)")
               .font(theme.typography.sectionHeader)
               .monospacedDigit()
               .foregroundStyle(theme.palette.inkPrimary)
           }
 
-          Text("Matching near rating ±\(progress?.ratingBracket ?? 100)")
-            .font(theme.typography.caption)
-            .monospacedDigit()
-            .foregroundStyle(theme.palette.inkSecondary)
+          Text(
+            isSeasonClosing
+              ? "Wait time preserved while final results settle"
+              : "Matching near rating ±\(progress?.ratingBracket ?? 100)"
+          )
+          .font(theme.typography.caption)
+          .monospacedDigit()
+          .foregroundStyle(theme.palette.inkSecondary)
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
@@ -57,11 +83,11 @@ public struct MatchmakingQueueSheet: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("online.queueStatus")
 
-        // Sole 44pt+ Cancel control
+        // Sole 44pt+ Cancel / Leave Queue control
         Button {
           onCancel()
         } label: {
-          Text("Cancel")
+          Text(isSeasonClosing ? "Leave Queue" : "Cancel")
             .font(theme.typography.actionButton)
             .foregroundStyle(theme.palette.inkPrimary)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)

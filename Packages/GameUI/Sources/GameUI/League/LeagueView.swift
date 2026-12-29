@@ -1,0 +1,294 @@
+import GameClient
+import SwiftUI
+
+/// Unified AA-contrast archival rank seal shared across Standings, Hall of Fame, and Account badges.
+public struct RankSealBadge: View {
+  public let label: String
+  public let style: Style
+
+  public nonisolated enum Style: Equatable, Sendable {
+    case gold
+    case silver
+    case bronze
+    case neutral
+
+    public static func forRank(_ rank: Int) -> Style {
+      switch rank {
+      case 1: .gold
+      case 2: .silver
+      case 3: .bronze
+      default: .neutral
+      }
+    }
+
+    public static func forBadge(_ tier: ClientBadgeTier) -> Style {
+      switch tier {
+      case .seasonChampion: .gold
+      case .seasonPodium: .silver
+      case .seasonTopTen: .bronze
+      case .unknown: .neutral
+      }
+    }
+  }
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(rank: Int) {
+    self.label = "#\(rank)"
+    self.style = .forRank(rank)
+  }
+
+  public init(label: String, style: Style) {
+    self.label = label
+    self.style = style
+  }
+
+  public var body: some View {
+    Text(label)
+      .font(theme.typography.jewelBadge)
+      .monospacedDigit()
+      .foregroundStyle(foregroundColor)
+      .lineLimit(1)
+      .minimumScaleFactor(0.8)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 4)
+      .frame(minWidth: 34)
+      .background(surfaceColor, in: Capsule())
+      .overlay(Capsule().stroke(foregroundColor.opacity(0.45), lineWidth: 1))
+  }
+
+  private var foregroundColor: Color {
+    switch style {
+    case .gold: theme.palette.medalGold
+    case .silver: theme.palette.medalSilver
+    case .bronze: theme.palette.medalBronze
+    case .neutral: theme.palette.inkSecondary
+    }
+  }
+
+  private var surfaceColor: Color {
+    switch style {
+    case .gold: theme.palette.medalGoldSurface
+    case .silver: theme.palette.medalSilverSurface
+    case .bronze: theme.palette.medalBronzeSurface
+    case .neutral: theme.palette.lockedStone
+    }
+  }
+}
+
+/// Shared earned season badges shelf rendered in AccountSheet and iPad League sidebar.
+public struct SeasonBadgesShelfView: View {
+  public let badges: [ClientSeasonBadge]
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(badges: [ClientSeasonBadge]) {
+    self.badges = badges
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text("SEASON BADGES")
+        .font(theme.typography.jewelBadge)
+        .foregroundStyle(theme.palette.inkSecondary)
+
+      VStack(spacing: 6) {
+        ForEach(badges, id: \.self) { badge in
+          HStack(spacing: 10) {
+            RankSealBadge(
+              label: badgeSealShortLabel(badge.badge),
+              style: .forBadge(badge.badge)
+            )
+            VStack(alignment: .leading, spacing: 1) {
+              Text(LeagueViewModel.badgeTitle(badge.badge))
+                .font(theme.typography.sectionHeader)
+                .foregroundStyle(theme.palette.inkPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+              Text(badge.seasonId)
+                .font(theme.typography.questionDetail)
+                .monospacedDigit()
+                .foregroundStyle(theme.palette.inkSecondary)
+            }
+            Spacer(minLength: 4)
+          }
+          .padding(.horizontal, 10)
+          .padding(.vertical, 8)
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
+          .overlay(
+            RoundedRectangle(cornerRadius: 12)
+              .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+          )
+          .accessibilityElement(children: .combine)
+        }
+      }
+    }
+    .accessibilityIdentifier("league.seasonBadgesShelf")
+  }
+
+  private func badgeSealShortLabel(_ tier: ClientBadgeTier) -> String {
+    switch tier {
+    case .seasonChampion: "#1"
+    case .seasonPodium: "TOP 3"
+    case .seasonTopTen: "TOP 10"
+    case .unknown: "HONOR"
+    }
+  }
+}
+
+/// Top-level Fine Cotton Broadsheet League screen: Standings, Hall of Fame, and Meta Reports.
+public struct LeagueView: View {
+  public let model: LeagueViewModel
+  public let accountModel: AccountSessionModel?
+  public let onClose: () -> Void
+
+  @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public init(
+    model: LeagueViewModel,
+    accountModel: AccountSessionModel? = nil,
+    onClose: @escaping () -> Void
+  ) {
+    self.model = model
+    self.accountModel = accountModel
+    self.onClose = onClose
+  }
+
+  public var body: some View {
+    GeometryReader { proxy in
+      let w = proxy.size.width
+      let h = proxy.size.height
+      let isCompactSE = h < 700 || w < 380
+      let isRegular = horizontalSizeClass == .regular
+      let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
+
+      ZStack(alignment: .top) {
+        TheaterStageBackdrop(
+          route: .league,
+          showBoardFloor: false,
+          dimmed: false,
+          spotlightSide: .balanced
+        )
+
+        VStack(spacing: isCompactSE ? 8 : 12) {
+          topBar(isCompactSE: isCompactSE)
+            .frame(maxWidth: contentMaxW)
+            .padding(.horizontal, 16)
+            .padding(.top, isCompactSE ? 4 : 8)
+
+          // Main cotton-paper editorial sheet
+          VStack(spacing: isCompactSE ? 10 : 12) {
+            tabBar(isCompactSE: isCompactSE)
+
+            Group {
+              switch model.activeTab {
+              case .standings:
+                StandingsTabView(
+                  model: model,
+                  badges: accountModel?.account?.badges ?? [],
+                  isCompactSE: isCompactSE,
+                  isRegular: isRegular
+                )
+              case .hallOfFame:
+                HallOfFameTabView(
+                  model: model,
+                  isCompactSE: isCompactSE
+                )
+              case .reports:
+                MetaReportsTabView(
+                  model: model,
+                  isCompactSE: isCompactSE
+                )
+              }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+          }
+          .padding(.horizontal, isCompactSE ? 12 : 16)
+          .padding(.top, isCompactSE ? 12 : 16)
+          .padding(.bottom, isCompactSE ? 8 : 14)
+          .frame(maxWidth: contentMaxW, maxHeight: .infinity, alignment: .top)
+          .editorialPaperSheet()
+        }
+        .frame(width: w, height: h)
+
+        if let error = model.errorMessage {
+          SurrealErrorBanner(message: error, onDismiss: { model.dismissError() })
+            .frame(maxWidth: contentMaxW)
+            .padding(.horizontal, 16)
+            .padding(.top, isCompactSE ? 58 : 70)
+        }
+      }
+    }
+    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: model.activeTab)
+    .task {
+      await model.loadInitialIfNeeded()
+    }
+  }
+
+  private func topBar(isCompactSE: Bool) -> some View {
+    HStack(spacing: 10) {
+      Text("\(model.activeSeasonLabel) LEAGUE")
+        .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
+        .tracking(isCompactSE ? 1.0 : 1.4)
+        .foregroundStyle(theme.palette.inkPrimary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, isCompactSE ? 12 : 14)
+        .frame(minHeight: theme.metrics.minTapTarget)
+        .editorialFloatingPill()
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("league.headerTitle")
+
+      Spacer(minLength: 4)
+
+      Button {
+        onClose()
+      } label: {
+        Image(systemName: "xmark")
+          .font(.footnote.weight(.bold))
+          .foregroundStyle(theme.palette.inkPrimary)
+          .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
+          .editorialFloatingPill(isCircle: true)
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("league.closeButton")
+      .accessibilityLabel("Close League")
+    }
+    .dynamicTypeSize(...DynamicTypeSize.large)
+  }
+
+  private func tabBar(isCompactSE: Bool) -> some View {
+    HStack(spacing: 6) {
+      ForEach(LeagueTab.allCases, id: \.self) { tab in
+        let isSelected = model.activeTab == tab
+        Button {
+          model.selectTab(tab)
+        } label: {
+          Text(tab.title)
+            .font(theme.typography.sliceMeta)
+            .foregroundStyle(isSelected ? theme.palette.inkOnDark : theme.palette.inkPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.76)
+            .padding(.horizontal, isCompactSE ? 6 : 10)
+            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+            .background(
+              isSelected ? theme.palette.hudEspresso : theme.palette.vellumElevated,
+              in: Capsule()
+            )
+            .overlay(
+              Capsule().stroke(
+                isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
+                lineWidth: theme.metrics.hairlineWidth
+              )
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("league.tab.\(tab.rawValue)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+      }
+    }
+  }
+}

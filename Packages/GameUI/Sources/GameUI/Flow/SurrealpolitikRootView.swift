@@ -5,17 +5,22 @@ public struct SurrealpolitikRootView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var model: MatchFlowModel
   @State private var accountModel: AccountSessionModel?
+  @State private var leagueModel: LeagueViewModel
   private let theme: SurrealpolitikTheme
 
   public init(
     model: MatchFlowModel? = nil,
     accountModel: AccountSessionModel? = nil,
+    leagueModel: LeagueViewModel? = nil,
     theme: SurrealpolitikTheme = .lightSurreal
   ) {
     _model = State(
       initialValue: model ?? MatchFlowModel(launchConfiguration: .fromProcessArguments())
     )
     _accountModel = State(initialValue: accountModel)
+    _leagueModel = State(
+      initialValue: leagueModel ?? LeagueViewModel(fetcher: InMemoryLeagueDataFetcher())
+    )
     self.theme = theme
   }
 
@@ -32,7 +37,13 @@ public struct SurrealpolitikRootView: View {
         case .debate:
           DebateView(model: model)
         case .result:
-          MatchResultView(model: model)
+          MatchResultView(model: model, accountModel: accountModel)
+        case .league:
+          LeagueView(
+            model: leagueModel,
+            accountModel: accountModel,
+            onClose: { model.closeLeague() }
+          )
         }
       }
       .disabled(hasActiveOverlay)

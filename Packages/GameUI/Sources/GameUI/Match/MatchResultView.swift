@@ -1,3 +1,4 @@
+import GameClient
 import GameCore
 import SwiftUI
 
@@ -5,12 +6,14 @@ import SwiftUI
 /// candidates in final victory/defeat/deadlock poses, final tally plaque, and turn ledger.
 public struct MatchResultView: View {
   public let model: MatchFlowModel
+  public let accountModel: AccountSessionModel?
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-  public init(model: MatchFlowModel) {
+  public init(model: MatchFlowModel, accountModel: AccountSessionModel? = nil) {
     self.model = model
+    self.accountModel = accountModel
   }
 
   public var body: some View {
@@ -126,6 +129,14 @@ public struct MatchResultView: View {
       }
       .accessibilityIdentifier("result.scoreSummary")
 
+      if let rating = model.matchEnding?.yourRating {
+        ratingDeltaPlaque(
+          rating: rating,
+          isDoubleForfeit: model.matchEnding?.endReason == .doubleForfeit,
+          previousBest: accountModel?.account?.lifetimeBestElo
+        )
+      }
+
       // Compact scrollable turn ledger (hidden when a forfeit ends the debate before turn 1 scores)
       if history.isEmpty {
         Text("Concluded before the first ballot was scored.")
@@ -230,6 +241,85 @@ public struct MatchResultView: View {
     .padding(.bottom, isCompactSE ? 10 : 16)
     .frame(maxWidth: .infinity)
     .editorialPaperSheet()
+  }
+
+  private func ratingDeltaPlaque(
+    rating: ClientRatingChange,
+    isDoubleForfeit: Bool,
+    previousBest: Int?
+  ) -> some View {
+    let delta = rating.delta
+    let deltaText = delta > 0 ? "+\(delta)" : "\(delta)"
+    let deltaColor: Color =
+      if delta > 0 {
+        theme.palette.winEmerald
+      } else if delta < 0 {
+        theme.palette.loseCrimson
+      } else {
+        theme.palette.inkMuted
+      }
+
+    let subCaption: String? = {
+      if isDoubleForfeit {
+        return "NO RATING CHANGE"
+      }
+      if let previousBest {
+        if rating.after > previousBest {
+          return "NEW CAREER BEST"
+        }
+        return "CAREER BEST \(previousBest)"
+      }
+      return nil
+    }()
+
+    return HStack(spacing: 10) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text("SEASON RATING")
+          .font(theme.typography.jewelBadge)
+          .foregroundStyle(theme.palette.inkSecondary)
+
+        Text("\(rating.before) → \(rating.after)")
+          .font(.system(.headline, design: .serif, weight: .bold))
+          .monospacedDigit()
+          .foregroundStyle(theme.palette.inkPrimary)
+      }
+
+      Spacer(minLength: 8)
+
+      VStack(alignment: .trailing, spacing: 3) {
+        Text(deltaText)
+          .font(theme.typography.jewelBadge)
+          .monospacedDigit()
+          .foregroundStyle(delta == 0 ? theme.palette.inkSecondary : theme.palette.inkOnDark)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 4)
+          .background(
+            delta == 0 ? theme.palette.lockedStone : deltaColor,
+            in: Capsule()
+          )
+
+        if let subCaption {
+          Text(subCaption)
+            .font(.caption2.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(
+              subCaption == "NEW CAREER BEST" ? theme.palette.winEmerald : theme.palette.inkMuted
+            )
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+        }
+      }
+    }
+    .padding(.horizontal, 14)
+    .padding(.vertical, 10)
+    .frame(maxWidth: .infinity)
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+    .overlay(
+      RoundedRectangle(cornerRadius: 14)
+        .stroke(theme.palette.doubleRule, lineWidth: 1)
+    )
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("result.ratingDelta")
   }
 
   private func scorePlaque(label: String, score: String, color: Color, onDark: Bool) -> some View {

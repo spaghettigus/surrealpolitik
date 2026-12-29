@@ -1,3 +1,4 @@
+import GameClient
 import GameCore
 
 /// When the current turn opens and closes on this device's clock. Offline boards carry none.
@@ -79,10 +80,12 @@ public nonisolated struct MatchBoard: Sendable, Equatable {
 public nonisolated struct QueueProgress: Sendable, Equatable {
   public let waitedMs: Int
   public let ratingBracket: Int
+  public let hold: ClientQueueHoldReason?
 
-  public init(waitedMs: Int, ratingBracket: Int) {
+  public init(waitedMs: Int, ratingBracket: Int, hold: ClientQueueHoldReason? = nil) {
     self.waitedMs = waitedMs
     self.ratingBracket = ratingBracket
+    self.hold = hold
   }
 }
 
@@ -94,19 +97,23 @@ public nonisolated struct MatchEnding: Sendable, Equatable {
   public let opponentTotalHalfPoints: Int
   /// Replaces the standard result subtitle when the ending needs explaining, such as a forfeit.
   public let summaryMessage: String?
+  /// Rating change committed for this online match, or `nil` for offline / unrated matches.
+  public let yourRating: ClientRatingChange?
 
   public init(
     outcome: VisibleMatchOutcome,
     endReason: MatchEndReason? = nil,
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int,
-    summaryMessage: String? = nil
+    summaryMessage: String? = nil,
+    yourRating: ClientRatingChange? = nil
   ) {
     self.outcome = outcome
     self.endReason = endReason
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
     self.summaryMessage = summaryMessage
+    self.yourRating = yourRating
   }
 }
 

@@ -127,6 +127,12 @@ public struct AccountSheet: View {
           .accessibilityIdentifier("account.editStageNameButton")
         }
 
+        // Season Badges shelf (when earned)
+        if let badges = model.account?.badges, !badges.isEmpty {
+          SeasonBadgesShelfView(badges: badges)
+            .padding(.top, 2)
+        }
+
         // Online Consent row
         accountRow(
           title: "Online Consent",

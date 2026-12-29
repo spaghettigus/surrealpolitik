@@ -77,11 +77,9 @@ public struct DeleteAccountConfirmDialog: View {
 
   private var deleteBullets: some View {
     VStack(alignment: .leading, spacing: 8) {
-      bullet("Permanently deletes your stage name, rating, and online profile.")
+      bullet("Permanently deletes your stage name, season badges, rating, and online profile.")
       bullet("Signs you out and forfeits any active online debate.")
-      bullet(
-        "Finished debates stay in opponents' history as \"Former Candidate\" with your look and stances removed, alongside anonymous season statistics."
-      )
+      bullet("Past matches and any Hall of Fame place stay listed as 'Former Candidate'.")
       bullet("This cannot be undone.")
     }
     .frame(maxWidth: .infinity, alignment: .leading)

@@ -229,12 +229,12 @@ public struct HomeView: View {
             Image(systemName: "chevron.down")
               .font(.caption2.weight(.bold))
           }
-          .foregroundStyle(theme.palette.youGoldDeep)
+          .foregroundStyle(theme.palette.inkPrimary)
           .padding(.horizontal, 14)
           .frame(minWidth: 124, minHeight: 46)
-          .background(theme.palette.youGoldSurface, in: Capsule())
+          .background(theme.palette.lockedStone, in: Capsule())
           .overlay(
-            Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 1.2)
+            Capsule().stroke(theme.palette.doubleRule, lineWidth: 1.2)
           )
         }
         .accessibilityIdentifier("home.strategyMenu")
@@ -242,16 +242,16 @@ public struct HomeView: View {
           "Practice rival style, \(model.strategyDisplayName(model.selectedStrategy))")
       }
 
-      // Utility row: Alignment Quiz & Wardrobe
-      HStack(spacing: 10) {
+      // Utility row: Quiz, Wardrobe, and League
+      HStack(spacing: isCompactSE ? 6 : 8) {
         Button {
           model.openAlignmentQuiz()
         } label: {
-          HStack(spacing: 6) {
+          HStack(spacing: 5) {
             Image(systemName: "sparkles")
               .font(.caption.weight(.bold))
-              .foregroundStyle(theme.palette.youGoldDeep)
-            Text("Alignment Quiz")
+              .foregroundStyle(theme.palette.inkPrimary)
+            Text("Quiz")
               .lineLimit(1)
               .minimumScaleFactor(0.8)
           }
@@ -263,11 +263,12 @@ public struct HomeView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("home.quizButton")
+        .accessibilityLabel("Alignment Quiz")
 
         Button {
           model.openCustomizer()
         } label: {
-          HStack(spacing: 6) {
+          HStack(spacing: 5) {
             Image(systemName: "theatermasks")
               .font(.caption.weight(.bold))
               .foregroundStyle(theme.palette.inkPrimary)
@@ -283,6 +284,41 @@ public struct HomeView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("home.wardrobeButton")
+
+        Button {
+          if let accountModel {
+            accountModel.requestOpenLeague()
+          } else {
+            model.openLeague()
+          }
+        } label: {
+          HStack(spacing: 5) {
+            Image(systemName: "trophy")
+              .font(.caption.weight(.bold))
+              .foregroundStyle(theme.palette.inkPrimary)
+            Text("League")
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
+          }
+          .font(theme.typography.sliceMeta)
+          .foregroundStyle(theme.palette.inkPrimary)
+          .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+          .background(theme.palette.vellumElevated, in: Capsule())
+          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home.leagueButton")
+        .accessibilityLabel("League Standings and Reports")
+      }
+
+      if let account = accountModel?.account {
+        Text("Season Rating \(account.currentSeasonElo) · Best \(account.lifetimeBestElo)")
+          .font(theme.typography.questionDetail)
+          .monospacedDigit()
+          .foregroundStyle(theme.palette.inkSecondary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.82)
+          .accessibilityIdentifier("home.seasonStandingCaption")
       }
     }
     .padding(.horizontal, 18)

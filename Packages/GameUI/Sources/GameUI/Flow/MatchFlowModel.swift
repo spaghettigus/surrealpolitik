@@ -1,14 +1,16 @@
 import Foundation
+import GameClient
 import GameCore
 import Observation
 
-/// Active top-level screen in the Surrealpolitik V2 offline flow.
+/// Active top-level screen in the Surrealpolitik V2 flow.
 public nonisolated enum MatchFlowScreen: Equatable, Sendable {
   case home
   case quiz
   case customizer
   case debate
   case result
+  case league
 }
 
 /// Dialog state shown when an active online debate's connection stops permanently.
@@ -263,6 +265,7 @@ public final class MatchFlowModel {
     case .customizer: return .customizer
     case .debate: return isRevealingTurn ? .reveal : .debate
     case .result: return .result
+    case .league: return .league
     }
   }
 
@@ -353,7 +356,7 @@ public final class MatchFlowModel {
   /// Dynamic live pose for the player's Rive avatar across Debate, Focus, Reveal, Quiz, and Result.
   public var playerPose: CandidatePose {
     switch screen {
-    case .home:
+    case .home, .league:
       return .idle
     case .customizer:
       return customizerPreviewPose
@@ -627,6 +630,16 @@ public final class MatchFlowModel {
 
   public func closeCustomizer() {
     persistLook()
+    soundPlayer.play(.paperRustle)
+    screen = .home
+  }
+
+  public func openLeague() {
+    soundPlayer.play(.paperRustle)
+    screen = .league
+  }
+
+  public func closeLeague() {
     soundPlayer.play(.paperRustle)
     screen = .home
   }
@@ -1278,17 +1291,30 @@ public final class MatchFlowModel {
       }
     #if DEBUG
       case "online-home", "online-signin", "online-username", "online-consent",
-        "online-account", "online-delete-confirm", "online-delete-receipt",
-        "online-session-moved":
+        "online-account", "online-account-badges", "online-delete-confirm",
+        "online-delete-receipt", "online-session-moved":
         screen = .home
+      case "league-standings", "league-unranked", "league-hall", "league-hall-closing",
+        "league-matrix", "league-loyalty", "league-parts", "league-privacy-gate":
+        screen = .league
       case "online-queue":
         screen = .home
         isOnlineSession = true
         isSearchingOnline = true
         linkStatus = .live
         queueProgress = QueueProgress(waitedMs: 14_000, ratingBracket: 150)
+      case "online-queue-closing":
+        screen = .home
+        isOnlineSession = true
+        isSearchingOnline = true
+        linkStatus = .live
+        queueProgress = QueueProgress(
+          waitedMs: 18_000,
+          ratingBracket: 150,
+          hold: .seasonRollingOver
+        )
       case "online-debate", "online-reconnecting", "online-forfeit-confirm",
-        "online-result-forfeit":
+        "online-result-forfeit", "online-result-elo":
         stageDebugOnlineDebate(stage)
     #endif
     default:
@@ -1350,6 +1376,17 @@ public final class MatchFlowModel {
           yourTotalHalfPoints: 0,
           opponentTotalHalfPoints: 0,
           summaryMessage: "Your rival left the chamber."
+        )
+      case "online-result-elo":
+        screen = .result
+        linkStatus = .idle
+        matchEnding = MatchEnding(
+          outcome: .youWon,
+          endReason: .completed,
+          yourTotalHalfPoints: 14,
+          opponentTotalHalfPoints: 9,
+          summaryMessage: nil,
+          yourRating: ClientRatingChange(before: 1_268, after: 1_284)
         )
       default:
         break

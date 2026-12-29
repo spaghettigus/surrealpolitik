@@ -110,6 +110,7 @@ public final class AccountSessionModel {
   public private(set) var modalErrorMessage: String?
   public private(set) var bannerNotice: String?
   public private(set) var pendingOnlinePlay: Bool = false
+  public private(set) var pendingLeagueOpen: Bool = false
 
   private let accountClient: AccountHTTPClient
   private let tokenStore: any TokenStoring
@@ -122,6 +123,7 @@ public final class AccountSessionModel {
   private var challengeTask: Task<Void, Never>?
 
   public var onReadyToQueueOnline: (@MainActor () -> Void)?
+  public var onReadyToOpenLeague: (@MainActor () -> Void)?
   public var onActiveMatchDetected: (@MainActor (UUID) -> Void)?
   public var onSignedOut: (@MainActor () -> Void)?
 
@@ -241,13 +243,30 @@ public final class AccountSessionModel {
   public func requestPlayOnline() {
     modalErrorMessage = nil
     pendingOnlinePlay = true
+    pendingLeagueOpen = false
     advanceOnboardingOrQueue()
+  }
+
+  /// Opens League when signed in, or prompts Sign in with Apple with an inline notice when signed out.
+  public func requestOpenLeague() {
+    modalErrorMessage = nil
+    pendingOnlinePlay = false
+    if isSignedIn {
+      pendingLeagueOpen = false
+      onReadyToOpenLeague?()
+    } else {
+      pendingLeagueOpen = true
+      bannerNotice =
+        "Sign in with Apple to view League standings, Hall of Fame, and season reports."
+      activeModal = hasOfflineStoredSession ? .account : .signIn
+    }
   }
 
   /// Opens Sign In if signed out, or Account sheet if signed in (even before claiming a stage name!).
   public func openAccountOrSignIn() {
     modalErrorMessage = nil
     pendingOnlinePlay = false
+    pendingLeagueOpen = false
     if isSignedIn || hasOfflineStoredSession {
       activeModal = .account
     } else {
@@ -277,6 +296,7 @@ public final class AccountSessionModel {
     signInHashedNonce = nil
     modalErrorMessage = nil
     pendingOnlinePlay = false
+    pendingLeagueOpen = false
     activeModal = nil
   }
 
@@ -434,6 +454,11 @@ public final class AccountSessionModel {
       isWorking = false
       if pendingOnlinePlay {
         advanceOnboardingOrQueue()
+      } else if pendingLeagueOpen {
+        pendingLeagueOpen = false
+        activeModal = nil
+        bannerNotice = nil
+        onReadyToOpenLeague?()
       } else {
         activeModal = nil
       }
@@ -546,6 +571,7 @@ public final class AccountSessionModel {
 
     hasOfflineStoredSession = false
     pendingOnlinePlay = false
+    pendingLeagueOpen = false
     sessionState = .signedOut
     activeModal = nil
     onSignedOut?()
@@ -598,6 +624,7 @@ public final class AccountSessionModel {
 
     hasOfflineStoredSession = false
     pendingOnlinePlay = false
+    pendingLeagueOpen = false
     sessionState = .signedOut
     isWorking = false
     activeModal = .deleteReceipt
@@ -631,12 +658,29 @@ public final class AccountSessionModel {
         userId: UUID(),
         username: "BaronessVex",
         usernameNextChangeAt: nil,
-        currentSeasonElo: 1_240,
+        currentSeasonElo: 1_284,
         lifetimeBestElo: 1_310,
         consentVersion: 1,
         requiredConsentVersion: 1,
         activeMatchId: nil,
-        lastMatch: nil
+        lastMatch: nil,
+        badges: [
+          ClientSeasonBadge(
+            seasonId: "2026-Q3",
+            badge: .seasonChampion,
+            awardedAt: Date(timeIntervalSince1970: 1_790_812_800)
+          ),
+          ClientSeasonBadge(
+            seasonId: "2026-Q2",
+            badge: .seasonPodium,
+            awardedAt: Date(timeIntervalSince1970: 1_782_864_000)
+          ),
+          ClientSeasonBadge(
+            seasonId: "2026-Q1",
+            badge: .seasonTopTen,
+            awardedAt: Date(timeIntervalSince1970: 1_774_915_200)
+          ),
+        ]
       )
       let sampleNeedsName = ClientAccount(
         userId: UUID(),
@@ -666,8 +710,11 @@ public final class AccountSessionModel {
       hasOfflineStoredSession = false
 
       switch stage {
-      case "online-home", "online-queue", "online-debate", "online-reconnecting",
-        "online-forfeit-confirm", "online-result-forfeit":
+      case "online-home", "online-queue", "online-queue-closing", "online-debate",
+        "online-reconnecting", "online-forfeit-confirm", "online-result-forfeit",
+        "online-result-elo", "league-standings", "league-unranked", "league-hall",
+        "league-hall-closing", "league-matrix", "league-loyalty", "league-parts",
+        "league-privacy-gate":
         sessionState = .signedIn(sampleSignedIn)
         activeModal = nil
       case "online-signin":
@@ -680,7 +727,7 @@ public final class AccountSessionModel {
       case "online-consent":
         sessionState = .signedIn(sampleNeedsConsent)
         activeModal = .consent
-      case "online-account":
+      case "online-account", "online-account-badges":
         sessionState = .signedIn(sampleSignedIn)
         activeModal = .account
       case "online-delete-confirm":
@@ -786,6 +833,10 @@ public final class AccountSessionModel {
         return "Finish or forfeit your active debate first."
       case .accountNotFound:
         return "Account not found."
+      case .invalidSeasonId:
+        return "That season identifier is not valid."
+      case .seasonNotFound:
+        return "That season could not be found."
       case .internalError, .unknown:
         return message ?? "Something went wrong. Please try again."
       }

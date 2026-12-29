@@ -13,16 +13,15 @@ struct ServerEndpointConfigurationTests {
     )
   }
 
-  @Test("Uses Cloud Run or staging HTTPS override from Info.plist and strips trailing slashes")
+  @Test("Uses HTTPS override from Info.plist and strips trailing slashes")
   func usesInfoPlistOverride() {
-    let runConfig = ServerEndpointConfiguration.resolve(
-      infoPlistValue: "  https://surrealpolitik-server-abc123-uc.a.run.app/  "
+    let previewConfig = ServerEndpointConfiguration.resolve(
+      infoPlistValue: "  https://preview.example.test/  "
     )
+    #expect(previewConfig.httpBaseURL.absoluteString == "https://preview.example.test")
     #expect(
-      runConfig.httpBaseURL.absoluteString == "https://surrealpolitik-server-abc123-uc.a.run.app")
-    #expect(
-      runConfig.websocketURL.absoluteString
-        == "wss://surrealpolitik-server-abc123-uc.a.run.app/v1/ws"
+      previewConfig.websocketURL.absoluteString
+        == "wss://preview.example.test/v1/ws"
     )
 
     let stagingConfig = ServerEndpointConfiguration.resolve(

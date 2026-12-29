@@ -49,7 +49,7 @@ struct DeployNoticeTests {
     }
   }
 
-  @Test("A sweep stopped by a drain that beat its start stays stopped")
+  @Test("A sweep stopped by a drain before its start stays stopped")
   func sweepStaysStopped() async throws {
     let engine = Engine()
     let sweep = OrphanSweep(

@@ -1276,10 +1276,86 @@ public final class MatchFlowModel {
         advanceAfterReveal()
         steps += 1
       }
+    #if DEBUG
+      case "online-home", "online-signin", "online-username", "online-consent",
+        "online-account", "online-delete-confirm", "online-delete-receipt",
+        "online-session-moved":
+        screen = .home
+      case "online-queue":
+        screen = .home
+        isOnlineSession = true
+        isSearchingOnline = true
+        linkStatus = .live
+        queueProgress = QueueProgress(waitedMs: 14_000, ratingBracket: 150)
+      case "online-debate", "online-reconnecting", "online-forfeit-confirm",
+        "online-result-forfeit":
+        stageDebugOnlineDebate(stage)
+    #endif
     default:
       break
     }
   }
+
+  #if DEBUG
+    private func stageDebugOnlineDebate(_ stage: String) {
+      var rng = SeededRandomNumberGenerator(seed: 1924)
+      let state = MatchState.start(
+        p1Bases: playerBases,
+        p2Bases: .uniform(.conservative),
+        rules: .standardOnline,
+        using: &rng
+      )
+      let now = nowProvider()
+      let deadline = TurnDeadline(
+        turnIndex: 0,
+        opensAt: now - .seconds(2),
+        closesAt: now + .seconds(18),
+        limitMs: 20_000
+      )
+      let onlineBoard = MatchBoard(
+        visibleState: state.visibleState(for: .playerOne),
+        rules: .standardOnline,
+        opponentLook: .vultureSenator,
+        opponentName: "LordOctavius",
+        yourUsername: "BaronessVex",
+        opponentUsername: "LordOctavius",
+        deadline: deadline,
+        isOnline: true
+      )
+      isOnlineSession = true
+      isSearchingOnline = false
+      replaceBoard(with: onlineBoard)
+
+      switch stage {
+      case "online-debate":
+        screen = .debate
+        linkStatus = .live
+        isOpponentConnected = true
+        opponentLockedTurnIndex = 0
+      case "online-reconnecting":
+        screen = .debate
+        linkStatus = .reconnecting
+        isOpponentConnected = false
+      case "online-forfeit-confirm":
+        screen = .debate
+        linkStatus = .live
+        isOpponentConnected = true
+        isShowingForfeitConfirm = true
+      case "online-result-forfeit":
+        screen = .result
+        linkStatus = .idle
+        matchEnding = MatchEnding(
+          outcome: .youWon,
+          endReason: .forfeitQuit,
+          yourTotalHalfPoints: 0,
+          opponentTotalHalfPoints: 0,
+          summaryMessage: "Your rival left the chamber."
+        )
+      default:
+        break
+      }
+    }
+  #endif
 
   private func stageReveal(desiredWinner: RelativeWinner) {
     startMatch()

@@ -624,6 +624,78 @@ public final class AccountSessionModel {
       activeModal = nil
       modalErrorMessage = nil
     }
+
+    /// Deterministic debug-only visual stage setup for full-route simulator screenshot review.
+    public func applyDebugVisualStage(_ stage: String) {
+      let sampleSignedIn = ClientAccount(
+        userId: UUID(),
+        username: "BaronessVex",
+        usernameNextChangeAt: nil,
+        currentSeasonElo: 1_240,
+        lifetimeBestElo: 1_310,
+        consentVersion: 1,
+        requiredConsentVersion: 1,
+        activeMatchId: nil,
+        lastMatch: nil
+      )
+      let sampleNeedsName = ClientAccount(
+        userId: UUID(),
+        username: nil,
+        usernameNextChangeAt: nil,
+        currentSeasonElo: 1_200,
+        lifetimeBestElo: 1_200,
+        consentVersion: nil,
+        requiredConsentVersion: 1,
+        activeMatchId: nil,
+        lastMatch: nil
+      )
+      let sampleNeedsConsent = ClientAccount(
+        userId: UUID(),
+        username: "BaronessVex",
+        usernameNextChangeAt: nil,
+        currentSeasonElo: 1_240,
+        lifetimeBestElo: 1_310,
+        consentVersion: nil,
+        requiredConsentVersion: 1,
+        activeMatchId: nil,
+        lastMatch: nil
+      )
+
+      modalErrorMessage = nil
+      bannerNotice = nil
+      hasOfflineStoredSession = false
+
+      switch stage {
+      case "online-home", "online-queue", "online-debate", "online-reconnecting",
+        "online-forfeit-confirm", "online-result-forfeit":
+        sessionState = .signedIn(sampleSignedIn)
+        activeModal = nil
+      case "online-signin":
+        sessionState = .signedOut
+        signInHashedNonce = "debug-preview-nonce"
+        activeModal = .signIn
+      case "online-username":
+        sessionState = .signedIn(sampleNeedsName)
+        activeModal = .username
+      case "online-consent":
+        sessionState = .signedIn(sampleNeedsConsent)
+        activeModal = .consent
+      case "online-account":
+        sessionState = .signedIn(sampleSignedIn)
+        activeModal = .account
+      case "online-delete-confirm":
+        sessionState = .signedIn(sampleSignedIn)
+        activeModal = .deleteConfirm
+      case "online-delete-receipt":
+        sessionState = .signedOut
+        activeModal = .deleteReceipt
+      case "online-session-moved":
+        sessionState = .signedIn(sampleSignedIn)
+        activeModal = .sessionMoved
+      default:
+        break
+      }
+    }
   #endif
 
   // MARK: - Private Helpers

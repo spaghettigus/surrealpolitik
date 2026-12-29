@@ -36,62 +36,28 @@ public struct ConsentSheet: View {
 
         Divider().overlay(theme.palette.hairline)
 
-        // Scrollable middle disclosure cards
-        ScrollView {
-          VStack(alignment: .leading, spacing: 10) {
-            disclosureCard(
-              title: "Saved with each debate",
-              detail:
-                "Your candidate's stance on that debate's 3 topics, your candidate's look, your stage name, and the moves you play."
-            )
-
-            disclosureCard(
-              title: "Shared with your rival",
-              detail:
-                "Your candidate's look, your 3 stances for the debate's topics, and your stage name are visible to your opponent during the debate."
-            )
-
-            disclosureCard(
-              title: "Sent only to pair, not saved",
-              detail:
-                "Your stances on the other 2 topics are sent to set up the debate and dropped when it starts."
-            )
-
-            disclosureCard(
-              title: "Never leaves this device",
-              detail: "Your Alignment Quiz answers stay on this device."
-            )
-
-            disclosureCard(
-              title: "Leaderboard & season stats",
-              detail:
-                "Your stage name and rating appear in season standings. If you delete your account, finished debates remain in opponents' history as \"Former Candidate\" with your look and stances removed."
-            )
-
-            Text(
-              "These are your candidate's game stances, not a record of your real political views. You can withdraw this or delete your account at any time in Account."
-            )
-            .font(theme.typography.questionDetail)
-            .foregroundStyle(theme.palette.inkSecondary)
+        // Disclosure cards: show in full when height allows; fall back to scroll on compact/AX sizes.
+        ViewThatFits(in: .vertical) {
+          disclosureContent
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 2)
 
-            Link(destination: AccountSessionModel.privacyPolicyURL) {
-              HStack(spacing: 6) {
-                Text("Privacy Policy")
-                  .font(theme.typography.sectionHeader)
-                Image(systemName: "arrow.up.right")
-                  .font(.caption.weight(.bold))
-              }
-              .foregroundStyle(theme.palette.youGoldDeep)
-              .frame(minHeight: theme.metrics.minTapTarget)
-            }
-            .accessibilityIdentifier("consent.privacyPolicyLink")
+          ScrollView {
+            disclosureContent
+              .padding(.bottom, 14)
           }
-          .padding(.horizontal, 20)
-          .padding(.vertical, 12)
+          .scrollIndicators(.visible)
+          .scrollBounceBehavior(.basedOnSize)
+          .frame(maxHeight: 460)
+          .overlay(alignment: .bottom) {
+            LinearGradient(
+              colors: [theme.palette.vellumElevated.opacity(0), theme.palette.vellumElevated],
+              startPoint: .top,
+              endPoint: .bottom
+            )
+            .frame(height: 24)
+            .allowsHitTesting(false)
+          }
         }
-        .frame(maxHeight: 340)
 
         if let error = model.modalErrorMessage {
           Text(error)
@@ -147,8 +113,63 @@ public struct ConsentSheet: View {
     }
   }
 
+  private var disclosureContent: some View {
+    VStack(alignment: .leading, spacing: 7) {
+      disclosureCard(
+        title: "Saved with each debate",
+        detail:
+          "Your candidate's stance on that debate's 3 topics, your candidate's look, your stage name, and the moves you play."
+      )
+
+      disclosureCard(
+        title: "Shared with your rival",
+        detail:
+          "Your candidate's look, your 3 stances for the debate's topics, and your stage name are visible to your opponent during the debate."
+      )
+
+      disclosureCard(
+        title: "Sent only to pair, not saved",
+        detail:
+          "Your stances on the other 2 topics are sent to set up the debate and dropped when it starts."
+      )
+
+      disclosureCard(
+        title: "Never leaves this device",
+        detail: "Your Alignment Quiz answers stay on this device."
+      )
+
+      disclosureCard(
+        title: "Leaderboard & season stats",
+        detail:
+          "Your stage name and rating appear in season standings. If you delete your account, finished debates remain in opponents' history as \"Former Candidate\" with your look and stances removed."
+      )
+
+      Text(
+        "These are your candidate's game stances, not a record of your real political views. You can withdraw this or delete your account at any time in Account."
+      )
+      .font(theme.typography.questionDetail)
+      .foregroundStyle(theme.palette.inkSecondary)
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.top, 2)
+
+      Link(destination: AccountSessionModel.privacyPolicyURL) {
+        HStack(spacing: 6) {
+          Text("Privacy Policy")
+            .font(theme.typography.sectionHeader)
+          Image(systemName: "arrow.up.right")
+            .font(.caption.weight(.bold))
+        }
+        .foregroundStyle(theme.palette.youGoldDeep)
+        .frame(minHeight: theme.metrics.minTapTarget)
+      }
+      .accessibilityIdentifier("consent.privacyPolicyLink")
+    }
+    .padding(.horizontal, 20)
+    .padding(.vertical, 10)
+  }
+
   private func disclosureCard(title: String, detail: String) -> some View {
-    VStack(alignment: .leading, spacing: 3) {
+    VStack(alignment: .leading, spacing: 2) {
       Text(title)
         .font(theme.typography.sectionHeader)
         .foregroundStyle(theme.palette.inkPrimary)
@@ -157,7 +178,7 @@ public struct ConsentSheet: View {
         .foregroundStyle(theme.palette.inkSecondary)
         .fixedSize(horizontal: false, vertical: true)
     }
-    .padding(12)
+    .padding(10)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
     .overlay(

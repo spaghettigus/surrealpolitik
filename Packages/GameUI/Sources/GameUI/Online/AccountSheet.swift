@@ -46,153 +46,15 @@ public struct AccountSheet: View {
             .accessibilityIdentifier("account.errorMessage")
         }
 
-        ScrollView {
-          VStack(spacing: 8) {
-            if model.isSignedIn {
-              // Stage Name row
-              accountRow(
-                title: "Stage Name",
-                subtitle: stageNameSubtitle
-              ) {
-                Button {
-                  model.openStageNameEditor()
-                } label: {
-                  Text(model.hasUsername ? "Edit" : "Claim")
-                    .font(theme.typography.sliceMeta)
-                    .foregroundStyle(
-                      model.canEditUsername ? theme.palette.inkPrimary : theme.palette.inkMuted
-                    )
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: theme.metrics.minTapTarget)
-                    .background(
-                      model.canEditUsername
-                        ? theme.palette.vellumElevated : theme.palette.lockedStone,
-                      in: Capsule()
-                    )
-                    .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .disabled(!model.canEditUsername || model.isWorking)
-                .accessibilityIdentifier("account.editStageNameButton")
-              }
-
-              // Online Consent row
-              accountRow(
-                title: "Online Consent",
-                subtitle: model.hasCurrentConsent ? "Agreed for online debates" : "Not agreed"
-              ) {
-                if model.hasCurrentConsent {
-                  Button {
-                    isConfirmingWithdrawConsent = true
-                  } label: {
-                    Text("Withdraw")
-                      .font(theme.typography.sliceMeta)
-                      .foregroundStyle(theme.palette.inkPrimary)
-                      .padding(.horizontal, 14)
-                      .frame(minHeight: theme.metrics.minTapTarget)
-                      .background(theme.palette.vellumElevated, in: Capsule())
-                      .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
-                  }
-                  .buttonStyle(.plain)
-                  .disabled(model.isWorking)
-                  .accessibilityIdentifier("account.withdrawConsentButton")
-                }
-              }
-            } else {
-              // Offline retry row
-              accountRow(
-                title: "Connection",
-                subtitle: "Reconnect to manage stage name and deletion"
-              ) {
-                Button {
-                  Task {
-                    await model.refreshSessionOnForeground()
-                  }
-                } label: {
-                  Text("Retry")
-                    .font(theme.typography.sliceMeta)
-                    .foregroundStyle(theme.palette.inkPrimary)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: theme.metrics.minTapTarget)
-                    .background(theme.palette.vellumElevated, in: Capsule())
-                    .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .disabled(model.isWorking)
-                .accessibilityIdentifier("account.retryRefreshButton")
-              }
-            }
-
-            // Session row
-            accountRow(
-              title: "Session",
-              subtitle: "Signed in with Apple"
-            ) {
-              Button {
-                Task {
-                  await model.signOut()
-                }
-              } label: {
-                Text("Sign Out")
-                  .font(theme.typography.sliceMeta)
-                  .foregroundStyle(theme.palette.inkPrimary)
-                  .padding(.horizontal, 14)
-                  .frame(minHeight: theme.metrics.minTapTarget)
-                  .background(theme.palette.vellumElevated, in: Capsule())
-                  .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
-              }
-              .buttonStyle(.plain)
-              .disabled(model.isWorking)
-              .accessibilityIdentifier("account.signOutButton")
-            }
-
-            // Privacy Policy row (Apple Guideline 5.1.1(i))
-            accountRow(
-              title: "Privacy Policy",
-              subtitle: "How online debate data is handled"
-            ) {
-              Link(destination: AccountSessionModel.privacyPolicyURL) {
-                Text("Read")
-                  .font(theme.typography.sliceMeta)
-                  .foregroundStyle(theme.palette.youGoldDeep)
-                  .padding(.horizontal, 14)
-                  .frame(minHeight: theme.metrics.minTapTarget)
-                  .background(theme.palette.vellumElevated, in: Capsule())
-                  .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
-              }
-              .accessibilityIdentifier("account.privacyPolicyLink")
-            }
-
-            // Destructive Delete Account row
-            if model.isSignedIn {
-              Button {
-                model.openDeleteConfirmation()
-              } label: {
-                HStack {
-                  Text("Delete Account")
-                    .font(theme.typography.sectionHeader)
-                    .foregroundStyle(theme.palette.loseCrimson)
-                  Spacer()
-                  Image(systemName: "trash")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(theme.palette.loseCrimson)
-                }
-                .padding(.horizontal, 14)
-                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
-                .overlay(
-                  RoundedRectangle(cornerRadius: 12)
-                    .stroke(theme.palette.loseCrimson.opacity(0.45), lineWidth: 1)
-                )
-              }
-              .buttonStyle(.plain)
-              .disabled(model.isWorking)
-              .accessibilityIdentifier("account.deleteAccountButton")
-            }
+        ViewThatFits(in: .vertical) {
+          accountRowsContent
+            .fixedSize(horizontal: false, vertical: true)
+          ScrollView {
+            accountRowsContent
           }
+          .scrollBounceBehavior(.basedOnSize)
+          .frame(maxHeight: 360)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(maxHeight: 360)
 
         // Sole leading Close control (no corner X)
         HStack {
@@ -231,6 +93,153 @@ public struct AccountSheet: View {
       Text(
         "Your saved stances from past online debates will be cleared and online play will pause until you agree again."
       )
+    }
+  }
+
+  @ViewBuilder
+  private var accountRowsContent: some View {
+    VStack(spacing: 8) {
+      if model.isSignedIn {
+        // Stage Name row
+        accountRow(
+          title: "Stage Name",
+          subtitle: stageNameSubtitle
+        ) {
+          Button {
+            model.openStageNameEditor()
+          } label: {
+            Text(model.hasUsername ? "Edit" : "Claim")
+              .font(theme.typography.sliceMeta)
+              .foregroundStyle(
+                model.canEditUsername ? theme.palette.inkPrimary : theme.palette.inkMuted
+              )
+              .padding(.horizontal, 14)
+              .frame(minHeight: theme.metrics.minTapTarget)
+              .background(
+                model.canEditUsername
+                  ? theme.palette.vellumElevated : theme.palette.lockedStone,
+                in: Capsule()
+              )
+              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+          }
+          .buttonStyle(.plain)
+          .disabled(!model.canEditUsername || model.isWorking)
+          .accessibilityIdentifier("account.editStageNameButton")
+        }
+
+        // Online Consent row
+        accountRow(
+          title: "Online Consent",
+          subtitle: model.hasCurrentConsent ? "Agreed for online debates" : "Not agreed"
+        ) {
+          if model.hasCurrentConsent {
+            Button {
+              isConfirmingWithdrawConsent = true
+            } label: {
+              Text("Withdraw")
+                .font(theme.typography.sliceMeta)
+                .foregroundStyle(theme.palette.inkPrimary)
+                .padding(.horizontal, 14)
+                .frame(minHeight: theme.metrics.minTapTarget)
+                .background(theme.palette.vellumElevated, in: Capsule())
+                .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .disabled(model.isWorking)
+            .accessibilityIdentifier("account.withdrawConsentButton")
+          }
+        }
+      } else {
+        // Offline retry row
+        accountRow(
+          title: "Connection",
+          subtitle: "Reconnect to manage stage name and deletion"
+        ) {
+          Button {
+            Task {
+              await model.refreshSessionOnForeground()
+            }
+          } label: {
+            Text("Retry")
+              .font(theme.typography.sliceMeta)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .padding(.horizontal, 14)
+              .frame(minHeight: theme.metrics.minTapTarget)
+              .background(theme.palette.vellumElevated, in: Capsule())
+              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+          }
+          .buttonStyle(.plain)
+          .disabled(model.isWorking)
+          .accessibilityIdentifier("account.retryRefreshButton")
+        }
+      }
+
+      // Session row
+      accountRow(
+        title: "Session",
+        subtitle: "Signed in with Apple"
+      ) {
+        Button {
+          Task {
+            await model.signOut()
+          }
+        } label: {
+          Text("Sign Out")
+            .font(theme.typography.sliceMeta)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .padding(.horizontal, 14)
+            .frame(minHeight: theme.metrics.minTapTarget)
+            .background(theme.palette.vellumElevated, in: Capsule())
+            .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(model.isWorking)
+        .accessibilityIdentifier("account.signOutButton")
+      }
+
+      // Privacy Policy row (Apple Guideline 5.1.1(i))
+      accountRow(
+        title: "Privacy Policy",
+        subtitle: "How online debate data is handled"
+      ) {
+        Link(destination: AccountSessionModel.privacyPolicyURL) {
+          Text("Read")
+            .font(theme.typography.sliceMeta)
+            .foregroundStyle(theme.palette.youGoldDeep)
+            .padding(.horizontal, 14)
+            .frame(minHeight: theme.metrics.minTapTarget)
+            .background(theme.palette.vellumElevated, in: Capsule())
+            .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+        }
+        .accessibilityIdentifier("account.privacyPolicyLink")
+      }
+
+      // Destructive Delete Account row
+      if model.isSignedIn {
+        Button {
+          model.openDeleteConfirmation()
+        } label: {
+          HStack {
+            Text("Delete Account")
+              .font(theme.typography.sectionHeader)
+              .foregroundStyle(theme.palette.loseCrimson)
+            Spacer()
+            Image(systemName: "trash")
+              .font(.footnote.weight(.bold))
+              .foregroundStyle(theme.palette.loseCrimson)
+          }
+          .padding(.horizontal, 14)
+          .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
+          .overlay(
+            RoundedRectangle(cornerRadius: 12)
+              .stroke(theme.palette.loseCrimson.opacity(0.45), lineWidth: 1)
+          )
+        }
+        .buttonStyle(.plain)
+        .disabled(model.isWorking)
+        .accessibilityIdentifier("account.deleteAccountButton")
+      }
     }
   }
 

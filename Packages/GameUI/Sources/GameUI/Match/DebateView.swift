@@ -73,7 +73,7 @@ public struct DebateView: View {
                     loseTriggerCount: model.playerLoseCount,
                     isActive: !hasDebateModal
                   )
-                  .frame(height: avatarH)
+                  .frame(height: avatarH, alignment: .bottom)
                   .scaleEffect(isYouWinner ? 1.06 : (isOppWinner ? 0.90 : 1.0), anchor: .bottom)
                   .offset(y: isOppWinner ? 10 : 0)
                   .zIndex(isYouWinner ? 2 : 1)
@@ -87,7 +87,7 @@ public struct DebateView: View {
                     loseTriggerCount: model.opponentLoseCount,
                     isActive: !hasDebateModal
                   )
-                  .frame(height: avatarH)
+                  .frame(height: avatarH, alignment: .bottom)
                   .scaleEffect(isOppWinner ? 1.06 : (isYouWinner ? 0.90 : 1.0), anchor: .bottom)
                   .offset(y: isYouWinner ? 10 : 0)
                   .zIndex(isOppWinner ? 2 : 1)
@@ -114,7 +114,9 @@ public struct DebateView: View {
 
               // Reserved top-center stage overlay for online countdown / reconnect & opponent Locked badge
               if model.isOnlineMatch {
-                onlineStageOverlay(stageW: stageW, stageH: stageH, isCompactSE: isCompactSE)
+                onlineStageOverlay(
+                  stageW: stageW, stageH: stageH, maxWidth: contentMaxW,
+                  isCompactSE: isCompactSE, isRegular: isRegular)
               }
 
               if model.isRevealingTurn, let resolution = model.lastResolution {
@@ -311,8 +313,9 @@ public struct DebateView: View {
 
   // MARK: - Online Stage Overlays (Countdown, Reconnect, Opponent Locked, Nameplates)
 
-  private func onlineStageOverlay(stageW: CGFloat, stageH: CGFloat, isCompactSE: Bool) -> some View
-  {
+  private func onlineStageOverlay(
+    stageW: CGFloat, stageH: CGFloat, maxWidth: CGFloat, isCompactSE: Bool, isRegular: Bool
+  ) -> some View {
     VStack(spacing: 0) {
       // Reserved top-center slot (zero layout shift between countdown and reconnecting!)
       TimelineView(.periodic(from: .now, by: 0.25)) { _ in
@@ -362,7 +365,7 @@ public struct DebateView: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("debate.onlineStatusPill")
       }
-      .padding(.top, isCompactSE ? 6 : 10)
+      .padding(.top, isRegular ? 22 : (isCompactSE ? 6 : 10))
 
       // Opponent Locked badge positioned above rival without shifting layout
       HStack {
@@ -411,7 +414,9 @@ public struct DebateView: View {
       .padding(.horizontal, isCompactSE ? 12 : 18)
       .padding(.bottom, 6)
     }
-    .frame(width: stageW, height: stageH)
+    .frame(maxWidth: min(stageW, maxWidth))
+    .frame(height: stageH)
+    .frame(width: stageW)
     .allowsHitTesting(false)
   }
 
@@ -538,6 +543,7 @@ public struct DebateView: View {
           .dynamicTypeSize(...(isCompactSE ? DynamicTypeSize.large : DynamicTypeSize.xLarge))
           .lineLimit(1)
           .minimumScaleFactor(0.72)
+          .opacity(model.isReconnectingOnline ? 0 : 1)
           .padding(.horizontal, 14)
           .padding(.bottom, isCompactSE ? 10 : 14)
         }

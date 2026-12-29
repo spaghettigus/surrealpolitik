@@ -193,7 +193,7 @@ public struct CustomizerView: View {
           .font(theme.typography.jewelBadge)
           .foregroundStyle(theme.palette.inkSecondary)
 
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
           ForEach(CandidateLook.accessoryColors, id: \.self) { colorName in
             let isSelected = model.playerLook.accessoryColor == colorName
             Button {
@@ -216,9 +216,10 @@ public struct CustomizerView: View {
                       .foregroundStyle(colorName == "ivory" ? theme.palette.inkPrimary : .white)
                   }
                 }
+                .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .frame(minWidth: 44, minHeight: 44)
             .accessibilityIdentifier("customizer.color.\(colorName)")
             .accessibilityLabel("\(colorName.capitalized) silk tint")
             .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -227,55 +228,25 @@ public struct CustomizerView: View {
         }
       }
 
-      // 4. Live Pose Audition Strip (unified Gold active selection token + full stroke inset!)
+      // 4. Live Pose Audition Grid (2 rows: 4 + 3, full 44pt targets, zero clipped words!)
       VStack(alignment: .leading, spacing: 6) {
         Text("STAGE POSE")
           .font(theme.typography.jewelBadge)
           .foregroundStyle(theme.palette.inkSecondary)
 
-        ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: 7) {
-            ForEach(CandidatePose.allCases, id: \.self) { pose in
-              let isSelected = model.customizerPreviewPose == pose
-              Button {
-                model.setCustomizerPreviewPose(pose)
-              } label: {
-                Text(pose.rawValue.capitalized)
-                  .font(theme.typography.jewelBadge)
-                  .foregroundStyle(
-                    isSelected ? theme.palette.inkPrimary : theme.palette.inkSecondary
-                  )
-                  .padding(.horizontal, 12)
-                  .padding(.vertical, 8)
-                  .background(
-                    isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
-                    in: Capsule()
-                  )
-                  .overlay {
-                    Capsule()
-                      .stroke(
-                        isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-                        lineWidth: isSelected ? 1.8 : 1
-                      )
-                  }
-              }
-              .buttonStyle(.plain)
-              .accessibilityIdentifier("customizer.pose.\(pose.rawValue)")
-              .accessibilityAddTraits(isSelected ? .isSelected : [])
+        let topRow = Array(CandidatePose.allCases.prefix(4))
+        let bottomRow = Array(CandidatePose.allCases.dropFirst(4))
+        VStack(spacing: 6) {
+          HStack(spacing: 6) {
+            ForEach(topRow, id: \.self) { pose in
+              poseChip(pose)
             }
           }
-          .padding(.vertical, 4)
-          .padding(.leading, 2)
-          .padding(.trailing, 20)
-        }
-        .overlay(alignment: .trailing) {
-          LinearGradient(
-            colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
-            startPoint: .leading,
-            endPoint: .trailing
-          )
-          .frame(width: 24)
-          .allowsHitTesting(false)
+          HStack(spacing: 6) {
+            ForEach(bottomRow, id: \.self) { pose in
+              poseChip(pose)
+            }
+          }
         }
       }
     }
@@ -284,6 +255,35 @@ public struct CustomizerView: View {
     .padding(.bottom, isCompactSE ? 10 : 16)
     .frame(maxWidth: .infinity)
     .editorialPaperSheet()
+  }
+
+  private func poseChip(_ pose: CandidatePose) -> some View {
+    let isSelected = model.customizerPreviewPose == pose
+    return Button {
+      model.setCustomizerPreviewPose(pose)
+    } label: {
+      Text(pose.rawValue.capitalized)
+        .font(theme.typography.jewelBadge)
+        .foregroundStyle(isSelected ? theme.palette.inkPrimary : theme.palette.inkSecondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+        .padding(.horizontal, 6)
+        .background(
+          isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
+          in: Capsule()
+        )
+        .overlay {
+          Capsule()
+            .stroke(
+              isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
+              lineWidth: isSelected ? 1.8 : 1
+            )
+        }
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("customizer.pose.\(pose.rawValue)")
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 
   private func shortAccessoryLabel(_ raw: String) -> String {

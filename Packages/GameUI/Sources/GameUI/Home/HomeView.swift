@@ -90,13 +90,14 @@ public struct HomeView: View {
     HStack(spacing: 8) {
       Text("SURREALPOLITIK")
         .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
-        .tracking(isCompactSE ? 1.4 : 2.0)
+        .tracking(isCompactSE ? 1.0 : 1.3)
         .foregroundStyle(theme.palette.inkPrimary)
         .lineLimit(1)
-        .minimumScaleFactor(0.76)
-        .padding(.horizontal, isCompactSE ? 11 : 14)
+        .minimumScaleFactor(0.85)
+        .padding(.horizontal, isCompactSE ? 10 : 12)
         .frame(minHeight: theme.metrics.minTapTarget)
         .editorialFloatingPill()
+        .layoutPriority(1)
         .accessibilityAddTraits(.isHeader)
 
       Spacer(minLength: 4)

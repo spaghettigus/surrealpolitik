@@ -24,19 +24,15 @@ public struct DeleteAccountConfirmDialog: View {
           .foregroundStyle(theme.palette.inkPrimary)
           .accessibilityAddTraits(.isHeader)
 
-        ScrollView {
-          VStack(alignment: .leading, spacing: 8) {
-            bullet("Permanently deletes your stage name, rating, and online profile.")
-            bullet("Signs you out and forfeits any active online debate.")
-            bullet(
-              "Finished debates stay in opponents' history as \"Former Candidate\" with your look and stances removed, alongside anonymous season statistics."
-            )
-            bullet("This cannot be undone.")
+        ViewThatFits(in: .vertical) {
+          deleteBullets
+            .fixedSize(horizontal: false, vertical: true)
+          ScrollView {
+            deleteBullets
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
+          .scrollBounceBehavior(.basedOnSize)
+          .frame(maxHeight: 240)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(maxHeight: 240)
 
         if let error = model.modalErrorMessage {
           Text(error)
@@ -77,6 +73,18 @@ public struct DeleteAccountConfirmDialog: View {
       }
       .padding(22)
     }
+  }
+
+  private var deleteBullets: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      bullet("Permanently deletes your stage name, rating, and online profile.")
+      bullet("Signs you out and forfeits any active online debate.")
+      bullet(
+        "Finished debates stay in opponents' history as \"Former Candidate\" with your look and stances removed, alongside anonymous season statistics."
+      )
+      bullet("This cannot be undone.")
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private func bullet(_ text: String) -> some View {

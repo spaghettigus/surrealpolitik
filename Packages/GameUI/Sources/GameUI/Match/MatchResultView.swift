@@ -58,9 +58,9 @@ public struct MatchResultView: View {
 
               HStack(alignment: .bottom, spacing: -14) {
                 AvatarView(look: model.playerLook, pose: model.playerPose, mirrored: true)
-                  .frame(height: avatarH)
+                  .frame(height: avatarH, alignment: .bottom)
                 AvatarView(look: model.opponentLook, pose: model.opponentPose, mirrored: false)
-                  .frame(height: avatarH)
+                  .frame(height: avatarH, alignment: .bottom)
               }
               .padding(.bottom, isRegular ? 10 : 4)
             }
@@ -126,60 +126,74 @@ public struct MatchResultView: View {
       }
       .accessibilityIdentifier("result.scoreSummary")
 
-      // Compact scrollable turn ledger with accurate turn count (no SCROLL label)
-      VStack(alignment: .leading, spacing: 4) {
-        Text("TURN LOG · \(history.count) \(history.count == 1 ? "TURN" : "TURNS")")
-          .font(theme.typography.jewelBadge)
+      // Compact scrollable turn ledger (hidden when a forfeit ends the debate before turn 1 scores)
+      if history.isEmpty {
+        Text("Concluded before the first ballot was scored.")
+          .font(theme.typography.questionDetail)
           .foregroundStyle(theme.palette.inkSecondary)
-
-        ScrollView {
-          VStack(spacing: 6) {
-            ForEach(history, id: \.turnIndex) { turn in
-              HStack(spacing: 8) {
-                Text("T\(turn.turnIndex + 1)")
-                  .font(theme.typography.jewelBadge)
-                  .monospacedDigit()
-                  .foregroundStyle(theme.palette.inkMuted)
-                  .frame(width: 26, alignment: .leading)
-
-                Text(turn.yourMove?.displayName ?? "Missed")
-                  .font(theme.typography.caption)
-                  .foregroundStyle(theme.palette.inkPrimary)
-                  .lineLimit(1)
-
-                Text("vs")
-                  .font(.caption2)
-                  .foregroundStyle(theme.palette.inkMuted)
-
-                Text(turn.opponentMove?.displayName ?? "Missed")
-                  .font(theme.typography.caption)
-                  .foregroundStyle(theme.palette.inkSecondary)
-                  .lineLimit(1)
-
-                Spacer(minLength: 4)
-
-                Text(turnDeltaBadge(turn))
-                  .font(theme.typography.jewelBadge)
-                  .monospacedDigit()
-                  .foregroundStyle(turnDeltaColor(turn))
-              }
-              .padding(.horizontal, 12)
-              .padding(.vertical, 6)
-              .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 10))
-            }
-          }
-          .padding(.bottom, 12)
-        }
-        .scrollIndicators(.visible)
-        .frame(maxHeight: isCompactSE ? 104 : 138)
-        .overlay(alignment: .bottom) {
-          LinearGradient(
-            colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
-            startPoint: .top,
-            endPoint: .bottom
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 10)
+          .padding(.horizontal, 12)
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
+          .overlay(
+            RoundedRectangle(cornerRadius: 12)
+              .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
           )
-          .frame(height: 18)
-          .allowsHitTesting(false)
+      } else {
+        VStack(alignment: .leading, spacing: 4) {
+          Text("TURN LOG · \(history.count) \(history.count == 1 ? "TURN" : "TURNS")")
+            .font(theme.typography.jewelBadge)
+            .foregroundStyle(theme.palette.inkSecondary)
+
+          ScrollView {
+            VStack(spacing: 6) {
+              ForEach(history, id: \.turnIndex) { turn in
+                HStack(spacing: 8) {
+                  Text("T\(turn.turnIndex + 1)")
+                    .font(theme.typography.jewelBadge)
+                    .monospacedDigit()
+                    .foregroundStyle(theme.palette.inkMuted)
+                    .frame(width: 26, alignment: .leading)
+
+                  Text(turn.yourMove?.displayName ?? "Missed")
+                    .font(theme.typography.caption)
+                    .foregroundStyle(theme.palette.inkPrimary)
+                    .lineLimit(1)
+
+                  Text("vs")
+                    .font(.caption2)
+                    .foregroundStyle(theme.palette.inkMuted)
+
+                  Text(turn.opponentMove?.displayName ?? "Missed")
+                    .font(theme.typography.caption)
+                    .foregroundStyle(theme.palette.inkSecondary)
+                    .lineLimit(1)
+
+                  Spacer(minLength: 4)
+
+                  Text(turnDeltaBadge(turn))
+                    .font(theme.typography.jewelBadge)
+                    .monospacedDigit()
+                    .foregroundStyle(turnDeltaColor(turn))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 10))
+              }
+            }
+            .padding(.bottom, 12)
+          }
+          .scrollIndicators(.visible)
+          .frame(maxHeight: isCompactSE ? 104 : 138)
+          .overlay(alignment: .bottom) {
+            LinearGradient(
+              colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
+              startPoint: .top,
+              endPoint: .bottom
+            )
+            .frame(height: 18)
+            .allowsHitTesting(false)
+          }
         }
       }
 

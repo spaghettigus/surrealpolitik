@@ -22,6 +22,13 @@ struct SurrealpolitikApp: App {
         case .background:
           composition.flowModel.handleAppBackground()
         case .active:
+          #if DEBUG
+            if let stage = MatchLaunchConfiguration.fromProcessArguments().initialStage,
+              stage.hasPrefix("online-")
+            {
+              return
+            }
+          #endif
           composition.flowModel.handleAppForeground()
           Task {
             await composition.accountModel.refreshSessionOnForeground()
@@ -104,6 +111,11 @@ private final class AppComposition {
 
   func bootstrapOnLaunch() async {
     #if DEBUG
+      let stage = MatchLaunchConfiguration.fromProcessArguments().initialStage
+      if let stage, stage.hasPrefix("online-") {
+        accountModel.applyDebugVisualStage(stage)
+        return
+      }
       let debugArgs = DebugTestLaunchArguments.fromProcessArguments()
       if debugArgs.testUserHandle != nil {
         await DebugTestLaunchSupport.performTestSignInIfConfigured(

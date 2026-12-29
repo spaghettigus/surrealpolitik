@@ -1,0 +1,116 @@
+name: Deploy Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      plan_only:
+        description: "Run terraform plan only without applying changes"
+        type: boolean
+        default: true
+      deploy_stage:
+        description: "Deployment stage: full (normal), bootstrap (registry/SQL/secrets only), or migrate_job (add migrate job before first server boot)"
+        type: choice
+        default: full
+        options:
+          - full
+          - bootstrap
+          - migrate_job
+      image:
+        description: "Optional immutable server image digest override (defaults to SERVER_IMAGE environment variable)"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-infra-production
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    name: Terraform (production)
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
+      TF_VAR_region: ${{ vars.GCP_REGION || 'us-central1' }}
+      TF_VAR_enable_cloud_run: ${{ inputs.deploy_stage != 'bootstrap' }}
+      TF_VAR_enable_cloud_run_service: ${{ inputs.deploy_stage == 'full' }}
+      TF_VAR_image: ${{ inputs.deploy_stage == 'bootstrap' && 'unused' || (inputs.image || vars.SERVER_IMAGE) }}
+      TF_VAR_apple_team_id: ${{ secrets.APPLE_TEAM_ID }}
+      TF_VAR_apple_key_id: ${{ secrets.APPLE_KEY_ID }}
+      TF_VAR_apple_token_key_version: ${{ vars.APPLE_TOKEN_KEY_VERSION || '1' }}
+      TF_VAR_apple_token_previous_keys_enabled: ${{ vars.APPLE_TOKEN_PREVIOUS_KEYS_ENABLED || 'false' }}
+      TF_VAR_min_instances: ${{ vars.MIN_INSTANCES || '0' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.14.8
+          terraform_wrapper: false
+
+      - name: Verify required inputs
+        run: |
+          if [ "${TF_VAR_enable_cloud_run}" = "true" ] && [ -z "${TF_VAR_image}" ]; then
+            echo "Error: set inputs.image or the SERVER_IMAGE environment variable (or choose deploy_stage=bootstrap)." >&2
+            exit 1
+          fi
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive
+
+      - name: Initialize Terraform
+        env:
+          TFSTATE_BUCKET: ${{ secrets.GCP_TFSTATE_BUCKET }}
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${TFSTATE_BUCKET}" \
+            -backend-config="prefix=surrealpolitik/terraform/state"
+
+      - name: Validate Terraform configuration
+        run: terraform validate
+
+      - name: Plan Terraform changes
+        id: plan
+        env:
+          DEPLOY_STAGE: ${{ inputs.deploy_stage }}
+        run: |
+          terraform plan -input=false -no-color -out=tfplan
+          CHANGE_COUNT="$(terraform show -json tfplan | jq '[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])] | length')"
+          DELETE_COUNT="$(terraform show -json tfplan | jq '[.resource_changes[]? | select(.change.actions | index("delete"))] | length')"
+          echo "Resource changes planned: ${CHANGE_COUNT} (deletes: ${DELETE_COUNT})"
+          if [ "${DEPLOY_STAGE}" != "full" ] && [ "${DELETE_COUNT}" -gt 0 ]; then
+            echo "Error: deploy_stage=${DEPLOY_STAGE} would delete ${DELETE_COUNT} existing resource(s). Refusing to apply." >&2
+            exit 1
+          fi
+          if [ "${CHANGE_COUNT}" -gt 0 ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Apply Terraform changes
+        if: steps.plan.outputs.has_changes == 'true' && !inputs.plan_only
+        run: terraform apply -auto-approve -input=false -no-color tfplan

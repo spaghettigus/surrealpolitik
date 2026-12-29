@@ -1,0 +1,112 @@
+variable "project_id" {
+  description = "GCP project ID that hosts Surrealpolitik infrastructure."
+  type        = string
+}
+
+variable "region" {
+  description = "GCP region for Cloud Run, Cloud SQL, and Artifact Registry."
+  type        = string
+  default     = "us-central1"
+}
+
+variable "enable_cloud_run" {
+  description = "Create the Cloud Run migration job (and the service when enable_cloud_run_service is true). Set false on initial bootstrap before secrets and the first image exist."
+  type        = bool
+  default     = true
+}
+
+variable "enable_cloud_run_service" {
+  description = "Create the Cloud Run serving revision. Set false once after bootstrap to create and execute surrealpolitik-migrate on a fresh database before the first server boot."
+  type        = bool
+  default     = true
+}
+
+variable "image" {
+  description = "Container image URI for the Surrealpolitik server. Always pin to an immutable @sha256:... digest when enable_cloud_run is true."
+  type        = string
+  default     = ""
+}
+
+variable "min_instances" {
+  description = "Minimum Cloud Run instances (0 scales to zero; 1 keeps a warm instance to avoid cold starts)."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.min_instances == 0 || var.min_instances == 1
+    error_message = "min_instances must be 0 or 1."
+  }
+}
+
+variable "db_tier" {
+  description = "Cloud SQL machine tier."
+  type        = string
+  default     = "db-f1-micro"
+}
+
+variable "db_name" {
+  description = "PostgreSQL database name."
+  type        = string
+  default     = "surrealpolitik"
+}
+
+variable "db_user" {
+  description = "PostgreSQL application user name (created out-of-band via gcloud so the password never enters Terraform state)."
+  type        = string
+  default     = "surrealpolitik"
+}
+
+variable "db_deletion_protection" {
+  description = "Enable Terraform and GCP deletion protection on the Cloud SQL instance."
+  type        = bool
+  default     = true
+}
+
+variable "db_pool_size" {
+  description = "PostgreSQL connection pool size per event loop. Keep at 1-8 for db-f1-micro (~25 max_connections including LISTEN and deploy overlap)."
+  type        = number
+  default     = 4
+
+  validation {
+    condition     = var.db_pool_size >= 1 && var.db_pool_size <= 8 && floor(var.db_pool_size) == var.db_pool_size
+    error_message = "db_pool_size must be an integer between 1 and 8."
+  }
+}
+
+variable "apple_team_id" {
+  description = "10-character Apple Developer Team ID."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[A-Z0-9]{10}$", var.apple_team_id))
+    error_message = "apple_team_id must be a 10-character uppercase alphanumeric Apple Team ID."
+  }
+}
+
+variable "apple_key_id" {
+  description = "10-character Sign in with Apple Key ID."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[A-Z0-9]{10}$", var.apple_key_id))
+    error_message = "apple_key_id must be a 10-character uppercase alphanumeric Apple Key ID."
+  }
+}
+
+variable "apple_token_key_version" {
+  description = "Active AES-256-GCM key version for encrypting stored Apple refresh tokens."
+  type        = string
+  default     = "1"
+}
+
+variable "apple_token_previous_keys_enabled" {
+  description = "Mount surrealpolitik-apple-token-previous-keys as SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS during key rotation (requires a populated secret version)."
+  type        = bool
+  default     = false
+}
+
+variable "artifact_registry_repo_id" {
+  description = "Artifact Registry Docker repository ID."
+  type        = string
+  default     = "surrealpolitik"
+}

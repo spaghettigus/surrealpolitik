@@ -33,7 +33,8 @@ public protocol MatchStore: Sendable {
   /// W2: resolves the open turn, then opens the next turn or finishes the match.
   func resolveTurn(_ write: TurnResolutionWrite) async throws -> TurnResolutionReceipt
   /// W3: deletes the open turn and finishes the match against the quitter.
-  func recordQuitForfeit(_ write: QuitForfeitWrite) async throws
+  @discardableResult
+  func recordQuitForfeit(_ write: QuitForfeitWrite) async throws -> MatchRatingChanges?
   /// Bumps the room epoch, rebuilds the match and restarts the open turn's timer.
   ///
   /// A match this server should understand but cannot rebuild is ended as voided, which frees its

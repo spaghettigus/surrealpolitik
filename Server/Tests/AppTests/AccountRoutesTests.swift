@@ -495,7 +495,7 @@ extension PostgresSuite {
         await allowCommit.open()
 
         try await withdrawTask.value
-        try await endTask.value
+        _ = try await endTask.value
 
         let u1Row = try #require(
           try await sql.raw(

@@ -102,9 +102,9 @@ func withStore(_ backend: Backend, _ body: @Sendable (Harness) async throws -> V
               decoding: try JSONEncoder().encode(CandidateLook.boarMagnate), as: UTF8.self)
             try await sql.raw(
               """
-              INSERT INTO users (id, username, current_season_elo, look,
+              INSERT INTO users (id, username, current_season_elo, lifetime_best_elo, look,
                                  bases_consent_version, bases_consent_at, created_at, updated_at)
-              VALUES (\(bind: id), \(bind: username), \(bind: elo), \(bind: look)::jsonb,
+              VALUES (\(bind: id), \(bind: username), \(bind: elo), \(bind: elo), \(bind: look)::jsonb,
                       1, now(), now(), now())
               """
             ).run()

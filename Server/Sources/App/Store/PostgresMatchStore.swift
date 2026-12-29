@@ -29,22 +29,23 @@ public struct PostgresMatchStore: MatchStore {
     }
 
     return try await transaction { sql in
-      // Lock both user rows in deterministic order and re-verify username + consent mid-pairing.
+      // Lock both user rows in deterministic order and re-verify username, consent & fresh Elo.
       let userRows = try await sql.raw(
         """
-        SELECT id, username, bases_consent_version
+        SELECT id, username, bases_consent_version, current_season_elo
         FROM users
         WHERE id IN (\(bind: input.playerOne.userId), \(bind: input.playerTwo.userId))
         ORDER BY id
-        FOR UPDATE
+        FOR NO KEY UPDATE
         """
       ).all()
-      var lockedUsers: [UUID: (username: String?, consentVersion: Int?)] = [:]
+      var lockedUsers: [UUID: (username: String?, consentVersion: Int?, elo: Int)] = [:]
       for row in userRows {
         let id = try row.decode(column: "id", as: UUID.self)
         let username = try row.decode(column: "username", as: String?.self)
         let consentVersion = try row.decode(column: "bases_consent_version", as: Int?.self)
-        lockedUsers[id] = (username, consentVersion)
+        let elo = try row.decode(column: "current_season_elo", as: Int.self)
+        lockedUsers[id] = (username, consentVersion, elo)
       }
       for player in [input.playerOne, input.playerTwo] {
         guard let info = lockedUsers[player.userId] else {
@@ -88,12 +89,13 @@ public struct PostgresMatchStore: MatchStore {
       ).run()
 
       for (seat, player, bases, look) in players {
+        let eloBefore = lockedUsers[player.userId]?.elo
         do {
           try await sql.raw(
             """
             INSERT INTO match_players (match_id, seat, user_id, is_active, bases, look, elo_before)
             VALUES (\(bind: input.matchId), \(bind: seat), \(bind: player.userId), true,
-                    \(bind: bases)::jsonb, \(bind: look)::jsonb, \(bind: player.eloBefore))
+                    \(bind: bases)::jsonb, \(bind: look)::jsonb, \(bind: eloBefore))
             """
           ).run()
         } catch let error as PSQLError where Self.isSeatTaken(error) {
@@ -191,19 +193,21 @@ public struct PostgresMatchStore: MatchStore {
         return TurnResolutionReceipt(
           txnNow: txnNow, nextOpenedAt: times.openedAt, nextDeadlineAt: times.deadlineAt)
       case .finish(let finish):
-        try await self.finish(matchId: write.matchId, finish, on: sql)
-        return TurnResolutionReceipt(txnNow: txnNow, nextOpenedAt: nil, nextDeadlineAt: nil)
+        let changes = try await self.finish(matchId: write.matchId, finish, on: sql)
+        return TurnResolutionReceipt(
+          txnNow: txnNow, nextOpenedAt: nil, nextDeadlineAt: nil, ratingChanges: changes)
       }
     }
   }
 
   // MARK: - W3
 
-  public func recordQuitForfeit(_ write: QuitForfeitWrite) async throws {
+  @discardableResult
+  public func recordQuitForfeit(_ write: QuitForfeitWrite) async throws -> MatchRatingChanges? {
     try await transaction { sql in
       try await fence(matchId: write.matchId, epoch: write.roomEpoch, on: sql)
       try await deleteOpenTurn(matchId: write.matchId, on: sql)
-      try await finish(
+      return try await finish(
         matchId: write.matchId,
         MatchFinishInput(outcome: .winner(write.quitter.opponent), endReason: .forfeitQuit),
         on: sql)
@@ -990,10 +994,116 @@ public struct PostgresMatchStore: MatchStore {
 
   private func finish(
     matchId: UUID, _ finish: MatchFinishInput, on sql: any SQLDatabase
-  ) async throws {
-    try await end(
-      matchId: matchId, outcome: StoredValues.outcome(finish.outcome),
-      reason: StoredValues.endReason(finish.endReason), on: sql)
+  ) async throws -> MatchRatingChanges? {
+    try await sql.raw(
+      """
+      UPDATE matches SET status = 'finished', finished_at = now(),
+        outcome = \(bind: StoredValues.outcome(finish.outcome)),
+        end_reason = \(bind: StoredValues.endReason(finish.endReason))
+      WHERE id = \(bind: matchId)
+      """
+    ).run()
+
+    let seatRows = try await sql.raw(
+      """
+      SELECT seat, user_id
+      FROM match_players
+      WHERE match_id = \(bind: matchId)
+      ORDER BY seat
+      """
+    ).all()
+
+    var seatUsers: [PlayerSeat: UUID] = [:]
+    for row in seatRows {
+      let seat = try StoredValues.seat(row.decode(column: "seat", as: Int.self))
+      if let userId = try row.decode(column: "user_id", as: UUID?.self) {
+        seatUsers[seat] = userId
+      }
+    }
+
+    guard let p1Id = seatUsers[.playerOne], let p2Id = seatUsers[.playerTwo] else {
+      // Defensive guard for an already-anonymized seat: free seats without touching Elo.
+      _ = try await sql.raw(
+        """
+        SELECT id FROM users
+        WHERE id IN (
+          SELECT user_id FROM match_players
+          WHERE match_id = \(bind: matchId) AND user_id IS NOT NULL
+        )
+        ORDER BY id
+        FOR SHARE
+        """
+      ).all()
+      try await sql.raw(
+        """
+        UPDATE match_players mp
+        SET is_active = false,
+            bases = CASE
+              WHEN EXISTS (
+                SELECT 1 FROM users u
+                WHERE u.id = mp.user_id AND u.bases_consent_version IS NULL
+              ) THEN NULL
+              ELSE mp.bases
+            END
+        WHERE mp.match_id = \(bind: matchId)
+        """
+      ).run()
+      return nil
+    }
+
+    // Lock both user rows in deterministic ID order so concurrent matches or consent withdrawals
+    // serialize without deadlocking.
+    let userRows = try await sql.raw(
+      """
+      SELECT id, current_season_elo
+      FROM users
+      WHERE id IN (\(bind: p1Id), \(bind: p2Id))
+      ORDER BY id
+      FOR NO KEY UPDATE
+      """
+    ).all()
+    var ratings: [UUID: Int] = [:]
+    for row in userRows {
+      let id = try row.decode(column: "id", as: UUID.self)
+      ratings[id] = try row.decode(column: "current_season_elo", as: Int.self)
+    }
+    guard let p1Before = ratings[p1Id], let p2Before = ratings[p2Id] else {
+      throw MatchStoreError.invalidStoredData("match seats reference missing users")
+    }
+
+    let changes = Elo.resolve(
+      p1Before: p1Before, p2Before: p2Before, outcome: finish.outcome, reason: finish.endReason)
+
+    try await sql.raw(
+      """
+      UPDATE users AS u
+      SET current_season_elo = v.elo,
+          lifetime_best_elo = GREATEST(u.lifetime_best_elo, v.elo),
+          updated_at = now()
+      FROM (VALUES (\(bind: p1Id)::uuid, \(bind: changes.playerOne.after)::integer),
+                   (\(bind: p2Id)::uuid, \(bind: changes.playerTwo.after)::integer)) AS v(id, elo)
+      WHERE u.id = v.id
+      """
+    ).run()
+
+    try await sql.raw(
+      """
+      UPDATE match_players mp
+      SET is_active = false,
+          elo_after = CASE mp.seat WHEN 1 THEN \(bind: changes.playerOne.after)::integer
+                                   ELSE \(bind: changes.playerTwo.after)::integer END,
+          bases = CASE
+            WHEN EXISTS (
+              SELECT 1 FROM users u
+              WHERE u.id = mp.user_id AND u.bases_consent_version IS NULL
+            ) THEN NULL
+            ELSE mp.bases
+          END
+      WHERE mp.match_id = \(bind: matchId)
+      """
+    ).run()
+
+    return changes
   }
 
   private func end(
@@ -1052,7 +1162,7 @@ public struct PostgresMatchStore: MatchStore {
     let players = try await sql.raw(
       """
       SELECT mp.seat, mp.user_id, mp.is_active, mp.bases::text AS bases, mp.look::text AS look,
-             mp.half_points, mp.elo_before, u.username
+             mp.half_points, mp.elo_before, mp.elo_after, u.username
       FROM match_players mp
       LEFT JOIN users u ON u.id = mp.user_id
       WHERE mp.match_id = \(bind: matchId)
@@ -1103,6 +1213,7 @@ public struct PostgresMatchStore: MatchStore {
       look: look,
       halfPoints: try row.decode(column: "half_points", as: Int.self),
       eloBefore: try row.decode(column: "elo_before", as: Int?.self),
+      eloAfter: try row.decode(column: "elo_after", as: Int?.self),
       username: try row.decode(column: "username", as: String?.self))
   }
 

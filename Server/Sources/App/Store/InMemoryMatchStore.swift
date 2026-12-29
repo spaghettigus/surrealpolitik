@@ -148,7 +148,7 @@ public actor InMemoryMatchStore: MatchStore {
     ].map { seat, player, bases in
       PersistedMatchPlayer(
         seat: seat, userId: player.userId, isActive: true, bases: bases, look: player.look,
-        halfPoints: 0, eloBefore: player.eloBefore,
+        halfPoints: 0, eloBefore: users[player.userId]?.currentSeasonElo,
         username: player.username ?? users[player.userId]?.username)
     }
     matches[input.matchId] = PersistedMatchBundle(
@@ -210,6 +210,7 @@ public actor InMemoryMatchStore: MatchStore {
 
     var openedAt: Date?
     var deadlineAt: Date?
+    var ratingChanges: MatchRatingChanges?
     switch write.continuation {
     case .nextTurn(let next):
       let opened = txnNow.addingMilliseconds(next.revealMs)
@@ -219,22 +220,26 @@ public actor InMemoryMatchStore: MatchStore {
       openedAt = opened
       deadlineAt = deadline
     case .finish(let finish):
-      self.finish(&match, finish)
+      ratingChanges = self.finish(&match, finish)
       matchFinishedAt[write.matchId] = txnNow
     }
     matches[write.matchId] = match
-    return TurnResolutionReceipt(txnNow: txnNow, nextOpenedAt: openedAt, nextDeadlineAt: deadlineAt)
+    return TurnResolutionReceipt(
+      txnNow: txnNow, nextOpenedAt: openedAt, nextDeadlineAt: deadlineAt,
+      ratingChanges: ratingChanges)
   }
 
-  public func recordQuitForfeit(_ write: QuitForfeitWrite) async throws {
+  @discardableResult
+  public func recordQuitForfeit(_ write: QuitForfeitWrite) async throws -> MatchRatingChanges? {
     await beforeWrite?()
     var match = try fenced(write.matchId, epoch: write.roomEpoch)
     match.turns.removeAll { $0.result == nil }
-    self.finish(
+    let ratingChanges = self.finish(
       &match,
       MatchFinishInput(outcome: .winner(write.quitter.opponent), endReason: .forfeitQuit))
     matchFinishedAt[write.matchId] = now()
     matches[write.matchId] = match
+    return ratingChanges
   }
 
   public func takeoverMatch(
@@ -551,6 +556,7 @@ public actor InMemoryMatchStore: MatchStore {
         match.players[index].bases = nil
         match.players[index].look = nil
         match.players[index].eloBefore = nil
+        match.players[index].eloAfter = nil
         match.players[index].username = nil
         for turnIndex in match.turns.indices {
           if seat == .playerOne {
@@ -748,16 +754,39 @@ public actor InMemoryMatchStore: MatchStore {
       p1Move: nil, p2Move: nil, p1LatencyMs: nil, p2LatencyMs: nil, result: nil)
   }
 
-  private func finish(_ match: inout PersistedMatchBundle, _ finish: MatchFinishInput) {
+  private func finish(
+    _ match: inout PersistedMatchBundle, _ finish: MatchFinishInput
+  ) -> MatchRatingChanges? {
     match.status = .finished
     match.outcome = finish.outcome
     match.endReason = finish.endReason
+
+    let p1Id = match.players.first { $0.seat == .playerOne }?.userId
+    let p2Id = match.players.first { $0.seat == .playerTwo }?.userId
+    var ratingChanges: MatchRatingChanges?
+    if let p1Id, let p2Id, var p1 = users[p1Id], var p2 = users[p2Id] {
+      let changes = Elo.resolve(
+        p1Before: p1.currentSeasonElo, p2Before: p2.currentSeasonElo,
+        outcome: finish.outcome, reason: finish.endReason)
+      p1.currentSeasonElo = changes.playerOne.after
+      p1.lifetimeBestElo = max(p1.lifetimeBestElo, changes.playerOne.after)
+      p2.currentSeasonElo = changes.playerTwo.after
+      p2.lifetimeBestElo = max(p2.lifetimeBestElo, changes.playerTwo.after)
+      users[p1Id] = p1
+      users[p2Id] = p2
+      ratingChanges = changes
+    }
+
     for player in match.players.indices {
       match.players[player].isActive = false
+      if let ratingChanges {
+        match.players[player].eloAfter = ratingChanges.rating(for: match.players[player].seat).after
+      }
       if let userId = match.players[player].userId, users[userId]?.consentVersion == nil {
         match.players[player].bases = nil
       }
     }
+    return ratingChanges
   }
 
   private static func seasonId(for date: Date) -> String {

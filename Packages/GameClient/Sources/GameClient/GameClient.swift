@@ -768,7 +768,8 @@ public actor GameClient {
               reason: ClientMatchEndReason(wire: finished.reason),
               forfeitedBy: finished.forfeitedBy.map(ClientForfeitSide.init(wire:)),
               yourTotalHalfPoints: finished.yourTotalHalfPoints,
-              opponentTotalHalfPoints: finished.opponentTotalHalfPoints
+              opponentTotalHalfPoints: finished.opponentTotalHalfPoints,
+              yourRating: finished.yourRating.map(ClientRatingChange.init(wire:))
             )
           )
         )

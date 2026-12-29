@@ -147,7 +147,8 @@ final class FlakyStore: MatchStore {
   func resolveTurn(_ write: TurnResolutionWrite) async throws -> TurnResolutionReceipt {
     try await self.write { try await base.resolveTurn(write) }
   }
-  func recordQuitForfeit(_ write: QuitForfeitWrite) async throws {
+  @discardableResult
+  func recordQuitForfeit(_ write: QuitForfeitWrite) async throws -> MatchRatingChanges? {
     try await self.write { try await base.recordQuitForfeit(write) }
   }
   func takeoverMatch(

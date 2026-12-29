@@ -225,25 +225,39 @@ public struct ClientMatchBoard: Equatable, Sendable {
   }
 }
 
+public struct ClientRatingChange: Equatable, Hashable, Sendable {
+  public let before: Int
+  public let after: Int
+  public var delta: Int { after - before }
+
+  public init(before: Int, after: Int) {
+    self.before = before
+    self.after = after
+  }
+}
+
 public struct ClientMatchFinished: Equatable, Hashable, Sendable {
   public let outcome: ClientMatchOutcome
   public let reason: ClientMatchEndReason
   public let forfeitedBy: ClientForfeitSide?
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
+  public let yourRating: ClientRatingChange?
 
   public init(
     outcome: ClientMatchOutcome,
     reason: ClientMatchEndReason,
     forfeitedBy: ClientForfeitSide? = nil,
     yourTotalHalfPoints: Int,
-    opponentTotalHalfPoints: Int
+    opponentTotalHalfPoints: Int,
+    yourRating: ClientRatingChange? = nil
   ) {
     self.outcome = outcome
     self.reason = reason
     self.forfeitedBy = forfeitedBy
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
+    self.yourRating = yourRating
   }
 }
 
@@ -364,6 +378,12 @@ public enum ClientHTTPError: Error, Equatable, Sendable {
 }
 
 // MARK: - Internal Wire Mappings
+
+extension ClientRatingChange {
+  internal init(wire: WireRatingChange) {
+    self.init(before: wire.before, after: wire.after)
+  }
+}
 
 extension ClientMatchOutcome {
   internal init(wire: WireMatchOutcome) {

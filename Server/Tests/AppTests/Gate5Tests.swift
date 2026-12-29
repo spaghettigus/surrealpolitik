@@ -66,26 +66,32 @@ private func received(_ turn: TurnResolution, by seat: PlayerSeat) -> WireTurnRe
 }
 
 /// The ending one seat should receive.
-private func ending(_ state: MatchState, for seat: PlayerSeat) throws -> MatchFinished {
+private func ending(
+  _ state: MatchState, for seat: PlayerSeat, p1Before: Int = 1_200, p2Before: Int = 1_200
+) throws -> MatchFinished {
   guard case .finished(let outcome) = state.phase else { throw UnexpectedMessage() }
   let visibleOutcome: WireMatchOutcome =
     switch outcome {
     case .draw: .draw
     case .winner(let winner): winner == seat ? .youWon : .opponentWon
     }
+  let coreReason = try #require(state.endReason)
   let reason: WireEndReason =
-    switch try #require(state.endReason) {
+    switch coreReason {
     case .completed: .completed
     case .forfeitQuit: .forfeitQuit
     case .forfeitMissedTurns: .forfeitMissedTurns
     case .doubleForfeit: .doubleForfeit
     }
+  let ratingChanges = Elo.resolve(
+    p1Before: p1Before, p2Before: p2Before, outcome: outcome, reason: coreReason)
   let first = seat == .playerOne
   return MatchFinished(
     outcome: visibleOutcome, reason: reason,
     forfeitedBy: state.forfeitedBy.map { $0 == seat ? .you : .opponent },
     yourTotalHalfPoints: first ? state.p1HalfPoints : state.p2HalfPoints,
-    opponentTotalHalfPoints: first ? state.p2HalfPoints : state.p1HalfPoints)
+    opponentTotalHalfPoints: first ? state.p2HalfPoints : state.p1HalfPoints,
+    yourRating: ratingChanges.rating(for: seat))
 }
 
 /// Sorted-key JSON, so equal values are equal bytes.
@@ -837,7 +843,8 @@ private final class SlowTakeoverStore: MatchStore {
   func resolveTurn(_ write: TurnResolutionWrite) async throws -> TurnResolutionReceipt {
     try await base.resolveTurn(write)
   }
-  func recordQuitForfeit(_ write: QuitForfeitWrite) async throws {
+  @discardableResult
+  func recordQuitForfeit(_ write: QuitForfeitWrite) async throws -> MatchRatingChanges? {
     try await base.recordQuitForfeit(write)
   }
   func loadMatch(matchId: UUID) async throws -> PersistedMatchBundle {

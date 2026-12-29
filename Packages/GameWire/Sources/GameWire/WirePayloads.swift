@@ -362,25 +362,38 @@ public struct TurnResolved: Codable, Hashable, Sendable {
   }
 }
 
+public struct WireRatingChange: Codable, Hashable, Sendable {
+  public let before: Int
+  public let after: Int
+
+  public init(before: Int, after: Int) {
+    self.before = before
+    self.after = after
+  }
+}
+
 public struct MatchFinished: Codable, Hashable, Sendable {
   public let outcome: WireMatchOutcome
   public let reason: WireEndReason
   public let forfeitedBy: WireForfeitSide?
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
+  public let yourRating: WireRatingChange?
 
   public init(
     outcome: WireMatchOutcome,
     reason: WireEndReason,
     forfeitedBy: WireForfeitSide?,
     yourTotalHalfPoints: Int,
-    opponentTotalHalfPoints: Int
+    opponentTotalHalfPoints: Int,
+    yourRating: WireRatingChange? = nil
   ) {
     self.outcome = outcome
     self.reason = reason
     self.forfeitedBy = forfeitedBy
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
+    self.yourRating = yourRating
   }
 }
 

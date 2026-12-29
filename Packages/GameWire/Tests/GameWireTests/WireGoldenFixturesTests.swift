@@ -466,4 +466,50 @@ struct WireGoldenFixturesTests {
     #expect(projectedNamed.yourUsername == "Duke_Boar")
     #expect(projectedNamed.opponentUsername == "Senator_V")
   }
+
+  @Test("MatchFinished encodes optional yourRating when present and decodes legacy payloads")
+  func matchFinishedOptionalYourRating() throws {
+    let legacyJSON =
+      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"opponentTotalHalfPoints":8,"outcome":"youWon","reason":"completed","yourTotalHalfPoints":12},"protocolVersion":1,"seq":11,"type":"matchFinished"}"#
+    let decodedLegacy = try Self.decodeJSON(legacyJSON, as: WireEnvelope<ServerMessage>.self)
+    #expect(
+      decodedLegacy
+        == WireEnvelope(
+          matchId: Self.fixedMatchId,
+          seq: 11,
+          message: .matchFinished(
+            MatchFinished(
+              outcome: .youWon,
+              reason: .completed,
+              forfeitedBy: nil,
+              yourTotalHalfPoints: 12,
+              opponentTotalHalfPoints: 8,
+              yourRating: nil
+            )
+          )
+        )
+    )
+
+    let withRating = WireEnvelope<ServerMessage>(
+      matchId: Self.fixedMatchId,
+      seq: 11,
+      message: .matchFinished(
+        MatchFinished(
+          outcome: .youWon,
+          reason: .completed,
+          forfeitedBy: nil,
+          yourTotalHalfPoints: 12,
+          opponentTotalHalfPoints: 8,
+          yourRating: WireRatingChange(before: 1200, after: 1216)
+        )
+      )
+    )
+    let expectedWithRatingJSON =
+      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"opponentTotalHalfPoints":8,"outcome":"youWon","reason":"completed","yourRating":{"after":1216,"before":1200},"yourTotalHalfPoints":12},"protocolVersion":1,"seq":11,"type":"matchFinished"}"#
+    #expect(try Self.encodeJSON(withRating) == expectedWithRatingJSON)
+    #expect(
+      try Self.decodeJSON(expectedWithRatingJSON, as: WireEnvelope<ServerMessage>.self)
+        == withRating
+    )
+  }
 }

@@ -1,6 +1,7 @@
 import FluentPostgresDriver
 import Foundation
 import GameCore
+import GameWire
 import Testing
 
 @testable import App
@@ -38,7 +39,8 @@ extension PostgresSuite {
         #expect(match.players.map(\.userId) == [first, second])
         #expect(match.players.map(\.isActive) == [true, true])
         #expect(match.players.map(\.look) == [.boarMagnate, nil])
-        #expect(match.players.map(\.eloBefore) == [1200, nil])
+        #expect(match.players.map(\.eloBefore) == [1200, 1300])
+        #expect(match.players.map(\.eloAfter) == [nil, nil])
         for player in match.players {
           #expect(Set(try #require(player.bases).bases.keys) == Set(Fixtures.categories))
         }
@@ -773,6 +775,166 @@ extension PostgresSuite {
           return try await group.reduce(0) { $0 + ($1 ? 1 : 0) }
         }
         #expect(created == 1)
+      }
+    }
+
+    @Test(
+      "W0 persists fresh users.current_season_elo into elo_before even when input is stale",
+      arguments: Backend.allCases
+    )
+    func freshEloBefore(_ backend: Backend) async throws {
+      try await withStore(backend) { harness in
+        let first = try await harness.addUser(1_450)
+        let second = try await harness.addUser(1_150)
+        var input = Fixtures.input(first, second)
+        input.playerOne.eloBefore = 999
+        input.playerTwo.eloBefore = nil
+        _ = try await harness.store.createMatch(input)
+
+        let match = try await harness.store.loadMatch(matchId: input.matchId)
+        #expect(match.players.map(\.eloBefore) == [1_450, 1_150])
+        #expect(match.players.map(\.eloAfter) == [nil, nil])
+      }
+    }
+
+    @Test(
+      "W2 normal win, draw, missed-turn forfeit, and W3 quit forfeit update Elo and lifetime best",
+      arguments: Backend.allCases
+    )
+    func eloUpdatesAcrossEndings(_ backend: Backend) async throws {
+      try await withStore(backend) { harness in
+        // 1. Normal win (1400 beats 1200 -> +8 / -8; loser lifetime_best_elo stays 1200).
+        let p1 = try await harness.addUser(1_400)
+        let p2 = try await harness.addUser(1_200)
+        var room1 = try await Room(store: harness.store, input: Fixtures.input(p1, p2))
+        var lastReceipt: TurnResolutionReceipt?
+        while !room1.state.isFinished {
+          lastReceipt = try await room1.turn(
+            .moderate, room1.state.history.isEmpty ? .conservative : .moderate)
+        }
+        #expect(
+          lastReceipt?.ratingChanges
+            == MatchRatingChanges(
+              playerOne: WireRatingChange(before: 1_400, after: 1_408),
+              playerTwo: WireRatingChange(before: 1_200, after: 1_192)))
+        let p1Profile1 = try #require(await harness.store.loadAccountProfile(userId: p1))
+        let p2Profile1 = try #require(await harness.store.loadAccountProfile(userId: p2))
+        #expect(p1Profile1.currentSeasonElo == 1_408)
+        #expect(p1Profile1.lifetimeBestElo == 1_408)
+        #expect(p2Profile1.currentSeasonElo == 1_192)
+        #expect(p2Profile1.lifetimeBestElo == 1_200)
+        let match1 = try await harness.store.loadMatch(matchId: room1.matchId)
+        #expect(match1.players.map(\.eloBefore) == [1_400, 1_200])
+        #expect(match1.players.map(\.eloAfter) == [1_408, 1_192])
+
+        // Replaying the finish write throws .fencedOut and does not alter ratings.
+        let lastResolution = try #require(room1.state.history.last)
+        await #expect(throws: MatchStoreError.fencedOut) {
+          try await harness.store.resolveTurn(room1.write(lastResolution))
+        }
+        #expect(try await harness.store.loadUserRating(userId: p1) == 1_408)
+        #expect(try await harness.store.loadUserRating(userId: p2) == 1_192)
+
+        // 2. Draw (1400 vs 1200 -> -8 / +8).
+        let d1 = try await harness.addUser(1_400)
+        let d2 = try await harness.addUser(1_200)
+        var drawRoom = try await Room(store: harness.store, input: Fixtures.input(d1, d2))
+        var drawReceipt: TurnResolutionReceipt?
+        while !drawRoom.state.isFinished {
+          drawReceipt = try await drawRoom.turn(.moderate, .moderate)
+        }
+        #expect(
+          drawReceipt?.ratingChanges
+            == MatchRatingChanges(
+              playerOne: WireRatingChange(before: 1_400, after: 1_392),
+              playerTwo: WireRatingChange(before: 1_200, after: 1_208)))
+        let d1Profile = try #require(await harness.store.loadAccountProfile(userId: d1))
+        let d2Profile = try #require(await harness.store.loadAccountProfile(userId: d2))
+        #expect(d1Profile.currentSeasonElo == 1_392)
+        #expect(d1Profile.lifetimeBestElo == 1_400)
+        #expect(d2Profile.currentSeasonElo == 1_208)
+        #expect(d2Profile.lifetimeBestElo == 1_208)
+        let drawMatch = try await harness.store.loadMatch(matchId: drawRoom.matchId)
+        #expect(drawMatch.players.map(\.eloAfter) == [1_392, 1_208])
+
+        // 3. Missed-turn forfeit (p2 misses twice -> p1 wins; 1200 vs 1300 -> +20 / -20).
+        let m1 = try await harness.addUser(1_200)
+        let m2 = try await harness.addUser(1_300)
+        var missRoom = try await Room(store: harness.store, input: Fixtures.input(m1, m2))
+        _ = try await missRoom.turn(.moderate, nil)
+        let missReceipt = try await missRoom.turn(.moderate, nil)
+        #expect(
+          missReceipt.ratingChanges
+            == MatchRatingChanges(
+              playerOne: WireRatingChange(before: 1_200, after: 1_220),
+              playerTwo: WireRatingChange(before: 1_300, after: 1_280)))
+        let m2Profile = try #require(await harness.store.loadAccountProfile(userId: m2))
+        #expect(m2Profile.currentSeasonElo == 1_280)
+        #expect(m2Profile.lifetimeBestElo == 1_300)
+        let missMatch = try await harness.store.loadMatch(matchId: missRoom.matchId)
+        #expect(missMatch.players.map(\.eloAfter) == [1_220, 1_280])
+
+        // 4. Quit forfeit (p1 quits -> p2 wins; 1300 vs 1200 -> -20 / +20).
+        let q1 = try await harness.addUser(1_300)
+        let q2 = try await harness.addUser(1_200)
+        let quitRoom = try await Room(store: harness.store, input: Fixtures.input(q1, q2))
+        let quitChanges = try await harness.store.recordQuitForfeit(
+          QuitForfeitWrite(matchId: quitRoom.matchId, roomEpoch: 1, quitter: .playerOne))
+        #expect(
+          quitChanges
+            == MatchRatingChanges(
+              playerOne: WireRatingChange(before: 1_300, after: 1_280),
+              playerTwo: WireRatingChange(before: 1_200, after: 1_220)))
+        let q1Profile = try #require(await harness.store.loadAccountProfile(userId: q1))
+        let q2Profile = try #require(await harness.store.loadAccountProfile(userId: q2))
+        #expect(q1Profile.currentSeasonElo == 1_280)
+        #expect(q1Profile.lifetimeBestElo == 1_300)
+        #expect(q2Profile.currentSeasonElo == 1_220)
+        #expect(q2Profile.lifetimeBestElo == 1_220)
+        let quitMatch = try await harness.store.loadMatch(matchId: quitRoom.matchId)
+        #expect(quitMatch.players.map(\.eloAfter) == [1_280, 1_220])
+
+        // Replaying the quit write throws .fencedOut and leaves ratings unchanged.
+        await #expect(throws: MatchStoreError.fencedOut) {
+          try await harness.store.recordQuitForfeit(
+            QuitForfeitWrite(matchId: quitRoom.matchId, roomEpoch: 1, quitter: .playerOne))
+        }
+        #expect(try await harness.store.loadUserRating(userId: q1) == 1_280)
+        #expect(try await harness.store.loadUserRating(userId: q2) == 1_220)
+      }
+    }
+
+    @Test(
+      "Double forfeit keeps ratings unchanged with elo_after == elo_before; voidMatch leaves elo_after nil",
+      arguments: Backend.allCases
+    )
+    func doubleForfeitAndVoidElo(_ backend: Backend) async throws {
+      try await withStore(backend) { harness in
+        let a = try await harness.addUser(1_500)
+        let b = try await harness.addUser(1_100)
+        var dfRoom = try await Room(store: harness.store, input: Fixtures.input(a, b))
+        _ = try await dfRoom.turn(nil, nil)
+        let dfReceipt = try await dfRoom.turn(nil, nil)
+        #expect(
+          dfReceipt.ratingChanges
+            == MatchRatingChanges(
+              playerOne: WireRatingChange(before: 1_500, after: 1_500),
+              playerTwo: WireRatingChange(before: 1_100, after: 1_100)))
+        #expect(try await harness.store.loadUserRating(userId: a) == 1_500)
+        #expect(try await harness.store.loadUserRating(userId: b) == 1_100)
+        let dfMatch = try await harness.store.loadMatch(matchId: dfRoom.matchId)
+        #expect(dfMatch.players.map(\.eloBefore) == [1_500, 1_100])
+        #expect(dfMatch.players.map(\.eloAfter) == [1_500, 1_100])
+
+        // Voiding a match must not touch Elo or record elo_after.
+        let voidInput = Fixtures.input(a, b)
+        _ = try await harness.store.createMatch(voidInput)
+        try await harness.voidMatch(voidInput.matchId, 1)
+        #expect(try await harness.store.loadUserRating(userId: a) == 1_500)
+        #expect(try await harness.store.loadUserRating(userId: b) == 1_100)
+        let voided = try await harness.store.loadMatch(matchId: voidInput.matchId)
+        #expect(voided.status == .voided)
+        #expect(voided.players.map(\.eloAfter) == [nil, nil])
       }
     }
   }

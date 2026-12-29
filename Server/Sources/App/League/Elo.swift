@@ -1,0 +1,55 @@
+import Foundation
+import GameCore
+import GameWire
+
+public struct MatchRatingChanges: Sendable, Equatable {
+  public let playerOne: WireRatingChange
+  public let playerTwo: WireRatingChange
+
+  public init(playerOne: WireRatingChange, playerTwo: WireRatingChange) {
+    self.playerOne = playerOne
+    self.playerTwo = playerTwo
+  }
+
+  public func rating(for seat: PlayerSeat) -> WireRatingChange {
+    switch seat {
+    case .playerOne: playerOne
+    case .playerTwo: playerTwo
+    }
+  }
+}
+
+public enum Elo {
+  public static let start = 1_200
+  public static let k = 32.0
+
+  /// Player one's rating change; player two's is the negative (before floor clamping).
+  public static func change(p1: Int, p2: Int, outcome: MatchOutcome, reason: MatchEndReason) -> Int
+  {
+    guard reason != .doubleForfeit else { return 0 }
+    let score: Double =
+      switch outcome {
+      case .winner(.playerOne): 1.0
+      case .winner(.playerTwo): 0.0
+      case .draw: 0.5
+      }
+    let expected = 1.0 / (1.0 + pow(10.0, Double(p2 - p1) / 400.0))
+    return Int((k * (score - expected)).rounded())
+  }
+
+  public static func apply(_ change: Int, to rating: Int) -> Int {
+    max(0, rating + change)
+  }
+
+  public static func resolve(
+    p1Before: Int, p2Before: Int, outcome: MatchOutcome, reason: MatchEndReason
+  ) -> MatchRatingChanges {
+    let delta = change(p1: p1Before, p2: p2Before, outcome: outcome, reason: reason)
+    let p1After = apply(delta, to: p1Before)
+    let p2After = apply(-delta, to: p2Before)
+    return MatchRatingChanges(
+      playerOne: WireRatingChange(before: p1Before, after: p1After),
+      playerTwo: WireRatingChange(before: p2Before, after: p2After)
+    )
+  }
+}

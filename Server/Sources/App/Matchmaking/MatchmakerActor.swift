@@ -238,11 +238,17 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
       // One of the paired accounts was deleted while the match was being written.
       // Silently restore whichever player is still active; the deleted user's departure is handled.
       for ticket in [first, second] {
-        let stillExists = (try? await store.loadUserQueueInfo(userId: ticket.userId)) != nil
-        if stillExists {
-          await restore(ticket, telling: nil)
-        } else {
-          pairing.removeValue(forKey: ticket.userId)
+        do {
+          if try await store.loadUserQueueInfo(userId: ticket.userId) != nil {
+            await restore(ticket, telling: nil)
+          } else {
+            pairing.removeValue(forKey: ticket.userId)
+          }
+        } catch {
+          logger.error(
+            "Could not verify remaining player \(ticket.userId) after accountNotFound: \(String(reflecting: error))"
+          )
+          await restore(ticket, telling: .serverBusy)
         }
       }
     } catch {

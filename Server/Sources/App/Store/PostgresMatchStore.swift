@@ -648,14 +648,14 @@ public struct PostgresMatchStore: MatchStore {
         revocationId = try inserted.decode(column: "id", as: UUID.self)
       }
 
-      // Lock affected matches in deterministic ID order to prevent deadlocks when two past
-      // opponents delete their accounts concurrently.
+      // Lock affected matches in deterministic ID order with FOR NO KEY UPDATE to serialize
+      // concurrent deletions of two past opponents without blocking concurrent SELECT reads.
       _ = try await sql.raw(
         """
         SELECT id FROM matches
         WHERE id IN (SELECT match_id FROM match_players WHERE user_id = \(bind: userId))
         ORDER BY id
-        FOR SHARE
+        FOR NO KEY UPDATE
         """
       ).all()
 

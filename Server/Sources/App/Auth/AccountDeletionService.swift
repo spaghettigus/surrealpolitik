@@ -30,45 +30,55 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
 
   @discardableResult
   public func deleteAccount(
-    userId: UUID, enqueueRevocation: Bool
+    userId: UUID, enqueueRevocation: Bool, retryOnActiveMatch: Bool = false
   ) async throws -> AccountDeletionResult {
-    // 1. Evict user from matchmaking queue and wait for any in-flight pairing involving them.
-    await matchmaker.evictUser(userId, waitForInFlightPairing: true)
+    let maxAttempts = retryOnActiveMatch ? 2 : 1
+    var lastResult: AccountDeletionResult = .notFound
 
-    // 2. If user has an active match, load/takeover the room and execute the quit-forfeit path
-    //    so the opponent receives matchFinished and Postgres commits the finished match.
-    //    Retry once if a local room was fenced out mid-drain before the forfeit committed.
-    for attempt in 0..<2 {
-      guard let matchId = try await store.findActiveMatch(for: userId) else { break }
-      do {
-        let room = try await registry.roomForReconnect(matchId: matchId)
-        if let seat = room.seats.seat(of: userId) {
-          await room.forfeitQuitAndWait(seat: seat)
+    for deletionAttempt in 0..<maxAttempts {
+      // 1. Evict user from matchmaking queue and wait for any in-flight pairing involving them.
+      await matchmaker.evictUser(userId, waitForInFlightPairing: true)
+
+      // 2. If user has an active match, load/takeover the room and execute the quit-forfeit path
+      //    so the opponent receives matchFinished and Postgres commits the finished match.
+      //    Retry once if a local room was fenced out mid-drain before the forfeit committed.
+      for attempt in 0..<2 {
+        guard let matchId = try await store.findActiveMatch(for: userId) else { break }
+        do {
+          let room = try await registry.roomForReconnect(matchId: matchId)
+          if let seat = room.seats.seat(of: userId) {
+            await room.forfeitQuitAndWait(seat: seat)
+          }
+        } catch MatchStoreError.matchNotInProgress, MatchStoreError.matchVoided {
+          // The match already ended between lookup and takeover; proceed to the atomic transaction.
+          break
+        } catch RoomRegistryError.draining {
+          throw RoomRegistryError.draining
+        } catch {
+          logger.warning(
+            "Could not forfeit active match \(matchId) on attempt \(attempt + 1): \(String(reflecting: type(of: error)))"
+          )
         }
-      } catch MatchStoreError.matchNotInProgress, MatchStoreError.matchVoided {
-        // The match already ended between lookup and takeover; proceed to the atomic transaction.
+      }
+
+      // 3. Run the atomic deletion and scrub transaction.
+      do {
+        lastResult = try await store.deleteAccount(
+          userId: userId, enqueueRevocation: enqueueRevocation)
         break
-      } catch RoomRegistryError.draining {
-        throw RoomRegistryError.draining
-      } catch {
-        logger.warning(
-          "Could not forfeit active match \(matchId) on attempt \(attempt + 1): \(String(reflecting: type(of: error)))"
-        )
+      } catch MatchStoreError.activeMatchInProgress where deletionAttempt + 1 < maxAttempts {
+        continue
       }
     }
-
-    // 3. Run the atomic deletion and scrub transaction.
-    let result = try await store.deleteAccount(
-      userId: userId, enqueueRevocation: enqueueRevocation)
 
     // 4. Close any live WebSocket for this user with 4004 (unauthorized).
     await connections.closeUser(userId, code: .unauthorized)
 
     // 5. Attempt inline Apple /auth/revoke once for ONLY the newly enqueued row.
-    if enqueueRevocation, case .deleted(let revocationId) = result, let revocationId {
+    if enqueueRevocation, case .deleted(let revocationId) = lastResult, let revocationId {
       await revocationOutbox?.processRevocation(id: revocationId)
     }
 
-    return result
+    return lastResult
   }
 }

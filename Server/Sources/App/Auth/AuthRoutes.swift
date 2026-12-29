@@ -110,12 +110,17 @@ enum AuthRoutes {
         _ = try await runtime.store.revokeAllSessions(for: userId, createdBefore: nil)
         await runtime.connections.closeUser(userId, code: .unauthorized)
         do {
-          _ = try await accountDeletion.deleteAccount(userId: userId, enqueueRevocation: false)
-        } catch MatchStoreError.activeMatchInProgress, RoomRegistryError.draining {
+          _ = try await accountDeletion.deleteAccount(
+            userId: userId, enqueueRevocation: false, retryOnActiveMatch: true)
+        } catch MatchStoreError.activeMatchInProgress {
           // Return 503 so Apple retries the S2S notification instead of dropping it on 4xx.
           return try errorResponse(
             .serviceUnavailable, code: .activeMatchInProgress,
             message: "Account deletion could not complete right now; retry shortly.")
+        } catch RoomRegistryError.draining {
+          return try errorResponse(
+            .serviceUnavailable, code: .internalError,
+            message: "Server is restarting; retry shortly.")
         }
       default:
         break

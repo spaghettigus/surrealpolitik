@@ -636,6 +636,7 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
     cachedJWKS = fresh
     cachedAt = clock.now
     lastFailedRefreshAt = nil
+    lastForcedRefetchFailed = false
     return fresh
   }
 

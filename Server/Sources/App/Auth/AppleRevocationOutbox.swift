@@ -92,8 +92,10 @@ public struct HTTPAppleTokenRevoker: AppleTokenRevoking {
 public actor AppleRevocationOutbox<C: Clock> where C.Duration == Duration {
   public static var defaultSweepInterval: Duration { .seconds(30) }
   public static var initialBackoffSeconds: Int { 30 }
+  public static var configErrorBackoffSeconds: Int { 300 }
   public static var maxBackoffSeconds: Int { 3_600 }
   public static var claimLeaseSeconds: Int { 60 }
+  public static var claimBatchSize: Int { 5 }
   public static var maxAttempts: Int { 20 }
   public static var stopWaitDeadline: Duration { .seconds(2) }
 
@@ -184,7 +186,7 @@ public actor AppleRevocationOutbox<C: Clock> where C.Duration == Duration {
     let due: [AppleRevocationRecord]
     do {
       due = try await store.claimDueAppleRevocations(
-        limit: 20, leaseSeconds: Self.claimLeaseSeconds)
+        limit: Self.claimBatchSize, leaseSeconds: Self.claimLeaseSeconds)
     } catch {
       logger.error(
         "Failed to claim due Apple revocations: \(String(reflecting: type(of: error)))")
@@ -218,7 +220,8 @@ public actor AppleRevocationOutbox<C: Clock> where C.Duration == Duration {
       clientSecret = try await mintClientSecret()
     } catch {
       // Missing previous key or client-secret misconfiguration must not burn retry attempts.
-      let delay = Self.backoffSeconds(forAttempt: record.attempts)
+      let delay = max(
+        Self.configErrorBackoffSeconds, Self.backoffSeconds(forAttempt: record.attempts))
       logger.error(
         "Apple revocation \(record.id) deferred by configuration/cipher error (\(String(reflecting: type(of: error)))); retrying in \(delay)s without incrementing attempts"
       )
@@ -230,7 +233,8 @@ public actor AppleRevocationOutbox<C: Clock> where C.Duration == Duration {
       try await revoker.revokeRefreshToken(refreshToken, clientSecret: clientSecret)
       try await store.deleteAppleRevocation(id: record.id)
     } catch AppleRevocationError.configurationFailed(let reason) {
-      let delay = Self.backoffSeconds(forAttempt: record.attempts)
+      let delay = max(
+        Self.configErrorBackoffSeconds, Self.backoffSeconds(forAttempt: record.attempts))
       logger.error(
         "Apple revocation \(record.id) deferred by configuration error (\(reason)); retrying in \(delay)s without incrementing attempts"
       )

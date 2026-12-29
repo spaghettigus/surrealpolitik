@@ -34,7 +34,8 @@ public struct DebateView: View {
       // Perspective stage floor sweeps across the lower ~43% so candidates stand tall in the upper
       // stage while their knees, shoes, and oak boards softly ghost through the frosted overlay tray.
       // Neither height nor vertical position changes between Turn and Reveal (zero jump!).
-      let floorH = max(210, h * arena.floorHeightFraction)
+      let floorFraction: CGFloat = isRegular ? 0.38 : arena.floorHeightFraction
+      let floorH = max(210, h * floorFraction)
       let avatarFraction: CGFloat =
         if isRegular {
           arena.avatarHeightFractionRegular
@@ -120,7 +121,7 @@ public struct DebateView: View {
               RevealSurrealOverlay(
                 winner: resolution.winner,
                 deltaText: deltaVal,
-                avatarHeight: avatarH * 0.84
+                avatarHeight: avatarH * 0.96
               )
               .padding(.bottom, avatarBottomPadding)
               .id(resolution.turnIndex)

@@ -41,14 +41,14 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
   public let revealBubbleStyle: RevealBubbleStyle
 
   public init(
-    trayBackgroundOpacity: Double = 0.84,
+    trayBackgroundOpacity: Double = 0.82,
     trayUsesMaterialBlur: Bool = true,
-    floorHeightFraction: CGFloat = 0.43,
-    avatarHeightFractionSE: CGFloat = 0.44,
-    avatarHeightFractionPhone: CGFloat = 0.45,
+    floorHeightFraction: CGFloat = 0.52,
+    avatarHeightFractionSE: CGFloat = 0.45,
+    avatarHeightFractionPhone: CGFloat = 0.46,
     avatarHeightFractionRegular: CGFloat = 0.47,
-    avatarStandBottomFractionSE: CGFloat = 0.35,
-    avatarStandBottomFractionPhone: CGFloat = 0.31,
+    avatarStandBottomFractionSE: CGFloat = 0.44,
+    avatarStandBottomFractionPhone: CGFloat = 0.40,
     avatarStandBottomFractionRegular: CGFloat = 0.27,
     avatarOverlapFraction: CGFloat = 0.30,
     wheelMaxDiameterPhone: CGFloat = 252,
@@ -73,21 +73,21 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
   }
 
   public static let frostedEditorial = DebateArenaMetrics(
-    trayBackgroundOpacity: 0.84,
+    trayBackgroundOpacity: 0.82,
     trayUsesMaterialBlur: true,
     quotePlacement: .aboveDial,
     revealBubbleStyle: .winnerOnStage
   )
 
   public static let sheerStage = DebateArenaMetrics(
-    trayBackgroundOpacity: 0.72,
+    trayBackgroundOpacity: 0.66,
     trayUsesMaterialBlur: true,
     quotePlacement: .aboveDial,
     revealBubbleStyle: .winnerOnStage
   )
 
   public static let belowDialFooter = DebateArenaMetrics(
-    trayBackgroundOpacity: 0.84,
+    trayBackgroundOpacity: 0.82,
     trayUsesMaterialBlur: true,
     quotePlacement: .belowDial,
     revealBubbleStyle: .inFooter

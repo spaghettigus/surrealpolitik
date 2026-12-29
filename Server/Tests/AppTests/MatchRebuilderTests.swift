@@ -8,7 +8,11 @@ import Testing
 struct MatchRebuilderTests {
   private func played() async throws -> (bundle: PersistedMatchBundle, state: MatchState) {
     let store = InMemoryMatchStore()
-    var room = try await Room(store: store, input: Fixtures.input(UUID(), UUID()))
+    let p1 = UUID()
+    let p2 = UUID()
+    await store.addUser(p1, rating: 1_200)
+    await store.addUser(p2, rating: 1_200)
+    var room = try await Room(store: store, input: Fixtures.input(p1, p2))
     try await room.playIntoSuddenDeath()
     return (try await store.loadMatch(matchId: room.matchId), room.state)
   }

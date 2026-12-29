@@ -7,6 +7,7 @@ import VaporTesting
 
 private let tables = [
   "users", "user_sessions", "seasons", "matches", "match_players", "match_turns",
+  "auth_nonces", "apple_revocations",
 ]
 
 private let user1 = "'00000000-0000-0000-0000-000000000001'"
@@ -16,15 +17,20 @@ private let match2 = "'00000000-0000-0000-0000-0000000000a2'"
 private let nobody = "'00000000-0000-0000-0000-0000000000ff'"
 private let hash = "decode(repeat('ab', 32), 'hex')"
 
+private let revocation1 = "'00000000-0000-0000-0000-0000000000e1'"
+private let revocation2 = "'00000000-0000-0000-0000-0000000000e2'"
+
 /// Valid rows that every violation below starts from.
 private let seed = [
-  "INSERT INTO users VALUES (\(user1), 'Ada', 1200, 1200, NULL, now(), now())",
-  "INSERT INTO users VALUES (\(user2), NULL, 1200, 1200, '{}', now(), now())",
+  "INSERT INTO users (id, username, current_season_elo, lifetime_best_elo, look, created_at, updated_at, apple_sub) VALUES (\(user1), 'Ada', 1200, 1200, NULL, now(), now(), 'apple-sub-1')",
+  "INSERT INTO users (id, username, current_season_elo, lifetime_best_elo, look, created_at, updated_at) VALUES (\(user2), NULL, 1200, 1200, '{}', now(), now())",
   "INSERT INTO user_sessions VALUES (\(user1), \(user1), \(hash), now(), now() + interval '1 day')",
   "INSERT INTO seasons VALUES ('2026-Q4', '2026-10-01Z', '2027-01-01Z')",
   match(match1), match(match2),
   player(match1, 1, user1, active: true),
   turn(match1, 0, resolved: false),
+  "INSERT INTO auth_nonces (nonce_hash, expires_at) VALUES (\(hash), now() + interval '5 minutes')",
+  "INSERT INTO apple_revocations (id, refresh_token_enc, token_key_version) VALUES (\(revocation1), decode('deadbeef', 'hex'), 1)",
 ]
 
 private func match(
@@ -109,6 +115,36 @@ private let violations: [Violation] = [
   check("users_current_season_elo_check", user(elo: -1)),
   check("users_lifetime_best_elo_check", user(best: -1)),
   check("users_look_check", user(look: "'[]'")),
+  unique(
+    "users_apple_sub_key",
+    "INSERT INTO users (id, apple_sub, created_at, updated_at) VALUES (\(newUser), 'apple-sub-1', now(), now())"
+  ),
+  check(
+    "users_apple_sub_shape",
+    "INSERT INTO users (id, apple_sub, created_at, updated_at) VALUES (\(newUser), '', now(), now())"
+  ),
+  check(
+    "users_apple_sub_shape",
+    "INSERT INTO users (id, apple_sub, created_at, updated_at) VALUES (\(newUser), repeat('x', 256), now(), now())"
+  ),
+  check(
+    "users_apple_token_shape",
+    "INSERT INTO users (id, apple_refresh_token_enc, created_at, updated_at) VALUES (\(newUser), decode('abcd', 'hex'), now(), now())"
+  ),
+  check(
+    "users_apple_token_shape",
+    "INSERT INTO users (id, apple_token_key_version, created_at, updated_at) VALUES (\(newUser), 1, now(), now())"
+  ),
+  check("users_username_shape", user("'1bad'")),
+  check("users_username_shape", user("'ab'")),
+  check(
+    "users_consent_shape",
+    "INSERT INTO users (id, bases_consent_version, created_at, updated_at) VALUES (\(newUser), 1, now(), now())"
+  ),
+  check(
+    "users_consent_shape",
+    "INSERT INTO users (id, bases_consent_at, created_at, updated_at) VALUES (\(newUser), now(), now(), now())"
+  ),
 
   unique("user_sessions_pkey", session(id: user1)),
   unique("user_sessions_token_hash_key", session(hash: hash)),
@@ -187,6 +223,24 @@ private let violations: [Violation] = [
     "match_turns_resolved_shape",
     "UPDATE match_turns SET p1_delta_half_points = 1 WHERE match_id = \(match1)"),
   unique("match_turns_one_open_per_match", turn(match1, 1, resolved: false)),
+
+  unique(
+    "auth_nonces_pkey",
+    "INSERT INTO auth_nonces (nonce_hash, expires_at) VALUES (\(hash), now() + interval '5 minutes')"
+  ),
+  check(
+    "auth_nonces_nonce_hash_check",
+    "INSERT INTO auth_nonces (nonce_hash, expires_at) VALUES (decode('abcd', 'hex'), now() + interval '5 minutes')"
+  ),
+
+  unique(
+    "apple_revocations_pkey",
+    "INSERT INTO apple_revocations (id, refresh_token_enc, token_key_version) VALUES (\(revocation1), decode('beef', 'hex'), 1)"
+  ),
+  check(
+    "apple_revocations_attempts_check",
+    "INSERT INTO apple_revocations (id, refresh_token_enc, token_key_version, attempts) VALUES (\(revocation2), decode('beef', 'hex'), 1, -1)"
+  ),
 ]
 
 /// Rebuilds the schema from the current migrations, so an edited statement is really exercised.
@@ -210,7 +264,7 @@ private func existing(_ sql: any SQLDatabase) async throws -> [String] {
 }
 
 extension PostgresSuite {
-  @Suite("Migrations M1-M6")
+  @Suite("Migrations M1-M6, M8-M9")
   struct MigrationTests {
     @Test("Up, down and up again")
     func roundTrip() async throws {
@@ -285,6 +339,58 @@ extension PostgresSuite {
         try await sql.raw("DELETE FROM matches").run()
         #expect(try await count("match_players") == 0)
         #expect(try await count("match_turns") == 0)
+      }
+    }
+
+    @Test("Reverting M8 preserves the users table and its rows, and re-migrates cleanly")
+    func m8RevertPreservesUsers() async throws {
+      try await withFreshSchema { app, sql in
+        try await sql.raw(
+          """
+          INSERT INTO users (id, username, current_season_elo, lifetime_best_elo,
+                             apple_sub, bases_consent_version, bases_consent_at,
+                             created_at, updated_at)
+          VALUES (\(unsafeRaw: user1), 'Ada', 1350, 1400, 'sub-keep', 1, now(), now(), now())
+          """
+        ).run()
+
+        let m8 = M8AlterUsersForAuth()
+        try await m8.revert(on: app.db(.psql))
+
+        // `users` table and row must survive M8 revert!
+        let survived = try await sql.raw(
+          "SELECT username, current_season_elo FROM users WHERE id = \(unsafeRaw: user1)"
+        ).first()
+        #expect(try #require(survived).decode(column: "username", as: String.self) == "Ada")
+        #expect(try #require(survived).decode(column: "current_season_elo", as: Int.self) == 1350)
+
+        // Added M8 columns and index must be gone.
+        let remainingColumns = try await sql.raw(
+          """
+          SELECT count(*) AS n FROM information_schema.columns
+          WHERE table_name = 'users'
+            AND column_name IN ('apple_sub', 'apple_refresh_token_enc', 'apple_token_key_version',
+                                'username_changed_at', 'bases_consent_version', 'bases_consent_at')
+          """
+        ).first()
+        #expect(try #require(remainingColumns).decode(column: "n", as: Int.self) == 0)
+
+        let indexExists = try await sql.raw(
+          "SELECT to_regclass('users_apple_sub_key') IS NOT NULL AS found"
+        ).first()
+        #expect(try #require(indexExists).decode(column: "found", as: Bool.self) == false)
+
+        // Re-running M8 prepare restores the columns and constraints cleanly.
+        try await m8.prepare(on: app.db(.psql))
+        let restoredColumns = try await sql.raw(
+          """
+          SELECT count(*) AS n FROM information_schema.columns
+          WHERE table_name = 'users'
+            AND column_name IN ('apple_sub', 'apple_refresh_token_enc', 'apple_token_key_version',
+                                'username_changed_at', 'bases_consent_version', 'bases_consent_at')
+          """
+        ).first()
+        #expect(try #require(restoredColumns).decode(column: "n", as: Int.self) == 6)
       }
     }
   }

@@ -169,9 +169,85 @@ final class FlakyStore: MatchStore {
     await beforeLookup.withLock { $0 }?()
     return try await base.authenticateSession(bearerToken: bearerToken)
   }
+  func isSessionActive(tokenHash: Data) async throws -> Bool {
+    try await base.isSessionActive(tokenHash: tokenHash)
+  }
   func loadUserRating(userId: UUID) async throws -> Int? {
     try await base.loadUserRating(userId: userId)
   }
+  func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo? {
+    try await base.loadUserQueueInfo(userId: userId)
+  }
+  func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date {
+    try await base.storeAuthNonce(hash: hash, ttlSeconds: ttlSeconds)
+  }
+  func consumeAuthNonce(hash: Data) async throws -> Bool {
+    try await base.consumeAuthNonce(hash: hash)
+  }
+  @discardableResult
+  func purgeExpiredAuthNonces() async throws -> Int {
+    try await base.purgeExpiredAuthNonces()
+  }
+  func signInWithApple(
+    appleSub: String, encryptedRefreshToken: Data, tokenKeyVersion: Int16,
+    sessionTokenHash: Data, sessionLifetimeDays: Int
+  ) async throws -> AppleSignInResult {
+    try await base.signInWithApple(
+      appleSub: appleSub, encryptedRefreshToken: encryptedRefreshToken,
+      tokenKeyVersion: tokenKeyVersion, sessionTokenHash: sessionTokenHash,
+      sessionLifetimeDays: sessionLifetimeDays)
+  }
+  func revokeSession(bearerToken: String) async throws {
+    try await base.revokeSession(bearerToken: bearerToken)
+  }
+  func revokeAllSessions(for userId: UUID, createdBefore: Date?) async throws -> Int {
+    try await base.revokeAllSessions(for: userId, createdBefore: createdBefore)
+  }
+  func loadAccountProfile(userId: UUID) async throws -> AccountProfile? {
+    try await base.loadAccountProfile(userId: userId)
+  }
+  func updateUsername(userId: UUID, username: String) async throws -> AccountProfile {
+    try await base.updateUsername(userId: userId, username: username)
+  }
+  func updateConsent(userId: UUID, version: Int) async throws -> AccountProfile {
+    try await base.updateConsent(userId: userId, version: version)
+  }
+  func withdrawConsent(userId: UUID) async throws -> AccountProfile {
+    try await base.withdrawConsent(userId: userId)
+  }
+  func findUserId(byAppleSub appleSub: String) async throws -> UUID? {
+    try await base.findUserId(byAppleSub: appleSub)
+  }
+  func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws -> AccountDeletionResult {
+    try await base.deleteAccount(userId: userId, enqueueRevocation: enqueueRevocation)
+  }
+  func claimDueAppleRevocations(limit: Int, leaseSeconds: Int) async throws
+    -> [AppleRevocationRecord]
+  {
+    try await base.claimDueAppleRevocations(limit: limit, leaseSeconds: leaseSeconds)
+  }
+  func claimAppleRevocation(id: UUID, leaseSeconds: Int) async throws -> AppleRevocationRecord? {
+    try await base.claimAppleRevocation(id: id, leaseSeconds: leaseSeconds)
+  }
+  func deleteAppleRevocation(id: UUID) async throws {
+    try await base.deleteAppleRevocation(id: id)
+  }
+  func recordAppleRevocationFailure(
+    id: UUID, nextAttemptDelaySeconds: Int, incrementAttempts: Bool
+  ) async throws {
+    try await base.recordAppleRevocationFailure(
+      id: id, nextAttemptDelaySeconds: nextAttemptDelaySeconds,
+      incrementAttempts: incrementAttempts)
+  }
+  #if DEBUG
+    func createDebugTestSession(
+      handle: String, withConsent: Bool, sessionTokenHash: Data, sessionLifetimeDays: Int
+    ) async throws -> AppleSignInResult {
+      try await base.createDebugTestSession(
+        handle: handle, withConsent: withConsent, sessionTokenHash: sessionTokenHash,
+        sessionLifetimeDays: sessionLifetimeDays)
+    }
+  #endif
 }
 
 /// The whole engine on a test clock and the in-memory store.

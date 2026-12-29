@@ -1,21 +1,38 @@
 import Foundation
 import GameCore
+import GameWire
 
 /// The `MatchStore` fake for actor tests. It keeps the same refusals as Postgres for the store's
 /// write paths; it does not model foreign keys.
 public actor InMemoryMatchStore: MatchStore {
   private struct Session {
     var userId: UUID
+    var createdAt: Date
     var expiresAt: Date
     var revoked: Bool
+  }
+
+  private struct UserRecord {
+    var id: UUID
+    var username: String?
+    var usernameChangedAt: Date?
+    var appleSub: String?
+    var encryptedRefreshToken: Data?
+    var tokenKeyVersion: Int16?
+    var currentSeasonElo: Int
+    var lifetimeBestElo: Int
+    var consentVersion: Int?
+    var consentAt: Date?
   }
 
   private let now: @Sendable () -> Date
   private var beforeWrite: (@Sendable () async -> Void)?
   private var matches: [UUID: PersistedMatchBundle] = [:]
-  /// Ratings by user.
-  private var users: [UUID: Int] = [:]
+  private var matchFinishedAt: [UUID: Date] = [:]
+  private var users: [UUID: UserRecord] = [:]
   private var sessions: [Data: Session] = [:]
+  private var nonces: [Data: Date] = [:]
+  private var appleRevocations: [UUID: AppleRevocationRecord] = [:]
 
   public init(now: @escaping @Sendable () -> Date = { Date() }) {
     self.now = now
@@ -34,13 +51,63 @@ public actor InMemoryMatchStore: MatchStore {
     }
   }
 
-  public func addUser(_ userId: UUID, rating: Int) {
-    users[userId] = rating
+  public func addUser(
+    _ userId: UUID,
+    rating: Int,
+    username: String? = nil,
+    consentVersion: Int? = GameWire.currentConsentVersion
+  ) {
+    let defaultName = "P\(userId.uuidString.replacingOccurrences(of: "-", with: "").prefix(8))"
+    let resolvedName = username ?? defaultName
+    users[userId] = UserRecord(
+      id: userId,
+      username: resolvedName,
+      usernameChangedAt: nil,
+      appleSub: nil,
+      encryptedRefreshToken: nil,
+      tokenKeyVersion: nil,
+      currentSeasonElo: rating,
+      lifetimeBestElo: rating,
+      consentVersion: consentVersion,
+      consentAt: consentVersion == nil ? nil : now())
   }
 
-  public func addSession(token: String, userId: UUID, expiresAt: Date, revoked: Bool = false) {
+  public func addRawUser(
+    _ userId: UUID,
+    rating: Int = 1_200,
+    username: String? = nil,
+    usernameChangedAt: Date? = nil,
+    consentVersion: Int? = nil
+  ) {
+    users[userId] = UserRecord(
+      id: userId,
+      username: username,
+      usernameChangedAt: usernameChangedAt,
+      appleSub: nil,
+      encryptedRefreshToken: nil,
+      tokenKeyVersion: nil,
+      currentSeasonElo: rating,
+      lifetimeBestElo: rating,
+      consentVersion: consentVersion,
+      consentAt: consentVersion == nil ? nil : now())
+  }
+
+  public func addSession(
+    token: String, userId: UUID, expiresAt: Date, revoked: Bool = false, createdAt: Date? = nil
+  ) {
     sessions[SessionTokenHasher.hash(token)] = Session(
-      userId: userId, expiresAt: expiresAt, revoked: revoked)
+      userId: userId, createdAt: createdAt ?? now(), expiresAt: expiresAt, revoked: revoked)
+  }
+
+  public func storedSessionExpiry(for token: String) -> Date? {
+    sessions[SessionTokenHasher.hash(token)]?.expiresAt
+  }
+
+  public func storedEncryptedRefreshToken(for userId: UUID) -> (Data, Int16)? {
+    guard let user = users[userId], let enc = user.encryptedRefreshToken,
+      let ver = user.tokenKeyVersion
+    else { return nil }
+    return (enc, ver)
   }
 
   // Each write awaits the hook first, then validates and mutates without suspending again.
@@ -53,6 +120,17 @@ public actor InMemoryMatchStore: MatchStore {
     }
     let first = input.playerOne.userId
     let second = input.playerTwo.userId
+    for userId in [first, second] {
+      guard let user = users[userId] else {
+        throw MatchStoreError.accountNotFound
+      }
+      guard let username = user.username, !username.isEmpty else {
+        throw MatchStoreError.usernameRequired(userId: userId)
+      }
+      guard user.consentVersion == GameWire.currentConsentVersion else {
+        throw MatchStoreError.consentRequired(userId: userId)
+      }
+    }
     if activeMatch(for: first) != nil {
       throw MatchStoreError.userAlreadyInActiveMatch(userId: first)
     }
@@ -69,7 +147,8 @@ public actor InMemoryMatchStore: MatchStore {
     ].map { seat, player, bases in
       PersistedMatchPlayer(
         seat: seat, userId: player.userId, isActive: true, bases: bases, look: player.look,
-        halfPoints: 0, eloBefore: player.eloBefore)
+        halfPoints: 0, eloBefore: player.eloBefore,
+        username: player.username ?? users[player.userId]?.username)
     }
     matches[input.matchId] = PersistedMatchBundle(
       matchId: input.matchId, seasonId: seasonId, status: .inProgress, roomEpoch: 1,
@@ -139,7 +218,8 @@ public actor InMemoryMatchStore: MatchStore {
       openedAt = opened
       deadlineAt = deadline
     case .finish(let finish):
-      Self.finish(&match, finish)
+      self.finish(&match, finish)
+      matchFinishedAt[write.matchId] = txnNow
     }
     matches[write.matchId] = match
     return TurnResolutionReceipt(txnNow: txnNow, nextOpenedAt: openedAt, nextDeadlineAt: deadlineAt)
@@ -149,9 +229,10 @@ public actor InMemoryMatchStore: MatchStore {
     await beforeWrite?()
     var match = try fenced(write.matchId, epoch: write.roomEpoch)
     match.turns.removeAll { $0.result == nil }
-    Self.finish(
+    self.finish(
       &match,
       MatchFinishInput(outcome: .winner(write.quitter.opponent), endReason: .forfeitQuit))
+    matchFinishedAt[write.matchId] = now()
     matches[write.matchId] = match
   }
 
@@ -177,7 +258,12 @@ public actor InMemoryMatchStore: MatchStore {
     var match = try fenced(matchId, epoch: epoch)
     match.turns.removeAll { $0.result == nil }
     match.status = .voided
-    for player in match.players.indices { match.players[player].isActive = false }
+    for player in match.players.indices {
+      match.players[player].isActive = false
+      if let userId = match.players[player].userId, users[userId]?.consentVersion == nil {
+        match.players[player].bases = nil
+      }
+    }
     matches[matchId] = match
   }
 
@@ -207,7 +293,12 @@ public actor InMemoryMatchStore: MatchStore {
   }
 
   public func loadMatch(matchId: UUID) async throws -> PersistedMatchBundle {
-    guard let match = matches[matchId] else { throw MatchStoreError.matchNotFound }
+    guard var match = matches[matchId] else { throw MatchStoreError.matchNotFound }
+    for index in match.players.indices {
+      if let userId = match.players[index].userId, let storedName = users[userId]?.username {
+        match.players[index].username = storedName
+      }
+    }
     return match
   }
 
@@ -230,14 +321,396 @@ public actor InMemoryMatchStore: MatchStore {
   }
 
   public func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser? {
-    guard let session = sessions[SessionTokenHasher.hash(bearerToken)], !session.revoked,
-      session.expiresAt > now()
-    else { return nil }
-    return AuthenticatedUser(userId: session.userId)
+    let hash = SessionTokenHasher.hash(bearerToken)
+    let current = now()
+    guard var session = sessions[hash], !session.revoked, session.expiresAt > current else {
+      return nil
+    }
+    let slideThreshold = current.addingTimeInterval(89 * 86_400)
+    if session.expiresAt < slideThreshold {
+      session.expiresAt = current.addingTimeInterval(90 * 86_400)
+      sessions[hash] = session
+    }
+    return AuthenticatedUser(userId: session.userId, sessionTokenHash: hash)
+  }
+
+  public func isSessionActive(tokenHash: Data) async throws -> Bool {
+    guard let session = sessions[tokenHash] else { return false }
+    return !session.revoked && session.expiresAt > now()
   }
 
   public func loadUserRating(userId: UUID) async throws -> Int? {
-    users[userId]
+    users[userId]?.currentSeasonElo
+  }
+
+  public func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo? {
+    guard let user = users[userId] else { return nil }
+    return UserQueueInfo(
+      username: user.username, consentVersion: user.consentVersion, rating: user.currentSeasonElo)
+  }
+
+  public func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date {
+    let expiresAt = now().addingTimeInterval(Double(ttlSeconds))
+    nonces[hash] = expiresAt
+    return expiresAt
+  }
+
+  public func consumeAuthNonce(hash: Data) async throws -> Bool {
+    guard let expiresAt = nonces.removeValue(forKey: hash), expiresAt > now() else {
+      return false
+    }
+    return true
+  }
+
+  @discardableResult
+  public func purgeExpiredAuthNonces() async throws -> Int {
+    let current = now()
+    let expiredKeys = nonces.compactMap { key, expiresAt in
+      expiresAt <= current ? key : nil
+    }
+    for key in expiredKeys {
+      nonces.removeValue(forKey: key)
+    }
+    return expiredKeys.count
+  }
+
+  public func signInWithApple(
+    appleSub: String,
+    encryptedRefreshToken: Data,
+    tokenKeyVersion: Int16,
+    sessionTokenHash: Data,
+    sessionLifetimeDays: Int
+  ) async throws -> AppleSignInResult {
+    let userId: UUID
+    if let existing = users.values.first(where: { $0.appleSub == appleSub }) {
+      var updated = existing
+      updated.encryptedRefreshToken = encryptedRefreshToken
+      updated.tokenKeyVersion = tokenKeyVersion
+      users[existing.id] = updated
+      userId = existing.id
+    } else {
+      userId = UUID()
+      users[userId] = UserRecord(
+        id: userId,
+        username: nil,
+        usernameChangedAt: nil,
+        appleSub: appleSub,
+        encryptedRefreshToken: encryptedRefreshToken,
+        tokenKeyVersion: tokenKeyVersion,
+        currentSeasonElo: 1_200,
+        lifetimeBestElo: 1_200,
+        consentVersion: nil,
+        consentAt: nil)
+    }
+    let current = now()
+    let expiresAt = current.addingTimeInterval(Double(sessionLifetimeDays) * 86_400)
+    sessions[sessionTokenHash] = Session(
+      userId: userId, createdAt: current, expiresAt: expiresAt, revoked: false)
+    return AppleSignInResult(userId: userId, expiresAt: expiresAt)
+  }
+
+  public func revokeSession(bearerToken: String) async throws {
+    let hash = SessionTokenHasher.hash(bearerToken)
+    if var session = sessions[hash] {
+      session.revoked = true
+      sessions[hash] = session
+    }
+  }
+
+  @discardableResult
+  public func revokeAllSessions(for userId: UUID, createdBefore: Date? = nil) async throws -> Int {
+    var count = 0
+    for (hash, var session) in sessions where session.userId == userId && !session.revoked {
+      if let createdBefore, session.createdAt > createdBefore { continue }
+      session.revoked = true
+      sessions[hash] = session
+      count += 1
+    }
+    return count
+  }
+
+  public func loadAccountProfile(userId: UUID) async throws -> AccountProfile? {
+    guard let user = users[userId] else { return nil }
+    let current = now()
+    let nextChangeAt: Date? = user.usernameChangedAt.flatMap { changedAt in
+      let deadline = changedAt.addingTimeInterval(
+        Double(UsernamePolicy.changeCooldownDays) * 86_400)
+      return deadline > current ? deadline : nil
+    }
+    let lastMatch = lastMatchSummary(for: userId)
+    return AccountProfile(
+      userId: user.id,
+      username: user.username,
+      usernameNextChangeAt: nextChangeAt,
+      currentSeasonElo: user.currentSeasonElo,
+      lifetimeBestElo: user.lifetimeBestElo,
+      consentVersion: user.consentVersion,
+      requiredConsentVersion: GameWire.currentConsentVersion,
+      activeMatchId: activeMatch(for: userId),
+      lastMatch: lastMatch)
+  }
+
+  public func updateUsername(userId: UUID, username: String) async throws -> AccountProfile {
+    guard var user = users[userId] else { throw MatchStoreError.accountNotFound }
+    let current = now()
+    let isFirstClaim = user.username == nil && user.usernameChangedAt == nil
+    if !isFirstClaim, let changedAt = user.usernameChangedAt {
+      let deadline = changedAt.addingTimeInterval(
+        Double(UsernamePolicy.changeCooldownDays) * 86_400)
+      if deadline > current {
+        throw MatchStoreError.usernameCooldown(retryAfter: deadline)
+      }
+    }
+    let lowered = username.lowercased()
+    if users.values.contains(where: { $0.id != userId && $0.username?.lowercased() == lowered }) {
+      throw MatchStoreError.usernameTaken
+    }
+    user.username = username
+    user.usernameChangedAt = current
+    users[userId] = user
+    guard let profile = try await loadAccountProfile(userId: userId) else {
+      throw MatchStoreError.accountNotFound
+    }
+    return profile
+  }
+
+  public func updateConsent(userId: UUID, version: Int) async throws -> AccountProfile {
+    guard version == GameWire.currentConsentVersion else {
+      throw MatchStoreError.invalidConsentVersion
+    }
+    guard var user = users[userId] else { throw MatchStoreError.accountNotFound }
+    user.consentVersion = version
+    user.consentAt = now()
+    users[userId] = user
+    guard let profile = try await loadAccountProfile(userId: userId) else {
+      throw MatchStoreError.accountNotFound
+    }
+    return profile
+  }
+
+  public func withdrawConsent(userId: UUID) async throws -> AccountProfile {
+    guard var user = users[userId] else { throw MatchStoreError.accountNotFound }
+    user.consentVersion = nil
+    user.consentAt = nil
+    users[userId] = user
+    for (matchId, var match) in matches where match.status == .finished {
+      var changed = false
+      for index in match.players.indices
+      where match.players[index].userId == userId && !match.players[index].isActive {
+        match.players[index].bases = nil
+        changed = true
+      }
+      if changed { matches[matchId] = match }
+    }
+    guard let profile = try await loadAccountProfile(userId: userId) else {
+      throw MatchStoreError.accountNotFound
+    }
+    return profile
+  }
+
+  public func findUserId(byAppleSub appleSub: String) async throws -> UUID? {
+    users.values.first { $0.appleSub == appleSub }?.id
+  }
+
+  public func deleteAccount(userId: UUID, enqueueRevocation: Bool) async throws
+    -> AccountDeletionResult
+  {
+    await beforeWrite?()
+    guard let user = users[userId] else { return .notFound }
+    if activeMatch(for: userId) != nil {
+      throw MatchStoreError.activeMatchInProgress
+    }
+
+    var revocationId: UUID?
+    if enqueueRevocation, let enc = user.encryptedRefreshToken, let ver = user.tokenKeyVersion {
+      let record = AppleRevocationRecord(
+        id: UUID(),
+        encryptedRefreshToken: enc,
+        tokenKeyVersion: ver,
+        attempts: 0,
+        nextAttemptAt: now())
+      appleRevocations[record.id] = record
+      revocationId = record.id
+    }
+
+    for (matchId, var match) in matches {
+      var changed = false
+      for index in match.players.indices where match.players[index].userId == userId {
+        let seat = match.players[index].seat
+        match.players[index].userId = nil
+        match.players[index].bases = nil
+        match.players[index].look = nil
+        match.players[index].eloBefore = nil
+        match.players[index].username = nil
+        for turnIndex in match.turns.indices {
+          if seat == .playerOne {
+            match.turns[turnIndex].p1LatencyMs = nil
+          } else {
+            match.turns[turnIndex].p2LatencyMs = nil
+          }
+        }
+        changed = true
+      }
+      if changed { matches[matchId] = match }
+    }
+
+    sessions = sessions.filter { $0.value.userId != userId }
+    users.removeValue(forKey: userId)
+    return .deleted(revocationId: revocationId)
+  }
+
+  public func claimDueAppleRevocations(limit: Int, leaseSeconds: Int) async throws
+    -> [AppleRevocationRecord]
+  {
+    let current = now()
+    let leaseUntil = current.addingTimeInterval(Double(leaseSeconds))
+    let due = appleRevocations.values
+      .filter { $0.nextAttemptAt <= current }
+      .sorted { $0.nextAttemptAt < $1.nextAttemptAt }
+      .prefix(limit)
+    var claimed: [AppleRevocationRecord] = []
+    for record in due {
+      let updated = AppleRevocationRecord(
+        id: record.id,
+        encryptedRefreshToken: record.encryptedRefreshToken,
+        tokenKeyVersion: record.tokenKeyVersion,
+        attempts: record.attempts,
+        nextAttemptAt: leaseUntil)
+      appleRevocations[record.id] = updated
+      claimed.append(updated)
+    }
+    return claimed
+  }
+
+  public func claimAppleRevocation(id: UUID, leaseSeconds: Int) async throws
+    -> AppleRevocationRecord?
+  {
+    let current = now()
+    guard let record = appleRevocations[id], record.nextAttemptAt <= current else {
+      return nil
+    }
+    let updated = AppleRevocationRecord(
+      id: record.id,
+      encryptedRefreshToken: record.encryptedRefreshToken,
+      tokenKeyVersion: record.tokenKeyVersion,
+      attempts: record.attempts,
+      nextAttemptAt: current.addingTimeInterval(Double(leaseSeconds)))
+    appleRevocations[id] = updated
+    return updated
+  }
+
+  public func deleteAppleRevocation(id: UUID) async throws {
+    appleRevocations.removeValue(forKey: id)
+  }
+
+  public func recordAppleRevocationFailure(
+    id: UUID, nextAttemptDelaySeconds: Int, incrementAttempts: Bool
+  ) async throws {
+    guard let existing = appleRevocations[id] else { return }
+    appleRevocations[id] = AppleRevocationRecord(
+      id: existing.id,
+      encryptedRefreshToken: existing.encryptedRefreshToken,
+      tokenKeyVersion: existing.tokenKeyVersion,
+      attempts: existing.attempts + (incrementAttempts ? 1 : 0),
+      nextAttemptAt: now().addingTimeInterval(Double(nextAttemptDelaySeconds)))
+  }
+
+  public func allAppleRevocations() -> [AppleRevocationRecord] {
+    Array(appleRevocations.values)
+  }
+
+  #if DEBUG
+    public func createDebugTestSession(
+      handle: String,
+      withConsent: Bool,
+      sessionTokenHash: Data,
+      sessionLifetimeDays: Int
+    ) async throws -> AppleSignInResult {
+      let sub = "debug-local:\(handle.lowercased())"
+      let current = now()
+      let userId: UUID
+      if var existing = users.values.first(where: { $0.appleSub == sub }) {
+        if existing.username == nil { existing.username = handle }
+        if withConsent {
+          existing.consentVersion = GameWire.currentConsentVersion
+          existing.consentAt = existing.consentAt ?? current
+        }
+        users[existing.id] = existing
+        userId = existing.id
+      } else {
+        userId = UUID()
+        users[userId] = UserRecord(
+          id: userId,
+          username: handle,
+          usernameChangedAt: nil,
+          appleSub: sub,
+          encryptedRefreshToken: nil,
+          tokenKeyVersion: nil,
+          currentSeasonElo: 1_200,
+          lifetimeBestElo: 1_200,
+          consentVersion: withConsent ? GameWire.currentConsentVersion : nil,
+          consentAt: withConsent ? current : nil)
+      }
+      let expiresAt = current.addingTimeInterval(Double(sessionLifetimeDays) * 86_400)
+      sessions[sessionTokenHash] = Session(
+        userId: userId, createdAt: current, expiresAt: expiresAt, revoked: false)
+      return AppleSignInResult(userId: userId, expiresAt: expiresAt)
+    }
+  #endif
+
+  private func lastMatchSummary(for userId: UUID) -> LastMatchSummary? {
+    let finished = matches.values.compactMap { match -> (PersistedMatchBundle, Date)? in
+      guard match.status == .finished, match.outcome != nil, match.endReason != nil,
+        match.players.contains(where: { $0.userId == userId }),
+        let finishedAt = matchFinishedAt[match.matchId]
+      else { return nil }
+      return (match, finishedAt)
+    }.max { $0.1 < $1.1 }
+
+    guard let (match, finishedAt) = finished,
+      let me = match.players.first(where: { $0.userId == userId }),
+      let opp = match.players.first(where: { $0.seat != me.seat }),
+      let outcome = match.outcome,
+      let reason = match.endReason
+    else { return nil }
+
+    let wireOutcome: WireMatchOutcome =
+      switch outcome {
+      case .winner(let winner): winner == me.seat ? .youWon : .opponentWon
+      case .draw: .draw
+      }
+    let wireReason: WireEndReason =
+      switch reason {
+      case .completed: .completed
+      case .forfeitQuit: .forfeitQuit
+      case .forfeitMissedTurns: .forfeitMissedTurns
+      case .doubleForfeit: .doubleForfeit
+      }
+    let forfeitedBy: WireForfeitSide? =
+      switch reason {
+      case .forfeitQuit, .forfeitMissedTurns:
+        switch wireOutcome {
+        case .youWon: .opponent
+        case .opponentWon: .you
+        default: nil
+        }
+      case .completed, .doubleForfeit:
+        nil
+      }
+    let oppUsername: String? =
+      opp.userId == nil
+      ? "Former Candidate"
+      : (opp.userId.flatMap { users[$0]?.username } ?? opp.username)
+    return LastMatchSummary(
+      matchId: match.matchId,
+      outcome: wireOutcome,
+      reason: wireReason,
+      forfeitedBy: forfeitedBy,
+      opponentUsername: oppUsername,
+      opponentLook: opp.look,
+      yourTotalHalfPoints: me.halfPoints,
+      opponentTotalHalfPoints: opp.halfPoints,
+      finishedAt: finishedAt)
   }
 
   private func activeMatch(for userId: UUID) -> UUID? {
@@ -265,11 +738,16 @@ public actor InMemoryMatchStore: MatchStore {
       p1Move: nil, p2Move: nil, p1LatencyMs: nil, p2LatencyMs: nil, result: nil)
   }
 
-  private static func finish(_ match: inout PersistedMatchBundle, _ finish: MatchFinishInput) {
+  private func finish(_ match: inout PersistedMatchBundle, _ finish: MatchFinishInput) {
     match.status = .finished
     match.outcome = finish.outcome
     match.endReason = finish.endReason
-    for player in match.players.indices { match.players[player].isActive = false }
+    for player in match.players.indices {
+      match.players[player].isActive = false
+      if let userId = match.players[player].userId, users[userId]?.consentVersion == nil {
+        match.players[player].bases = nil
+      }
+    }
   }
 
   private static func seasonId(for date: Date) -> String {

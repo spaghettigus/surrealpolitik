@@ -16,6 +16,7 @@ let package = Package(
     .package(url: "https://github.com/vapor/fluent.git", from: "4.13.0"),
     .package(url: "https://github.com/vapor/fluent-postgres-driver.git", from: "2.14.1"),
     .package(url: "https://github.com/vapor/postgres-nio.git", .upToNextMinor(from: "1.33.3")),
+    .package(url: "https://github.com/vapor/jwt.git", .upToNextMinor(from: "5.2.0")),
   ],
   targets: [
     .target(
@@ -27,6 +28,7 @@ let package = Package(
         .product(name: "Fluent", package: "fluent"),
         .product(name: "FluentPostgresDriver", package: "fluent-postgres-driver"),
         .product(name: "PostgresNIO", package: "postgres-nio"),
+        .product(name: "JWT", package: "jwt"),
       ],
       swiftSettings: warnings
     ),
@@ -45,6 +47,7 @@ let package = Package(
         .product(name: "GameCore", package: "GameCore"),
         .product(name: "GameWire", package: "GameWire"),
         .product(name: "VaporTesting", package: "vapor"),
+        .product(name: "JWT", package: "jwt"),
       ],
       swiftSettings: warnings
     ),

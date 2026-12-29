@@ -105,8 +105,12 @@ private struct RunningServer: Sendable {
   /// Adds a player with a live session and returns the token.
   func addPlayer() async throws -> String {
     let (user, token) = (UUID(), UUID().uuidString)
+    let username = "W\(user.uuidString.replacingOccurrences(of: "-", with: "").prefix(8))"
     try await sql.raw(
-      "INSERT INTO users (id, created_at, updated_at) VALUES (\(bind: user), now(), now())"
+      """
+      INSERT INTO users (id, username, bases_consent_version, bases_consent_at, created_at, updated_at)
+      VALUES (\(bind: user), \(bind: username), 1, now(), now(), now())
+      """
     ).run()
     try await sql.raw(
       """
@@ -191,7 +195,7 @@ extension PostgresSuite {
         }
       }
       try await withApp { app in
-        configure(
+        try configure(
           app, store: InMemoryMatchStore(), clock: ContinuousClock(),
           checkDatabase: { throw ConnectionDropped() })
         try await app.testing().test(.GET, "healthz/live") { #expect($0.status == .ok) }
@@ -200,7 +204,7 @@ extension PostgresSuite {
         }
       }
       try await withApp { app in
-        let runtime = configure(app, store: InMemoryMatchStore(), clock: ContinuousClock())
+        let runtime = try configure(app, store: InMemoryMatchStore(), clock: ContinuousClock())
         await runtime.shutdownAsync(app)
         for path in ["healthz/ready", "v1/ws"] {
           try await app.testing().test(.GET, path) {

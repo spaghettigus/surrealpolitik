@@ -10,15 +10,26 @@ Vapor 4 + Postgres 17 backend for online matches. `ServerRuntime` owns and order
 
 | Route | Answers |
 |---|---|
-| `WS /v1/ws` | Upgrades a request with a valid `Authorization: Bearer` token. `401` without one, `503` while draining or when too many tokens are being looked up at once. |
+| `POST /v1/auth/apple/challenge` | Issues a single-use Sign in with Apple nonce (5-minute TTL). Rate-limited per client IP (`429`). |
+| `POST /v1/auth/apple` | Verifies the nonce and RS256 Apple identity token, exchanges the authorization code, encrypts the refresh token, and issues a 90-day sliding bearer session. Rate-limited per client IP (`429`). |
+| `POST /v1/auth/signout` | Authenticated. Revokes the bearer session and closes any live WebSocket for that user with `4004`. |
+| `GET /v1/account` | Authenticated. Returns `AccountProfile` (stage name, cooldown, Elo, consent version, `activeMatchId`, `lastMatch`). |
+| `PUT /v1/account/username` | Authenticated. Claims or updates the player's stage name (`409` on case-insensitive clash, `429` during 30-day cooldown). |
+| `PUT /v1/account/consent` | Authenticated. Records acceptance of the current `bases_consent_version`. |
+| `DELETE /v1/account/consent` | Authenticated. Withdraws consent, evicts any queued ticket, clears finished match bases, and clears active match bases when the match finishes. |
+| `DELETE /v1/account` | Authenticated. Evicts any queued ticket, forfeits any active match (`forfeitQuit`), atomically scrubs match seats and turn latency, deletes the user and sessions, closes live sockets (`4004`), and revokes the Apple refresh token via the `apple_revocations` outbox (`204`, or `409 activeMatchInProgress` on race). |
+| `POST /v1/apple/notifications` | Public, rate-limited. Verifies Apple's signed RS256 Server-to-Server notification JWT against cached JWKS (`401` on invalid signature/aud/iss). Revokes all sessions and closes sockets (`4004`) on `consent-revoked`; forfeits, scrubs, and deletes the account without enqueuing `/auth/revoke` on `account-deleted`; returns `200` idempotently for unknown subjects or event types. |
+| `POST /v1/auth/test-signin-local` | Debug builds only (`#if DEBUG`), non-production, and only when `SURREALPOLITIK_TEST_SIGNIN=1`. Issues a local test session. |
+| `WS /v1/ws` | Upgrades a request with a valid `Authorization: Bearer` token. `401` without one, `503` while draining or when too many tokens are being looked up at once. Re-verifies session activity before sending `hello`. |
 | `GET /healthz/live` | The process is up. |
 | `GET /healthz/ready` | Postgres answers and the server is not draining. |
 | `GET /healthz/startup` | Postgres answers and the takeover listener is subscribed. Use it as the startup probe only. |
 
 Messages are defined in `Packages/GameWire`; turns are judged by `Packages/GameCore`.
 
-There is no sign-in yet. A request is accepted when the SHA-256 digest of its bearer token is in
-`user_sessions`, unexpired and unrevoked, and nothing in the server creates those rows.
+Sessions are stored as 32-byte SHA-256 digests in `user_sessions` and remain valid while
+`revoked_at IS NULL AND expires_at > now()`. Sessions slide forward to 90 days when fewer than
+89 days remain.
 
 ## Running
 
@@ -39,9 +50,22 @@ The repository README shows how to start Postgres 17. From this directory:
 | `SURREALPOLITIK_DB_SOCKET_PATH` | unset; when set, it replaces host, port and TLS |
 | `SURREALPOLITIK_DB_POOL_SIZE` | `4` connections per event loop (1 to 64), in production too |
 | `SURREALPOLITIK_DB_POOL_TIMEOUT_SECONDS` | `5` seconds to wait for a free one (1 to 60), in production too |
+| `SURREALPOLITIK_APPLE_TEAM_ID` | `DEVTEAM000` (required outside development and testing) |
+| `SURREALPOLITIK_APPLE_KEY_ID` | `DEVKEY0000` (required outside development and testing) |
+| `SURREALPOLITIK_APPLE_PRIVATE_KEY` | ephemeral ES256 key (required PEM outside development and testing) |
+| `SURREALPOLITIK_APPLE_BUNDLE_ID` | `com.surrealdente.surrealpolitik` (ignored outside development and testing) |
+| `SURREALPOLITIK_APPLE_JWKS_URL` | `https://appleid.apple.com/auth/keys` (ignored outside development and testing) |
+| `SURREALPOLITIK_APPLE_TOKEN_URL` | `https://appleid.apple.com/auth/token` (ignored outside development and testing) |
+| `SURREALPOLITIK_APPLE_REVOKE_URL` | `https://appleid.apple.com/auth/revoke` (ignored outside development and testing) |
+| `SURREALPOLITIK_APPLE_TOKEN_KEY` | deterministic dev key (required 32-byte base64 key outside development and testing) |
+| `SURREALPOLITIK_APPLE_TOKEN_KEY_VERSION` | `1` (active AES-256-GCM key version) |
+| `SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS` | unset; comma-separated `version:base64` historical decryption keys for rotation |
+| `SURREALPOLITIK_TEST_SIGNIN` | unset; set to `1` in Debug non-production builds to enable `/v1/auth/test-signin-local` |
 
-`--env production` has no defaults for credentials or host, and accepts TCP only with TLS
-`require`. The server logs its event-loop count and pool size when it starts.
+`--env production` has no defaults for credentials or host, accepts TCP only with TLS `require`,
+and fails closed if Apple credentials or the token encryption key are missing when serving.
+Running `migrate` (`startsBackgroundWork: false`) does not require Apple runtime secrets.
+The server logs its event-loop count and pool size when it starts.
 
 Tests drop and truncate tables, so they refuse a database whose name does not end in `_test`. Two
 runs on one database disturb each other; give each its own `SURREALPOLITIK_DB_NAME`. The first test

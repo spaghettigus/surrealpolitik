@@ -4,8 +4,10 @@ import Foundation
 /// signing in.
 public struct AuthenticatedUser: Sendable, Hashable {
   public let userId: UUID
+  public let sessionTokenHash: Data?
 
-  public init(userId: UUID) {
+  public init(userId: UUID, sessionTokenHash: Data? = nil) {
     self.userId = userId
+    self.sessionTokenHash = sessionTokenHash
   }
 }

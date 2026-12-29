@@ -8,12 +8,18 @@ public struct NewMatchPlayer: Sendable {
   public var look: CandidateLook?
   /// Rating used for pairing.
   public var eloBefore: Int?
+  /// Stage name shown to both players on `WireMatchSetup`.
+  public var username: String?
 
-  public init(userId: UUID, bases: CategoryBaseProfile, look: CandidateLook?, eloBefore: Int?) {
+  public init(
+    userId: UUID, bases: CategoryBaseProfile, look: CandidateLook?, eloBefore: Int?,
+    username: String? = nil
+  ) {
     self.userId = userId
     self.bases = bases
     self.look = look
     self.eloBefore = eloBefore
+    self.username = username
   }
 }
 
@@ -75,6 +81,21 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
   public var look: CandidateLook?
   public var halfPoints: Int
   public var eloBefore: Int?
+  public var username: String?
+
+  public init(
+    seat: PlayerSeat, userId: UUID?, isActive: Bool, bases: CategoryBaseProfile?,
+    look: CandidateLook?, halfPoints: Int, eloBefore: Int?, username: String? = nil
+  ) {
+    self.seat = seat
+    self.userId = userId
+    self.isActive = isActive
+    self.bases = bases
+    self.look = look
+    self.halfPoints = halfPoints
+    self.eloBefore = eloBefore
+    self.username = username
+  }
 }
 
 public struct PersistedTurnResult: Sendable, Equatable {
@@ -238,4 +259,53 @@ public struct TakeoverResult: Sendable {
   public let openTurnOpenedAt: Date
   public let openTurnDeadlineAt: Date
   public let txnNow: Date
+}
+
+public struct UserQueueInfo: Sendable, Equatable {
+  public let username: String?
+  public let consentVersion: Int?
+  public let rating: Int
+
+  public init(username: String?, consentVersion: Int?, rating: Int) {
+    self.username = username
+    self.consentVersion = consentVersion
+    self.rating = rating
+  }
+}
+
+public struct AppleSignInResult: Sendable, Equatable {
+  public let userId: UUID
+  public let expiresAt: Date
+
+  public init(userId: UUID, expiresAt: Date) {
+    self.userId = userId
+    self.expiresAt = expiresAt
+  }
+}
+
+public enum AccountDeletionResult: Sendable, Equatable {
+  case deleted(revocationId: UUID?)
+  case notFound
+}
+
+public struct AppleRevocationRecord: Sendable, Equatable {
+  public let id: UUID
+  public let encryptedRefreshToken: Data
+  public let tokenKeyVersion: Int16
+  public let attempts: Int
+  public let nextAttemptAt: Date
+
+  public init(
+    id: UUID,
+    encryptedRefreshToken: Data,
+    tokenKeyVersion: Int16,
+    attempts: Int,
+    nextAttemptAt: Date
+  ) {
+    self.id = id
+    self.encryptedRefreshToken = encryptedRefreshToken
+    self.tokenKeyVersion = tokenKeyVersion
+    self.attempts = attempts
+    self.nextAttemptAt = nextAttemptAt
+  }
 }

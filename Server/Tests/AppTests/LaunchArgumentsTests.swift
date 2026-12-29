@@ -10,7 +10,8 @@ struct LaunchArgumentsTests {
       ([], true), (["serve"], true), (["serve", "--port", "9000"], true),
       (["--port", "9000"], true),
       (["serve", "-H", "0.0.0.0"], true), (["migrate"], false), (["migrate", "--yes"], false),
-      (["routes"], false), (["--help"], false), (["serve", "--help"], false), (["-h"], false),
+      (["routes"], false), (["season-rollover"], false), (["--help"], false),
+      (["serve", "--help"], false), (["-h"], false),
       (["serve", "--autocomplete"], false),
     ] as [([String], Bool)])
   func serving(_ arguments: [String], serves: Bool) {

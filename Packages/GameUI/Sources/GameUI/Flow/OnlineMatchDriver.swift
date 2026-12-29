@@ -158,7 +158,11 @@ public final class OnlineMatchDriver: MatchDriving {
     case .searching(let progress):
       sink?(
         .searching(
-          QueueProgress(waitedMs: progress.waitedMs, ratingBracket: progress.ratingWindow)
+          QueueProgress(
+            waitedMs: progress.waitedMs,
+            ratingBracket: progress.ratingWindow,
+            hold: progress.hold
+          )
         )
       )
 
@@ -295,7 +299,8 @@ public final class OnlineMatchDriver: MatchDriving {
       endReason: coreReason,
       yourTotalHalfPoints: finished.yourTotalHalfPoints,
       opponentTotalHalfPoints: finished.opponentTotalHalfPoints,
-      summaryMessage: summary
+      summaryMessage: summary,
+      yourRating: finished.yourRating
     )
   }
 

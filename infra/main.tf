@@ -1,8 +1,10 @@
 locals {
-  service_name       = "surrealpolitik-server"
-  migrate_job_name   = "surrealpolitik-migrate"
-  db_instance_name   = "surrealpolitik-pg"
-  service_account_id = "surrealpolitik-server"
+  service_name                 = "surrealpolitik-server"
+  migrate_job_name             = "surrealpolitik-migrate"
+  season_rollover_job_name     = "surrealpolitik-season-rollover"
+  db_instance_name             = "surrealpolitik-pg"
+  service_account_id           = "surrealpolitik-server"
+  scheduler_service_account_id = "surrealpolitik-scheduler"
 
   common_labels = {
     app        = "surrealpolitik"
@@ -15,6 +17,7 @@ locals {
     "secretmanager.googleapis.com",
     "artifactregistry.googleapis.com",
     "cloudbuild.googleapis.com",
+    "cloudscheduler.googleapis.com",
     "iam.googleapis.com",
     "cloudresourcemanager.googleapis.com",
   ])

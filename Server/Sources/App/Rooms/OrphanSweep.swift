@@ -27,7 +27,7 @@ public actor OrphanSweep<C: Clock> where C.Duration == Duration {
     guard loop == nil, !isStopped else { return }
     loop = Task {
       while !Task.isCancelled {
-        await sweep()
+        await sweepOnce()
         do { try await clock.sleep(for: config.orphanSweepInterval) } catch { return }
       }
     }
@@ -41,7 +41,8 @@ public actor OrphanSweep<C: Clock> where C.Duration == Duration {
     loop = nil
   }
 
-  private func sweep() async {
+  /// One pass over the matches that are past their deadline.
+  public func sweepOnce() async {
     do {
       let orphans = try await store.findOrphanedMatches(
         slackSeconds: config.orphanSlackSeconds, limit: 50)

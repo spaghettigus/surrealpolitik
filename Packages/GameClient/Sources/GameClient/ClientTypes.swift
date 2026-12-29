@@ -98,6 +98,7 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
   public let requiredConsentVersion: Int
   public let activeMatchId: UUID?
   public let lastMatch: ClientLastMatch?
+  public let badges: [ClientSeasonBadge]
 
   public init(
     userId: UUID,
@@ -108,7 +109,8 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
     consentVersion: Int? = nil,
     requiredConsentVersion: Int = 1,
     activeMatchId: UUID? = nil,
-    lastMatch: ClientLastMatch? = nil
+    lastMatch: ClientLastMatch? = nil,
+    badges: [ClientSeasonBadge] = []
   ) {
     self.userId = userId
     self.username = username
@@ -119,6 +121,7 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
     self.requiredConsentVersion = requiredConsentVersion
     self.activeMatchId = activeMatchId
     self.lastMatch = lastMatch
+    self.badges = badges
   }
 }
 
@@ -156,22 +159,32 @@ public struct ClientAuthSession: Equatable, Hashable, Sendable, CustomStringConv
 
 // MARK: - Match & Queue Types
 
+/// Why the server is holding the queue instead of pairing.
+public enum ClientQueueHoldReason: Equatable, Hashable, Sendable {
+  case seasonRollingOver
+  /// A reason this build does not know yet.
+  case other
+}
+
 public struct ClientQueueProgress: Equatable, Hashable, Sendable {
   public let waitSeconds: Int
   public let waitedMs: Int
   public let ratingWindow: Int
   public let queueSize: Int?
+  public let hold: ClientQueueHoldReason?
 
   public init(
     waitSeconds: Int,
     waitedMs: Int? = nil,
     ratingWindow: Int,
-    queueSize: Int? = nil
+    queueSize: Int? = nil,
+    hold: ClientQueueHoldReason? = nil
   ) {
     self.waitSeconds = waitSeconds
     self.waitedMs = waitedMs ?? (waitSeconds * 1_000)
     self.ratingWindow = ratingWindow
     self.queueSize = queueSize
+    self.hold = hold
   }
 }
 
@@ -225,25 +238,39 @@ public struct ClientMatchBoard: Equatable, Sendable {
   }
 }
 
+public struct ClientRatingChange: Equatable, Hashable, Sendable {
+  public let before: Int
+  public let after: Int
+  public var delta: Int { after - before }
+
+  public init(before: Int, after: Int) {
+    self.before = before
+    self.after = after
+  }
+}
+
 public struct ClientMatchFinished: Equatable, Hashable, Sendable {
   public let outcome: ClientMatchOutcome
   public let reason: ClientMatchEndReason
   public let forfeitedBy: ClientForfeitSide?
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
+  public let yourRating: ClientRatingChange?
 
   public init(
     outcome: ClientMatchOutcome,
     reason: ClientMatchEndReason,
     forfeitedBy: ClientForfeitSide? = nil,
     yourTotalHalfPoints: Int,
-    opponentTotalHalfPoints: Int
+    opponentTotalHalfPoints: Int,
+    yourRating: ClientRatingChange? = nil
   ) {
     self.outcome = outcome
     self.reason = reason
     self.forfeitedBy = forfeitedBy
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
+    self.yourRating = yourRating
   }
 }
 
@@ -344,6 +371,8 @@ public enum ClientHTTPErrorCode: Equatable, Hashable, Sendable {
   case unauthorized
   case accountNotFound
   case activeMatchInProgress
+  case invalidSeasonId
+  case seasonNotFound
   case internalError
   case unknown(String)
 }
@@ -364,6 +393,21 @@ public enum ClientHTTPError: Error, Equatable, Sendable {
 }
 
 // MARK: - Internal Wire Mappings
+
+extension ClientQueueHoldReason {
+  internal init(wire: WireQueueHoldReason) {
+    switch wire {
+    case .seasonRollingOver: self = .seasonRollingOver
+    case .unknown: self = .other
+    }
+  }
+}
+
+extension ClientRatingChange {
+  internal init(wire: WireRatingChange) {
+    self.init(before: wire.before, after: wire.after)
+  }
+}
 
 extension ClientMatchOutcome {
   internal init(wire: WireMatchOutcome) {
@@ -437,7 +481,8 @@ extension ClientAccount {
       consentVersion: wire.consentVersion,
       requiredConsentVersion: wire.requiredConsentVersion,
       activeMatchId: wire.activeMatchId,
-      lastMatch: wire.lastMatch.map(ClientLastMatch.init(wire:))
+      lastMatch: wire.lastMatch.map(ClientLastMatch.init(wire:)),
+      badges: wire.badges.map(ClientSeasonBadge.init(wire:))
     )
   }
 }
@@ -501,6 +546,8 @@ extension ClientHTTPErrorCode {
     case .unauthorized: self = .unauthorized
     case .accountNotFound: self = .accountNotFound
     case .activeMatchInProgress: self = .activeMatchInProgress
+    case .invalidSeasonId: self = .invalidSeasonId
+    case .seasonNotFound: self = .seasonNotFound
     case .internalError: self = .internalError
     case .unknown(let raw): self = .unknown(raw)
     }

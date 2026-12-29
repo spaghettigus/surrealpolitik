@@ -81,11 +81,13 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
   public var look: CandidateLook?
   public var halfPoints: Int
   public var eloBefore: Int?
+  public var eloAfter: Int?
   public var username: String?
 
   public init(
     seat: PlayerSeat, userId: UUID?, isActive: Bool, bases: CategoryBaseProfile?,
-    look: CandidateLook?, halfPoints: Int, eloBefore: Int?, username: String? = nil
+    look: CandidateLook?, halfPoints: Int, eloBefore: Int?, eloAfter: Int? = nil,
+    username: String? = nil
   ) {
     self.seat = seat
     self.userId = userId
@@ -94,6 +96,7 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
     self.look = look
     self.halfPoints = halfPoints
     self.eloBefore = eloBefore
+    self.eloAfter = eloAfter
     self.username = username
   }
 }
@@ -238,6 +241,19 @@ public struct TurnResolutionReceipt: Sendable {
   /// Both `nil` when the match finished.
   public let nextOpenedAt: Date?
   public let nextDeadlineAt: Date?
+  public let ratingChanges: MatchRatingChanges?
+
+  public init(
+    txnNow: Date,
+    nextOpenedAt: Date?,
+    nextDeadlineAt: Date?,
+    ratingChanges: MatchRatingChanges? = nil
+  ) {
+    self.txnNow = txnNow
+    self.nextOpenedAt = nextOpenedAt
+    self.nextDeadlineAt = nextDeadlineAt
+    self.ratingChanges = ratingChanges
+  }
 }
 
 public struct QuitForfeitWrite: Sendable {
@@ -281,6 +297,14 @@ public struct AppleSignInResult: Sendable, Equatable {
     self.userId = userId
     self.expiresAt = expiresAt
   }
+}
+
+public enum SeasonRolloverOutcome: Sendable, Equatable {
+  /// No ended season is waiting to be closed.
+  case nothingToDo
+  /// The season has ended but some of its matches have not.
+  case waitingOnMatches(seasonId: String, remaining: Int)
+  case completed(seasonId: String, rankedCount: Int)
 }
 
 public enum UserDeletionOutcome: Sendable, Equatable {

@@ -147,7 +147,8 @@ final class FlakyStore: MatchStore {
   func resolveTurn(_ write: TurnResolutionWrite) async throws -> TurnResolutionReceipt {
     try await self.write { try await base.resolveTurn(write) }
   }
-  func recordQuitForfeit(_ write: QuitForfeitWrite) async throws {
+  @discardableResult
+  func recordQuitForfeit(_ write: QuitForfeitWrite) async throws -> MatchRatingChanges? {
     try await self.write { try await base.recordQuitForfeit(write) }
   }
   func takeoverMatch(
@@ -170,6 +171,9 @@ final class FlakyStore: MatchStore {
   }
   func findOrphanedMatches(slackSeconds: Int, limit: Int) async throws -> [UUID] {
     try await base.findOrphanedMatches(slackSeconds: slackSeconds, limit: limit)
+  }
+  func runSeasonRollover(minimumMatches: Int) async throws -> SeasonRolloverOutcome {
+    try await base.runSeasonRollover(minimumMatches: minimumMatches)
   }
   func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser? {
     await beforeLookup.withLock { $0 }?()

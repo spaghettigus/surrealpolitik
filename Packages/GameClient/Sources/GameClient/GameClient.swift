@@ -667,7 +667,8 @@ public actor GameClient {
         waitSeconds: status.waitedMs / 1_000,
         waitedMs: status.waitedMs,
         ratingWindow: status.ratingBracket,
-        queueSize: nil
+        queueSize: nil,
+        hold: status.hold.map(ClientQueueHoldReason.init(wire:))
       )
       continuation.yield(.searching(progress))
 
@@ -768,7 +769,8 @@ public actor GameClient {
               reason: ClientMatchEndReason(wire: finished.reason),
               forfeitedBy: finished.forfeitedBy.map(ClientForfeitSide.init(wire:)),
               yourTotalHalfPoints: finished.yourTotalHalfPoints,
-              opponentTotalHalfPoints: finished.opponentTotalHalfPoints
+              opponentTotalHalfPoints: finished.opponentTotalHalfPoints,
+              yourRating: finished.yourRating.map(ClientRatingChange.init(wire:))
             )
           )
         )

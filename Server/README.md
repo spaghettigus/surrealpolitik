@@ -7,17 +7,22 @@ Vapor 4 + Postgres 17 backend for online matches. `ServerRuntime` owns and order
 - `Matchmaking`: `MatchmakerActor` pairs queued players by rating.
 - `Rooms`: one `MatchRoomActor` per live match, found through `RoomRegistry`.
 - `Store`, `Migrations`, `Auth`: durable matches, the schema, and session-token lookup.
+- `League`: Elo ratings, quarterly season rollover, dedicated `.reports` analytics store, single-flight `LeagueCache`, and leaderboard / Hall of Fame / meta report routes.
 
 | Route | Answers |
 |---|---|
 | `POST /v1/auth/apple/challenge` | Issues a single-use Sign in with Apple nonce (5-minute TTL). Rate-limited per client IP (`429`). |
 | `POST /v1/auth/apple` | Verifies the nonce and RS256 Apple identity token, exchanges the authorization code, encrypts the refresh token, and issues a 90-day sliding bearer session. Rate-limited per client IP (`429`). |
 | `POST /v1/auth/signout` | Authenticated. Revokes the bearer session and closes any live WebSocket for that user with `4004`. |
-| `GET /v1/account` | Authenticated. Returns `AccountProfile` (stage name, cooldown, Elo, consent version, `activeMatchId`, `lastMatch`). |
+| `GET /v1/account` | Authenticated. Returns `AccountProfile` (stage name, cooldown, Elo, consent version, `activeMatchId`, `lastMatch`, `badges`). |
 | `PUT /v1/account/username` | Authenticated. Claims or updates the player's stage name (`409` on case-insensitive clash, `429` during 30-day cooldown). |
 | `PUT /v1/account/consent` | Authenticated. Records acceptance of the current `bases_consent_version`. |
 | `DELETE /v1/account/consent` | Authenticated. Withdraws consent, evicts any queued ticket, clears finished match bases, and clears active match bases when the match finishes. |
-| `DELETE /v1/account` | Authenticated. Evicts any queued ticket, forfeits any active match (`forfeitQuit`), atomically scrubs match seats and turn latency, deletes the user and sessions, closes live sockets (`4004`), and revokes the Apple refresh token via the `apple_revocations` outbox (`204`, or `409 activeMatchInProgress` on race). |
+| `DELETE /v1/account` | Authenticated. Evicts any queued ticket, forfeits any active match (`forfeitQuit`), atomically scrubs match seats, turn latency and Hall of Fame places, deletes the user, sessions and badges, closes live sockets (`4004`), and revokes the Apple refresh token via the `apple_revocations` outbox (`204`, or `409 activeMatchInProgress` on race). |
+| `GET /v1/leaderboard` | Authenticated. Returns current season top-100 ranked players and the caller's standing (cached 60 s via `LeagueCache` over the dedicated `.reports` pool). |
+| `GET /v1/hall-of-fame` | Authenticated. Returns the latest finalized (or currently closing) season's Hall of Fame and available seasons (cached 60 s). |
+| `GET /v1/seasons/:seasonId/hall-of-fame` | Authenticated. Returns the requested `YYYY-QN` season's Hall of Fame (`400 invalidSeasonId`, `404 seasonNotFound`; cached 1 h when final, 60 s while closing). |
+| `GET /v1/reports/meta` | Authenticated. Returns whole-count matchup matrix, base loyalty, pick speed, and popular parts reports for the current or `?season=YYYY-QN` season once at least 10 distinct players have finished matches (`400 invalidSeasonId`; cached 1 h for available explicit seasons, 60 s otherwise). |
 | `POST /v1/apple/notifications` | Public, rate-limited. Verifies Apple's signed RS256 Server-to-Server notification JWT against cached JWKS (`401` on invalid signature/aud/iss). Revokes all sessions and closes sockets (`4004`) on `consent-revoked`; forfeits, scrubs, and deletes the account without enqueuing `/auth/revoke` on `account-deleted`; returns `200` idempotently for unknown subjects or event types. |
 | `POST /v1/auth/test-signin-local` | Debug builds only (`#if DEBUG`), non-production, and only when `SURREALPOLITIK_TEST_SIGNIN=1`. Issues a local test session. |
 | `WS /v1/ws` | Upgrades a request with a valid `Authorization: Bearer` token. `401` without one, `503` while draining or when too many tokens are being looked up at once. Re-verifies session activity before sending `hello`. |
@@ -37,6 +42,7 @@ The repository README shows how to start Postgres 17. From this directory:
 
     swift run Run migrate
     swift run Run serve
+    swift run Run season-rollover
     swift test
 
 Run `migrate` before `serve`: a serving boot needs the newest schema and fails without it. `serve`
@@ -110,10 +116,14 @@ Cloud Run keeps an old revision's sockets open while the new one starts, so the 
 by itself:
 
 - Each serving boot takes the next number from the `server_deploy_generation` sequence and sends
-  `deploy|<generation>` on the room channel. `migrate`, `routes` and `--help` take none.
+  `deploy|<generation>` on the room channel. `migrate`, `season-rollover`, `routes` and `--help`
+  take none.
 - A server that hears a higher number than its own drains: `/healthz/ready` and `/v1/ws` answer
   `503`, and clients reconnect to the new server, which takes their matches over.
 - A notice sent while `LISTEN` was down is lost, so each new subscription reads the sequence.
+
+Do not ship the first revision with the season pairing gate across a quarter boundary: a revision
+without the gate would still start matches in a season waiting to be reset.
 
 A drained server never serves again, which has two consequences:
 
@@ -121,6 +131,36 @@ A drained server never serves again, which has two consequences:
   drains the first.
 - The number is taken at boot, before the new server has passed its startup probe. If that revision
   then fails, redeploy or restart the old one.
+
+## Seasons
+
+A season is a UTC calendar quarter, and a match counts in the one it started in. Closing one
+(`runSeasonRollover`) is a single transaction: it ranks up to 100 players with at least 5 rated
+matches into the Hall of Fame, badges the top ten, halves every rating's distance from 1200 and
+stamps `reset_completed_at`. It waits for the season's last match, and running it again changes
+nothing.
+
+Until it has run, no match starts. The queue keeps its players, sends
+`hold: seasonRollingOver` and tries again every 5 seconds.
+
+Three things run it:
+
+- `Run season-rollover --env production`, a scheduled Cloud Run Job on the same image. It needs the
+  database settings only, claims no deploy generation, plays out abandoned matches itself, and
+  exits non-zero if matches are still running after 18 minutes, so give the task 20.
+- A refused pairing on the serving instance.
+- Every serving boot, in case the schedule was missed.
+
+A Hall of Fame row has no stored name. Deleting an account empties its row's player, rating and look
+and keeps the rank. The foreign key has no `ON DELETE`, so a deletion that forgets this fails.
+
+## Lock order
+
+Every transaction that locks rows in more than one of these takes them in this order, so writers
+cannot deadlock:
+
+`seasons` → `matches` → `match_turns` (by match and turn) → `users` (by id) →
+`seasonal_hall_of_fame`
 
 ## Sockets
 
@@ -157,4 +197,5 @@ build submitted by hand, `COMMIT_SHA`:
 - Build the room's `MatchState` from the profiles in `CreatedMatchRecord`, not from the ones sent to
   `createMatch`: only the scheduled categories are stored, and `MatchRebuilder` replays from those.
 - `PostgresMatchStore` takes a closure, `{ app.db(.psql) }`, so operations spread across event loops.
+- `PostgresLeagueReportStore` runs exclusively on `{ app.db(.reports) }` (1 connection per event loop) inside a `REPEATABLE READ, READ ONLY` transaction with `statement_timeout = '5s'` and `max_parallel_workers_per_gather = 0`, fronted by `LeagueCache` (60 s TTL for leaderboard, latest/closing Hall of Fame, and latest/unavailable meta reports; 3,600 s TTL for finalized explicit-season Hall of Fame and available explicit-season meta reports; invalidated on account deletion, username change, consent withdrawal, and season rollover).
 - `InMemoryMatchStore` is the fake for actor tests. `StoreTests` runs each contract against both.

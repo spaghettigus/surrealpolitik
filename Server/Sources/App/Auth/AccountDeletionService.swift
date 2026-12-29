@@ -11,6 +11,7 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
   private let connections: ConnectionTracker
   private let revocationOutbox: AppleRevocationOutbox<C>?
   private let logger: Logger
+  private let onLeagueDataChanged: (@Sendable () async -> Void)?
 
   init(
     store: any MatchStore,
@@ -18,7 +19,8 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
     registry: RoomRegistry<C>,
     connections: ConnectionTracker,
     revocationOutbox: AppleRevocationOutbox<C>?,
-    logger: Logger
+    logger: Logger,
+    onLeagueDataChanged: (@Sendable () async -> Void)? = nil
   ) {
     self.store = store
     self.matchmaker = matchmaker
@@ -26,6 +28,7 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
     self.connections = connections
     self.revocationOutbox = revocationOutbox
     self.logger = logger
+    self.onLeagueDataChanged = onLeagueDataChanged
   }
 
   @discardableResult
@@ -69,6 +72,10 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
       } catch MatchStoreError.activeMatchInProgress where deletionAttempt + 1 < maxAttempts {
         continue
       }
+    }
+
+    if case .deleted = lastResult {
+      await onLeagueDataChanged?()
     }
 
     // 4. Close any live WebSocket for this user with 4004 (unauthorized).

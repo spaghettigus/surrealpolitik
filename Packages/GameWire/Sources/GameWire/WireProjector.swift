@@ -102,7 +102,8 @@ public enum WireProjector {
 
   public static func matchFinished(
     state: MatchState,
-    seat: PlayerSeat
+    seat: PlayerSeat,
+    yourRating: WireRatingChange? = nil
   ) -> MatchFinished? {
     guard case .finished(let outcome) = state.phase else {
       return nil
@@ -116,7 +117,8 @@ public enum WireProjector {
       reason: wireEndReason(state.endReason ?? .completed),
       forfeitedBy: forfeitedBy,
       yourTotalHalfPoints: isPlayerOne ? state.p1HalfPoints : state.p2HalfPoints,
-      opponentTotalHalfPoints: isPlayerOne ? state.p2HalfPoints : state.p1HalfPoints
+      opponentTotalHalfPoints: isPlayerOne ? state.p2HalfPoints : state.p1HalfPoints,
+      yourRating: yourRating
     )
   }
 

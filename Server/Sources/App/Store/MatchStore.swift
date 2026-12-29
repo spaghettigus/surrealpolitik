@@ -22,6 +22,8 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case usernameRequired(userId: UUID)
   case consentRequired(userId: UUID)
   case activeMatchInProgress
+  /// A quarter has ended and its ratings are not reset yet, so no match may start.
+  case seasonRollingOver
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -33,7 +35,8 @@ public protocol MatchStore: Sendable {
   /// W2: resolves the open turn, then opens the next turn or finishes the match.
   func resolveTurn(_ write: TurnResolutionWrite) async throws -> TurnResolutionReceipt
   /// W3: deletes the open turn and finishes the match against the quitter.
-  func recordQuitForfeit(_ write: QuitForfeitWrite) async throws
+  @discardableResult
+  func recordQuitForfeit(_ write: QuitForfeitWrite) async throws -> MatchRatingChanges?
   /// Bumps the room epoch, rebuilds the match and restarts the open turn's timer.
   ///
   /// A match this server should understand but cannot rebuild is ended as voided, which frees its
@@ -52,6 +55,9 @@ public protocol MatchStore: Sendable {
   func currentDeployGeneration() async throws -> Int64
   /// In-progress matches whose open turn is past its deadline by more than `slackSeconds`.
   func findOrphanedMatches(slackSeconds: Int, limit: Int) async throws -> [UUID]
+  /// Closes the oldest ended season in one transaction: Hall of Fame, badges and rating reset.
+  /// Running it again changes nothing. `minimumMatches` is what a player needs to be ranked.
+  func runSeasonRollover(minimumMatches: Int) async throws -> SeasonRolloverOutcome
   func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser?
   func isSessionActive(tokenHash: Data) async throws -> Bool
   func loadUserRating(userId: UUID) async throws -> Int?
@@ -95,6 +101,10 @@ public protocol MatchStore: Sendable {
 }
 
 extension MatchStore {
+  public func runSeasonRollover() async throws -> SeasonRolloverOutcome {
+    try await runSeasonRollover(minimumMatches: 5)
+  }
+
   @discardableResult
   public func revokeAllSessions(for userId: UUID) async throws -> Int {
     try await revokeAllSessions(for: userId, createdBefore: nil)

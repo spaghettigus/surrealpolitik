@@ -3,6 +3,10 @@ import FluentPostgresDriver
 import NIOSSL
 import Vapor
 
+extension DatabaseID {
+  public static let reports = DatabaseID(string: "reports")
+}
+
 public enum DatabaseSettingsError: Error, Equatable, Sendable {
   case missingRequiredVariable(String)
   case invalidPort(String)
@@ -185,11 +189,19 @@ public struct DatabaseSettings: Sendable, Equatable {
   }
 
   public func register(on app: Application) throws {
+    let configuration = try makePostgresConfiguration()
     app.databases.use(
       .postgres(
-        configuration: try makePostgresConfiguration(),
+        configuration: configuration,
         maxConnectionsPerEventLoop: poolSizePerEventLoop,
         connectionPoolTimeout: .seconds(Int64(poolTimeoutSeconds))),
       as: .psql)
+    app.databases.use(
+      .postgres(
+        configuration: configuration,
+        maxConnectionsPerEventLoop: 1,
+        connectionPoolTimeout: .seconds(Int64(poolTimeoutSeconds))),
+      as: .reports,
+      isDefault: false)
   }
 }

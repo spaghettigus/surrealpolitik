@@ -27,10 +27,12 @@ public struct AccountSheet: View {
             .accessibilityAddTraits(.isHeader)
 
           if let account = model.account {
-            Text("Season Rating \(account.currentSeasonElo) · Best \(account.lifetimeBestElo)")
-              .font(theme.typography.questionDetail)
-              .monospacedDigit()
-              .foregroundStyle(theme.palette.inkSecondary)
+            Text(
+              "Season Rating \(LeagueViewModel.formatElo(account.currentSeasonElo)) · Best \(LeagueViewModel.formatElo(account.lifetimeBestElo))"
+            )
+            .font(theme.typography.questionDetail)
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.inkSecondary)
           } else if model.hasOfflineStoredSession {
             Text("Offline · Couldn't refresh your account.")
               .font(theme.typography.questionDetail)
@@ -56,25 +58,20 @@ public struct AccountSheet: View {
           .frame(maxHeight: 360)
         }
 
-        // Sole leading Close control (no corner X)
-        HStack {
-          Button {
-            model.dismissModal()
-          } label: {
-            Text("Close")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .padding(.horizontal, 20)
-              .frame(minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumSheet, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
-          }
-          .buttonStyle(.plain)
-          .disabled(model.isWorking)
-          .accessibilityIdentifier("account.closeButton")
-
-          Spacer(minLength: 0)
+        // Sole full-width Close control (no corner X)
+        Button {
+          model.dismissModal()
+        } label: {
+          Text("Close")
+            .font(theme.typography.actionButton)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+            .background(theme.palette.vellumSheet, in: Capsule())
+            .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
+        .buttonStyle(.plain)
+        .disabled(model.isWorking)
+        .accessibilityIdentifier("account.closeButton")
       }
       .padding(20)
     }
@@ -114,7 +111,7 @@ public struct AccountSheet: View {
                 model.canEditUsername ? theme.palette.inkPrimary : theme.palette.inkMuted
               )
               .padding(.horizontal, 14)
-              .frame(minHeight: theme.metrics.minTapTarget)
+              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
               .background(
                 model.canEditUsername
                   ? theme.palette.vellumElevated : theme.palette.lockedStone,
@@ -125,6 +122,12 @@ public struct AccountSheet: View {
           .buttonStyle(.plain)
           .disabled(!model.canEditUsername || model.isWorking)
           .accessibilityIdentifier("account.editStageNameButton")
+        }
+
+        // Season Badges shelf (when earned)
+        if let badges = model.account?.badges, !badges.isEmpty {
+          SeasonBadgesShelfView(badges: badges)
+            .padding(.top, 2)
         }
 
         // Online Consent row
@@ -164,7 +167,7 @@ public struct AccountSheet: View {
               .font(theme.typography.sliceMeta)
               .foregroundStyle(theme.palette.inkPrimary)
               .padding(.horizontal, 14)
-              .frame(minHeight: theme.metrics.minTapTarget)
+              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
               .background(theme.palette.vellumElevated, in: Capsule())
               .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
           }
@@ -188,7 +191,7 @@ public struct AccountSheet: View {
             .font(theme.typography.sliceMeta)
             .foregroundStyle(theme.palette.inkPrimary)
             .padding(.horizontal, 14)
-            .frame(minHeight: theme.metrics.minTapTarget)
+            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
             .background(theme.palette.vellumElevated, in: Capsule())
             .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
@@ -207,7 +210,7 @@ public struct AccountSheet: View {
             .font(theme.typography.sliceMeta)
             .foregroundStyle(theme.palette.youGoldDeep)
             .padding(.horizontal, 14)
-            .frame(minHeight: theme.metrics.minTapTarget)
+            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
             .background(theme.palette.vellumElevated, in: Capsule())
             .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }

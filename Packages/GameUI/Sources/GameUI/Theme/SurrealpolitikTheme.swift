@@ -10,6 +10,7 @@ public nonisolated enum SurrealpolitikRoute: Equatable, Hashable, Sendable {
   case reveal
   case roadmap
   case result
+  case league
 }
 
 /// Abstracted theme tokens for Surrealpolitik V2 (Fine Cotton Broadsheet Theater + Editorial Chrome).
@@ -53,6 +54,24 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let doubleRule: Color
     public let paperGrainOpacity: Double
 
+    // Unified AA rank seals (Standings, Hall of Fame, Season Badges)
+    public let medalGold: Color
+    public let medalGoldSurface: Color
+    public let medalSilver: Color
+    public let medalSilverSurface: Color
+    public let medalBronze: Color
+    public let medalBronzeSurface: Color
+    public let medalBronzeBorder: Color
+    public let medalSlate: Color
+    public let medalSlateSurface: Color
+    public let medalSlateBorder: Color
+
+    // Neutral archival ink ramp for global Meta Reports charts (never borrows semantic colors)
+    public let chartInkStrong: Color
+    public let chartInkMid: Color
+    public let chartInkLight: Color
+    public let chartTrack: Color
+
     public static let lightSurrealTheater = Palette(
       youGold: Color(red: 0.651, green: 0.251, blue: 0.047),
       youGoldDeep: Color(red: 0.486, green: 0.176, blue: 0.031),
@@ -84,7 +103,21 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       inkOnDark: Color(red: 1.0, green: 1.0, blue: 1.0),
       hairline: Color(red: 0.839, green: 0.831, blue: 0.808),
       doubleRule: Color(red: 0.729, green: 0.714, blue: 0.682),
-      paperGrainOpacity: 0.22
+      paperGrainOpacity: 0.22,
+      medalGold: Color(red: 0.545, green: 0.376, blue: 0.039),
+      medalGoldSurface: Color(red: 0.992, green: 0.961, blue: 0.875),
+      medalSilver: Color(red: 0.278, green: 0.314, blue: 0.365),
+      medalSilverSurface: Color(red: 0.937, green: 0.945, blue: 0.957),
+      medalBronze: Color(red: 0.463, green: 0.353, blue: 0.204),
+      medalBronzeSurface: Color(red: 0.941, green: 0.910, blue: 0.855),
+      medalBronzeBorder: Color(red: 0.796, green: 0.718, blue: 0.596),
+      medalSlate: Color(red: 0.290, green: 0.318, blue: 0.357),
+      medalSlateSurface: Color(red: 0.925, green: 0.933, blue: 0.945),
+      medalSlateBorder: Color(red: 0.788, green: 0.808, blue: 0.839),
+      chartInkStrong: Color(red: 0.165, green: 0.176, blue: 0.200),
+      chartInkMid: Color(red: 0.341, green: 0.361, blue: 0.396),
+      chartInkLight: Color(red: 0.553, green: 0.569, blue: 0.596),
+      chartTrack: Color(red: 0.922, green: 0.918, blue: 0.902)
     )
 
     public func accessoryColor(for name: String) -> Color {
@@ -174,7 +207,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     switch route {
     case .debate, .reveal, .quiz, .home, .customizer, .result:
       return base
-    case .roadmap:
+    case .roadmap, .league:
       return base * 0.85
     }
   }

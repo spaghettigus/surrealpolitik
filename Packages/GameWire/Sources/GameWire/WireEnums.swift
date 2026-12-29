@@ -35,6 +35,17 @@ public enum QueueLeftReason: Codable, Hashable, Sendable {
   }
 }
 
+/// Why a queued player is not being paired. A reason added later decodes as `unknown`.
+public enum WireQueueHoldReason: String, Codable, Hashable, Sendable {
+  case seasonRollingOver
+  case unknown
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    self = Self(rawValue: try container.decode(String.self)) ?? .unknown
+  }
+}
+
 public enum MoveRejectionReason: Codable, Hashable, Sendable {
   case staleTurn
   case alreadySubmitted

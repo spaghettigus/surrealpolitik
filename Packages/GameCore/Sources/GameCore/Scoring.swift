@@ -10,15 +10,22 @@ public struct TurnScore: Codable, Hashable, Sendable {
 
 public enum Scoring {
   public static func halfPointsForWin(
-    pick: Ideology,
-    base: Ideology,
+    distance: Int,
     rules: RuleSet = RuleSet()
   ) -> Int {
-    switch pick.circularDistance(to: base) {
+    switch distance {
     case 0: rules.baseWinHalfPoints
     case 1: rules.adjacentWinHalfPoints
     default: rules.farWinHalfPoints
     }
+  }
+
+  public static func halfPointsForWin(
+    pick: Ideology,
+    base: Ideology,
+    rules: RuleSet = RuleSet()
+  ) -> Int {
+    halfPointsForWin(distance: pick.circularDistance(to: base), rules: rules)
   }
 
   public static func scoreTurn(

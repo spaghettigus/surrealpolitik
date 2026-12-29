@@ -266,10 +266,13 @@ public struct Hello: Codable, Hashable, Sendable {
 public struct QueueStatus: Codable, Hashable, Sendable {
   public let waitedMs: Int
   public let ratingBracket: Int
+  /// Why pairing is paused; absent while it is running.
+  public let hold: WireQueueHoldReason?
 
-  public init(waitedMs: Int, ratingBracket: Int) {
+  public init(waitedMs: Int, ratingBracket: Int, hold: WireQueueHoldReason? = nil) {
     self.waitedMs = waitedMs
     self.ratingBracket = ratingBracket
+    self.hold = hold
   }
 }
 
@@ -362,25 +365,38 @@ public struct TurnResolved: Codable, Hashable, Sendable {
   }
 }
 
+public struct WireRatingChange: Codable, Hashable, Sendable {
+  public let before: Int
+  public let after: Int
+
+  public init(before: Int, after: Int) {
+    self.before = before
+    self.after = after
+  }
+}
+
 public struct MatchFinished: Codable, Hashable, Sendable {
   public let outcome: WireMatchOutcome
   public let reason: WireEndReason
   public let forfeitedBy: WireForfeitSide?
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
+  public let yourRating: WireRatingChange?
 
   public init(
     outcome: WireMatchOutcome,
     reason: WireEndReason,
     forfeitedBy: WireForfeitSide?,
     yourTotalHalfPoints: Int,
-    opponentTotalHalfPoints: Int
+    opponentTotalHalfPoints: Int,
+    yourRating: WireRatingChange? = nil
   ) {
     self.outcome = outcome
     self.reason = reason
     self.forfeitedBy = forfeitedBy
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
+    self.yourRating = yourRating
   }
 }
 

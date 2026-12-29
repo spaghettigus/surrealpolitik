@@ -4,7 +4,7 @@
 
 A native Swift 6 iPhone and iPad debate game set in a Fine Cotton Broadsheet 1920s surrealist theater. Two full-body animated candidates debate across three political topics (9 turns): each turn both secretly pick from three active slices on a spinning five-ideology pinwheel, one defeats the other, and points scale with how close the pick is to each candidate's base for the active topic.
 
-Plays both offline against four computer strategies (Wildcard, Loyalist, Balanced, and a lookahead Strategist) and online against other players with Sign in with Apple, stage names, consent controls, in-app account deletion, live matchmaking, and automatic reconnect. Includes a 15-question Alignment Quiz, a live 4-species Rive Wardrobe customizer, and procedural 1920s sound effects.
+Plays both offline against four computer strategies (Wildcard, Loyalist, Balanced, and a lookahead Strategist) and online against other players with Sign in with Apple, stage names, consent controls, in-app account deletion, live matchmaking, automatic reconnect, quarterly Elo seasons, Top 100 Standings, Hall of Fame podiums, earned season badges, and anonymous seasonal Meta Reports. Includes a 15-question Alignment Quiz, a live 4-species Rive Wardrobe customizer, and procedural 1920s sound effects.
 
 ![Surrealpolitik: The Debate match screen on iPhone](docs/debate-preview.png)
 
@@ -86,13 +86,12 @@ Each folder has a README that says what lives there and how it handles state, da
 - [`Packages/GameCore/`](Packages/GameCore/README.md): Pure synchronous Swift 6 game rules, spinning 3-choice pinwheel window, multi-category topic schedules, Alignment Quiz scoring, match reducer, and seeded computer opponents. Zero external dependencies; builds and tests on macOS and Linux.
 - [`Packages/GameWire/`](Packages/GameWire/README.md): The messages the app and server exchange over HTTP and WebSocket, and the rules for what each player may see. Builds and tests on macOS and Linux.
 - [`Packages/GameClient/`](Packages/GameClient/README.md): Online networking, Sign in with Apple and account HTTP client, reconnect state machine, arrival-anchored turn deadlines, and wire-to-`GameCore` state assembly.
-- [`Server/`](Server/README.md): Vapor 4 and Postgres 17 match server: Sign in with Apple, account deletion with Apple revocation outbox and S2S notifications, matchmaking by rating, server-run turn timers, and matches that survive a restart. Builds and tests on macOS and Linux.
-- [`Packages/GameUI/`](Packages/GameUI/README.md): Injectable Fine Cotton Broadsheet theme tokens, illustrated theater stage, 5-wedge pinwheel, modal Debate Roadmap, online sign-in/account/queue sheets, Alignment Quiz, Wardrobe customizer, procedural PCM sound engine, Rive 6.32.1 avatar engine with four bundled `.riv` character rigs (`boar`, `octopus`, `vulture`, `elephant`), and SwiftUI screens.
+- [`Server/`](Server/README.md): Vapor 4 and Postgres 17 match server: Sign in with Apple, account deletion with Apple revocation outbox and S2S notifications, matchmaking by rating, server-run turn timers, quarterly Elo seasons, Hall of Fame, badges, and dedicated-pool Meta Reports. Builds and tests on macOS and Linux.
+- [`Packages/GameUI/`](Packages/GameUI/README.md): Injectable Fine Cotton Broadsheet theme tokens, illustrated theater stage, 5-wedge pinwheel, modal Debate Roadmap, online sign-in/account/queue sheets, quarterly League hub (Standings, Hall of Fame, Meta Reports), Alignment Quiz, Wardrobe customizer, procedural PCM sound engine, Rive 6.32.1 avatar engine with four bundled `.riv` character rigs (`boar`, `octopus`, `vulture`, `elephant`), and SwiftUI screens.
 - [`Assets/RiveSrc/`](Assets/RiveSrc/README.md): Rive RML sources for all four character rigs.
 - [`App/`](App/README.md): Thin iOS 26+ Xcode app target and end-to-end UI tests.
-- [`infra/`](infra/README.md): Terraform configuration for Google Cloud Run, Cloud SQL (PostgreSQL 17), Artifact Registry, and Secret Manager containers.
+- [`infra/`](infra/README.md): Terraform configuration for Google Cloud Run Gen2, Cloud SQL (PostgreSQL 17), quarterly Cloud Scheduler season-rollover jobs, Artifact Registry, and Secret Manager containers with zero secrets in state.
 
 ## What comes next
 
-- Cloud Run + Cloud SQL Terraform deployment
-- Quarterly Elo league, leaderboards, and match history
+- App Store release preparation and submission

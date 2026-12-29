@@ -77,6 +77,7 @@ private struct RoomEffect: Sendable {
   /// Bound to the channel that held the seat when the message was made. A later connection starts
   /// from its own snapshot and must not hear about anything before it.
   struct Delivery: Sendable {
+    let seat: PlayerSeat
     let channel: any OutboundChannel
     let message: ServerMessage
   }
@@ -368,9 +369,10 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   private func drain() async {
     while !isStopped, !outbox.isEmpty {
       let effect = outbox.removeFirst()
+      var ratingChanges: MatchRatingChanges?
       if let write = effect.write {
         do {
-          try await commit(write)
+          ratingChanges = try await commit(write)
         } catch {
           logger.error("Match \(matchId) stopped on a failed write: \(String(reflecting: error))")
           await stop()
@@ -380,23 +382,43 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
         guard !isStopped else { break }
       }
       for delivery in effect.deliveries {
-        await delivery.channel.send(delivery.message, matchId: matchId)
+        let message: ServerMessage
+        if case .matchFinished(let finished) = delivery.message, let ratingChanges {
+          message = .matchFinished(
+            MatchFinished(
+              outcome: finished.outcome,
+              reason: finished.reason,
+              forfeitedBy: finished.forfeitedBy,
+              yourTotalHalfPoints: finished.yourTotalHalfPoints,
+              opponentTotalHalfPoints: finished.opponentTotalHalfPoints,
+              yourRating: ratingChanges.rating(for: delivery.seat)
+            )
+          )
+        } else {
+          message = delivery.message
+        }
+        await delivery.channel.send(message, matchId: matchId)
       }
       if effect.endsMatch { await lifecycle.finished(matchId) }
     }
     drainTask = nil
   }
 
-  private func commit(_ write: RoomEffect.Write) async throws {
+  private func commit(_ write: RoomEffect.Write) async throws -> MatchRatingChanges? {
     var delays: [Duration] = [.milliseconds(100), .milliseconds(400)]
     while true {
       do {
         switch write {
-        case .firstPick(let write): try await store.recordFirstPick(write)
-        case .quit(let write): try await store.recordQuitForfeit(write)
-        case .resolve(let write): turnOpened(try await store.resolveTurn(write), after: write)
+        case .firstPick(let write):
+          try await store.recordFirstPick(write)
+          return nil
+        case .quit(let write):
+          return try await store.recordQuitForfeit(write)
+        case .resolve(let write):
+          let receipt = try await store.resolveTurn(write)
+          turnOpened(receipt, after: write)
+          return receipt.ratingChanges
         }
-        return
       } catch let error as MatchStoreError {
         // The store answered, fenced out or otherwise; asking again cannot change that.
         throw error
@@ -479,7 +501,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   // MARK: - Projection
 
   private func delivery(to seat: PlayerSeat, _ message: ServerMessage) -> RoomEffect.Delivery? {
-    seatChannels[seat].map { RoomEffect.Delivery(channel: $0, message: message) }
+    seatChannels[seat].map { RoomEffect.Delivery(seat: seat, channel: $0, message: message) }
   }
 
   private func snapshot(for seat: PlayerSeat) -> RoomEffect.Delivery? {

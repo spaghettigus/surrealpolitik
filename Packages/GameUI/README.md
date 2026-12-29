@@ -8,9 +8,10 @@ question goes to [`GameCore`](../GameCore/README.md).
 | Folder | What it holds |
 |---|---|
 | `Flow/` | Start here. `SurrealpolitikRootView` picks the screen and overlays online modals; `MatchFlowModel` owns match and screen state; `AccountSessionModel` owns Sign in with Apple, stage name, consent, and deletion; `MatchDriving`, `LocalMatchDriver`, and `OnlineMatchDriver` decouple match execution from the UI model. |
-| `Home/`, `Quiz/`, `Wardrobe/` | One screen each: the lobby, the Alignment Quiz, the candidate customizer. |
-| `Match/` | The debate arena (`DebateView`), its pinwheel and roadmap sheet, and the result screen. |
-| `Online/` | Fine Cotton Broadsheet online modals: `EditorialModalCard`, `MatchmakingQueueSheet`, `SignInSheet`, `StageNameSheet`, `ConsentSheet`, `AccountSheet`, and confirmation/notice dialogs (`OnlineDialogs`). |
+| `Home/`, `Quiz/`, `Wardrobe/` | One screen each: the lobby (with Play Online, Practice, Quiz, Wardrobe, and League entry), the Alignment Quiz, and the candidate customizer. |
+| `League/` | Quarterly League hub: `LeagueDataFetching`, `LeagueViewModel`, `LeagueView` (with shared `RankSealBadge` and `SeasonBadgesShelfView`), `StandingsTabView`, `HallOfFameTabView`, and `MetaReportsTabView`. |
+| `Match/` | The debate arena (`DebateView`), its pinwheel and roadmap sheet, and `MatchResultView` (with post-match Season Rating Elo delta plaque). |
+| `Online/` | Fine Cotton Broadsheet online modals: `EditorialModalCard`, `MatchmakingQueueSheet` (including season-closing rollover hold notice), `SignInSheet`, `StageNameSheet`, `ConsentSheet`, `AccountSheet` (with earned Season Badges shelf), and confirmation/notice dialogs (`OnlineDialogs`, including R10 Hall of Fame notice on deletion). |
 | `Avatar/` | `AvatarView`, the only way a screen draws a candidate, and the Rive engine behind it. |
 | `Theme/` | `SurrealpolitikTheme` (Fine Cotton Broadsheet palette, typography, metrics) and shared theater pieces: illustrated backdrop, floor, editorial paper sheets, floating pills, and error banner. |
 | `Services/` | What touches the device: sound out, the saved profile, `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), and debug-only test launch support. Each is behind a protocol with a silent or in-memory stand-in. |
@@ -21,8 +22,8 @@ about how things look, or `Services/` if it stores or plays something.
 
 ## State
 
-- `MatchFlowModel` owns match and screen state, while `AccountSessionModel` owns Sign in with Apple session state, stage name claiming, consent, account deletion, and modal presentation. `SurrealpolitikRootView` holds both in `@State` and hands them to child screens.
-- Stored state on both models is `private(set)`. A screen changes something by calling a method named for what the player did: `tapPinwheelSlice`, `advanceQuiz`, `closeCustomizer`, `requestPlayOnline`, `claimUsername`, `deleteAccount`.
+- `MatchFlowModel` owns match and screen state, `AccountSessionModel` owns Sign in with Apple session state, stage name claiming, consent, account deletion, and modal presentation, and `LeagueViewModel` owns seasonal Standings, Hall of Fame, and Meta Reports behind `LeagueDataFetching` (conformed by `AccountHTTPClient`, with `InMemoryLeagueDataFetcher` for tests). `SurrealpolitikRootView` holds all three in `@State` and hands them to child screens.
+- Stored state on all three models is `private(set)`. A screen changes something by calling a method named for what the player did: `tapPinwheelSlice`, `advanceQuiz`, `closeCustomizer`, `requestPlayOnline`, `claimUsername`, `deleteAccount`.
 - Match execution sits behind the `MatchDriving` protocol (`Flow/MatchDriving.swift`). Offline Practice matches run through `LocalMatchDriver`, and online matches run through `OnlineMatchDriver`, which bridges `GameClient`'s `AsyncStream<ClientMatchEvent>` in a single structured `Task` cancelled on `leave()`. `GameUI` links `GameClient` and never imports `GameWire`. Screens read `visibleState`, the match as this player may see it, never the raw state.
 - Whatever can be worked out is a computed property (`playerPose`, `currentPrompt`,
   `errorMessage`), so there is no second copy to fall out of step.
@@ -96,4 +97,11 @@ Two launch arguments make a run repeatable:
 
 - `--surrealpolitik-seed <number>` fixes the random seed.
 - `--surrealpolitik-stage <name>` (debug builds only) opens straight on `home`, `quiz`,
-  `customizer`, `debate`, `focus`, `reveal-win`, `reveal-tie`, `roadmap` or `result`.
+  `customizer`, `debate`, `focus`, `reveal-win`, `reveal-tie`, `roadmap`, `result`,
+  `online-home`, `online-signin`, `online-username`, `online-consent`, `online-account`,
+  `online-account-badges`, `online-delete-confirm`, `online-delete-receipt`,
+  `online-session-moved`, `online-queue`, `online-queue-closing`, `online-debate`,
+  `online-reconnecting`, `online-forfeit-confirm`, `online-result-forfeit`,
+  `online-result-elo`, `league-standings`, `league-unranked`, `league-hall`,
+  `league-hall-closing`, `league-matrix`, `league-loyalty`, `league-parts`, or
+  `league-privacy-gate`.

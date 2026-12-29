@@ -5,6 +5,20 @@ import GameWire
 /// The `MatchStore` fake for actor tests. It keeps the same refusals as Postgres for the store's
 /// write paths; it does not model foreign keys.
 public actor InMemoryMatchStore: MatchStore {
+  /// A Hall of Fame row. A scrubbed one keeps only its season and rank.
+  public struct HallOfFamePlace: Sendable, Equatable {
+    public var seasonId: String
+    public var rank: Int
+    public var userId: UUID?
+    public var finalElo: Int?
+    public var look: CandidateLook?
+  }
+
+  private struct Season {
+    var endsAt: Date
+    var resetCompletedAt: Date?
+  }
+
   private struct Session {
     var userId: UUID
     var createdAt: Date
@@ -34,6 +48,11 @@ public actor InMemoryMatchStore: MatchStore {
   private var nonces: [Data: Date] = [:]
   private var appleRevocations: [UUID: AppleRevocationRecord] = [:]
   private var deployGeneration: Int64 = 0
+  private var seasons: [String: Season] = [:]
+  private var hallOfFame: [HallOfFamePlace] = []
+  /// Badge names by user, then season.
+  private var badges: [UUID: [String: String]] = [:]
+  private var badgeAwardedAt: [UUID: [String: Date]] = [:]
 
   public init(now: @escaping @Sendable () -> Date = { Date() }) {
     self.now = now
@@ -93,6 +112,24 @@ public actor InMemoryMatchStore: MatchStore {
       consentAt: consentVersion == nil ? nil : now())
   }
 
+  /// Records a season that no match here created, such as one a test needs to have ended.
+  public func addSeason(_ seasonId: String, endsAt: Date, resetCompletedAt: Date? = nil) {
+    seasons[seasonId] = Season(endsAt: endsAt, resetCompletedAt: resetCompletedAt)
+  }
+
+  public func setRating(_ userId: UUID, current: Int, best: Int) {
+    users[userId]?.currentSeasonElo = current
+    users[userId]?.lifetimeBestElo = best
+  }
+
+  public func hallOfFame(seasonId: String) -> [HallOfFamePlace] {
+    hallOfFame.filter { $0.seasonId == seasonId }.sorted { $0.rank < $1.rank }
+  }
+
+  public func badges(for userId: UUID) -> [String: String] {
+    badges[userId] ?? [:]
+  }
+
   public func addSession(
     token: String, userId: UUID, expiresAt: Date, revoked: Bool = false, createdAt: Date? = nil
   ) {
@@ -121,6 +158,15 @@ public actor InMemoryMatchStore: MatchStore {
     }
     let first = input.playerOne.userId
     let second = input.playerTwo.userId
+    let txnNow = now()
+    let seasonId = Self.seasonId(for: txnNow)
+    if seasons[seasonId] == nil {
+      seasons[seasonId] = Season(endsAt: Self.quarterEnd(for: txnNow))
+    }
+    let isUnreset = seasons.values.contains { $0.resetCompletedAt == nil && $0.endsAt <= txnNow }
+    guard seasons[seasonId]?.resetCompletedAt == nil, !isUnreset else {
+      throw MatchStoreError.seasonRollingOver
+    }
     for userId in [first, second] {
       guard let user = users[userId] else {
         throw MatchStoreError.accountNotFound
@@ -138,8 +184,6 @@ public actor InMemoryMatchStore: MatchStore {
     if first == second || activeMatch(for: second) != nil {
       throw MatchStoreError.userAlreadyInActiveMatch(userId: second)
     }
-    let txnNow = now()
-    let seasonId = Self.seasonId(for: txnNow)
     let openedAt = txnNow.addingMilliseconds(input.introMs)
     let deadlineAt = openedAt.addingMilliseconds(plan.turn.windowMs)
     let players = [
@@ -148,7 +192,7 @@ public actor InMemoryMatchStore: MatchStore {
     ].map { seat, player, bases in
       PersistedMatchPlayer(
         seat: seat, userId: player.userId, isActive: true, bases: bases, look: player.look,
-        halfPoints: 0, eloBefore: player.eloBefore,
+        halfPoints: 0, eloBefore: users[player.userId]?.currentSeasonElo,
         username: player.username ?? users[player.userId]?.username)
     }
     matches[input.matchId] = PersistedMatchBundle(
@@ -210,6 +254,7 @@ public actor InMemoryMatchStore: MatchStore {
 
     var openedAt: Date?
     var deadlineAt: Date?
+    var ratingChanges: MatchRatingChanges?
     switch write.continuation {
     case .nextTurn(let next):
       let opened = txnNow.addingMilliseconds(next.revealMs)
@@ -219,22 +264,96 @@ public actor InMemoryMatchStore: MatchStore {
       openedAt = opened
       deadlineAt = deadline
     case .finish(let finish):
-      self.finish(&match, finish)
+      ratingChanges = self.finish(&match, finish)
       matchFinishedAt[write.matchId] = txnNow
     }
     matches[write.matchId] = match
-    return TurnResolutionReceipt(txnNow: txnNow, nextOpenedAt: openedAt, nextDeadlineAt: deadlineAt)
+    return TurnResolutionReceipt(
+      txnNow: txnNow, nextOpenedAt: openedAt, nextDeadlineAt: deadlineAt,
+      ratingChanges: ratingChanges)
   }
 
-  public func recordQuitForfeit(_ write: QuitForfeitWrite) async throws {
+  @discardableResult
+  public func recordQuitForfeit(_ write: QuitForfeitWrite) async throws -> MatchRatingChanges? {
     await beforeWrite?()
     var match = try fenced(write.matchId, epoch: write.roomEpoch)
     match.turns.removeAll { $0.result == nil }
-    self.finish(
+    let ratingChanges = self.finish(
       &match,
       MatchFinishInput(outcome: .winner(write.quitter.opponent), endReason: .forfeitQuit))
     matchFinishedAt[write.matchId] = now()
     matches[write.matchId] = match
+    return ratingChanges
+  }
+
+  public func runSeasonRollover(minimumMatches: Int) async throws -> SeasonRolloverOutcome {
+    await beforeWrite?()
+    let current = now()
+    let ended = seasons.filter { $0.value.resetCompletedAt == nil && $0.value.endsAt <= current }
+    guard let seasonId = ended.min(by: { $0.value.endsAt < $1.value.endsAt })?.key else {
+      return .nothingToDo
+    }
+    let inSeason = matches.values.filter { $0.seasonId == seasonId }
+    let remaining = inSeason.count { $0.status == .inProgress }
+    guard remaining == 0 else {
+      return .waitingOnMatches(seasonId: seasonId, remaining: remaining)
+    }
+
+    let rankedCount = snapshot(seasonId: seasonId, of: inSeason, minimumMatches: minimumMatches)
+    for userId in users.keys {
+      if let rating = users[userId]?.currentSeasonElo {
+        users[userId]?.currentSeasonElo = Elo.compress(rating)
+      }
+    }
+    seasons[seasonId]?.resetCompletedAt = current
+    return .completed(seasonId: seasonId, rankedCount: rankedCount)
+  }
+
+  /// Writes the season's Hall of Fame and badges, and returns how many players are ranked.
+  private func snapshot(
+    seasonId: String, of inSeason: [PersistedMatchBundle], minimumMatches: Int
+  ) -> Int {
+    // Newest first, so the first look seen for a player is the one from their latest match.
+    let counted =
+      inSeason
+      .filter { $0.status == .finished && $0.endReason != .doubleForfeit }
+      .compactMap { match in matchFinishedAt[match.matchId].map { (match, $0) } }
+      .sorted {
+        $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.matchId.uuidString < $1.0.matchId.uuidString
+      }
+    var played: [UUID: (matches: Int, look: CandidateLook?)] = [:]
+    for (match, _) in counted {
+      for player in match.players where player.eloAfter != nil {
+        guard let userId = player.userId else { continue }
+        played[userId, default: (0, player.look)].matches += 1
+      }
+    }
+    let ranked =
+      played
+      .filter { $0.value.matches >= minimumMatches }
+      .compactMap { userId, record in users[userId].map { ($0, record.look) } }
+      .sorted { first, second in
+        let (a, b) = (first.0, second.0)
+        if a.currentSeasonElo != b.currentSeasonElo {
+          return a.currentSeasonElo > b.currentSeasonElo
+        }
+        if a.lifetimeBestElo != b.lifetimeBestElo { return a.lifetimeBestElo > b.lifetimeBestElo }
+        return a.id.uuidString < b.id.uuidString
+      }
+      .prefix(100)
+
+    for (index, (user, look)) in ranked.enumerated() {
+      let rank = index + 1
+      hallOfFame.append(
+        HallOfFamePlace(
+          seasonId: seasonId, rank: rank, userId: user.id, finalElo: user.currentSeasonElo,
+          look: look))
+      guard rank <= 10 else { continue }
+      badges[user.id, default: [:]][seasonId] =
+        rank == 1 ? "season_champion" : rank <= 3 ? "season_podium" : "season_top_ten"
+      badgeAwardedAt[user.id, default: [:]][seasonId] = now()
+    }
+    return ranked.count
   }
 
   public func takeoverMatch(
@@ -448,6 +567,15 @@ public actor InMemoryMatchStore: MatchStore {
       return deadline > current ? deadline : nil
     }
     let lastMatch = lastMatchSummary(for: userId)
+    let userBadges = (badges[userId] ?? [:]).keys.sorted(by: >).compactMap {
+      seasonId -> WireSeasonBadge? in
+      guard let raw = badges[userId]?[seasonId] else { return nil }
+      let awardedAt = badgeAwardedAt[userId]?[seasonId] ?? current
+      return WireSeasonBadge(
+        seasonId: seasonId,
+        badge: WireBadgeTier(rawValue: raw),
+        awardedAt: awardedAt)
+    }
     return AccountProfile(
       userId: user.id,
       username: user.username,
@@ -457,7 +585,8 @@ public actor InMemoryMatchStore: MatchStore {
       consentVersion: user.consentVersion,
       requiredConsentVersion: GameWire.currentConsentVersion,
       activeMatchId: activeMatch(for: userId),
-      lastMatch: lastMatch)
+      lastMatch: lastMatch,
+      badges: userBadges)
   }
 
   public func updateUsername(userId: UUID, username: String) async throws -> AccountProfile {
@@ -551,6 +680,7 @@ public actor InMemoryMatchStore: MatchStore {
         match.players[index].bases = nil
         match.players[index].look = nil
         match.players[index].eloBefore = nil
+        match.players[index].eloAfter = nil
         match.players[index].username = nil
         for turnIndex in match.turns.indices {
           if seat == .playerOne {
@@ -564,6 +694,13 @@ public actor InMemoryMatchStore: MatchStore {
       if changed { matches[matchId] = match }
     }
 
+    for index in hallOfFame.indices where hallOfFame[index].userId == userId {
+      hallOfFame[index].userId = nil
+      hallOfFame[index].finalElo = nil
+      hallOfFame[index].look = nil
+    }
+    badges.removeValue(forKey: userId)
+    badgeAwardedAt.removeValue(forKey: userId)
     sessions = sessions.filter { $0.value.userId != userId }
     users.removeValue(forKey: userId)
     return .deleted(revocationId: revocationId)
@@ -748,23 +885,59 @@ public actor InMemoryMatchStore: MatchStore {
       p1Move: nil, p2Move: nil, p1LatencyMs: nil, p2LatencyMs: nil, result: nil)
   }
 
-  private func finish(_ match: inout PersistedMatchBundle, _ finish: MatchFinishInput) {
+  private func finish(
+    _ match: inout PersistedMatchBundle, _ finish: MatchFinishInput
+  ) -> MatchRatingChanges? {
     match.status = .finished
     match.outcome = finish.outcome
     match.endReason = finish.endReason
+
+    let p1Id = match.players.first { $0.seat == .playerOne }?.userId
+    let p2Id = match.players.first { $0.seat == .playerTwo }?.userId
+    var ratingChanges: MatchRatingChanges?
+    if let p1Id, let p2Id, var p1 = users[p1Id], var p2 = users[p2Id] {
+      let changes = Elo.resolve(
+        p1Before: p1.currentSeasonElo, p2Before: p2.currentSeasonElo,
+        outcome: finish.outcome, reason: finish.endReason)
+      p1.currentSeasonElo = changes.playerOne.after
+      p1.lifetimeBestElo = max(p1.lifetimeBestElo, changes.playerOne.after)
+      p2.currentSeasonElo = changes.playerTwo.after
+      p2.lifetimeBestElo = max(p2.lifetimeBestElo, changes.playerTwo.after)
+      users[p1Id] = p1
+      users[p2Id] = p2
+      ratingChanges = changes
+    }
+
     for player in match.players.indices {
       match.players[player].isActive = false
+      if let ratingChanges {
+        match.players[player].eloAfter = ratingChanges.rating(for: match.players[player].seat).after
+      }
       if let userId = match.players[player].userId, users[userId]?.consentVersion == nil {
         match.players[player].bases = nil
       }
     }
+    return ratingChanges
+  }
+
+  private static var utcCalendar: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? calendar.timeZone
+    return calendar
   }
 
   private static func seasonId(for date: Date) -> String {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? calendar.timeZone
-    let parts = calendar.dateComponents([.year, .month], from: date)
+    let parts = utcCalendar.dateComponents([.year, .month], from: date)
     return "\(parts.year ?? 0)-Q\(((parts.month ?? 1) - 1) / 3 + 1)"
+  }
+
+  /// The first instant of the next calendar quarter.
+  private static func quarterEnd(for date: Date) -> Date {
+    let calendar = utcCalendar
+    let parts = calendar.dateComponents([.year, .month], from: date)
+    let endMonth = ((parts.month ?? 1) - 1) / 3 * 3 + 4
+    // Month 13 rolls over into January of the next year.
+    return calendar.date(from: DateComponents(year: parts.year, month: endMonth, day: 1)) ?? date
   }
 }
 

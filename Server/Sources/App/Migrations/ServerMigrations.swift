@@ -3,14 +3,14 @@ import FluentPostgresDriver
 import Vapor
 
 public enum ServerMigrations {
-  /// Registers M1-M6 and M8-M10 in dependency order (M7 is reserved for Phase 8).
+  /// Registers the migrations in the order they were added. M7 came after M10; never reorder.
   public static func register(on app: Application) {
     app.migrations.add(
       [
         M1CreateUsers(), M2CreateUserSessions(), M3CreateSeasons(), M4CreateMatches(),
         M5CreateMatchPlayers(), M6CreateMatchTurns(),
         M8AlterUsersForAuth(), M9CreateAuthNoncesAndRevocations(),
-        M10CreateDeployGeneration(),
+        M10CreateDeployGeneration(), M7CreateHallOfFameAndBadges(),
       ],
       to: .psql
     )

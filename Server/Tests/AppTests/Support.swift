@@ -26,6 +26,9 @@ func migrateTestSchema(_ app: Application) async throws {
   else {
     return
   }
+  // An earlier run may have left season results, which M7 refuses to revert.
+  let sql = try #require(app.db(.psql) as? any SQLDatabase)
+  try await sql.raw("TRUNCATE seasonal_hall_of_fame").run()
   try await app.autoRevert()
   try await app.autoMigrate()
 }
@@ -95,20 +98,7 @@ func withStore(_ backend: Backend, _ body: @Sendable (Harness) async throws -> V
         Harness(
           store: store,
           addUser: { elo in
-            let id = UUID()
-            let username = "P\(id.uuidString.replacingOccurrences(of: "-", with: "").prefix(8))"
-            let sql = try #require(database() as? any SQLDatabase)
-            let look = String(
-              decoding: try JSONEncoder().encode(CandidateLook.boarMagnate), as: UTF8.self)
-            try await sql.raw(
-              """
-              INSERT INTO users (id, username, current_season_elo, look,
-                                 bases_consent_version, bases_consent_at, created_at, updated_at)
-              VALUES (\(bind: id), \(bind: username), \(bind: elo), \(bind: look)::jsonb,
-                      1, now(), now(), now())
-              """
-            ).run()
-            return id
+            try await insertUser(elo: elo, on: try #require(database() as? any SQLDatabase))
           },
           addSession: { token, user, lifetime, revoked in
             let sql = try #require(database() as? any SQLDatabase)
@@ -126,6 +116,22 @@ func withStore(_ backend: Backend, _ body: @Sendable (Harness) async throws -> V
           voidMatch: { try await store.voidMatch(matchId: $0, epoch: $1) }))
     }
   }
+}
+
+/// A named, consenting player at `elo`.
+func insertUser(elo: Int, on sql: any SQLDatabase) async throws -> UUID {
+  let id = UUID()
+  let username = "P\(id.uuidString.replacingOccurrences(of: "-", with: "").prefix(8))"
+  let look = String(decoding: try JSONEncoder().encode(CandidateLook.boarMagnate), as: UTF8.self)
+  try await sql.raw(
+    """
+    INSERT INTO users (id, username, current_season_elo, lifetime_best_elo, look,
+                       bases_consent_version, bases_consent_at, created_at, updated_at)
+    VALUES (\(bind: id), \(bind: username), \(bind: elo), \(bind: elo), \(bind: look)::jsonb,
+            1, now(), now(), now())
+    """
+  ).run()
+  return id
 }
 
 enum Fixtures {

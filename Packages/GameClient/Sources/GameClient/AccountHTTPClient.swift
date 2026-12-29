@@ -127,6 +127,57 @@ public struct AccountHTTPClient: Sendable {
     try await clearStoredToken()
   }
 
+  public func fetchLeaderboard() async throws(ClientHTTPError) -> ClientLeaderboard {
+    let response = try await perform(
+      method: "GET",
+      path: "/v1/leaderboard",
+      requiresAuth: true
+    )
+    let wire: LeaderboardResponse = try decode(response.body)
+    return ClientLeaderboard(wire: wire)
+  }
+
+  public func fetchHallOfFame(seasonId: String? = nil) async throws(ClientHTTPError)
+    -> ClientHallOfFame
+  {
+    let path: String
+    if let seasonId {
+      let encoded =
+        seasonId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? seasonId
+      path = "/v1/seasons/\(encoded)/hall-of-fame"
+    } else {
+      path = "/v1/hall-of-fame"
+    }
+    let response = try await perform(
+      method: "GET",
+      path: path,
+      requiresAuth: true
+    )
+    let wire: HallOfFameResponse = try decode(response.body)
+    return ClientHallOfFame(wire: wire)
+  }
+
+  public func fetchMetaReports(seasonId: String? = nil) async throws(ClientHTTPError)
+    -> ClientMetaReports
+  {
+    let path: String
+    if let seasonId {
+      var components = URLComponents()
+      components.path = "/v1/reports/meta"
+      components.queryItems = [URLQueryItem(name: "season", value: seasonId)]
+      path = components.string ?? "/v1/reports/meta"
+    } else {
+      path = "/v1/reports/meta"
+    }
+    let response = try await perform(
+      method: "GET",
+      path: path,
+      requiresAuth: true
+    )
+    let wire: MetaReportsResponse = try decode(response.body)
+    return ClientMetaReports(wire: wire)
+  }
+
   // MARK: - Internal Helpers
 
   internal func loadStoredToken() async throws(ClientHTTPError) -> String? {

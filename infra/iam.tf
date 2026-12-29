@@ -42,3 +42,20 @@ resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
   role     = "roles/run.invoker"
   member   = "allUsers"
 }
+
+resource "google_service_account" "scheduler" {
+  account_id   = local.scheduler_service_account_id
+  display_name = "Surrealpolitik Season Rollover Scheduler"
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_cloud_run_v2_job_iam_member" "scheduler_invoker" {
+  count = var.enable_cloud_run ? 1 : 0
+
+  project  = var.project_id
+  location = google_cloud_run_v2_job.season_rollover[0].location
+  name     = google_cloud_run_v2_job.season_rollover[0].name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.scheduler.email}"
+}

@@ -529,7 +529,13 @@ struct MatchRoomTests {
     #expect(finished.outcome == (bothMiss ? .draw : .youWon))
     #expect(finished.reason == (bothMiss ? .doubleForfeit : .forfeitMissedTurns))
     #expect(finished.forfeitedBy == (bothMiss ? nil : .opponent))
+    #expect(
+      finished.yourRating
+        == WireRatingChange(before: 1_200, after: bothMiss ? 1_200 : 1_216))
     #expect(opponent.outcome == (bothMiss ? .draw : .opponentWon))
+    #expect(
+      opponent.yourRating
+        == WireRatingChange(before: 1_200, after: bothMiss ? 1_200 : 1_184))
 
     let stored = try await engine.store.loadMatch(matchId: match.room.matchId)
     #expect(stored.endReason == (bothMiss ? .doubleForfeit : .forfeitMissedTurns))
@@ -551,7 +557,9 @@ struct MatchRoomTests {
     #expect(mine.outcome == .opponentWon)
     #expect(mine.reason == .forfeitQuit)
     #expect(mine.forfeitedBy == .you)
+    #expect(mine.yourRating == WireRatingChange(before: 1_200, after: 1_184))
     #expect(theirs.outcome == .youWon)
+    #expect(theirs.yourRating == WireRatingChange(before: 1_200, after: 1_216))
     let stored = try await engine.store.loadMatch(matchId: match.room.matchId)
     #expect(stored.endReason == .forfeitQuit)
     try await eventually { await engine.registry.seat(of: match.p1User) == nil }
@@ -562,6 +570,46 @@ struct MatchRoomTests {
       try await match.p2.next()
         == .moveRejected(MoveRejection(turnIndex: 0, clientSeq: 2, reason: .matchFinished)))
     #expect(try await engine.store.findActiveMatch(for: match.p1User) == nil)
+  }
+
+  @Test("Normal match finish delivers seat-relative committed yourRating to both players")
+  func normalFinishDeliversYourRating() async throws {
+    let engine = Engine()
+    let p1User = await engine.addUser(rating: 1_400)
+    let p2User = await engine.addUser(rating: 1_200)
+    let p1Channel = FakeOutboundChannel()
+    let p2Channel = FakeOutboundChannel()
+    let room = try await engine.registry.createRoom(
+      schedule: Fixtures.schedule,
+      playerOne: NewMatchPlayer(
+        userId: p1User, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: 1_400),
+      playerTwo: NewMatchPlayer(
+        userId: p2User, bases: .uniform(.moderate), look: .octopusDiva, eloBefore: 1_200),
+      looks: (.boarMagnate, .octopusDiva),
+      channels: (p1Channel, p2Channel))
+    _ = try await p1Channel.next("matchFound")
+    _ = try await p2Channel.next("matchFound")
+
+    // Play 9 turns where P1 wins turn 0 (moderate defeats conservative) and ties turns 1-8.
+    for turn in 0..<9 {
+      await room.submitMove(
+        seat: .playerOne, turnIndex: turn, ideology: .moderate, clientSeq: turn + 1)
+      await room.submitMove(
+        seat: .playerTwo, turnIndex: turn, ideology: turn == 0 ? .conservative : .moderate,
+        clientSeq: turn + 1)
+      _ = try await p1Channel.next("turnResolved")
+      _ = try await p2Channel.next("turnResolved")
+    }
+
+    guard case .matchFinished(let p1Finished) = try await p1Channel.next("matchFinished"),
+      case .matchFinished(let p2Finished) = try await p2Channel.next("matchFinished")
+    else { throw UnexpectedMessage() }
+
+    // 1400 beating 1200 -> +8 / -8.
+    #expect(p1Finished.outcome == .youWon)
+    #expect(p1Finished.yourRating == WireRatingChange(before: 1_400, after: 1_408))
+    #expect(p2Finished.outcome == .opponentWon)
+    #expect(p2Finished.yourRating == WireRatingChange(before: 1_200, after: 1_192))
   }
 
   @Test("The orphan sweep takes over an abandoned match and lets the miss rules end it")

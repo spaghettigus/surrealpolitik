@@ -29,35 +29,7 @@ public struct PostgresMatchStore: MatchStore {
     }
 
     return try await transaction { sql in
-      // Lock both user rows in deterministic order and re-verify username + consent mid-pairing.
-      let userRows = try await sql.raw(
-        """
-        SELECT id, username, bases_consent_version
-        FROM users
-        WHERE id IN (\(bind: input.playerOne.userId), \(bind: input.playerTwo.userId))
-        ORDER BY id
-        FOR UPDATE
-        """
-      ).all()
-      var lockedUsers: [UUID: (username: String?, consentVersion: Int?)] = [:]
-      for row in userRows {
-        let id = try row.decode(column: "id", as: UUID.self)
-        let username = try row.decode(column: "username", as: String?.self)
-        let consentVersion = try row.decode(column: "bases_consent_version", as: Int?.self)
-        lockedUsers[id] = (username, consentVersion)
-      }
-      for player in [input.playerOne, input.playerTwo] {
-        guard let info = lockedUsers[player.userId] else {
-          throw MatchStoreError.accountNotFound
-        }
-        guard let username = info.username, !username.isEmpty else {
-          throw MatchStoreError.usernameRequired(userId: player.userId)
-        }
-        guard info.consentVersion == GameWire.currentConsentVersion else {
-          throw MatchStoreError.consentRequired(userId: player.userId)
-        }
-      }
-
+      // Global lock order: seasons, matches, match_turns, users by id, seasonal_hall_of_fame.
       // Seasons are calendar quarters in UTC, decided by the database clock.
       let season = try await one(
         sql.raw(
@@ -76,6 +48,37 @@ public struct PostgresMatchStore: MatchStore {
         ON CONFLICT DO NOTHING
         """
       ).run()
+      try await checkPairingGate(seasonId: seasonId, on: sql)
+
+      // Lock both user rows in deterministic order and re-verify username, consent & fresh Elo.
+      let userRows = try await sql.raw(
+        """
+        SELECT id, username, bases_consent_version, current_season_elo
+        FROM users
+        WHERE id IN (\(bind: input.playerOne.userId), \(bind: input.playerTwo.userId))
+        ORDER BY id
+        FOR NO KEY UPDATE
+        """
+      ).all()
+      var lockedUsers: [UUID: (username: String?, consentVersion: Int?, elo: Int)] = [:]
+      for row in userRows {
+        let id = try row.decode(column: "id", as: UUID.self)
+        let username = try row.decode(column: "username", as: String?.self)
+        let consentVersion = try row.decode(column: "bases_consent_version", as: Int?.self)
+        let elo = try row.decode(column: "current_season_elo", as: Int.self)
+        lockedUsers[id] = (username, consentVersion, elo)
+      }
+      for player in [input.playerOne, input.playerTwo] {
+        guard let info = lockedUsers[player.userId] else {
+          throw MatchStoreError.accountNotFound
+        }
+        guard let username = info.username, !username.isEmpty else {
+          throw MatchStoreError.usernameRequired(userId: player.userId)
+        }
+        guard info.consentVersion == GameWire.currentConsentVersion else {
+          throw MatchStoreError.consentRequired(userId: player.userId)
+        }
+      }
 
       try await sql.raw(
         """
@@ -88,12 +91,13 @@ public struct PostgresMatchStore: MatchStore {
       ).run()
 
       for (seat, player, bases, look) in players {
+        let eloBefore = lockedUsers[player.userId]?.elo
         do {
           try await sql.raw(
             """
             INSERT INTO match_players (match_id, seat, user_id, is_active, bases, look, elo_before)
             VALUES (\(bind: input.matchId), \(bind: seat), \(bind: player.userId), true,
-                    \(bind: bases)::jsonb, \(bind: look)::jsonb, \(bind: player.eloBefore))
+                    \(bind: bases)::jsonb, \(bind: look)::jsonb, \(bind: eloBefore))
             """
           ).run()
         } catch let error as PSQLError where Self.isSeatTaken(error) {
@@ -106,6 +110,24 @@ public struct PostgresMatchStore: MatchStore {
         matchId: input.matchId, seasonId: seasonId, roomEpoch: 1, txnNow: txnNow,
         openedAt: times.openedAt, deadlineAt: times.deadlineAt,
         p1Bases: plan.p1Bases, p2Bases: plan.p2Bases)
+    }
+  }
+
+  /// Holds the current season against the rollover until this match is committed, and refuses the
+  /// match while an ended season is unreset or this one already is.
+  private func checkPairingGate(seasonId: String, on sql: any SQLDatabase) async throws {
+    try await sql.raw("SELECT 1 FROM seasons WHERE id = \(bind: seasonId) FOR KEY SHARE").run()
+    let gate = try await one(
+      sql.raw(
+        """
+        SELECT EXISTS (
+          SELECT 1 FROM seasons
+          WHERE (id = \(bind: seasonId) AND reset_completed_at IS NOT NULL)
+             OR (ends_at <= now() AND reset_completed_at IS NULL)
+        ) AS is_rolling_over
+        """))
+    guard try !gate.decode(column: "is_rolling_over", as: Bool.self) else {
+      throw MatchStoreError.seasonRollingOver
     }
   }
 
@@ -191,22 +213,118 @@ public struct PostgresMatchStore: MatchStore {
         return TurnResolutionReceipt(
           txnNow: txnNow, nextOpenedAt: times.openedAt, nextDeadlineAt: times.deadlineAt)
       case .finish(let finish):
-        try await self.finish(matchId: write.matchId, finish, on: sql)
-        return TurnResolutionReceipt(txnNow: txnNow, nextOpenedAt: nil, nextDeadlineAt: nil)
+        let changes = try await self.finish(matchId: write.matchId, finish, on: sql)
+        return TurnResolutionReceipt(
+          txnNow: txnNow, nextOpenedAt: nil, nextDeadlineAt: nil, ratingChanges: changes)
       }
     }
   }
 
   // MARK: - W3
 
-  public func recordQuitForfeit(_ write: QuitForfeitWrite) async throws {
+  @discardableResult
+  public func recordQuitForfeit(_ write: QuitForfeitWrite) async throws -> MatchRatingChanges? {
     try await transaction { sql in
       try await fence(matchId: write.matchId, epoch: write.roomEpoch, on: sql)
       try await deleteOpenTurn(matchId: write.matchId, on: sql)
-      try await finish(
+      return try await finish(
         matchId: write.matchId,
         MatchFinishInput(outcome: .winner(write.quitter.opponent), endReason: .forfeitQuit),
         on: sql)
+    }
+  }
+
+  // MARK: - Season rollover
+
+  public func runSeasonRollover(minimumMatches: Int) async throws -> SeasonRolloverOutcome {
+    try await transaction { sql in
+      // Waits for any match being created in this season, and for a rollover already running.
+      let claimed = try await sql.raw(
+        """
+        SELECT id FROM seasons
+        WHERE ends_at <= now() AND reset_completed_at IS NULL
+        ORDER BY ends_at
+        LIMIT 1
+        FOR UPDATE
+        """
+      ).first()
+      guard let claimed else { return .nothingToDo }
+      let seasonId = try claimed.decode(column: "id", as: String.self)
+
+      let active = try await one(
+        sql.raw(
+          """
+          SELECT count(*) AS remaining FROM matches
+          WHERE season_id = \(bind: seasonId) AND status = 'in_progress'
+          """))
+      let remaining = try active.decode(column: "remaining", as: Int.self)
+      guard remaining == 0 else {
+        return .waitingOnMatches(seasonId: seasonId, remaining: remaining)
+      }
+
+      // Holds off deletions and profile edits, in the order match finishes lock users.
+      try await sql.raw(
+        """
+        WITH locked AS (SELECT id FROM users ORDER BY id FOR NO KEY UPDATE)
+        SELECT count(*) AS locked_count FROM locked
+        """
+      ).run()
+
+      let ranked = try await sql.raw(
+        """
+        WITH played AS (
+          SELECT mp.user_id,
+                 (array_agg(mp.look ORDER BY m.finished_at DESC, m.id))[1] AS look
+          FROM matches m
+          JOIN match_players mp ON mp.match_id = m.id
+          WHERE m.season_id = \(bind: seasonId)
+            AND m.status = 'finished'
+            AND m.end_reason <> 'double_forfeit'
+            AND mp.user_id IS NOT NULL
+            AND mp.elo_after IS NOT NULL
+          GROUP BY mp.user_id
+          HAVING count(*) >= \(bind: minimumMatches)
+        ), ranked AS (
+          SELECT u.id, u.current_season_elo, p.look,
+                 row_number() OVER (
+                   ORDER BY u.current_season_elo DESC, u.lifetime_best_elo DESC, u.id
+                 ) AS rank
+          FROM users u
+          JOIN played p ON p.user_id = u.id
+        )
+        INSERT INTO seasonal_hall_of_fame (season_id, rank, user_id, final_elo, look)
+        SELECT \(bind: seasonId), rank, id, current_season_elo, look
+        FROM ranked
+        WHERE rank <= 100
+        RETURNING rank
+        """
+      ).all()
+
+      try await sql.raw(
+        """
+        INSERT INTO user_badges (user_id, season_id, badge, awarded_at)
+        SELECT user_id, season_id,
+               CASE WHEN rank = 1 THEN 'season_champion'
+                    WHEN rank <= 3 THEN 'season_podium'
+                    ELSE 'season_top_ten' END,
+               now()
+        FROM seasonal_hall_of_fame
+        WHERE season_id = \(bind: seasonId) AND rank <= 10
+        """
+      ).run()
+
+      try await sql.raw(
+        """
+        UPDATE users
+        SET current_season_elo = 1200 + (current_season_elo - 1200) / 2,
+            updated_at = now()
+        WHERE current_season_elo <> 1200
+        """
+      ).run()
+      try await sql.raw(
+        "UPDATE seasons SET reset_completed_at = now() WHERE id = \(bind: seasonId)"
+      ).run()
+      return .completed(seasonId: seasonId, rankedCount: ranked.count)
     }
   }
 
@@ -630,6 +748,26 @@ public struct PostgresMatchStore: MatchStore {
     -> UserDeletionOutcome
   {
     try await transaction { sql in
+      // Global lock order: matches, then turns, then the user. Two past opponents share matches
+      // and turns, so both are locked in ID order; `NO KEY` leaves concurrent reads unblocked.
+      _ = try await sql.raw(
+        """
+        SELECT id FROM matches
+        WHERE id IN (SELECT match_id FROM match_players WHERE user_id = \(bind: userId))
+        ORDER BY id
+        FOR NO KEY UPDATE
+        """
+      ).all()
+      _ = try await sql.raw(
+        """
+        SELECT 1 FROM match_turns t
+        JOIN match_players mp ON mp.match_id = t.match_id
+        WHERE mp.user_id = \(bind: userId)
+        ORDER BY t.match_id, t.turn_index
+        FOR NO KEY UPDATE OF t
+        """
+      ).all()
+
       guard
         let userRow = try await sql.raw(
           """
@@ -672,17 +810,6 @@ public struct PostgresMatchStore: MatchStore {
         revocationId = try inserted.decode(column: "id", as: UUID.self)
       }
 
-      // Lock affected matches in deterministic ID order with FOR NO KEY UPDATE to serialize
-      // concurrent deletions of two past opponents without blocking concurrent SELECT reads.
-      _ = try await sql.raw(
-        """
-        SELECT id FROM matches
-        WHERE id IN (SELECT match_id FROM match_players WHERE user_id = \(bind: userId))
-        ORDER BY id
-        FOR NO KEY UPDATE
-        """
-      ).all()
-
       try await sql.raw(
         """
         UPDATE match_turns mt
@@ -702,6 +829,16 @@ public struct PostgresMatchStore: MatchStore {
         """
       ).run()
 
+      // Their place stays in the Hall of Fame, without anything that says whose it was.
+      try await sql.raw(
+        """
+        UPDATE seasonal_hall_of_fame
+        SET user_id = NULL, final_elo = NULL, look = NULL
+        WHERE user_id = \(bind: userId)
+        """
+      ).run()
+
+      // Sessions and badges cascade.
       try await sql.raw("DELETE FROM users WHERE id = \(bind: userId)").run()
 
       return .deleted(revocationId: revocationId)
@@ -843,6 +980,20 @@ public struct PostgresMatchStore: MatchStore {
       "SELECT match_id FROM match_players WHERE user_id = \(bind: userId) AND is_active"
     ).first()?.decode(column: "match_id", as: UUID.self)
     let lastMatch = try await loadLastMatchSummary(userId: userId, on: sql)
+    let badgeRows = try await sql.raw(
+      """
+      SELECT season_id, badge, awarded_at
+      FROM user_badges
+      WHERE user_id = \(bind: userId)
+      ORDER BY season_id DESC
+      """
+    ).all()
+    let badges = try badgeRows.map { badgeRow in
+      WireSeasonBadge(
+        seasonId: try badgeRow.decode(column: "season_id", as: String.self),
+        badge: WireBadgeTier(rawValue: try badgeRow.decode(column: "badge", as: String.self)),
+        awardedAt: try badgeRow.decode(column: "awarded_at", as: Date.self))
+    }
 
     return AccountProfile(
       userId: try row.decode(column: "id", as: UUID.self),
@@ -853,7 +1004,8 @@ public struct PostgresMatchStore: MatchStore {
       consentVersion: try row.decode(column: "bases_consent_version", as: Int?.self),
       requiredConsentVersion: GameWire.currentConsentVersion,
       activeMatchId: activeMatchId,
-      lastMatch: lastMatch)
+      lastMatch: lastMatch,
+      badges: badges)
   }
 
   private func loadLastMatchSummary(
@@ -990,10 +1142,116 @@ public struct PostgresMatchStore: MatchStore {
 
   private func finish(
     matchId: UUID, _ finish: MatchFinishInput, on sql: any SQLDatabase
-  ) async throws {
-    try await end(
-      matchId: matchId, outcome: StoredValues.outcome(finish.outcome),
-      reason: StoredValues.endReason(finish.endReason), on: sql)
+  ) async throws -> MatchRatingChanges? {
+    try await sql.raw(
+      """
+      UPDATE matches SET status = 'finished', finished_at = now(),
+        outcome = \(bind: StoredValues.outcome(finish.outcome)),
+        end_reason = \(bind: StoredValues.endReason(finish.endReason))
+      WHERE id = \(bind: matchId)
+      """
+    ).run()
+
+    let seatRows = try await sql.raw(
+      """
+      SELECT seat, user_id
+      FROM match_players
+      WHERE match_id = \(bind: matchId)
+      ORDER BY seat
+      """
+    ).all()
+
+    var seatUsers: [PlayerSeat: UUID] = [:]
+    for row in seatRows {
+      let seat = try StoredValues.seat(row.decode(column: "seat", as: Int.self))
+      if let userId = try row.decode(column: "user_id", as: UUID?.self) {
+        seatUsers[seat] = userId
+      }
+    }
+
+    guard let p1Id = seatUsers[.playerOne], let p2Id = seatUsers[.playerTwo] else {
+      // Defensive guard for an already-anonymized seat: free seats without touching Elo.
+      _ = try await sql.raw(
+        """
+        SELECT id FROM users
+        WHERE id IN (
+          SELECT user_id FROM match_players
+          WHERE match_id = \(bind: matchId) AND user_id IS NOT NULL
+        )
+        ORDER BY id
+        FOR SHARE
+        """
+      ).all()
+      try await sql.raw(
+        """
+        UPDATE match_players mp
+        SET is_active = false,
+            bases = CASE
+              WHEN EXISTS (
+                SELECT 1 FROM users u
+                WHERE u.id = mp.user_id AND u.bases_consent_version IS NULL
+              ) THEN NULL
+              ELSE mp.bases
+            END
+        WHERE mp.match_id = \(bind: matchId)
+        """
+      ).run()
+      return nil
+    }
+
+    // Lock both user rows in deterministic ID order so concurrent matches or consent withdrawals
+    // serialize without deadlocking.
+    let userRows = try await sql.raw(
+      """
+      SELECT id, current_season_elo
+      FROM users
+      WHERE id IN (\(bind: p1Id), \(bind: p2Id))
+      ORDER BY id
+      FOR NO KEY UPDATE
+      """
+    ).all()
+    var ratings: [UUID: Int] = [:]
+    for row in userRows {
+      let id = try row.decode(column: "id", as: UUID.self)
+      ratings[id] = try row.decode(column: "current_season_elo", as: Int.self)
+    }
+    guard let p1Before = ratings[p1Id], let p2Before = ratings[p2Id] else {
+      throw MatchStoreError.invalidStoredData("match seats reference missing users")
+    }
+
+    let changes = Elo.resolve(
+      p1Before: p1Before, p2Before: p2Before, outcome: finish.outcome, reason: finish.endReason)
+
+    try await sql.raw(
+      """
+      UPDATE users AS u
+      SET current_season_elo = v.elo,
+          lifetime_best_elo = GREATEST(u.lifetime_best_elo, v.elo),
+          updated_at = now()
+      FROM (VALUES (\(bind: p1Id)::uuid, \(bind: changes.playerOne.after)::integer),
+                   (\(bind: p2Id)::uuid, \(bind: changes.playerTwo.after)::integer)) AS v(id, elo)
+      WHERE u.id = v.id
+      """
+    ).run()
+
+    try await sql.raw(
+      """
+      UPDATE match_players mp
+      SET is_active = false,
+          elo_after = CASE mp.seat WHEN 1 THEN \(bind: changes.playerOne.after)::integer
+                                   ELSE \(bind: changes.playerTwo.after)::integer END,
+          bases = CASE
+            WHEN EXISTS (
+              SELECT 1 FROM users u
+              WHERE u.id = mp.user_id AND u.bases_consent_version IS NULL
+            ) THEN NULL
+            ELSE mp.bases
+          END
+      WHERE mp.match_id = \(bind: matchId)
+      """
+    ).run()
+
+    return changes
   }
 
   private func end(
@@ -1052,7 +1310,7 @@ public struct PostgresMatchStore: MatchStore {
     let players = try await sql.raw(
       """
       SELECT mp.seat, mp.user_id, mp.is_active, mp.bases::text AS bases, mp.look::text AS look,
-             mp.half_points, mp.elo_before, u.username
+             mp.half_points, mp.elo_before, mp.elo_after, u.username
       FROM match_players mp
       LEFT JOIN users u ON u.id = mp.user_id
       WHERE mp.match_id = \(bind: matchId)
@@ -1103,6 +1361,7 @@ public struct PostgresMatchStore: MatchStore {
       look: look,
       halfPoints: try row.decode(column: "half_points", as: Int.self),
       eloBefore: try row.decode(column: "elo_before", as: Int?.self),
+      eloAfter: try row.decode(column: "elo_after", as: Int?.self),
       username: try row.decode(column: "username", as: String?.self))
   }
 

@@ -73,6 +73,39 @@ struct GameClientTests {
     await env.client.close()
   }
 
+  @Test("A queue status carries the server's hold reason to the client", .timeLimit(.minutes(1)))
+  func queueHoldReason() async throws {
+    let env = try await TestEnvironment.make()
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn = try await env.transport.waitForConnection(index: 0)
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: nil, seq: 1,
+        message: .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false))))
+    let holds: [WireQueueHoldReason?] = [nil, .seasonRollingOver, .unknown, nil]
+    for (index, hold) in holds.enumerated() {
+      try conn.emitServer(
+        WireEnvelope(
+          matchId: nil, seq: index + 2,
+          message: .queueStatus(
+            QueueStatus(waitedMs: index * 1_000, ratingBracket: 100, hold: hold))))
+    }
+
+    let events = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .searching(let progress) = $0 { return progress.waitSeconds == 3 }
+        return false
+      })
+    let reported = events.compactMap { event -> ClientQueueProgress? in
+      if case .searching(let progress) = event { return progress }
+      return nil
+    }
+    #expect(reported.map(\.hold) == [nil, .seasonRollingOver, .other, nil])
+
+    await env.client.close()
+  }
+
   @Test(
     "Unacknowledged pick is re-sent once on reconnect snapshot if turn is still open",
     .timeLimit(.minutes(1))
@@ -1264,6 +1297,135 @@ struct GameClientTests {
       )
     )
     #expect(await env.client.openSocketCount == 0)
+  }
+
+  @Test(
+    "matchFinished maps yourRating onto ClientMatchFinished and leaves it nil when absent",
+    .timeLimit(.minutes(1))
+  )
+  func matchFinishedMapsYourRating() async throws {
+    let env = try await TestEnvironment.make()
+    let matchId = UUID()
+    let matchState = makeSampleMatchState()
+    let setup = WireProjector.setup(
+      state: matchState,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let progress = WireProjector.progress(state: matchState, seat: .playerOne)
+
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn = try await env.transport.waitForConnection(index: 0)
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .started = $0 { return true }
+        return false
+      })
+
+    try conn.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 2,
+        message: .matchFinished(
+          MatchFinished(
+            outcome: .youWon,
+            reason: .completed,
+            forfeitedBy: nil,
+            yourTotalHalfPoints: 12,
+            opponentTotalHalfPoints: 8,
+            yourRating: WireRatingChange(before: 1200, after: 1216)
+          )
+        )
+      )
+    )
+
+    let eventsWithRating = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .linkChanged(.idle) = $0 { return true }
+        return false
+      })
+    let ratingChange = ClientRatingChange(before: 1200, after: 1216)
+    #expect(ratingChange.delta == 16)
+    #expect(
+      eventsWithRating.contains(
+        .finished(
+          ClientMatchFinished(
+            outcome: .youWon,
+            reason: .completed,
+            forfeitedBy: nil,
+            yourTotalHalfPoints: 12,
+            opponentTotalHalfPoints: 8,
+            yourRating: ratingChange
+          )
+        )
+      )
+    )
+
+    // Second match without yourRating leaves it nil.
+    let matchId2 = UUID()
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn2 = try await env.transport.waitForConnection(index: 1)
+    try conn2.emitServer(
+      WireEnvelope(
+        matchId: matchId2,
+        seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .started = $0 { return true }
+        return false
+      })
+
+    try conn2.emitServer(
+      WireEnvelope(
+        matchId: matchId2,
+        seq: 2,
+        message: .matchFinished(
+          MatchFinished(
+            outcome: .draw,
+            reason: .doubleForfeit,
+            forfeitedBy: nil,
+            yourTotalHalfPoints: 0,
+            opponentTotalHalfPoints: 0,
+            yourRating: nil
+          )
+        )
+      )
+    )
+
+    let eventsWithoutRating = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .linkChanged(.idle) = $0 { return true }
+        return false
+      })
+    #expect(
+      eventsWithoutRating.contains(
+        .finished(
+          ClientMatchFinished(
+            outcome: .draw,
+            reason: .doubleForfeit,
+            forfeitedBy: nil,
+            yourTotalHalfPoints: 0,
+            opponentTotalHalfPoints: 0,
+            yourRating: nil
+          )
+        )
+      )
+    )
   }
 
   @Test(

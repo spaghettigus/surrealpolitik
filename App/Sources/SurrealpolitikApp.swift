@@ -12,7 +12,8 @@ struct SurrealpolitikApp: App {
     WindowGroup {
       SurrealpolitikRootView(
         model: composition.flowModel,
-        accountModel: composition.accountModel
+        accountModel: composition.accountModel,
+        leagueModel: composition.leagueModel
       )
       .task {
         await composition.bootstrapOnLaunch()
@@ -24,7 +25,7 @@ struct SurrealpolitikApp: App {
         case .active:
           #if DEBUG
             if let stage = MatchLaunchConfiguration.fromProcessArguments().initialStage,
-              stage.hasPrefix("online-")
+              stage.hasPrefix("online-") || stage.hasPrefix("league-")
             {
               return
             }
@@ -49,6 +50,7 @@ private final class AppComposition {
   let onlineDriver: OnlineMatchDriver
   let flowModel: MatchFlowModel
   let accountModel: AccountSessionModel
+  let leagueModel: LeagueViewModel
 
   init() {
     let defaultBaseURL = URL(string: "https://api.surrealpolitik.surrealdente.com")!
@@ -88,6 +90,9 @@ private final class AppComposition {
     )
     self.accountModel = account
 
+    let league = LeagueViewModel(fetcher: client)
+    self.leagueModel = league
+
     driver.onSessionReplaced = { [weak flow, weak account] in
       flow?.handleOnlineSessionTerminated()
       account?.handleSessionMoved()
@@ -98,22 +103,48 @@ private final class AppComposition {
         await account?.handleUnauthorized()
       }
     }
+    league.onUnauthorized = { [weak flow, weak account] in
+      flow?.closeLeague()
+      Task {
+        await account?.handleUnauthorized()
+      }
+    }
     account.onReadyToQueueOnline = { [weak flow] in
       flow?.startOnlineMatch()
+    }
+    account.onReadyToOpenLeague = { [weak flow] in
+      flow?.openLeague()
+    }
+    flow.currentLifetimeBestElo = { [weak account] in
+      account?.account?.lifetimeBestElo
+    }
+    flow.onOnlineMatchFinished = { [weak account, weak league] change in
+      account?.applyFinishedMatchRating(change)
+      league?.invalidateAfterMatch()
     }
     account.onActiveMatchDetected = { [weak flow] _ in
       flow?.reconnectToActiveOnlineMatch()
     }
-    account.onSignedOut = { [weak flow] in
+    account.onSignedOut = { [weak flow, weak league] in
       flow?.handleOnlineSessionTerminated()
+      league?.resetOnSignOut()
     }
+
+    #if DEBUG
+      let initialStage = MatchLaunchConfiguration.fromProcessArguments().initialStage
+      if let initialStage, initialStage.hasPrefix("online-") || initialStage.hasPrefix("league-") {
+        account.applyDebugVisualStage(initialStage)
+        if initialStage.hasPrefix("league-") {
+          league.applyDebugVisualStage(initialStage)
+        }
+      }
+    #endif
   }
 
   func bootstrapOnLaunch() async {
     #if DEBUG
       let stage = MatchLaunchConfiguration.fromProcessArguments().initialStage
-      if let stage, stage.hasPrefix("online-") {
-        accountModel.applyDebugVisualStage(stage)
+      if let stage, stage.hasPrefix("online-") || stage.hasPrefix("league-") {
         return
       }
       let debugArgs = DebugTestLaunchArguments.fromProcessArguments()

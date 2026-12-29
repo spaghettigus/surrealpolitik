@@ -338,7 +338,7 @@ public final class OnlineMatchDriver: MatchDriving {
   }
 
   private nonisolated static func fallbackOpponentName(for look: CandidateLook) -> String {
-    switch look.face {
+    switch look.head {
     case "octopus": "Octopus Diva"
     case "elephant": "Elephant Pomp"
     case "boar": "Boar Magnate"

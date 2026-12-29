@@ -122,7 +122,7 @@ struct MatchFlowModelTests {
   func invalidLookPreservedAndErrorsSurvive() throws {
     let store = InMemoryCandidateProfileStore()
     var invalidLook = CandidateLook.boarMagnate
-    invalidLook.accessory = "mystery_monocle_v99"
+    invalidLook.hat = "mystery_monocle_v99"
     try store.saveLook(invalidLook, accountKey: ProfileAccountKey.guest)
     var customMap = CategoryBaseProfile.defaultSurrealProfile.bases
     customMap[.monetarySurrealism] = .reactionary
@@ -136,7 +136,7 @@ struct MatchFlowModelTests {
     )
 
     #expect(!model.playerLook.isValid)
-    #expect(model.playerLook.accessory == "mystery_monocle_v99")
+    #expect(model.playerLook.hat == "mystery_monocle_v99")
     #expect(model.playerBases.base(for: .monetarySurrealism) == .reactionary)
     #expect(model.errorMessage != nil)
 
@@ -221,8 +221,10 @@ struct MatchFlowModelTests {
     }
   }
 
-  @Test("Wardrobe customizer persists archetype, accessory, and silk tint")
-  func customizerPersistsLook() throws {
+  @Test(
+    "Wardrobe Option A persists free 9-slot mixes, previews Pass #1 live, and reverts locked preview on Done"
+  )
+  func customizerPersistsLookAndHandlesPassPreview() throws {
     let store = InMemoryCandidateProfileStore()
     let model = MatchFlowModel(
       seed: 7,
@@ -231,15 +233,75 @@ struct MatchFlowModelTests {
     )
 
     model.openCustomizer()
-    model.selectArchetype(face: "octopus")
-    model.selectAccessory("top_hat")
-    model.selectAccessoryColor("cobalt")
+    model.selectPart("octopus", for: .head)
+    model.selectPart("tentacles", for: .arms)
+    model.selectPart("talons", for: .legs)
+    model.selectPart("carnation", for: .lapel)
+    model.selectSilkColor("cobalt")
+    #expect(!model.isPreviewingLockedPassItems)
+
+    // Audition Pass #1 items live on stage without polluting owned playerLook
+    model.selectPart("gilded_fez", for: .hat)
+    model.selectPart("cat_eye", for: .glasses)
+    #expect(model.isPreviewingLockedPassItems)
+    #expect(model.previewedLockedPassItems.count == 2)
+    #expect(model.activeWardrobeLook.hat == "gilded_fez")
+    #expect(model.activeWardrobeLook.glasses == "cat_eye")
+    #expect(model.playerLook.hat == "top_hat")
+    #expect(model.playerLook.glasses == "none")
+
+    // Picking a free base item during a Pass preview updates BOTH owned playerLook AND live preview
+    model.selectPart("pistons", for: .legs)
+    model.selectSilkColor("emerald")
+    #expect(model.playerLook.legs == "pistons")
+    #expect(model.activeWardrobeLook.legs == "pistons")
+    #expect(model.activeWardrobeLook.silkColor == "emerald")
+    #expect(model.activeWardrobeLook.hat == "gilded_fez")
+    #expect(model.isPreviewingLockedPassItems)
+
+    // Explicit Revert restores owned look on stage immediately without losing the free picks
+    model.revertLockedWardrobePreview()
+    #expect(!model.isPreviewingLockedPassItems)
+    #expect(model.activeWardrobeLook.hat == "top_hat")
+    #expect(model.activeWardrobeLook.glasses == "none")
+    #expect(model.activeWardrobeLook.legs == "pistons")
+
+    // Custom per-element coloring clamps via TintGamut and persists across slots
+    model.selectSlotColor(0x00FF00, for: .head)  // raw neon green -> clamped into TintGamut!
+    let clampedHead = try #require(model.playerLook.tintRGB(for: .head))
+    #expect(TintGamut.isAllowed(clampedHead))
+    #expect(clampedHead != 0x00FF00)
+    model.selectSlotColor(0x993440, for: .outfit)
+    #expect(model.playerLook.tintRGB(for: .outfit) == 0x993440)
+
+    // Auditioning a Season 1 Dance emote previews live (.dancing pose) without overwriting saved dance
+    model.selectEmote("charleston", for: .dance)
+    #expect(model.customizerPreviewPose == .dancing)
+    #expect(model.isPreviewingLockedPassItems)
+    #expect(model.activeWardrobeLook.dance == "charleston")
+    #expect(model.playerLook.dance == "gentle_sway")
+
+    // Re-enter Pass preview, cycle pose, and verify Done reverts locked items & emotes while saving owned mix & colors
+    model.selectPart("gilded_fez", for: .hat)
+    #expect(model.isPreviewingLockedPassItems)
+    model.setCustomizerPreviewPose(.idle)
+    model.cycleCustomizerPreviewPose()
+    #expect(model.customizerPreviewPose == .speaking)
+
     model.closeCustomizer()
 
     #expect(model.screen == .home)
+    #expect(!model.isPreviewingLockedPassItems)
     let persisted = try store.loadLook(accountKey: ProfileAccountKey.guest)
-    #expect(persisted?.face == "octopus")
-    #expect(persisted?.accessory == "top_hat")
-    #expect(persisted?.accessoryColor == "cobalt")
+    #expect(persisted?.head == "octopus")
+    #expect(persisted?.arms == "tentacles")
+    #expect(persisted?.legs == "pistons")
+    #expect(persisted?.lapel == "carnation")
+    #expect(persisted?.hat == "top_hat")
+    #expect(persisted?.glasses == "none")
+    #expect(persisted?.silkColor == "emerald")
+    #expect(persisted?.dance == "gentle_sway")
+    #expect(persisted?.tintRGB(for: .outfit) == 0x993440)
+    #expect(persisted?.tintRGB(for: .head) == clampedHead)
   }
 }

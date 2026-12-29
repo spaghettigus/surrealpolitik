@@ -45,7 +45,7 @@ public final class LocalMatchDriver: MatchDriving {
     // Draw order (look, bases, schedule) is what makes a seed replay the same match.
     let rivals: [CandidateLook] = [
       .vultureSenator, .octopusDiva, .elephantPomp, .boarMagnate,
-    ].filter { $0.face != request.playerLook.face }
+    ].filter { $0.head != request.playerLook.head }
     opponentLook = rivals.randomElement(using: &rng) ?? .vultureSenator
     let opponentBases = makeOpponentBases(&rng)
     let state = MatchState.start(
@@ -184,7 +184,7 @@ public final class LocalMatchDriver: MatchDriving {
   }
 
   private static func opponentName(for look: CandidateLook) -> String {
-    switch look.face {
+    switch look.head {
     case "octopus": "Octopus Diva"
     case "elephant": "Elephant Pomp"
     case "boar": "Boar Magnate"

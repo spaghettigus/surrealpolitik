@@ -19,7 +19,7 @@ ends encode and decode with the same code.
 ## The envelope
 
 ```json
-{"protocolVersion":1,"matchId":null,"seq":1,"type":"leaveQueue","payload":{}}
+{"protocolVersion":2,"matchId":null,"seq":1,"type":"leaveQueue","payload":{}}
 ```
 
 - `seq` counts one connection's messages. The server numbers its own from 1, and names the client's

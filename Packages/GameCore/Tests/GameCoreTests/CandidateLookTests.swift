@@ -2,25 +2,42 @@ import Foundation
 import GameCore
 import Testing
 
-@Suite("CandidateLook")
+@Suite("CandidateLook, CosmeticCatalog, TintGamut & PassProgress")
 struct CandidateLookTests {
-  @Test("All 9 slots expose curated allowed values and AccessoryPalette colors")
-  func canonicalParts() {
-    #expect(CandidatePartSlot.allCases.count == 9)
+  @Test("All 10 live wearable/silk slots and 3 emote slots expose unique allowed values")
+  func canonicalPartsAndEmotes() {
+    #expect(CandidatePartSlot.allCases.count == 10)
+    #expect(CandidatePartSlot.wearableSlots.count == 9)
+    #expect(CandidateEmoteSlot.allCases == [.celebration, .reaction, .dance])
     #expect(
       AccessoryPalette.allCases.map(\.rawValue)
         == ["vermilion", "gold", "cobalt", "emerald", "plum", "ivory"]
     )
-    #expect(CandidateLook.accessoryColors == AccessoryPalette.allCases.map(\.rawValue))
+    #expect(CandidateLook.silkColors == AccessoryPalette.allCases.map(\.rawValue))
 
     for slot in CandidatePartSlot.allCases {
       let allowed = CandidateLook.allowedValues(for: slot)
       #expect(!allowed.isEmpty)
       #expect(Set(allowed).count == allowed.count)
     }
+    for emoteSlot in CandidateEmoteSlot.allCases {
+      let allowed = CandidateLook.allowedValues(for: emoteSlot)
+      #expect(!allowed.isEmpty)
+      #expect(Set(allowed).count == allowed.count)
+      #expect(allowed.contains(emoteSlot.defaultEmoteId))
+    }
   }
 
-  @Test("All 4 presets are distinct and valid")
+  @Test("Every non-'none' wearable item supports custom color by default")
+  func customColorDefaultOnAllElements() {
+    for item in CosmeticCatalog.allItems where item.id != "none" {
+      #expect(
+        item.supportsCustomColor,
+        "Expected \(item.slot.rawValue).\(item.id) to support custom color")
+    }
+  }
+
+  @Test("All 4 base presets are distinct, valid, and 100% free base")
   func presets() {
     let presets: [CandidateLook] = [
       .boarMagnate,
@@ -32,73 +49,227 @@ struct CandidateLookTests {
     for preset in presets {
       #expect(preset.isValid)
       #expect(preset.unknownParts.isEmpty)
+      #expect(preset.unknownEmotes.isEmpty)
+      #expect(preset.disallowedColors.isEmpty)
+      #expect(preset.lockedPassCount() == 0)
     }
   }
 
-  @Test("JSON Codable round-trips, including unknown part names and colors")
-  func codableRoundTrip() throws {
-    let unknown = CandidateLook(
-      face: "kraken",
-      eyes: "monocle",
-      ears: "tusked",
-      mouth: "snout_cigar",
-      arms: "claws",
-      legs: "spats",
-      outfit: "morning_coat",
-      accessory: "fez",
-      accessoryColor: "chartreuse"
+  @Test("Unhinged cross-species mix + per-slot custom colors + Pass #1 emotes validate cleanly")
+  func unhingedMixWithColorsAndEmotes() {
+    let unhinged = CandidateLook(
+      head: "boar",
+      arms: "tentacles",
+      legs: "talons",
+      body: "velvet_bow",
+      outfit: "velvet_cape",
+      hair: "powdered_wig",
+      hat: "gilded_fez",
+      glasses: "cat_eye",
+      lapel: "gilded_gavel",
+      silkColor: AccessoryPalette.emerald.rawValue,
+      slotColors: [
+        .head: 0x2855C7,
+        .outfit: 0x993440,
+        .arms: 0x96B82E,
+        .hat: 0xCF387A,
+      ],
+      celebration: "grand_encore",
+      reaction: "dramatic_faint",
+      dance: "charleston"
     )
-    for original in [CandidateLook.boarMagnate, .octopusDiva, unknown] {
-      let data = try JSONEncoder().encode(original)
-      let decoded = try JSONDecoder().decode(CandidateLook.self, from: data)
-      #expect(decoded == original)
-    }
-  }
-
-  @Test("unknownParts reports each invalid slot on its own", arguments: CandidatePartSlot.allCases)
-  func singleUnknownSlot(slot: CandidatePartSlot) {
-    var look = CandidateLook.boarMagnate
-    switch slot {
-    case .face: look.face = "kraken"
-    case .eyes: look.eyes = "kraken"
-    case .ears: look.ears = "kraken"
-    case .mouth: look.mouth = "kraken"
-    case .arms: look.arms = "kraken"
-    case .legs: look.legs = "kraken"
-    case .outfit: look.outfit = "kraken"
-    case .accessory: look.accessory = "kraken"
-    case .accessoryColor: look.accessoryColor = "chartreuse"
-    }
-    let expectedInvalid = slot == .accessoryColor ? "chartreuse" : "kraken"
-    #expect(look.value(for: slot) == expectedInvalid)
-    #expect(look.unknownParts == [slot: expectedInvalid])
-    #expect(!look.isValid)
-  }
-
-  @Test("unknownParts reports invalid parts and invalid accessoryColor together without mutation")
-  func multipleUnknownSlots() {
-    let look = CandidateLook(
-      face: "kraken",
-      eyes: "monocle",
-      ears: "tusked",
-      mouth: "snout_cigar",
-      arms: "",
-      legs: "spats",
-      outfit: "morning_coat",
-      accessory: "Bowler",
-      accessoryColor: "neon_pink"
+    #expect(unhinged.isValid)
+    #expect(unhinged.hasAnyCustomColor)
+    #expect(unhinged.tintRGB(for: .head) == 0x2855C7)
+    #expect(unhinged.tintRGB(for: .legs) == nil)
+    #expect(
+      Set(unhinged.lockedPassItems.map(\.id))
+        == ["velvet_bow", "powdered_wig", "gilded_fez", "cat_eye", "gilded_gavel"]
     )
     #expect(
-      look.unknownParts
-        == [
-          .face: "kraken",
-          .arms: "",
-          .accessory: "Bowler",
-          .accessoryColor: "neon_pink",
-        ]
+      Set(unhinged.lockedPassEmotes.map(\.id))
+        == ["grand_encore", "dramatic_faint", "charleston"]
     )
-    #expect(look.face == "kraken")
-    #expect(look.accessoryColor == "neon_pink")
+    #expect(unhinged.lockedPassCount() == 8)
+  }
+
+  @Test(
+    "JSON Codable round-trips open parts, colors, emotes, unknown future keys, and legacy flat payloads"
+  )
+  func forwardCompatibleCodable() throws {
+    var rich = CandidateLook.boarMagnate
+    rich.setTintRGB(0x2855C7, for: .head)
+    rich.setTintRGB(0x96B82E, for: .arms)
+    rich.dance = "charleston"
+    rich.parts["footwear"] = CandidatePartSelection(
+      item: "tap_shoes", colors: ["primary": 0xD93829])
+    rich.emotes["taunt"] = "monocle_wink"
+
+    let encoded = try JSONEncoder().encode(rich)
+    let decoded = try JSONDecoder().decode(CandidateLook.self, from: encoded)
+    #expect(decoded == rich)
+    #expect(decoded.parts["footwear"]?.item == "tap_shoes")
+    #expect(decoded.emotes["taunt"] == "monocle_wink")
+
+    // Legacy flat JSON payload decodes cleanly without failing on missing emotes or newer fields.
+    let legacyJSON = Data(
+      """
+      {"head":"octopus","arms":"tentacles","legs":"coils","outfit":"opera_tux","silkColor":"plum"}
+      """.utf8
+    )
+    let migrated = try JSONDecoder().decode(CandidateLook.self, from: legacyJSON)
+    #expect(migrated.head == "octopus")
+    #expect(migrated.arms == "tentacles")
+    #expect(migrated.legs == "coils")
+    #expect(migrated.outfit == "opera_tux")
+    #expect(migrated.hat == "none")
+    #expect(migrated.celebration == "classic_bow")
+    #expect(migrated.dance == "gentle_sway")
+    #expect(migrated.isValid)
+  }
+
+  @Test(
+    "unknownParts, unknownEmotes, and disallowedColors report issues honestly without silent mutation"
+  )
+  func honestValidationAndPerSlotFallback() {
+    var look = CandidateLook.boarMagnate
+    look.head = "kraken"
+    look.dance = "moonwalk"
+    look.setTintRGB(0x000000, for: .outfit)  // pitch black erased outlines -> rejected!
+    look.setTintRGB(0x00FF00, for: .hat)  // raw neon green -> rejected!
+
+    #expect(look.unknownParts == [.head: "kraken"])
+    #expect(look.unknownEmotes == [.dance: "moonwalk"])
+    #expect(look.disallowedColors == [.outfit: 0x000000, .hat: 0x00FF00])
     #expect(!look.isValid)
+    #expect(look.validationIssues["head"] == "kraken")
+    #expect(look.validationIssues["dance"] == "moonwalk")
+    #expect(look.validationIssues["outfit.color"] == "#000000")
+    #expect(look.validationIssues["hat.color"] == "#00FF00")
+
+    // Per-slot rendering fallback keeps valid slots intact while safely replacing only the unknown slot.
+    #expect(look.resolvedItemForRendering(slot: .head) == "boar")
+    #expect(look.resolvedItemForRendering(slot: .outfit) == "morning_coat")
+    #expect(look.resolvedEmoteForRendering(slot: .dance) == "gentle_sway")
+  }
+
+  @Test(
+    "TintGamut accepts all curated swatches unchanged, rejects pitch black/neon, and clamps deterministically"
+  )
+  func tintGamutInvariants() {
+    for swatch in CandidateColorSwatch.curatedSwatches {
+      #expect(TintGamut.isAllowed(swatch.rgb), "Curated swatch \(swatch.id) must be allowed")
+      #expect(TintGamut.clamp(swatch.rgb) == swatch.rgb)
+    }
+    for silk in AccessoryPalette.allCases {
+      #expect(TintGamut.isAllowed(silk.rgb), "AccessoryPalette \(silk.rawValue) must be allowed")
+      #expect(TintGamut.clamp(silk.rgb) == silk.rgb)
+    }
+
+    // Disallowed extremes
+    for bad in [
+      -1, 0x100_0000, 0x000000, 0x0A0A0A, 0xFFFFFF, 0xFAFAFA, 0x00FF00, 0xFF00FF, 0x00FFFF,
+    ] {
+      #expect(!TintGamut.isAllowed(bad), "Expected \(bad) to be rejected by TintGamut")
+    }
+
+    // Dense 3D cube sweep (every 8th step across R, G, B + all 8 cube corners)
+    let samples = Array(stride(from: 0, through: 255, by: 8)) + [255]
+    for r in samples {
+      for g in samples {
+        for b in samples {
+          let rgb = TintGamut.pack(r: r, g: g, b: b)
+          let clamped = TintGamut.clamp(rgb)
+          #expect(TintGamut.isAllowed(clamped))
+          #expect(TintGamut.clamp(clamped) == clamped)
+        }
+      }
+    }
+
+    // Hue/Saturation/Lightness mixer always outputs allowed colors
+    for h in stride(from: 0, to: 360, by: 15) {
+      for s in [0, 35, 70, 100] {
+        for l in [0, 25, 50, 75, 100] {
+          let rgb = TintGamut.clampedRGB(hueDegrees: h, saturationPercent: s, lightnessPercent: l)
+          #expect(TintGamut.isAllowed(rgb))
+        }
+      }
+    }
+  }
+
+  @Test(
+    "Season 1 Pass has 11 earned levels (~100 Pass games), Instant Package, Capstone, and $9.99 Completion"
+  )
+  func passCatalogAndDerivedOwnership() {
+    let season = PassCatalog.season1
+    #expect(season.id == "2027-s1")
+    #expect(season.maxLevel == 11)
+    #expect(season.passPriceDisplay == "$2.99")
+    #expect(season.completionPriceDisplay == "$9.99")
+    #expect(season.capstonePoints == 10_000)
+    #expect(season.capstonePoints / season.passPointsPerMatch == 100)
+
+    // Strictly increasing thresholds
+    for i in 1..<season.levelThresholds.count {
+      #expect(season.levelThresholds[i] > season.levelThresholds[i - 1])
+    }
+
+    // Every earned level 1...11 has at least one wearable or emote reward
+    let s1WearableLevels = CosmeticCatalog.allItems.compactMap {
+      $0.unlock.seasonId == season.id ? $0.unlock.level : nil
+    }
+    let s1EmoteLevels = CosmeticCatalog.allEmotes.compactMap {
+      $0.unlock.seasonId == season.id ? $0.unlock.level : nil
+    }
+    #expect(Set(s1WearableLevels + s1EmoteLevels) == Set(1...11))
+
+    // Instant Opening Night Package includes wearables + an instant reaction emote
+    let s1InstantWearables = CosmeticCatalog.allItems.filter {
+      $0.unlock == .passInstant(seasonId: season.id)
+    }
+    let s1InstantEmotes = CosmeticCatalog.allEmotes.filter {
+      $0.unlock == .passInstant(seasonId: season.id)
+    }
+    #expect(Set(s1InstantWearables.map(\.id)) == ["gilded_fez", "cat_eye"])
+    #expect(Set(s1InstantEmotes.map(\.id)) == ["dramatic_faint"])
+
+    // Points rules: losses == wins, quits == 0, bots == 0, 2x only for Pass holders
+    #expect(PassProgressEngine.pointsAwarded(for: .completedHumanMatch, ownsPass: false) == 50)
+    #expect(PassProgressEngine.pointsAwarded(for: .completedHumanMatch, ownsPass: true) == 100)
+    #expect(
+      PassProgressEngine.pointsAwarded(for: .opponentForfeitedAfterOpening, ownsPass: true) == 100)
+    #expect(PassProgressEngine.pointsAwarded(for: .selfForfeitedOrAbandoned, ownsPass: true) == 0)
+    #expect(PassProgressEngine.pointsAwarded(for: .botPractice, ownsPass: true) == 0)
+
+    // Derived ownership across free -> pass -> 100-game grind -> $9.99 completion
+    let instantUnlock = CosmeticUnlock.passInstant(seasonId: season.id)
+    let level1Unlock = CosmeticUnlock.passLevel(seasonId: season.id, level: 1)
+    let capstoneUnlock = CosmeticUnlock.passLevel(seasonId: season.id, level: 11)
+
+    let freeEntitlement: [String: PassEntitlement] = [:]
+    #expect(!PassProgressEngine.isOwned(unlock: instantUnlock, entitlements: freeEntitlement))
+    #expect(!PassProgressEngine.canOfferCompletion(for: season.id, entitlements: freeEntitlement))
+
+    let justBoughtPass = [
+      season.id: PassEntitlement(seasonId: season.id, ownsPass: true, earnedPoints: 0)
+    ]
+    #expect(PassProgressEngine.isOwned(unlock: instantUnlock, entitlements: justBoughtPass))
+    #expect(!PassProgressEngine.isOwned(unlock: level1Unlock, entitlements: justBoughtPass))
+    #expect(!PassProgressEngine.isOwned(unlock: capstoneUnlock, entitlements: justBoughtPass))
+    #expect(PassProgressEngine.canOfferCompletion(for: season.id, entitlements: justBoughtPass))
+
+    let earned100Games = [
+      season.id: PassEntitlement(seasonId: season.id, ownsPass: true, earnedPoints: 10_000)
+    ]
+    #expect(PassProgressEngine.isOwned(unlock: capstoneUnlock, entitlements: earned100Games))
+    #expect(!PassProgressEngine.canOfferCompletion(for: season.id, entitlements: earned100Games))
+
+    let boughtCompletion = [
+      season.id: PassEntitlement(
+        seasonId: season.id, ownsPass: true, ownsCompletion: true, earnedPoints: 500
+      )
+    ]
+    #expect(PassProgressEngine.isOwned(unlock: capstoneUnlock, entitlements: boughtCompletion))
+    #expect(!PassProgressEngine.canOfferCompletion(for: season.id, entitlements: boughtCompletion))
   }
 }

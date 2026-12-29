@@ -106,10 +106,34 @@ public final class MatchFlowModel {
 
   // Candidate profile & opponent setup
   public private(set) var playerLook: CandidateLook = .boarMagnate
+  public private(set) var customizerPreviewLook: CandidateLook?
   public private(set) var opponentLook: CandidateLook = .vultureSenator
   public private(set) var playerBases: CategoryBaseProfile = .defaultSurrealProfile
   public private(set) var selectedStrategy: ComputerStrategy = .strategist
   public private(set) var customizerPreviewPose: CandidatePose = .idle
+
+  /// Live look rendered on stage in Wardrobe (includes any locked Pass #1 audition items).
+  public var activeWardrobeLook: CandidateLook {
+    customizerPreviewLook ?? playerLook
+  }
+
+  /// Locked Content Pass wearable items currently auditioned live in Wardrobe.
+  public var previewedLockedPassItems: [CosmeticItem] {
+    activeWardrobeLook.lockedPassItems
+  }
+
+  /// Locked Content Pass emotes currently auditioned live in Wardrobe.
+  public var previewedLockedPassEmotes: [EmoteItem] {
+    activeWardrobeLook.lockedPassEmotes
+  }
+
+  public var previewedLockedCount: Int {
+    activeWardrobeLook.lockedPassCount()
+  }
+
+  public var isPreviewingLockedPassItems: Bool {
+    previewedLockedCount > 0
+  }
 
   // Active match state
   public private(set) var board: MatchBoard?
@@ -627,11 +651,14 @@ public final class MatchFlowModel {
 
   public func openCustomizer() {
     customizerPreviewPose = .idle
+    customizerPreviewLook = nil
     soundPlayer.play(.paperRustle)
     screen = .customizer
   }
 
   public func closeCustomizer() {
+    // Discard any unowned Content Pass try-on preview so saved playerLook stays owned & valid.
+    customizerPreviewLook = nil
     persistLook()
     soundPlayer.play(.paperRustle)
     screen = .home
@@ -659,38 +686,95 @@ public final class MatchFlowModel {
     }
   }
 
-  public func selectPreset(_ preset: CandidateLook) {
-    playerLook = preset
-    soundPlayer.play(.wheelClick)
-    persistLook()
+  public func cycleCustomizerPreviewPose() {
+    let all = CandidatePose.allCases
+    guard let currentIdx = all.firstIndex(of: customizerPreviewPose) else {
+      setCustomizerPreviewPose(.idle)
+      return
+    }
+    let nextIdx = (currentIdx + 1) % all.count
+    setCustomizerPreviewPose(all[nextIdx])
   }
 
-  public func selectArchetype(face: String) {
-    let basePreset: CandidateLook =
-      switch face {
-      case "octopus": .octopusDiva
-      case "vulture": .vultureSenator
-      case "elephant": .elephantPomp
-      default: .boarMagnate
+  /// Selects a value for any of the 9 wearable slots or silk color.
+  /// Base-free items persist immediately to `playerLook`; Pass items audition live on stage
+  /// inside `customizerPreviewLook` without overwriting the player's owned saved look.
+  public func selectPart(_ value: String, for slot: CandidatePartSlot) {
+    if CosmeticCatalog.isFreeBase(slot: slot, id: value) {
+      playerLook.setValue(value, for: slot)
+      if var preview = customizerPreviewLook {
+        preview.setValue(value, for: slot)
+        customizerPreviewLook = preview.lockedPassCount() == 0 ? nil : preview
       }
-    var updated = basePreset
-    updated.accessory = playerLook.accessory
-    updated.accessoryColor = playerLook.accessoryColor
-    playerLook = updated
-    soundPlayer.play(.wheelClick)
+      soundPlayer.play(.wheelClick)
+      persistLook()
+    } else {
+      var preview = customizerPreviewLook ?? playerLook
+      preview.setValue(value, for: slot)
+      customizerPreviewLook = preview
+      soundPlayer.play(.wheelClick)
+    }
+  }
+
+  /// Sets (or resets with `nil`) a per-element custom color tint clamped through `TintGamut`.
+  /// Custom coloring is free forever on every wearable slot and persists to `playerLook`
+  /// while simultaneously updating any active live Pass preview.
+  public func selectSlotColor(_ rgb: Int?, for slot: CandidatePartSlot) {
+    guard slot != .silkColor else { return }
+    let clamped = rgb.map { TintGamut.clamp($0) }
+    playerLook.setTintRGB(clamped, for: slot)
+    if var preview = customizerPreviewLook {
+      preview.setTintRGB(clamped, for: slot)
+      customizerPreviewLook = preview
+    }
+    soundPlayer.play(.buttonTick)
     persistLook()
   }
 
-  public func selectAccessory(_ accessory: String) {
-    playerLook.accessory = accessory
-    soundPlayer.play(.wheelClick)
+  /// Resets every wearable element back to the artist's original hand-painted colors.
+  public func clearAllSlotColors() {
+    playerLook.clearAllCustomColors()
+    if var preview = customizerPreviewLook {
+      preview.clearAllCustomColors()
+      customizerPreviewLook = preview
+    }
+    soundPlayer.play(.paperRustle)
     persistLook()
   }
 
-  public func selectAccessoryColor(_ color: String) {
-    playerLook.accessoryColor = color
-    soundPlayer.play(.wheelClick)
-    persistLook()
+  /// Selects a Celebration, Reaction, or Dance animation and previews it immediately on stage.
+  public func selectEmote(_ emoteId: String, for slot: CandidateEmoteSlot) {
+    let previewPose: CandidatePose =
+      switch slot {
+      case .celebration: .victorious
+      case .reaction: .shocked
+      case .dance: .dancing
+      }
+    if CosmeticCatalog.isFreeBase(emoteSlot: slot, id: emoteId) {
+      playerLook.setEmoteValue(emoteId, for: slot)
+      if var preview = customizerPreviewLook {
+        preview.setEmoteValue(emoteId, for: slot)
+        customizerPreviewLook = preview.lockedPassCount() == 0 ? nil : preview
+      }
+      persistLook()
+    } else {
+      var preview = customizerPreviewLook ?? playerLook
+      preview.setEmoteValue(emoteId, for: slot)
+      customizerPreviewLook = preview
+    }
+    setCustomizerPreviewPose(previewPose)
+  }
+
+  public func selectSilkColor(_ color: String) {
+    selectPart(color, for: .silkColor)
+  }
+
+  public func revertLockedWardrobePreview() {
+    customizerPreviewLook = nil
+    if customizerPreviewPose == .dancing {
+      customizerPreviewPose = .idle
+    }
+    soundPlayer.play(.paperRustle)
   }
 
   public func dismissError() {
@@ -1280,6 +1364,97 @@ public final class MatchFlowModel {
       }
     case "customizer":
       openCustomizer()
+    #if DEBUG
+      case "customizer-unhinged":
+        openCustomizer()
+        playerLook = CandidateLook(
+          head: "boar",
+          arms: "tentacles",
+          legs: "talons",
+          body: "vulture_ruff",
+          outfit: "morning_coat",
+          hair: "slicked_part",
+          hat: "top_hat",
+          glasses: "none",
+          lapel: "carnation",
+          silkColor: AccessoryPalette.emerald.rawValue,
+          slotColors: [
+            .head: 0x2855C7,
+            .outfit: 0x993440,
+            .arms: 0x96B82E,
+            .legs: 0xD49A2A,
+          ]
+        )
+      case "customizer-pass1":
+        openCustomizer()
+        playerLook = CandidateLook(
+          head: "boar",
+          arms: "tentacles",
+          legs: "talons",
+          body: "vulture_ruff",
+          outfit: "morning_coat",
+          hair: "none",
+          hat: "top_hat",
+          glasses: "none",
+          lapel: "none",
+          silkColor: AccessoryPalette.emerald.rawValue
+        )
+        customizerPreviewLook = CandidateLook(
+          head: "boar",
+          arms: "tentacles",
+          legs: "talons",
+          body: "velvet_bow",
+          outfit: "morning_coat",
+          hair: "powdered_wig",
+          hat: "gilded_fez",
+          glasses: "cat_eye",
+          lapel: "gilded_gavel",
+          silkColor: AccessoryPalette.emerald.rawValue,
+          slotColors: [
+            .outfit: 0x2855C7,
+            .arms: 0xCF387A,
+            .hat: 0xD93829,
+          ]
+        )
+      case "customizer-emotes":
+        openCustomizer()
+        playerLook = CandidateLook(
+          head: "boar",
+          arms: "tentacles",
+          legs: "spats",
+          body: "boar_ruff",
+          outfit: "morning_coat",
+          hair: "none",
+          hat: "top_hat",
+          glasses: "none",
+          lapel: "carnation",
+          silkColor: AccessoryPalette.vermilion.rawValue,
+          slotColors: [
+            .outfit: 0x2855C7,
+            .arms: 0xCF387A,
+          ]
+        )
+        customizerPreviewLook = CandidateLook(
+          head: "boar",
+          arms: "tentacles",
+          legs: "spats",
+          body: "velvet_bow",
+          outfit: "morning_coat",
+          hair: "none",
+          hat: "gilded_fez",
+          glasses: "cat_eye",
+          lapel: "carnation",
+          silkColor: AccessoryPalette.vermilion.rawValue,
+          slotColors: [
+            .outfit: 0x2855C7,
+            .arms: 0xCF387A,
+          ],
+          celebration: "grand_encore",
+          reaction: "dramatic_faint",
+          dance: "charleston"
+        )
+        customizerPreviewPose = .dancing
+    #endif
     case "debate":
       startMatch()
     case "focus":

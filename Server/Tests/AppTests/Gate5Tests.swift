@@ -1316,7 +1316,9 @@ extension PostgresSuite {
           let client = try await RemotePlayer.connect(server.port, token: player.token)
           #expect(
             try await client.next("hello")
-              == .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false)))
+              == .hello(
+                Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: false))
+          )
         }
       }
     }

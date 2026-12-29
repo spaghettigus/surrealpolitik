@@ -4,7 +4,7 @@ import Observation
 import RiveRuntime
 import SwiftUI
 
-/// Sustained animation pose exposed by all 4 studio `.riv` rigs (`PoseState` enum).
+/// Sustained animation pose exposed by the unified composite `candidate.riv` rig (`PoseState`).
 public nonisolated enum CandidatePose: String, CaseIterable, Equatable, Hashable, Sendable {
   case idle
   case speaking
@@ -13,54 +13,54 @@ public nonisolated enum CandidatePose: String, CaseIterable, Equatable, Hashable
   case victorious
   case defeated
   case deadlock
+  case dancing
 }
 
-/// One-shot reaction triggers exposed on `ReactionLayer` of all 4 studio `.riv` rigs.
+/// One-shot reaction triggers exposed on `ReactionLayer` of the unified `candidate.riv` rig.
 public nonisolated enum CandidateReaction: String, CaseIterable, Equatable, Hashable, Sendable {
   case shout
   case winFlourish
   case loseWince
 }
 
-/// Parsed species `.riv` asset + shared `Worker` thread that must outlive every player.
-public struct RiveLoadedSpeciesAsset: Sendable {
-  public let species: String
+/// Parsed unified `candidate.riv` asset + shared `Worker` thread that must outlive every player.
+public struct RiveLoadedRigAsset: Sendable {
+  public let resourceName: String
   let worker: Worker
   let file: File
 }
 
-/// Loads each bundled species `.riv` (`boar`, `octopus`, `vulture`, `elephant`) at most once
-/// on a single shared `Worker`, so only active debaters live in memory. Failed loads clear
-/// their cached task so a retry succeeds cleanly.
+/// Loads the single bundled unified `candidate.riv` asset at most once on a shared `Worker`.
+/// Failed loads clear the cached task so a retry succeeds cleanly; concurrent callers coalesce
+/// into one parse.
 @MainActor
 public final class RiveAvatarLoader {
   public static let shared = RiveAvatarLoader()
+  public static let candidateResourceName = "candidate"
+  /// Hard production size ceiling for the unified character `.riv` asset (5 MB).
+  public static let maxAllowedRigBytes = 5_000_000
 
-  public private(set) var loadAttemptCounts: [String: Int] = [:]
+  public private(set) var loadAttemptCount: Int = 0
 
-  private let loadSpeciesAsset: @MainActor (String, Worker) async throws -> RiveLoadedSpeciesAsset
+  private let loadRigAsset: @MainActor (Worker) async throws -> RiveLoadedRigAsset
   private var sharedWorkerTask: Task<Worker, any Error>?
-  private var fileTasks: [String: Task<RiveLoadedSpeciesAsset, any Error>] = [:]
+  private var rigTask: Task<RiveLoadedRigAsset, any Error>?
 
   public init(
-    loadSpeciesAsset: @escaping @MainActor (String, Worker) async throws -> RiveLoadedSpeciesAsset =
-      { species, worker in
-        try await RiveAvatarLoader.loadBundledSpecies(species, worker: worker)
-      }
+    loadRigAsset: @escaping @MainActor (Worker) async throws -> RiveLoadedRigAsset = { worker in
+      try await RiveAvatarLoader.loadBundledCandidateRig(worker: worker)
+    }
   ) {
-    self.loadSpeciesAsset = loadSpeciesAsset
+    self.loadRigAsset = loadRigAsset
   }
 
-  public static func bundledRigURL(forSpecies species: String) -> URL? {
-    Bundle.module.url(forResource: species, withExtension: "riv")
+  public static func bundledCandidateRigURL() -> URL? {
+    Bundle.module.url(forResource: candidateResourceName, withExtension: "riv")
   }
 
-  public static func loadBundledSpecies(
-    _ species: String,
-    worker: Worker
-  ) async throws -> RiveLoadedSpeciesAsset {
-    let file = try await File(source: .local(species, .module), worker: worker)
-    return RiveLoadedSpeciesAsset(species: species, worker: worker, file: file)
+  public static func loadBundledCandidateRig(worker: Worker) async throws -> RiveLoadedRigAsset {
+    let file = try await File(source: .local(candidateResourceName, .module), worker: worker)
+    return RiveLoadedRigAsset(resourceName: candidateResourceName, worker: worker, file: file)
   }
 
   private func resolveWorker() async throws -> Worker {
@@ -79,25 +79,25 @@ public final class RiveAvatarLoader {
     }
   }
 
-  public func load(species: String) async throws -> RiveLoadedSpeciesAsset {
-    if let existing = fileTasks[species] {
+  public func loadCandidateRig() async throws -> RiveLoadedRigAsset {
+    if let existing = rigTask {
       return try await existing.value
     }
-    loadAttemptCounts[species, default: 0] += 1
-    let loaderClosure = loadSpeciesAsset
-    let task = Task { [weak self] () throws -> RiveLoadedSpeciesAsset in
+    loadAttemptCount += 1
+    let loaderClosure = loadRigAsset
+    let task = Task { [weak self] () throws -> RiveLoadedRigAsset in
       guard let self else {
         throw CancellationError()
       }
       let worker = try await self.resolveWorker()
-      return try await loaderClosure(species, worker)
+      return try await loaderClosure(worker)
     }
-    fileTasks[species] = task
+    rigTask = task
     do {
       return try await task.value
     } catch {
-      if fileTasks[species] == task {
-        fileTasks.removeValue(forKey: species)
+      if rigTask == task {
+        rigTask = nil
       }
       throw error
     }
@@ -109,20 +109,25 @@ struct RiveAvatarInputs: Equatable, Sendable {
   var pose: CandidatePose
   var mirrored: Bool
   var reduceMotion: Bool
-  var accessoryARGB: UInt32
+  var silkARGB: UInt32
 }
 
-/// Retains one avatar's `Rive` player + `ViewModelInstance`.
-/// Architecture ruling: each species archetype (`boar`, `octopus`, `vulture`, `elephant`) has its
-/// own custom hand-inked `.riv` rig cached once in `RiveAvatarLoader`. Switching species loads that
-/// species' rig cleanly; all in-species customizations and live debate reactions (`accessory`,
-/// `accessoryColor`, `pose`, `mirrored`, `reduceMotion`, `shout`, `winFlourish`, `loseWince`)
-/// mutate the bound `ViewModelInstance` in place with ZERO player rebuilds.
+/// Retains one avatar's unified `Rive` player + `ViewModelInstance`.
+/// Architecture ruling: all 4 base species split into 9 independent live slots, per-element
+/// custom color tinting across every slot, Pass #1 items, and Celebrations/Reactions/Dances
+/// live inside ONE unified `< 5 MB` `candidate.riv` rig cached once in `RiveAvatarLoader`.
+/// Swapping ANY slot, custom color, emote, or pose mutates the retained `ViewModelInstance`
+/// in place with ZERO player rebuilds.
 @MainActor
 @Observable
 public final class RiveAvatarController {
+  /// Accent-multiply slots whose silk ribbon/bow follows the slot's custom tint when set,
+  /// or falls back to the look's signature silk color when the slot uses its Original palette.
+  private static let accentMultiplySlots: [CandidatePartSlot] = [
+    .body, .outfit, .hair, .hat, .glasses, .lapel,
+  ]
+
   public private(set) var playerCreationCount: Int = 0
-  public private(set) var loadedSpecies: String?
   public private(set) var isLoaded: Bool = false
   public private(set) var loadErrorMessage: String?
   public private(set) var isPaused: Bool = false
@@ -131,8 +136,6 @@ public final class RiveAvatarController {
 
   @ObservationIgnored private var viewModelInstance: ViewModelInstance?
   @ObservationIgnored private var latestInputs: RiveAvatarInputs?
-  @ObservationIgnored private var activeLoadSpecies: String?
-  @ObservationIgnored private var loadGeneration: Int = 0
   @ObservationIgnored private var loadTask: Task<Void, Never>?
   @ObservationIgnored private let loader: RiveAvatarLoader
 
@@ -152,25 +155,24 @@ public final class RiveAvatarController {
       pose: pose,
       mirrored: mirrored,
       reduceMotion: reduceMotion,
-      accessoryARGB: theme.palette.accessoryARGB(for: initialLook.accessoryColor)
+      silkARGB: theme.palette.accessoryARGB(for: initialLook.silkColor)
     )
     if latestInputs == nil {
       latestInputs = inputs
     }
-    let targetSpecies = latestInputs?.look.face ?? initialLook.face
-    guard CandidateLook.faces.contains(targetSpecies) else { return }
-    if isLoaded, loadedSpecies == targetSpecies {
+
+    if isLoaded, let viewModelInstance {
       loadErrorMessage = nil
-      if let viewModelInstance, let latestInputs {
+      if let latestInputs {
         write(latestInputs, to: viewModelInstance)
       }
       return
     }
-    if activeLoadSpecies == targetSpecies, let loadTask {
+    if let loadTask {
       await loadTask.value
       return
     }
-    let task = startSpeciesLoad(targetSpecies)
+    let task = startLoad()
     await task.value
   }
 
@@ -186,31 +188,20 @@ public final class RiveAvatarController {
       pose: pose,
       mirrored: mirrored,
       reduceMotion: reduceMotion,
-      accessoryARGB: theme.palette.accessoryARGB(for: look.accessoryColor)
+      silkARGB: theme.palette.accessoryARGB(for: look.silkColor)
     )
     latestInputs = inputs
 
-    guard look.unknownParts.isEmpty else { return }
-
-    if let loadedSpecies, loadedSpecies == look.face, let viewModelInstance {
-      // Cancel any abandoned in-flight switch back to another species and clear stale errors.
-      loadGeneration += 1
-      loadTask?.cancel()
-      loadTask = nil
-      activeLoadSpecies = nil
+    if let viewModelInstance, isLoaded {
       loadErrorMessage = nil
       write(inputs, to: viewModelInstance)
-    } else if activeLoadSpecies != look.face, CandidateLook.faces.contains(look.face) {
-      _ = startSpeciesLoad(look.face)
+    } else if loadTask == nil {
+      _ = startLoad()
     }
   }
 
-  private func startSpeciesLoad(_ species: String) -> Task<Void, Never> {
-    loadGeneration += 1
-    let generation = loadGeneration
-    loadTask?.cancel()
-    activeLoadSpecies = species
-    let task = Task { await createPlayer(forSpecies: species, generation: generation) }
+  private func startLoad() -> Task<Void, Never> {
+    let task = Task { await createPlayer() }
     loadTask = task
     return task
   }
@@ -226,7 +217,7 @@ public final class RiveAvatarController {
     isPaused = paused
   }
 
-  /// Suspends until any in-flight species rig load finishes.
+  /// Suspends until any in-flight rig load finishes.
   public func waitForPendingLoad() async {
     if let loadTask {
       await loadTask.value
@@ -245,20 +236,14 @@ public final class RiveAvatarController {
     try await viewModelInstance?.value(of: ColorProperty(path: path))
   }
 
-  private func createPlayer(forSpecies species: String, generation: Int) async {
+  private func createPlayer() async {
     loadErrorMessage = nil
     defer {
-      if loadGeneration == generation {
-        activeLoadSpecies = nil
-        loadTask = nil
-      }
+      loadTask = nil
     }
     do {
-      let loaded = try await loader.load(species: species)
-      guard loadGeneration == generation, !Task.isCancelled else { return }
-      if let latestSpecies = latestInputs?.look.face, latestSpecies != species {
-        return
-      }
+      let loaded = try await loader.loadCandidateRig()
+      guard !Task.isCancelled else { return }
       let artboard = try await loaded.file.createArtboard("Candidate")
       let instance = try await loaded.file.createViewModelInstance(
         .viewModelDefault(from: .artboardDefault(artboard))
@@ -270,9 +255,8 @@ public final class RiveAvatarController {
         stateMachine: stateMachine
       )
 
-      guard loadGeneration == generation, !Task.isCancelled else { return }
+      guard !Task.isCancelled else { return }
       if let latestInputs {
-        guard latestInputs.look.face == species else { return }
         write(latestInputs, to: instance)
       }
       // Advance cleanly past initial 120ms pose blend so Frame 1 renders settled (zero bind-pose flash).
@@ -280,23 +264,64 @@ public final class RiveAvatarController {
       stateMachine.advance(by: 0.20)
       viewModelInstance = instance
       player = rive
-      loadedSpecies = species
       playerCreationCount += 1
       isLoaded = true
     } catch {
-      if loadGeneration == generation, !Task.isCancelled {
+      if !Task.isCancelled {
         loadErrorMessage = error.localizedDescription
       }
     }
   }
 
   private func write(_ inputs: RiveAvatarInputs, to instance: ViewModelInstance) {
-    if inputs.look.unknownParts.isEmpty {
-      instance.setValue(of: EnumProperty(path: "accessory"), to: inputs.look.accessory)
+    // 1. Bind all 9 wearable slots (per-slot safe fallback so 1 future item never blanks valid slots)
+    for slot in CandidatePartSlot.wearableSlots {
       instance.setValue(
-        of: ColorProperty(path: "accessoryTint"), to: RiveRuntime.Color(inputs.accessoryARGB)
+        of: EnumProperty(path: slot.rawValue),
+        to: inputs.look.resolvedItemForRendering(slot: slot)
       )
     }
+
+    // 2. Bind all 3 performance animation slots (Celebration, Reaction, Dance)
+    for emoteSlot in CandidateEmoteSlot.allCases {
+      instance.setValue(
+        of: EnumProperty(path: emoteSlot.rawValue),
+        to: inputs.look.resolvedEmoteForRendering(slot: emoteSlot)
+      )
+    }
+
+    // 3. Explicitly write EVERY color property so retained ViewModelInstances never leak stale colors.
+    instance.setValue(
+      of: ColorProperty(path: "accessoryTint"),
+      to: RiveRuntime.Color(inputs.silkARGB)
+    )
+    for slot in CandidatePartSlot.wearableSlots {
+      let tintARGB: UInt32
+      if let rgb = inputs.look.tintRGB(for: slot), TintGamut.isAllowed(rgb) {
+        tintARGB = 0xFF00_0000 | UInt32(rgb & 0xFF_FFFF)
+      } else {
+        // Alpha 0x00 leaves the artist's original hand-painted palette 100% untouched.
+        tintARGB = 0x00FF_FFFF
+      }
+      instance.setValue(
+        of: ColorProperty(path: "\(slot.rawValue)Tint"),
+        to: RiveRuntime.Color(tintARGB)
+      )
+    }
+    for slot in Self.accentMultiplySlots {
+      let accentARGB: UInt32
+      if let rgb = inputs.look.tintRGB(for: slot), TintGamut.isAllowed(rgb) {
+        accentARGB = 0xFF00_0000 | UInt32(rgb & 0xFF_FFFF)
+      } else {
+        accentARGB = inputs.silkARGB
+      }
+      instance.setValue(
+        of: ColorProperty(path: "\(slot.rawValue)AccentTint"),
+        to: RiveRuntime.Color(accentARGB)
+      )
+    }
+
+    // 4. Sustained pose & runtime toggles
     instance.setValue(of: EnumProperty(path: "pose"), to: inputs.pose.rawValue)
     instance.setValue(of: BoolProperty(path: "mirrored"), to: inputs.mirrored)
     instance.setValue(of: BoolProperty(path: "reduceMotion"), to: inputs.reduceMotion)

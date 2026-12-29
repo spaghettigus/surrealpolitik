@@ -120,28 +120,29 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       chartTrack: Color(red: 0.922, green: 0.918, blue: 0.902)
     )
 
+    public func color(forRGB rgb: Int) -> Color {
+      let c = TintGamut.channels(rgb)
+      return Color(
+        red: Double(c.r) / 255.0,
+        green: Double(c.g) / 255.0,
+        blue: Double(c.b) / 255.0
+      )
+    }
+
+    public func contrastingInk(forRGB rgb: Int) -> Color {
+      TintGamut.luma(of: rgb) > 155 ? inkPrimary : inkOnDark
+    }
+
     public func accessoryColor(for name: String) -> Color {
-      switch AccessoryPalette(rawValue: name) {
-      case .vermilion: Color(red: 0.85, green: 0.22, blue: 0.16)
-      case .gold: Color(red: 0.79, green: 0.60, blue: 0.18)
-      case .cobalt: Color(red: 0.13, green: 0.35, blue: 0.72)
-      case .emerald: Color(red: 0.12, green: 0.48, blue: 0.32)
-      case .plum: Color(red: 0.49, green: 0.20, blue: 0.48)
-      case .ivory: Color(red: 0.91, green: 0.86, blue: 0.76)
-      case nil: brassAccent
+      if let preset = AccessoryPalette(rawValue: name) {
+        return color(forRGB: preset.rgb)
       }
+      return brassAccent
     }
 
     public func accessoryARGB(for name: String) -> UInt32 {
-      switch AccessoryPalette(rawValue: name) {
-      case .vermilion: 0xFFD9_3829
-      case .gold: 0xFFC9_982E
-      case .cobalt: 0xFF20_58B8
-      case .emerald: 0xFF1F_7A52
-      case .plum: 0xFF7C_327A
-      case .ivory: 0xFFF2_E7D2
-      case nil: 0xFFD9_3829
-      }
+      let rgb = AccessoryPalette(rawValue: name)?.rgb ?? AccessoryPalette.vermilion.rgb
+      return 0xFF00_0000 | UInt32(rgb & 0xFF_FFFF)
     }
   }
 

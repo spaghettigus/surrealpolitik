@@ -163,12 +163,9 @@ public enum JoinQueueValidator {
       return .incompleteBases
     }
 
-    let unknown = join.look.unknownParts
-    if !unknown.isEmpty {
-      let mapped = Dictionary(
-        uniqueKeysWithValues: unknown.map { ($0.key.rawValue, $0.value) }
-      )
-      return .invalidLook(unknownParts: mapped)
+    let issues = join.look.validationIssues
+    if !issues.isEmpty {
+      return .invalidLook(unknownParts: issues)
     }
 
     return .valid(CategoryBaseProfile(bases: join.bases), join.look)

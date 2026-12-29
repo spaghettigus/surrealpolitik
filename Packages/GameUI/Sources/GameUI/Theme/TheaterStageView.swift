@@ -35,6 +35,9 @@ public struct TheaterStageBackdrop: View {
   public let floorHeight: CGFloat?
   public let dimmed: Bool
   public let spotlightSide: SpotlightSide
+  /// When `false`, the backdrop starts directly beneath an integrated `PlaybillMarqueeHeader`
+  /// so the proscenium arch, hanging crescent moon, and curtains sit 100% unobstructed below it.
+  public let ignoresTopSafeArea: Bool
 
   public nonisolated enum SpotlightSide: Equatable, Sendable {
     case balanced
@@ -51,13 +54,15 @@ public struct TheaterStageBackdrop: View {
     showBoardFloor: Bool = true,
     floorHeight: CGFloat? = nil,
     dimmed: Bool = false,
-    spotlightSide: SpotlightSide = .balanced
+    spotlightSide: SpotlightSide = .balanced,
+    ignoresTopSafeArea: Bool = true
   ) {
     self.route = route
     self.showBoardFloor = showBoardFloor
     self.floorHeight = floorHeight
     self.dimmed = dimmed
     self.spotlightSide = spotlightSide
+    self.ignoresTopSafeArea = ignoresTopSafeArea
   }
 
   public var body: some View {
@@ -132,7 +137,9 @@ public struct TheaterStageBackdrop: View {
             .mask {
               LinearGradient(
                 stops: [
-                  .init(color: .black.opacity(isRegular ? 0.35 : 0.72), location: 0.0),
+                  .init(
+                    color: .black.opacity(ignoresTopSafeArea ? (isRegular ? 0.35 : 0.72) : 1.0),
+                    location: 0.0),
                   .init(color: .black, location: isRegular ? 0.16 : 0.10),
                   .init(color: .black, location: 1.0),
                 ],
@@ -158,7 +165,7 @@ public struct TheaterStageBackdrop: View {
       }
       .frame(width: w, height: h)
     }
-    .ignoresSafeArea()
+    .ignoresSafeArea(edges: ignoresTopSafeArea ? .all : [.bottom, .horizontal])
     .accessibilityHidden(true)
   }
 
@@ -317,6 +324,69 @@ public struct EditorialPaperSheetModifier: ViewModifier {
         }
         .ignoresSafeArea(edges: .bottom)
       }
+  }
+}
+
+/// Integrated cotton-paper Playbill Marquee header bar with double-rule bottom border.
+/// Sits edge-to-edge under the top safe area so the proscenium arch, hanging crescent moon,
+/// and tall candidate hats breathe cleanly below it without floating pills over the artwork.
+public struct PlaybillMarqueeHeader<Leading: View, Center: View, Trailing: View>: View {
+  public let maxContentWidth: CGFloat
+  private let leading: Leading
+  private let center: Center
+  private let trailing: Trailing
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(
+    maxContentWidth: CGFloat,
+    @ViewBuilder leading: () -> Leading,
+    @ViewBuilder center: () -> Center,
+    @ViewBuilder trailing: () -> Trailing
+  ) {
+    self.maxContentWidth = maxContentWidth
+    self.leading = leading()
+    self.center = center()
+    self.trailing = trailing()
+  }
+
+  public var body: some View {
+    ZStack {
+      center
+
+      HStack(spacing: 8) {
+        leading
+        Spacer(minLength: 8)
+        trailing
+      }
+    }
+    .padding(.horizontal, 14)
+    .padding(.vertical, 6)
+    .frame(maxWidth: maxContentWidth, minHeight: 54)
+    .frame(maxWidth: .infinity)
+    .background {
+      ZStack {
+        theme.palette.vellumSheet
+        if let grain = BroadsheetArtAsset.image(for: .cottonPaperGrain) {
+          Image(uiImage: grain)
+            .resizable(resizingMode: .tile)
+            .opacity(theme.palette.paperGrainOpacity * 0.72)
+            .allowsHitTesting(false)
+        }
+      }
+      .ignoresSafeArea(edges: .top)
+    }
+    .overlay(alignment: .bottom) {
+      VStack(spacing: 2) {
+        Rectangle()
+          .fill(theme.palette.doubleRule.opacity(0.75))
+          .frame(height: 0.75)
+        Rectangle()
+          .fill(theme.palette.hairline)
+          .frame(height: theme.metrics.hairlineWidth)
+      }
+    }
+    .dynamicTypeSize(...DynamicTypeSize.large)
   }
 }
 

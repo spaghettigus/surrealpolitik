@@ -186,7 +186,7 @@ struct MatchmakerTests {
     let user = await engine.addUser()
     let channel = FakeOutboundChannel()
     var look = CandidateLook.boarMagnate
-    look.face = "walrus"
+    look.head = "walrus"
     let bases = JoinQueue.valid.bases
     await engine.matchmaker.joinQueue(
       userId: user, channel: channel,
@@ -197,7 +197,7 @@ struct MatchmakerTests {
     #expect(
       try await channel.next()
         == .error(
-          WireError(code: .invalidLook, clientSeq: 2, unknownParts: ["face": "walrus"])))
+          WireError(code: .invalidLook, clientSeq: 2, unknownParts: ["head": "walrus"])))
     #expect(await channel.sent.count == 2)
   }
 

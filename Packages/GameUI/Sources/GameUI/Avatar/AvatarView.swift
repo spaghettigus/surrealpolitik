@@ -2,9 +2,10 @@ import GameCore
 import SwiftUI
 
 /// Single avatar abstraction used by every screen in `GameUI`.
-/// Renders the live multi-species studio Rive rig (`boar`, `octopus`, `vulture`, `elephant`),
-/// pauses automatically when off-screen or backgrounded, and renders an honest visible fallback
-/// if `look.unknownParts` is non-empty or a `.riv` fails to load.
+/// Renders the live unified 9-slot composite Rive rig (`candidate.riv`) with zero player
+/// rebuilds on any part, color, or emote swap, pauses automatically when off-screen or
+/// backgrounded, and keeps unknown future items honest via a non-destructive per-slot badge
+/// (never blanking out the entire candidate when one slot is from a newer season).
 public struct AvatarView: View {
   public let look: CandidateLook
   public let pose: CandidatePose
@@ -41,8 +42,8 @@ public struct AvatarView: View {
     _controller = State(initialValue: controller ?? RiveAvatarController())
   }
 
-  private var unknownParts: [CandidatePartSlot: String] {
-    look.unknownParts
+  private var validationIssues: [String: String] {
+    look.validationIssues
   }
 
   private var shouldPause: Bool {
@@ -50,18 +51,12 @@ public struct AvatarView: View {
   }
 
   public var body: some View {
-    ZStack {
-      if !unknownParts.isEmpty {
-        fallbackCard(
-          badge: "UNKNOWN PART",
-          detail: unknownParts.sorted { $0.key.rawValue < $1.key.rawValue }
-            .map { "\($0.key.rawValue): \($0.value)" }
-            .joined(separator: ", ")
-        )
-      } else if controller.isLoaded, controller.loadErrorMessage == nil {
+    ZStack(alignment: .bottom) {
+      if controller.isLoaded, controller.loadErrorMessage == nil {
         RiveAvatarPlayerView(controller: controller)
       } else if let errorMessage = controller.loadErrorMessage {
         fallbackCard(badge: "STATIC PORTRAIT", detail: errorMessage)
+          .accessibilityIdentifier("avatar.loadErrorFallback")
       } else {
         // Brief clean silhouette placeholder while the local .riv parses (~15ms)
         Color.clear
@@ -71,10 +66,26 @@ public struct AvatarView: View {
               .opacity(0.45)
           }
       }
+
+      // Honest, non-destructive per-slot badge when an older app encounters a newer season's item.
+      if !validationIssues.isEmpty, controller.loadErrorMessage == nil {
+        HStack(spacing: 4) {
+          Image(systemName: "sparkles")
+            .font(.caption2.weight(.semibold))
+          Text("Update to see new gear")
+            .font(theme.typography.jewelBadge)
+            .lineLimit(1)
+        }
+        .foregroundStyle(theme.palette.inkOnDark)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(theme.palette.hudEspresso.opacity(0.9), in: Capsule())
+        .padding(.bottom, 4)
+        .accessibilityIdentifier("avatar.unknownPartBadge")
+      }
     }
     .aspectRatio(680.0 / 880.0, contentMode: .fit)
     .task {
-      guard unknownParts.isEmpty else { return }
       await controller.loadIfNeeded(
         initialLook: look,
         pose: pose,
@@ -121,7 +132,6 @@ public struct AvatarView: View {
   }
 
   private func syncInputs() {
-    guard unknownParts.isEmpty else { return }
     controller.apply(
       look: look,
       pose: pose,
@@ -129,29 +139,23 @@ public struct AvatarView: View {
       reduceMotion: reduceMotion,
       theme: theme
     )
+    controller.setPaused(shouldPause)
   }
 
   private func fallbackCard(badge: String, detail: String) -> some View {
     VStack(spacing: 8) {
-      Image(
-        systemName: unknownParts.isEmpty ? "theatermasks.fill" : "exclamationmark.triangle.fill"
-      )
-      .font(.title2)
-      .foregroundStyle(
-        unknownParts.isEmpty ? theme.palette.brassAccent : theme.palette.loseCrimson
-      )
+      Image(systemName: "theatermasks.fill")
+        .font(.title2)
+        .foregroundStyle(theme.palette.brassAccent)
 
       Text(badge)
         .font(theme.typography.jewelBadge)
         .foregroundStyle(theme.palette.inkOnDark)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(
-          unknownParts.isEmpty ? theme.palette.hudEspresso : theme.palette.loseCrimson,
-          in: Capsule()
-        )
+        .background(theme.palette.hudEspresso, in: Capsule())
 
-      Text(look.face.replacingOccurrences(of: "_", with: " ").capitalized)
+      Text(look.head.replacingOccurrences(of: "_", with: " ").capitalized)
         .font(theme.typography.sectionHeader)
         .foregroundStyle(theme.palette.inkPrimary)
         .lineLimit(1)
@@ -172,14 +176,39 @@ public struct AvatarView: View {
   }
 
   private var accessibilityDescription: String {
-    let faceName = look.face.replacingOccurrences(of: "_", with: " ").capitalized
-    let accName = look.accessory.replacingOccurrences(of: "_", with: " ")
-    if !unknownParts.isEmpty {
-      return "Candidate fallback for \(faceName), contains unknown part"
-    }
+    let headName =
+      CosmeticCatalog.item(slot: .head, id: look.head)?.shortLabel
+      ?? look.head.replacingOccurrences(of: "_", with: " ").capitalized
     if controller.loadErrorMessage != nil {
-      return "Static portrait fallback for \(faceName), animated avatar unavailable"
+      return "Static portrait fallback for \(headName), animated avatar unavailable"
     }
-    return "\(faceName) candidate wearing \(look.accessoryColor) \(accName), \(pose.rawValue)"
+    var details: [String] = []
+    if look.hair != "none",
+      let hairName = CosmeticCatalog.item(slot: .hair, id: look.hair)?.shortLabel
+    {
+      details.append(hairName)
+    }
+    if look.hat != "none", let hatName = CosmeticCatalog.item(slot: .hat, id: look.hat)?.shortLabel
+    {
+      details.append(hatName)
+    }
+    if look.glasses != "none",
+      let glassesName = CosmeticCatalog.item(slot: .glasses, id: look.glasses)?.shortLabel
+    {
+      details.append(glassesName)
+    }
+    if look.lapel != "none",
+      let lapelName = CosmeticCatalog.item(slot: .lapel, id: look.lapel)?.shortLabel
+    {
+      details.append(lapelName)
+    }
+    if look.hasAnyCustomColor {
+      details.append("custom ink colors")
+    }
+    let wearing =
+      details.isEmpty
+      ? "\(look.silkColor) silk" : "\(look.silkColor) \(details.joined(separator: ", "))"
+    let suffix = validationIssues.isEmpty ? "" : ", update app to see new gear"
+    return "\(headName) candidate wearing \(wearing), \(pose.rawValue)\(suffix)"
   }
 }

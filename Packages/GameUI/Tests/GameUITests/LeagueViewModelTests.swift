@@ -532,9 +532,9 @@ struct LeagueViewModelTests {
         ClientPickSpeedBucket(secondBucket: 15, picks: 20),
       ],
       popularParts: [
-        ClientPopularPartCount(slot: "face", value: "boar", players: 25, matches: 100),
-        ClientPopularPartCount(slot: "face", value: "octopus", players: 10, matches: 40),
-        ClientPopularPartCount(slot: "accessory", value: "top_hat", players: 20, matches: 80),
+        ClientPopularPartCount(slot: "head", value: "boar", players: 25, matches: 100),
+        ClientPopularPartCount(slot: "head", value: "octopus", players: 10, matches: 40),
+        ClientPopularPartCount(slot: "hat", value: "top_hat", players: 20, matches: 80),
       ]
     )
 
@@ -562,7 +562,7 @@ struct LeagueViewModelTests {
 
     #expect(model.filteredPopularParts.map(\.value) == ["boar", "octopus"])
     #expect(model.partSharePercent(for: model.filteredPopularParts[0]) == 50)
-    model.selectPartSlot(.accessory)
+    model.selectPartSlot(.hat)
     #expect(model.filteredPopularParts.map(\.value) == ["top_hat"])
   }
 

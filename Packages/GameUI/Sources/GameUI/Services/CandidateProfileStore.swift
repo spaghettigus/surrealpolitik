@@ -90,11 +90,15 @@ public final class UserDefaultsCandidateProfileStore: CandidateProfileStoring {
 
   public func clear(accountKey: String) {
     defaults.removeObject(forKey: Self.lookKey(for: accountKey))
+    defaults.removeObject(forKey: "surrealpolitik.v2.profile.\(accountKey).look")
     defaults.removeObject(forKey: Self.profileKey(for: accountKey))
   }
 
+  /// V3 look key for the 9-slot mix-and-match `CandidateLook` shape.
+  /// Legacy v2 look payloads under `surrealpolitik.v2.profile.<account>.look` are left unused
+  /// so pre-launch dev installs start cleanly on defaults without throwing corrupt-look errors.
   public static func lookKey(for accountKey: String) -> String {
-    "surrealpolitik.v2.profile.\(accountKey).look"
+    "surrealpolitik.v3.profile.\(accountKey).look"
   }
 
   public static func profileKey(for accountKey: String) -> String {

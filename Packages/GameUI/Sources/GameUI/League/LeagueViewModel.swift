@@ -67,7 +67,7 @@ public final class LeagueViewModel {
   public private(set) var failedHallSeasonId: String?
   public private(set) var failedMetaSeasonId: String?
   public private(set) var selectedMatrixPair: MatrixPair?
-  public private(set) var selectedPartSlot: CandidatePartSlot = .face
+  public private(set) var selectedPartSlot: CandidatePartSlot = .head
   public private(set) var isLoadingStandings: Bool = false
   public private(set) var isLoadingHall: Bool = false
   public private(set) var isLoadingMeta: Bool = false
@@ -319,15 +319,24 @@ public final class LeagueViewModel {
 
   public nonisolated static func slotDisplayName(_ slot: CandidatePartSlot) -> String {
     switch slot {
-    case .face: "Face"
-    case .eyes: "Eyes"
-    case .ears: "Ears"
-    case .mouth: "Mouth"
+    case .head: "Head"
     case .arms: "Arms"
-    case .legs: "Legs"
-    case .outfit: "Outfit"
-    case .accessory: "Accessory"
-    case .accessoryColor: "Color"
+    case .legs: "Bottom"
+    case .body: "Neck"
+    case .outfit: "Top"
+    case .hair: "Hair"
+    case .hat: "Hat"
+    case .glasses: "Glasses"
+    case .lapel: "Lapel"
+    case .silkColor: "Silk"
+    }
+  }
+
+  public nonisolated static func emoteSlotDisplayName(_ slot: CandidateEmoteSlot) -> String {
+    switch slot {
+    case .celebration: "Celebrate"
+    case .reaction: "React"
+    case .dance: "Dance"
     }
   }
 
@@ -526,7 +535,7 @@ public final class LeagueViewModel {
     failedHallSeasonId = nil
     failedMetaSeasonId = nil
     selectedMatrixPair = nil
-    selectedPartSlot = .face
+    selectedPartSlot = .head
     isLoadingStandings = false
     isLoadingHall = false
     isLoadingMeta = false
@@ -594,7 +603,7 @@ public final class LeagueViewModel {
         activeReportSection = .parts
         metaReports = DebugLeagueFixtures.metaReportsAvailable
         selectedMetaSeasonId = DebugLeagueFixtures.metaReportsAvailable.seasonId
-        selectedPartSlot = .face
+        selectedPartSlot = .head
         metaLoadedAt = now
       case "league-privacy-gate":
         activeTab = .reports

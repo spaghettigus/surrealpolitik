@@ -357,12 +357,28 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
     """
     SELECT part.slot, part.value, count(DISTINCT mp.user_id) AS players, count(*) AS matches
     FROM matches m JOIN match_players mp ON mp.match_id = m.id
-    CROSS JOIN LATERAL jsonb_each_text(mp.look) AS part(slot, value)
+    CROSS JOIN LATERAL (
+      SELECT p.key AS slot, p.value->>'item' AS value
+      FROM jsonb_each(
+        CASE WHEN jsonb_typeof(mp.look->'parts') = 'object' THEN mp.look->'parts' ELSE '{}'::jsonb END
+      ) AS p(key, value)
+      UNION ALL
+      SELECT e.key AS slot, e.value AS value
+      FROM jsonb_each_text(
+        CASE WHEN jsonb_typeof(mp.look->'emotes') = 'object' THEN mp.look->'emotes' ELSE '{}'::jsonb END
+      ) AS e(key, value)
+      UNION ALL
+      SELECT f.key AS slot, f.value AS value
+      FROM jsonb_each_text(
+        CASE WHEN jsonb_typeof(mp.look->'parts') = 'object' THEN '{}'::jsonb ELSE mp.look END
+      ) AS f(key, value)
+    ) AS part(slot, value)
     WHERE m.season_id = \(bind: seasonId)
       AND m.status = 'finished'
       AND m.end_reason IS DISTINCT FROM 'voided'
       AND mp.look IS NOT NULL
-      AND part.slot IN ('face','eyes','ears','mouth','arms','legs','outfit','accessory','accessoryColor')
+      AND part.value IS NOT NULL
+      AND part.slot IN ('head','arms','legs','body','outfit','hair','hat','glasses','lapel','celebration','reaction','dance','silkColor')
     GROUP BY 1, 2 ORDER BY 1, 3 DESC, 2
     """
   }

@@ -13,9 +13,9 @@ question goes to [`GameCore`](../GameCore/README.md).
 | `Match/` | The debate arena (`DebateView`), its pinwheel and roadmap sheet, and `MatchResultView` (with post-match Season Rating Elo delta plaque). |
 | `Online/` | Fine Cotton Broadsheet online modals: `EditorialModalCard`, `MatchmakingQueueSheet` (including season-closing rollover hold notice), `SignInSheet`, `StageNameSheet`, `ConsentSheet`, `AccountSheet` (with earned Season Badges shelf), and confirmation/notice dialogs (`OnlineDialogs`, including R10 Hall of Fame notice on deletion). |
 | `Avatar/` | `AvatarView`, the only way a screen draws a candidate, and the Rive engine behind it. |
-| `Theme/` | `SurrealpolitikTheme` (Fine Cotton Broadsheet palette, typography, metrics) and shared theater pieces: illustrated backdrop, floor, editorial paper sheets, floating pills, and error banner. |
+| `Theme/` | `SurrealpolitikTheme` (Fine Cotton Broadsheet palette, typography, metrics) and shared theater pieces: illustrated backdrop, floor, integrated `PlaybillMarqueeHeader`, editorial paper sheets, floating pills, and error banner. |
 | `Services/` | What touches the device: sound out, the saved profile, `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), and debug-only test launch support. Each is behind a protocol with a silent or in-memory stand-in. |
-| `Resources/` | The four built `.riv` rigs (sources in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md)) and the five bundled Fine Cotton Broadsheet stage PNG assets (proscenium arch, left and right ink-engraved curtains, perspective floorboards, and cotton paper grain tile). |
+| `Resources/` | One unified composite `candidate.riv` rig (source in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md)) and the five bundled Fine Cotton Broadsheet stage PNG assets (proscenium arch, left and right ink-engraved curtains, perspective floorboards, and cotton paper grain tile). |
 
 A new screen gets its own folder. A file that two or more screens use goes in `Theme/` if it is
 about how things look, or `Services/` if it stores or plays something.
@@ -44,12 +44,13 @@ about how things look, or `Services/` if it stores or plays something.
   types. GameUI keeps no copies of them.
 - Scores stay whole half-points all the way to the screen. `HalfPointFormatter` is the only place
   they become text.
-- Device persistence is split by sensitivity: the player's look and quiz bases (`CandidateProfileStoring`, under `surrealpolitik.v2.profile.<account>.…`) and the mute switch (`ProceduralSoundPlayer`) live in `UserDefaults`, while online bearer session tokens and Apple user identifiers live in the Keychain via `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synced to iCloud).
+- Device persistence is split by sensitivity: the player's 9-slot look (`surrealpolitik.v3.profile.<account>.look`), quiz bases (`surrealpolitik.v2.profile.<account>.baseProfile`), and the mute switch (`ProceduralSoundPlayer`) live in `UserDefaults`, while online bearer session tokens and Apple user identifiers live in the Keychain via `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synced to iCloud).
 - A saved value that cannot be read throws a typed error. The model shows the player a notice and
-  carries on with defaults. A look with an unknown part is kept and drawn as a marked fallback,
-  never quietly replaced.
-- Views never touch `UserDefaults`, `Bundle` or the file system directly. Rigs load through
-  `RiveAvatarLoader` once per species, and broadsheet stage PNGs load through `BroadsheetArtAsset`.
+  carries on with defaults. A look with an unknown part or emote is kept without silent mutation,
+  renders valid slots live with safe per-slot defaults for the unrecognized slot(s), and shows an
+  honest `"Update to see new gear"` badge.
+- Views never touch `UserDefaults`, `Bundle` or the file system directly. The unified rig loads
+  through `RiveAvatarLoader` once per process, and broadsheet stage PNGs load through `BroadsheetArtAsset`.
 - The names and numbers inside saved values (part names, category names, ideology numbers) are
   data on people's devices. Add new ones; do not rename or renumber.
 
@@ -81,10 +82,12 @@ Every screen is the same theater, built the same way:
 
 ## Avatars
 
-Each `AvatarView` owns one `RiveAvatarController`, created once and never inside `body`. A new
-accessory, tint or pose updates the loaded rig in place; only a new species loads another rig.
-The view pauses its rig when it is off screen or the app is in the background. How the rigs are
-bound is in [docs/design.md](../../docs/design.md).
+Each `AvatarView` owns one `RiveAvatarController`, created once and never inside `body`. Because
+all four base species (split across 9 live slots), per-element custom color tinting (`TintGamut`),
+Season 1 items, and customizable Celebrations/Reactions/Dances live inside one unified `< 5 MB`
+`candidate.riv`, swapping any slot, color, emote, or pose mutates the retained `ViewModelInstance`
+in place with zero player rebuilds. The view pauses its rig when it is off screen or the app is in
+the background. How the rig is bound is in [docs/design.md](../../docs/design.md).
 
 ## Running and testing
 

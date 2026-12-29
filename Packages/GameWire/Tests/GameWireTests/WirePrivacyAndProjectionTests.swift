@@ -145,7 +145,7 @@ struct WirePrivacyAndProjectionTests {
       "matchId", "payload", "protocolVersion", "seq", "type",
     ]
     let expectedLookKeys: Set<String> = [
-      "accessory", "accessoryColor", "arms", "ears", "eyes", "face", "legs", "mouth", "outfit",
+      "emotes", "parts", "silkColor",
     ]
     let expectedBasesKeys: Set<String> = [
       "celestialCustoms", "impossibleTransit", "monetarySurrealism", "parlorBureaucracy",
@@ -830,16 +830,20 @@ struct WirePrivacyAndProjectionTests {
       JoinQueue(bases: fourBases, look: .boarMagnate))
     #expect(incompleteResult == .incompleteBases)
 
-    // Unknown look parts (never sanitized)
+    // Unknown look parts, unknown emotes, and out-of-gamut colors (never sanitized)
     var badLook = CandidateLook.boarMagnate
-    badLook.face = "kraken"
-    badLook.accessoryColor = "neon_chartreuse"
+    badLook.head = "kraken"
+    badLook.silkColor = "neon_chartreuse"
+    badLook.dance = "moonwalk"
+    badLook.setTintRGB(0x00FF00, for: .outfit)
     let invalidLookResult = JoinQueueValidator.validate(JoinQueue(bases: fullBases, look: badLook))
     #expect(
       invalidLookResult
         == .invalidLook(unknownParts: [
-          "face": "kraken",
-          "accessoryColor": "neon_chartreuse",
+          "head": "kraken",
+          "silkColor": "neon_chartreuse",
+          "dance": "moonwalk",
+          "outfit.color": "#00FF00",
         ])
     )
   }

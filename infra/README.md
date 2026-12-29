@@ -40,7 +40,7 @@ export REGION="us-central1"
 export TFSTATE_BUCKET="${PROJECT_ID}-tfstate"
 export GITHUB_REPO="spaghettigus/surrealpolitik"
 
-gcloud projects create "$PROJECT_ID" --name="Surrealpolitik (${ENVIRONMENT})"
+gcloud projects create "$PROJECT_ID" --name="$PROJECT_ID"
 gcloud billing projects link "$PROJECT_ID" --billing-account="$BILLING_ACCOUNT_ID"
 gcloud config set project "$PROJECT_ID"
 

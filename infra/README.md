@@ -65,7 +65,7 @@ gcloud storage buckets update "gs://${TFSTATE_BUCKET}" --versioning
 
 ### 2.2 Workload Identity Federation for GitHub Actions
 
-Create a dedicated Terraform runner service account and bind GitHub Actions OIDC to it so CI authenticates without long-lived JSON keys. Use `roles/iam.serviceAccountCreator` (instead of `serviceAccountAdmin`) so the runner cannot modify IAM policies on unrelated service accounts, use a custom secrets-metadata role (without `secretmanager.versions.access`), and restrict WIF OIDC tokens to `refs/heads/main` and this project's target GitHub Environment (`${ENVIRONMENT}`):
+Create a dedicated Terraform runner service account and bind GitHub Actions OIDC to it so CI authenticates without long-lived JSON keys. Use `roles/iam.serviceAccountCreator` (instead of `serviceAccountAdmin`) so the runner cannot modify IAM policies on unrelated service accounts (deletion is granted separately after bootstrap: `roles/iam.serviceAccountDeleter` on the two runtime accounts only, section 2.4), use a custom secrets-metadata role (without `secretmanager.versions.access`), and restrict WIF OIDC tokens to `refs/heads/main` and this project's target GitHub Environment (`${ENVIRONMENT}`):
 
 ```bash
 export PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
@@ -146,21 +146,36 @@ In GitHub, open **Settings > Environments**, create an environment named `produc
 - `APPLE_TOKEN_KEY_VERSION`: `1` (bump during key rotation after adding historical keys to `surrealpolitik-apple-token-previous-keys`)
 - `APPLE_TOKEN_PREVIOUS_KEYS_ENABLED`: `false` (set to `true` when rotating keys so older stored refresh tokens remain decryptable)
 - Optional overrides: `DB_DELETION_PROTECTION` (defaults to `true` on `production`, `false` on `staging`), `DB_PITR_ENABLED` (defaults to `true` on `production`, `false` on `staging`).
+- Optional pinned secret versions (each defaults to `1`; `latest` is rejected):
+  - `DB_PASSWORD_SECRET_VERSION`
+  - `APPLE_PRIVATE_KEY_SECRET_VERSION`
+  - `APPLE_TOKEN_KEY_SECRET_VERSION`
+  - `APPLE_TOKEN_PREVIOUS_KEYS_SECRET_VERSION`
 
 ### 2.4 Run bootstrap apply and bind runtime service-account impersonation
 
-Run **Deploy Infrastructure** from GitHub Actions with `environment = production`, `deploy_stage = bootstrap`, and `plan_only = true` to inspect the bootstrap plan. Re-run with `plan_only = false`.
+**Deploy Infrastructure** always deploys in two steps:
+
+1. Run it from GitHub Actions with `plan_only = true`. Review the plan and note the `plan_run_id` it prints (also in the run summary).
+2. Run it again with `plan_only = false`, that `plan_run_id`, the same `environment` and `deploy_stage`, and `image` left empty. It applies exactly the reviewed plan.
+
+The saved plan is kept privately in `gs://${TFSTATE_BUCKET}/surrealpolitik/<environment>/plans/<plan_run_id>/`, never in GitHub artifacts. A successful apply removes it (bucket versioning still keeps noncurrent copies). The plan locks every input, so after changing a GitHub variable or secret, or after `main` moves, plan again.
+
+Bootstrap first: use `environment = production` and `deploy_stage = bootstrap` for both steps.
 
 Bootstrap creates Artifact Registry, Cloud SQL (PostgreSQL 17 + database), Secret Manager containers, and both runtime service accounts (`surrealpolitik-server` and `surrealpolitik-scheduler`) without creating Cloud Run or Cloud Scheduler yet. The workflow refuses `deploy_stage = bootstrap` or `migrate_job` if the plan would delete any existing resource.
 
-After bootstrap completes, grant `roles/iam.serviceAccountUser` on BOTH runtime service accounts (scoped to those two accounts, never project-wide) so Terraform can deploy Cloud Run revisions and attach the scheduler OAuth identity:
+After bootstrap completes, grant `roles/iam.serviceAccountUser` and `roles/iam.serviceAccountDeleter` on BOTH runtime service accounts (scoped to those two accounts, never project-wide). The first lets Terraform deploy Cloud Run revisions and attach the scheduler OAuth identity; the second lets it delete or replace those two accounts, which `roles/iam.serviceAccountCreator` cannot do:
 
 ```bash
 for sa in surrealpolitik-server surrealpolitik-scheduler; do
-  gcloud iam service-accounts add-iam-policy-binding \
-    "${sa}@${PROJECT_ID}.iam.gserviceaccount.com" \
-    --role="roles/iam.serviceAccountUser" \
-    --member="serviceAccount:${TF_RUNNER_SA}"
+  for role in roles/iam.serviceAccountUser roles/iam.serviceAccountDeleter; do
+    gcloud iam service-accounts add-iam-policy-binding \
+      "${sa}@${PROJECT_ID}.iam.gserviceaccount.com" \
+      --project="$PROJECT_ID" \
+      --role="$role" \
+      --member="serviceAccount:${TF_RUNNER_SA}"
+  done
 done
 ```
 
@@ -215,16 +230,18 @@ for s in surrealpolitik-db-password surrealpolitik-apple-token-key surrealpoliti
 done
 ```
 
+The first version added to each secret is `1`, which matches the pinned defaults. Check the numbers in the list output; if one is not `1`, set its `*_SECRET_VERSION` GitHub Environment variable (section 2.3).
+
 ### 2.7 Run initial database migration and launch Cloud Run + Cloud Scheduler
 
 The server reads `server_deploy_generation` (created by migration M10) during startup, so run the initial migration job before creating the serving revision:
 
-1. Run **Deploy Infrastructure** with `environment = production`, `deploy_stage = migrate_job`, `plan_only = true`, verify zero secret values in the plan, then re-run with `plan_only = false` to create `surrealpolitik-migrate` and `surrealpolitik-season-rollover`.
+1. Run **Deploy Infrastructure** with `environment = production`, `deploy_stage = migrate_job`, `plan_only = true`, verify zero secret values in the plan, then run with `plan_only = false` and that `plan_run_id` to create `surrealpolitik-migrate` and `surrealpolitik-season-rollover`.
 2. Execute the initial migration job:
    ```bash
    gcloud run jobs execute surrealpolitik-migrate --region="$REGION" --wait
    ```
-3. Run **Deploy Infrastructure** with `environment = production`, `deploy_stage = full`, `plan_only = true`, then `plan_only = false`, to create `surrealpolitik-server` and the quarterly Cloud Scheduler trigger (`surrealpolitik-season-rollover`).
+3. Run **Deploy Infrastructure** with `environment = production`, `deploy_stage = full`, `plan_only = true`, then `plan_only = false` with that `plan_run_id`, to create `surrealpolitik-server` and the quarterly Cloud Scheduler trigger (`surrealpolitik-season-rollover`).
 
 `infra/.terraform.lock.hcl` pins the exact Google provider version and checksums, so every plan and apply uses the same provider. To upgrade, run `terraform init -upgrade` and commit the updated file.
 
@@ -256,7 +273,7 @@ Start Internal TestFlight on the default Cloud Run `*.run.app` URL (`terraform o
      --substitutions="_IMAGE=${IMAGE_REPO}/server,_CACHE=${IMAGE_REPO}/server-cache,COMMIT_SHA=$(git rev-parse HEAD)"
    ```
    Copy the resulting `<IMAGE_REPO>/server@sha256:<digest>` into `NEW_IMAGE`.
-2. **Preview Terraform changes:** Run **Deploy Infrastructure** with `environment = production`, `plan_only = true`, `deploy_stage = full`, and `image = $NEW_IMAGE`. Confirm the expected diff and zero secret values.
+2. **Preview Terraform changes:** Run **Deploy Infrastructure** with `environment = production`, `plan_only = true`, `deploy_stage = full`, and `image = $NEW_IMAGE`. Confirm the expected diff and zero secret values, and note the `plan_run_id`.
 3. **Run expand-only migrations with `$NEW_IMAGE` BEFORE serving traffic:**
    ```bash
    gcloud run jobs update surrealpolitik-migrate \
@@ -264,7 +281,7 @@ Start Internal TestFlight on the default Cloud Run `*.run.app` URL (`terraform o
      --image="$NEW_IMAGE"
    gcloud run jobs execute surrealpolitik-migrate --region="$REGION" --wait
    ```
-4. **Roll out the new Cloud Run revision and update jobs:** Run **Deploy Infrastructure** with `plan_only = false`, `deploy_stage = full`, and `image = $NEW_IMAGE`. Save `$NEW_IMAGE` as the `SERVER_IMAGE` GitHub Environment variable once `/healthz/ready` is healthy.
+4. **Roll out the new Cloud Run revision and update jobs:** Run **Deploy Infrastructure** with `plan_only = false`, `deploy_stage = full`, the `plan_run_id` from step 2, and `image` empty (the saved plan already holds `$NEW_IMAGE`). The plan is read from `gs://${TFSTATE_BUCKET}` and removed after apply. Save `$NEW_IMAGE` as the `SERVER_IMAGE` GitHub Environment variable once `/healthz/ready` is healthy.
 5. **Deploy handoff check:** Active matches automatically bump `server_deploy_generation`, notify the previous revision to drain gracefully, and reconnect clients on the new revision.
 
 ### 4.2 Rolling back a bad server release
@@ -281,7 +298,8 @@ Schema migrations are expand-only, so rolling back the serving revision does not
      --region="$REGION" \
      --to-revisions="<PREVIOUS_REVISION>=100"
    ```
-3. Reconcile Terraform state by setting `SERVER_IMAGE` back to the last known-good `@sha256:...` digest and running **Deploy Infrastructure** (`plan_only = false`).
+3. Reconcile Terraform state by setting `SERVER_IMAGE` back to the last known-good `@sha256:...` digest and running **Deploy Infrastructure** with `deploy_stage = full`: `plan_only = true`, then `plan_only = false` with that `plan_run_id` (section 2.4).
+   An old revision keeps the secret versions it was created with, so it needs them to stay enabled and valid.
 
 ### 4.3 Adding an optional `staging` environment later
 
@@ -293,18 +311,56 @@ Once live players are on the App Store and you want a dedicated pre-release rehe
 
 ### 4.4 Secret rotation
 
-- **AES-256-GCM Apple token encryption key (`SURREALPOLITIK_APPLE_TOKEN_KEY`):** Because the server reads secret version `latest`, rotate in this exact order so a cold start never mislabels a key version:
-  1. Add the current key as `1:<current-base64-key>` (or append `,N:<current-base64-key>`) to `surrealpolitik-apple-token-previous-keys`.
-  2. Set `APPLE_TOKEN_PREVIOUS_KEYS_ENABLED = true` in the GitHub Environment and apply (`deploy_stage = full`).
-  3. Add the new 32-byte base64 key as a new version of `surrealpolitik-apple-token-key`, immediately bump `APPLE_TOKEN_KEY_VERSION` to the next integer (for example `2`), and apply so a fresh revision rolls out with the updated version.
-- **Database password (`surrealpolitik-db-password`):**
-  1. Generate a new 32-byte base64 password into a `umask 077` temp file.
-  2. Update the Postgres user password (`gcloud sql users set-password surrealpolitik --instance=surrealpolitik-pg --password="$(cat "$TMP_DB_PASS")"`) and immediately add the new Secret Manager version (`gcloud secrets versions add surrealpolitik-db-password --data-file="$TMP_DB_PASS"`).
-  3. Trigger a fresh Cloud Run revision (or apply Terraform) so the running instance picks up `latest`, confirm `/healthz/ready` returns `200`, then disable the previous secret version.
-- **Apple Sign-In `.p8` key (`surrealpolitik-apple-private-key`):**
-  1. Upload the new `.p8` file as a new version of `surrealpolitik-apple-private-key`.
-  2. Update `APPLE_KEY_ID` in the GitHub Environment secrets and run **Deploy Infrastructure** (`deploy_stage = full`).
-  3. Verify Sign in with Apple succeeds, then revoke the old key in Apple Developer Portal.
+Cloud Run reads pinned secret version numbers, so adding a version changes nothing until you update the matching `*_SECRET_VERSION` GitHub Environment variable and deploy with `deploy_stage = full` (plan, then apply the `plan_run_id`). Find version numbers with `gcloud secrets versions list <secret>`.
+
+**AES-256-GCM Apple token encryption key.** `APPLE_TOKEN_KEY_VERSION` is the key's label stored with each token; it is not the Secret Manager version number.
+
+1. Build the new previous-keys value, `<key-version>:<base64-key>` for the current key, in a private temp file:
+   ```bash
+   export OLD_KEY_VERSION="1"            # current APPLE_TOKEN_KEY_VERSION
+   export OLD_KEY_SECRET_VERSION="1"     # current APPLE_TOKEN_KEY_SECRET_VERSION
+   umask 077
+   TMP_KEYS="$(mktemp)"
+   trap 'rm -f "$TMP_KEYS"' EXIT
+   {
+     printf '%s:' "$OLD_KEY_VERSION"
+     gcloud secrets versions access "$OLD_KEY_SECRET_VERSION" --secret=surrealpolitik-apple-token-key
+   } > "$TMP_KEYS"
+   ```
+   If earlier keys are already in `surrealpolitik-apple-token-previous-keys`, keep them: write that secret's pinned version first, then a comma, then the entry above. The list must not contain the new key version.
+2. Add both secret versions:
+   ```bash
+   gcloud secrets versions add surrealpolitik-apple-token-previous-keys --data-file="$TMP_KEYS"
+   openssl rand -base64 32 | tr -d '\n' | \
+     gcloud secrets versions add surrealpolitik-apple-token-key --data-file=-
+   rm -f "$TMP_KEYS"
+   ```
+3. Change all four variables together: `APPLE_TOKEN_PREVIOUS_KEYS_ENABLED = true`, `APPLE_TOKEN_PREVIOUS_KEYS_SECRET_VERSION`, `APPLE_TOKEN_KEY_SECRET_VERSION`, and `APPLE_TOKEN_KEY_VERSION` (next integer, for example `2`).
+4. Plan and apply once. One new revision gets the new key, its label, and the old keys together, so a cold start never mislabels a key. Do not split these across deploys.
+
+**Database password.** Between step 3 and the new revision serving, new database connections that use the old password fail. Keep that window short, and stay clear of the quarterly rollover (section 4.5).
+
+1. Generate the password into a private temp file and add it as a new secret version:
+   ```bash
+   umask 077
+   TMP_DB_PASS="$(mktemp)"
+   trap 'rm -f "$TMP_DB_PASS"' EXIT
+   openssl rand -base64 32 | tr -d '\n' > "$TMP_DB_PASS"
+   gcloud secrets versions add surrealpolitik-db-password --data-file="$TMP_DB_PASS"
+   ```
+2. Set `DB_PASSWORD_SECRET_VERSION` to the new number, run the plan (`plan_only = true`), and review it.
+3. Change the Postgres password, then apply that `plan_run_id` immediately:
+   ```bash
+   gcloud sql users set-password surrealpolitik --instance=surrealpolitik-pg --password="$(cat "$TMP_DB_PASS")"
+   rm -f "$TMP_DB_PASS"
+   ```
+4. Confirm `/healthz/ready` returns `200`, then disable the previous secret version. Revisions from before the rotation can no longer reach the database, so do not roll back to them.
+
+**Apple Sign-In `.p8` key.**
+
+1. Upload the new `.p8` file as a new version of `surrealpolitik-apple-private-key`.
+2. Change `APPLE_KEY_ID` (secret) and `APPLE_PRIVATE_KEY_SECRET_VERSION` (variable) together, then plan and apply once.
+3. Verify Sign in with Apple succeeds, then revoke the old key in Apple Developer Portal and disable the old secret version.
 
 ### 4.5 Quarterly season rollover operations
 

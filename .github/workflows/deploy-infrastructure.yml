@@ -14,6 +14,10 @@ on:
         description: "Run terraform plan only without applying changes"
         type: boolean
         default: true
+      plan_run_id:
+        description: "Required when plan_only=false: GitHub Actions run ID of the reviewed plan_only=true run whose saved plan will be applied"
+        type: string
+        required: false
       deploy_stage:
         description: "Deployment stage: full (normal), bootstrap (registry/SQL/secrets only), or migrate_job (add migrate job before first server boot)"
         type: choice
@@ -58,6 +62,10 @@ jobs:
       TF_VAR_apple_key_id: ${{ secrets.APPLE_KEY_ID }}
       TF_VAR_apple_token_key_version: ${{ vars.APPLE_TOKEN_KEY_VERSION || '1' }}
       TF_VAR_apple_token_previous_keys_enabled: ${{ vars.APPLE_TOKEN_PREVIOUS_KEYS_ENABLED || 'false' }}
+      TF_VAR_db_password_secret_version: ${{ vars.DB_PASSWORD_SECRET_VERSION || '1' }}
+      TF_VAR_apple_private_key_secret_version: ${{ vars.APPLE_PRIVATE_KEY_SECRET_VERSION || '1' }}
+      TF_VAR_apple_token_key_secret_version: ${{ vars.APPLE_TOKEN_KEY_SECRET_VERSION || '1' }}
+      TF_VAR_apple_token_previous_keys_secret_version: ${{ vars.APPLE_TOKEN_PREVIOUS_KEYS_SECRET_VERSION || '1' }}
       TF_VAR_min_instances: ${{ vars.MIN_INSTANCES || '0' }}
       TF_VAR_db_deletion_protection: ${{ vars.DB_DELETION_PROTECTION || (inputs.environment == 'production' && 'true' || 'false') }}
       TF_VAR_db_point_in_time_recovery_enabled: ${{ vars.DB_PITR_ENABLED || (inputs.environment == 'production' && 'true' || 'false') }}
@@ -82,10 +90,30 @@ jobs:
           terraform_wrapper: false
 
       - name: Verify required inputs
+        env:
+          PLAN_ONLY: ${{ inputs.plan_only }}
+          PLAN_RUN_ID: ${{ inputs.plan_run_id }}
+          INPUT_IMAGE: ${{ inputs.image }}
         run: |
-          if [ "${TF_VAR_enable_cloud_run}" = "true" ] && [ -z "${TF_VAR_image}" ]; then
-            echo "Error: set inputs.image or the SERVER_IMAGE environment variable (or choose deploy_stage=bootstrap)." >&2
-            exit 1
+          set -euo pipefail
+          if [ "${PLAN_ONLY}" = "true" ]; then
+            if [ -n "${PLAN_RUN_ID}" ]; then
+              echo "Error: plan_run_id must be empty when plan_only=true." >&2
+              exit 1
+            fi
+            if [ "${TF_VAR_enable_cloud_run}" = "true" ] && [ -z "${TF_VAR_image}" ]; then
+              echo "Error: set inputs.image or the SERVER_IMAGE environment variable (or choose deploy_stage=bootstrap)." >&2
+              exit 1
+            fi
+          else
+            if ! [[ "${PLAN_RUN_ID}" =~ ^[0-9]+$ ]]; then
+              echo "Error: plan_only=false requires plan_run_id, the numeric run ID of the reviewed plan_only=true run." >&2
+              exit 1
+            fi
+            if [ -n "${INPUT_IMAGE}" ]; then
+              echo "Error: do not pass image when plan_only=false; the reviewed saved plan already locks the image." >&2
+              exit 1
+            fi
           fi
 
       - name: Check Terraform formatting
@@ -104,24 +132,101 @@ jobs:
         run: terraform validate
 
       - name: Plan Terraform changes
-        id: plan
+        if: inputs.plan_only
         env:
           DEPLOY_STAGE: ${{ inputs.deploy_stage }}
+          TARGET_ENV: ${{ inputs.environment }}
+          TFSTATE_BUCKET: ${{ secrets.GCP_TFSTATE_BUCKET }}
+          RUN_ID: ${{ github.run_id }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
+          set -euo pipefail
           terraform plan -input=false -no-color -out=tfplan
-          CHANGE_COUNT="$(terraform show -json tfplan | jq '[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])] | length')"
-          DELETE_COUNT="$(terraform show -json tfplan | jq '[.resource_changes[]? | select(.change.actions | index("delete"))] | length')"
+          PLAN_JSON="$(terraform show -json tfplan)"
+          CHANGE_COUNT="$(jq '[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])] | length' <<< "${PLAN_JSON}")"
+          DELETE_COUNT="$(jq '[.resource_changes[]? | select(.change.actions | index("delete"))] | length' <<< "${PLAN_JSON}")"
           echo "Resource changes planned: ${CHANGE_COUNT} (deletes: ${DELETE_COUNT})"
+          if [ "${DELETE_COUNT}" -gt 0 ]; then
+            echo "Resources slated for deletion or replacement:"
+            jq -r '.resource_changes[]? | select(.change.actions | index("delete")) | "  - \(.address) (\(.change.actions | join(",")))"' <<< "${PLAN_JSON}"
+          fi
           if [ "${DEPLOY_STAGE}" != "full" ] && [ "${DELETE_COUNT}" -gt 0 ]; then
             echo "Error: deploy_stage=${DEPLOY_STAGE} would delete ${DELETE_COUNT} existing resource(s). Refusing to apply." >&2
             exit 1
           fi
-          if [ "${CHANGE_COUNT}" -gt 0 ]; then
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          if [ "${CHANGE_COUNT}" -eq 0 ]; then
+            echo "No changes planned; no plan file uploaded."
+            exit 0
           fi
+          PLAN_SHA256="$(sha256sum tfplan | awk '{print $1}')"
+          jq -n \
+            --arg run_id "${RUN_ID}" \
+            --arg environment "${TARGET_ENV}" \
+            --arg deploy_stage "${DEPLOY_STAGE}" \
+            --arg commit_sha "${COMMIT_SHA}" \
+            --arg plan_sha256 "${PLAN_SHA256}" \
+            --argjson change_count "${CHANGE_COUNT}" \
+            --argjson delete_count "${DELETE_COUNT}" \
+            '{run_id: $run_id, environment: $environment, deploy_stage: $deploy_stage, commit_sha: $commit_sha, plan_sha256: $plan_sha256, change_count: $change_count, delete_count: $delete_count}' \
+            > plan-meta.json
+          gcloud storage cp tfplan plan-meta.json "gs://${TFSTATE_BUCKET}/surrealpolitik/${TARGET_ENV}/plans/${RUN_ID}/"
+          echo "Saved plan uploaded. To apply it, run again with plan_only=false and plan_run_id=${RUN_ID}"
+          {
+            echo "### Terraform plan (${TARGET_ENV}, ${DEPLOY_STAGE})"
+            echo
+            echo "Changes: ${CHANGE_COUNT} (deletes: ${DELETE_COUNT})"
+            echo
+            jq -r '.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"]) | "- `\(.address)`: \(.change.actions | join(","))"' <<< "${PLAN_JSON}"
+            echo
+            echo "Apply with \`plan_run_id=${RUN_ID}\`."
+          } >> "${GITHUB_STEP_SUMMARY}"
 
-      - name: Apply Terraform changes
-        if: steps.plan.outputs.has_changes == 'true' && !inputs.plan_only
-        run: terraform apply -auto-approve -input=false -no-color tfplan
+      - name: Apply saved Terraform plan
+        if: ${{ !inputs.plan_only }}
+        env:
+          DEPLOY_STAGE: ${{ inputs.deploy_stage }}
+          TARGET_ENV: ${{ inputs.environment }}
+          TFSTATE_BUCKET: ${{ secrets.GCP_TFSTATE_BUCKET }}
+          PLAN_RUN_ID: ${{ inputs.plan_run_id }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          PLAN_PREFIX="gs://${TFSTATE_BUCKET}/surrealpolitik/${TARGET_ENV}/plans/${PLAN_RUN_ID}"
+          gcloud storage cp "${PLAN_PREFIX}/tfplan" "${PLAN_PREFIX}/plan-meta.json" .
+          meta() { jq -r --arg key "$1" '.[$key]' plan-meta.json; }
+          if [ "$(meta environment)" != "${TARGET_ENV}" ]; then
+            echo "Error: saved plan was made for environment=$(meta environment), not ${TARGET_ENV}." >&2
+            exit 1
+          fi
+          if [ "$(meta deploy_stage)" != "${DEPLOY_STAGE}" ]; then
+            echo "Error: saved plan was made for deploy_stage=$(meta deploy_stage), not ${DEPLOY_STAGE}." >&2
+            exit 1
+          fi
+          if [ "$(meta commit_sha)" != "${COMMIT_SHA}" ]; then
+            echo "Error: saved plan was made at commit $(meta commit_sha), but this run is at ${COMMIT_SHA}. Re-plan on current main." >&2
+            exit 1
+          fi
+          if [ "$(meta plan_sha256)" != "$(sha256sum tfplan | awk '{print $1}')" ]; then
+            echo "Error: downloaded tfplan does not match the checksum in plan-meta.json." >&2
+            exit 1
+          fi
+          PLAN_JSON="$(terraform show -json tfplan)"
+          CHANGE_COUNT="$(jq '[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])] | length' <<< "${PLAN_JSON}")"
+          DELETE_COUNT="$(jq '[.resource_changes[]? | select(.change.actions | index("delete"))] | length' <<< "${PLAN_JSON}")"
+          echo "Resource changes in saved plan: ${CHANGE_COUNT} (deletes: ${DELETE_COUNT})"
+          if [ "${CHANGE_COUNT}" -eq 0 ]; then
+            echo "Error: saved plan contains no changes." >&2
+            exit 1
+          fi
+          if [ "${DELETE_COUNT}" -gt 0 ]; then
+            echo "Resources slated for deletion or replacement:"
+            jq -r '.resource_changes[]? | select(.change.actions | index("delete")) | "  - \(.address) (\(.change.actions | join(",")))"' <<< "${PLAN_JSON}"
+          fi
+          if [ "${DEPLOY_STAGE}" != "full" ] && [ "${DELETE_COUNT}" -gt 0 ]; then
+            echo "Error: deploy_stage=${DEPLOY_STAGE} would delete ${DELETE_COUNT} existing resource(s). Refusing to apply." >&2
+            exit 1
+          fi
+          # The saved plan already holds every input value; current job variables must not compete with it.
+          unset "${!TF_VAR_@}"
+          terraform apply -input=false -no-color tfplan
+          gcloud storage rm "${PLAN_PREFIX}/tfplan" "${PLAN_PREFIX}/plan-meta.json"

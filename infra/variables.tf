@@ -122,6 +122,50 @@ variable "apple_token_previous_keys_enabled" {
   default     = false
 }
 
+variable "db_password_secret_version" {
+  description = "Pinned Secret Manager version number of surrealpolitik-db-password."
+  type        = string
+  default     = "1"
+
+  validation {
+    condition     = can(regex("^[1-9][0-9]*$", var.db_password_secret_version))
+    error_message = "db_password_secret_version must be a positive version number, not an alias such as latest."
+  }
+}
+
+variable "apple_private_key_secret_version" {
+  description = "Pinned Secret Manager version number of surrealpolitik-apple-private-key."
+  type        = string
+  default     = "1"
+
+  validation {
+    condition     = can(regex("^[1-9][0-9]*$", var.apple_private_key_secret_version))
+    error_message = "apple_private_key_secret_version must be a positive version number, not an alias such as latest."
+  }
+}
+
+variable "apple_token_key_secret_version" {
+  description = "Pinned Secret Manager version number of surrealpolitik-apple-token-key."
+  type        = string
+  default     = "1"
+
+  validation {
+    condition     = can(regex("^[1-9][0-9]*$", var.apple_token_key_secret_version))
+    error_message = "apple_token_key_secret_version must be a positive version number, not an alias such as latest."
+  }
+}
+
+variable "apple_token_previous_keys_secret_version" {
+  description = "Pinned Secret Manager version number of surrealpolitik-apple-token-previous-keys."
+  type        = string
+  default     = "1"
+
+  validation {
+    condition     = can(regex("^[1-9][0-9]*$", var.apple_token_previous_keys_secret_version))
+    error_message = "apple_token_previous_keys_secret_version must be a positive version number, not an alias such as latest."
+  }
+}
+
 variable "artifact_registry_repo_id" {
   description = "Artifact Registry Docker repository ID."
   type        = string

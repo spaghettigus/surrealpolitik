@@ -43,6 +43,7 @@ gcloud services enable \
   secretmanager.googleapis.com \
   artifactregistry.googleapis.com \
   cloudbuild.googleapis.com \
+  cloudscheduler.googleapis.com \
   iam.googleapis.com \
   iamcredentials.googleapis.com \
   cloudresourcemanager.googleapis.com
@@ -77,6 +78,7 @@ for role in \
   roles/cloudsql.admin \
   "projects/${PROJECT_ID}/roles/surrealpolitikSecretContainerAdmin" \
   roles/artifactregistry.admin \
+  roles/cloudscheduler.admin \
   roles/iam.serviceAccountCreator \
   roles/serviceusage.serviceUsageAdmin; do
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
@@ -124,11 +126,16 @@ Configure the GitHub `production` environment first (section 4, restricting depl
 
 Bootstrap creates the Artifact Registry repository, Cloud SQL instance and database, Secret Manager containers, and the runtime service account without creating Cloud Run yet (so no local Terraform install or manual `terraform import` is needed). The workflow refuses `deploy_stage = bootstrap` or `migrate_job` if the plan would delete any existing resource.
 
-After bootstrap creates `surrealpolitik-server@${PROJECT_ID}.iam.gserviceaccount.com`, grant `roles/iam.serviceAccountUser` on that single runtime account (not project-wide) so the runner can deploy Cloud Run revisions using it:
+After bootstrap creates `surrealpolitik-server@${PROJECT_ID}.iam.gserviceaccount.com` and `surrealpolitik-scheduler@${PROJECT_ID}.iam.gserviceaccount.com`, grant `roles/iam.serviceAccountUser` on those two accounts (not project-wide) so the runner can deploy Cloud Run revisions and the Cloud Scheduler job using them:
 
 ```bash
 gcloud iam service-accounts add-iam-policy-binding \
   "surrealpolitik-server@${PROJECT_ID}.iam.gserviceaccount.com" \
+  --role="roles/iam.serviceAccountUser" \
+  --member="serviceAccount:${TF_RUNNER_SA}"
+
+gcloud iam service-accounts add-iam-policy-binding \
+  "surrealpolitik-scheduler@${PROJECT_ID}.iam.gserviceaccount.com" \
   --role="roles/iam.serviceAccountUser" \
   --member="serviceAccount:${TF_RUNNER_SA}"
 ```
@@ -259,6 +266,18 @@ Note on `.terraform.lock.hcl`: if you later run Terraform locally, commit `infra
    gcloud run jobs execute surrealpolitik-migrate --region="$REGION" --wait
    ```
 5. **Apply the infrastructure change:** Run **Deploy Infrastructure** with `plan_only = false`, `deploy_stage = full`, and `image` set to `$NEW_IMAGE`. Update the `SERVER_IMAGE` environment variable to `$NEW_IMAGE` once verified.
+
+### Quarterly season rollover job and Cloud Scheduler
+
+When `deploy_stage = full` is active (`enable_cloud_run = true` and `enable_cloud_run_service = true`), Terraform manages the Cloud Run job `surrealpolitik-season-rollover` and the Cloud Scheduler job `surrealpolitik-season-rollover` (within the GCP free tier for up to 3 jobs per billing account). Cloud Scheduler invokes the job on schedule `5 0 1 1,4,7,10 *` (`Etc/UTC`), running `season-rollover --env production` with `surrealpolitik-scheduler` authenticated via OAuth and restricted to `roles/run.invoker` on that job.
+
+During `deploy_stage = bootstrap`, neither the Cloud Run job nor the Cloud Scheduler job is created. During `deploy_stage = migrate_job`, `surrealpolitik-season-rollover` (the Cloud Run job) is created alongside `surrealpolitik-migrate`, while the Cloud Scheduler trigger remains disabled until `deploy_stage = full`.
+
+To run the season rollover job manually for testing or operational drills:
+
+```bash
+gcloud run jobs execute surrealpolitik-season-rollover --region="$REGION" --wait
+```
 
 ## 6. Apple Developer and Internal TestFlight checklist
 

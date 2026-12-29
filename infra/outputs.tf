@@ -22,3 +22,13 @@ output "migrate_job_name" {
   description = "Name of the Cloud Run database migration job (null during bootstrap before Cloud Run is enabled)."
   value       = try(google_cloud_run_v2_job.migrate[0].name, null)
 }
+
+output "season_rollover_job_name" {
+  description = "Name of the Cloud Run quarterly season rollover job (null during bootstrap before Cloud Run is enabled)."
+  value       = try(google_cloud_run_v2_job.season_rollover[0].name, null)
+}
+
+output "scheduler_service_account_email" {
+  description = "Email address of the Cloud Scheduler service account."
+  value       = google_service_account.scheduler.email
+}

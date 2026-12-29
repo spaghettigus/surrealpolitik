@@ -262,3 +262,95 @@ resource "google_cloud_run_v2_job" "migrate" {
     google_sql_database.app,
   ]
 }
+
+resource "google_cloud_run_v2_job" "season_rollover" {
+  count = var.enable_cloud_run ? 1 : 0
+
+  name                = local.season_rollover_job_name
+  location            = var.region
+  deletion_protection = false
+  labels              = local.common_labels
+
+  lifecycle {
+    precondition {
+      condition     = length(trimspace(var.image)) > 0
+      error_message = "image must be set to a non-empty container image reference when enable_cloud_run is true."
+    }
+  }
+
+  template {
+    parallelism = 1
+    task_count  = 1
+
+    template {
+      service_account       = google_service_account.server.email
+      execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
+      timeout               = "1200s"
+      max_retries           = 3
+
+      volumes {
+        name = "cloudsql"
+
+        cloud_sql_instance {
+          instances = [google_sql_database_instance.postgres.connection_name]
+        }
+      }
+
+      containers {
+        image = var.image
+        args  = ["season-rollover", "--env", "production"]
+
+        resources {
+          limits = {
+            cpu    = "1"
+            memory = "512Mi"
+          }
+        }
+
+        volume_mounts {
+          name       = "cloudsql"
+          mount_path = "/cloudsql"
+        }
+
+        env {
+          name  = "SURREALPOLITIK_DB_SOCKET_PATH"
+          value = "/cloudsql/${google_sql_database_instance.postgres.connection_name}/.s.PGSQL.5432"
+        }
+
+        env {
+          name  = "SURREALPOLITIK_DB_USER"
+          value = var.db_user
+        }
+
+        env {
+          name  = "SURREALPOLITIK_DB_NAME"
+          value = var.db_name
+        }
+
+        env {
+          name  = "SURREALPOLITIK_DB_POOL_SIZE"
+          value = "2"
+        }
+
+        env {
+          name = "SURREALPOLITIK_DB_PASSWORD"
+
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.db_password.secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+    }
+  }
+
+  depends_on = [
+    google_project_service.apis,
+    google_project_iam_member.server_cloudsql_client,
+    google_artifact_registry_repository_iam_member.server_ar_reader,
+    google_secret_manager_secret_iam_member.server_secret_accessor,
+    google_sql_database.app,
+  ]
+}

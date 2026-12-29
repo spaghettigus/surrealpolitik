@@ -272,4 +272,26 @@ struct CandidateLookTests {
     #expect(PassProgressEngine.isOwned(unlock: capstoneUnlock, entitlements: boughtCompletion))
     #expect(!PassProgressEngine.canOfferCompletion(for: season.id, entitlements: boughtCompletion))
   }
+
+  @Test("sanitizedToKnownSlots strips unknown extra keys while preserving silkColor and slot tints")
+  func sanitizedToKnownSlotsPreservesSilkColorAndTints() {
+    var parts = CandidateLook.octopusDiva.parts
+    parts["future_footwear"] = CandidatePartSelection(item: "moon_boots")
+    var emotes = CandidateLook.octopusDiva.emotes
+    emotes["future_taunt"] = "golf_clap"
+    var dirty = CandidateLook(
+      parts: parts,
+      emotes: emotes,
+      silkColor: AccessoryPalette.plum.rawValue
+    )
+    dirty.setTintRGB(0x2F855A, for: .head)
+
+    let cleaned = dirty.sanitizedToKnownSlots()
+    #expect(cleaned.silkColor == AccessoryPalette.plum.rawValue)
+    #expect(cleaned.tintRGB(for: .head) == 0x2F855A)
+    #expect(cleaned.parts["future_footwear"] == nil)
+    #expect(cleaned.emotes["future_taunt"] == nil)
+    #expect(cleaned.head == "octopus")
+    #expect(cleaned.hat == "opera_plume")
+  }
 }

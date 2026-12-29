@@ -427,7 +427,7 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     let knownEmoteKeys = Set(CandidateEmoteSlot.allCases.map(\.rawValue))
     let filteredParts = parts.filter { knownPartKeys.contains($0.key) }
     let filteredEmotes = emotes.filter { knownEmoteKeys.contains($0.key) }
-    return CandidateLook(parts: filteredParts, emotes: filteredEmotes)
+    return CandidateLook(parts: filteredParts, emotes: filteredEmotes, silkColor: silkColor)
   }
 
   /// Safe item value for rendering a single slot on an older client without blanking valid slots.

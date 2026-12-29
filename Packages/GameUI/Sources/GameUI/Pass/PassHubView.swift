@@ -561,7 +561,14 @@ public struct PassHubView: View {
       }
     }
     .padding(14)
-    .background(theme.palette.youGoldSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
+    .background {
+      RoundedRectangle(cornerRadius: 16)
+        .fill(theme.palette.vellumElevated)
+        .overlay(
+          RoundedRectangle(cornerRadius: 16)
+            .fill(theme.palette.youGoldSurface.opacity(0.65))
+        )
+    }
     .overlay {
       RoundedRectangle(cornerRadius: 16)
         .stroke(theme.palette.youGold.opacity(0.55), lineWidth: 1)
@@ -584,7 +591,10 @@ public struct PassHubView: View {
         .font(theme.typography.jewelBadge)
         .tracking(0.8)
         .foregroundStyle(theme.palette.inkSecondary)
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(theme.palette.vellumSheet, in: Capsule())
+        .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
 
       ForEach(1...season.maxLevel, id: \.self) { level in
         let threshold = season.pointsRequired(forLevel: level) ?? 0
@@ -649,10 +659,16 @@ public struct PassHubView: View {
           }
         }
         .padding(12)
-        .background(
-          isCapstone ? theme.palette.youGoldSurface.opacity(0.85) : theme.palette.vellumElevated,
-          in: RoundedRectangle(cornerRadius: 14)
-        )
+        .background {
+          RoundedRectangle(cornerRadius: 14)
+            .fill(theme.palette.vellumElevated)
+            .overlay {
+              if isCapstone {
+                RoundedRectangle(cornerRadius: 14)
+                  .fill(theme.palette.youGoldSurface.opacity(0.85))
+              }
+            }
+        }
         .overlay {
           RoundedRectangle(cornerRadius: 14)
             .stroke(

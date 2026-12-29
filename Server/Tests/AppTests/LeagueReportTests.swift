@@ -1036,10 +1036,20 @@ extension PostgresSuite {
 
           for (uid, look) in [(p1Id, p1Look), (p2Id, p2Look)] {
             guard let look else { continue }
-            for slot in CandidatePartSlot.allCases {
-              let key = PartKey(slot: slot.rawValue, value: look.value(for: slot))
-              partMatches[key, default: 0] += 1
-              if let uid { partPlayers[key, default: []].insert(uid) }
+            var keys: [PartKey] = CandidatePartSlot.allCases.map {
+              PartKey(slot: $0.rawValue, value: look.value(for: $0))
+            }
+            keys.append(
+              contentsOf: CandidateEmoteSlot.allCases.map {
+                PartKey(slot: $0.rawValue, value: look.emoteValue(for: $0))
+              })
+            for key in keys {
+              partMatches[key] = (partMatches[key] ?? 0) + 1
+              if let uid {
+                var set = partPlayers[key] ?? []
+                set.insert(uid)
+                partPlayers[key] = set
+              }
             }
           }
 

@@ -363,6 +363,10 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         CASE WHEN jsonb_typeof(mp.look->'parts') = 'object' THEN mp.look->'parts' ELSE '{}'::jsonb END
       ) AS p(key, value)
       UNION ALL
+      SELECT 'silkColor' AS slot, mp.look->>'silkColor' AS value
+      WHERE jsonb_typeof(mp.look->'parts') = 'object'
+        AND jsonb_typeof(mp.look->'silkColor') = 'string'
+      UNION ALL
       SELECT e.key AS slot, e.value AS value
       FROM jsonb_each_text(
         CASE WHEN jsonb_typeof(mp.look->'emotes') = 'object' THEN mp.look->'emotes' ELSE '{}'::jsonb END

@@ -117,7 +117,9 @@ public struct PassPurchaseSheet: View {
               }
             }
 
-            bulletRow("Instant Opening Night Package (5 wearables & emotes immediately)")
+            let instantCount = PassViewModel.instantPackageRewards(for: season.id).count
+            bulletRow(
+              "Instant Opening Night Package (\(instantCount) wearables & emotes immediately)")
             bulletRow(
               "2× Pass progress speed (+\(season.passPointsPerMatch) pts/match · wins & losses equal)"
             )

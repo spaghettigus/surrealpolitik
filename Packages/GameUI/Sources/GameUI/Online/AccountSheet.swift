@@ -53,9 +53,20 @@ public struct AccountSheet: View {
             .fixedSize(horizontal: false, vertical: true)
           ScrollView {
             accountRowsContent
+              .padding(.bottom, 14)
           }
+          .scrollIndicators(.visible)
           .scrollBounceBehavior(.basedOnSize)
-          .frame(maxHeight: 360)
+          .frame(maxHeight: 330)
+          .overlay(alignment: .bottom) {
+            LinearGradient(
+              colors: [theme.palette.vellumElevated.opacity(0), theme.palette.vellumElevated],
+              startPoint: .top,
+              endPoint: .bottom
+            )
+            .frame(height: 20)
+            .allowsHitTesting(false)
+          }
         }
 
         // Sole full-width Close control (no corner X)

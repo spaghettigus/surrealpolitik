@@ -74,7 +74,7 @@ public struct TopicRoadmapSheet: View {
       }
     }
     .frame(maxWidth: .infinity)
-    .frame(maxHeight: 610)
+    .frame(maxHeight: 580)
     .editorialPaperSheet(shadowOpacity: 0.16, shadowRadius: 22)
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isModal)

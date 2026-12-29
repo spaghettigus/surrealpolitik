@@ -225,8 +225,8 @@ public struct BrassPinwheelView: View {
           slot.isActive ? theme.palette.inkPrimary : theme.palette.inkMuted
         )
         .lineLimit(1)
-        .minimumScaleFactor(0.74)
-        .padding(.horizontal, 2)
+        .minimumScaleFactor(0.72)
+        .padding(.horizontal, 4)
 
       if isFocused {
         Text("CAST \(compactWin)")
@@ -262,7 +262,7 @@ public struct BrassPinwheelView: View {
           .lineLimit(1)
       }
     }
-    .frame(width: radius * 0.72, height: max(48, radius * 0.44))
+    .frame(width: radius * 0.66, height: max(48, radius * 0.44))
     .offset(x: pos.x, y: pos.y)
     .accessibilityHidden(true)
   }

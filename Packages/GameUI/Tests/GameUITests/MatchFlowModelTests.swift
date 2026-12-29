@@ -242,4 +242,110 @@ struct MatchFlowModelTests {
     #expect(persisted?.accessory == "top_hat")
     #expect(persisted?.accessoryColor == "cobalt")
   }
+
+  @Test(
+    "focusedRebuttal updates immediately on slice tap and clears on reveal; tie title has no em dash"
+  )
+  func focusedRebuttalAndTieTitle() {
+    let clock = ContinuousClock()
+    var now = clock.now
+    let model = MatchFlowModel(
+      rules: .standardOffline,
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .milliseconds(250),
+      nowProvider: { now }
+    )
+
+    model.startMatch()
+    #expect(model.focusedRebuttal == nil)
+    #expect(model.focusedRebuttalLine == nil)
+
+    let target = model.currentAnchor.shifted(by: -1)
+    model.tapPinwheelSlice(target)
+    #expect(model.focusedRebuttal?.ideology == target)
+    #expect(model.focusedRebuttalLine?.isEmpty == false)
+
+    now = now.advanced(by: .milliseconds(300))
+    model.tapPinwheelSlice(target)
+    #expect(model.isRevealingTurn)
+    #expect(model.focusedRebuttal == nil)
+    #expect(model.revealPunchline?.line.isEmpty == false)
+
+    // Verify tie revealTitle has no em dash
+    let tieModel = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      launchConfiguration: MatchLaunchConfiguration(initialSeed: 1924, initialStage: "reveal-tie")
+    )
+    #expect(tieModel.revealTitle == "Tie: Deadlock (0.0)")
+    #expect(!tieModel.revealTitle.contains("—"))
+  }
+
+  @Test("Margin-scaled outcomeTitle distinguishes narrow, decisive, and landslide wins")
+  func marginScaledOutcomeTitles() {
+    final class StubDriver: MatchDriving {
+      var sink: (@MainActor (MatchUpdate) -> Void)?
+      func attach(_ sink: @escaping @MainActor (MatchUpdate) -> Void) { self.sink = sink }
+      func begin(_ request: MatchRequest) {}
+      func submit(turnIndex: Int, ideology: Ideology) {}
+      func leave() {}
+    }
+
+    func titleForMargin(yourHalfPoints: Int, oppHalfPoints: Int) -> String {
+      let driver = StubDriver()
+      let model = MatchFlowModel(
+        seed: 1,
+        profileStore: InMemoryCandidateProfileStore(),
+        soundPlayer: SilentSoundPlayer(),
+        driver: driver
+      )
+      driver.sink?(
+        .finished(
+          MatchEnding(
+            outcome: .youWon,
+            endReason: .completed,
+            yourTotalHalfPoints: yourHalfPoints,
+            opponentTotalHalfPoints: oppHalfPoints
+          )
+        )
+      )
+      return model.outcomeTitle
+    }
+
+    #expect(titleForMargin(yourHalfPoints: 5, oppHalfPoints: 4) == "Narrow Victory")
+    #expect(titleForMargin(yourHalfPoints: 7, oppHalfPoints: 4) == "Narrow Victory")
+    #expect(titleForMargin(yourHalfPoints: 8, oppHalfPoints: 4) == "Decisive Victory")
+    #expect(titleForMargin(yourHalfPoints: 11, oppHalfPoints: 4) == "Decisive Victory")
+    #expect(titleForMargin(yourHalfPoints: 12, oppHalfPoints: 4) == "Landslide Victory")
+  }
+
+  @Test("MatchLaunchConfiguration parses --surrealpolitik-arena-preset cleanly")
+  func arenaPresetLaunchParsing() {
+    let defaultConfig = MatchLaunchConfiguration.fromProcessArguments(["Surrealpolitik"])
+    #expect(defaultConfig.arenaPreset == nil)
+    #expect(defaultConfig.resolvedArenaMetrics == .frostedEditorial)
+
+    let sheerConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "sheer",
+    ])
+    #expect(sheerConfig.arenaPreset == "sheer")
+    #expect(sheerConfig.resolvedArenaMetrics == .sheerStage)
+
+    let belowDialConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "belowDial",
+    ])
+    #expect(belowDialConfig.arenaPreset == "belowDial")
+    #expect(belowDialConfig.resolvedArenaMetrics == .belowDialFooter)
+
+    let model = MatchFlowModel(
+      seed: 1,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      launchConfiguration: sheerConfig
+    )
+    #expect(model.arenaMetrics == .sheerStage)
+  }
 }

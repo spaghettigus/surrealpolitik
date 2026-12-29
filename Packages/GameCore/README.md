@@ -13,7 +13,7 @@ The package is small and stays flat. Files group like this:
 |---|---|
 | `Ideology`, `Scoring`, `RuleSet` | The circle, who defeats whom, the three-slice dial window, win values and every tunable number. |
 | `MatchState`, `MatchEvent`, `MatchReducer` | A match, what can happen to it (moves, timeouts, forfeits), and the one function that applies it. |
-| `TopicCategory`, `Prompts`, `AlignmentQuiz` | Categories, per-category bases, the turn schedule, and the written prompts and quiz questions. |
+| `TopicCategory`, `Prompts`, `DebateResponses`, `AlignmentQuiz` | Categories, per-category bases, the turn schedule, written prompts, loyalty-tiered rebuttals and reveal punchlines, and quiz questions. |
 | `ComputerOpponent` | The four computer strategies and the seeded random generator. |
 | `CandidateLook` | A candidate's parts and colours, and the check for unknown ones. |
 

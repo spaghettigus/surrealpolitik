@@ -13,6 +13,78 @@ public nonisolated enum SurrealpolitikRoute: Equatable, Hashable, Sendable {
   case league
 }
 
+/// Tunable layout and translucency tokens for the Debate arena stage and frosted overlay tray.
+public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
+  public nonisolated enum QuotePlacement: String, Equatable, Sendable {
+    case aboveDial
+    case belowDial
+  }
+
+  public nonisolated enum RevealBubbleStyle: String, Equatable, Sendable {
+    case winnerOnStage
+    case inFooter
+  }
+
+  public let trayBackgroundOpacity: Double
+  public let trayUsesMaterialBlur: Bool
+  public let floorHeightFraction: CGFloat
+  public let avatarHeightFractionPhone: CGFloat
+  public let avatarHeightFractionRegular: CGFloat
+  public let avatarBottomPaddingPhone: CGFloat
+  public let avatarBottomPaddingRegular: CGFloat
+  public let wheelMaxDiameterPhone: CGFloat
+  public let wheelMaxDiameterRegular: CGFloat
+  public let quotePlacement: QuotePlacement
+  public let revealBubbleStyle: RevealBubbleStyle
+
+  public init(
+    trayBackgroundOpacity: Double = 0.84,
+    trayUsesMaterialBlur: Bool = true,
+    floorHeightFraction: CGFloat = 0.21,
+    avatarHeightFractionPhone: CGFloat = 0.62,
+    avatarHeightFractionRegular: CGFloat = 0.68,
+    avatarBottomPaddingPhone: CGFloat = 22,
+    avatarBottomPaddingRegular: CGFloat = 34,
+    wheelMaxDiameterPhone: CGFloat = 256,
+    wheelMaxDiameterRegular: CGFloat = 298,
+    quotePlacement: QuotePlacement = .aboveDial,
+    revealBubbleStyle: RevealBubbleStyle = .winnerOnStage
+  ) {
+    self.trayBackgroundOpacity = trayBackgroundOpacity
+    self.trayUsesMaterialBlur = trayUsesMaterialBlur
+    self.floorHeightFraction = floorHeightFraction
+    self.avatarHeightFractionPhone = avatarHeightFractionPhone
+    self.avatarHeightFractionRegular = avatarHeightFractionRegular
+    self.avatarBottomPaddingPhone = avatarBottomPaddingPhone
+    self.avatarBottomPaddingRegular = avatarBottomPaddingRegular
+    self.wheelMaxDiameterPhone = wheelMaxDiameterPhone
+    self.wheelMaxDiameterRegular = wheelMaxDiameterRegular
+    self.quotePlacement = quotePlacement
+    self.revealBubbleStyle = revealBubbleStyle
+  }
+
+  public static let frostedEditorial = DebateArenaMetrics(
+    trayBackgroundOpacity: 0.84,
+    trayUsesMaterialBlur: true,
+    quotePlacement: .aboveDial,
+    revealBubbleStyle: .winnerOnStage
+  )
+
+  public static let sheerStage = DebateArenaMetrics(
+    trayBackgroundOpacity: 0.72,
+    trayUsesMaterialBlur: true,
+    quotePlacement: .aboveDial,
+    revealBubbleStyle: .winnerOnStage
+  )
+
+  public static let belowDialFooter = DebateArenaMetrics(
+    trayBackgroundOpacity: 0.84,
+    trayUsesMaterialBlur: true,
+    quotePlacement: .belowDial,
+    revealBubbleStyle: .inFooter
+  )
+}
+
 /// Abstracted theme tokens for Surrealpolitik V2 (Fine Cotton Broadsheet Theater + Editorial Chrome).
 /// Mirrors Flutter-style injectable theme extensions via SwiftUI `EnvironmentValues`.
 public struct SurrealpolitikTheme: Equatable, Sendable {
@@ -194,11 +266,13 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
   public let palette: Palette
   public let typography: Typography
   public let metrics: Metrics
+  public let debateArena: DebateArenaMetrics
 
   public static let lightSurreal = SurrealpolitikTheme(
     palette: .lightSurrealTheater,
     typography: .editorial,
-    metrics: .standard
+    metrics: .standard,
+    debateArena: .frostedEditorial
   )
 
   /// Route-specific stage framing so every screen stays cohesive inside the same theater.

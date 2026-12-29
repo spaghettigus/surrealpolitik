@@ -13,7 +13,7 @@ question goes to [`GameCore`](../GameCore/README.md).
 | `Match/` | The debate arena (`DebateView`), its pinwheel and roadmap sheet, and `MatchResultView` (with post-match Season Rating Elo delta plaque). |
 | `Online/` | Fine Cotton Broadsheet online modals: `EditorialModalCard`, `MatchmakingQueueSheet` (including season-closing rollover hold notice), `SignInSheet`, `StageNameSheet`, `ConsentSheet`, `AccountSheet` (with earned Season Badges shelf), and confirmation/notice dialogs (`OnlineDialogs`, including R10 Hall of Fame notice on deletion). |
 | `Avatar/` | `AvatarView`, the only way a screen draws a candidate, and the Rive engine behind it. |
-| `Theme/` | `SurrealpolitikTheme` (Fine Cotton Broadsheet palette, typography, metrics) and shared theater pieces: illustrated backdrop, floor, editorial paper sheets, floating pills, and error banner. |
+| `Theme/` | `SurrealpolitikTheme` (Fine Cotton Broadsheet palette, typography, metrics, `DebateArenaMetrics`) and shared theater pieces: illustrated backdrop, floor, editorial paper sheets, floating pills, and error banner. |
 | `Services/` | What touches the device: sound out, the saved profile, `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), and debug-only test launch support. Each is behind a protocol with a silent or in-memory stand-in. |
 | `Resources/` | The four built `.riv` rigs (sources in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md)) and the five bundled Fine Cotton Broadsheet stage PNG assets (proscenium arch, left and right ink-engraved curtains, perspective floorboards, and cotton paper grain tile). |
 
@@ -93,9 +93,10 @@ GameUI builds for iOS only, so the app scheme builds and tests it (see the
 `SilentSoundPlayer`, a fixed seed and a hand-set clock, so nothing sleeps, plays sound or writes
 to the device.
 
-Two launch arguments make a run repeatable:
+Three launch arguments make a run repeatable:
 
 - `--surrealpolitik-seed <number>` fixes the random seed.
+- `--surrealpolitik-arena-preset <frosted|sheer|belowDial>` (debug builds only) selects a `DebateArenaMetrics` preset for the debate stage overlay tray.
 - `--surrealpolitik-stage <name>` (debug builds only) opens straight on `home`, `quiz`,
   `customizer`, `debate`, `focus`, `reveal-win`, `reveal-tie`, `roadmap`, `result`,
   `online-home`, `online-signin`, `online-username`, `online-consent`, `online-account`,

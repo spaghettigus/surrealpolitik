@@ -1,9 +1,9 @@
 import GameCore
 import SwiftUI
 
-/// Production Option 1 non-scrolling Debate & Reveal arena.
-/// Clean frosted-vellum iOS chrome frames bold, full-body surreal Rive debaters on a sunlit
-/// 1920s theater stage.
+/// Non-scrolling Debate & Reveal arena.
+/// A full-height theater stage keeps both candidates 100% stationary between Turn and Reveal
+/// while a frosted translucent editorial tray floats over the lower stage during picks.
 public struct DebateView: View {
   public let model: MatchFlowModel
 
@@ -22,9 +22,26 @@ public struct DebateView: View {
       let isCompactSE = h < 700 || w < 380
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
+      let arena = model.arenaMetrics
+
+      let hasDebateModal =
+        model.isShowingRoadmap || model.isShowingForfeitConfirm
+        || model.connectionStoppedNotice != nil
+
+      let floorH = max(110, h * arena.floorHeightFraction)
+      let avatarFraction =
+        isRegular ? arena.avatarHeightFractionRegular : arena.avatarHeightFractionPhone
+      let avatarH = min(
+        max(220, h * avatarFraction),
+        isRegular ? 640 : 490
+      )
+      let avatarBottomPadding =
+        isRegular ? arena.avatarBottomPaddingRegular : arena.avatarBottomPaddingPhone
+      let isYouWinner = model.lastResolution?.winner == .you
+      let isOppWinner = model.lastResolution?.winner == .opponent
 
       ZStack(alignment: .bottom) {
-        // 1. Unified Light Surreal 1920s Theater backdrop (floor band lives cleanly inside stage viewport!)
+        // Layer 1: Unified Light Surreal 1920s Theater backdrop
         TheaterStageBackdrop(
           route: model.activeRoute,
           showBoardFloor: false,
@@ -32,128 +49,139 @@ public struct DebateView: View {
           spotlightSide: spotlightSide
         )
 
-        let hasDebateModal =
-          model.isShowingRoadmap || model.isShowingForfeitConfirm
-          || model.connectionStoppedNotice != nil
+        // Layer 2: Fixed Full-Height Stage Layer (100% stationary across Turn <-> Reveal)
+        ZStack(alignment: .bottom) {
+          StageFloorBand(
+            height: floorH,
+            horizontalInset: theme.curtainWidth(for: model.activeRoute, containerWidth: w)
+          )
 
-        // 2. Non-scrolling arena VStack: Top HUD + Grounded Stage Viewport + Opaque Bottom Sheet
+          ZStack(alignment: .bottom) {
+            HStack(alignment: .bottom, spacing: isCompactSE ? -18 : -10) {
+              AvatarView(
+                look: model.playerLook,
+                pose: model.playerPose,
+                mirrored: true,
+                shoutTriggerCount: model.playerShoutCount,
+                winTriggerCount: model.playerWinCount,
+                loseTriggerCount: model.playerLoseCount,
+                isActive: !hasDebateModal
+              )
+              .frame(height: avatarH, alignment: .bottom)
+              .scaleEffect(isYouWinner ? 1.06 : (isOppWinner ? 0.90 : 1.0), anchor: .bottom)
+              .offset(y: isOppWinner ? 10 : 0)
+              .zIndex(isYouWinner ? 2 : 1)
+
+              AvatarView(
+                look: model.opponentLook,
+                pose: model.opponentPose,
+                mirrored: false,
+                shoutTriggerCount: model.opponentShoutCount,
+                winTriggerCount: model.opponentWinCount,
+                loseTriggerCount: model.opponentLoseCount,
+                isActive: !hasDebateModal
+              )
+              .frame(height: avatarH, alignment: .bottom)
+              .scaleEffect(isOppWinner ? 1.06 : (isYouWinner ? 0.90 : 1.0), anchor: .bottom)
+              .offset(y: isYouWinner ? 10 : 0)
+              .zIndex(isOppWinner ? 2 : 1)
+            }
+            .padding(.horizontal, isCompactSE ? 10 : 18)
+            .padding(.bottom, avatarBottomPadding)
+
+            if model.isRevealingTurn, let resolution = model.lastResolution {
+              let deltaVal =
+                resolution.winner == .you
+                ? HalfPointFormatter.formatDelta(resolution.yourDeltaHalfPoints)
+                : HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints)
+              RevealSurrealOverlay(
+                winner: resolution.winner,
+                deltaText: deltaVal,
+                avatarHeight: avatarH
+              )
+              .id(resolution.turnIndex)
+            }
+          }
+          .frame(width: min(w, contentMaxW), height: h, alignment: .bottom)
+
+          // Online stage overlays (countdown/reconnect pill, opponent Locked badge, and top-anchored nameplates)
+          if model.isOnlineMatch {
+            onlineStageOverlay(
+              stageW: min(w, contentMaxW),
+              stageH: h,
+              isCompactSE: isCompactSE,
+              isRegular: isRegular
+            )
+          }
+
+          // Upper-stage reveal matchup pill + on-stage editorial speech bubble
+          if model.isRevealingTurn, let resolution = model.lastResolution {
+            VStack(spacing: isCompactSE ? 8 : 10) {
+              revealMatchupPill(resolution: resolution)
+                .padding(
+                  .top, model.isOnlineMatch ? (isCompactSE ? 92 : 104) : (isCompactSE ? 58 : 72)
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+
+              if arena.revealBubbleStyle == .winnerOnStage,
+                let punchline = model.revealPunchline
+              {
+                revealSpeechBubble(
+                  punchline: punchline,
+                  isCompactSE: isCompactSE
+                )
+                .padding(.horizontal, isCompactSE ? 14 : 22)
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+              }
+
+              Spacer(minLength: 0)
+            }
+            .frame(width: min(w, contentMaxW), height: h)
+            .allowsHitTesting(false)
+          }
+        }
+        .frame(width: w, height: h, alignment: .bottom)
+        .clipped()
+        .disabled(hasDebateModal)
+        .accessibilityHidden(hasDebateModal)
+
+        // Top HUD pinned cleanly at the top edge
         VStack(spacing: 0) {
           topHUDRow(isCompactSE: isCompactSE)
             .frame(maxWidth: contentMaxW)
             .padding(.horizontal, isCompactSE ? 12 : 16)
             .padding(.top, isCompactSE ? 4 : 8)
-
-          // Stage viewport fills exact remaining room above the tray/footer; floor & shoes always align!
-          GeometryReader { stageProxy in
-            let stageW = min(stageProxy.size.width, contentMaxW)
-            let stageH = stageProxy.size.height
-            let floorH: CGFloat =
-              model.isRevealingTurn ? max(110, stageH * 0.24) : (isRegular ? 58 : 38)
-            let avatarH = min(
-              max(150, stageH - (model.isRevealingTurn ? 104 : 26)),
-              isRegular ? (model.isRevealingTurn ? 560 : 480) : (model.isRevealingTurn ? 380 : 340)
-            )
-            let isYouWinner = model.lastResolution?.winner == .you
-            let isOppWinner = model.lastResolution?.winner == .opponent
-
-            ZStack(alignment: .bottom) {
-              StageFloorBand(
-                height: floorH,
-                horizontalInset: theme.curtainWidth(for: model.activeRoute, containerWidth: w)
-              )
-
-              ZStack(alignment: .bottom) {
-                HStack(alignment: .bottom, spacing: isCompactSE ? -18 : -10) {
-                  AvatarView(
-                    look: model.playerLook,
-                    pose: model.playerPose,
-                    mirrored: true,
-                    shoutTriggerCount: model.playerShoutCount,
-                    winTriggerCount: model.playerWinCount,
-                    loseTriggerCount: model.playerLoseCount,
-                    isActive: !hasDebateModal
-                  )
-                  .frame(height: avatarH, alignment: .bottom)
-                  .scaleEffect(isYouWinner ? 1.06 : (isOppWinner ? 0.90 : 1.0), anchor: .bottom)
-                  .offset(y: isOppWinner ? 10 : 0)
-                  .zIndex(isYouWinner ? 2 : 1)
-
-                  AvatarView(
-                    look: model.opponentLook,
-                    pose: model.opponentPose,
-                    mirrored: false,
-                    shoutTriggerCount: model.opponentShoutCount,
-                    winTriggerCount: model.opponentWinCount,
-                    loseTriggerCount: model.opponentLoseCount,
-                    isActive: !hasDebateModal
-                  )
-                  .frame(height: avatarH, alignment: .bottom)
-                  .scaleEffect(isOppWinner ? 1.06 : (isYouWinner ? 0.90 : 1.0), anchor: .bottom)
-                  .offset(y: isYouWinner ? 10 : 0)
-                  .zIndex(isOppWinner ? 2 : 1)
-                }
-                .padding(.horizontal, isCompactSE ? 10 : 18)
-                .padding(
-                  .bottom, model.isRevealingTurn ? (isRegular ? 24 : 18) : (isRegular ? 10 : 4)
-                )
-
-                if model.isRevealingTurn, let resolution = model.lastResolution {
-                  let deltaVal =
-                    resolution.winner == .you
-                    ? HalfPointFormatter.formatDelta(resolution.yourDeltaHalfPoints)
-                    : HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints)
-                  RevealSurrealOverlay(
-                    winner: resolution.winner,
-                    deltaText: deltaVal,
-                    avatarHeight: avatarH
-                  )
-                  .id(resolution.turnIndex)
-                }
-              }
-              .frame(width: stageW, height: stageH, alignment: .bottom)
-
-              // Reserved top-center stage overlay for online countdown / reconnect & opponent Locked badge
-              if model.isOnlineMatch {
-                onlineStageOverlay(
-                  stageW: stageW, stageH: stageH, maxWidth: contentMaxW,
-                  isCompactSE: isCompactSE, isRegular: isRegular)
-              }
-
-              if model.isRevealingTurn, let resolution = model.lastResolution {
-                VStack(spacing: 0) {
-                  revealMatchupPill(resolution: resolution)
-                    .padding(.top, isCompactSE ? 54 : 68)
-                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                  Spacer(minLength: 0)
-                }
-                .frame(width: stageW, height: stageH)
-              }
-            }
-            .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
-            .clipped()
-          }
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-          if model.isRevealingTurn {
-            revealFooterSheet(isCompactSE: isCompactSE)
-              .frame(maxWidth: contentMaxW)
-              .transition(.move(edge: .bottom).combined(with: .opacity))
-          } else {
-            pinwheelTraySheet(
-              containerWidth: min(w, contentMaxW),
-              containerHeight: h,
-              isCompactSE: isCompactSE,
-              isRegular: isRegular
-            )
-            .frame(maxWidth: contentMaxW)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-          }
+          Spacer(minLength: 0)
         }
         .frame(width: w, height: h)
         .disabled(hasDebateModal)
         .accessibilityHidden(hasDebateModal)
 
-        // 3. Floating non-shifting error banner overlay (motion-presence compliant!)
+        // Layer 3: Floating Frosted Translucent Overlay Tray / Reveal Footer
+        Group {
+          if model.isRevealingTurn {
+            revealFooterSheet(
+              isCompactSE: isCompactSE,
+              arena: arena
+            )
+            .frame(maxWidth: contentMaxW)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+          } else {
+            pinwheelTraySheet(
+              containerWidth: min(w, contentMaxW),
+              containerHeight: h,
+              isCompactSE: isCompactSE,
+              isRegular: isRegular,
+              arena: arena
+            )
+            .frame(maxWidth: contentMaxW)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+          }
+        }
+        .disabled(hasDebateModal)
+        .accessibilityHidden(hasDebateModal)
+
+        // 4. Floating non-shifting error banner overlay (motion-presence compliant!)
         if let errorMessage = model.errorMessage, !hasDebateModal {
           VStack {
             SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
@@ -165,7 +193,7 @@ public struct DebateView: View {
           .zIndex(15)
         }
 
-        // 4. Modal matte-cream Topic Roadmap overlay sheet with tap-to-dismiss scrim
+        // 5. Modal matte-cream Topic Roadmap overlay sheet with tap-to-dismiss scrim
         if model.isShowingRoadmap, let state = model.visibleState {
           Color.black.opacity(0.001)
             .ignoresSafeArea()
@@ -179,11 +207,12 @@ public struct DebateView: View {
             onDismiss: { model.closeRoadmap() }
           )
           .frame(maxWidth: contentMaxW)
+          .padding(.top, isCompactSE ? 58 : 66)
           .transition(.move(edge: .bottom).combined(with: .opacity))
           .zIndex(20)
         }
 
-        // 5. Online Forfeit Confirmation Dialog
+        // 6. Online Forfeit Confirmation Dialog
         if model.isShowingForfeitConfirm {
           ForfeitConfirmDialog(
             onStay: { model.dismissForfeitConfirmation() },
@@ -192,7 +221,7 @@ public struct DebateView: View {
           .zIndex(25)
         }
 
-        // 6. Online Connection Stopped Dialog (explicit Home & Retry)
+        // 7. Online Connection Stopped Dialog (explicit Home & Retry)
         if let stopped = model.connectionStoppedNotice {
           ConnectionStoppedDialog(
             message: stopped.message,
@@ -311,63 +340,91 @@ public struct DebateView: View {
     .dynamicTypeSize(...DynamicTypeSize.large)
   }
 
-  // MARK: - Online Stage Overlays (Countdown, Reconnect, Opponent Locked, Nameplates)
+  // MARK: - Online Stage Overlays (Nameplates under HUD, Countdown, Reconnect, Opponent Locked)
 
   private func onlineStageOverlay(
-    stageW: CGFloat, stageH: CGFloat, maxWidth: CGFloat, isCompactSE: Bool, isRegular: Bool
+    stageW: CGFloat,
+    stageH: CGFloat,
+    isCompactSE: Bool,
+    isRegular: Bool
   ) -> some View {
     VStack(spacing: 0) {
-      // Reserved top-center slot (zero layout shift between countdown and reconnecting!)
-      TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-        let seconds = model.remainingTurnSeconds() ?? 0
-        let formattedTime = String(format: "0:%02d", min(99, max(0, seconds)))
-        let isUrgent = seconds <= 5 && !model.isRevealingTurn
+      // Top-anchored flanking nameplates + centered countdown/reconnect pill right below HUD.
+      // Never overlaps avatar shoes/claws on SE 375pt or Phone 390pt.
+      ZStack {
+        HStack(spacing: 8) {
+          stageNameplate(
+            name: model.board?.yourUsername ?? "You",
+            accent: theme.palette.youGold,
+            isConnected: !model.isReconnectingOnline,
+            showPresenceDot: false
+          )
+          .accessibilityIdentifier("debate.yourNameplate")
 
-        HStack(spacing: 6) {
-          if model.isReconnectingOnline {
-            ProgressView()
-              .controlSize(.mini)
-              .tint(theme.palette.loseCrimson)
-            Text("Reconnecting · Picks paused")
-              .font(theme.typography.jewelBadge)
-              .foregroundStyle(theme.palette.loseCrimson)
-              .lineLimit(1)
-              .minimumScaleFactor(0.78)
-          }
+          Spacer(minLength: 8)
 
-          if model.board?.deadline != nil && !model.isRevealingTurn {
-            Text(formattedTime)
-              .font(theme.typography.hudPill)
-              .monospacedDigit()
-              .foregroundStyle(isUrgent ? theme.palette.urgentCrimson : theme.palette.inkPrimary)
-              .accessibilityIdentifier("debate.countdownLabel")
-          }
+          stageNameplate(
+            name: model.board?.opponentUsername ?? model.board?.opponentName ?? "Rival",
+            accent: theme.palette.oppCobalt,
+            isConnected: model.isOpponentConnected,
+            showPresenceDot: true
+          )
+          .accessibilityIdentifier("debate.opponentNameplate")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .frame(minHeight: 30)
-        .background {
-          if model.isReconnectingOnline || (model.board?.deadline != nil && !model.isRevealingTurn)
-          {
-            Capsule()
-              .fill(theme.palette.vellumElevated)
-              .overlay(
-                Capsule().stroke(
-                  model.isReconnectingOnline || isUrgent
-                    ? theme.palette.urgentCrimson.opacity(0.65)
-                    : theme.palette.hairline,
-                  lineWidth: 1
+
+        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+          let seconds = model.remainingTurnSeconds() ?? 0
+          let formattedTime = String(format: "0:%02d", min(99, max(0, seconds)))
+          let isUrgent = seconds <= 5 && !model.isRevealingTurn
+
+          HStack(spacing: 6) {
+            if model.isReconnectingOnline {
+              ProgressView()
+                .controlSize(.mini)
+                .tint(theme.palette.loseCrimson)
+              Text("Reconnecting · Picks paused")
+                .font(theme.typography.jewelBadge)
+                .foregroundStyle(theme.palette.loseCrimson)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+            }
+
+            if model.board?.deadline != nil && !model.isRevealingTurn {
+              Text(formattedTime)
+                .font(theme.typography.hudPill)
+                .monospacedDigit()
+                .foregroundStyle(isUrgent ? theme.palette.urgentCrimson : theme.palette.inkPrimary)
+                .accessibilityIdentifier("debate.countdownLabel")
+            }
+          }
+          .padding(.horizontal, 10)
+          .padding(.vertical, 5)
+          .frame(minHeight: 28)
+          .background {
+            if model.isReconnectingOnline
+              || (model.board?.deadline != nil && !model.isRevealingTurn)
+            {
+              Capsule()
+                .fill(theme.palette.vellumElevated)
+                .overlay(
+                  Capsule().stroke(
+                    model.isReconnectingOnline || isUrgent
+                      ? theme.palette.urgentCrimson.opacity(0.65)
+                      : theme.palette.hairline,
+                    lineWidth: 1
+                  )
                 )
-              )
-              .shadow(color: .black.opacity(0.08), radius: 5, y: 2)
+                .shadow(color: .black.opacity(0.08), radius: 5, y: 2)
+            }
           }
+          .accessibilityElement(children: .combine)
+          .accessibilityIdentifier("debate.onlineStatusPill")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("debate.onlineStatusPill")
       }
-      .padding(.top, isRegular ? 22 : (isCompactSE ? 6 : 10))
+      .padding(.horizontal, isCompactSE ? 12 : 16)
+      .padding(.top, isRegular ? 64 : (isCompactSE ? 54 : 60))
 
-      // Opponent Locked badge positioned above rival without shifting layout
+      // Opponent Locked badge positioned cleanly beneath rival nameplate without shifting layout
       HStack {
         Spacer()
         if model.isOpponentLockedCurrentTurn && !model.isRevealingTurn {
@@ -386,37 +443,12 @@ public struct DebateView: View {
         }
       }
       .frame(height: 26)
-      .padding(.horizontal, isCompactSE ? 14 : 22)
+      .padding(.horizontal, isCompactSE ? 12 : 16)
       .padding(.top, 4)
 
       Spacer(minLength: 0)
-
-      // Stage nameplates anchored at bottom of stage with corner presence mark (`corner-mark`)
-      HStack(spacing: 8) {
-        stageNameplate(
-          name: model.board?.yourUsername ?? "You",
-          accent: theme.palette.youGold,
-          isConnected: !model.isReconnectingOnline,
-          showPresenceDot: false
-        )
-        .accessibilityIdentifier("debate.yourNameplate")
-
-        Spacer(minLength: 8)
-
-        stageNameplate(
-          name: model.board?.opponentUsername ?? model.board?.opponentName ?? "Rival",
-          accent: theme.palette.oppCobalt,
-          isConnected: model.isOpponentConnected,
-          showPresenceDot: true
-        )
-        .accessibilityIdentifier("debate.opponentNameplate")
-      }
-      .padding(.horizontal, isCompactSE ? 12 : 18)
-      .padding(.bottom, 6)
     }
-    .frame(maxWidth: min(stageW, maxWidth))
-    .frame(height: stageH)
-    .frame(width: stageW)
+    .frame(width: stageW, height: stageH)
     .allowsHitTesting(false)
   }
 
@@ -431,8 +463,8 @@ public struct DebateView: View {
       .foregroundStyle(theme.palette.inkPrimary)
       .lineLimit(1)
       .minimumScaleFactor(0.72)
-      .padding(.horizontal, 10)
-      .padding(.vertical, 5)
+      .padding(.horizontal, 9)
+      .padding(.vertical, 4.5)
       .background(theme.palette.vellumElevated.opacity(0.95), in: Capsule())
       .overlay(Capsule().stroke(accent.opacity(0.65), lineWidth: 1))
       .overlay(alignment: .topTrailing) {
@@ -452,46 +484,47 @@ public struct DebateView: View {
       )
   }
 
-  // MARK: - Debate Lower Opaque-Vellum Sheet (Question + Brass Pinwheel)
+  // MARK: - Debate Floating Frosted Translucent Overlay Tray
 
   private func pinwheelTraySheet(
     containerWidth: CGFloat,
     containerHeight: CGFloat,
     isCompactSE: Bool,
-    isRegular: Bool
+    isRegular: Bool,
+    arena: DebateArenaMetrics
   ) -> some View {
     let maxWheelByWidth = containerWidth - (isCompactSE ? 76 : 88)
-    let maxWheelByHeight = containerHeight * (isCompactSE ? 0.300 : (isRegular ? 0.30 : 0.315))
-    let maxCap: CGFloat = isRegular ? 308 : 268
-    let wheelDiameter = min(max(194, min(maxWheelByWidth, maxWheelByHeight)), maxCap)
+    let maxWheelByHeight =
+      containerHeight * (isCompactSE ? 0.268 : (isRegular ? 0.285 : 0.278))
+    let maxCap: CGFloat =
+      isRegular ? arena.wheelMaxDiameterRegular : arena.wheelMaxDiameterPhone
+    let minDiameter: CGFloat = isCompactSE ? 182 : 194
+    let wheelDiameter = min(max(minDiameter, min(maxWheelByWidth, maxWheelByHeight)), maxCap)
 
-    return VStack(spacing: isCompactSE ? 4 : 7) {
-      // Question headline & detail (strictly capped on SE so AX1 scales cleanly without overflow!)
-      VStack(spacing: isCompactSE ? 2 : 4) {
-        Text(model.currentPrompt.headline)
-          .font(
-            isCompactSE
-              ? .system(.headline, design: .serif, weight: .bold)
-              : theme.typography.questionHeadline
-          )
-          .foregroundStyle(theme.palette.inkPrimary)
-          .multilineTextAlignment(.center)
-          .lineLimit(2)
-          .minimumScaleFactor(0.80)
-          .accessibilityIdentifier("debate.promptHeadline")
+    return VStack(spacing: isCompactSE ? 4 : 6) {
+      // 1. Unhinged Moderator Question (2-line cap, no secondary detail blurb)
+      Text(model.currentPrompt.headline)
+        .font(
+          isCompactSE
+            ? .system(.headline, design: .serif, weight: .bold)
+            : theme.typography.questionHeadline
+        )
+        .foregroundStyle(theme.palette.inkPrimary)
+        .multilineTextAlignment(.center)
+        .lineLimit(2)
+        .minimumScaleFactor(0.80)
+        .dynamicTypeSize(...(isCompactSE ? DynamicTypeSize.xLarge : DynamicTypeSize.xxLarge))
+        .padding(.horizontal, isCompactSE ? 14 : 20)
+        .padding(.top, isCompactSE ? 10 : 14)
+        .accessibilityIdentifier("debate.promptHeadline")
 
-        Text(model.currentPrompt.detail)
-          .font(theme.typography.questionDetail)
-          .foregroundStyle(theme.palette.inkSecondary)
-          .multilineTextAlignment(.center)
-          .lineLimit(2)
-          .minimumScaleFactor(0.82)
+      // 2a. Reserved Candidate Rebuttal Box above dial (default)
+      if arena.quotePlacement == .aboveDial {
+        candidateRebuttalBox(isCompactSE: isCompactSE)
+          .padding(.horizontal, isCompactSE ? 12 : 18)
       }
-      .dynamicTypeSize(...(isCompactSE ? DynamicTypeSize.xLarge : DynamicTypeSize.xxLarge))
-      .padding(.horizontal, isCompactSE ? 14 : 20)
-      .padding(.top, isCompactSE ? 10 : 15)
 
-      // Clean 5-Wedge Brass Pinwheel (dimmed & disabled while reconnecting, expired, or locked)
+      // 3. Clean 5-Wedge Brass Pinwheel + Rotation Caption
       TimelineView(
         .periodic(
           from: .now,
@@ -502,7 +535,7 @@ public struct DebateView: View {
         let wheelActive =
           !model.isRevealingTurn && !model.isShowingRoadmap && !model.isReconnectingOnline
           && !model.isMyPickLockedCurrentTurn && !isExpired
-        VStack(spacing: isCompactSE ? 4 : 7) {
+        VStack(spacing: isCompactSE ? 4 : 6) {
           BrassPinwheelView(
             anchor: model.currentAnchor,
             playerBase: model.currentPlayerBase,
@@ -520,7 +553,13 @@ public struct DebateView: View {
               : (model.isMyPickLockedCurrentTurn || isExpired ? 0.65 : 1.0)
           )
 
-          // Single clean rotation or hold status caption
+          // 2b. Reserved Candidate Rebuttal Box below dial (preset option)
+          if arena.quotePlacement == .belowDial {
+            candidateRebuttalBox(isCompactSE: isCompactSE)
+              .padding(.horizontal, isCompactSE ? 12 : 18)
+          }
+
+          // 4. Single clean rotation or hold status caption
           HStack(spacing: 5) {
             if !isExpired && !model.isMyPickLockedCurrentTurn,
               let dir = model.focusedTransition?.direction, dir != .hold
@@ -545,15 +584,206 @@ public struct DebateView: View {
           .minimumScaleFactor(0.72)
           .opacity(model.isReconnectingOnline ? 0 : 1)
           .padding(.horizontal, 14)
-          .padding(.bottom, isCompactSE ? 10 : 14)
+          .padding(.bottom, isCompactSE ? 8 : 12)
         }
       }
     }
     .frame(maxWidth: .infinity)
-    .editorialPaperSheet(shadowOpacity: 0.09)
+    .background {
+      frostedTrayBackground(arena: arena, shadowOpacity: 0.10)
+    }
   }
 
-  // MARK: - Reveal Matchup Pill & Compact Footer Sheet
+  /// Fixed-height reserved rebuttal box (`steady` visual rule: zero layout jump on first tap).
+  private func candidateRebuttalBox(isCompactSE: Bool) -> some View {
+    let rebuttal = model.focusedRebuttal
+    let reservedHeight: CGFloat = isCompactSE ? 58 : 66
+
+    return VStack(spacing: isCompactSE ? 2 : 3) {
+      if let rebuttal {
+        let badgeTint = loyaltyTint(for: rebuttal.loyaltyTier)
+        Text(rebuttal.loyaltyTier.badgeLabel)
+          .font(theme.typography.jewelBadge)
+          .tracking(0.4)
+          .foregroundStyle(badgeTint)
+          .lineLimit(1)
+          .minimumScaleFactor(0.80)
+          .accessibilityIdentifier("debate.loyaltyBadge")
+
+        Text("\"\(rebuttal.line)\"")
+          .font(.system(isCompactSE ? .caption : .footnote, design: .serif, weight: .semibold))
+          .foregroundStyle(theme.palette.inkPrimary)
+          .multilineTextAlignment(.center)
+          .lineLimit(2)
+          .minimumScaleFactor(0.80)
+          .accessibilityIdentifier("debate.rebuttalLine")
+      } else {
+        Text("Tap a stance on the wheel to test your line...")
+          .font(.system(isCompactSE ? .caption : .footnote, design: .serif).italic())
+          .foregroundStyle(theme.palette.inkMuted)
+          .multilineTextAlignment(.center)
+          .lineLimit(2)
+          .minimumScaleFactor(0.82)
+          .accessibilityIdentifier("debate.rebuttalPlaceholder")
+      }
+    }
+    .padding(.horizontal, isCompactSE ? 10 : 14)
+    .padding(.vertical, isCompactSE ? 5 : 6)
+    .frame(maxWidth: .infinity)
+    .frame(height: reservedHeight, alignment: .center)
+    .background(
+      theme.palette.vellumElevated.opacity(0.72),
+      in: RoundedRectangle(cornerRadius: 12)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 12)
+        .stroke(
+          rebuttal.map { loyaltyTint(for: $0.loyaltyTier).opacity(0.45) }
+            ?? theme.palette.hairline.opacity(0.85),
+          lineWidth: 1
+        )
+    )
+    .dynamicTypeSize(...(isCompactSE ? DynamicTypeSize.large : DynamicTypeSize.xLarge))
+  }
+
+  private func loyaltyTint(for tier: LoyaltyTier) -> Color {
+    switch tier {
+    case .trueBeliever: theme.palette.youGold
+    case .pivot: theme.palette.inkSecondary
+    case .betrayal: theme.palette.loseCrimson
+    }
+  }
+
+  /// Frosted translucent vellum sheet so lower legs, shoes, and oak boards show through softly.
+  private func frostedTrayBackground(
+    arena: DebateArenaMetrics,
+    shadowOpacity: Double
+  ) -> some View {
+    let sheetShape = UnevenRoundedRectangle(
+      topLeadingRadius: theme.metrics.sheetCornerRadius,
+      bottomLeadingRadius: 0,
+      bottomTrailingRadius: 0,
+      topTrailingRadius: theme.metrics.sheetCornerRadius
+    )
+    let innerShape = UnevenRoundedRectangle(
+      topLeadingRadius: max(0, theme.metrics.sheetCornerRadius - 3),
+      bottomLeadingRadius: 0,
+      bottomTrailingRadius: 0,
+      topTrailingRadius: max(0, theme.metrics.sheetCornerRadius - 3)
+    )
+
+    return ZStack {
+      if arena.trayUsesMaterialBlur {
+        sheetShape
+          .fill(.ultraThinMaterial)
+          .shadow(color: .black.opacity(shadowOpacity), radius: 14, y: -4)
+      }
+
+      sheetShape
+        .fill(theme.palette.vellumSheet.opacity(arena.trayBackgroundOpacity))
+        .shadow(
+          color: .black.opacity(arena.trayUsesMaterialBlur ? 0 : shadowOpacity),
+          radius: 14,
+          y: -4
+        )
+
+      if let grain = BroadsheetArtAsset.image(for: .cottonPaperGrain) {
+        Image(uiImage: grain)
+          .resizable(resizingMode: .tile)
+          .opacity(theme.palette.paperGrainOpacity * 0.55)
+          .clipShape(sheetShape)
+          .allowsHitTesting(false)
+      }
+
+      sheetShape
+        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+
+      innerShape
+        .stroke(theme.palette.doubleRule.opacity(0.72), lineWidth: 0.75)
+        .padding(.top, 3)
+        .padding(.horizontal, 3)
+    }
+    .ignoresSafeArea(edges: .bottom)
+  }
+
+  // MARK: - Reveal Matchup Pill, Editorial Speech Bubble & Compact Footer Sheet
+
+  private func revealSpeechBubble(
+    punchline: RevealPunchline,
+    isCompactSE: Bool
+  ) -> some View {
+    let borderColor: Color =
+      switch punchline.speaker {
+      case .you: theme.palette.youGold
+      case .opponent: theme.palette.oppCobalt
+      case .none: theme.palette.inkSecondary
+      }
+    let pointerAlignment: HorizontalAlignment =
+      switch punchline.speaker {
+      case .you: .leading
+      case .opponent: .trailing
+      case .none: .center
+      }
+
+    return HStack(spacing: 0) {
+      if punchline.speaker == .opponent {
+        Spacer(minLength: 24)
+      }
+
+      VStack(alignment: pointerAlignment, spacing: 0) {
+        VStack(alignment: .leading, spacing: 2) {
+          if let tier = punchline.loyaltyTier, tier == .betrayal {
+            Text(tier.badgeLabel)
+              .font(theme.typography.jewelBadge)
+              .foregroundStyle(theme.palette.loseCrimson)
+              .lineLimit(1)
+              .minimumScaleFactor(0.80)
+          }
+
+          Text("\"\(punchline.line)\"")
+            .font(.system(isCompactSE ? .caption : .footnote, design: .serif, weight: .semibold))
+            .foregroundStyle(theme.palette.inkPrimary)
+            .multilineTextAlignment(punchline.speaker == .none ? .center : .leading)
+            .lineLimit(2)
+            .minimumScaleFactor(0.82)
+        }
+        .padding(.horizontal, isCompactSE ? 11 : 14)
+        .padding(.vertical, isCompactSE ? 7 : 9)
+        .background(
+          theme.palette.vellumElevated.opacity(0.96),
+          in: RoundedRectangle(cornerRadius: 14)
+        )
+        .overlay(
+          RoundedRectangle(cornerRadius: 14)
+            .stroke(borderColor, lineWidth: 1.5)
+        )
+        .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
+
+        // Crisp 1920s editorial comic speech-bubble tail pointing toward the speaking candidate
+        if punchline.speaker != .none {
+          SpeechBubbleTailShape(pointsLeft: punchline.speaker == .you)
+            .fill(theme.palette.vellumElevated.opacity(0.96))
+            .overlay(
+              SpeechBubbleTailShape(pointsLeft: punchline.speaker == .you)
+                .stroke(borderColor, lineWidth: 1.5)
+            )
+            .frame(width: 16, height: 9)
+            .padding(
+              punchline.speaker == .you ? .leading : .trailing,
+              26
+            )
+            .offset(y: -1)
+        }
+      }
+      .frame(maxWidth: isCompactSE ? 260 : 310)
+
+      if punchline.speaker == .you {
+        Spacer(minLength: 24)
+      }
+    }
+    .dynamicTypeSize(...DynamicTypeSize.large)
+    .accessibilityIdentifier("debate.revealSpeechBubble")
+  }
 
   private func revealMatchupPill(resolution: VisibleTurnResolution) -> some View {
     let youText = resolution.yourMove?.displayName.uppercased() ?? "MISSED"
@@ -628,13 +858,22 @@ public struct DebateView: View {
     .accessibilityIdentifier("debate.revealMatchup")
   }
 
-  private func revealFooterSheet(isCompactSE: Bool) -> some View {
+  private func revealFooterSheet(
+    isCompactSE: Bool,
+    arena: DebateArenaMetrics
+  ) -> some View {
     let winner: RelativeWinner = model.lastResolution?.winner ?? .none
     let headlineColor: Color =
       switch winner {
       case .you: theme.palette.winEmerald
       case .opponent: theme.palette.loseCrimson
       case .none: theme.palette.inkPrimary
+      }
+    let subtitleText: String =
+      if arena.revealBubbleStyle == .inFooter, let punchline = model.revealPunchline {
+        "\"\(punchline.line)\""
+      } else {
+        model.revealSubtitle
       }
 
     return HStack(spacing: 12) {
@@ -646,11 +885,11 @@ public struct DebateView: View {
           .minimumScaleFactor(0.78)
           .accessibilityIdentifier("debate.revealHeadline")
 
-        Text(model.revealSubtitle)
+        Text(subtitleText)
           .font(theme.typography.questionDetail)
           .foregroundStyle(theme.palette.inkSecondary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.82)
+          .lineLimit(arena.revealBubbleStyle == .inFooter ? 2 : 1)
+          .minimumScaleFactor(0.80)
       }
 
       Spacer(minLength: 8)
@@ -677,6 +916,28 @@ public struct DebateView: View {
     .padding(.top, isCompactSE ? 14 : 18)
     .padding(.bottom, isCompactSE ? 10 : 14)
     .frame(maxWidth: .infinity)
-    .editorialPaperSheet(shadowOpacity: 0.10)
+    .background {
+      frostedTrayBackground(arena: arena, shadowOpacity: 0.10)
+    }
+  }
+}
+
+/// Editorial comic speech-bubble tail pointing toward the speaking candidate.
+private nonisolated struct SpeechBubbleTailShape: Shape {
+  let pointsLeft: Bool
+
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    if pointsLeft {
+      path.move(to: CGPoint(x: rect.minX + 2, y: rect.minY))
+      path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+      path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+    } else {
+      path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+      path.addLine(to: CGPoint(x: rect.maxX - 2, y: rect.minY))
+      path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+    }
+    path.closeSubpath()
+    return path
   }
 }

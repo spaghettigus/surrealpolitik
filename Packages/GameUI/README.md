@@ -55,14 +55,11 @@ about how things look, or `Services/` if it stores or plays something.
 
 ## Layout
 
-Every screen is the same theater, built the same way:
+Every screen shares the Fine Cotton Broadsheet theater:
 
 1. `TheaterStageBackdrop` fills the screen edge to edge.
-2. Over it, one `VStack`: floating white editorial paper top bar pills, a stage area that takes
-   whatever height is left, and a cotton-paper double-rule sheet at the bottom that holds the
-   controls.
-3. In the stage area, `StageFloorBand` and `AvatarView` are bottom-aligned together, so feet stay
-   on the boards at every size.
+2. Standard lobby, quiz, wardrobe, result, and league screens stack a top floating pill row, a stage area taking the remaining height, and a cotton-paper bottom sheet.
+3. `DebateView` layers a fixed full-height stage (`StageFloorBand` + full-body `AvatarView` pair sized cleanly to their 680:880 artboard aspect ratio) behind a floating frosted translucent vellum overlay tray driven by `theme.debateArena` (`DebateArenaMetrics`), so candidates stay stationary between active turns and reveals while their lower bodies and floorboards show softly through the tray.
 4. Notices and reveal effects are overlays. They take no layout room, so nothing under them moves.
 
 - Colours, corner radii and the 44-point tap target come from

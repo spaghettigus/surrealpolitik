@@ -208,10 +208,17 @@ public struct BrassPinwheelView: View {
     let pos = labelPosition(for: slot, radius: radius)
     let winPts = Scoring.halfPointsForWin(pick: slot.ideology, base: playerBase, rules: rules)
     let compactWin = HalfPointFormatter.formatCompactWin(winPts)
-    let uniformTitleSize: CGFloat = diameter < 280 ? 11.0 : 11.5
-    let uniformMetaSize: CGFloat = diameter < 240 ? 11.0 : 11.5
+    let uniformTitleSize: CGFloat =
+      if diameter < 236 {
+        9.8
+      } else if diameter < 268 {
+        10.6
+      } else {
+        11.4
+      }
+    let uniformMetaSize: CGFloat = diameter < 236 ? 10.5 : 11.2
 
-    return VStack(spacing: isFocused ? 4 : 2.5) {
+    return VStack(spacing: isFocused ? 3.5 : 2.5) {
       if !slot.isActive {
         Image(systemName: "lock.fill")
           .font(.system(size: 9.5, weight: .semibold))
@@ -220,13 +227,13 @@ public struct BrassPinwheelView: View {
 
       Text(slot.ideology.displayName.uppercased())
         .font(.system(size: uniformTitleSize, weight: .heavy))
-        .tracking(-0.3)
+        .tracking(-0.35)
         .foregroundStyle(
           slot.isActive ? theme.palette.inkPrimary : theme.palette.inkMuted
         )
         .lineLimit(1)
         .minimumScaleFactor(0.72)
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 1)
 
       if isFocused {
         Text("CAST \(compactWin)")
@@ -262,7 +269,7 @@ public struct BrassPinwheelView: View {
           .lineLimit(1)
       }
     }
-    .frame(width: radius * 0.66, height: max(48, radius * 0.44))
+    .frame(width: radius * 0.78, height: max(48, radius * 0.44))
     .offset(x: pos.x, y: pos.y)
     .accessibilityHidden(true)
   }

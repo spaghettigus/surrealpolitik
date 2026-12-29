@@ -183,7 +183,7 @@ public struct AlignmentQuizView: View {
                   }
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, isCompactSE ? 8 : 9)
+                .padding(.vertical, isCompactSE ? 6 : 9)
                 .frame(
                   maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading
                 )

@@ -22,21 +22,44 @@ public struct DebateView: View {
       let isCompactSE = h < 700 || w < 380
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
-      let arena = model.arenaMetrics
+      let effectiveTheme =
+        model.arenaMetrics == theme.debateArena
+        ? theme : theme.withDebateArena(model.arenaMetrics)
+      let arena = effectiveTheme.debateArena
 
       let hasDebateModal =
         model.isShowingRoadmap || model.isShowingForfeitConfirm
         || model.connectionStoppedNotice != nil
 
-      let floorH = max(110, h * arena.floorHeightFraction)
-      let avatarFraction =
-        isRegular ? arena.avatarHeightFractionRegular : arena.avatarHeightFractionPhone
+      // Perspective stage floor sweeps across the lower ~43% so candidates stand tall in the upper
+      // stage while their knees, shoes, and oak boards softly ghost through the frosted overlay tray.
+      // Neither height nor vertical position changes between Turn and Reveal (zero jump!).
+      let floorH = max(210, h * arena.floorHeightFraction)
+      let avatarFraction: CGFloat =
+        if isRegular {
+          arena.avatarHeightFractionRegular
+        } else if isCompactSE {
+          arena.avatarHeightFractionSE
+        } else {
+          arena.avatarHeightFractionPhone
+        }
+      let standFraction: CGFloat =
+        if isRegular {
+          arena.avatarStandBottomFractionRegular
+        } else if isCompactSE {
+          arena.avatarStandBottomFractionSE
+        } else {
+          arena.avatarStandBottomFractionPhone
+        }
       let avatarH = min(
-        max(220, h * avatarFraction),
-        isRegular ? 640 : 490
+        max(255, h * avatarFraction),
+        isRegular ? 560 : 410
       )
-      let avatarBottomPadding =
-        isRegular ? arena.avatarBottomPaddingRegular : arena.avatarBottomPaddingPhone
+      // Explicitly size AvatarView to its 680:880 artboard aspect ratio so two side-by-side
+      // candidates grow dramatically larger instead of getting width-clamped by HStack.
+      let avatarW = avatarH * (680.0 / 880.0)
+      let avatarOverlap = -avatarW * arena.avatarOverlapFraction
+      let avatarBottomPadding = h * standFraction
       let isYouWinner = model.lastResolution?.winner == .you
       let isOppWinner = model.lastResolution?.winner == .opponent
 
@@ -53,11 +76,12 @@ public struct DebateView: View {
         ZStack(alignment: .bottom) {
           StageFloorBand(
             height: floorH,
-            horizontalInset: theme.curtainWidth(for: model.activeRoute, containerWidth: w)
+            horizontalInset: effectiveTheme.curtainWidth(
+              for: model.activeRoute, containerWidth: w)
           )
 
           ZStack(alignment: .bottom) {
-            HStack(alignment: .bottom, spacing: isCompactSE ? -18 : -10) {
+            HStack(alignment: .bottom, spacing: avatarOverlap) {
               AvatarView(
                 look: model.playerLook,
                 pose: model.playerPose,
@@ -67,8 +91,8 @@ public struct DebateView: View {
                 loseTriggerCount: model.playerLoseCount,
                 isActive: !hasDebateModal
               )
-              .frame(height: avatarH, alignment: .bottom)
-              .scaleEffect(isYouWinner ? 1.06 : (isOppWinner ? 0.90 : 1.0), anchor: .bottom)
+              .frame(width: avatarW, height: avatarH, alignment: .bottom)
+              .scaleEffect(isYouWinner ? 1.05 : (isOppWinner ? 0.91 : 1.0), anchor: .bottom)
               .offset(y: isOppWinner ? 10 : 0)
               .zIndex(isYouWinner ? 2 : 1)
 
@@ -81,12 +105,11 @@ public struct DebateView: View {
                 loseTriggerCount: model.opponentLoseCount,
                 isActive: !hasDebateModal
               )
-              .frame(height: avatarH, alignment: .bottom)
-              .scaleEffect(isOppWinner ? 1.06 : (isYouWinner ? 0.90 : 1.0), anchor: .bottom)
+              .frame(width: avatarW, height: avatarH, alignment: .bottom)
+              .scaleEffect(isOppWinner ? 1.05 : (isYouWinner ? 0.91 : 1.0), anchor: .bottom)
               .offset(y: isYouWinner ? 10 : 0)
               .zIndex(isOppWinner ? 2 : 1)
             }
-            .padding(.horizontal, isCompactSE ? 10 : 18)
             .padding(.bottom, avatarBottomPadding)
 
             if model.isRevealingTurn, let resolution = model.lastResolution {
@@ -97,14 +120,15 @@ public struct DebateView: View {
               RevealSurrealOverlay(
                 winner: resolution.winner,
                 deltaText: deltaVal,
-                avatarHeight: avatarH
+                avatarHeight: avatarH * 0.84
               )
+              .padding(.bottom, avatarBottomPadding)
               .id(resolution.turnIndex)
             }
           }
           .frame(width: min(w, contentMaxW), height: h, alignment: .bottom)
 
-          // Online stage overlays (countdown/reconnect pill, opponent Locked badge, and top-anchored nameplates)
+          // Online stage overlays (flanking nameplates + separate countdown/reconnecting row)
           if model.isOnlineMatch {
             onlineStageOverlay(
               stageW: min(w, contentMaxW),
@@ -114,26 +138,14 @@ public struct DebateView: View {
             )
           }
 
-          // Upper-stage reveal matchup pill + on-stage editorial speech bubble
+          // Upper-stage reveal matchup pill (never collides with starburst or online pills)
           if model.isRevealingTurn, let resolution = model.lastResolution {
-            VStack(spacing: isCompactSE ? 8 : 10) {
+            VStack(spacing: 0) {
               revealMatchupPill(resolution: resolution)
                 .padding(
-                  .top, model.isOnlineMatch ? (isCompactSE ? 92 : 104) : (isCompactSE ? 58 : 72)
+                  .top, model.isOnlineMatch ? (isCompactSE ? 116 : 128) : (isCompactSE ? 58 : 70)
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.94)))
-
-              if arena.revealBubbleStyle == .winnerOnStage,
-                let punchline = model.revealPunchline
-              {
-                revealSpeechBubble(
-                  punchline: punchline,
-                  isCompactSE: isCompactSE
-                )
-                .padding(.horizontal, isCompactSE ? 14 : 22)
-                .transition(.opacity.combined(with: .scale(scale: 0.95)))
-              }
-
               Spacer(minLength: 0)
             }
             .frame(width: min(w, contentMaxW), height: h)
@@ -157,13 +169,26 @@ public struct DebateView: View {
         .disabled(hasDebateModal)
         .accessibilityHidden(hasDebateModal)
 
-        // Layer 3: Floating Frosted Translucent Overlay Tray / Reveal Footer
+        // Layer 3: Floating Frosted Translucent Overlay Tray / Reveal Footer + Lower-Stage Comic Bubble
         Group {
           if model.isRevealingTurn {
-            revealFooterSheet(
-              isCompactSE: isCompactSE,
-              arena: arena
-            )
+            VStack(spacing: isCompactSE ? 10 : 14) {
+              if arena.revealBubbleStyle == .winnerOnStage,
+                let punchline = model.revealPunchline
+              {
+                revealSpeechBubble(
+                  punchline: punchline,
+                  isCompactSE: isCompactSE
+                )
+                .padding(.horizontal, isCompactSE ? 14 : 22)
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+              }
+
+              revealFooterSheet(
+                isCompactSE: isCompactSE,
+                arena: arena
+              )
+            }
             .frame(maxWidth: contentMaxW)
             .transition(.move(edge: .bottom).combined(with: .opacity))
           } else {
@@ -348,30 +373,32 @@ public struct DebateView: View {
     isCompactSE: Bool,
     isRegular: Bool
   ) -> some View {
-    VStack(spacing: 0) {
-      // Top-anchored flanking nameplates + centered countdown/reconnect pill right below HUD.
-      // Never overlaps avatar shoes/claws on SE 375pt or Phone 390pt.
+    VStack(spacing: 4) {
+      // Row 1: Flanking stage nameplates (never collided by wide Reconnecting pill!)
+      HStack(spacing: 8) {
+        stageNameplate(
+          name: model.board?.yourUsername ?? "You",
+          accent: theme.palette.youGold,
+          isConnected: !model.isReconnectingOnline,
+          showPresenceDot: false
+        )
+        .accessibilityIdentifier("debate.yourNameplate")
+
+        Spacer(minLength: 8)
+
+        stageNameplate(
+          name: model.board?.opponentUsername ?? model.board?.opponentName ?? "Rival",
+          accent: theme.palette.oppCobalt,
+          isConnected: model.isOpponentConnected,
+          showPresenceDot: true
+        )
+        .accessibilityIdentifier("debate.opponentNameplate")
+      }
+      .padding(.horizontal, isCompactSE ? 12 : 16)
+      .padding(.top, isRegular ? 64 : (isCompactSE ? 54 : 58))
+
+      // Row 2: Dedicated centered countdown/reconnecting status pill + trailing Opponent Locked pill
       ZStack {
-        HStack(spacing: 8) {
-          stageNameplate(
-            name: model.board?.yourUsername ?? "You",
-            accent: theme.palette.youGold,
-            isConnected: !model.isReconnectingOnline,
-            showPresenceDot: false
-          )
-          .accessibilityIdentifier("debate.yourNameplate")
-
-          Spacer(minLength: 8)
-
-          stageNameplate(
-            name: model.board?.opponentUsername ?? model.board?.opponentName ?? "Rival",
-            accent: theme.palette.oppCobalt,
-            isConnected: model.isOpponentConnected,
-            showPresenceDot: true
-          )
-          .accessibilityIdentifier("debate.opponentNameplate")
-        }
-
         TimelineView(.periodic(from: .now, by: 0.25)) { _ in
           let seconds = model.remainingTurnSeconds() ?? 0
           let formattedTime = String(format: "0:%02d", min(99, max(0, seconds)))
@@ -420,31 +447,29 @@ public struct DebateView: View {
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("debate.onlineStatusPill")
         }
-      }
-      .padding(.horizontal, isCompactSE ? 12 : 16)
-      .padding(.top, isRegular ? 64 : (isCompactSE ? 54 : 60))
 
-      // Opponent Locked badge positioned cleanly beneath rival nameplate without shifting layout
-      HStack {
-        Spacer()
-        if model.isOpponentLockedCurrentTurn && !model.isRevealingTurn {
-          HStack(spacing: 4) {
-            Image(systemName: "lock.fill")
-              .font(.caption2.weight(.bold))
-            Text("Locked")
-              .font(theme.typography.jewelBadge)
+        if model.isOpponentLockedCurrentTurn && !model.isRevealingTurn
+          && !model.isReconnectingOnline
+        {
+          HStack {
+            Spacer()
+            HStack(spacing: 4) {
+              Image(systemName: "lock.fill")
+                .font(.caption2.weight(.bold))
+              Text("Locked")
+                .font(theme.typography.jewelBadge)
+            }
+            .foregroundStyle(theme.palette.inkOnDark)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(theme.palette.oppCobalt, in: Capsule())
+            .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+            .accessibilityIdentifier("debate.opponentLockedBadge")
           }
-          .foregroundStyle(theme.palette.inkOnDark)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 4)
-          .background(theme.palette.oppCobalt, in: Capsule())
-          .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
-          .accessibilityIdentifier("debate.opponentLockedBadge")
         }
       }
-      .frame(height: 26)
+      .frame(minHeight: 28)
       .padding(.horizontal, isCompactSE ? 12 : 16)
-      .padding(.top, 4)
 
       Spacer(minLength: 0)
     }
@@ -493,15 +518,15 @@ public struct DebateView: View {
     isRegular: Bool,
     arena: DebateArenaMetrics
   ) -> some View {
-    let maxWheelByWidth = containerWidth - (isCompactSE ? 76 : 88)
+    let maxWheelByWidth = containerWidth - (isCompactSE ? 72 : 84)
     let maxWheelByHeight =
-      containerHeight * (isCompactSE ? 0.268 : (isRegular ? 0.285 : 0.278))
+      containerHeight * (isCompactSE ? 0.305 : (isRegular ? 0.285 : 0.285))
     let maxCap: CGFloat =
       isRegular ? arena.wheelMaxDiameterRegular : arena.wheelMaxDiameterPhone
-    let minDiameter: CGFloat = isCompactSE ? 182 : 194
+    let minDiameter: CGFloat = isCompactSE ? 204 : 236
     let wheelDiameter = min(max(minDiameter, min(maxWheelByWidth, maxWheelByHeight)), maxCap)
 
-    return VStack(spacing: isCompactSE ? 4 : 6) {
+    return VStack(spacing: isCompactSE ? 3 : 6) {
       // 1. Unhinged Moderator Question (2-line cap, no secondary detail blurb)
       Text(model.currentPrompt.headline)
         .font(
@@ -513,9 +538,9 @@ public struct DebateView: View {
         .multilineTextAlignment(.center)
         .lineLimit(2)
         .minimumScaleFactor(0.80)
-        .dynamicTypeSize(...(isCompactSE ? DynamicTypeSize.xLarge : DynamicTypeSize.xxLarge))
+        .dynamicTypeSize(...(isCompactSE ? DynamicTypeSize.large : DynamicTypeSize.xLarge))
         .padding(.horizontal, isCompactSE ? 14 : 20)
-        .padding(.top, isCompactSE ? 10 : 14)
+        .padding(.top, isCompactSE ? 10 : 13)
         .accessibilityIdentifier("debate.promptHeadline")
 
       // 2a. Reserved Candidate Rebuttal Box above dial (default)
@@ -731,6 +756,23 @@ public struct DebateView: View {
       }
 
       VStack(alignment: pointerAlignment, spacing: 0) {
+        // Crisp upward comic speech-bubble tail pointing directly up toward the winning candidate
+        if punchline.speaker != .none {
+          SpeechBubbleTailShape(pointsLeft: punchline.speaker == .you)
+            .fill(theme.palette.vellumElevated.opacity(0.96))
+            .overlay(
+              SpeechBubbleTailShape(pointsLeft: punchline.speaker == .you)
+                .stroke(borderColor, lineWidth: 1.5)
+            )
+            .frame(width: 16, height: 9)
+            .padding(
+              punchline.speaker == .you ? .leading : .trailing,
+              28
+            )
+            .offset(y: 1)
+            .zIndex(1)
+        }
+
         VStack(alignment: .leading, spacing: 2) {
           if let tier = punchline.loyaltyTier, tier == .betrayal {
             Text(tier.badgeLabel)
@@ -758,22 +800,6 @@ public struct DebateView: View {
             .stroke(borderColor, lineWidth: 1.5)
         )
         .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
-
-        // Crisp 1920s editorial comic speech-bubble tail pointing toward the speaking candidate
-        if punchline.speaker != .none {
-          SpeechBubbleTailShape(pointsLeft: punchline.speaker == .you)
-            .fill(theme.palette.vellumElevated.opacity(0.96))
-            .overlay(
-              SpeechBubbleTailShape(pointsLeft: punchline.speaker == .you)
-                .stroke(borderColor, lineWidth: 1.5)
-            )
-            .frame(width: 16, height: 9)
-            .padding(
-              punchline.speaker == .you ? .leading : .trailing,
-              26
-            )
-            .offset(y: -1)
-        }
       }
       .frame(maxWidth: isCompactSE ? 260 : 310)
 
@@ -922,20 +948,20 @@ public struct DebateView: View {
   }
 }
 
-/// Editorial comic speech-bubble tail pointing toward the speaking candidate.
+/// Upward-pointing editorial comic speech-bubble tail anchored above the reveal footer.
 private nonisolated struct SpeechBubbleTailShape: Shape {
   let pointsLeft: Bool
 
   func path(in rect: CGRect) -> Path {
     var path = Path()
     if pointsLeft {
-      path.move(to: CGPoint(x: rect.minX + 2, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-    } else {
       path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.maxX - 2, y: rect.minY))
       path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+      path.addLine(to: CGPoint(x: rect.minX + 2, y: rect.maxY))
+    } else {
+      path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+      path.addLine(to: CGPoint(x: rect.maxX - 2, y: rect.maxY))
+      path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
     }
     path.closeSubpath()
     return path

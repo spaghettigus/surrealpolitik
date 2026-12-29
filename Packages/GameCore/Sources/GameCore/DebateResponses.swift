@@ -121,34 +121,26 @@ public enum DebateResponses {
       turnIndex: turnIndex
     )
 
-    // Reflect broader party-line betrayal or rival-base provocation when distinct from category tier.
-    let overallDistance = selectedIdeology.circularDistance(to: yourOverallAlignment)
-    if tier != .betrayal && overallDistance == 2 {
-      let partyBreakPool = partyBreakVariants(
-        ideology: selectedIdeology,
-        overallAlignment: yourOverallAlignment
-      )
-      if let line = pickLine(from: partyBreakPool, seed: seed) {
-        return CandidateRebuttal(ideology: selectedIdeology, loyaltyTier: tier, line: line)
-      }
-    }
+    // Always preserve the bespoke prompt-specific line for the exact loyalty tier.
+    // Incorporate rival betrayal callouts only when the rival genuinely betrayed their own base
+    // (distance 2) on the previous turn AND we are returning fire by stealing their public base.
+    let baseLine =
+      pickLine(from: baseVariants, seed: seed)
+      ?? fallbackLine(category: prompt.category, ideology: selectedIdeology, tier: tier)
 
     if let last = lastRevealedTurn,
       let oppMove = last.opponentMove,
-      oppMove != last.opponentBase,
+      LoyaltyTier.tier(pick: oppMove, categoryBase: last.opponentBase) == .betrayal,
       selectedIdeology == opponentPublicCategoryBase,
-      tier == .betrayal
+      tier == .betrayal,
+      baseVariants.isEmpty
     {
-      let counterPool = baseVariants + rivalFlipCallouts(ideology: selectedIdeology)
-      if let line = pickLine(from: counterPool, seed: seed) {
-        return CandidateRebuttal(ideology: selectedIdeology, loyaltyTier: tier, line: line)
-      }
+      let counterLine =
+        pickLine(from: rivalFlipCallouts(ideology: selectedIdeology), seed: seed) ?? baseLine
+      return CandidateRebuttal(ideology: selectedIdeology, loyaltyTier: tier, line: counterLine)
     }
 
-    let line =
-      pickLine(from: baseVariants, seed: seed)
-      ?? fallbackLine(category: prompt.category, ideology: selectedIdeology, tier: tier)
-    return CandidateRebuttal(ideology: selectedIdeology, loyaltyTier: tier, line: line)
+    return CandidateRebuttal(ideology: selectedIdeology, loyaltyTier: tier, line: baseLine)
   }
 
   /// Deterministically builds the post-turn reveal punchline for the winning candidate (or tie).
@@ -169,6 +161,13 @@ public enum DebateResponses {
 
     switch resolution.winner {
     case .none:
+      if resolution.yourMove == nil && resolution.opponentMove == nil {
+        return RevealPunchline(
+          speaker: .none,
+          loyaltyTier: nil,
+          line: "Both lecterns fell silent! Not a single ballot hit the box."
+        )
+      }
       let tieLine = pickLine(from: tieDeadlockLines, seed: seed) ?? tieDeadlockLines[0]
       return RevealPunchline(speaker: .none, loyaltyTier: nil, line: tieLine)
 
@@ -297,40 +296,6 @@ public enum DebateResponses {
       hash &*= prime
     }
     return hash
-  }
-
-  private static func partyBreakVariants(
-    ideology: Ideology,
-    overallAlignment: Ideology
-  ) -> [String] {
-    let party = overallAlignment.displayName
-    switch ideology {
-    case .radical:
-      return [
-        "My \(party) donors are fainting, yet tonight I torch the whole playbook!",
-        "Forget \(party) manners: this gavel demands a glorious riot!",
-      ]
-    case .liberal:
-      return [
-        "My \(party) caucus will scowl, so I shall charm the parlors with reform!",
-        "Even a \(party) stalwart can borrow a polite committee when it wins.",
-      ]
-    case .moderate:
-      return [
-        "My \(party) firebrands hate compromise, which means splitting the room works.",
-        "I am crossing the \(party) aisle to steal every undecided monocle!",
-      ]
-    case .conservative:
-      return [
-        "My \(party) base expects fireworks, so I will bore them with iron ledgers.",
-        "Forgive me, \(party) friends, tonight I hug the gilded status quo.",
-      ]
-    case .reactionary:
-      return [
-        "My \(party) voters are gasping as I summon the ghost of 1848!",
-        "I left my \(party) manifesto backstage and brought a royal scepter!",
-      ]
-    }
   }
 
   private static func rivalFlipCallouts(ideology: Ideology) -> [String] {

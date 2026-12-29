@@ -28,10 +28,13 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
   public let trayBackgroundOpacity: Double
   public let trayUsesMaterialBlur: Bool
   public let floorHeightFraction: CGFloat
+  public let avatarHeightFractionSE: CGFloat
   public let avatarHeightFractionPhone: CGFloat
   public let avatarHeightFractionRegular: CGFloat
-  public let avatarBottomPaddingPhone: CGFloat
-  public let avatarBottomPaddingRegular: CGFloat
+  public let avatarStandBottomFractionSE: CGFloat
+  public let avatarStandBottomFractionPhone: CGFloat
+  public let avatarStandBottomFractionRegular: CGFloat
+  public let avatarOverlapFraction: CGFloat
   public let wheelMaxDiameterPhone: CGFloat
   public let wheelMaxDiameterRegular: CGFloat
   public let quotePlacement: QuotePlacement
@@ -40,12 +43,15 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
   public init(
     trayBackgroundOpacity: Double = 0.84,
     trayUsesMaterialBlur: Bool = true,
-    floorHeightFraction: CGFloat = 0.21,
-    avatarHeightFractionPhone: CGFloat = 0.62,
-    avatarHeightFractionRegular: CGFloat = 0.68,
-    avatarBottomPaddingPhone: CGFloat = 22,
-    avatarBottomPaddingRegular: CGFloat = 34,
-    wheelMaxDiameterPhone: CGFloat = 256,
+    floorHeightFraction: CGFloat = 0.43,
+    avatarHeightFractionSE: CGFloat = 0.44,
+    avatarHeightFractionPhone: CGFloat = 0.45,
+    avatarHeightFractionRegular: CGFloat = 0.47,
+    avatarStandBottomFractionSE: CGFloat = 0.35,
+    avatarStandBottomFractionPhone: CGFloat = 0.31,
+    avatarStandBottomFractionRegular: CGFloat = 0.27,
+    avatarOverlapFraction: CGFloat = 0.30,
+    wheelMaxDiameterPhone: CGFloat = 252,
     wheelMaxDiameterRegular: CGFloat = 298,
     quotePlacement: QuotePlacement = .aboveDial,
     revealBubbleStyle: RevealBubbleStyle = .winnerOnStage
@@ -53,10 +59,13 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     self.trayBackgroundOpacity = trayBackgroundOpacity
     self.trayUsesMaterialBlur = trayUsesMaterialBlur
     self.floorHeightFraction = floorHeightFraction
+    self.avatarHeightFractionSE = avatarHeightFractionSE
     self.avatarHeightFractionPhone = avatarHeightFractionPhone
     self.avatarHeightFractionRegular = avatarHeightFractionRegular
-    self.avatarBottomPaddingPhone = avatarBottomPaddingPhone
-    self.avatarBottomPaddingRegular = avatarBottomPaddingRegular
+    self.avatarStandBottomFractionSE = avatarStandBottomFractionSE
+    self.avatarStandBottomFractionPhone = avatarStandBottomFractionPhone
+    self.avatarStandBottomFractionRegular = avatarStandBottomFractionRegular
+    self.avatarOverlapFraction = avatarOverlapFraction
     self.wheelMaxDiameterPhone = wheelMaxDiameterPhone
     self.wheelMaxDiameterRegular = wheelMaxDiameterRegular
     self.quotePlacement = quotePlacement
@@ -274,6 +283,16 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     metrics: .standard,
     debateArena: .frostedEditorial
   )
+
+  /// Returns a theme copy applying an alternate debate arena preset (used for staging presets).
+  public func withDebateArena(_ arena: DebateArenaMetrics) -> SurrealpolitikTheme {
+    SurrealpolitikTheme(
+      palette: palette,
+      typography: typography,
+      metrics: metrics,
+      debateArena: arena
+    )
+  }
 
   /// Route-specific stage framing so every screen stays cohesive inside the same theater.
   public func curtainWidth(for route: SurrealpolitikRoute, containerWidth: CGFloat) -> CGFloat {

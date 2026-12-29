@@ -11,7 +11,7 @@ struct DebateResponsesTests {
     for prompt in DebatePrompts.all {
       #expect(prompt.headline.hasSuffix("?"), "Prompt \(prompt.id) must end with '?'")
       #expect(
-        prompt.headline.count <= 85,
+        prompt.headline.count <= 68,
         "Prompt \(prompt.id) headline too long (\(prompt.headline.count)): \(prompt.headline)"
       )
       #expect(
@@ -43,62 +43,67 @@ struct DebateResponsesTests {
     }
   }
 
-  @Test("DebatePrompt Codable round-trip preserves exact wire JSON keys")
+  @Test("DebatePrompt Codable round-trip preserves exact wire JSON key set")
   func debatePromptCodableWireCompatibility() throws {
     let prompt = try #require(DebatePrompts.all.first)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     let data = try encoder.encode(prompt)
-    let json = try #require(String(data: data, encoding: .utf8))
+    let rawDict = try #require(
+      JSONSerialization.jsonObject(with: data) as? [String: String]
+    )
 
-    #expect(json.contains("\"category\""))
-    #expect(json.contains("\"detail\""))
-    #expect(json.contains("\"headline\""))
-    #expect(json.contains("\"id\""))
+    // Strict key-set check catches any accidental added, removed, or renamed wire field.
+    #expect(Set(rawDict.keys) == Set(["category", "detail", "headline", "id"]))
 
     let decoded = try JSONDecoder().decode(DebatePrompt.self, from: data)
     #expect(decoded == prompt)
   }
 
-  @Test("previewResponse is deterministic and reflects loyalty tiers and overall alignment")
-  func previewResponseDeterminismAndTiers() throws {
-    let prompt = try #require(DebatePrompts.all.first)
+  @Test("previewResponse always draws from the exact requested tier and preserves bespoke lines")
+  func previewResponseMatchesExactCatalogTiers() throws {
+    let tramPrompt = try #require(DebatePrompts.all.first { $0.id == "clockwork-tram" })
+    let tiersForConservative = try #require(
+      DebateResponses.catalog["clockwork-tram"]?[.conservative])
 
+    // Even when overall alignment differs by distance 2 (e.g. Radical vs Conservative base),
+    // a True Believer pick must return the bespoke clockwork-tram trueBeliever line.
     let trueBeliever = DebateResponses.previewResponse(
-      prompt: prompt,
-      selectedIdeology: .liberal,
-      yourCategoryBase: .liberal,
-      yourOverallAlignment: .liberal,
-      opponentPublicCategoryBase: .conservative,
+      prompt: tramPrompt,
+      selectedIdeology: .conservative,
+      yourCategoryBase: .conservative,
+      yourOverallAlignment: .radical,
+      opponentPublicCategoryBase: .liberal,
       lastRevealedTurn: nil,
       turnIndex: 0
     )
     let repeated = DebateResponses.previewResponse(
-      prompt: prompt,
-      selectedIdeology: .liberal,
-      yourCategoryBase: .liberal,
-      yourOverallAlignment: .liberal,
-      opponentPublicCategoryBase: .conservative,
+      prompt: tramPrompt,
+      selectedIdeology: .conservative,
+      yourCategoryBase: .conservative,
+      yourOverallAlignment: .radical,
+      opponentPublicCategoryBase: .liberal,
       lastRevealedTurn: nil,
       turnIndex: 0
     )
     #expect(trueBeliever == repeated)
     #expect(trueBeliever.loyaltyTier == .trueBeliever)
+    #expect(tiersForConservative.trueBeliever.contains(trueBeliever.line))
 
     let pivot = DebateResponses.previewResponse(
-      prompt: prompt,
-      selectedIdeology: .moderate,
-      yourCategoryBase: .liberal,
-      yourOverallAlignment: .liberal,
-      opponentPublicCategoryBase: .conservative,
+      prompt: tramPrompt,
+      selectedIdeology: .conservative,
+      yourCategoryBase: .moderate,
+      yourOverallAlignment: .moderate,
+      opponentPublicCategoryBase: .liberal,
       lastRevealedTurn: nil,
       turnIndex: 0
     )
     #expect(pivot.loyaltyTier == .pivot)
-    #expect(pivot.line != trueBeliever.line)
+    #expect(tiersForConservative.pivot.contains(pivot.line))
 
     let betrayal = DebateResponses.previewResponse(
-      prompt: prompt,
+      prompt: tramPrompt,
       selectedIdeology: .conservative,
       yourCategoryBase: .liberal,
       yourOverallAlignment: .liberal,
@@ -107,21 +112,116 @@ struct DebateResponsesTests {
       turnIndex: 0
     )
     #expect(betrayal.loyaltyTier == .betrayal)
-    #expect(betrayal.line != pivot.line)
+    #expect(tiersForConservative.betrayal.contains(betrayal.line))
+  }
 
-    // Breaking with overall party alignment while loyal to a single-category base changes the line.
-    let partyBreak = DebateResponses.previewResponse(
-      prompt: prompt,
-      selectedIdeology: .liberal,
-      yourCategoryBase: .liberal,
-      yourOverallAlignment: .conservative,
-      opponentPublicCategoryBase: .conservative,
-      lastRevealedTurn: nil,
-      turnIndex: 0
+  @Test("revealResponse handles wins, betrayals, ties, and double timeouts distinctly")
+  func revealResponseCoversAllOutcomes() throws {
+    let prompt = try #require(DebatePrompts.all.first)
+
+    func makeResolution(
+      yourBase: Ideology,
+      oppBase: Ideology,
+      yourMove: Ideology?,
+      oppMove: Ideology?,
+      yourDelta: Int,
+      oppDelta: Int
+    ) -> VisibleTurnResolution {
+      VisibleTurnResolution(
+        turnIndex: 1,
+        isSuddenDeath: false,
+        category: prompt.category,
+        prompt: prompt,
+        yourBase: yourBase,
+        opponentBase: oppBase,
+        yourMove: yourMove,
+        opponentMove: oppMove,
+        yourAnchorAfter: yourMove ?? yourBase,
+        opponentAnchorAfter: oppMove ?? oppBase,
+        yourDeltaHalfPoints: yourDelta,
+        opponentDeltaHalfPoints: oppDelta,
+        yourTotalHalfPoints: yourDelta,
+        opponentTotalHalfPoints: oppDelta
+      )
+    }
+
+    // 1. You win via shameless betrayal (distance 2)
+    let yourBetrayalWin = makeResolution(
+      yourBase: .radical,
+      oppBase: .moderate,
+      yourMove: .conservative,
+      oppMove: .moderate,
+      yourDelta: 1,
+      oppDelta: 0
     )
-    #expect(partyBreak.loyaltyTier == .trueBeliever)
-    #expect(partyBreak.line != trueBeliever.line)
-    #expect(!partyBreak.line.contains("—"))
+    let betrayalPunchline = DebateResponses.revealResponse(
+      prompt: prompt,
+      resolution: yourBetrayalWin,
+      yourOverallAlignment: .radical,
+      opponentOverallAlignment: .moderate
+    )
+    #expect(betrayalPunchline.speaker == .you)
+    #expect(betrayalPunchline.loyaltyTier == .betrayal)
+    #expect(
+      DebateResponses.catalog[prompt.id]?[.conservative]?.betrayal.contains(betrayalPunchline.line)
+        == true
+    )
+
+    // 2. Opponent wins cleanly on their 2x base
+    let oppWin = makeResolution(
+      yourBase: .liberal,
+      oppBase: .moderate,
+      yourMove: .liberal,
+      oppMove: .moderate,
+      yourDelta: 0,
+      oppDelta: 4
+    )
+    let oppPunchline = DebateResponses.revealResponse(
+      prompt: prompt,
+      resolution: oppWin,
+      yourOverallAlignment: .liberal,
+      opponentOverallAlignment: .moderate
+    )
+    #expect(oppPunchline.speaker == .opponent)
+    #expect(oppPunchline.loyaltyTier == .trueBeliever)
+    #expect(
+      DebateResponses.catalog[prompt.id]?[.moderate]?.trueBeliever.contains(oppPunchline.line)
+        == true
+    )
+
+    // 3. Same-stance tie vs Double-timeout (both missed)
+    let sameStanceTie = makeResolution(
+      yourBase: .liberal,
+      oppBase: .moderate,
+      yourMove: .liberal,
+      oppMove: .liberal,
+      yourDelta: 0,
+      oppDelta: 0
+    )
+    let doubleTimeoutTie = makeResolution(
+      yourBase: .liberal,
+      oppBase: .moderate,
+      yourMove: nil,
+      oppMove: nil,
+      yourDelta: 0,
+      oppDelta: 0
+    )
+    let tieLine = DebateResponses.revealResponse(
+      prompt: prompt,
+      resolution: sameStanceTie,
+      yourOverallAlignment: .liberal,
+      opponentOverallAlignment: .moderate
+    )
+    let timeoutLine = DebateResponses.revealResponse(
+      prompt: prompt,
+      resolution: doubleTimeoutTie,
+      yourOverallAlignment: .liberal,
+      opponentOverallAlignment: .moderate
+    )
+    #expect(tieLine.speaker == .none)
+    #expect(timeoutLine.speaker == .none)
+    #expect(timeoutLine.line != tieLine.line)
+    #expect(timeoutLine.line.lowercased().contains("silent"))
   }
 
   @Test("overallAlignment computes deterministic circular median of a 5-category profile")
@@ -160,32 +260,5 @@ struct DebateResponsesTests {
     #expect(!rebuttal.line.isEmpty)
     #expect(!rebuttal.line.contains("—"))
     #expect(rebuttal.line.count <= 110)
-
-    let tieResolution = VisibleTurnResolution(
-      turnIndex: 2,
-      isSuddenDeath: false,
-      category: .celestialCustoms,
-      prompt: customPrompt,
-      yourBase: .moderate,
-      opponentBase: .liberal,
-      yourMove: .radical,
-      opponentMove: .radical,
-      yourAnchorAfter: .radical,
-      opponentAnchorAfter: .radical,
-      yourDeltaHalfPoints: 0,
-      opponentDeltaHalfPoints: 0,
-      yourTotalHalfPoints: 2,
-      opponentTotalHalfPoints: 2
-    )
-    let punchline = DebateResponses.revealResponse(
-      prompt: customPrompt,
-      resolution: tieResolution,
-      yourOverallAlignment: .moderate,
-      opponentOverallAlignment: .liberal
-    )
-    #expect(punchline.speaker == .none)
-    #expect(punchline.loyaltyTier == nil)
-    #expect(!punchline.line.isEmpty)
-    #expect(!punchline.line.contains("—"))
   }
 }

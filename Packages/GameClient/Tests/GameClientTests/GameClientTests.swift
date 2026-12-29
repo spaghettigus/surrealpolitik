@@ -1382,6 +1382,77 @@ struct GameClientTests {
     await env.client.close()
   }
 
+  @Test(
+    "N1: Backgrounding after quitMatch clears quit flag so a later network drop reconnects normally",
+    .timeLimit(.minutes(1))
+  )
+  func backgroundAfterQuitClearsQuitFlagForFutureReconnect() async throws {
+    let matchId = UUID()
+    let profile = AccountProfile(
+      userId: UUID(),
+      username: "Ada",
+      currentSeasonElo: 1200,
+      lifetimeBestElo: 1200,
+      consentVersion: 1,
+      activeMatchId: matchId,
+      lastMatch: nil
+    )
+    let env = try await TestEnvironment.make(accountProfile: profile)
+    let matchState = makeSampleMatchState()
+    let setup = WireProjector.setup(
+      state: matchState,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let progress = WireProjector.progress(state: matchState, seat: .playerOne)
+
+    await env.client.joinQueue(bases: .uniform(.moderate), look: .boarMagnate)
+    let conn0 = try await env.transport.waitForConnection(index: 0)
+    try conn0.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .started = $0 { return true }
+        return false
+      })
+
+    // Quit sent, then app backgrounds before server processes it.
+    await env.client.quitMatch()
+    await env.client.handleAppBackground()
+    await env.client.handleAppForeground()
+
+    // Server still has match live and sends matchSnapshot on conn1.
+    let conn1 = try await env.transport.waitForConnection(index: 1)
+    try conn1.emitServer(
+      WireEnvelope(
+        matchId: matchId,
+        seq: 1,
+        message: .matchSnapshot(MatchSnapshot(setup: setup, progress: progress, history: []))
+      )
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: {
+        if case .synced = $0 { return true }
+        return false
+      })
+
+    // A subsequent network drop MUST reconnect (conn2), not terminate as .idle.
+    conn1.emitFailed("transient drop")
+    let conn2 = try await env.transport.waitForConnection(index: 2)
+    #expect(!conn2.wasClosed)
+    #expect(await env.client.currentLinkState != .idle)
+
+    await env.client.close()
+  }
+
   // MARK: - Helpers
 
   private func makeSampleMatchState() -> MatchState {

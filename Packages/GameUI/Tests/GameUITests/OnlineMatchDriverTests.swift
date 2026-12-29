@@ -474,4 +474,31 @@ struct OnlineMatchDriverTests {
     #expect(model.errorMessage == nil)
     driver.leave()
   }
+
+  @Test(
+    "N2: alreadyInMatch server error keeps socket open so incoming matchSnapshot rejoins debate")
+  func alreadyInMatchKeepsSocketOpenForSnapshot() async {
+    let client = FakeOnlineMatchClient()
+    let driver = OnlineMatchDriver(client: client)
+    let model = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      onlineDriver: driver
+    )
+
+    model.startOnlineMatch()
+    #expect(model.isSearchingOnline == true)
+
+    await client.emit(.serverError(ClientServerError(code: .alreadyInMatch)))
+    await waitUntil { !model.isSearchingOnline }
+    #expect(await client.closedCount == 0)
+
+    await client.emit(.synced(makeSampleClientBoard()))
+    await waitUntil { model.screen == .debate }
+    #expect(model.screen == .debate)
+    #expect(model.isOnlineMatch == true)
+    driver.leave()
+  }
 }

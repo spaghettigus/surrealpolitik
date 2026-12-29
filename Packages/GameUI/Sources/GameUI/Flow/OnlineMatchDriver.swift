@@ -197,7 +197,11 @@ public final class OnlineMatchDriver: MatchDriving {
       sink?(.rejected(.transportError(message)))
 
     case .serverError(let error):
-      sink?(.rejected(.transportError(Self.describe(serverError: error))))
+      if error.code == .alreadyInMatch {
+        sink?(.rejected(.alreadyInMatch))
+      } else {
+        sink?(.rejected(.transportError(Self.describe(serverError: error))))
+      }
 
     case .linkChanged(let state):
       handleLinkState(state)

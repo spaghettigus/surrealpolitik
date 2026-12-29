@@ -212,6 +212,7 @@ public actor GameClient {
     accountFetchGeneration &+= 1
     accountFetchTask?.cancel()
     accountFetchTask = nil
+    isQuittingMatch = false
     quitTimeoutTask?.cancel()
     quitTimeoutTask = nil
     let effects = machine.reduce(event: .appBackgrounded)
@@ -556,6 +557,9 @@ public actor GameClient {
 
   private func handleLivenessTimeout(connectionID id: UInt64) async {
     guard id == self.connectionID else { return }
+    isQuittingMatch = false
+    quitTimeoutTask?.cancel()
+    quitTimeoutTask = nil
     await tearDownSocket(closeCode: nil, reason: nil)
     let effects = machine.reduce(
       event: .networkDrop(now: elapsedSinceStart(), jitterUnit: jitterProvider())
@@ -852,6 +856,9 @@ public actor GameClient {
       return true
     } catch WebSocketTransportError.unauthorized {
       guard sendID == self.connectionID else { return false }
+      isQuittingMatch = false
+      quitTimeoutTask?.cancel()
+      quitTimeoutTask = nil
       await tearDownSocket(closeCode: nil, reason: nil)
       let effects = machine.reduce(
         event: .closed(code: WireCloseCode.unauthorized.rawValue, now: elapsedSinceStart())
@@ -861,6 +868,9 @@ public actor GameClient {
     } catch {
       // Only tear down if this failure belongs to the currently active connection generation.
       guard sendID == self.connectionID else { return false }
+      isQuittingMatch = false
+      quitTimeoutTask?.cancel()
+      quitTimeoutTask = nil
       await tearDownSocket(closeCode: nil, reason: nil)
       let effects = machine.reduce(
         event: .networkDrop(now: elapsedSinceStart(), jitterUnit: jitterProvider())

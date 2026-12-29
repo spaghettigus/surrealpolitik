@@ -75,6 +75,10 @@ public nonisolated struct LiveAppleCredentialStateChecker: AppleCredentialStateC
   {
     await withCheckedContinuation { continuation in
       ASAuthorizationAppleIDProvider().getCredentialState(forUserID: userID) { state, error in
+        if state == .revoked {
+          continuation.resume(returning: .revoked)
+          return
+        }
         if error != nil {
           continuation.resume(returning: .authorized)
           return
@@ -626,7 +630,7 @@ public final class AccountSessionModel {
 
   private func advanceOnboardingOrQueue() {
     guard isSignedIn else {
-      activeModal = .signIn
+      activeModal = hasOfflineStoredSession ? .account : .signIn
       return
     }
     guard hasUsername else {
@@ -671,6 +675,7 @@ public final class AccountSessionModel {
     if tokenClearFailed {
       hasOfflineStoredSession = true
       bannerNotice = "Could not clear your saved session from Keychain on this device."
+      onSignedOut?()
       return
     }
 

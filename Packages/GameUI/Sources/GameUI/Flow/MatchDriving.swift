@@ -116,6 +116,7 @@ public nonisolated enum MoveProblem: Sendable, Equatable {
   case alreadySubmitted
   case outOfWindow
   case matchFinished
+  case alreadyInMatch
   /// The payload is player-facing text.
   case transportError(String)
 }

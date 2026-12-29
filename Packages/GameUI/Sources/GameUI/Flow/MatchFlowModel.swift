@@ -1067,8 +1067,15 @@ public final class MatchFlowModel {
       }
 
     case .rejected(let problem):
+      if problem == .alreadyInMatch {
+        // The server follows `alreadyInMatch` with a `matchSnapshot` on the same socket; keep the
+        // connection open so the player rejoins cleanly.
+        isSearchingOnline = false
+        queueProgress = nil
+        return
+      }
       let message = describe(problem)
-      if isForfeitingOnlineMatch {
+      if isForfeitingOnlineMatch, case .transportError = problem {
         isOnlineSession = false
         isForfeitingOnlineMatch = false
         onlineDriver?.leave()
@@ -1109,7 +1116,7 @@ public final class MatchFlowModel {
           board = nil
           clearMatchProgress()
           isShowingRoadmap = false
-          gameplayErrorMessage = "Forfeit sent. Returned to Home."
+          gameplayErrorMessage = "Left the online debate."
           screen = .home
         }
       }
@@ -1306,6 +1313,8 @@ public final class MatchFlowModel {
       return "That turn has already closed."
     case .outOfWindow:
       return "That stance is locked on the current wheel rotation."
+    case .alreadyInMatch:
+      return "Rejoining your active online debate."
     case .transportError(let message):
       return message
     }

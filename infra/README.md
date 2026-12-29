@@ -57,7 +57,7 @@ gcloud storage buckets update "gs://${TFSTATE_BUCKET}" --versioning
 
 ### 2.2 Workload Identity Federation for GitHub Actions
 
-Create a dedicated Terraform runner service account and bind GitHub Actions OIDC to it so CI authenticates without long-lived JSON keys. Use a custom secrets-metadata role (without `secretmanager.versions.access`) so the runner can create secret containers and IAM bindings without ever reading secret values, and restrict WIF OIDC tokens to `main` and the `production` environment:
+Create a dedicated Terraform runner service account and bind GitHub Actions OIDC to it so CI authenticates without long-lived JSON keys. Use `roles/iam.serviceAccountCreator` (instead of `serviceAccountAdmin`) so the runner cannot modify IAM policies on other service accounts, use a custom secrets-metadata role (without `secretmanager.versions.access`, noting the runner still manages secret IAM bindings and Cloud Run revisions), and restrict WIF OIDC tokens to `main` and the `production` environment:
 
 ```bash
 export PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
@@ -69,7 +69,7 @@ gcloud iam service-accounts create surrealpolitik-tf-runner \
 gcloud iam roles create surrealpolitikSecretContainerAdmin \
   --project="$PROJECT_ID" \
   --title="Surrealpolitik Secret Container Admin" \
-  --description="Manage Secret Manager containers and IAM without reading secret version payloads" \
+  --description="Manage Secret Manager containers and IAM without direct secret version read permissions" \
   --permissions="secretmanager.secrets.create,secretmanager.secrets.delete,secretmanager.secrets.get,secretmanager.secrets.list,secretmanager.secrets.update,secretmanager.secrets.getIamPolicy,secretmanager.secrets.setIamPolicy"
 
 for role in \
@@ -77,7 +77,7 @@ for role in \
   roles/cloudsql.admin \
   "projects/${PROJECT_ID}/roles/surrealpolitikSecretContainerAdmin" \
   roles/artifactregistry.admin \
-  roles/iam.serviceAccountAdmin \
+  roles/iam.serviceAccountCreator \
   roles/serviceusage.serviceUsageAdmin; do
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
     --member="serviceAccount:${TF_RUNNER_SA}" \
@@ -85,10 +85,11 @@ for role in \
 done
 
 # Grant projectIamAdmin conditionally so the runner can only bind roles/cloudsql.client.
+# Note ^:^ changes gcloud's key-value delimiter so the comma inside hasOnly(...) is preserved.
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:${TF_RUNNER_SA}" \
   --role="roles/resourcemanager.projectIamAdmin" \
-  --condition="expression=api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/cloudsql.client']),title=cloudsql-client-only"
+  --condition="^:^title=cloudsql-client-only:expression=api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/cloudsql.client'])"
 
 gcloud storage buckets add-iam-policy-binding "gs://${TFSTATE_BUCKET}" \
   --member="serviceAccount:${TF_RUNNER_SA}" \
@@ -119,9 +120,9 @@ projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github-pool/pro
 
 ### 2.3 Configure GitHub Environment (`production`) and run bootstrap apply
 
-Configure the GitHub `production` environment first (section 4, restricting deployment branches to `main` only), then run **Deploy Infrastructure** from GitHub Actions with `bootstrap_only = true` and `plan_only = true` to inspect the bootstrap plan. Re-run with `bootstrap_only = true` and `plan_only = false`.
+Configure the GitHub `production` environment first (section 4, restricting deployment branches to `main` only), then run **Deploy Infrastructure** from GitHub Actions with `deploy_stage = bootstrap` and `plan_only = true` to inspect the bootstrap plan. Re-run with `deploy_stage = bootstrap` and `plan_only = false`.
 
-Bootstrap creates the Artifact Registry repository, Cloud SQL instance and database, Secret Manager containers, and the runtime service account without creating Cloud Run yet (so no local Terraform install or manual `terraform import` is needed).
+Bootstrap creates the Artifact Registry repository, Cloud SQL instance and database, Secret Manager containers, and the runtime service account without creating Cloud Run yet (so no local Terraform install or manual `terraform import` is needed). The workflow refuses `deploy_stage = bootstrap` or `migrate_job` if the plan would delete any existing resource.
 
 After bootstrap creates `surrealpolitik-server@${PROJECT_ID}.iam.gserviceaccount.com`, grant `roles/iam.serviceAccountUser` on that single runtime account (not project-wide) so the runner can deploy Cloud Run revisions using it:
 
@@ -134,14 +135,14 @@ gcloud iam service-accounts add-iam-policy-binding \
 
 ### 2.4 Build and push the first server image
 
-Submit the first release container build to Cloud Build using `Server/cloudbuild.yaml`:
+Submit the first release container build to Cloud Build using `Server/cloudbuild.yaml` (pass `COMMIT_SHA` explicitly because manual `gcloud builds submit` leaves it unset):
 
 ```bash
 export IMAGE_REPO="${REGION}-docker.pkg.dev/${PROJECT_ID}/surrealpolitik"
 
 gcloud builds submit . \
   --config=Server/cloudbuild.yaml \
-  --substitutions="_IMAGE=${IMAGE_REPO}/server,_CACHE=${IMAGE_REPO}/server-cache"
+  --substitutions="_IMAGE=${IMAGE_REPO}/server,_CACHE=${IMAGE_REPO}/server-cache,COMMIT_SHA=$(git rev-parse HEAD)"
 ```
 
 Record the resulting immutable `@sha256:...` digest and save it as the `SERVER_IMAGE` variable in the GitHub `production` environment:
@@ -218,15 +219,24 @@ In GitHub, open **Settings > Environments**, create an environment named `produc
 
 ### First Cloud Run deploy and initial schema migration
 
-Once the secrets (section 3) and `SERVER_IMAGE` (section 2.4) are in place:
+The server reads `server_deploy_generation` (created by migration M10) during startup, so run the initial migration job before creating the serving revision:
 
-1. Run **Deploy Infrastructure** with `bootstrap_only = false` and `plan_only = true`, verify the plan shows zero secret values, then re-run with `plan_only = false`.
+1. Run **Deploy Infrastructure** with `deploy_stage = migrate_job` and `plan_only = true`, verify the plan shows zero secret values, then re-run with `deploy_stage = migrate_job` and `plan_only = false` to create `surrealpolitik-migrate`.
 2. Execute the initial database migration job:
    ```bash
    gcloud run jobs execute surrealpolitik-migrate --region="$REGION" --wait
    ```
+3. Run **Deploy Infrastructure** with `deploy_stage = full` and `plan_only = true`, then `plan_only = false`, to create `surrealpolitik-server`.
 
-Note on `.terraform.lock.hcl`: once you run Terraform locally or capture the lock file from CI, commit `infra/.terraform.lock.hcl` to pin exact provider checksums.
+### Token encryption key rotation order
+
+`SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS` expects comma-separated `version:base64` entries (for example `1:<old-base64-key>`). Because `SURREALPOLITIK_APPLE_TOKEN_KEY` reads secret version `latest`, rotate in this exact order so a cold start never mislabels a key version:
+
+1. Add the current key as `1:<current-base64-key>` (or append `,N:<current-base64-key>`) to `surrealpolitik-apple-token-previous-keys`.
+2. Set `APPLE_TOKEN_PREVIOUS_KEYS_ENABLED = true` in GitHub Environment variables and apply (`deploy_stage = full`).
+3. Add the new 32-byte base64 key as a new version of `surrealpolitik-apple-token-key`, immediately update `APPLE_TOKEN_KEY_VERSION` to the next integer (for example `2`), and apply so a new revision rolls out with the updated version number.
+
+Note on `.terraform.lock.hcl`: if you later run Terraform locally, commit `infra/.terraform.lock.hcl` to pin exact provider checksums.
 
 ## 5. Standard release and deploy sequence
 
@@ -235,10 +245,10 @@ Note on `.terraform.lock.hcl`: once you run Terraform locally or capture the loc
    export IMAGE_REPO="${REGION}-docker.pkg.dev/${PROJECT_ID}/surrealpolitik"
    gcloud builds submit . \
      --config=Server/cloudbuild.yaml \
-     --substitutions="_IMAGE=${IMAGE_REPO}/server,_CACHE=${IMAGE_REPO}/server-cache"
+     --substitutions="_IMAGE=${IMAGE_REPO}/server,_CACHE=${IMAGE_REPO}/server-cache,COMMIT_SHA=$(git rev-parse HEAD)"
    ```
    Set `NEW_IMAGE` to the printed `<IMAGE_REPO>/server@sha256:<digest>`.
-2. **Run a dry-run Terraform plan:** In GitHub Actions, run **Deploy Infrastructure** with `plan_only = true`, `bootstrap_only = false`, and `image` set to `$NEW_IMAGE`.
+2. **Run a dry-run Terraform plan:** In GitHub Actions, run **Deploy Infrastructure** with `plan_only = true`, `deploy_stage = full`, and `image` set to `$NEW_IMAGE`.
 3. **Review the plan output:** Confirm the expected resource diff and confirm zero secret values appear in the plan.
 4. **Update and run the migration job with the NEW image before serving it:**
    Always update the migration job to `$NEW_IMAGE` before executing it so expand-only schema changes run before the new server revision receives traffic:
@@ -248,7 +258,7 @@ Note on `.terraform.lock.hcl`: once you run Terraform locally or capture the loc
      --image="$NEW_IMAGE"
    gcloud run jobs execute surrealpolitik-migrate --region="$REGION" --wait
    ```
-5. **Apply the infrastructure change:** Run **Deploy Infrastructure** with `plan_only = false`, `bootstrap_only = false`, and `image` set to `$NEW_IMAGE`. Update the `SERVER_IMAGE` environment variable to `$NEW_IMAGE` once verified.
+5. **Apply the infrastructure change:** Run **Deploy Infrastructure** with `plan_only = false`, `deploy_stage = full`, and `image` set to `$NEW_IMAGE`. Update the `SERVER_IMAGE` environment variable to `$NEW_IMAGE` once verified.
 
 ## 6. Apple Developer and Internal TestFlight checklist
 

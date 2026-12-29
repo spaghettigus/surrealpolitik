@@ -1,5 +1,5 @@
 resource "google_cloud_run_v2_service" "server" {
-  count = var.enable_cloud_run ? 1 : 0
+  count = var.enable_cloud_run && var.enable_cloud_run_service ? 1 : 0
 
   name                = local.service_name
   location            = var.region

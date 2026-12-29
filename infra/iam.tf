@@ -34,7 +34,7 @@ resource "google_secret_manager_secret_iam_member" "server_secret_accessor" {
 }
 
 resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
-  count = var.enable_cloud_run ? 1 : 0
+  count = var.enable_cloud_run && var.enable_cloud_run_service ? 1 : 0
 
   project  = var.project_id
   location = google_cloud_run_v2_service.server[0].location

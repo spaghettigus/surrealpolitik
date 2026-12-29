@@ -7,10 +7,14 @@ on:
         description: "Run terraform plan only without applying changes"
         type: boolean
         default: true
-      bootstrap_only:
-        description: "Initial bootstrap only: create Artifact Registry, Cloud SQL, and secret containers without Cloud Run service or migrate job"
-        type: boolean
-        default: false
+      deploy_stage:
+        description: "Deployment stage: full (normal), bootstrap (registry/SQL/secrets only), or migrate_job (add migrate job before first server boot)"
+        type: choice
+        default: full
+        options:
+          - full
+          - bootstrap
+          - migrate_job
       image:
         description: "Optional immutable server image digest override (defaults to SERVER_IMAGE environment variable)"
         type: string
@@ -39,8 +43,9 @@ jobs:
       TF_IN_AUTOMATION: "true"
       TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
       TF_VAR_region: ${{ vars.GCP_REGION || 'us-central1' }}
-      TF_VAR_enable_cloud_run: ${{ !inputs.bootstrap_only }}
-      TF_VAR_image: ${{ inputs.bootstrap_only && '' || (inputs.image || vars.SERVER_IMAGE) }}
+      TF_VAR_enable_cloud_run: ${{ inputs.deploy_stage != 'bootstrap' }}
+      TF_VAR_enable_cloud_run_service: ${{ inputs.deploy_stage == 'full' }}
+      TF_VAR_image: ${{ inputs.deploy_stage == 'bootstrap' && 'unused' || (inputs.image || vars.SERVER_IMAGE) }}
       TF_VAR_apple_team_id: ${{ secrets.APPLE_TEAM_ID }}
       TF_VAR_apple_key_id: ${{ secrets.APPLE_KEY_ID }}
       TF_VAR_apple_token_key_version: ${{ vars.APPLE_TOKEN_KEY_VERSION || '1' }}
@@ -69,7 +74,7 @@ jobs:
       - name: Verify required inputs
         run: |
           if [ "${TF_VAR_enable_cloud_run}" = "true" ] && [ -z "${TF_VAR_image}" ]; then
-            echo "Error: set inputs.image or the SERVER_IMAGE environment variable (or pass bootstrap_only=true for initial bootstrap)." >&2
+            echo "Error: set inputs.image or the SERVER_IMAGE environment variable (or choose deploy_stage=bootstrap)." >&2
             exit 1
           fi
 
@@ -89,10 +94,17 @@ jobs:
 
       - name: Plan Terraform changes
         id: plan
+        env:
+          DEPLOY_STAGE: ${{ inputs.deploy_stage }}
         run: |
           terraform plan -input=false -no-color -out=tfplan
           CHANGE_COUNT="$(terraform show -json tfplan | jq '[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])] | length')"
-          echo "Resource changes planned: ${CHANGE_COUNT}"
+          DELETE_COUNT="$(terraform show -json tfplan | jq '[.resource_changes[]? | select(.change.actions | index("delete"))] | length')"
+          echo "Resource changes planned: ${CHANGE_COUNT} (deletes: ${DELETE_COUNT})"
+          if [ "${DEPLOY_STAGE}" != "full" ] && [ "${DELETE_COUNT}" -gt 0 ]; then
+            echo "Error: deploy_stage=${DEPLOY_STAGE} would delete ${DELETE_COUNT} existing resource(s). Refusing to apply." >&2
+            exit 1
+          fi
           if [ "${CHANGE_COUNT}" -gt 0 ]; then
             echo "has_changes=true" >> "$GITHUB_OUTPUT"
           else

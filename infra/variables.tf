@@ -10,7 +10,13 @@ variable "region" {
 }
 
 variable "enable_cloud_run" {
-  description = "Create the Cloud Run service and migration job. Set false on initial bootstrap so Registry, Cloud SQL, and Secret Manager containers are created before populating secret versions and building the first image."
+  description = "Create the Cloud Run migration job (and the service when enable_cloud_run_service is true). Set false on initial bootstrap before secrets and the first image exist."
+  type        = bool
+  default     = true
+}
+
+variable "enable_cloud_run_service" {
+  description = "Create the Cloud Run serving revision. Set false once after bootstrap to create and execute surrealpolitik-migrate on a fresh database before the first server boot."
   type        = bool
   default     = true
 }

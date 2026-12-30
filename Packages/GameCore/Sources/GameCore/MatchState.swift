@@ -535,19 +535,39 @@ public struct MatchState: Codable, Hashable, Sendable {
     let firstCategory = schedule.category(forTurn: 0)
     self.p1Bases = p1Bases
     self.p2Bases = p2Bases
-    if rules.useDualPartyScoring && p1PartyBases == nil {
-      let resolvedP1 = PoliticalPartyCatalog.resolve(partyId: p1PartyId, for: p1Bases)
-      self.p1PartyId = resolvedP1.id
-      self.p1PartyBases = resolvedP1.platformProfile(for: p1Bases)
+    if rules.useDualPartyScoring {
+      if let p1PartyBases {
+        self.p1PartyId = p1PartyId
+        self.p1PartyBases = p1PartyBases
+      } else if let p1PartyId,
+        let party = PoliticalPartyCatalog.party(id: p1PartyId),
+        let fixed = party.fixedPlatform
+      {
+        self.p1PartyId = party.id
+        self.p1PartyBases = fixed
+      } else {
+        let resolvedP1 = PoliticalPartyCatalog.resolve(partyId: p1PartyId, for: p1Bases)
+        self.p1PartyId = resolvedP1.id
+        self.p1PartyBases = resolvedP1.platformProfile(for: p1Bases)
+      }
+
+      if let p2PartyBases {
+        self.p2PartyId = p2PartyId
+        self.p2PartyBases = p2PartyBases
+      } else if let p2PartyId,
+        let party = PoliticalPartyCatalog.party(id: p2PartyId),
+        let fixed = party.fixedPlatform
+      {
+        self.p2PartyId = party.id
+        self.p2PartyBases = fixed
+      } else {
+        let resolvedP2 = PoliticalPartyCatalog.resolve(partyId: p2PartyId, for: p2Bases)
+        self.p2PartyId = resolvedP2.id
+        self.p2PartyBases = resolvedP2.platformProfile(for: p2Bases)
+      }
     } else {
       self.p1PartyId = p1PartyId
       self.p1PartyBases = p1PartyBases
-    }
-    if rules.useDualPartyScoring && p2PartyBases == nil {
-      let resolvedP2 = PoliticalPartyCatalog.resolve(partyId: p2PartyId, for: p2Bases)
-      self.p2PartyId = resolvedP2.id
-      self.p2PartyBases = resolvedP2.platformProfile(for: p2Bases)
-    } else {
       self.p2PartyId = p2PartyId
       self.p2PartyBases = p2PartyBases
     }
@@ -870,10 +890,7 @@ public struct MatchState: Codable, Hashable, Sendable {
     priorCategories: Set<TopicCategory> = []
   ) -> MatchState {
     let schedule = DebatePrompts.drawSchedule(
-      categoriesCount: rules.categoriesPerMatch,
-      questionsPerCategory: rules.questionsPerCategory,
-      totalStandardTurns: rules.standardTurns,
-      suddenDeathTurns: rules.maxSuddenDeathTurns,
+      rules: rules,
       using: &rng,
       from: promptPool,
       excludedPromptIds: excludedPromptIds,

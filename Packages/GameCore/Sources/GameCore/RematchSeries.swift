@@ -74,6 +74,7 @@ public struct RematchSeriesState: Codable, Hashable, Sendable {
   public let p2Wins: Int
   public let draws: Int
   public let usedPromptIds: [String]
+  public let lastGameCategories: [TopicCategory]
 
   public var stage: RematchStage {
     switch gameNumber {
@@ -93,7 +94,8 @@ public struct RematchSeriesState: Codable, Hashable, Sendable {
     p1Wins: Int = 0,
     p2Wins: Int = 0,
     draws: Int = 0,
-    usedPromptIds: [String] = []
+    usedPromptIds: [String] = [],
+    lastGameCategories: [TopicCategory] = []
   ) {
     self.seriesId = seriesId
     self.gameNumber = min(max(gameNumber, 1), 3)
@@ -101,6 +103,30 @@ public struct RematchSeriesState: Codable, Hashable, Sendable {
     self.p2Wins = p2Wins
     self.draws = draws
     self.usedPromptIds = usedPromptIds
+    self.lastGameCategories = lastGameCategories
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case seriesId
+    case gameNumber
+    case p1Wins
+    case p2Wins
+    case draws
+    case usedPromptIds
+    case lastGameCategories
+  }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.seriesId = try container.decode(String.self, forKey: .seriesId)
+    let rawGameNumber = try container.decode(Int.self, forKey: .gameNumber)
+    self.gameNumber = min(max(rawGameNumber, 1), 3)
+    self.p1Wins = try container.decode(Int.self, forKey: .p1Wins)
+    self.p2Wins = try container.decode(Int.self, forKey: .p2Wins)
+    self.draws = try container.decode(Int.self, forKey: .draws)
+    self.usedPromptIds = try container.decode([String].self, forKey: .usedPromptIds)
+    self.lastGameCategories =
+      try container.decodeIfPresent([TopicCategory].self, forKey: .lastGameCategories) ?? []
   }
 
   public static func start(seriesId: String) -> RematchSeriesState {
@@ -143,6 +169,7 @@ public struct RematchSeriesState: Codable, Hashable, Sendable {
     after outcome: MatchOutcome,
     endReason: MatchEndReason,
     playedPromptIds: [String],
+    playedCategories: [TopicCategory] = [],
     isComputerMatch: Bool = false,
     allowPracticeRematch: Bool = false
   ) -> RematchSeriesState? {
@@ -182,7 +209,8 @@ public struct RematchSeriesState: Codable, Hashable, Sendable {
       p1Wins: nextP1Wins,
       p2Wins: nextP2Wins,
       draws: nextDraws,
-      usedPromptIds: combinedPrompts
+      usedPromptIds: combinedPrompts,
+      lastGameCategories: playedCategories
     )
   }
 

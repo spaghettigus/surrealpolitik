@@ -385,11 +385,21 @@ public enum PoliticalPartyCatalog {
     return bestParty
   }
 
+  public static func strictResolve(
+    partyId: String,
+    for profile: CategoryBaseProfile
+  ) -> PoliticalParty? {
+    guard let found = party(id: partyId), found.isQualified(by: profile) else {
+      return nil
+    }
+    return found
+  }
+
   public static func resolve(
     partyId: String?,
     for profile: CategoryBaseProfile
   ) -> PoliticalParty {
-    if let partyId, let found = party(id: partyId), found.isQualified(by: profile) {
+    if let partyId, let found = strictResolve(partyId: partyId, for: profile) {
       return found
     }
     return bestMatch(for: profile)

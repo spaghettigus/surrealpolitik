@@ -366,7 +366,19 @@ struct Track3DPartiesAndV5ScoringTests {
     }
 
     #expect(firstIdeologies.count >= 4, "Shuffled blind choices should start on varied ideologies")
-    #expect(nonMonotonicCount >= 18, "Almost all blind quiz questions must be non-monotonic")
+    #expect(nonMonotonicCount == 21, "Every blind quiz question must be non-monotonic")
+
+    // Verify all 21 IDs are fresh v5-* IDs and ZERO shuffled orders are circularly ascending or descending
+    for question in AlignmentQuiz.allQuestions {
+      #expect(question.id.hasPrefix("v5-"), "Quiz ID must use fresh v5-* prefix: \(question.id)")
+      for choice in question.choices {
+        #expect(choice.id.hasPrefix("v5-"), "Choice ID must use fresh v5-* prefix: \(choice.id)")
+      }
+      let rawOrder = AlignmentQuiz.shuffledChoices(for: question).map(\.ideology.rawValue)
+      let diffs = (0..<5).map { (rawOrder[($0 + 1) % 5] - rawOrder[$0] + 5) % 5 }
+      #expect(!diffs.allSatisfy { $0 == 1 }, "Question \(question.id) is circularly ascending")
+      #expect(!diffs.allSatisfy { $0 == 4 }, "Question \(question.id) is circularly descending")
+    }
 
     // Zero em dashes in all 8 political parties
     for party in PoliticalPartyCatalog.all {
@@ -610,5 +622,722 @@ struct Track3DPartiesAndV5ScoringTests {
     #expect(stackedRatePct >= 40 && stackedRatePct <= 60)
     #expect(splitRatePct >= 40 && splitRatePct <= 60)
     #expect(avgTurnsTenths >= 90 && avgTurnsTenths <= 155)
+  }
+
+  // MARK: - 7. Audit Finding 1: v3/v4 Category Gating vs v5 All 7
+
+  @Test("v3/v4 drawSchedule and MatchState.start never draw landAndIndustry or healthAndWelfare")
+  func v4ScheduleNeverDrawsV5Categories() {
+    #expect(TopicCategory.legacyFive.count == 5)
+    #expect(TopicCategory.categories(forRulesVersion: 3) == TopicCategory.legacyFive)
+    #expect(TopicCategory.categories(forRulesVersion: 4) == TopicCategory.legacyFive)
+    #expect(TopicCategory.categories(forRulesVersion: 5) == TopicCategory.allCases)
+
+    var rng = SeededRandomNumberGenerator(seed: 1924)
+    let v5Only: Set<TopicCategory> = [.landAndIndustry, .healthAndWelfare]
+
+    for _ in 0..<50 {
+      let schedule = DebatePrompts.drawSchedule(rules: .v4Online, using: &rng)
+      let drawnCategories = Set(schedule.blocks.map(\.category))
+      #expect(drawnCategories.isDisjoint(with: v5Only))
+      #expect(!v5Only.contains(schedule.suddenDeathCategory))
+
+      let match = MatchState.start(
+        p1Base: .radical,
+        p2Base: .conservative,
+        rules: .v4Online,
+        using: &rng
+      )
+      let matchCategories = Set(match.schedule.blocks.map(\.category))
+      #expect(matchCategories.isDisjoint(with: v5Only))
+    }
+
+    var v5Seen: Set<TopicCategory> = []
+    for _ in 0..<30 {
+      let v5Schedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &rng)
+      v5Seen.formUnion(v5Schedule.blocks.map(\.category))
+    }
+    #expect(v5Seen == Set(TopicCategory.allCases))
+  }
+
+  // MARK: - 8. Audit Finding 2: Pruned Bases Preserve Party & Platform + strictResolve
+
+  @Test(
+    "Pruned 5-category profile preserves explicit party & platform; strictResolve rejects invalid")
+  func prunedBasesPreservePartyAndStrictResolve() {
+    var rng = SeededRandomNumberGenerator(seed: 99)
+    let schedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &rng)
+
+    // Brass Ledger player whose Taxes category was pruned to .moderate (defaultBase)
+    let prunedLedgerBases = CategoryBaseProfile(
+      bases: [
+        .impossibleTransit: .conservative,
+        .publicSpectacle: .conservative,
+        .parlorBureaucracy: .conservative,
+        .celestialCustoms: .conservative,
+        .landAndIndustry: .conservative,
+      ],
+      defaultBase: .moderate
+    )
+    // Passing p1PartyId = brass_ledger_union without p1PartyBases MUST preserve Brass Ledger's fixed platform!
+    let ledgerMatch = MatchState(
+      p1Bases: prunedLedgerBases,
+      p2Bases: .uniform(.radical),
+      rules: .v5Online,
+      schedule: schedule,
+      p1PartyId: PoliticalPartyCatalog.brassLedgerUnionID,
+      p2PartyId: PoliticalPartyCatalog.breadAndBarricadesID
+    )
+    #expect(ledgerMatch.p1PartyId == PoliticalPartyCatalog.brassLedgerUnionID)
+    #expect(ledgerMatch.p1PartyBases == PoliticalPartyCatalog.brassLedgerUnion.fixedPlatform)
+
+    // Maverick player with explicit p1PartyBases = .uniform(.radical) on pruned bases where overallAlignment would shift to .moderate
+    let prunedMaverickBases = CategoryBaseProfile(
+      bases: [
+        .monetarySurrealism: .radical,
+        .impossibleTransit: .radical,
+        .publicSpectacle: .conservative,
+        .parlorBureaucracy: .conservative,
+        .celestialCustoms: .moderate,
+      ],
+      defaultBase: .moderate
+    )
+    let explicitMaverickPlatform = CategoryBaseProfile.uniform(.radical)
+    let maverickMatch = MatchState(
+      p1Bases: prunedMaverickBases,
+      p2Bases: .uniform(.liberal),
+      rules: .v5Online,
+      schedule: schedule,
+      p1PartyId: PoliticalPartyCatalog.grandMaverickCoalitionID,
+      p2PartyId: PoliticalPartyCatalog.civicLanternLeagueID,
+      p1PartyBases: explicitMaverickPlatform
+    )
+    #expect(maverickMatch.p1PartyId == PoliticalPartyCatalog.grandMaverickCoalitionID)
+    #expect(maverickMatch.p1PartyBases == explicitMaverickPlatform)
+
+    // strictResolve returns nil for unknown or unqualified parties, never substituting Maverick
+    #expect(
+      PoliticalPartyCatalog.strictResolve(partyId: "nonexistent_party", for: .uniform(.radical))
+        == nil)
+    #expect(
+      PoliticalPartyCatalog.strictResolve(
+        partyId: PoliticalPartyCatalog.ironMonocleOrderID, for: .uniform(.radical)) == nil)
+    #expect(
+      PoliticalPartyCatalog.strictResolve(
+        partyId: PoliticalPartyCatalog.breadAndBarricadesID, for: .uniform(.radical))
+        == PoliticalPartyCatalog.breadAndBarricades)
+  }
+
+  // MARK: - 9. Audit Finding 3: DebateResponses Dual Alignment Voice & Codable Compat
+
+  @Test("DebateResponses preview and reveal respect v5 DualStanceAlignment without false betrayal")
+  func debateResponsesDualAlignment() throws {
+    let prompt = try #require(DebatePrompts.all.first)
+
+    // Personal base = .radical, party base = .moderate (distance 2, which would be .betrayal in v4!)
+    let partyLinePreview = DebateResponses.previewResponse(
+      prompt: prompt,
+      selectedIdeology: .moderate,
+      yourCategoryBase: .radical,
+      yourOverallAlignment: .radical,
+      opponentPublicCategoryBase: .liberal,
+      lastRevealedTurn: nil,
+      turnIndex: 0,
+      yourPartyBase: .moderate,
+      useDualPartyScoring: true
+    )
+    #expect(partyLinePreview.dualAlignment == .partyOnly)
+    #expect(partyLinePreview.loyaltyTier != .betrayal)
+    #expect(!partyLinePreview.line.contains("—"))
+
+    let alignedBothPreview = DebateResponses.previewResponse(
+      prompt: prompt,
+      selectedIdeology: .radical,
+      yourCategoryBase: .radical,
+      yourOverallAlignment: .radical,
+      opponentPublicCategoryBase: .liberal,
+      lastRevealedTurn: nil,
+      turnIndex: 0,
+      yourPartyBase: .radical,
+      useDualPartyScoring: true
+    )
+    #expect(alignedBothPreview.dualAlignment == .alignedBoth)
+    #expect(alignedBothPreview.loyaltyTier == .trueBeliever)
+
+    let crossedBothPreview = DebateResponses.previewResponse(
+      prompt: prompt,
+      selectedIdeology: .conservative,
+      yourCategoryBase: .radical,
+      yourOverallAlignment: .radical,
+      opponentPublicCategoryBase: .liberal,
+      lastRevealedTurn: nil,
+      turnIndex: 0,
+      yourPartyBase: .moderate,
+      useDualPartyScoring: true
+    )
+    #expect(crossedBothPreview.dualAlignment == .crossedBoth)
+    #expect(crossedBothPreview.loyaltyTier == .betrayal)
+
+    // Reveal for a .partyOnly win (+2) MUST NOT use betrayal tier or betrayal prose
+    let partyWinResolution = VisibleTurnResolution(
+      turnIndex: 0,
+      isSuddenDeath: false,
+      category: prompt.category,
+      prompt: prompt,
+      yourBase: .radical,
+      opponentBase: .conservative,
+      yourPartyBase: .moderate,
+      opponentPartyBase: .conservative,
+      yourMove: .moderate,
+      opponentMove: .conservative,
+      yourAnchorAfter: .moderate,
+      opponentAnchorAfter: .conservative,
+      yourDeltaHalfPoints: 4,
+      opponentDeltaHalfPoints: 0,
+      yourTotalHalfPoints: 4,
+      opponentTotalHalfPoints: 0
+    )
+    let reveal = DebateResponses.revealResponse(
+      prompt: prompt,
+      resolution: partyWinResolution,
+      yourOverallAlignment: .radical,
+      opponentOverallAlignment: .conservative,
+      useDualPartyScoring: true
+    )
+    #expect(reveal.speaker == .you)
+    #expect(reveal.dualAlignment == .partyOnly)
+    #expect(reveal.loyaltyTier != .betrayal)
+    #expect(!reveal.line.contains("sold out"))
+
+    // Legacy CandidateRebuttal & RevealPunchline JSON without dualAlignment decode cleanly
+    let legacyRebuttalJSON = """
+      {"ideology":0,"loyaltyTier":"trueBeliever","line":"Test line"}
+      """
+    let decodedRebuttal = try JSONDecoder().decode(
+      CandidateRebuttal.self, from: Data(legacyRebuttalJSON.utf8))
+    #expect(decodedRebuttal.dualAlignment == nil)
+
+    let legacyPunchlineJSON = """
+      {"speaker":"you","loyaltyTier":"pivot","line":"Test reveal"}
+      """
+    let decodedPunchline = try JSONDecoder().decode(
+      RevealPunchline.self, from: Data(legacyPunchlineJSON.utf8))
+    #expect(decodedPunchline.dualAlignment == nil)
+  }
+
+  // MARK: - 10. Audit Finding 4: Best-of-3 Zero Repeats INCLUDING Sudden Death Across 50 Seeds
+
+  @Test(
+    "Best-of-3 series has 0 repeated prompts INCLUDING 3 sudden-death turns per game across 50 seeds"
+  )
+  func bestOf3ZeroRepeatsWithSuddenDeath() {
+    for seed: UInt64 in 1...50 {
+      var rng = SeededRandomNumberGenerator(seed: seed * 997)
+      var usedIds: Set<String> = []
+      var priorCategories: Set<TopicCategory> = []
+
+      for game in 1...3 {
+        let schedule = DebatePrompts.drawSchedule(
+          rules: .v5Online,
+          using: &rng,
+          excludedPromptIds: usedIds,
+          priorCategories: priorCategories
+        )
+        #expect(schedule.allStandardPrompts.count == 15)
+        #expect(schedule.suddenDeathPrompts.count == 3)
+
+        let gamePrompts = schedule.allStandardPrompts + schedule.suddenDeathPrompts
+        for prompt in gamePrompts {
+          #expect(
+            usedIds.insert(prompt.id).inserted,
+            "Repeated prompt \(prompt.id) in game \(game) on seed \(seed)"
+          )
+        }
+        priorCategories = Set(schedule.blocks.map(\.category))
+      }
+      #expect(usedIds.count == 54)
+    }
+  }
+
+  // MARK: - 11. Audit Finding 5: RematchSeriesState Tracks lastGameCategories & Codable Compat
+
+  @Test("RematchSeriesState.advancing stores lastGameCategories and decodes legacy JSON")
+  func rematchSeriesTracksLastGameCategories() throws {
+    let start = RematchSeriesState.start(seriesId: "s-1")
+    #expect(start.lastGameCategories.isEmpty)
+
+    let playedCats: [TopicCategory] = [
+      .monetarySurrealism, .impossibleTransit, .publicSpectacle, .parlorBureaucracy,
+      .celestialCustoms,
+    ]
+    let game2 = try #require(
+      start.advancing(
+        after: .winner(.playerOne),
+        endReason: .completed,
+        playedPromptIds: ["p1", "p2"],
+        playedCategories: playedCats
+      )
+    )
+    #expect(game2.lastGameCategories == playedCats)
+
+    let encoded = try JSONEncoder().encode(game2)
+    let roundTripped = try JSONDecoder().decode(RematchSeriesState.self, from: encoded)
+    #expect(roundTripped == game2)
+
+    let legacyJSON = """
+      {"seriesId":"s-legacy","gameNumber":2,"p1Wins":1,"p2Wins":0,"draws":0,"usedPromptIds":["p1"]}
+      """
+    let decodedLegacy = try JSONDecoder().decode(
+      RematchSeriesState.self, from: Data(legacyJSON.utf8))
+    #expect(decodedLegacy.lastGameCategories.isEmpty)
+  }
+
+  // MARK: - 12. Audit Finding 6: RuleSet v5 Consistency
+
+  @Test("RuleSet v5 always enables useDualPartyScoring unless explicitly overridden")
+  func ruleSetV5Consistency() throws {
+    #expect(RuleSet().version == 3)
+    #expect(RuleSet().useDualPartyScoring == false)
+    #expect(RuleSet(version: 5).useDualPartyScoring == true)
+
+    let v5MissingFlagJSON = """
+      {
+        "version": 5,
+        "categoriesPerMatch": 5,
+        "questionsPerCategory": 3,
+        "standardTurns": 15,
+        "maxSuddenDeathTurns": 3,
+        "baseWinHalfPoints": 4,
+        "adjacentWinHalfPoints": 2,
+        "farWinHalfPoints": 1,
+        "missedTurnOpponentHalfPoints": 2,
+        "samePickHalfPoints": 0,
+        "enforceDialWindow": true
+      }
+      """
+    let decodedV5 = try JSONDecoder().decode(RuleSet.self, from: Data(v5MissingFlagJSON.utf8))
+    #expect(decodedV5.version == 5)
+    #expect(decodedV5.useDualPartyScoring == true)
+  }
+
+  // MARK: - 13. Audit Finding 7: Party-Aware Optimal & Strategist Entropy under v5
+
+  @Test("Party-aware optimal responds to party bases and strategist keeps mixed entropy in v5")
+  func computerOpponentV5Tuning() {
+    // Party-aware optimal weights MUST differ when party base changes from stacked to split!
+    let stackedWeights = ComputerOpponent.optimalDualWeights(
+      myBase: .radical,
+      opponentBase: .liberal,
+      myPartyBase: .radical,
+      opponentPartyBase: .liberal,
+      rules: .v5Offline
+    )
+    let splitWeights = ComputerOpponent.optimalDualWeights(
+      myBase: .radical,
+      opponentBase: .liberal,
+      myPartyBase: .conservative,
+      opponentPartyBase: .reactionary,
+      rules: .v5Offline
+    )
+    #expect(stackedWeights != splitWeights)
+
+    // Party-aware .optimal beats naive .random decisively in v5 matches
+    var rng = SeededRandomNumberGenerator(seed: 777)
+    var optimalScore = 0
+    var randomScore = 0
+    for _ in 0..<200 {
+      let m1 = ComputerOpponent.chooseMove(
+        strategy: .optimal,
+        myAnchor: .radical,
+        myBase: .radical,
+        opponentBase: .moderate,
+        opponentAnchor: .moderate,
+        enforceDialWindow: false,
+        rules: .v5Offline,
+        myPartyBase: .radical,
+        opponentPartyBase: .conservative,
+        using: &rng
+      )
+      let m2 = ComputerOpponent.chooseMove(
+        strategy: .random,
+        myAnchor: .moderate,
+        myBase: .moderate,
+        opponentBase: .radical,
+        opponentAnchor: .radical,
+        enforceDialWindow: false,
+        rules: .v5Offline,
+        myPartyBase: .conservative,
+        opponentPartyBase: .radical,
+        using: &rng
+      )
+      let score = Scoring.scoreTurn(
+        p1Move: m1,
+        p2Move: m2,
+        p1Base: .radical,
+        p2Base: .moderate,
+        p1PartyBase: .radical,
+        p2PartyBase: .conservative,
+        rules: .v5Offline
+      )
+      optimalScore += score.p1HalfPoints
+      randomScore += score.p2HalfPoints
+    }
+    #expect(optimalScore > randomScore)
+
+    // Strategist maintains mixed play across 3-option dial windows in v5 (not collapsing to 1 move)
+    var multiChoiceStates = 0
+    var totalStates = 0
+    for myBase in Ideology.allCases {
+      for oppBase in Ideology.allCases {
+        for myAnchor in Ideology.allCases {
+          totalStates += 1
+          var observed: Set<Ideology> = []
+          for _ in 0..<40 {
+            let pick = ComputerOpponent.chooseMove(
+              strategy: .strategist,
+              myAnchor: myAnchor,
+              myBase: myBase,
+              opponentBase: oppBase,
+              opponentAnchor: oppBase,
+              enforceDialWindow: true,
+              rules: .v5Offline,
+              myPartyBase: myBase.shifted(by: 1),
+              opponentPartyBase: oppBase,
+              using: &rng
+            )
+            observed.insert(pick)
+          }
+          if observed.count >= 2 {
+            multiChoiceStates += 1
+          }
+        }
+      }
+    }
+    let mixedPct = (multiChoiceStates * 100) / totalStates
+    #expect(mixedPct >= 60, "Strategist v5 mixed rate too low: \(mixedPct)%")
+  }
+
+  // MARK: - 14. Audit Finding 8: PlayerStats v5 Expected Half-Points Calibration
+
+  @Test("PlayerStats calibrates expected half-points for v5 and decodes legacy telemetry")
+  func playerStatsV5Calibration() throws {
+    var rng = SeededRandomNumberGenerator(seed: 2026_08)
+    var matches: [CompletedHumanMatchRecord] = []
+
+    // Simulate 150 completed v5 matches (2,250 turns) between two party-aware .optimal players
+    for _ in 0..<150 {
+      var turns: [MatchTurnTelemetry] = []
+      var yourTotal = 0
+      var oppTotal = 0
+      for _ in 0..<15 {
+        let m1 = ComputerOpponent.chooseMove(
+          strategy: .optimal,
+          myAnchor: .radical,
+          myBase: .radical,
+          opponentBase: .moderate,
+          opponentAnchor: .moderate,
+          enforceDialWindow: false,
+          rules: .v5Offline,
+          myPartyBase: .radical,
+          opponentPartyBase: .conservative,
+          using: &rng
+        )
+        let m2 = ComputerOpponent.chooseMove(
+          strategy: .optimal,
+          myAnchor: .moderate,
+          myBase: .moderate,
+          opponentBase: .radical,
+          opponentAnchor: .radical,
+          enforceDialWindow: false,
+          rules: .v5Offline,
+          myPartyBase: .conservative,
+          opponentPartyBase: .radical,
+          using: &rng
+        )
+        let score = Scoring.scoreTurn(
+          p1Move: m1,
+          p2Move: m2,
+          p1Base: .radical,
+          p2Base: .moderate,
+          p1PartyBase: .radical,
+          p2PartyBase: .conservative,
+          rules: .v5Offline
+        )
+        yourTotal += score.p1HalfPoints
+        oppTotal += score.p2HalfPoints
+        turns.append(
+          MatchTurnTelemetry(
+            category: .monetarySurrealism,
+            yourBase: .radical,
+            opponentBase: .moderate,
+            yourPartyBase: .radical,
+            opponentPartyBase: .conservative,
+            useDualPartyScoring: true,
+            yourMove: m1,
+            opponentMove: m2,
+            yourAnchorBefore: .radical,
+            yourDeltaHalfPoints: score.p1HalfPoints,
+            opponentDeltaHalfPoints: score.p2HalfPoints
+          )
+        )
+      }
+      let outcome: VisibleMatchOutcome =
+        yourTotal > oppTotal ? .youWon : (oppTotal > yourTotal ? .opponentWon : .draw)
+      matches.append(
+        CompletedHumanMatchRecord(
+          outcome: outcome,
+          endReason: .completed,
+          yourTotalHalfPoints: yourTotal,
+          opponentTotalHalfPoints: oppTotal,
+          turns: turns
+        )
+      )
+    }
+
+    let summary = PlayerStatsAggregator.buildSummary(from: matches)
+    // Under v4 expectations (~0.75-1.0 hp/turn), 600 v5 turns would be inflated by +150 to +250 hp!
+    // With v5 calibration, actual vs expected stays tightly centered (within +/- 12% of actual).
+    let diff = abs(summary.halfPointsAboveExpected)
+    #expect(
+      diff * 100 <= summary.expectedHalfPointsScored * 12,
+      "v5 expected calibration drifted: actual=\(summary.actualHalfPointsScored), expected=\(summary.expectedHalfPointsScored)"
+    )
+
+    // Legacy MatchTurnTelemetry JSON without party keys decodes cleanly with useDualPartyScoring == false
+    let legacyTelemetryJSON = """
+      {
+        "category": "monetarySurrealism",
+        "yourBase": 0,
+        "opponentBase": 2,
+        "yourMove": 0,
+        "opponentMove": 1,
+        "yourAnchorBefore": 0,
+        "yourDeltaHalfPoints": 4,
+        "opponentDeltaHalfPoints": 0
+      }
+      """
+    let decoded = try JSONDecoder().decode(
+      MatchTurnTelemetry.self, from: Data(legacyTelemetryJSON.utf8))
+    #expect(decoded.yourPartyBase == nil)
+    #expect(decoded.opponentPartyBase == nil)
+    #expect(decoded.useDualPartyScoring == false)
+  }
+
+  // MARK: - 15. Audit Test Gaps: Exact Boundary & Single-Pillar Tests for All 8 Parties
+
+  @Test("All 8 political parties enforce exact compass boundaries and single-pillar requirements")
+  func allEightPartiesExactBoundaryAndPillarTests() {
+    // Civic Lantern League: compass 5...13 AND >= 4 rad/lib
+    let lanternAt13 = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .liberal, .impossibleTransit: .liberal,
+      .publicSpectacle: .liberal, .parlorBureaucracy: .liberal,
+      .celestialCustoms: .conservative, .landAndIndustry: .conservative,
+      .healthAndWelfare: .conservative,
+    ])
+    #expect(PoliticalPartyCatalog.compassTotal(for: lanternAt13) == 13)
+    #expect(PoliticalPartyCatalog.civicLanternLeague.isQualified(by: lanternAt13))
+
+    let lanternAt14 = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .liberal, .impossibleTransit: .liberal,
+      .publicSpectacle: .liberal, .parlorBureaucracy: .liberal,
+      .celestialCustoms: .conservative, .landAndIndustry: .conservative,
+      .healthAndWelfare: .reactionary,
+    ])
+    #expect(PoliticalPartyCatalog.compassTotal(for: lanternAt14) == 14)
+    #expect(!PoliticalPartyCatalog.civicLanternLeague.isQualified(by: lanternAt14))
+
+    let lanternOnly3Prog = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .radical, .impossibleTransit: .radical,
+      .publicSpectacle: .radical, .parlorBureaucracy: .moderate,
+      .celestialCustoms: .moderate, .landAndIndustry: .moderate,
+      .healthAndWelfare: .moderate,
+    ])
+    #expect(PoliticalPartyCatalog.compassTotal(for: lanternOnly3Prog) == 8)
+    #expect(!PoliticalPartyCatalog.civicLanternLeague.isQualified(by: lanternOnly3Prog))
+
+    // Velvet Technocrat Caucus: compass 10...18 AND (>= 2 moderate OR >= 5 near-moderate)
+    let techFailHighCompass = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .moderate, .impossibleTransit: .moderate,
+      .publicSpectacle: .conservative, .parlorBureaucracy: .conservative,
+      .celestialCustoms: .conservative, .landAndIndustry: .conservative,
+      .healthAndWelfare: .conservative,
+    ])
+    #expect(PoliticalPartyCatalog.compassTotal(for: techFailHighCompass) == 19)
+    #expect(!PoliticalPartyCatalog.velvetTechnocratCaucus.isQualified(by: techFailHighCompass))
+
+    let techFailNoCenter = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .radical, .impossibleTransit: .radical,
+      .publicSpectacle: .radical, .parlorBureaucracy: .moderate,
+      .celestialCustoms: .reactionary, .landAndIndustry: .reactionary,
+      .healthAndWelfare: .reactionary,
+    ])
+    #expect(PoliticalPartyCatalog.compassTotal(for: techFailNoCenter) == 14)
+    #expect(!PoliticalPartyCatalog.velvetTechnocratCaucus.isQualified(by: techFailNoCenter))
+
+    // Brass Ledger Union: compass 15...23 AND Taxes right AND (Power right || Industry right)
+    let ledgerFailTaxes = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .moderate, .impossibleTransit: .conservative,
+      .publicSpectacle: .conservative, .parlorBureaucracy: .conservative,
+      .celestialCustoms: .conservative, .landAndIndustry: .conservative,
+      .healthAndWelfare: .conservative,
+    ])
+    #expect(PoliticalPartyCatalog.compassTotal(for: ledgerFailTaxes) == 20)
+    #expect(!PoliticalPartyCatalog.brassLedgerUnion.isQualified(by: ledgerFailTaxes))
+
+    let ledgerFailInstRight = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .conservative, .impossibleTransit: .conservative,
+      .publicSpectacle: .conservative, .parlorBureaucracy: .moderate,
+      .celestialCustoms: .reactionary, .landAndIndustry: .moderate,
+      .healthAndWelfare: .conservative,
+    ])
+    #expect(PoliticalPartyCatalog.compassTotal(for: ledgerFailInstRight) == 20)
+    #expect(!PoliticalPartyCatalog.brassLedgerUnion.isQualified(by: ledgerFailInstRight))
+
+    // Iron Monocle Order: compass >= 20 AND Reactionary on Borders || Power || Speech
+    let monocleFailNoReaPillar = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .reactionary, .impossibleTransit: .reactionary,
+      .publicSpectacle: .conservative, .parlorBureaucracy: .conservative,
+      .celestialCustoms: .conservative, .landAndIndustry: .reactionary,
+      .healthAndWelfare: .reactionary,
+    ])
+    #expect(PoliticalPartyCatalog.compassTotal(for: monocleFailNoReaPillar) == 25)
+    #expect(!PoliticalPartyCatalog.ironMonocleOrder.isQualified(by: monocleFailNoReaPillar))
+
+    let monocleAt19 = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .moderate, .impossibleTransit: .moderate,
+      .publicSpectacle: .moderate, .parlorBureaucracy: .conservative,
+      .celestialCustoms: .reactionary, .landAndIndustry: .conservative,
+      .healthAndWelfare: .conservative,
+    ])
+    #expect(PoliticalPartyCatalog.compassTotal(for: monocleAt19) == 19)
+    #expect(!PoliticalPartyCatalog.ironMonocleOrder.isQualified(by: monocleAt19))
+
+    // Wildcard Libertine Front: dropping to 1 civil left fails
+    let libertineFail = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .conservative, .impossibleTransit: .conservative,
+      .publicSpectacle: .radical, .parlorBureaucracy: .moderate,
+      .celestialCustoms: .moderate, .landAndIndustry: .conservative,
+      .healthAndWelfare: .conservative,
+    ])
+    #expect(!PoliticalPartyCatalog.wildcardLibertineFront.isQualified(by: libertineFail))
+
+    // Fortress Guild Populists: dropping to 1 order right fails
+    let fortressFail = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .radical, .impossibleTransit: .liberal,
+      .publicSpectacle: .moderate, .parlorBureaucracy: .moderate,
+      .celestialCustoms: .reactionary, .landAndIndustry: .moderate,
+      .healthAndWelfare: .liberal,
+    ])
+    #expect(!PoliticalPartyCatalog.fortressGuildPopulists.isQualified(by: fortressFail))
+  }
+
+  // MARK: - 16. Audit Test Gaps: Player 1 & Player 2 Visibility, 15-Turn + SD + Codable Round-Trip
+
+  @Test(
+    "Both seats see mirrored party fields, v5 runs 15 turns + sudden death, and Codable round-trips"
+  )
+  func playerTwoVisibilityFullV5MatchSuddenDeathAndCodable() throws {
+    var rng = SeededRandomNumberGenerator(seed: 1920)
+    let rules = RuleSet(
+      version: 5,
+      categoriesPerMatch: 5,
+      questionsPerCategory: 3,
+      standardTurns: 15,
+      maxSuddenDeathTurns: 3,
+      enforceDialWindow: false,
+      targetHalfPoints: 30,
+      autoPickOnTimeout: true,
+      fastForwardAutoPickThreshold: 2,
+      useDualPartyScoring: true
+    )
+
+    var state = MatchState.start(
+      p1Bases: .uniform(.radical),
+      p2Bases: .uniform(.conservative),
+      rules: rules,
+      using: &rng,
+      p1PartyId: PoliticalPartyCatalog.breadAndBarricadesID,
+      p2PartyId: PoliticalPartyCatalog.brassLedgerUnionID
+    )
+
+    let v1 = state.visibleState(for: .playerOne)
+    let v2 = state.visibleState(for: .playerTwo)
+    #expect(v1.myPartyId == PoliticalPartyCatalog.breadAndBarricadesID)
+    #expect(v1.opponentPartyId == PoliticalPartyCatalog.brassLedgerUnionID)
+    #expect(v2.myPartyId == PoliticalPartyCatalog.brassLedgerUnionID)
+    #expect(v2.opponentPartyId == PoliticalPartyCatalog.breadAndBarricadesID)
+    #expect(v1.myPartyBase == v2.opponentPartyBase)
+    #expect(v1.opponentPartyBase == v2.myPartyBase)
+    #expect(v1.myPartyBases == v2.opponentPartyBases)
+    #expect(v1.opponentPartyBases == v2.myPartyBases)
+
+    // Play 15 tied turns so the v5 match enters sudden death at 0-0
+    for turn in 0..<15 {
+      state = try MatchReducer.reduce(
+        state: state, event: .submitMove(seat: .playerOne, turnIndex: turn, ideology: .moderate)
+      ).state
+      state = try MatchReducer.reduce(
+        state: state, event: .submitMove(seat: .playerTwo, turnIndex: turn, ideology: .moderate)
+      ).state
+    }
+    #expect(state.phase == .awaitingMoves(turnIndex: 15, isSuddenDeath: true))
+
+    // v5 MatchState Codable round-trip mid-sudden-death
+    let encodedState = try JSONEncoder().encode(state)
+    let decodedState = try JSONDecoder().decode(MatchState.self, from: encodedState)
+    #expect(decodedState == state)
+
+    // Resolve sudden death turn 15 with a P2 win
+    state = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerOne, turnIndex: 15, ideology: .reactionary)
+    ).state
+    let (finished, sdRes) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerTwo, turnIndex: 15, ideology: .conservative)
+    )
+    #expect(sdRes?.isSuddenDeath == true)
+    #expect(sdRes?.p2DeltaHalfPoints ?? 0 > 0)
+    #expect(finished.phase == .finished(.winner(.playerTwo)))
+    #expect(finished.endReason == .completed)
+
+    // Legacy TurnResolution JSON without party keys decodes cleanly
+    let legacyTurnJSON = """
+      {
+        "turnIndex": 0,
+        "isSuddenDeath": false,
+        "category": "monetarySurrealism",
+        "p1Base": 0,
+        "p2Base": 1,
+        "p1Move": 0,
+        "p2Move": 1,
+        "p1AnchorAfter": 0,
+        "p2AnchorAfter": 1,
+        "p1DeltaHalfPoints": 4,
+        "p2DeltaHalfPoints": 0,
+        "p1TotalHalfPoints": 4,
+        "p2TotalHalfPoints": 0
+      }
+      """
+    let decodedTurn = try JSONDecoder().decode(
+      TurnResolution.self, from: Data(legacyTurnJSON.utf8))
+    #expect(decodedTurn.p1PartyBase == nil)
+    #expect(decodedTurn.p2PartyBase == nil)
+
+    // Legacy v4 MatchState JSON without party keys decodes cleanly
+    let legacyMatch = MatchState(p1Base: .radical, p2Base: .liberal, rules: .v4Online)
+    let matchData = try JSONEncoder().encode(legacyMatch)
+    let rawDict = try #require(
+      JSONSerialization.jsonObject(with: matchData) as? [String: Any]
+    )
+    var strippedDict = rawDict
+    strippedDict.removeValue(forKey: "p1PartyId")
+    strippedDict.removeValue(forKey: "p2PartyId")
+    strippedDict.removeValue(forKey: "p1PartyBases")
+    strippedDict.removeValue(forKey: "p2PartyBases")
+    let strippedData = try JSONSerialization.data(withJSONObject: strippedDict)
+    let decodedLegacyMatch = try JSONDecoder().decode(MatchState.self, from: strippedData)
+    #expect(decodedLegacyMatch.p1PartyId == nil)
+    #expect(decodedLegacyMatch.p2PartyId == nil)
+    #expect(decodedLegacyMatch.p1PartyBases == nil)
+    #expect(decodedLegacyMatch.p2PartyBases == nil)
   }
 }

@@ -27,7 +27,7 @@ public struct RuleSet: Codable, Hashable, Sendable {
   }
 
   public init(
-    version: Int = RuleSet.currentVersion,
+    version: Int = 3,
     categoriesPerMatch: Int = 3,
     questionsPerCategory: Int = 3,
     standardTurns: Int? = nil,
@@ -43,7 +43,7 @@ public struct RuleSet: Codable, Hashable, Sendable {
     targetHalfPoints: Int? = nil,
     autoPickOnTimeout: Bool = false,
     fastForwardAutoPickThreshold: Int? = nil,
-    useDualPartyScoring: Bool = false,
+    useDualPartyScoring: Bool? = nil,
     unalignedWinHalfPoints: Int = 2,
     personalMatchBonusHalfPoints: Int = 2,
     partyMatchBonusHalfPoints: Int = 2
@@ -64,14 +64,14 @@ public struct RuleSet: Codable, Hashable, Sendable {
     self.targetHalfPoints = targetHalfPoints
     self.autoPickOnTimeout = autoPickOnTimeout
     self.fastForwardAutoPickThreshold = fastForwardAutoPickThreshold
-    self.useDualPartyScoring = useDualPartyScoring
+    self.useDualPartyScoring = useDualPartyScoring ?? (version >= 5)
     self.unalignedWinHalfPoints = unalignedWinHalfPoints
     self.personalMatchBonusHalfPoints = personalMatchBonusHalfPoints
     self.partyMatchBonusHalfPoints = partyMatchBonusHalfPoints
   }
 
   public init(
-    version: Int = RuleSet.currentVersion,
+    version: Int = 3,
     categoriesPerMatch: Int = 3,
     questionsPerCategory: Int = 3,
     standardTurns: Int? = nil,
@@ -87,7 +87,7 @@ public struct RuleSet: Codable, Hashable, Sendable {
     targetHalfPoints: Int? = nil,
     autoPickOnTimeout: Bool = false,
     fastForwardAutoPickThreshold: Int? = nil,
-    useDualPartyScoring: Bool = false,
+    useDualPartyScoring: Bool? = nil,
     unalignedWinHalfPoints: Int = 2,
     personalMatchBonusHalfPoints: Int = 2,
     partyMatchBonusHalfPoints: Int = 2
@@ -167,7 +167,8 @@ public struct RuleSet: Codable, Hashable, Sendable {
     self.fastForwardAutoPickThreshold = try container.decodeIfPresent(
       Int.self, forKey: .fastForwardAutoPickThreshold)
     self.useDualPartyScoring =
-      try container.decodeIfPresent(Bool.self, forKey: .useDualPartyScoring) ?? false
+      try container.decodeIfPresent(Bool.self, forKey: .useDualPartyScoring)
+      ?? (self.version >= 5)
     self.unalignedWinHalfPoints =
       try container.decodeIfPresent(Int.self, forKey: .unalignedWinHalfPoints) ?? 2
     self.personalMatchBonusHalfPoints =

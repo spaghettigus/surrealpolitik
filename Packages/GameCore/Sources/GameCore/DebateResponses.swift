@@ -88,12 +88,35 @@ public struct ResponseTiers: Hashable, Sendable {
 public struct CandidateRebuttal: Codable, Hashable, Sendable {
   public let ideology: Ideology
   public let loyaltyTier: LoyaltyTier
+  public let dualAlignment: DualStanceAlignment?
   public let line: String
 
-  public init(ideology: Ideology, loyaltyTier: LoyaltyTier, line: String) {
+  public init(
+    ideology: Ideology,
+    loyaltyTier: LoyaltyTier,
+    dualAlignment: DualStanceAlignment? = nil,
+    line: String
+  ) {
     self.ideology = ideology
     self.loyaltyTier = loyaltyTier
+    self.dualAlignment = dualAlignment
     self.line = line
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case ideology
+    case loyaltyTier
+    case dualAlignment
+    case line
+  }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.ideology = try container.decode(Ideology.self, forKey: .ideology)
+    self.loyaltyTier = try container.decode(LoyaltyTier.self, forKey: .loyaltyTier)
+    self.dualAlignment = try container.decodeIfPresent(
+      DualStanceAlignment.self, forKey: .dualAlignment)
+    self.line = try container.decode(String.self, forKey: .line)
   }
 }
 
@@ -101,12 +124,35 @@ public struct CandidateRebuttal: Codable, Hashable, Sendable {
 public struct RevealPunchline: Codable, Hashable, Sendable {
   public let speaker: RelativeWinner
   public let loyaltyTier: LoyaltyTier?
+  public let dualAlignment: DualStanceAlignment?
   public let line: String
 
-  public init(speaker: RelativeWinner, loyaltyTier: LoyaltyTier?, line: String) {
+  public init(
+    speaker: RelativeWinner,
+    loyaltyTier: LoyaltyTier?,
+    dualAlignment: DualStanceAlignment? = nil,
+    line: String
+  ) {
     self.speaker = speaker
     self.loyaltyTier = loyaltyTier
+    self.dualAlignment = dualAlignment
     self.line = line
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case speaker
+    case loyaltyTier
+    case dualAlignment
+    case line
+  }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.speaker = try container.decode(RelativeWinner.self, forKey: .speaker)
+    self.loyaltyTier = try container.decodeIfPresent(LoyaltyTier.self, forKey: .loyaltyTier)
+    self.dualAlignment = try container.decodeIfPresent(
+      DualStanceAlignment.self, forKey: .dualAlignment)
+    self.line = try container.decode(String.self, forKey: .line)
   }
 }
 
@@ -159,9 +205,21 @@ public enum DebateResponses {
     yourOverallAlignment: Ideology,
     opponentPublicCategoryBase: Ideology,
     lastRevealedTurn: VisibleTurnResolution?,
-    turnIndex: Int
+    turnIndex: Int,
+    yourPartyBase: Ideology? = nil,
+    useDualPartyScoring: Bool = false
   ) -> CandidateRebuttal {
-    let tier = LoyaltyTier.tier(pick: selectedIdeology, categoryBase: yourCategoryBase)
+    let dual: DualStanceAlignment? =
+      useDualPartyScoring
+      ? dualAlignment(
+        pick: selectedIdeology, categoryBase: yourCategoryBase, partyBase: yourPartyBase)
+      : nil
+    let tier: LoyaltyTier =
+      if let dual {
+        voiceTier(for: dual)
+      } else {
+        LoyaltyTier.tier(pick: selectedIdeology, categoryBase: yourCategoryBase)
+      }
     let baseVariants = lines(for: prompt, ideology: selectedIdeology, tier: tier)
     let seed = stableHash(
       promptId: prompt.id,
@@ -175,7 +233,12 @@ public enum DebateResponses {
     let baseLine =
       pickLine(from: baseVariants, seed: seed)
       ?? fallbackLine(category: prompt.category, ideology: selectedIdeology, tier: tier)
-    return CandidateRebuttal(ideology: selectedIdeology, loyaltyTier: tier, line: baseLine)
+    return CandidateRebuttal(
+      ideology: selectedIdeology,
+      loyaltyTier: tier,
+      dualAlignment: dual,
+      line: baseLine
+    )
   }
 
   /// Deterministically builds the post-turn reveal punchline for the winning candidate (or tie).
@@ -183,7 +246,10 @@ public enum DebateResponses {
     prompt: DebatePrompt,
     resolution: VisibleTurnResolution,
     yourOverallAlignment: Ideology,
-    opponentOverallAlignment: Ideology
+    opponentOverallAlignment: Ideology,
+    yourPartyBase: Ideology? = nil,
+    opponentPartyBase: Ideology? = nil,
+    useDualPartyScoring: Bool = false
   ) -> RevealPunchline {
     let seed = stableHash(
       promptId: prompt.id,
@@ -193,6 +259,8 @@ public enum DebateResponses {
       opponentBase: opponentOverallAlignment,
       turnIndex: resolution.turnIndex
     )
+    let resolvedYourPartyBase = yourPartyBase ?? resolution.yourPartyBase
+    let resolvedOpponentPartyBase = opponentPartyBase ?? resolution.opponentPartyBase
 
     switch resolution.winner {
     case .none:
@@ -200,31 +268,68 @@ public enum DebateResponses {
         return RevealPunchline(
           speaker: .none,
           loyaltyTier: nil,
+          dualAlignment: nil,
           line: "Both lecterns fell silent! Not a single ballot hit the box."
         )
       }
       let tieLine = pickLine(from: tieDeadlockLines, seed: seed) ?? tieDeadlockLines[0]
-      return RevealPunchline(speaker: .none, loyaltyTier: nil, line: tieLine)
+      return RevealPunchline(
+        speaker: .none,
+        loyaltyTier: nil,
+        dualAlignment: nil,
+        line: tieLine
+      )
 
     case .you:
       guard let yourMove = resolution.yourMove else {
         return RevealPunchline(
           speaker: .you,
           loyaltyTier: nil,
+          dualAlignment: nil,
           line: "The rival missed the gavel, and the floor is yours."
         )
       }
-      let winTier = LoyaltyTier.tier(pick: yourMove, categoryBase: resolution.yourBase)
-      let loserBetrayed =
-        resolution.opponentMove.map {
-          LoyaltyTier.tier(pick: $0, categoryBase: resolution.opponentBase) == .betrayal
-        } ?? false
+      let winDual: DualStanceAlignment? =
+        useDualPartyScoring
+        ? dualAlignment(
+          pick: yourMove, categoryBase: resolution.yourBase, partyBase: resolvedYourPartyBase)
+        : nil
+      let winTier: LoyaltyTier =
+        if let winDual {
+          voiceTier(for: winDual)
+        } else {
+          LoyaltyTier.tier(pick: yourMove, categoryBase: resolution.yourBase)
+        }
+      let loserBetrayed: Bool =
+        if useDualPartyScoring {
+          resolution.opponentMove.map {
+            dualAlignment(
+              pick: $0,
+              categoryBase: resolution.opponentBase,
+              partyBase: resolvedOpponentPartyBase
+            ) == .crossedBoth
+          } ?? false
+        } else {
+          resolution.opponentMove.map {
+            LoyaltyTier.tier(pick: $0, categoryBase: resolution.opponentBase) == .betrayal
+          } ?? false
+        }
 
       if resolution.opponentMove == nil {
         return RevealPunchline(
           speaker: .you,
           loyaltyTier: winTier,
+          dualAlignment: winDual,
           line: "My rival froze at the podium while I carried the chamber!"
+        )
+      }
+      if winDual == .partyOnly {
+        let line = partyLineReveal(category: prompt.category, seed: seed)
+        return RevealPunchline(
+          speaker: .you,
+          loyaltyTier: winTier,
+          dualAlignment: winDual,
+          line: line
         )
       }
       if winTier == .betrayal {
@@ -232,38 +337,87 @@ public enum DebateResponses {
         let line =
           pickLine(from: variants, seed: seed)
           ?? "I betrayed my own base and still stole the floor!"
-        return RevealPunchline(speaker: .you, loyaltyTier: .betrayal, line: line)
+        return RevealPunchline(
+          speaker: .you,
+          loyaltyTier: .betrayal,
+          dualAlignment: winDual,
+          line: line
+        )
       }
       if loserBetrayed {
         let line =
           pickLine(from: loserBetrayalTaunts, seed: seed) ?? loserBetrayalTaunts[0]
-        return RevealPunchline(speaker: .you, loyaltyTier: winTier, line: line)
+        return RevealPunchline(
+          speaker: .you,
+          loyaltyTier: winTier,
+          dualAlignment: winDual,
+          line: line
+        )
       }
       let variants = lines(for: prompt, ideology: yourMove, tier: winTier)
       let line =
         pickLine(from: variants, seed: seed)
         ?? fallbackLine(category: prompt.category, ideology: yourMove, tier: winTier)
-      return RevealPunchline(speaker: .you, loyaltyTier: winTier, line: line)
+      return RevealPunchline(
+        speaker: .you,
+        loyaltyTier: winTier,
+        dualAlignment: winDual,
+        line: line
+      )
 
     case .opponent:
       guard let oppMove = resolution.opponentMove else {
         return RevealPunchline(
           speaker: .opponent,
           loyaltyTier: nil,
+          dualAlignment: nil,
           line: "You missed the bell, and the rival took the floor."
         )
       }
-      let winTier = LoyaltyTier.tier(pick: oppMove, categoryBase: resolution.opponentBase)
-      let loserBetrayed =
-        resolution.yourMove.map {
-          LoyaltyTier.tier(pick: $0, categoryBase: resolution.yourBase) == .betrayal
-        } ?? false
+      let winDual: DualStanceAlignment? =
+        useDualPartyScoring
+        ? dualAlignment(
+          pick: oppMove,
+          categoryBase: resolution.opponentBase,
+          partyBase: resolvedOpponentPartyBase
+        )
+        : nil
+      let winTier: LoyaltyTier =
+        if let winDual {
+          voiceTier(for: winDual)
+        } else {
+          LoyaltyTier.tier(pick: oppMove, categoryBase: resolution.opponentBase)
+        }
+      let loserBetrayed: Bool =
+        if useDualPartyScoring {
+          resolution.yourMove.map {
+            dualAlignment(
+              pick: $0,
+              categoryBase: resolution.yourBase,
+              partyBase: resolvedYourPartyBase
+            ) == .crossedBoth
+          } ?? false
+        } else {
+          resolution.yourMove.map {
+            LoyaltyTier.tier(pick: $0, categoryBase: resolution.yourBase) == .betrayal
+          } ?? false
+        }
 
       if resolution.yourMove == nil {
         return RevealPunchline(
           speaker: .opponent,
           loyaltyTier: winTier,
+          dualAlignment: winDual,
           line: "No ballot from your lectern? I will gladly take the applause!"
+        )
+      }
+      if winDual == .partyOnly {
+        let line = partyLineReveal(category: prompt.category, seed: seed)
+        return RevealPunchline(
+          speaker: .opponent,
+          loyaltyTier: winTier,
+          dualAlignment: winDual,
+          line: line
         )
       }
       if winTier == .betrayal {
@@ -271,19 +425,53 @@ public enum DebateResponses {
         let line =
           pickLine(from: variants, seed: seed)
           ?? "Shameless heresy, yet the gallery applauds my ambush!"
-        return RevealPunchline(speaker: .opponent, loyaltyTier: .betrayal, line: line)
+        return RevealPunchline(
+          speaker: .opponent,
+          loyaltyTier: .betrayal,
+          dualAlignment: winDual,
+          line: line
+        )
       }
       if loserBetrayed {
         let line =
           pickLine(from: loserBetrayalTaunts, seed: seed) ?? loserBetrayalTaunts[0]
-        return RevealPunchline(speaker: .opponent, loyaltyTier: winTier, line: line)
+        return RevealPunchline(
+          speaker: .opponent,
+          loyaltyTier: winTier,
+          dualAlignment: winDual,
+          line: line
+        )
       }
       let variants = lines(for: prompt, ideology: oppMove, tier: winTier)
       let line =
         pickLine(from: variants, seed: seed)
         ?? fallbackLine(category: prompt.category, ideology: oppMove, tier: winTier)
-      return RevealPunchline(speaker: .opponent, loyaltyTier: winTier, line: line)
+      return RevealPunchline(
+        speaker: .opponent,
+        loyaltyTier: winTier,
+        dualAlignment: winDual,
+        line: line
+      )
     }
+  }
+
+  private static func voiceTier(for dual: DualStanceAlignment) -> LoyaltyTier {
+    switch dual {
+    case .alignedBoth: .trueBeliever
+    case .personalOnly: .trueBeliever
+    case .partyOnly: .pivot
+    case .crossedBoth: .betrayal
+    }
+  }
+
+  private static func partyLineReveal(category: TopicCategory, seed: UInt64) -> String {
+    let topic = category.shortName.lowercased()
+    let lines = [
+      "Party whips held the line on \(topic) for +2!",
+      "Standing with the party caucus carried \(topic) for +2!",
+      "Strict caucus discipline swept \(topic) right off the floor!",
+    ]
+    return pickLine(from: lines, seed: seed) ?? lines[0]
   }
 
   // MARK: - Private Selection & Fallback Helpers
@@ -355,7 +543,7 @@ public enum DebateResponses {
     let topic = category.shortName.lowercased()
     switch tier {
     case .trueBeliever:
-      return "True \(ideology.displayName) gospel on \(topic)! Double my applause!"
+      return "The whole gallery is on its feet for \(topic)!"
     case .pivot:
       return "A clever \(ideology.displayName) pivot on \(topic) keeps the gallery guessing."
     case .betrayal:
@@ -363,7 +551,7 @@ public enum DebateResponses {
     }
   }
 
-  // MARK: - Complete 30 Prompts × 5 Ideologies × 3 Loyalty Tiers Matrix
+  // MARK: - Complete 63 Prompts × 5 Ideologies × 3 Loyalty Tiers Matrix
 
   public static let catalog: [String: [Ideology: ResponseTiers]] = [
     // MARK: Monetary Surrealism
@@ -1646,87 +1834,93 @@ public enum DebateResponses {
     // MARK: - Land & Industry (9 prompts)
     "coal-smog-tax": [
       .radical: ResponseTiers(
-        trueBeliever: ["Seize the dirty pits and bill every coal baron for ten years of soot!"],
+        trueBeliever: ["Confiscate every soot-belching foundry and scrub the docks clean!"],
         pivot: ["Slap steep soot fines on foundries and fund free tenement air scrubbers."],
-        betrayal: ["My factory donors are choking as I tax their beloved sepia smog!"]
+        betrayal: [
+          "Forgive me, mill bosses, I just billed your chimneys for a decade of black fog!"
+        ]
       ),
       .liberal: ResponseTiers(
-        trueBeliever: ["Tax every ton of coal soot and build rooftop filters plus asthma clinics!"],
+        trueBeliever: ["Levy a dockside soot fee and build clean-air infirmaries in every ward!"],
         pivot: ["Make polluters pay clean-air fees while helping small foundries convert."],
-        betrayal: ["I defended chimney smoke yesterday, yet tonight I am taxing every puff!"]
+        betrayal: ["Burn my old chimney-pride pamphlet! Tonight I am metering every furnace stack!"]
       ),
       .moderate: ResponseTiers(
-        trueBeliever: ["Phase in smokestack scrubbers over five years with modest tax credits."],
+        trueBeliever: [
+          "Install foundry filters over five years with steady municipal tax credits."
+        ],
         pivot: ["Fine the worst soot stacks while sparing mills that install filters."],
-        betrayal: ["My firebrands wanted a crusade, and I drafted a five-year chimney schedule!"]
+        betrayal: ["Who needs a smoky crusade when a five-year chimney timetable wins the floor?"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: ["Keep coal taxes low so mills stay open and paychecks stay steady!"],
         pivot: ["Let foundry guilds set voluntary soot pledges instead of new levies."],
-        betrayal: ["I marched for clean skies all spring, yet now I am shielding coal barons!"]
+        betrayal: ["Fresh air is overrated; somebody hand the coal barons a tax holiday!"]
       ),
       .reactionary: ResponseTiers(
-        trueBeliever: ["Repeal smoke ordinances! Thick coal soot is the perfume of empire!"],
+        trueBeliever: ["Repeal smoke ordinances! Thick furnace soot is the perfume of empire!"],
         pivot: ["Abolish chimney inspectors and let iron foundries burn day and night."],
-        betrayal: ["My fresh-air voters are fainting as I cheer for choking sepia smog!"]
+        betrayal: ["Hold your handkerchiefs, voters! I just voted to double the dockside smog!"]
       ),
     ],
     "royal-park-copper": [
       .radical: ResponseTiers(
-        trueBeliever: ["Not one shovel in our park! Turn idle baron estates into public greens!"],
+        trueBeliever: ["Not one pickaxe under our elms! Turn baron estates into public greens!"],
         pivot: ["Ban strip mining in the city and hand park upkeep to neighborhood guilds."],
-        betrayal: ["My mining syndicate backers are fuming as I outlaw copper shafts!"]
+        betrayal: ["Cancel the copper syndicate's dinner! I just outlawed every shaft in town!"]
       ),
       .liberal: ResponseTiers(
-        trueBeliever: ["Protect the royal park forever as a free civic sanctuary for every child!"],
+        trueBeliever: ["Lock the Grand Elm Promenade into a permanent civic sanctuary today!"],
         pivot: ["Keep the elms standing and steer copper scouts toward barren outer hills."],
-        betrayal: ["I touted ore revenues all week, yet tonight I am chaining myself to an elm!"]
+        betrayal: ["Forget my ore dividends! Catch me chaining my briefcase to the oldest elm!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: [
-          "Spare the central park and auction regulated leases on rocky outer ridges."
+          "Spare the central promenade and auction regulated leases on rocky outer ridges."
         ],
         pivot: ["Commission a geological survey before touching a single municipal tree."],
-        betrayal: ["My crowd demanded fireworks, and I proposed a calm geological survey!"]
+        betrayal: ["Nothing cools a mining riot quite like a twelve-month soil subcommittee!"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: ["Allow deep copper shafts on one park edge if magnates replant the trees!"],
         pivot: ["Lease the subsoil for treasury revenue while keeping the promenade open."],
-        betrayal: ["I swore the elms were sacred, yet now I am leasing copper rights!"]
+        betrayal: ["Trees grow back, copper coins do not! Sign the promenade subsoil lease!"]
       ),
       .reactionary: ResponseTiers(
-        trueBeliever: ["Auction the whole park to the highest syndicate! Copper beats picnics!"],
+        trueBeliever: [
+          "Auction the whole promenade for copper! Imperial wire beats Sunday picnics!"
+        ],
         pivot: ["Fell the elm grove for imperial foundries and let plebeians walk the docks."],
-        betrayal: ["My garden club is horrified as I sell the royal park for strip mining!"]
+        betrayal: ["Sorry, garden league! I just traded your favorite elm bench for copper ore!"]
       ),
     ],
     "child-hat-press": [
       .radical: ResponseTiers(
-        trueBeliever: ["Padlock child-labor mills, jail the bosses, and fund free schools today!"],
+        trueBeliever: ["Raid every midnight hat press, jail the bosses, and open free schools!"],
         pivot: ["Outlaw factory shifts under sixteen and raise adult wages to feed homes."],
-        betrayal: ["My mill-owning patrons are livid as I raid their steam hat presses!"]
+        betrayal: ["Hide the ledger, haberdashers! I just sent marshals into your steam presses!"]
       ),
       .liberal: ResponseTiers(
-        trueBeliever: ["Ban factory labor under sixteen and deploy surprise municipal inspectors!"],
+        trueBeliever: ["Ban youth mill shifts under sixteen and send surprise city inspectors!"],
         pivot: ["Move children from roaring steam presses straight into funded classrooms."],
-        betrayal: ["I praised cheap derbies yesterday, yet tonight I am banning child shifts!"]
+        betrayal: ["So much for cheap felt derbies! I am padlocking every youth night shift!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: ["Bar heavy steam presses under sixteen while allowing light shop errands."],
         pivot: ["Limit youth hours to half-days only with signed schoolhouse attendance."],
-        betrayal: ["My zealots wanted thunder, and I drafted a neat half-day shop rule!"]
+        betrayal: ["Why storm the mill when a notarized half-day attendance slip does the trick?"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: [
           "Let parents and local guilds set safe apprenticeship hours without bureaucrats!"
         ],
         pivot: ["Protect family workshops from meddling inspectors who shutter small mills."],
-        betrayal: ["I championed school desks all week, yet now I am defending mill bosses!"]
+        betrayal: ["Turns out truant officers hurt hat margins! Leave the steam presses alone!"]
       ),
       .reactionary: ResponseTiers(
-        trueBeliever: ["Keep factory floors unregulated! Early toil builds sturdy character!"],
+        trueBeliever: ["Keep factory floors unregulated! Midnight felt-pressing builds grit!"],
         pivot: ["Repeal age limits; idle urchins belong at the hat press, not in parlors."],
-        betrayal: ["My gentle voters are gasping as I defend ten-year-olds in steam presses!"]
+        betrayal: ["Throw out the schoolbooks! Apparently ten-year-olds steam the sharpest brim!"]
       ),
     ],
     "river-dye-dump": [
@@ -1735,29 +1929,29 @@ public enum DebateResponses {
           "Make textile barons drink a glass of magenta river water or lose the mill!"
         ],
         pivot: ["Fine every dye vat severely and put workers in charge of river cleanup."],
-        betrayal: ["My textile donors are furious as I shut down their magenta river pipes!"]
+        betrayal: ["Pour out the champagne, loom lords! Your neon river pipes are bricked shut!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: ["Enforce stiff river pollution fines and require sealed settling tanks!"],
         pivot: ["Bill dyehouses for every gallon dumped and restore clean harbor fishing."],
-        betrayal: ["I ignored neon trout all month, yet tonight I am fining every dye mill!"]
+        betrayal: ["Goodbye, glowing harbor carp! Tonight I am billing every textile vat!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: [
           "Give mills twelve months to install dye filters before heavy fines kick in."
         ],
         pivot: ["Split river cleanup costs between city water bonds and textile guilds."],
-        betrayal: ["My faction wanted a brawl, and I offered a twelve-month filter grace period!"]
+        betrayal: ["A glowing river is bad form, so let us politely phase in filters next year!"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: ["Modest voluntary dye guidelines beat crushing fines that kill mill jobs!"],
         pivot: ["Let the textile board self-police its pipes rather than hiring river wardens."],
-        betrayal: ["I wept for fuchsia carp yesterday, yet now I am excusing the dye mills!"]
+        betrayal: ["Who cares if the trout glow pink when the textile payroll stays in the black?"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: ["A magenta river proves our looms outproduce every rival republic!"],
         pivot: ["Outlaw river complaints; prosperous empires do not fret over pink trout."],
-        betrayal: ["My anglers are outraged as I celebrate a glowing magenta harbor!"]
+        betrayal: ["Pack up your fishing rods! Magenta water is now our official civic shade!"]
       ),
     ],
     "rail-land-grab": [
@@ -1766,91 +1960,91 @@ public enum DebateResponses {
           "Not one orchard for rail barons! Nationalize the lines and route around farms!"
         ],
         pivot: ["Block private land grabs and build public commuter rails on existing roads."],
-        betrayal: ["My railroad magnates are roaring as I cancel their orchard buyout!"]
+        betrayal: ["Cancel the Pullman toast! I just tore up the baron's orchard deed!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: [
           "Forbid private eminent domain for luxury trains and protect small growers!"
         ],
         pivot: ["Require fair jury buyouts and public transit stops if any track passes."],
-        betrayal: ["I cheered express tracks yesterday, yet now I am guarding every apple tree!"]
+        betrayal: ["Derail my own express brochure! Tonight every apple tree stays standing!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: ["Route tracks along the marsh border and pay farmers double market value."],
         pivot: ["Convene a county land tribunal before laying a single brass rail tie."],
-        betrayal: ["My base demanded passion, and I convened a tidy county land tribunal!"]
+        betrayal: ["Let the orchardists and rail kings argue before a sleepy county tribunal!"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: ["Fast express rails lift every farm's price! Pay fair value and lay track!"],
         pivot: ["Back private rail expansion with brisk compensation for willing sellers."],
-        betrayal: ["I defended small orchards all week, yet tonight I am backing the rail baron!"]
+        betrayal: ["Sorry about the cider harvest, folks! That gilded locomotive needs a shortcut!"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: [
           "Clear the orchards by decree! Grand express lines answer only to the crown!"
         ],
         pivot: ["Hand the rail syndicate full right-of-way and fine stubborn smallholders."],
-        betrayal: ["My rural voters are stunned as I bulldoze their orchards for gilded cars!"]
+        betrayal: ["Timber, apple growers! I just handed your whole valley to the rail trust!"]
       ),
     ],
     "timber-clearcut": [
       .radical: ResponseTiers(
         trueBeliever: ["Halt clear-cutting now! Put hill communities in charge of every forest!"],
         pivot: ["Ban watershed logging and fine timber syndicates for every bare hillside."],
-        betrayal: ["My lumber chiefs are pale as I lock every saw out of the watershed!"]
+        betrayal: ["Tell the sawmill kings to pack their axes! The watershed is off limits!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: [
           "Protect the watershed permanently and mandate two saplings per felled oak!"
         ],
         pivot: ["Limit logging to selective harvest zones far from drinking reservoirs."],
-        betrayal: ["I praised cheap parquet yesterday, yet tonight I am saving the watershed!"]
+        betrayal: ["Never mind cheap parquet floors! Catch me planting two oaks per stump!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: ["Allow rotational timber strips while keeping reservoir slopes untouched."],
         pivot: ["Set an annual board-foot cap audited by municipal foresters."],
-        betrayal: ["My crowd wanted drama, and I drafted a rotational board-foot cap!"]
+        betrayal: ["Nothing says bold leadership like a neatly audited rotational timber strip!"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: ["Let timber guilds harvest mature oak so builders can afford sturdy beams!"],
         pivot: ["Trim forest red tape while requiring syndicates to brace steep gullies."],
-        betrayal: ["I hugged cedar trees all spring, yet now I am cheering the sawmills!"]
+        betrayal: ["Sentiment does not build parlors! Hand the lumbermen a sharper saw!"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: [
           "Fell every oak in the hills! Grand parquet floors build imperial prestige!"
         ],
         pivot: ["Grant timber barons unrestricted axes and tell hill towns to buy boots."],
-        betrayal: ["My hillside voters are furious as I clear-cut their drinking watershed!"]
+        betrayal: ["Buy tall galoshes, hill towns! I just cleared every oak above the dam!"]
       ),
     ],
     "factory-boiler-valve": [
       .radical: ResponseTiers(
         trueBeliever: ["Give shop stewards veto power to shut any unsafe boiler on the spot!"],
         pivot: ["Mandate surprise inspections and jail owners who weld safety valves shut."],
-        betrayal: ["My industrial backers are sweating as I empower union boiler wardens!"]
+        betrayal: ["Brace yourselves, foundry bosses! Union stewards now hold the shutoff key!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: ["Deploy surprise municipal boiler inspectors and publish every violation!"],
         pivot: ["Require certified brass relief valves and fine repeat offenders heavily."],
-        betrayal: ["I mocked safety paperwork yesterday, yet now I am inspecting every boiler!"]
+        betrayal: ["So much for cutting red tape! Tonight I am inspecting every pressure gauge!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: [
           "Schedule annual certified boiler checks with clear compliance grace windows."
         ],
         pivot: ["Pair insurance-board inspections with low-interest loans for new valves."],
-        betrayal: ["My firebrands wanted fury, and I proposed an insurance-board checklist!"]
+        betrayal: ["Skip the outrage and sign this calm annual boiler-valve grace window!"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: ["Private boiler insurers already police safety without costly city squads!"],
         pivot: ["Keep inspections light so small workshops are not buried in permit fees."],
-        betrayal: ["I demanded steel safety codes all week, yet now I am cutting inspections!"]
+        betrayal: ["Too many city gauges ruin morale! Let the insurance clerks handle steam!"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: ["Abolish factory inspectors! A master's boiler room is his private castle!"],
         pivot: ["Let market reputation sort out exploding boilers without state meddling."],
-        betrayal: ["My wharf workers are stunned as I abolish every boiler safety check!"]
+        betrayal: ["Duck behind the crates, dockers! I just fired every single boiler inspector!"]
       ),
     ],
     "oil-derrick-plaza": [
@@ -1859,333 +2053,333 @@ public enum DebateResponses {
           "Ban oil rigs in civic plazas and invest public funds in clean water power!"
         ],
         pivot: ["Keep wildcatters out of Opera Plaza and tax crude windfalls heavily."],
-        betrayal: ["My petroleum patrons are sputtering as I outlaw their plaza derrick!"]
+        betrayal: ["Roll up the gusher blueprints, oil barons! Opera Plaza stays crude-free!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: ["Keep Opera Plaza for citizens and music, never for noisy brass oil rigs!"],
         pivot: ["Bar urban drilling and require full environmental bonds on outer fields."],
-        betrayal: ["I touted crude royalties yesterday, yet tonight I am saving the fountain!"]
+        betrayal: ["Forget my royalty speech! Tonight I am defending the fountain from drills!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: [
           "Forbid rigs in the plaza itself, but permit slant drilling from the docks."
         ],
         pivot: ["Put the plaza lease to a neighborhood ballot with strict noise limits."],
-        betrayal: ["My base wanted a battle, and I suggested quiet slant drilling from afar!"]
+        betrayal: ["Compromise at its finest: sideways oil pipes tucked politely behind the pier!"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: ["Tap the plaza gusher cleanly and use the royalties to cut property taxes!"],
         pivot: ["Lease a discreet brass derrick behind velvet screens to fund city roads."],
-        betrayal: ["I defended symphony acoustics all week, yet now I am drilling the plaza!"]
+        betrayal: ["Who listens to violins anyway when a velvet-draped oil rig cuts our taxes?"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: ["Erect a gilded derrick beside the orchestra! Black gold fuels empires!"],
         pivot: ["Grant the oil trust exclusive plaza rights and tell conductors to play louder."],
-        betrayal: ["My opera patrons are fainting as I put a roaring oil rig in the plaza!"]
+        betrayal: ["Bring earplugs to the symphony! I just parked a roaring derrick onstage!"]
       ),
     ],
     "mineral-monopoly": [
       .radical: ResponseTiers(
         trueBeliever: ["Shatter the steel cartel and run the foundries as a public utility!"],
         pivot: ["Prosecute price-fixing barons and break their girder trust into ten firms."],
-        betrayal: ["My steel-trust donors are furious as I swing the antitrust hammer!"]
+        betrayal: ["Sorry about the gala check, steel kings! I just swung the antitrust mallet!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: ["Enforce tough antitrust laws so no cartel can rig bridge-rivet prices!"],
         pivot: ["Split the steel trust and open public girder bids to rival workshops."],
-        betrayal: ["I praised giant foundries yesterday, yet tonight I am busting the cartel!"]
+        betrayal: ["Scratch my praise for giant mills! Tonight I am splitting the rivet cartel!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: ["Cap public-contract girder markups while letting private mergers stand."],
         pivot: ["Audit the steel trust's pricing books before breaking up any furnace."],
-        betrayal: ["My zealots wanted fireworks, and I ordered a calm pricing-book audit!"]
+        betrayal: ["No trust-busting drama for me, just a polite markup audit on bridge bolts!"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: [
           "Big integrated mills build cheaper bridges! Do not punish industrial scale!"
         ],
         pivot: ["Let rival steelmakers challenge the trust without heavy court breakups."],
-        betrayal: ["I swore to bust monopolies all week, yet now I am defending the steel trust!"]
+        betrayal: ["Turns out one giant steel cartel builds tidier girders! Case dismissed!"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: [
           "Charter the steel cartel as an official national champion for grand works!"
         ],
         pivot: ["Protect the great girder houses from upstart competitors and noisy courts."],
-        betrayal: ["My small-shop voters are howling as I crown the steel monopoly!"]
+        betrayal: ["Tough luck, small foundries! I just crowned the girder trust king of steel!"]
       ),
     ],
 
     // MARK: - Health & Welfare (9 prompts)
     "snake-oil-hospitals": [
       .radical: ResponseTiers(
-        trueBeliever: ["Shut down the snake-oil barons and open free public hospitals for all!"],
+        trueBeliever: ["Shut down the radium-syrup barons and open free ward clinics for all!"],
         pivot: ["Replace profit clinics with universal municipal wards funded by wealth taxes."],
-        betrayal: ["My patent-medicine sponsors are pale as I open free public hospitals!"]
+        betrayal: ["Pour out the glowing tonic, apothecaries! Free ward hospitals open Monday!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: ["Build a strong public health option and outlaw fraudulent glowing tonics!"],
         pivot: ["Cap medicine prices and guarantee clinic care for every working family."],
-        betrayal: ["I praised private apothecaries yesterday, yet now I am building free wards!"]
+        betrayal: ["Toss out my private-clinic pamphlets! Tonight I am opening public wards!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: ["Ban fake tonics and subsidize private clinic fees for low-wage workers."],
         pivot: ["Set honest medicine labels while partnering with charity hospitals."],
-        betrayal: ["My faction wanted revolution, and I drafted honest bottle-label standards!"]
+        betrayal: ["No radical overhaul here, just crisp ingredient stamps on every tonic jar!"]
       ),
       .conservative: ResponseTiers(
-        trueBeliever: ["Keep hospitals private and strengthen fraternal mutual-aid health clubs!"],
+        trueBeliever: ["Keep infirmaries private and strengthen fraternal mutual-aid lodges!"],
         pivot: ["Encourage charitable wards instead of swelling city health bureaucracies."],
-        betrayal: ["I marched for free clinics all week, yet now I am backing private wards!"]
+        betrayal: ["Free clinics cost too much ink! Let fraternal lodges handle the fevers!"]
       ),
       .reactionary: ResponseTiers(
-        trueBeliever: ["Abolish medical boards! Let every buyer judge his own glowing elixir!"],
+        trueBeliever: ["Abolish medical boards! Let every buyer judge his own glowing syrup!"],
         pivot: ["End public hospital budgets and leave healing to private patrons alone."],
-        betrayal: ["My doctors are horrified as I legalize unlicensed glowing snake oil!"]
+        betrayal: ["Drink up at your own risk, voters! I just legalized unlicensed radium syrup!"]
       ),
     ],
     "apprentice-debt-wipe": [
       .radical: ResponseTiers(
         trueBeliever: [
-          "Cancel every apprentice loan tonight and make trade academies tuition-free!"
+          "Burn every guild-school loan ledger tonight and make trade academies free!"
         ],
         pivot: ["Wipe out predatory academy debt and tax gilded lenders to fund classrooms."],
-        betrayal: ["My academy-lender donors are fainting as I burn their debt ledgers!"]
+        betrayal: ["Hide your promissory notes, bankers! I just torched every tuition ledger!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: [
-          "Forgive tuition debt for working graduates and cap loan interest near zero!"
+          "Forgive guild-school debt for working draftsmen and cap interest near zero!"
         ],
         pivot: ["Expand public trade grants so young machinists never borrow a dime."],
-        betrayal: ["I lectured on thrift yesterday, yet tonight I am cancelling tuition debt!"]
+        betrayal: ["Forget my stern thrift sermon! Tonight I am wiping out guild-school notes!"]
       ),
       .moderate: ResponseTiers(
-        trueBeliever: ["Tie monthly loan payments to actual wages and expand need-based grants."],
+        trueBeliever: ["Cap monthly loan bills to actual wages and expand need-based grants."],
         pivot: ["Refinance high-interest academy notes without a blanket debt wipe."],
-        betrayal: ["My crowd wanted fire, and I offered an income-capped refinancing table!"]
+        betrayal: ["Why burn the ledgers when a calm wage-capped payment chart wins votes?"]
       ),
       .conservative: ResponseTiers(
-        trueBeliever: ["Honor signed contracts! Taxpayers should not pay private academy tuition!"],
+        trueBeliever: ["Signed guild notes stand! Taxpayers should not cover private tuition!"],
         pivot: ["Cut bloated academy fees instead of asking dockers to pay others' loans."],
-        betrayal: ["I cheered apprentice relief all week, yet now I am collecting every note!"]
+        betrayal: ["Sorry, young draftsmen! A signed promissory note beats campaign sympathy!"]
       ),
       .reactionary: ResponseTiers(
-        trueBeliever: ["Garnish delinquent wages and reserve grand academies for paying families!"],
+        trueBeliever: ["Garnish overdue wages and reserve grand academies for paying houses!"],
         pivot: ["End public scholarships; higher letters belong to houses of means."],
-        betrayal: ["My young voters are furious as I garnish wages for academy lenders!"]
+        betrayal: ["Send the collectors to the drafting room! I just backed full wage garnishing!"]
       ),
     ],
     "estate-tax-pensions": [
       .radical: ResponseTiers(
         trueBeliever: [
-          "Tax grand estates heavily and guarantee dignified pensions for every elder!"
+          "Tax mansion heirlooms heavily and guarantee dignified dockworker pensions!"
         ],
         pivot: ["Break up dynastic fortunes so no retired docker ever sees a poorhouse."],
-        betrayal: ["My aristocratic backers are choking as I tax their family estates!"]
+        betrayal: ["Lock up the silver service, earls! Your heirlooms now fund elder pensions!"]
       ),
       .liberal: ResponseTiers(
-        trueBeliever: ["Fund universal old-age pensions using progressive inheritance brackets!"],
+        trueBeliever: ["Fund universal elder pensions through progressive inheritance tiers!"],
         pivot: ["Exempt modest family homes while taxing vast fortunes for elder security."],
-        betrayal: ["I defended heirs yesterday, yet tonight I am taxing grand estates!"]
+        betrayal: ["So much for sparing the grand estates! Tonight I am taxing every manor!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: ["Pair modest payroll pensions with a narrow estate tax on mega-fortunes."],
         pivot: ["Match worker retirement savings while keeping family farms untaxed."],
-        betrayal: ["My zealots wanted class war, and I protected family farms with a bracket!"]
+        betrayal: ["Spare the family farm, tax the mega-palace, and call it a tidy afternoon!"]
       ),
       .conservative: ResponseTiers(
-        trueBeliever: ["Protect family inheritances and encourage private retirement annuities!"],
+        trueBeliever: ["Shield family heirlooms and promote private retirement annuities!"],
         pivot: ["Keep estate taxes low so family workshops survive from parent to child."],
-        betrayal: ["I promised grand pensions all week, yet now I am slashing estate taxes!"]
+        betrayal: ["Forget the pension rally! Hand the mansion heirs a spotless tax receipt!"]
       ),
       .reactionary: ResponseTiers(
-        trueBeliever: ["Abolish estate taxes! Old age is a family duty, not a state stipend!"],
+        trueBeliever: ["Repeal inheritance duties! Old age is a household duty, not a stipend!"],
         pivot: ["Shield noble inheritances completely and close municipal pension offices."],
-        betrayal: ["My retired voters are stunned as I abolish old-age pensions!"]
+        betrayal: ["Close the pension window, stevedores! Tonight the earls keep every diamond!"]
       ),
     ],
     "milk-adulteration": [
       .radical: ResponseTiers(
         trueBeliever: ["Jail chalk-peddling creamery bosses and run pure city dairies for wards!"],
         pivot: ["Confiscate tainted vats on sight and guarantee free pure milk for nurseries."],
-        betrayal: ["My dairy-syndicate backers are sweating as I raid their chalk vats!"]
+        betrayal: ["Dump the chalk buckets, dairy lords! City marshals just seized your vats!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: ["Deploy city chemists to test every creamery and jail repeat cheaters!"],
         pivot: ["Require sealed purity stamps on every bottle sold in tenement wards."],
-        betrayal: ["I complained about food rules yesterday, yet now I am jailing milk cheats!"]
+        betrayal: ["Never mind deregulated groceries! Tonight I am sending chemists to dairies!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: [
           "Levy steep fines for watered milk and post inspection grades on shop doors."
         ],
         pivot: ["Spot-check wholesale creameries without burying honest farms in forms."],
-        betrayal: ["My crowd wanted pitchforks, and I hung tidy letter grades on shop doors!"]
+        betrayal: ["No dairy pitchforks from me, just a neat letter grade on the shop window!"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: [
           "Let grocers and civil courts punish bad dairies without new city chemists!"
         ],
         pivot: ["Keep fines sensible so honest small creameries stay in business."],
-        betrayal: ["I demanded pure nurseries all week, yet now I am cutting milk tests!"]
+        betrayal: ["City chemists cost a fortune! Let shoppers taste-test the chalk themselves!"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: ["Abolish food inspectors! Caveat emptor builds sharp shoppers!"],
         pivot: ["Keep city chemists out of private creameries and let merchants blend freely."],
-        betrayal: ["My parents are outraged as I defend chalk-watered nursery milk!"]
+        betrayal: ["Enjoy your chalky cocoa, voters! I just disbanded the entire milk bureau!"]
       ),
     ],
     "orphan-workhouse": [
       .radical: ResponseTiers(
         trueBeliever: ["Tear down every cruel workhouse and guarantee dignified family stipends!"],
         pivot: ["Close debtor halls immediately and fund neighborhood housing and schools."],
-        betrayal: ["My austerity hawks are horrified as I bulldoze the city workhouses!"]
+        betrayal: ["Cancel the austerity banquet! I just swung a wrecking ball at the workhouse!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: ["Replace Dickensian workhouses with funded family stipends and job aid!"],
         pivot: ["Keep struggling families together at home instead of locking them in wards."],
-        betrayal: ["I praised stern charity yesterday, yet tonight I am funding stipends!"]
+        betrayal: ["Shred my stern-charity notes! Tonight I am writing monthly family stipends!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: ["Phase out workhouses with time-limited family grants and trade training."],
         pivot: ["Audit relief rolls fairly while upgrading shelters into clean hostels."],
-        betrayal: ["My firebrands wanted thunder, and I proposed audited family training grants!"]
+        betrayal: ["Let us settle this calmly with audited hostel upgrades and trade vouchers!"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: ["Tie relief to honest work and let parish charities guide local aid!"],
         pivot: ["Reform harsh shelters without creating permanent cash stipends."],
-        betrayal: ["I championed family grants all week, yet now I am defending work tests!"]
+        betrayal: ["Cash stipends spoil the budget! Back to work tests and parish baskets!"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: ["Keep the workhouses stern! Easy stipends breed idle parlors!"],
         pivot: ["Expand mandatory labor halls so every penny of charity is earned in sweat."],
-        betrayal: ["My gentle voters are gasping as I praise harsh stone workhouses!"]
+        betrayal: ["Dust off the stone labor halls! Apparently stern gruel builds character!"]
       ),
     ],
     "rent-strike-freeze": [
       .radical: ResponseTiers(
         trueBeliever: ["Freeze rents now, ban winter evictions, and build social housing blocks!"],
         pivot: ["Cap tenement leases sharply and fine landlords who cut winter coal heat."],
-        betrayal: ["My real-estate donors are howling as I freeze every tenement rent!"]
+        betrayal: ["Sorry about your lease hike, landlords! Every tenement rent is frozen solid!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: ["Pass emergency winter rent caps and fund coal vouchers for tenants!"],
         pivot: ["Stop gouging during shortages while expanding affordable apartment loans."],
-        betrayal: ["I defended landlords yesterday, yet tonight I am capping winter rents!"]
+        betrayal: ["Toss out my landlord-guild toast! Tonight I am capping winter leases!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: [
           "Ban sudden winter hikes above inflation and fund heating aid for needy homes."
         ],
         pivot: ["Mediate rent strikes through housing boards without permanent freezes."],
-        betrayal: ["My base demanded a barricade, and I offered an inflation-indexed cap!"]
+        betrayal: ["No barricade needed when an inflation-indexed lease board calms the hall!"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: ["Rent freezes kill new building! Let landlords price leases and add flats!"],
         pivot: ["Help families buy coal directly instead of meddling with lease contracts."],
-        betrayal: ["I marched with rent strikers all week, yet now I am lifting rent caps!"]
+        betrayal: ["Bring extra blankets, tenants! I just lifted every winter rent ceiling!"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: [
           "Break the rent strike with bailiffs! Property rights outrank winter frost!"
         ],
         pivot: ["Outlaw tenant unions and enforce every lease hike to the last farthing."],
-        betrayal: ["My tenement voters are livid as I send bailiffs against rent strikers!"]
+        betrayal: ["Clear the stairwells, rent strikers! I just sent the bailiffs up the block!"]
       ),
     ],
     "asylum-reform": [
       .radical: ResponseTiers(
         trueBeliever: ["Empty the locked stone wards and build free community care in every ward!"],
         pivot: ["Outlaw involuntary charity lockups and fund patient-led neighborhood clinics."],
-        betrayal: ["My stern wardens are stunned as I unlock every stone asylum gate!"]
+        betrayal: ["Hand over the brass ring, wardens! I just unlocked every stone charity hall!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: [
           "Fund modern neighborhood clinics and trained nurses instead of bleak halls!"
         ],
         pivot: ["Replace overcrowded asylums with audited community care and family support."],
-        betrayal: ["I ignored asylum budgets yesterday, yet tonight I am funding clinics!"]
+        betrayal: ["Rip up my austerity ledger! Tonight I am funding neighborhood care clinics!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: [
           "Modernize existing hospitals while opening outpatient clinics in busy wards."
         ],
         pivot: ["Pair doctor-led reform with strict oversight of both wards and clinics."],
-        betrayal: ["My zealots wanted drama, and I proposed balanced outpatient oversight!"]
+        betrayal: ["Why pick sides when balanced outpatient oversight keeps everyone polite?"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: [
           "Keep structured residential wards for safety and let charities run clinics!"
         ],
         pivot: ["Upgrade sanitation in current halls without expensive new bureaus."],
-        betrayal: ["I demanded community clinics all week, yet now I am backing stone wards!"]
+        betrayal: ["New bureaus cost too much! Fresh whitewash on the stone halls will do!"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: [
           "Keep the stone wards locked tight! Orderly streets outrank parlor theories!"
         ],
         pivot: ["Expand stern custodial halls and cut experimental clinic grants."],
-        betrayal: ["My doctors are horrified as I lock down the old stone asylums!"]
+        betrayal: ["Double the iron bolts, doctors! Tonight I am expanding the stone wards!"]
       ),
     ],
     "soup-kitchen-voucher": [
       .radical: ResponseTiers(
         trueBeliever: ["Serve free hot breakfasts and lunches to every schoolchild in the city!"],
         pivot: ["Tax luxury banquets to fund warm kitchens inside every tenement school."],
-        betrayal: ["My frugal bankers are choking as I fund universal hot school lunches!"]
+        betrayal: ["Tighten your belts, frugal bankers! Free hot lunches hit every schoolroom!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: ["Fund hot school lunches in every ward! Hungry kids cannot learn sums!"],
         pivot: ["Hire local cooks to run clean municipal cafeterias in public schools."],
-        betrayal: ["I trimmed school budgets yesterday, yet tonight I am serving hot soup!"]
+        betrayal: ["Forget my lean-budget speech! Grab a ladle and fill every school bowl!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: ["Provide free lunches for needy families and low-cost trays for the rest."],
         pivot: ["Pilot school kitchens in the poorest wards and audit meal costs yearly."],
-        betrayal: ["My crowd wanted passion, and I wrote a sliding-scale lunch-tray pilot!"]
+        betrayal: ["A bold vision of compromise: sliding-scale soup trays with annual audits!"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: [
           "Meals belong at the family table and parish kitchen, not on city payrolls!"
         ],
         pivot: ["Give tax relief to working parents instead of running city cafeterias."],
-        betrayal: ["I cheered school kitchens all week, yet now I am cutting the soup fund!"]
+        betrayal: ["Turn off the school kettles! Parish baskets can handle the arithmetic hour!"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: ["Close public soup lines! State stew weakens parental discipline!"],
         pivot: ["Leave school meals to private charity baskets and trim treasury rolls."],
-        betrayal: ["My teachers are furious as I cancel hot lunches for hungry pupils!"]
+        betrayal: ["Pack your own crusts, pupils! I just shut down every municipal soup pot!"]
       ),
     ],
     "factory-injury-fund": [
       .radical: ResponseTiers(
         trueBeliever: ["Force bosses to fund full lifelong wages for every injured worker!"],
         pivot: ["Create a union-run injury fund paid strictly by corporate profits."],
-        betrayal: ["My factory owners are pale as I bill them for full injury pensions!"]
+        betrayal: ["Open the corporate vault, mill bosses! Injured hands get lifelong wages!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: ["Mandate an employer-funded injury pension with guaranteed medical care!"],
         pivot: ["No machinist should trade a limb for a cheap pocket watch and dismissal."],
-        betrayal: ["I praised lean payrolls yesterday, yet tonight I am mandating injury funds!"]
+        betrayal: ["Scrap my lean-payroll pledge! Tonight every mill pays into the injury fund!"]
       ),
       .moderate: ResponseTiers(
         trueBeliever: [
           "Establish a joint employer-and-state injury pool with fair disability tiers."
         ],
         pivot: ["Require accident insurance for hazardous mills while capping court fees."],
-        betrayal: ["My firebrands wanted fury, and I drafted a tidy joint accident pool!"]
+        betrayal: ["Nothing settles a factory floor faster than a tidy joint disability table!"]
       ),
       .conservative: ResponseTiers(
         trueBeliever: [
           "Encourage private workplace accident policies instead of a state payroll tax!"
         ],
         pivot: ["Let guilds and owners negotiate injury terms without rigid city schedules."],
-        betrayal: ["I fought for injured dockers all week, yet now I am opposing the fund!"]
+        betrayal: ["Mandatory injury pools pinch profits! Let guilds haggle their own terms!"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: ["Workers accept workshop risk when they sign on! Reject mandatory funds!"],
         pivot: ["Shield mill owners from injury levies so our ironworks beat foreign rivals."],
-        betrayal: ["My machinists are howling as I hand them a pocket watch and a dismissal!"]
+        betrayal: ["Enjoy the brass pocket watch, machinists! I just killed the injury pension!"]
       ),
     ],
   ]

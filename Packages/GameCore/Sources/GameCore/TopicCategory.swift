@@ -11,6 +11,18 @@ public enum TopicCategory: String, CaseIterable, Codable, CodingKeyRepresentable
 
   public var id: String { rawValue }
 
+  public static let legacyFive: [TopicCategory] = [
+    .monetarySurrealism,
+    .impossibleTransit,
+    .publicSpectacle,
+    .parlorBureaucracy,
+    .celestialCustoms,
+  ]
+
+  public static func categories(forRulesVersion version: Int) -> [TopicCategory] {
+    version <= 4 ? legacyFive : allCases
+  }
+
   public var displayName: String {
     switch self {
     case .monetarySurrealism: "Taxes & Currency"
@@ -200,7 +212,8 @@ public struct TopicSchedule: Codable, Hashable, Sendable {
     from pool: [DebatePrompt] = DebatePrompts.all,
     excludedPromptIds: Set<String> = [],
     preferredCategories: [TopicCategory] = [],
-    priorCategories: Set<TopicCategory> = []
+    priorCategories: Set<TopicCategory> = [],
+    allowedCategories: [TopicCategory]? = nil
   ) -> TopicSchedule {
     DebatePrompts.drawSchedule(
       categoriesCount: categoriesCount,
@@ -211,7 +224,8 @@ public struct TopicSchedule: Codable, Hashable, Sendable {
       from: pool,
       excludedPromptIds: excludedPromptIds,
       preferredCategories: preferredCategories,
-      priorCategories: priorCategories
+      priorCategories: priorCategories,
+      allowedCategories: allowedCategories
     )
   }
 }

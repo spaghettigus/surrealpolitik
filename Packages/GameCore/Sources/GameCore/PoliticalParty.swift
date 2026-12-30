@@ -119,7 +119,7 @@ public struct PoliticalParty: Codable, Hashable, Sendable, Identifiable {
         .publicSpectacle: overall.shifted(by: -1),
         .parlorBureaucracy: overall,
         .celestialCustoms: overall.shifted(by: 1),
-        .landAndIndustry: overall,
+        .landAndIndustry: overall.shifted(by: -1),
         .healthAndWelfare: overall,
       ],
       defaultBase: overall
@@ -350,7 +350,7 @@ public enum PoliticalPartyCatalog {
     shortName: "Horned Up",
     tagline: "Repeal gravity, charge the podium, answer to no caucus.",
     crestSymbol: "flame.fill",
-    requirementsSummary: "Always eligible. Anchors 5 arenas to your leaning with 2 wild shifts.",
+    requirementsSummary: "Always eligible. Anchors 4 arenas to your leaning with 3 wild shifts.",
     isAlwaysEligible: true,
     fixedPlatform: nil
   )

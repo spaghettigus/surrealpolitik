@@ -277,7 +277,7 @@ struct Track3DPartyAndV5ServerTests {
         #expect(base == fixed.base(for: cat))
       }
     } else {
-      // Horned Up anchors 5 arenas to overall alignment with 2 shifted wild arenas.
+      // Horned Up anchors 4 arenas to overall alignment with 3 shifted wild arenas.
       let matchesDynamicPlatform = Ideology.allCases.contains { overall in
         let expected = computerParty.platformProfile(for: .uniform(overall))
         return oppPartyBases.allSatisfy { $0.value == expected.base(for: $0.key) }

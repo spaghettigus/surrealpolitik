@@ -103,8 +103,9 @@ struct Track3DUIAndBroadsheetTests {
   }
 
   @Test(
-    "LocalMatchDriver plays v5 dual scoring and rotates sitting-out categories across Double Down")
-  func localDriverV5DualScoringAndCategoryRotation() throws {
+    "LocalMatchDriver plays v6 Horseshoe Poll scoring and rotates sitting-out categories across Double Down"
+  )
+  func localDriverV6ScoringAndCategoryRotation() throws {
     let model = MatchFlowModel(
       seed: 2026,
       profileStore: InMemoryCandidateProfileStore(),
@@ -113,7 +114,9 @@ struct Track3DUIAndBroadsheetTests {
     model.startMatch(playSound: false)
 
     let state1 = try #require(model.visibleState)
-    #expect(model.rules == .v5Offline)
+    #expect(model.rules == .v6Offline)
+    #expect(state1.myHalfPoints == 100)
+    #expect(state1.opponentHalfPoints == 100)
     #expect(state1.myPartyId != nil)
     #expect(state1.opponentPartyId != nil)
     #expect(state1.myPartyBase != nil)
@@ -147,8 +150,19 @@ struct Track3DUIAndBroadsheetTests {
     #expect(game1Prompts.isDisjoint(with: game2Prompts))
   }
 
-  @Test("HalfPointFormatter formats v5 whole points cleanly while preserving v4 half-points")
-  func halfPointFormatterV5VsV4() {
+  @Test("HalfPointFormatter formats v6 Poll percentages cleanly while preserving v5 and v4 formats")
+  func halfPointFormatterV6V5V4() {
+    // RuleSet v6 Poll percentages (0..200 half-points -> 0%..100%)
+    #expect(HalfPointFormatter.formatScore(100, rules: .v6Offline) == "50%")
+    #expect(HalfPointFormatter.formatScore(200, rules: .v6Offline) == "100%")
+    #expect(HalfPointFormatter.formatScore(0, rules: .v6Offline) == "0%")
+    #expect(HalfPointFormatter.formatDelta(14, rules: .v6Offline) == "+7%")
+    #expect(HalfPointFormatter.formatDelta(-12, rules: .v6Offline) == "-6%")
+    #expect(HalfPointFormatter.formatDelta(0, rules: .v6Offline) == "0%")
+    #expect(HalfPointFormatter.formatSignedModifier(2) == "+1")
+    #expect(HalfPointFormatter.formatSignedModifier(-2) == "-1")
+    #expect(HalfPointFormatter.formatSignedModifier(0) == "0")
+
     #expect(HalfPointFormatter.formatScore(30, rules: .v5Offline) == "15")
     #expect(HalfPointFormatter.formatScore(6, rules: .v5Offline) == "3")
     #expect(HalfPointFormatter.formatDelta(6, rules: .v5Offline) == "+3")
@@ -364,23 +378,24 @@ struct Track3DUIAndBroadsheetTests {
         #expect(contrastRatio(w.jewelInk, w.jewelYouFill) >= 7.0, look)
         #expect(contrastRatio(w.jewelInk, w.jewelPartyFill) >= 7.0, look)
 
-        // All 5 lit & selected ideology wedge washes across every active ink
+        // All 5 lit & selected Horseshoe ideology wedge washes across every active ink (including inline Rival score ink)
         for ideology in Ideology.allCases {
           for isSelected in [false, true] {
             let fill = w.wedgeFill(for: ideology, isSelected: isSelected)
             for ink in [
               w.activeTitleInk, w.metaInk, w.baseMetaInk, w.partyMetaInk, w.winInk, w.loseInk,
+              w.jewelOppFill,
             ] {
               #expect(contrastRatio(ink, fill) >= 7.0, look)
             }
           }
         }
 
-        // Shuttered wedges, on the plain hood and where both hatch strokes cross
+        // Shuttered wedges, on the plain hood and where both hatch strokes cross (including Flip-Flop inline Rival ink)
         let opacity = BrassPinwheelView.shutterHatchOpacities(isDarkDial: w.isDarkDial)
         let hatched = blend(w.shutterHatchInk, opacity: opacity.primary, over: w.shutterFill)
         let crossed = blend(w.shutterHatchInk, opacity: opacity.cross, over: hatched)
-        for ink in [w.winInk, w.loseInk, w.lockedTitleInk] {
+        for ink in [w.winInk, w.loseInk, w.lockedTitleInk, w.jewelOppFill] {
           #expect(contrastRatio(ink, w.shutterFill) >= 7.0, look)
           #expect(contrastRatio(ink, crossed) >= 7.0, look)
         }
@@ -389,6 +404,38 @@ struct Track3DUIAndBroadsheetTests {
         for surface in [p.brassSoft, p.youGoldSurface, p.vellumElevated, p.inkOnDark] {
           #expect(contrastRatio(p.partyBrass, surface) >= 7.0, look)
         }
+      }
+    }
+  }
+
+  @Test(
+    "StageValanceBannerBar top scrim polarity stays WCAG AAA across all 9 Backdrop × Chrome pairings"
+  )
+  func stageValanceTopScrimPolarityMatchesBackdrop() {
+    let backdrops = [
+      StageCatalog.standardBroadsheetId,
+      StageCatalog.parlorEmeraldId,
+      StageCatalog.midnightGrandOperaId,
+    ]
+    let chromes = [
+      StageCatalog.fineCottonChromeId,
+      StageCatalog.parchmentGildedChromeId,
+      StageCatalog.velvetPlaybillChromeId,
+    ]
+    for backdropId in backdrops {
+      for chromeId in chromes {
+        let look = StageLook(themeId: backdropId, chromeId: chromeId)
+        let theme = SurrealpolitikTheme.resolve(for: look)
+        let isDarkBackdrop = look.resolvedThemeForRendering.isDarkBackdrop
+        let scrim = StageValanceBannerBar<EmptyView, EmptyView, EmptyView>.topScrimColor(
+          isDarkStageBackdrop: isDarkBackdrop,
+          theme: theme
+        )
+        let statusBarInk: Color = isDarkBackdrop ? .white : .black
+        #expect(
+          contrastRatio(statusBarInk, scrim) >= 7.0,
+          "Status bar scrim failed AAA for \(backdropId) + \(chromeId)"
+        )
       }
     }
   }

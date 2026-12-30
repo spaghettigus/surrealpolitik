@@ -17,6 +17,7 @@ public struct DebateView: View {
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isConfirmingBlockRival = false
+  @State private var isConfirmingLeavePractice = false
 
   public init(
     model: MatchFlowModel,
@@ -62,9 +63,24 @@ public struct DebateView: View {
       let isOppWinner = model.lastResolution?.winner == .opponent
 
       ZStack {
+        // Layer 1: Full-view edge-to-edge 1920s Theater backdrop extending under the top safe area
+        // so one continuous proscenium curtain frames Home -> Debate -> Final Tally.
+        TheaterStageBackdrop(
+          route: model.activeRoute,
+          showBoardFloor: false,
+          dimmed: model.isShowingRoadmap,
+          spotlightSide: spotlightSide,
+          ignoresTopSafeArea: true,
+          stageLook: activeStageLook,
+          isActive: stageActive
+        )
+
         VStack(spacing: 0) {
-          // Integrated PlaybillMarqueeHeader at top of DebateView (matching HomeView & MatchResultView)
-          PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
+          // Floating hanging Gazette valance banners strictly inside the top safe area
+          StageValanceBannerBar(
+            maxContentWidth: contentMaxW,
+            isDarkStageBackdrop: isDarkBackdrop
+          ) {
             topHUDLeading(isCompactSE: isCompactSE)
           } center: {
             EmptyView()
@@ -79,7 +95,7 @@ public struct DebateView: View {
             let stageW = stageProxy.size.width
             let stageH = stageProxy.size.height
 
-            // Full-height modular stage sized strictly to remaining height below PlaybillMarqueeHeader
+            // Full-height modular stage sized strictly to remaining height below top valance bar
             let floorFraction: CGFloat = isRegular ? 0.38 : arena.floorHeightFraction
             let floorH = max(180, stageH * floorFraction)
             let avatarFraction: CGFloat =
@@ -108,17 +124,6 @@ public struct DebateView: View {
             let podiumH = max(58, avatarH * 0.31)
 
             ZStack(alignment: .bottom) {
-              // Layer 1: Active-player's 5-slot Modular 1920s Theater backdrop uncovered below header!
-              TheaterStageBackdrop(
-                route: model.activeRoute,
-                showBoardFloor: false,
-                dimmed: model.isShowingRoadmap,
-                spotlightSide: spotlightSide,
-                ignoresTopSafeArea: false,
-                stageLook: activeStageLook,
-                isActive: stageActive
-              )
-
               // Layer 2: Fixed Full-Height Stage Layer (100% stationary across Turn <-> Reveal)
               ZStack(alignment: .bottom) {
                 StageFloorBand(
@@ -535,6 +540,18 @@ public struct DebateView: View {
     } message: {
       Text("Blocked candidates will not be paired with you in future online debates.")
     }
+    .confirmationDialog(
+      "Leave Practice Debate?",
+      isPresented: $isConfirmingLeavePractice,
+      titleVisibility: .visible
+    ) {
+      Button("Leave Debate", role: .destructive) {
+        model.leavePracticeMatch()
+      }
+      Button("Stay", role: .cancel) {}
+    } message: {
+      Text("Your current practice debate progress will be discarded.")
+    }
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .sensoryFeedback(.selection, trigger: model.wheelTickHapticCount) { _, _ in
       !reduceMotion
@@ -611,60 +628,45 @@ public struct DebateView: View {
     }
   }
 
-  // MARK: - Top HUD (anchored inside PlaybillMarqueeHeader)
+  // MARK: - Top HUD (anchored inside StageValanceBannerBar)
 
   private func topHUDLeading(isCompactSE: Bool) -> some View {
-    let roadmapLabel =
-      (isCompactSE && model.isOnlineMatch)
-      ? model.compactCategoryProgressLabel.replacingOccurrences(of: " · ", with: " ")
-      : model.compactCategoryProgressLabel
-
-    return HStack(spacing: isCompactSE ? 4 : (model.isOnlineMatch ? 6 : 8)) {
+    Button {
       if model.isOnlineMatch {
-        Button {
-          model.openForfeitConfirmation()
-        } label: {
-          Text("QUIT")
-            .font(.system(.caption, design: .serif, weight: .bold))
-            .tracking(0.5)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .padding(.horizontal, isCompactSE ? 7 : 9)
-            .gazetteFloatingBadge(isSquare: true)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("debate.quitButton")
-        .accessibilityLabel("Quit and forfeit debate")
+        model.openForfeitConfirmation()
+      } else if !(model.visibleState?.history.isEmpty ?? true) || model.rematchSeries != nil {
+        isConfirmingLeavePractice = true
+      } else {
+        model.leavePracticeMatch()
       }
-
-      Button {
-        model.openRoadmap()
-      } label: {
-        HStack(spacing: 3) {
-          Text(roadmapLabel.uppercased())
-            .font(.system(.caption, design: .serif, weight: .bold))
-            .tracking(0.4)
-            .monospacedDigit()
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.72)
-
-          Image(systemName: "chevron.down")
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(theme.palette.partyBrass)
-        }
-        .padding(.horizontal, isCompactSE ? 7 : (model.isOnlineMatch ? 9 : 11))
-        .gazetteFloatingBadge()
+    } label: {
+      HStack(spacing: 4) {
+        Image(systemName: model.isOnlineMatch ? "flag.fill" : "chevron.left")
+          .font(.caption2.weight(.bold))
+          .foregroundStyle(
+            model.isOnlineMatch ? theme.palette.loseCrimson : theme.palette.inkPrimary
+          )
+        Text(model.isOnlineMatch ? "FORFEIT" : "LEAVE")
+          .font(.system(.caption, design: .serif, weight: .bold))
+          .tracking(0.5)
+          .foregroundStyle(
+            model.isOnlineMatch ? theme.palette.loseCrimson : theme.palette.inkPrimary
+          )
+          .lineLimit(1)
+          .minimumScaleFactor(0.76)
       }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("debate.roadmapButton")
-      .accessibilityLabel("Topic roadmap, \(model.compactCategoryProgressLabel)")
+      .padding(.horizontal, isCompactSE ? 9 : 11)
+      .gazetteFloatingBadge()
     }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("debate.quitButton")
+    .accessibilityLabel(model.isOnlineMatch ? "Forfeit debate" : "Leave practice debate")
     .dynamicTypeSize(...DynamicTypeSize.large)
   }
 
   private func topHUDScore(isCompactSE: Bool) -> some View {
     VStack(spacing: 2.5) {
-      HStack(spacing: isCompactSE ? 5 : (model.isOnlineMatch ? 7 : 10)) {
+      HStack(spacing: isCompactSE ? 5 : 8) {
         HStack(spacing: 3) {
           Circle()
             .fill(theme.palette.youOxblood)
@@ -677,22 +679,31 @@ public struct DebateView: View {
             .minimumScaleFactor(0.74)
         }
 
+        if model.rules.usePollTugOfWar {
+          Text("|")
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(theme.palette.inkMuted)
+        }
+
         HStack(spacing: 3) {
+          Text(
+            model.rules.usePollTugOfWar
+              ? "\(model.opponentScoreText) OPP" : "OPP \(model.opponentScoreText)"
+          )
+          .font(.system(.caption, design: .serif, weight: .bold))
+          .monospacedDigit()
+          .foregroundStyle(theme.palette.inkPrimary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.74)
           Circle()
             .fill(theme.palette.oppCobalt)
             .frame(width: 7, height: 7)
-          Text("OPP \(model.opponentScoreText)")
-            .font(.system(.caption, design: .serif, weight: .bold))
-            .monospacedDigit()
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.74)
         }
       }
 
       HStack(spacing: 4) {
         crowdSwingBar
-        if let targetLabel = model.targetScoreLabel {
+        if !model.rules.usePollTugOfWar, let targetLabel = model.targetScoreLabel {
           Text(targetLabel.uppercased())
             .font(.caption2.weight(.bold))
             .monospacedDigit()
@@ -703,12 +714,14 @@ public struct DebateView: View {
         }
       }
     }
-    .padding(.horizontal, isCompactSE ? 7 : (model.isOnlineMatch ? 9 : 11))
+    .padding(.horizontal, isCompactSE ? 8 : 11)
     .gazetteFloatingBadge()
     .accessibilityIdentifier("debate.scoreLabel")
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(
-      "Score, you \(model.playerScoreText), opponent \(model.opponentScoreText)\(model.targetScoreLabel.map { ", first \($0.lowercased())" } ?? "")"
+      model.rules.usePollTugOfWar
+        ? "Live election poll, you \(model.playerScoreText), opponent \(model.opponentScoreText)"
+        : "Score, you \(model.playerScoreText), opponent \(model.opponentScoreText)\(model.targetScoreLabel.map { ", first \($0.lowercased())" } ?? "")"
     )
     .dynamicTypeSize(...DynamicTypeSize.large)
   }
@@ -721,7 +734,34 @@ public struct DebateView: View {
     let target = model.rules.targetHalfPoints
 
     return Group {
-      if let target, target > 0 {
+      if model.rules.usePollTugOfWar {
+        let total = max(1, youPts + oppPts)
+        let youShare = min(1, max(0, CGFloat(youPts) / CGFloat(total)))
+        GeometryReader { barProxy in
+          let barW = barProxy.size.width
+          ZStack(alignment: .leading) {
+            HStack(spacing: 0) {
+              Rectangle()
+                .fill(theme.palette.youOxblood)
+                .frame(width: max(2, barW * youShare))
+              Rectangle()
+                .fill(theme.palette.oppCobalt)
+                .frame(maxWidth: .infinity)
+            }
+            .animation(
+              reduceMotion ? nil : .easeOut(duration: 0.28),
+              value: model.visibleState?.history.count ?? 0
+            )
+
+            // Crisp 50% center poll needle mark
+            Rectangle()
+              .fill(theme.palette.brassGoldBright)
+              .frame(width: 1.5, height: 7)
+              .position(x: barW * 0.5, y: 2.5)
+          }
+        }
+        .frame(height: 5)
+      } else if let target, target > 0 {
         let youFrac = min(1, CGFloat(youPts) / CGFloat(target))
         let oppFrac = min(1, CGFloat(oppPts) / CGFloat(target))
         GeometryReader { barProxy in
@@ -766,7 +806,7 @@ public struct DebateView: View {
         .frame(height: 3)
       }
     }
-    .frame(maxWidth: 118)
+    .frame(maxWidth: 126)
     .accessibilityHidden(true)
   }
 
@@ -1016,10 +1056,14 @@ public struct DebateView: View {
         Group {
           if let rebuttal {
             let tint = loyaltyTint(for: rebuttal.loyaltyTier, palette: palette)
-            let stampLabel =
-              model.rules.useDualPartyScoring
-              ? (rebuttal.dualAlignment?.badgeLabel ?? rebuttal.loyaltyTier.badgeLabel)
-              : rebuttal.loyaltyTier.badgeLabel
+            let stampLabel: String =
+              if model.rules.useHorseshoeRules {
+                horseshoeStampLabel(for: rebuttal)
+              } else if model.rules.useDualPartyScoring {
+                rebuttal.dualAlignment?.badgeLabel ?? rebuttal.loyaltyTier.badgeLabel
+              } else {
+                rebuttal.loyaltyTier.badgeLabel
+              }
             let crowdLabel =
               model.rules.useDualPartyScoring
               ? (rebuttal.dualAlignment?.crowdCue ?? rebuttal.loyaltyTier.crowdCue)
@@ -1120,7 +1164,7 @@ public struct DebateView: View {
         .padding(.horizontal, 16)
         .accessibilityIdentifier("debate.pinwheelCaption")
 
-        // 5. Fixed 5-Slice Compass Dial with Rotating Brass Shutter (clears home bar cleanly on SE & Phone)
+        // 5. Fixed 5-Slice Horseshoe Compass Dial with Rotating Brass Shutter
         BrassPinwheelView(
           anchor: model.currentAnchor,
           playerBase: model.currentPlayerBase,
@@ -1137,10 +1181,86 @@ public struct DebateView: View {
           onTapSlice: { model.tapPinwheelSlice($0) },
           onTapCast: { model.castFocusedIdeology() }
         )
-        .padding(.bottom, isCompactSE ? 14 : 16)
+
+        // 6. Bottom Schedule & Stationary Key Bar directly beneath the wheel
+        HStack(spacing: 8) {
+          Button {
+            model.openRoadmap()
+          } label: {
+            HStack(spacing: 4) {
+              Text(model.compactCategoryProgressLabel.uppercased())
+                .font(.system(.caption, design: .serif, weight: .bold))
+                .tracking(0.4)
+                .monospacedDigit()
+                .foregroundStyle(theme.palette.inkPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.74)
+
+              Image(systemName: "chevron.up")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(theme.palette.partyBrass)
+            }
+            .padding(.horizontal, isCompactSE ? 10 : 12)
+            .gazetteFloatingBadge()
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("debate.roadmapButton")
+          .accessibilityLabel("Debate schedule, \(model.compactCategoryProgressLabel)")
+
+          Spacer(minLength: 4)
+
+          HStack(spacing: isCompactSE ? 6 : 8) {
+            HStack(spacing: 3) {
+              RoundedRectangle(cornerRadius: 1)
+                .fill(theme.pinwheel.baseMetaInk)
+                .overlay(
+                  RoundedRectangle(cornerRadius: 1)
+                    .stroke(palette.inkPrimary.opacity(0.45), lineWidth: 0.85)
+                )
+                .frame(width: 7, height: 7)
+              Text("YOU")
+                .foregroundStyle(palette.inkPrimary)
+            }
+            Text("|")
+              .foregroundStyle(palette.inkMuted)
+            HStack(spacing: 3) {
+              RoundedRectangle(cornerRadius: 1)
+                .fill(theme.pinwheel.jewelOppFill)
+                .overlay(
+                  RoundedRectangle(cornerRadius: 1)
+                    .stroke(palette.inkPrimary.opacity(0.45), lineWidth: 0.85)
+                )
+                .frame(width: 7, height: 7)
+              Text("RIVAL")
+                .foregroundStyle(palette.inkPrimary)
+            }
+            if model.rules.allowFlipFlop {
+              Text("·")
+                .foregroundStyle(palette.inkMuted)
+              HStack(spacing: 2) {
+                Image(systemName: "arrow.left.arrow.right")
+                  .font(.system(size: 8.5, weight: .bold))
+                Text("-1%")
+              }
+              .foregroundStyle(palette.inkSecondary)
+            }
+          }
+          .font(.system(.caption2, design: .serif, weight: .bold))
+          .lineLimit(1)
+          .minimumScaleFactor(0.76)
+          .accessibilityElement(children: .combine)
+          .accessibilityLabel(
+            model.rules.allowFlipFlop
+              ? "Key: left number is your win percent, right number is rival win percent, arrows indicate minus 1 percent flip-flop"
+              : "Key: left number is your win percent, right number is rival win percent"
+          )
+          .accessibilityIdentifier("debate.wheelKey")
+        }
+        .padding(.horizontal, isCompactSE ? 12 : 16)
+        .padding(.bottom, isCompactSE ? 6 : 8)
       }
       .frame(maxWidth: contentMaxW)
-      .padding(.top, isCompactSE ? 12 : 16)
+      .padding(.top, isCompactSE ? 10 : 12)
       .dynamicTypeSize(...typeScale.dynamicTypeCap)
     }
     .frame(maxWidth: .infinity)
@@ -1150,6 +1270,29 @@ public struct DebateView: View {
         bottomSafeInset: bottomSafeInset,
         shadowOpacity: palette.isDarkFabric ? 0.24 : 0.12
       )
+    }
+  }
+
+  private func horseshoeStampLabel(for rebuttal: CandidateRebuttal) -> String {
+    let winPts = model.winHalfPoints(for: rebuttal.ideology)
+    let swingText = HalfPointFormatter.formatDelta(winPts, rules: model.rules)
+    let isFlipFlop =
+      model.rules.allowFlipFlop
+      && !model.currentAnchor.availableDialOptions.contains(rebuttal.ideology)
+    if isFlipFlop {
+      return "FLIP-FLOP · \(swingText)"
+    }
+    switch rebuttal.dualAlignment {
+    case .alignedBoth:
+      return "BASE & PARTY · \(swingText)"
+    case .personalOnly:
+      return "YOUR STANCE · \(swingText)"
+    case .partyOnly:
+      return "PARTY LINE · \(swingText)"
+    case .crossedBoth:
+      return "CROSSED THE AISLE · \(swingText)"
+    case .none:
+      return "FLOOR STANCE · \(swingText)"
     }
   }
 

@@ -241,8 +241,12 @@ public struct ElectionContextSplashCard: View {
     if isPrimary {
       headline = "INTERNAL CABINET RACE · 0 ELECTORAL VOTES"
       detail = "Personal Rating (+/- Elo) and Presidential standing are fully active."
+    } else if banner.context == .friendMatch {
+      headline = "PERSONAL RATING ACTIVE · 0 CAMPAIGN VOTES"
+      detail =
+        "Custom friend matches apply to Personal Rating only. Campaign Votes require public matchmaking."
     } else if isExhibition {
-      headline = "0 ELO · 0 ELECTORAL VOTES"
+      headline = "0 ELO · 0 CAMPAIGN VOTES"
       detail = "Weekly friend limit reached. Rival Report Cards still update."
     } else if banner.winPartyVotes > 0 {
       let upsetTag =
@@ -321,9 +325,9 @@ public struct PartyVotesResultPlaque: View {
         "PARTY PRIMARY · 0 EV"
       case .friendMatch:
         if let bps = result.friendEfficiencyBps, bps < 10_000, bps > 0 {
-          "FRIEND MATCH · 0.33×"
+          "FRIEND 0.33× · 0 CAMPAIGN VOTES"
         } else {
-          "FRIEND MATCH"
+          "FRIEND MATCH · 0 CAMPAIGN VOTES"
         }
       case .friendSalonExhibition:
         "SALON EXHIBITION · 0 EV"

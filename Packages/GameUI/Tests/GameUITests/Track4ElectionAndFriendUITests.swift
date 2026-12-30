@@ -510,6 +510,31 @@ struct Track4ElectionAndFriendUITests {
     #expect(signOutModel.activeFriendChallenge == nil)
     #expect(signOutModel.partySwitchStatus == nil)
     #expect(signOutModel.isPollingFriendChallenge == false)
+
+    // 10. Custom guest partyId persists across modal close/reopen without altering seasonal party.
+    let guestPartyModel = Self.makeSignedInAccountModel(
+      transport: transport,
+      partyId: PoliticalPartyCatalog.hornedUpID
+    )
+    guestPartyModel.requestFriendChallenge()
+    await guestPartyModel.createFriendChallenge(
+      bases: .defaultSurrealProfile,
+      partyId: PoliticalPartyCatalog.taurineThicknecksID,
+      look: .boarMagnate,
+      stageLook: .standardBroadsheet
+    )
+    #expect(guestPartyModel.account?.partyId == PoliticalPartyCatalog.hornedUpID)
+    #expect(
+      guestPartyModel.friendChallengeStatus?.challengerPartyId
+        == PoliticalPartyCatalog.taurineThicknecksID
+    )
+    guestPartyModel.dismissModal()
+    #expect(guestPartyModel.activeModal == nil)
+    guestPartyModel.requestFriendChallenge()
+    #expect(
+      guestPartyModel.friendChallengeStatus?.challengerPartyId
+        == PoliticalPartyCatalog.taurineThicknecksID
+    )
   }
 
   @Test(

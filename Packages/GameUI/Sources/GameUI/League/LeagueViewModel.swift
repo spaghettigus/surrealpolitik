@@ -53,6 +53,7 @@ public nonisolated enum MatchupRelation: Equatable, Hashable, Sendable {
   case tie
   case defeats
   case defeatedBy
+  case clash
 }
 
 /// Owns League standings, Hall of Fame, and Meta Reports state, loading, and pure display math.
@@ -174,10 +175,12 @@ public final class LeagueViewModel {
   }
 
   public func matchupRelation(pick: Ideology, opponent: Ideology) -> MatchupRelation {
-    if pick == opponent {
-      return .tie
+    switch pick.horseshoeMatchup(against: opponent) {
+    case .mirror: .tie
+    case .defeats: .defeats
+    case .losesTo: .defeatedBy
+    case .clash: .clash
     }
-    return pick.defeats(opponent) ? .defeats : .defeatedBy
   }
 
   public var remainingQualificationMatches: Int {

@@ -129,8 +129,8 @@ public struct MatchmakingQueueSheet: View {
 
       Text(
         offer.isCapped
-          ? "Season computer cap (+\(offer.seasonCap)) reached · unrated"
-          : "Challenge an automaton now or stay queued for a human rival."
+          ? "Season computer cap (+\(offer.seasonCap)) reached · play unrated, keep waiting for a human, or cancel."
+          : "Play an automaton now (0 Campaign Votes), keep waiting for a human rival, or cancel."
       )
       .font(theme.typography.questionDetail)
       .foregroundStyle(theme.palette.inkSecondary)

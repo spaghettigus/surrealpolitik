@@ -31,132 +31,144 @@ public struct HomeView: View {
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
-      VStack(spacing: 0) {
-        PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
-          Text("SURREALPOLITIK")
-            .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
-            .tracking(isCompactSE ? 1.0 : 1.3)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-            .accessibilityAddTraits(.isHeader)
-        } center: {
-          EmptyView()
-        } trailing: {
-          HStack(spacing: 6) {
-            if let accountModel {
-              Button {
-                accountModel.openAccountOrSignIn()
-              } label: {
-                HStack(spacing: 5) {
-                  Image(
-                    systemName: accountModel.isSignedIn
-                      ? "person.crop.circle.fill" : "person.crop.circle"
-                  )
-                  .font(.caption.weight(.bold))
-                  .foregroundStyle(
-                    accountModel.isSignedIn ? theme.palette.youOxblood : theme.palette.inkSecondary
-                  )
-                  Text(accountModel.homeAccountPillTitle.uppercased())
-                    .font(.system(.caption, design: .serif, weight: .bold))
-                    .tracking(0.2)
-                    .foregroundStyle(theme.palette.inkPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.68)
+      let isDarkStage = model.playerStageLook.resolvedThemeForRendering.isDarkBackdrop
+
+      ZStack(alignment: .top) {
+        // Full-view painted 1920s theater backdrop extending into the top safe area
+        TheaterStageBackdrop(
+          route: .home,
+          showBoardFloor: false,
+          dimmed: false,
+          spotlightSide: .centerSolo,
+          ignoresTopSafeArea: true,
+          stageLook: model.playerStageLook,
+          isActive: isActive
+        )
+
+        VStack(spacing: 0) {
+          StageValanceBannerBar(
+            maxContentWidth: contentMaxW,
+            isDarkStageBackdrop: isDarkStage
+          ) {
+            Text("SURREALPOLITIK")
+              .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
+              .tracking(isCompactSE ? 1.0 : 1.3)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.82)
+              .padding(.horizontal, isCompactSE ? 8 : 10)
+              .gazetteFloatingBadge()
+              .accessibilityAddTraits(.isHeader)
+          } center: {
+            EmptyView()
+          } trailing: {
+            HStack(spacing: 6) {
+              if let accountModel {
+                Button {
+                  accountModel.openAccountOrSignIn()
+                } label: {
+                  HStack(spacing: 5) {
+                    Image(
+                      systemName: accountModel.isSignedIn
+                        ? "person.crop.circle.fill" : "person.crop.circle"
+                    )
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(
+                      accountModel.isSignedIn
+                        ? theme.palette.youOxblood : theme.palette.inkSecondary
+                    )
+                    Text(accountModel.homeAccountPillTitle.uppercased())
+                      .font(.system(.caption, design: .serif, weight: .bold))
+                      .tracking(0.2)
+                      .foregroundStyle(theme.palette.inkPrimary)
+                      .lineLimit(1)
+                      .minimumScaleFactor(0.68)
+                  }
+                  .padding(.horizontal, isCompactSE ? 8 : 10)
+                  .gazetteFloatingBadge()
+                  .layoutPriority(1)
                 }
-                .padding(.horizontal, isCompactSE ? 8 : 10)
-                .gazetteFloatingBadge()
-                .layoutPriority(1)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("home.accountButton")
+                .accessibilityLabel(
+                  accountModel.isSignedIn
+                    ? "Account, \(accountModel.homeAccountPillTitle)"
+                    : "Sign In"
+                )
+              }
+
+              Button {
+                model.toggleMute()
+              } label: {
+                Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                  .font(.footnote.weight(.bold))
+                  .foregroundStyle(theme.palette.inkPrimary)
+                  .gazetteFloatingBadge(isSquare: true)
               }
               .buttonStyle(.plain)
-              .accessibilityIdentifier("home.accountButton")
-              .accessibilityLabel(
-                accountModel.isSignedIn
-                  ? "Account, \(accountModel.homeAccountPillTitle)"
-                  : "Sign In"
-              )
+              .accessibilityIdentifier("home.muteButton")
+              .accessibilityLabel(model.isMuted ? "Unmute sound effects" : "Mute sound effects")
             }
-
-            Button {
-              model.toggleMute()
-            } label: {
-              Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(theme.palette.inkPrimary)
-                .gazetteFloatingBadge(isSquare: true)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("home.muteButton")
-            .accessibilityLabel(model.isMuted ? "Unmute sound effects" : "Mute sound effects")
           }
-        }
-        .zIndex(2)
+          .zIndex(2)
 
-        ZStack(alignment: .top) {
-          TheaterStageBackdrop(
-            route: .home,
-            showBoardFloor: false,
-            dimmed: false,
-            spotlightSide: .centerSolo,
-            ignoresTopSafeArea: false,
-            stageLook: model.playerStageLook,
-            isActive: isActive
-          )
+          ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+              // Stage viewport: fills exact room above sheet; floor, podium & avatar always grounded!
+              GeometryReader { stageProxy in
+                let stageH = stageProxy.size.height
+                let avatarH = min(max(150, stageH - 28), isRegular ? 560 : 355)
 
-          VStack(spacing: 0) {
-            // Stage viewport: fills exact room above sheet; floor, podium & avatar always grounded!
-            GeometryReader { stageProxy in
-              let stageH = stageProxy.size.height
-              let avatarH = min(max(150, stageH - 28), isRegular ? 560 : 355)
-
-              ZStack(alignment: .bottom) {
-                StageFloorBand(
-                  height: isRegular ? 64 : 44,
-                  horizontalInset: 0,
-                  stageThemeId: model.playerStageLook.resolvedThemeForRendering.id,
-                  isFootlightsEnabled: model.playerStageLook.resolvedLightingForRendering.id
-                    == StageCatalog.gildedFootlightsId,
-                  lightingId: model.playerStageLook.resolvedLightingForRendering.id
-                )
-
-                HStack(alignment: .bottom, spacing: isCompactSE ? -18 : -10) {
-                  AvatarView(
-                    look: model.playerLook,
-                    pose: .idle,
-                    mirrored: true,
-                    shoutTriggerCount: model.playerShoutCount,
-                    isActive: isActive
+                ZStack(alignment: .bottom) {
+                  StageFloorBand(
+                    height: isRegular ? 64 : 44,
+                    horizontalInset: 0,
+                    stageThemeId: model.playerStageLook.resolvedThemeForRendering.id,
+                    isFootlightsEnabled: model.playerStageLook.resolvedLightingForRendering.id
+                      == StageCatalog.gildedFootlightsId,
+                    lightingId: model.playerStageLook.resolvedLightingForRendering.id
                   )
-                  .frame(height: avatarH)
 
-                  StagePodiumView(
-                    podiumId: model.playerStageLook.resolvedPodiumForRendering.id,
-                    height: max(68, avatarH * 0.34)
-                  )
-                  .padding(.bottom, 2)
+                  HStack(alignment: .bottom, spacing: isCompactSE ? -18 : -10) {
+                    AvatarView(
+                      look: model.playerLook,
+                      pose: .idle,
+                      mirrored: true,
+                      shoutTriggerCount: model.playerShoutCount,
+                      isActive: isActive
+                    )
+                    .frame(height: avatarH)
+
+                    StagePodiumView(
+                      podiumId: model.playerStageLook.resolvedPodiumForRendering.id,
+                      height: max(68, avatarH * 0.34)
+                    )
+                    .padding(.bottom, 2)
+                  }
+                  .padding(.bottom, isRegular ? 14 : 4)
                 }
-                .padding(.bottom, isRegular ? 14 : 4)
+                .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
               }
-              .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+              homeSheet(isCompactSE: isCompactSE)
+                .frame(maxWidth: contentMaxW)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            homeSheet(isCompactSE: isCompactSE)
+            if let notice = activeBannerMessage {
+              SurrealErrorBanner(message: notice) {
+                model.dismissError()
+                accountModel?.dismissBannerNotice()
+              }
               .frame(maxWidth: contentMaxW)
+              .padding(.horizontal, 16)
+              .padding(.top, 8)
+            }
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-          if let notice = activeBannerMessage {
-            SurrealErrorBanner(message: notice) {
-              model.dismissError()
-              accountModel?.dismissBannerNotice()
-            }
-            .frame(maxWidth: contentMaxW)
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-          }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(width: w, height: h)
       }
       .frame(width: w, height: h)
     }
@@ -178,7 +190,7 @@ public struct HomeView: View {
           )
           .foregroundStyle(theme.palette.inkPrimary)
 
-        Text("5 of 7 political arenas · 15 turns · first to 15 wins")
+        Text("5 of 7 arenas · 15 turns · 50/50 live poll")
           .font(theme.typography.questionDetail)
           .foregroundStyle(theme.palette.inkSecondary)
           .multilineTextAlignment(.center)

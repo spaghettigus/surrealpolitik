@@ -161,6 +161,12 @@ public nonisolated enum HalfPointFormatter {
   }
 
   public static func formatScore(_ halfPoints: Int, rules: RuleSet) -> String {
+    if rules.usePollTugOfWar {
+      if halfPoints.isMultiple(of: 2) {
+        return "\(halfPoints / 2)%"
+      }
+      return "\(formatScore(halfPoints))%"
+    }
     if rules.useDualPartyScoring && halfPoints.isMultiple(of: 2) {
       return "\(halfPoints / 2)"
     }
@@ -176,6 +182,14 @@ public nonisolated enum HalfPointFormatter {
   }
 
   public static func formatDelta(_ halfPoints: Int, rules: RuleSet) -> String {
+    if rules.usePollTugOfWar {
+      if halfPoints == 0 { return "0%" }
+      if halfPoints.isMultiple(of: 2) {
+        let whole = halfPoints / 2
+        return whole > 0 ? "+\(whole)%" : "\(whole)%"
+      }
+      return "\(formatDelta(halfPoints))%"
+    }
     if rules.useDualPartyScoring && halfPoints.isMultiple(of: 2) {
       let whole = halfPoints / 2
       if whole == 0 { return "0" }
@@ -184,7 +198,7 @@ public nonisolated enum HalfPointFormatter {
     return formatDelta(halfPoints)
   }
 
-  /// Compact win-payoff format used on pinwheel slices (`+2`, `+1`, `+0.5`).
+  /// Compact win-payoff format used on pinwheel slices (`+7`, `+5`, `+2`, `+0.5`).
   public static func formatCompactWin(_ halfPoints: Int) -> String {
     guard halfPoints > 0 else { return "0" }
     let whole = halfPoints / 2
@@ -192,6 +206,16 @@ public nonisolated enum HalfPointFormatter {
       return "+\(whole)"
     }
     return "+\(whole).5"
+  }
+
+  /// Signed modifier format (`+1`, `-1`, `0`) for schedule metrics and breakdowns.
+  public static func formatSignedModifier(_ halfPoints: Int) -> String {
+    if halfPoints == 0 { return "0" }
+    if halfPoints.isMultiple(of: 2) {
+      let whole = halfPoints / 2
+      return whole > 0 ? "+\(whole)" : "\(whole)"
+    }
+    return formatDelta(halfPoints)
   }
 
   public static func formatMultiplier(halfPoints: Int) -> String {
@@ -415,7 +439,7 @@ public final class MatchFlowModel {
   /// An injected `driver` should share `seed`: rematches are seeded from it, so a `LocalMatchDriver`
   /// built with another seed replays its first match but not its rematches.
   public init(
-    rules: RuleSet = .v5Offline,
+    rules: RuleSet = .v6Offline,
     seed: UInt64? = nil,
     accountKey: String = ProfileAccountKey.guest,
     profileStore: any CandidateProfileStoring = UserDefaultsCandidateProfileStore(),
@@ -609,6 +633,9 @@ public final class MatchFlowModel {
   }
 
   public var targetScoreLabel: String? {
+    if rules.usePollTugOfWar {
+      return "POLL"
+    }
     guard let target = rules.targetHalfPoints else { return nil }
     return "TO \(HalfPointFormatter.formatScore(target, rules: rules))"
   }
@@ -747,6 +774,13 @@ public final class MatchFlowModel {
         }
       }
       if let focused = focusedIdeology {
+        if rules.useHorseshoeRules {
+          switch focused.horseshoeMatchup(against: currentOpponentBase) {
+          case .defeats: return .shocked
+          case .losesTo: return .smug
+          case .clash, .mirror: return .speaking
+          }
+        }
         return focused.defeats(currentOpponentBase) ? .shocked : .smug
       }
       return .idle
@@ -804,6 +838,15 @@ public final class MatchFlowModel {
     )
   }
 
+  public var isFocusedFlipFlop: Bool {
+    guard rules.allowFlipFlop, let focused = focusedIdeology else { return false }
+    return !availableOptions.contains(focused)
+  }
+
+  public var legalMoves: [Ideology] {
+    rules.allowFlipFlop ? Ideology.allCases : availableOptions
+  }
+
   public var pinwheelCaption: String {
     if isOnlineMatch && isTurnDeadlineExpired() {
       return "Time's up · Waiting for turn result"
@@ -811,8 +854,13 @@ public final class MatchFlowModel {
     if isOnlineMatch && isMyPickLockedCurrentTurn {
       return "Stance locked · Waiting for rival"
     }
+    if let focused = focusedIdeology, isFocusedFlipFlop {
+      return "Flip-Flop (-1%) · Teleports wheel to \(focused.displayName)"
+    }
     guard let transition = focusedTransition else {
-      return "Tap an open slice to preview · tap again to cast"
+      return rules.allowFlipFlop
+        ? "Tap a slice to preview · tap again to cast (shuttered = -1%)"
+        : "Tap an open slice to preview · tap again to cast"
     }
     switch transition.direction {
     case .hold:
@@ -820,12 +868,36 @@ public final class MatchFlowModel {
     case .left, .right:
       let unlocked = transition.unlocked?.displayName ?? ""
       let locked = transition.locked?.displayName ?? ""
-      return "Opens \(unlocked) · Locks \(locked)"
+      return "Opens \(unlocked) · Shutters \(locked)"
     }
   }
 
   public var revealTitle: String {
     guard let res = lastResolution else { return "" }
+    if rules.useHorseshoeRules {
+      switch res.resolutionKind {
+      case .convictionClash:
+        if res.winner == .you {
+          return
+            "Conviction Clash! (\(HalfPointFormatter.formatDelta(res.yourDeltaHalfPoints, rules: rules)))"
+        }
+        if res.winner == .opponent {
+          return
+            "Rival Wins Clash (\(HalfPointFormatter.formatDelta(res.opponentDeltaHalfPoints, rules: rules)))"
+        }
+      case .authenticMirror:
+        if res.winner == .you {
+          return
+            "Authentic Voice! (\(HalfPointFormatter.formatDelta(res.yourDeltaHalfPoints, rules: rules)))"
+        }
+        if res.winner == .opponent {
+          return
+            "Rival Authentic Voice (\(HalfPointFormatter.formatDelta(res.opponentDeltaHalfPoints, rules: rules)))"
+        }
+      case .standardWin, .deadlock, .timeout:
+        break
+      }
+    }
     switch res.winner {
     case .you:
       return
@@ -834,12 +906,47 @@ public final class MatchFlowModel {
       return
         "Opposition Carries It (\(HalfPointFormatter.formatDelta(res.opponentDeltaHalfPoints, rules: rules)))"
     case .none:
-      return rules.useDualPartyScoring ? "Tie: Deadlock (0)" : "Tie: Deadlock (0.0)"
+      return rules.usePollTugOfWar
+        ? "Tie: Deadlock (0%)"
+        : (rules.useDualPartyScoring ? "Tie: Deadlock (0)" : "Tie: Deadlock (0.0)")
     }
   }
 
   public var revealSubtitle: String {
     guard let res = lastResolution else { return "" }
+    if rules.useHorseshoeRules {
+      switch res.resolutionKind {
+      case .convictionClash:
+        return res.winner == .you
+          ? "Stronger personal & party conviction won the clash."
+          : "Rival's stronger conviction settled the clash."
+      case .authenticMirror:
+        return res.winner == .you
+          ? "Same pick! Your truer alignment broke the mirror for +1%."
+          : "Same pick! Rival's truer alignment took +1%."
+      case .deadlock:
+        if res.yourMove == nil && res.opponentMove == nil {
+          return "Both lecterns missed the bell."
+        }
+        return "Even conviction. Live polls hold steady."
+      case .timeout:
+        if res.yourMove == nil && res.opponentMove == nil {
+          return "Both lecterns missed the bell."
+        }
+        return res.winner == .you
+          ? "Opposition missed the bell."
+          : "You missed the bell."
+      case .standardWin:
+        if res.winner == .you {
+          return res.yourMoveWasFlipFlop
+            ? "Bold Flip-Flop (-1%) still swung the poll!"
+            : "Your Horseshoe counter swung the poll!"
+        }
+        return res.opponentMoveWasFlipFlop
+          ? "Rival's Flip-Flop (-1%) caught your stance."
+          : "Opposition countered your stance on the floor."
+      }
+    }
     if rules.useDualPartyScoring {
       let unalignedWin = HalfPointFormatter.formatCompactWin(rules.unalignedWinHalfPoints)
       let personalWin = HalfPointFormatter.formatCompactWin(
@@ -980,6 +1087,19 @@ public final class MatchFlowModel {
       let opponentHalfPoints =
         matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0
       let margin = yourHalfPoints - opponentHalfPoints
+      if rules.usePollTugOfWar {
+        let pollCap = max(2, rules.startingPollHalfPoints * 2)
+        let turnsPlayed = visibleState?.history.count ?? rules.standardTurns
+        if yourHalfPoints >= pollCap {
+          return "100% Landslide Sweep!"
+        } else if turnsPlayed < rules.standardTurns {
+          return "Projected Winner!"
+        } else if margin >= 32 {
+          return "Decisive Victory"
+        } else {
+          return "Narrow Victory"
+        }
+      }
       if margin >= 8 {
         return "Landslide Victory"
       } else if margin >= 4 {
@@ -987,7 +1107,19 @@ public final class MatchFlowModel {
       } else {
         return "Narrow Victory"
       }
-    case .opponentWon: return "Opposition Wins"
+    case .opponentWon:
+      if rules.usePollTugOfWar {
+        let oppHalfPoints =
+          matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0
+        let pollCap = max(2, rules.startingPollHalfPoints * 2)
+        let turnsPlayed = visibleState?.history.count ?? rules.standardTurns
+        if oppHalfPoints >= pollCap {
+          return "Opposition Landslide"
+        } else if turnsPlayed < rules.standardTurns {
+          return "Projected Defeat"
+        }
+      }
+      return "Opposition Wins"
     default: return "Deadlocked Chamber"
     }
   }
@@ -1002,6 +1134,19 @@ public final class MatchFlowModel {
       let opponentHalfPoints =
         matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0
       let margin = yourHalfPoints - opponentHalfPoints
+      if rules.usePollTugOfWar {
+        let pollCap = max(2, rules.startingPollHalfPoints * 2)
+        let turnsPlayed = visibleState?.history.count ?? rules.standardTurns
+        if yourHalfPoints >= pollCap {
+          return "Every precinct in the chamber swung your way."
+        } else if turnsPlayed < rules.standardTurns {
+          return "Mathematical knockout. Your lead cannot be caught."
+        } else if margin >= 32 {
+          return "A commanding sweep of the live election polls."
+        } else {
+          return "You edged out your rival by the narrowest margin."
+        }
+      }
       if margin >= 8 {
         return "The gallery erupts in confetti and top hats."
       } else if margin >= 4 {
@@ -1017,10 +1162,12 @@ public final class MatchFlowModel {
   }
 
   public func winHalfPoints(for ideology: Ideology) -> Int {
-    Scoring.halfPointsForWin(
+    let isFlipFlop = rules.allowFlipFlop && !currentAnchor.availableDialOptions.contains(ideology)
+    return Scoring.halfPointsForWin(
       pick: ideology,
       base: currentPlayerBase,
       partyBase: currentPlayerPartyBase,
+      isFlipFlop: isFlipFlop,
       rules: rules
     )
   }
@@ -1037,7 +1184,7 @@ public final class MatchFlowModel {
   public func strategySummary(_ strategy: ComputerStrategy) -> String {
     switch strategy {
     case .random: "Unpredictable whims inside its 3-slice window."
-    case .loyal: "Clings tightly to its 2× category base."
+    case .loyal: "Clings tightly to its personal and party stances."
     case .optimal: "Mixes Nash-weighted picks inside its 3-slice window."
     case .strategist: "Reads your window and plans ahead for upcoming topics."
     }
@@ -1531,7 +1678,9 @@ public final class MatchFlowModel {
     clearRematchState()
     let matchRules: RuleSet =
       (assistiveTimer && defaultRules.targetHalfPoints != nil)
-      ? (defaultRules.useDualPartyScoring ? .v5PracticeAccessible : .v4PracticeAccessible)
+      ? (defaultRules.useHorseshoeRules
+        ? .v6PracticeAccessible
+        : (defaultRules.useDualPartyScoring ? .v5PracticeAccessible : .v4PracticeAccessible))
       : defaultRules
     beginMatch(seed: nil, rulesOverride: matchRules)
     if playSound {
@@ -1725,15 +1874,30 @@ public final class MatchFlowModel {
     )
   }
 
+  /// Exits an offline Practice match immediately back to Home so players are never stuck mid-game.
+  public func leavePracticeMatch() {
+    guard !isOnlineMatch else {
+      openForfeitConfirmation()
+      return
+    }
+    driver.leave()
+    clearMatchProgress()
+    clearRematchState()
+    board = nil
+    isShowingRoadmap = false
+    soundPlayer.play(.paperRustle)
+    screen = .home
+  }
+
   /// Option 1 Neutral-Idle + 2-Tap Pinwheel Interaction:
-  /// - Tapping an unfocused active slice previews its matchups & next-turn rotation (with 250ms guard).
+  /// - Tapping an unfocused legal slice previews its matchups & next-turn rotation (with 250ms guard).
   /// - Tapping the already-focused slice (once the 250ms guard elapses) immediately casts it!
   public func tapPinwheelSlice(_ ideology: Ideology) {
     if isShowingElectionSplash {
       isShowingElectionSplash = false
     }
     guard !isRevealingTurn else { return }
-    guard availableOptions.contains(ideology) else {
+    guard legalMoves.contains(ideology) else {
       soundPlayer.play(.buttonTick)
       return
     }
@@ -2464,6 +2628,7 @@ public final class MatchFlowModel {
         stageDebugOnlineDebate(stage)
       case "stage3d-quiz-blind", "stage3d-party-reveal", "stage3d-wheel-turn",
         "stage3d-wheel-focused", "stage3d-wheel-bottom", "stage3d-home-party",
+        "debate-flipflop", "home-opera",
         "league-election", "online-friend-challenge", "debate-general-election",
         "debate-party-primary", "result-election":
         stageDebugTrack3D(stage)
@@ -2737,18 +2902,19 @@ public final class MatchFlowModel {
         selectedPartyIdInReveal = eval.recommendedParty.id
         screen = .quizResult
 
-      case "stage3d-wheel-turn", "stage3d-wheel-focused", "stage3d-wheel-bottom":
+      case "stage3d-wheel-turn", "stage3d-wheel-focused", "stage3d-wheel-bottom", "debate-flipflop":
         let isBottomStage = stage == "stage3d-wheel-bottom"
+        let isFlipFlopStage = stage == "debate-flipflop"
         let yourBases = CategoryBaseProfile.uniform(isBottomStage ? .moderate : .radical)
         let yourPartyBases = CategoryBaseProfile.uniform(.liberal)
         let oppBases = CategoryBaseProfile.uniform(.conservative)
         let oppPartyBases = CategoryBaseProfile.uniform(.conservative)
-        var v5Rng = SeededRandomNumberGenerator(seed: 1926)
-        let schedule = DebatePrompts.drawSchedule(rules: .v5Offline, using: &v5Rng)
-        var v5State = MatchState(
+        var v6Rng = SeededRandomNumberGenerator(seed: 1926)
+        let schedule = DebatePrompts.drawSchedule(rules: .v6Offline, using: &v6Rng)
+        var v6State = MatchState(
           p1Bases: yourBases,
           p2Bases: oppBases,
-          rules: .v5Offline,
+          rules: .v6Offline,
           schedule: schedule,
           p1StartingAnchor: isBottomStage ? .moderate : .radical,
           p2StartingAnchor: .conservative,
@@ -2765,22 +2931,22 @@ public final class MatchFlowModel {
           for (turnIdx, pair) in driftTurns.enumerated() {
             do {
               let s1 = try MatchReducer.reduce(
-                state: v5State,
+                state: v6State,
                 event: .submitMove(seat: .playerOne, turnIndex: turnIdx, ideology: pair.0)
               )
               let s2 = try MatchReducer.reduce(
                 state: s1.state,
                 event: .submitMove(seat: .playerTwo, turnIndex: turnIdx, ideology: pair.1)
               )
-              v5State = s2.state
+              v6State = s2.state
             } catch {
               assertionFailure("Debug stage3d-wheel-bottom drift turn failed: \(error)")
             }
           }
         }
-        let v5Board = MatchBoard(
-          visibleState: v5State.visibleState(for: .playerOne),
-          rules: .v5Offline,
+        let v6Board = MatchBoard(
+          visibleState: v6State.visibleState(for: .playerOne),
+          rules: .v6Offline,
           opponentLook: .vultureSenator,
           opponentName: "Vulture Senator",
           stage: activeMatchStage
@@ -2788,9 +2954,19 @@ public final class MatchFlowModel {
         playerBases = yourBases
         playerPartyId = PoliticalPartyCatalog.taurineThicknecksID
         isOnlineSession = false
-        replaceBoard(with: v5Board)
+        replaceBoard(with: v6Board)
         screen = .debate
-        focusedIdeology = stage == "stage3d-wheel-focused" ? .liberal : nil
+        if isFlipFlopStage {
+          focusedIdeology = .conservative
+        } else {
+          focusedIdeology = stage == "stage3d-wheel-focused" ? .liberal : nil
+        }
+
+      case "home-opera":
+        playerBases = splitTicketProfile
+        playerPartyId = PoliticalPartyCatalog.taurineThicknecksID
+        playerStageLook = .midnightGrandOpera
+        screen = .home
 
       case "stage3d-home-party":
         playerBases = splitTicketProfile
@@ -2818,11 +2994,11 @@ public final class MatchFlowModel {
         let oppBases =
           isPrimary ? splitTicketProfile : CategoryBaseProfile.uniform(.conservative)
         var rng = SeededRandomNumberGenerator(seed: 1926)
-        let schedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &rng)
+        let schedule = DebatePrompts.drawSchedule(rules: .v6Online, using: &rng)
         let state = MatchState(
           p1Bases: yourBases,
           p2Bases: oppBases,
-          rules: .v5Online,
+          rules: .v6Online,
           schedule: schedule,
           p1PartyId: yourParty.id,
           p2PartyId: oppParty.id,
@@ -2850,7 +3026,7 @@ public final class MatchFlowModel {
           )
         let board = MatchBoard(
           visibleState: state.visibleState(for: .playerOne),
-          rules: .v5Online,
+          rules: .v6Online,
           opponentLook: .octopusDiva,
           opponentName: "MadameVelvet",
           yourUsername: "BaronessVex",
@@ -2883,11 +3059,11 @@ public final class MatchFlowModel {
           PoliticalPartyCatalog.party(id: PoliticalPartyCatalog.taurineThicknecksID)
           ?? PoliticalPartyCatalog.all[1]
         var rng = SeededRandomNumberGenerator(seed: 1926)
-        let schedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &rng)
+        let schedule = DebatePrompts.drawSchedule(rules: .v6Online, using: &rng)
         let state = MatchState(
           p1Bases: splitTicketProfile,
           p2Bases: .uniform(.conservative),
-          rules: .v5Online,
+          rules: .v6Online,
           schedule: schedule,
           p1PartyId: yourParty.id,
           p2PartyId: oppParty.id,
@@ -2901,7 +3077,7 @@ public final class MatchFlowModel {
         replaceBoard(
           with: MatchBoard(
             visibleState: state.visibleState(for: .playerOne),
-            rules: .v5Online,
+            rules: .v6Online,
             opponentLook: .octopusDiva,
             opponentName: "MadameVelvet",
             yourUsername: "BaronessVex",
@@ -2913,8 +3089,8 @@ public final class MatchFlowModel {
         matchEnding = MatchEnding(
           outcome: .youWon,
           endReason: .completed,
-          yourTotalHalfPoints: 30,
-          opponentTotalHalfPoints: 22,
+          yourTotalHalfPoints: 136,
+          opponentTotalHalfPoints: 64,
           yourRating: ClientRatingChange(before: 1_284, after: 1_308),
           previousLifetimeBestElo: 1_512,
           electionResult: ClientMatchElectionResult(
@@ -2937,12 +3113,27 @@ public final class MatchFlowModel {
     startMatch()
     guard let localDriver = driver as? LocalMatchDriver else { return }
     let p1Pick = currentPlayerBase
-    let p2Pick: Ideology =
+    let p2Pick: Ideology
+    if rules.useHorseshoeRules {
       switch desiredWinner {
-      case .you: p1Pick.shifted(by: 1)  // p1 defeats p1+1
-      case .opponent: p1Pick.shifted(by: 2)  // p1+2 defeats p1
-      case .none: p1Pick
+      case .you:
+        p2Pick =
+          Ideology.allCases.first { p1Pick.horseshoeMatchup(against: $0) == .defeats }
+          ?? p1Pick.shifted(by: 1)
+      case .opponent:
+        p2Pick =
+          Ideology.allCases.first { p1Pick.horseshoeMatchup(against: $0) == .losesTo }
+          ?? p1Pick.shifted(by: 2)
+      case .none:
+        p2Pick = p1Pick
       }
+    } else {
+      switch desiredWinner {
+      case .you: p2Pick = p1Pick.shifted(by: 1)  // p1 defeats p1+1
+      case .opponent: p2Pick = p1Pick.shifted(by: 2)  // p1+2 defeats p1
+      case .none: p2Pick = p1Pick
+      }
+    }
     do {
       guard
         let staged = try localDriver.stageFirstTurn(playerPick: p1Pick, opponentPick: p2Pick)

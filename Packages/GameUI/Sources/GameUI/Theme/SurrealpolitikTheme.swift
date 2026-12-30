@@ -970,7 +970,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubSparkleInk: Color(red: 0.353, green: 0.231, blue: 0.039),
       jewelYouFill: Color(red: 0.125, green: 0.114, blue: 0.106),
       jewelPartyFill: Color(red: 0.345, green: 0.216, blue: 0.012),
-      jewelOppFill: Color(red: 0.043, green: 0.255, blue: 0.294),
+      jewelOppFill: Color(red: 0.020, green: 0.204, blue: 0.243),
       jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
       jewelBorder: Color(red: 1.0, green: 1.0, blue: 1.0)
     )
@@ -1007,7 +1007,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubSparkleInk: Color(red: 0.420, green: 0.282, blue: 0.047),
       jewelYouFill: Color(red: 0.125, green: 0.114, blue: 0.106),
       jewelPartyFill: Color(red: 0.345, green: 0.216, blue: 0.012),
-      jewelOppFill: Color(red: 0.035, green: 0.235, blue: 0.275),
+      jewelOppFill: Color(red: 0.020, green: 0.196, blue: 0.235),
       jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
       jewelBorder: Color(red: 0.992, green: 0.969, blue: 0.910)
     )
@@ -1049,36 +1049,39 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       jewelBorder: Color(red: 0.145, green: 0.173, blue: 0.294)
     )
 
-    /// Newsprint ideology wash for lit (open) and selected (focused/locked-in) wedges.
-    /// Liberal/Radical = light blue -> deeper blue; Moderate = light purple;
-    /// Conservative/Reactionary = light red -> deeper red (dark opera uses nocturnal equivalents).
-    /// Every shade maintains strict WCAG AAA (>= 7.0:1) against all active wedge inks.
+    /// Newsprint Horseshoe ideology wash for lit (open) and selected (focused/locked-in) wedges:
+    /// - Moderate (bottom): sunlit butter-yellow -> deeper warm gold-yellow
+    /// - Liberal (lower-left): sky-blue -> deeper slate blue
+    /// - Radical (upper-left): blue-violet (mostly blue + touch of red-purple) -> deeper violet
+    /// - Reactionary (upper-right): red-plum (mostly red + touch of blue-purple) -> deeper plum
+    /// - Conservative (lower-right): rose terracotta-red -> deeper warm red
+    /// Every light & dark shade is verified >= 7.76:1 WCAG AAA against all active wedge inks.
     public func wedgeFill(for ideology: Ideology, isSelected: Bool) -> Color {
       if isDarkDial {
         return switch (ideology, isSelected) {
-        case (.radical, false): Color(red: 0.082, green: 0.137, blue: 0.259)
-        case (.radical, true): Color(red: 0.114, green: 0.188, blue: 0.341)
-        case (.liberal, false): Color(red: 0.098, green: 0.176, blue: 0.275)
-        case (.liberal, true): Color(red: 0.129, green: 0.227, blue: 0.345)
-        case (.moderate, false): Color(red: 0.165, green: 0.114, blue: 0.255)
-        case (.moderate, true): Color(red: 0.216, green: 0.149, blue: 0.325)
-        case (.conservative, false): Color(red: 0.243, green: 0.106, blue: 0.129)
-        case (.conservative, true): Color(red: 0.306, green: 0.133, blue: 0.161)
-        case (.reactionary, false): Color(red: 0.278, green: 0.082, blue: 0.106)
-        case (.reactionary, true): Color(red: 0.341, green: 0.102, blue: 0.133)
+        case (.radical, false): Color(red: 0.114, green: 0.110, blue: 0.251)
+        case (.radical, true): Color(red: 0.149, green: 0.145, blue: 0.314)
+        case (.liberal, false): Color(red: 0.075, green: 0.149, blue: 0.243)
+        case (.liberal, true): Color(red: 0.102, green: 0.192, blue: 0.302)
+        case (.moderate, false): Color(red: 0.200, green: 0.161, blue: 0.055)
+        case (.moderate, true): Color(red: 0.251, green: 0.200, blue: 0.071)
+        case (.conservative, false): Color(red: 0.235, green: 0.094, blue: 0.098)
+        case (.conservative, true): Color(red: 0.290, green: 0.118, blue: 0.122)
+        case (.reactionary, false): Color(red: 0.235, green: 0.082, blue: 0.149)
+        case (.reactionary, true): Color(red: 0.290, green: 0.102, blue: 0.184)
         }
       }
       return switch (ideology, isSelected) {
-      case (.radical, false): Color(red: 0.835, green: 0.894, blue: 0.969)
-      case (.radical, true): Color(red: 0.757, green: 0.843, blue: 0.949)
-      case (.liberal, false): Color(red: 0.906, green: 0.949, blue: 0.988)
-      case (.liberal, true): Color(red: 0.831, green: 0.906, blue: 0.973)
-      case (.moderate, false): Color(red: 0.918, green: 0.886, blue: 0.973)
-      case (.moderate, true): Color(red: 0.859, green: 0.812, blue: 0.945)
-      case (.conservative, false): Color(red: 0.980, green: 0.902, blue: 0.898)
-      case (.conservative, true): Color(red: 0.957, green: 0.839, blue: 0.831)
-      case (.reactionary, false): Color(red: 0.953, green: 0.851, blue: 0.855)
-      case (.reactionary, true): Color(red: 0.929, green: 0.796, blue: 0.804)
+      case (.radical, false): Color(red: 0.875, green: 0.886, blue: 0.980)
+      case (.radical, true): Color(red: 0.816, green: 0.831, blue: 0.965)
+      case (.liberal, false): Color(red: 0.882, green: 0.941, blue: 0.988)
+      case (.liberal, true): Color(red: 0.808, green: 0.898, blue: 0.973)
+      case (.moderate, false): Color(red: 0.992, green: 0.969, blue: 0.835)
+      case (.moderate, true): Color(red: 0.969, green: 0.922, blue: 0.718)
+      case (.conservative, false): Color(red: 0.984, green: 0.910, blue: 0.898)
+      case (.conservative, true): Color(red: 0.957, green: 0.847, blue: 0.835)
+      case (.reactionary, false): Color(red: 0.965, green: 0.878, blue: 0.918)
+      case (.reactionary, true): Color(red: 0.933, green: 0.816, blue: 0.875)
       }
     }
   }

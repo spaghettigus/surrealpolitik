@@ -16,7 +16,7 @@ public struct TopicRoadmapSheet: View {
   public init(
     state: PlayerVisibleMatchState,
     currentAnchor: Ideology,
-    rules: RuleSet = .v5Offline,
+    rules: RuleSet = .v6Offline,
     onDismiss: @escaping () -> Void
   ) {
     self.state = state
@@ -43,7 +43,15 @@ public struct TopicRoadmapSheet: View {
             .lineLimit(1)
             .minimumScaleFactor(0.8)
 
-          if let target = rules.targetHalfPoints {
+          if rules.usePollTugOfWar {
+            Text("50/50 POLL · \(rules.standardTurns) TURNS")
+              .font(theme.typography.jewelBadge)
+              .monospacedDigit()
+              .foregroundStyle(theme.palette.youGoldDeep)
+              .lineLimit(1)
+              .minimumScaleFactor(0.75)
+              .accessibilityIdentifier("roadmap.targetSubtitle")
+          } else if let target = rules.targetHalfPoints {
             Text(
               "FIRST TO \(HalfPointFormatter.formatScore(target, rules: rules)) · \(rules.standardTurns) TURNS"
             )
@@ -55,7 +63,7 @@ public struct TopicRoadmapSheet: View {
             .accessibilityIdentifier("roadmap.targetSubtitle")
           }
         }
-        .padding(.horizontal, 92)
+        .padding(.horizontal, 84)
 
         HStack {
           Button {
@@ -76,6 +84,12 @@ public struct TopicRoadmapSheet: View {
       BroadsheetDoubleRule()
         .padding(.horizontal, 18)
         .padding(.bottom, 8)
+
+      if rules.useHorseshoeRules {
+        horseshoeKeyStrip
+          .padding(.horizontal, 18)
+          .padding(.bottom, 8)
+      }
 
       ScrollView {
         VStack(spacing: 14) {
@@ -148,7 +162,14 @@ public struct TopicRoadmapSheet: View {
           .accessibilityLabel("\(statusPillText.lowercased()), \(stepWord.lowercased()) from wheel")
       }
 
-      if rules.useDualPartyScoring {
+      if rules.useHorseshoeRules {
+        horseshoeMetricsStrip(
+          yourBase: yourBase,
+          yourPartyBase: yourPartyBase,
+          oppBase: oppBase,
+          oppPartyBase: oppPartyBase
+        )
+      } else if rules.useDualPartyScoring {
         VStack(alignment: .leading, spacing: 5) {
           HStack(spacing: 6) {
             if yourBase == yourPartyBase {
@@ -250,6 +271,121 @@ public struct TopicRoadmapSheet: View {
         )
     }
     .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
+  }
+
+  private var horseshoeKeyStrip: some View {
+    HStack(spacing: 8) {
+      HStack(spacing: 4) {
+        RoundedRectangle(cornerRadius: 1.5)
+          .fill(theme.pinwheel.activeTitleInk)
+          .overlay(
+            RoundedRectangle(cornerRadius: 1.5)
+              .stroke(theme.palette.inkPrimary.opacity(0.45), lineWidth: 0.85)
+          )
+          .frame(width: 8, height: 8)
+        Text("YOU")
+          .foregroundStyle(theme.palette.inkPrimary)
+      }
+      Text("|")
+        .foregroundStyle(theme.palette.inkMuted)
+      HStack(spacing: 4) {
+        RoundedRectangle(cornerRadius: 1.5)
+          .fill(theme.pinwheel.jewelOppFill)
+          .overlay(
+            RoundedRectangle(cornerRadius: 1.5)
+              .stroke(theme.palette.inkPrimary.opacity(0.45), lineWidth: 0.85)
+          )
+          .frame(width: 8, height: 8)
+        Text("RIVAL")
+          .foregroundStyle(theme.palette.inkPrimary)
+      }
+      Spacer(minLength: 4)
+      Text("BASE +5 · PERSONAL ±1 · PARTY ±1 · FLIP -1")
+        .foregroundStyle(theme.palette.inkSecondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.68)
+    }
+    .font(theme.typography.jewelBadge)
+    .padding(.horizontal, 10)
+    .padding(.vertical, 5)
+    .background(
+      theme.palette.vellumSheet,
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+    )
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel(
+      "Legend: You versus Rival arena win swings per ideology. Base plus 5, Personal plus or minus 1, Party plus or minus 1, shuttered Flip-Flop minus 1."
+    )
+    .accessibilityIdentifier("roadmap.horseshoeLegend")
+  }
+
+  private func horseshoeMetricsStrip(
+    yourBase: Ideology,
+    yourPartyBase: Ideology?,
+    oppBase: Ideology,
+    oppPartyBase: Ideology?
+  ) -> some View {
+    let ordered: [Ideology] = [.radical, .liberal, .moderate, .conservative, .reactionary]
+    return HStack(spacing: 4) {
+      ForEach(ordered, id: \.self) { ideology in
+        let yourPts = Scoring.halfPointsForWin(
+          pick: ideology,
+          base: yourBase,
+          partyBase: yourPartyBase,
+          isFlipFlop: false,
+          rules: rules
+        )
+        let oppPts = Scoring.halfPointsForWin(
+          pick: ideology,
+          base: oppBase,
+          partyBase: oppPartyBase,
+          isFlipFlop: false,
+          rules: rules
+        )
+        let yourCompact = HalfPointFormatter.formatCompactWin(yourPts)
+        let oppCompact = HalfPointFormatter.formatCompactWin(oppPts)
+        let fill = theme.pinwheel.wedgeFill(for: ideology, isSelected: false)
+
+        VStack(spacing: 2) {
+          Text(ideology.shortAbbreviation.uppercased())
+            .font(.system(.caption2, design: .serif, weight: .bold))
+            .foregroundStyle(theme.pinwheel.activeTitleInk)
+            .lineLimit(1)
+            .minimumScaleFactor(0.74)
+
+          HStack(spacing: 2) {
+            Text(yourCompact)
+              .foregroundStyle(theme.pinwheel.activeTitleInk)
+            Text("|")
+              .foregroundStyle(theme.pinwheel.activeTitleInk.opacity(0.45))
+            Text(oppCompact)
+              .foregroundStyle(theme.pinwheel.jewelOppFill)
+          }
+          .font(.system(.caption2, design: .default, weight: .heavy))
+          .monospacedDigit()
+          .lineLimit(1)
+          .minimumScaleFactor(0.68)
+        }
+        .padding(.vertical, 5)
+        .padding(.horizontal, 2)
+        .frame(maxWidth: .infinity)
+        .background(
+          fill,
+          in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+        )
+        .overlay(
+          RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+            .stroke(theme.palette.inkPrimary.opacity(0.24), lineWidth: 0.9)
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(ideology.displayName): You \(yourCompact), Rival \(oppCompact)")
+      }
+    }
+    .accessibilityIdentifier("roadmap.horseshoeMetrics")
   }
 
   private var personalWinText: String {

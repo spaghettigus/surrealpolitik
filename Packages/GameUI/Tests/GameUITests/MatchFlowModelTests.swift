@@ -57,19 +57,94 @@ struct MatchFlowModelTests {
     #expect(model.ballotCastHapticCount == 2)
   }
 
-  @Test("Locked slice taps are ignored cleanly")
-  func lockedSliceIsIgnored() {
-    let model = MatchFlowModel(
+  @Test("Legacy v5 ignores locked slices; v6 focuses and casts shuttered Flip-Flop moves")
+  func lockedSliceAndV6FlipFlop() {
+    // 1. Legacy v5 (allowFlipFlop == false): shuttered slice is ignored cleanly
+    let v5Model = MatchFlowModel(
+      rules: .v5Offline,
       seed: 42,
       profileStore: InMemoryCandidateProfileStore(),
       soundPlayer: SilentSoundPlayer()
     )
-    model.startMatch()
-    let locked = model.currentAnchor.shifted(by: 2)
-    #expect(!model.availableOptions.contains(locked))
-    model.tapPinwheelSlice(locked)
-    #expect(model.focusedIdeology == nil)
-    #expect(!model.isRevealingTurn)
+    v5Model.startMatch()
+    let v5Locked = v5Model.currentAnchor.shifted(by: 2)
+    #expect(!v5Model.availableOptions.contains(v5Locked))
+    v5Model.tapPinwheelSlice(v5Locked)
+    #expect(v5Model.focusedIdeology == nil)
+    #expect(!v5Model.isRevealingTurn)
+
+    // 2. Default v6 (allowFlipFlop == true): shuttered slice focuses as Flip-Flop and casts on 2nd tap
+    let clock = ContinuousClock()
+    var now = clock.now
+    let v6Model = MatchFlowModel(
+      seed: 42,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .milliseconds(250),
+      nowProvider: { now }
+    )
+    v6Model.startMatch()
+    let flipTarget = v6Model.currentAnchor.shifted(by: 2)
+    #expect(!v6Model.availableOptions.contains(flipTarget))
+    #expect(v6Model.legalMoves.contains(flipTarget))
+    let untaxedWinPts = Scoring.halfPointsForWin(
+      pick: flipTarget,
+      base: v6Model.currentPlayerBase,
+      partyBase: v6Model.currentPlayerPartyBase,
+      isFlipFlop: false,
+      rules: v6Model.rules
+    )
+    let taxedWinPts = v6Model.winHalfPoints(for: flipTarget)
+    #expect(taxedWinPts == max(v6Model.rules.minWinHalfPoints, untaxedWinPts - 2))
+
+    v6Model.tapPinwheelSlice(flipTarget)
+    #expect(v6Model.focusedIdeology == flipTarget)
+    #expect(v6Model.isFocusedFlipFlop == true)
+    #expect(v6Model.pinwheelCaption.contains("Flip-Flop"))
+
+    // 250ms focus guard protects against accidental double-tap on Flip-Flop too
+    now = now.advanced(by: .milliseconds(100))
+    v6Model.tapPinwheelSlice(flipTarget)
+    #expect(!v6Model.isRevealingTurn)
+
+    now = now.advanced(by: .milliseconds(200))
+    v6Model.tapPinwheelSlice(flipTarget)
+    #expect(v6Model.isRevealingTurn)
+    #expect(v6Model.lastResolution?.yourMove == flipTarget)
+    #expect(v6Model.lastResolution?.yourMoveWasFlipFlop == true)
+    #expect(v6Model.lastResolution?.yourAnchorAfter == flipTarget)
+    if v6Model.lastResolution?.winner == .you {
+      #expect(v6Model.lastResolution?.yourDeltaHalfPoints == taxedWinPts)
+    }
+  }
+
+  @Test("Practice Leave button and Party Reveal Close exit cleanly to Home without hardstuck state")
+  func antiHardstuckExitsToHome() {
+    let store = InMemoryCandidateProfileStore()
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: store,
+      soundPlayer: SilentSoundPlayer()
+    )
+    let originalParty = model.activeParty.id
+
+    // Practice match -> leavePracticeMatch() returns cleanly to Home
+    model.startMatch(playSound: false)
+    #expect(model.screen == .debate)
+    model.leavePracticeMatch()
+    #expect(model.screen == .home)
+    #expect(model.visibleState == nil)
+
+    // Quiz -> PartyReveal -> exitQuizToHome() returns cleanly to Home without overwriting saved party
+    model.openAlignmentQuiz(questionsPerCategory: 1)
+    while model.screen == .quiz {
+      model.selectQuizAnswer(.conservative)
+      model.advanceQuiz()
+    }
+    #expect(model.screen == .quizResult)
+    model.exitQuizToHome()
+    #expect(model.screen == .home)
+    #expect(model.activeParty.id == originalParty)
   }
 
   @Test("Alignment Quiz offers 3 questions per category across all 5 ideologies")
@@ -185,6 +260,7 @@ struct MatchFlowModelTests {
       var now = clock.now
       let sound = SilentSoundPlayer()
       let model = MatchFlowModel(
+        rules: .standardOffline,
         seed: seed,
         profileStore: InMemoryCandidateProfileStore(),
         soundPlayer: sound,
@@ -349,11 +425,13 @@ struct MatchFlowModelTests {
       soundPlayer: SilentSoundPlayer(),
       launchConfiguration: MatchLaunchConfiguration(initialSeed: 1924, initialStage: "reveal-tie")
     )
-    #expect(tieModel.revealTitle == "Tie: Deadlock (0)")
+    #expect(tieModel.revealTitle == "Tie: Deadlock (0%)")
     #expect(!tieModel.revealTitle.contains("—"))
   }
 
-  @Test("Margin-scaled outcomeTitle distinguishes narrow, decisive, and landslide wins")
+  @Test(
+    "Margin-scaled outcomeTitle distinguishes narrow, decisive, and landslide wins across v6 and v5"
+  )
   func marginScaledOutcomeTitles() {
     final class StubDriver: MatchDriving {
       var sink: (@MainActor (MatchUpdate) -> Void)?
@@ -363,9 +441,14 @@ struct MatchFlowModelTests {
       func leave() {}
     }
 
-    func titleForMargin(yourHalfPoints: Int, oppHalfPoints: Int) -> String {
+    func titleForMargin(
+      rules: RuleSet,
+      yourHalfPoints: Int,
+      oppHalfPoints: Int
+    ) -> String {
       let driver = StubDriver()
       let model = MatchFlowModel(
+        rules: rules,
         seed: 1,
         profileStore: InMemoryCandidateProfileStore(),
         soundPlayer: SilentSoundPlayer(),
@@ -384,11 +467,181 @@ struct MatchFlowModelTests {
       return model.outcomeTitle
     }
 
-    #expect(titleForMargin(yourHalfPoints: 5, oppHalfPoints: 4) == "Narrow Victory")
-    #expect(titleForMargin(yourHalfPoints: 7, oppHalfPoints: 4) == "Narrow Victory")
-    #expect(titleForMargin(yourHalfPoints: 8, oppHalfPoints: 4) == "Decisive Victory")
-    #expect(titleForMargin(yourHalfPoints: 11, oppHalfPoints: 4) == "Decisive Victory")
-    #expect(titleForMargin(yourHalfPoints: 12, oppHalfPoints: 4) == "Landslide Victory")
+    // RuleSet v6 Live Poll (0..200 scale) — exact 30 Narrow vs 32 Decisive boundary & 100% Sweep
+    #expect(
+      titleForMargin(rules: .v6Offline, yourHalfPoints: 115, oppHalfPoints: 85) == "Narrow Victory")
+    #expect(
+      titleForMargin(rules: .v6Offline, yourHalfPoints: 116, oppHalfPoints: 84)
+        == "Decisive Victory")
+    #expect(
+      titleForMargin(rules: .v6Offline, yourHalfPoints: 200, oppHalfPoints: 0)
+        == "100% Landslide Sweep!")
+
+    // RuleSet v6 Mathematical Knockout (< 15 turns played) & 100% Landslide Defeat
+    func titleWithTurns(
+      outcome: VisibleMatchOutcome,
+      turnsPlayed: Int,
+      yourHalfPoints: Int,
+      oppHalfPoints: Int
+    ) -> String {
+      let driver = StubDriver()
+      let model = MatchFlowModel(
+        rules: .v6Offline,
+        seed: 7,
+        profileStore: InMemoryCandidateProfileStore(),
+        soundPlayer: SilentSoundPlayer(),
+        driver: driver
+      )
+      var rng = SeededRandomNumberGenerator(seed: 7)
+      var state = MatchState.start(
+        p1Bases: .defaultSurrealProfile,
+        p2Bases: .uniform(.conservative),
+        rules: .v6Offline,
+        using: &rng
+      )
+      for t in 0..<turnsPlayed {
+        let p1 = state.availableOptions(for: .playerOne)[0]
+        let p2 = state.availableOptions(for: .playerTwo)[0]
+        if let s1 = try? MatchReducer.reduce(
+          state: state, event: .submitMove(seat: .playerOne, turnIndex: t, ideology: p1)
+        ),
+          let s2 = try? MatchReducer.reduce(
+            state: s1.state, event: .submitMove(seat: .playerTwo, turnIndex: t, ideology: p2)
+          )
+        {
+          state = s2.state
+        }
+      }
+      let board = MatchBoard(
+        visibleState: state.visibleState(for: .playerOne),
+        rules: .v6Offline,
+        opponentLook: .vultureSenator,
+        opponentName: "Rival"
+      )
+      driver.sink?(.started(board))
+      driver.sink?(
+        .finished(
+          MatchEnding(
+            outcome: outcome,
+            endReason: .completed,
+            yourTotalHalfPoints: yourHalfPoints,
+            opponentTotalHalfPoints: oppHalfPoints
+          )
+        )
+      )
+      return model.outcomeTitle
+    }
+
+    #expect(
+      titleWithTurns(outcome: .youWon, turnsPlayed: 8, yourHalfPoints: 164, oppHalfPoints: 36)
+        == "Projected Winner!"
+    )
+    #expect(
+      titleWithTurns(outcome: .opponentWon, turnsPlayed: 8, yourHalfPoints: 36, oppHalfPoints: 164)
+        == "Projected Defeat"
+    )
+    #expect(
+      titleWithTurns(outcome: .opponentWon, turnsPlayed: 15, yourHalfPoints: 0, oppHalfPoints: 200)
+        == "Opposition Landslide"
+    )
+
+    // Legacy RuleSet v5 scale
+    #expect(
+      titleForMargin(rules: .v5Offline, yourHalfPoints: 5, oppHalfPoints: 4) == "Narrow Victory")
+    #expect(
+      titleForMargin(rules: .v5Offline, yourHalfPoints: 7, oppHalfPoints: 4) == "Narrow Victory")
+    #expect(
+      titleForMargin(rules: .v5Offline, yourHalfPoints: 8, oppHalfPoints: 4) == "Decisive Victory")
+    #expect(
+      titleForMargin(rules: .v5Offline, yourHalfPoints: 11, oppHalfPoints: 4) == "Decisive Victory")
+    #expect(
+      titleForMargin(rules: .v5Offline, yourHalfPoints: 12, oppHalfPoints: 4) == "Landslide Victory"
+    )
+  }
+
+  @Test(
+    "v6 Conviction Clash and Authentic Mirror reveal titles, and leavePracticeMatch ignores online matches"
+  )
+  func v6RevealTitlesAndOnlineLeaveGuard() {
+    final class StubDriver: MatchDriving {
+      var sink: (@MainActor (MatchUpdate) -> Void)?
+      func attach(_ sink: @escaping @MainActor (MatchUpdate) -> Void) { self.sink = sink }
+      func begin(_ request: MatchRequest) {}
+      func submit(turnIndex: Int, ideology: Ideology) {}
+      func leave() {}
+    }
+
+    let driver = StubDriver()
+    let model = MatchFlowModel(
+      rules: .v6Offline,
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      driver: driver
+    )
+    var rng = SeededRandomNumberGenerator(seed: 1926)
+    let state = MatchState.start(
+      p1Bases: .uniform(.liberal),
+      p2Bases: .uniform(.conservative),
+      rules: .v6Online,
+      using: &rng
+    )
+    let onlineBoard = MatchBoard(
+      visibleState: state.visibleState(for: .playerOne),
+      rules: .v6Online,
+      opponentLook: .vultureSenator,
+      opponentName: "Rival",
+      isOnline: true
+    )
+    driver.sink?(.started(onlineBoard))
+    #expect(model.screen == .debate)
+    #expect(model.isOnlineMatch == true)
+
+    // leavePracticeMatch() must be a safe no-op during an online match
+    model.leavePracticeMatch()
+    #expect(model.screen == .debate)
+    #expect(model.visibleState != nil)
+
+    let prompt = state.currentPrompt ?? DebatePrompts.all[0]
+    let clashWin = VisibleTurnResolution(
+      turnIndex: 0,
+      isSuddenDeath: false,
+      category: state.currentCategory,
+      prompt: prompt,
+      yourBase: .liberal,
+      opponentBase: .conservative,
+      yourMove: .liberal,
+      opponentMove: .conservative,
+      yourAnchorAfter: .liberal,
+      opponentAnchorAfter: .conservative,
+      yourDeltaHalfPoints: 12,
+      opponentDeltaHalfPoints: -12,
+      yourTotalHalfPoints: 112,
+      opponentTotalHalfPoints: 88,
+      resolutionKind: .convictionClash
+    )
+    driver.sink?(.resolved(clashWin, onlineBoard))
+    #expect(model.revealTitle == "Conviction Clash! (+6%)")
+
+    let mirrorWin = VisibleTurnResolution(
+      turnIndex: 1,
+      isSuddenDeath: false,
+      category: state.currentCategory,
+      prompt: prompt,
+      yourBase: .liberal,
+      opponentBase: .conservative,
+      yourMove: .liberal,
+      opponentMove: .liberal,
+      yourAnchorAfter: .liberal,
+      opponentAnchorAfter: .liberal,
+      yourDeltaHalfPoints: 2,
+      opponentDeltaHalfPoints: -2,
+      yourTotalHalfPoints: 114,
+      opponentTotalHalfPoints: 86,
+      resolutionKind: .authenticMirror
+    )
+    driver.sink?(.resolved(mirrorWin, onlineBoard))
+    #expect(model.revealTitle == "Authentic Voice! (+1%)")
   }
 
   @Test("MatchLaunchConfiguration parses --surrealpolitik-arena-preset cleanly")

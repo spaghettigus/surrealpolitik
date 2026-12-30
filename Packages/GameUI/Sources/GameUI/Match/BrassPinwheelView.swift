@@ -187,11 +187,11 @@ public struct BrassPinwheelView: View {
     let hubDiameter = diameter * 0.24
     let isDarkDial = theme.pinwheel.isDarkDial
 
-    // Reserve invariant vertical rim padding so moving anchors or bonus seals never shift
-    // the debate curtain or surrounding HUD between turns (`visual-rules.md` steady rule).
-    let topPad: CGFloat = 32
-    let bottomPad: CGFloat = 34
-    let sidePad: CGFloat = diameter < 220 ? 34 : 38
+    // Compact invariant rim padding: zero floating outer-rim bonus seals, keeping ONLY the sole
+    // 216° Rival Teal Window Arc + tiny ◆ RIVAL anchor marker cleanly clear of surrounding chrome.
+    let topPad: CGFloat = 22
+    let bottomPad: CGFloat = 20
+    let sidePad: CGFloat = diameter < 220 ? 22 : 26
     let centerYOffset = (topPad - bottomPad) * 0.5
 
     ZStack {
@@ -288,9 +288,11 @@ public struct BrassPinwheelView: View {
           .rotationEffect(.degrees(shutterRotationDegrees))
           .allowsHitTesting(false)
 
-        // Focused/locked-in crisp 2.4pt Gazette frame sits cleanly on top of spokes
+        // Focused/locked-in crisp 2.4pt Gazette frame sits cleanly on top of spokes (including Flip-Flops!)
         ForEach(slots) { slot in
-          if slot.isActive && (focused == slot.ideology || lockedInPick == slot.ideology) {
+          if (slot.isActive || rules.allowFlipFlop)
+            && (focused == slot.ideology || lockedInPick == slot.ideology)
+          {
             PinwheelWedgeShape(
               startAngle: .degrees(slot.centerDegrees - 36.0),
               endAngle: .degrees(slot.centerDegrees + 36.0)
@@ -340,28 +342,12 @@ public struct BrassPinwheelView: View {
           .offset(y: centerYOffset)
       }
 
-      // 5. Rival Anchor Diamond Placard (standalone when no bonus badge shares its fixed slice)
-      if let oppSlot = opponentAnchorSlot, bonusBadge(for: oppSlot.ideology) == nil {
+      // 5. Sole Rival Anchor Diamond Placard (all per-player scores live inline inside every wedge!)
+      if let oppSlot = opponentAnchorSlot {
         rivalAnchorPointer(slot: oppSlot, radius: radius)
           .offset(y: centerYOffset)
           .allowsHitTesting(false)
           .accessibilityHidden(true)
-      }
-
-      // 6. Gazette 2pt outer-rim bonus seals pinned at each fixed slice's polar angle
-      ForEach(slots) { slot in
-        if let badge = bonusBadge(for: slot.ideology) {
-          let isSameSlotAsRival = opponentAnchorSlot?.ideology == slot.ideology
-          outerRimBonusBadge(
-            badge,
-            slot: slot,
-            radius: radius,
-            includeRivalChip: isSameSlotAsRival
-          )
-          .offset(y: centerYOffset)
-          .allowsHitTesting(false)
-          .accessibilityHidden(true)
-        }
       }
     }
     .frame(width: diameter + sidePad * 2, height: diameter + topPad + bottomPad)
@@ -493,7 +479,7 @@ public struct BrassPinwheelView: View {
   private func handlePolarTap(at location: CGPoint, radius: CGFloat, hubRadius: CGFloat) {
     guard
       let ideology = Self.polarIdeology(at: location, radius: radius, hubRadius: hubRadius),
-      slots.contains(where: { $0.ideology == ideology && $0.isActive })
+      slots.contains(where: { $0.ideology == ideology && ($0.isActive || rules.allowFlipFlop) })
     else { return }
     if focused == ideology {
       onTapCast()
@@ -541,31 +527,42 @@ public struct BrassPinwheelView: View {
   private func wedgeLabelVisual(for slot: SliceSlot, radius: CGFloat) -> some View {
     let isFocused = focused == slot.ideology
     let isLockedIn = lockedInPick == slot.ideology
+    let isFlipFlop = !slot.isActive && rules.allowFlipFlop
+    let isOppFlipFlop =
+      rules.allowFlipFlop && !rivalOpenSet.isEmpty && !rivalOpenSet.contains(slot.ideology)
     let pos = labelPosition(for: slot, radius: radius)
-    let winPts = Scoring.halfPointsForWin(
+    let yourWinPts = Scoring.halfPointsForWin(
       pick: slot.ideology,
       base: playerBase,
       partyBase: playerPartyBase,
+      isFlipFlop: isFlipFlop,
       rules: rules
     )
-    let compactWin = HalfPointFormatter.formatCompactWin(winPts)
-    let isRivalLocked = !rivalOpenSet.isEmpty && !rivalOpenSet.contains(slot.ideology)
+    let oppWinPts = Scoring.halfPointsForWin(
+      pick: slot.ideology,
+      base: opponentBase,
+      partyBase: opponentPartyBase,
+      isFlipFlop: isOppFlipFlop,
+      rules: rules
+    )
+    let yourCompact = HalfPointFormatter.formatCompactWin(yourWinPts)
+    let oppCompact = HalfPointFormatter.formatCompactWin(oppWinPts)
+    let isRivalLocked =
+      !rules.allowFlipFlop && !rivalOpenSet.isEmpty && !rivalOpenSet.contains(slot.ideology)
     let uniformTitleSize: CGFloat =
       if diameter < 224 {
         8.6
       } else if diameter < 258 {
         9.6
       } else {
-        10.8
+        10.6
       }
     let uniformMetaSize: CGFloat = diameter < 224 ? 9.8 : 10.6
-    let isPersonalBonus = slot.ideology == playerBase
-    let isPartyBonus = rules.useDualPartyScoring && slot.ideology == playerPartyBase
 
-    return VStack(spacing: isFocused || isLockedIn ? 3 : 2) {
+    return VStack(spacing: isFocused || isLockedIn ? 2.5 : 2) {
       if !slot.isActive {
-        Image(systemName: "lock.fill")
-          .font(.system(size: 9.5, weight: .bold))
+        Image(systemName: isFlipFlop ? "arrow.left.arrow.right" : "lock.fill")
+          .font(.system(size: 8.5, weight: .bold))
           .foregroundStyle(theme.pinwheel.lockedTitleInk)
       }
 
@@ -597,7 +594,7 @@ public struct BrassPinwheelView: View {
           theme.pinwheel.jewelYouFill,
           in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius))
       } else if isFocused {
-        Text("CAST \(compactWin)")
+        Text(isFlipFlop ? "FLIP \(yourCompact)" : "CAST \(yourCompact)")
           .font(.system(size: max(9.0, uniformMetaSize - 0.4), weight: .heavy, design: .serif))
           .tracking(0.3)
           .monospacedDigit()
@@ -622,6 +619,57 @@ public struct BrassPinwheelView: View {
             .foregroundStyle(theme.pinwheel.lockedTitleInk)
             .lineLimit(1)
             .minimumScaleFactor(0.76)
+        } else if rules.useHorseshoeRules {
+          switch focused.horseshoeMatchup(against: slot.ideology) {
+          case .defeats:
+            Text("✓ Wins")
+              .font(.system(size: uniformMetaSize, weight: .bold))
+              .foregroundStyle(theme.pinwheel.winInk)
+              .lineLimit(1)
+          case .losesTo:
+            Text("✕ Loses")
+              .font(.system(size: uniformMetaSize, weight: .bold))
+              .foregroundStyle(theme.pinwheel.loseInk)
+              .lineLimit(1)
+          case .clash:
+            let clashScore = Scoring.scoreTurn(
+              p1Move: focused,
+              p2Move: slot.ideology,
+              p1Base: playerBase,
+              p2Base: opponentBase,
+              p1PartyBase: playerPartyBase,
+              p2PartyBase: opponentPartyBase,
+              p1Anchor: anchor,
+              p2Anchor: opponentAnchor ?? opponentBase,
+              rules: rules
+            )
+            let clashWord: String =
+              if clashScore.p1HalfPoints > clashScore.p2HalfPoints {
+                "Win"
+              } else if clashScore.p2HalfPoints > clashScore.p1HalfPoints {
+                "Lose"
+              } else {
+                "Tie"
+              }
+            let clashInk: Color =
+              if clashScore.p1HalfPoints > clashScore.p2HalfPoints {
+                theme.pinwheel.winInk
+              } else if clashScore.p2HalfPoints > clashScore.p1HalfPoints {
+                theme.pinwheel.loseInk
+              } else {
+                theme.pinwheel.metaInk
+              }
+            HStack(spacing: 1.5) {
+              Image(systemName: "bolt.fill")
+                .font(.system(size: max(7.5, uniformMetaSize - 1.5), weight: .bold))
+              Text(clashWord)
+                .font(.system(size: uniformMetaSize, weight: .bold))
+            }
+            .foregroundStyle(clashInk)
+            .lineLimit(1)
+          case .mirror:
+            EmptyView()
+          }
         } else if focused.defeats(slot.ideology) {
           Text("✓ Wins")
             .font(.system(size: uniformMetaSize, weight: .bold))
@@ -633,38 +681,28 @@ public struct BrassPinwheelView: View {
             .foregroundStyle(theme.pinwheel.loseInk)
             .lineLimit(1)
         }
-      } else if slot.isActive {
-        HStack(spacing: 2) {
-          if isPersonalBonus {
-            Text("★")
-              .foregroundStyle(theme.pinwheel.baseMetaInk)
-          }
-          if isPartyBonus {
-            Text("⚑")
-              .foregroundStyle(theme.pinwheel.partyMetaInk)
-          }
-          Text("Win \(compactWin)")
-            .monospacedDigit()
-            .foregroundStyle(
-              !isEnabled
-                ? theme.pinwheel.metaInk
-                : (isPersonalBonus
-                  ? theme.pinwheel.baseMetaInk
-                  : (isPartyBonus ? theme.pinwheel.partyMetaInk : theme.pinwheel.metaInk))
-            )
-        }
-        .font(.system(size: uniformMetaSize, weight: .bold))
-        .lineLimit(1)
-        .minimumScaleFactor(0.76)
       } else {
-        Text("LOCKED")
-          .font(.system(size: 8.2, weight: .bold))
-          .tracking(0.4)
-          .foregroundStyle(theme.pinwheel.lockedTitleInk)
-          .lineLimit(1)
+        // Inline dual-player score row (`+7 | +5` in You charcoal/ivory vs Rival teal/cyan)
+        // on EVERY wedge so both players' exact upside is stationary and readable at a glance.
+        HStack(spacing: 3) {
+          Text(yourCompact)
+            .foregroundStyle(
+              !slot.isActive && !isFlipFlop
+                ? theme.pinwheel.lockedTitleInk
+                : theme.pinwheel.baseMetaInk
+            )
+          Text("|")
+            .foregroundStyle(theme.pinwheel.lockedTitleInk.opacity(0.65))
+          Text(oppCompact)
+            .foregroundStyle(theme.pinwheel.jewelOppFill)
+        }
+        .font(.system(size: uniformMetaSize, weight: .heavy))
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.74)
       }
     }
-    .frame(width: radius * 0.72, height: max(46, radius * 0.44))
+    .frame(width: radius * 0.74, height: max(46, radius * 0.44))
     .offset(x: pos.x, y: pos.y)
     .accessibilityHidden(true)
   }
@@ -672,10 +710,11 @@ public struct BrassPinwheelView: View {
   /// Strictly-inscribed 44×44 circular hit zone at each wedge's polar centroid.
   private func wedgeCentroidButton(for slot: SliceSlot, radius: CGFloat) -> some View {
     let isFocused = focused == slot.ideology
+    let isPlayable = slot.isActive || rules.allowFlipFlop
     let pos = labelPosition(for: slot, radius: radius)
 
     return Button {
-      guard isEnabled, slot.isActive else { return }
+      guard isEnabled, isPlayable else { return }
       if isFocused {
         onTapCast()
       } else {
@@ -687,7 +726,7 @@ public struct BrassPinwheelView: View {
         .contentShape(Circle())
     }
     .buttonStyle(.plain)
-    .disabled(!isEnabled || !slot.isActive)
+    .disabled(!isEnabled || !isPlayable)
     .offset(x: pos.x, y: pos.y)
     .accessibilityIdentifier("pinwheel.slot.\(slot.slotName)")
     .accessibilityLabel(sliceAccessibilityLabel(for: slot, isFocused: isFocused))
@@ -758,122 +797,38 @@ public struct BrassPinwheelView: View {
     .frame(width: diameter, height: diameter)
   }
 
-  // MARK: - Gazette 2pt Outer-Rim Bonus Seals (Oxblood Personal ★, Brass Party ⚑, Prussian Rival)
+  // MARK: - Rival Anchor Outer Rim Geometry
 
-  private enum BonusBadge {
-    case youPersonal(String)
-    case youParty(String)
-    case youStacked(personalLabel: String, partyLabel: String)
-    case oppOnly(String)
-    case shared(youLabel: String, youIsPartyOnly: Bool, oppLabel: String)
-  }
-
-  private var personalWinText: String {
-    HalfPointFormatter.formatCompactWin(
-      rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
-    )
-  }
-
-  private var partyWinText: String {
-    HalfPointFormatter.formatCompactWin(
-      rules.unalignedWinHalfPoints + rules.partyMatchBonusHalfPoints
-    )
-  }
-
-  private var stackedWinText: String {
-    HalfPointFormatter.formatCompactWin(
-      rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
-        + rules.partyMatchBonusHalfPoints
-    )
-  }
-
-  private func bonusBadge(for ideology: Ideology) -> BonusBadge? {
-    if !rules.useDualPartyScoring {
-      let isYou = ideology == playerBase
-      let isOpp = ideology == opponentBase
-      if isYou && isOpp {
-        return .shared(youLabel: "YOU ★ 2×", youIsPartyOnly: false, oppLabel: "OPP ★ 2×")
-      }
-      if isYou { return .youPersonal("YOU ★ 2×") }
-      if isOpp { return .oppOnly("OPP ★ 2×") }
-      return nil
-    }
-
-    let youPersonal = ideology == playerBase
-    let youParty = playerPartyBase == ideology
-    let oppPersonal = ideology == opponentBase
-    let oppParty = opponentPartyBase == ideology
-
-    let oppTag: String? =
-      switch (oppPersonal, oppParty) {
-      case (true, true): "OPP ★⚑ \(stackedWinText)"
-      case (true, false): "OPP ★ \(personalWinText)"
-      case (false, true): "OPP ⚑ \(partyWinText)"
-      case (false, false): nil
-      }
-    let youTag: String? =
-      switch (youPersonal, youParty) {
-      case (true, true): "YOU ★⚑ \(stackedWinText)"
-      case (true, false): "YOU ★ \(personalWinText)"
-      case (false, true): "YOU ⚑ \(partyWinText)"
-      case (false, false): nil
-      }
-
-    if let youTag, let oppTag {
-      return .shared(
-        youLabel: youTag,
-        youIsPartyOnly: !youPersonal && youParty,
-        oppLabel: oppTag
-      )
-    }
-
-    if youPersonal && youParty {
-      return .youStacked(personalLabel: "YOU ★", partyLabel: "⚑ \(stackedWinText)")
-    }
-    if youPersonal {
-      return .youPersonal("YOU ★ \(personalWinText)")
-    }
-    if youParty {
-      return .youParty("PARTY ⚑ \(partyWinText)")
-    }
-    if let oppTag {
-      return .oppOnly(oppTag)
-    }
-    return nil
-  }
-
-  /// Width of the alignment box that holds a side seal against its inner edge.
-  private static let sideSealSpan: CGFloat = 94
+  /// Width of the alignment box that holds a side marker against its inner edge.
+  private static let sideSealSpan: CGFloat = 68
 
   private static func isSideSlot(_ ideology: Ideology) -> Bool {
     ideology == .liberal || ideology == .conservative
   }
 
-  /// Fixed-compass outer-rim badge offsets tuned to stay strictly inside 375pt SE bounds.
-  /// Top and bottom seals clear the bezel and rival arc vertically; side seals start outside
-  /// the arc and grow away from the dial, so they never cover a wedge label.
+  /// Fixed-compass outer-rim offset for the sole `◆ RIVAL` marker pinned just outside the rival arc.
   private func rimAnchorOffset(
     for ideology: Ideology,
     radius: CGFloat,
     isStacked: Bool
   ) -> CGPoint {
     let outerArcRadius = radius + 11.5
-    let sideY = outerArcRadius * (isStacked ? 0.74 : 0.66)
-    let sealHalfHeight: CGFloat = isStacked ? 20.0 : 11.0
+    let sideY = outerArcRadius * (isStacked ? 0.72 : 0.64)
+    let sealHalfHeight: CGFloat = isStacked ? 18.0 : 10.0
     let yTop = max(0, sideY - sealHalfHeight)
     let chordAtTop = sqrt(max(0, outerArcRadius * outerArcRadius - yTop * yTop))
-    let sideCenterX = chordAtTop + 5 + Self.sideSealSpan * 0.5
+    let sideCenterX = chordAtTop + 4 + Self.sideSealSpan * 0.5
     switch ideology {
     case .radical:
-      return CGPoint(x: -(radius * 0.60), y: -(radius + (isStacked ? 21 : 16)))
+      return CGPoint(x: -(radius * 0.58), y: -(radius + 14))
     case .reactionary:
-      return CGPoint(x: radius * 0.60, y: -(radius + (isStacked ? 21 : 16)))
+      return CGPoint(x: radius * 0.58, y: -(radius + 14))
     case .liberal:
       return CGPoint(x: -sideCenterX, y: sideY)
     case .conservative:
       return CGPoint(x: sideCenterX, y: sideY)
     case .moderate:
-      return CGPoint(x: 0, y: radius + (isStacked ? 23 : 17))
+      return CGPoint(x: 0, y: radius + 15)
     }
   }
 
@@ -896,180 +851,79 @@ public struct BrassPinwheelView: View {
       .offset(x: pt.x, y: pt.y)
   }
 
-  private func outerRimBonusBadge(
-    _ badge: BonusBadge,
-    slot: SliceSlot,
-    radius: CGFloat,
-    includeRivalChip: Bool = false
-  ) -> some View {
-    let sealShape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
-
-    let badgeSeal = Group {
-      switch badge {
-      case .youPersonal(let label):
-        Text(label)
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.pinwheel.jewelInk)
-          .padding(.horizontal, 7)
-          .padding(.vertical, 3)
-          .background(theme.pinwheel.jewelYouFill, in: sealShape)
-          .overlay(sealShape.stroke(theme.pinwheel.jewelBorder, lineWidth: 1.5))
-          .shadow(color: .black.opacity(0.14), radius: 2.5, y: 1)
-
-      case .youParty(let label):
-        Text(label)
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.pinwheel.jewelInk)
-          .padding(.horizontal, 7)
-          .padding(.vertical, 3)
-          .background(theme.pinwheel.jewelPartyFill, in: sealShape)
-          .overlay(sealShape.stroke(theme.pinwheel.jewelBorder, lineWidth: 1.5))
-          .shadow(color: .black.opacity(0.14), radius: 2.5, y: 1)
-
-      case .youStacked(let personalLabel, let partyLabel):
-        HStack(spacing: 0) {
-          Text(personalLabel)
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.pinwheel.jewelInk)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(theme.pinwheel.jewelYouFill)
-          Text(partyLabel)
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.pinwheel.jewelInk)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(theme.pinwheel.jewelPartyFill)
-        }
-        .clipShape(sealShape)
-        .overlay(sealShape.stroke(theme.pinwheel.jewelBorder, lineWidth: 1.5))
-        .shadow(color: .black.opacity(0.14), radius: 2.5, y: 1)
-
-      case .oppOnly(let label):
-        Text(label)
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.pinwheel.jewelInk)
-          .padding(.horizontal, 7)
-          .padding(.vertical, 3)
-          .background(theme.pinwheel.jewelOppFill, in: sealShape)
-          .overlay(sealShape.stroke(theme.pinwheel.jewelBorder, lineWidth: 1.5))
-          .shadow(color: .black.opacity(0.14), radius: 2.5, y: 1)
-
-      case .shared(let youLabel, let youIsPartyOnly, let oppLabel):
-        // Side seals stack the two halves so they stay inside the SE screen edge.
-        let isStacked = Self.isSideSlot(slot.ideology)
-        let layout =
-          isStacked
-          ? AnyLayout(VStackLayout(spacing: 0))
-          : AnyLayout(HStackLayout(spacing: 0))
-        layout {
-          Text(youLabel)
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.pinwheel.jewelInk)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .frame(maxWidth: isStacked ? .infinity : nil)
-            .background(
-              youIsPartyOnly ? theme.pinwheel.jewelPartyFill : theme.pinwheel.jewelYouFill
-            )
-          Text(oppLabel)
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.pinwheel.jewelInk)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .frame(maxWidth: isStacked ? .infinity : nil)
-            .background(theme.pinwheel.jewelOppFill)
-        }
-        .fixedSize()
-        .clipShape(sealShape)
-        .overlay(sealShape.stroke(theme.pinwheel.jewelBorder, lineWidth: 1.5))
-        .shadow(color: .black.opacity(0.14), radius: 2.5, y: 1)
-      }
-    }
-    .lineLimit(1)
-    .fixedSize()
-
-    let column = VStack(spacing: 2) {
-      if slot.ideology == .moderate {
-        if includeRivalChip {
-          rivalAnchorChip
-        }
-        badgeSeal
-      } else {
-        badgeSeal
-        if includeRivalChip {
-          rivalAnchorChip
-        }
-      }
-    }
-    .fixedSize()
-
-    return pinnedToRim(column, for: slot.ideology, radius: radius, isStacked: includeRivalChip)
-  }
-
   private func sliceAccessibilityLabel(for slot: SliceSlot, isFocused: Bool) -> String {
-    let winPts = Scoring.halfPointsForWin(
+    let isFlipFlop = !slot.isActive && rules.allowFlipFlop
+    let isOppFlipFlop =
+      rules.allowFlipFlop && !rivalOpenSet.isEmpty && !rivalOpenSet.contains(slot.ideology)
+    let yourWinPts = Scoring.halfPointsForWin(
       pick: slot.ideology,
       base: playerBase,
       partyBase: playerPartyBase,
+      isFlipFlop: isFlipFlop,
       rules: rules
     )
-    let compactWin = HalfPointFormatter.formatCompactWin(winPts)
+    let oppWinPts = Scoring.halfPointsForWin(
+      pick: slot.ideology,
+      base: opponentBase,
+      partyBase: opponentPartyBase,
+      isFlipFlop: isOppFlipFlop,
+      rules: rules
+    )
+    let yourCompact = HalfPointFormatter.formatCompactWin(yourWinPts)
+    let oppCompact = HalfPointFormatter.formatCompactWin(oppWinPts)
     let hasRivalWheel = !rivalOpenSet.isEmpty
-    let isRivalLocked = hasRivalWheel && !rivalOpenSet.contains(slot.ideology)
+    let isRivalLocked =
+      !rules.allowFlipFlop && hasRivalWheel && !rivalOpenSet.contains(slot.ideology)
     var parts = [slot.ideology.displayName]
 
-    if rules.useDualPartyScoring {
-      if slot.ideology == playerBase && slot.ideology == playerPartyBase {
-        parts.append("your personal and party base, win \(stackedWinText)")
-      } else if slot.ideology == playerBase {
-        parts.append("your personal base, win \(personalWinText)")
-      } else if slot.ideology == playerPartyBase {
-        parts.append("your party base, win \(partyWinText)")
-      }
-      if slot.ideology == opponentBase && slot.ideology == opponentPartyBase {
-        parts.append("rival personal and party base")
-      } else if slot.ideology == opponentBase {
-        parts.append("rival personal base")
-      } else if slot.ideology == opponentPartyBase {
-        parts.append("rival party base")
-      }
-    } else {
-      if slot.ideology == playerBase { parts.append("your 2x base") }
-      if slot.ideology == opponentBase { parts.append("opponent 2x base") }
-    }
+    parts.append("you \(yourCompact), rival \(oppCompact)")
 
     if let opponentAnchor, slot.ideology == opponentAnchor {
       parts.append("rival center anchor")
     }
 
     if hasRivalWheel {
-      parts.append(isRivalLocked ? "locked on rival's wheel" : "open on rival's wheel")
+      let inRivalWindow = rivalOpenSet.contains(slot.ideology)
+      parts.append(inRivalWindow ? "open on rival's wheel" : "shuttered on rival's wheel")
     }
 
-    if !slot.isActive {
+    if !slot.isActive && !rules.allowFlipFlop {
       parts.append("locked this turn")
       if let focused {
         parts.append(matchupAnnouncement(focused, against: slot.ideology, isLocked: isRivalLocked))
       }
     } else if isFocused {
-      parts.append("focused, win \(compactWin), tap again to cast")
+      parts.append(
+        isFlipFlop
+          ? "focused flip-flop minus 1 percent, win \(yourCompact), tap again to cast"
+          : "focused, win \(yourCompact), tap again to cast"
+      )
     } else if let focused {
       let matchup = matchupAnnouncement(focused, against: slot.ideology, isLocked: isRivalLocked)
       parts.append("\(matchup), tap to preview \(slot.ideology.displayName)")
+    } else if isFlipFlop {
+      parts.append("shuttered flip-flop minus 1 percent, tap to preview")
     } else {
-      parts.append("available, win \(compactWin), tap to preview")
+      parts.append("available, tap to preview")
     }
     return parts.joined(separator: ", ")
   }
 
-  /// Mirrors the wedge's visible text: `Rival locked` replaces the win or loss call.
+  /// Mirrors the wedge's visible text for VoiceOver.
   private func matchupAnnouncement(
     _ focused: Ideology,
     against ideology: Ideology,
     isLocked: Bool
   ) -> String {
     if isLocked { return "rival locked, rival cannot pick this" }
+    if rules.useHorseshoeRules {
+      switch focused.horseshoeMatchup(against: ideology) {
+      case .defeats: return "your focused pick wins against this"
+      case .losesTo: return "your focused pick loses to this"
+      case .clash: return "conviction clash against this"
+      case .mirror: return "authentic mirror against this"
+      }
+    }
     return focused.defeats(ideology)
       ? "your focused pick wins against this"
       : "your focused pick loses to this"

@@ -10,18 +10,22 @@ import UIKit
 @MainActor
 @Suite("Stage 3C Track 3 UI — v4 Rules, Rematch Ladder, Queue Fallback, Stats & Moderation")
 struct Track3UIFeaturesTests {
-  @Test("MatchFlowModel defaults to v5Offline, supports assistiveTimer, and formats 15-turn HUD")
-  func v5DefaultsAndAssistiveTimer() {
+  @Test(
+    "MatchFlowModel defaults to v6Offline 50/50 Poll, supports assistiveTimer, and formats 15-turn HUD"
+  )
+  func v6DefaultsAndAssistiveTimer() {
     let model = MatchFlowModel(
       seed: 42,
       profileStore: InMemoryCandidateProfileStore(),
       soundPlayer: SilentSoundPlayer()
     )
-    #expect(model.rules == .v5Offline)
-    #expect(model.targetScoreLabel == "TO 15")
+    #expect(model.rules == .v6Offline)
+    #expect(model.targetScoreLabel == "POLL")
 
     model.startMatch(playSound: false, assistiveTimer: true)
-    #expect(model.rules == .v5PracticeAccessible)
+    #expect(model.rules == .v6PracticeAccessible)
+    #expect(model.playerScoreText == "50%")
+    #expect(model.opponentScoreText == "50%")
     #expect(model.compactCategoryProgressLabel.hasSuffix("1/15"))
     #expect(model.activeSeriesBadge == nil)
   }
@@ -49,6 +53,10 @@ struct Track3UIFeaturesTests {
     }
 
     #expect(model.screen == .result)
+    let game1PlayedPromptIds = Set(
+      model.visibleState?.history.compactMap { $0.prompt?.id } ?? []
+    )
+    #expect(!game1PlayedPromptIds.isEmpty)
     #expect(model.canOfferRematch == true)
     #expect(model.rematchButtonTitle == "Double Down 2×")
 
@@ -60,7 +68,7 @@ struct Track3UIFeaturesTests {
       model.visibleState?.schedule.blocks.flatMap { $0.prompts.map(\.id) } ?? []
     )
     #expect(game2PromptIds.count == 15)
-    #expect(game1PromptIds.isDisjoint(with: game2PromptIds))
+    #expect(game1PlayedPromptIds.isDisjoint(with: game2PromptIds))
   }
 
   @Test("Online 30s computer offer, rematch offer/decline, and rival report card auto-dismiss")

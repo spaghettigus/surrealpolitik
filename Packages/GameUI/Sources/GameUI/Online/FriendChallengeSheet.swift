@@ -27,6 +27,7 @@ public struct FriendChallengeSheet: View {
   @Environment(\.surrealpolitikTheme) private var theme
   @State private var mode: Mode = .issue
   @State private var codeInput: String = ""
+  @State private var selectedPartyId: String
 
   public init(
     accountModel: AccountSessionModel,
@@ -40,6 +41,19 @@ public struct FriendChallengeSheet: View {
     self.playerPartyId = playerPartyId
     self.playerLook = playerLook
     self.playerStageLook = playerStageLook
+    let activeInvitePartyId =
+      accountModel.activeFriendChallenge != nil
+      ? accountModel.friendChallengeStatus?.challengerPartyId
+      : nil
+    let initialPartyId =
+      activeInvitePartyId.flatMap { PoliticalPartyCatalog.party(id: $0)?.id }
+      ?? PoliticalPartyCatalog.resolve(partyId: playerPartyId, for: playerBases).id
+    _selectedPartyId = State(initialValue: initialPartyId)
+  }
+
+  private var selectedParty: PoliticalParty {
+    PoliticalPartyCatalog.party(id: selectedPartyId)
+      ?? PoliticalPartyCatalog.resolve(partyId: playerPartyId, for: playerBases)
   }
 
   private var normalizedInput: FriendInviteCode? {
@@ -63,11 +77,13 @@ public struct FriendChallengeSheet: View {
       VStack(alignment: .leading, spacing: 14) {
         BroadsheetKickerHeader(
           title: "Challenge a Friend",
-          subtitle: "Private 6-character code debate with anti-farm weekly stakes.",
+          subtitle: "Private custom debate · Personal Rating active · 0 Campaign Votes.",
           titleIdentifier: "online.friendChallengeTitle"
         )
 
         modePicker
+
+        customPartyPicker
 
         if let error = accountModel.modalErrorMessage {
           noticeBox(text: error, isError: true)
@@ -90,7 +106,20 @@ public struct FriendChallengeSheet: View {
     }
     .onAppear {
       if accountModel.activeFriendChallenge != nil {
+        if let activePartyId = accountModel.friendChallengeStatus?.challengerPartyId,
+          PoliticalPartyCatalog.party(id: activePartyId) != nil
+        {
+          selectedPartyId = activePartyId
+        }
         accountModel.startForegroundChallengePolling()
+      }
+    }
+    .onChange(of: accountModel.friendChallengeStatus?.challengerPartyId) { _, updatedPartyId in
+      if accountModel.activeFriendChallenge != nil,
+        let updatedPartyId,
+        PoliticalPartyCatalog.party(id: updatedPartyId) != nil
+      {
+        selectedPartyId = updatedPartyId
       }
     }
     .onDisappear {
@@ -135,6 +164,87 @@ public struct FriendChallengeSheet: View {
         .accessibilityIdentifier("online.friendChallenge.mode.\(item.rawValue)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
       }
+    }
+  }
+
+  // MARK: - Custom Match Party Picker (this round only)
+
+  private var customPartyPicker: some View {
+    let isLocked = accountModel.activeFriendChallenge != nil || accountModel.isWorking
+    let defaultPartyId = PoliticalPartyCatalog.resolve(partyId: playerPartyId, for: playerBases).id
+    let isCustomGuest = selectedPartyId != defaultPartyId
+
+    return VStack(alignment: .leading, spacing: 5) {
+      HStack(spacing: 6) {
+        Text("MATCH PARTY (THIS ROUND ONLY)")
+          .font(theme.typography.jewelBadge)
+          .tracking(0.6)
+          .foregroundStyle(theme.palette.inkSecondary)
+
+        Spacer(minLength: 4)
+
+        if isCustomGuest {
+          Text("GUEST TICKET")
+            .font(.caption2.weight(.heavy))
+            .tracking(0.5)
+            .foregroundStyle(theme.palette.youGoldDeep)
+        }
+      }
+
+      Menu {
+        ForEach(PoliticalPartyCatalog.all) { party in
+          Button {
+            selectedPartyId = party.id
+          } label: {
+            if party.id == selectedPartyId {
+              Label(party.name, systemImage: "checkmark")
+            } else {
+              Label(party.name, systemImage: party.crestSymbol)
+            }
+          }
+          .accessibilityIdentifier("online.friendChallenge.party.\(party.id)")
+        }
+      } label: {
+        HStack(spacing: 8) {
+          Image(systemName: selectedParty.crestSymbol)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(theme.palette.partyBrass)
+            .frame(width: 22)
+
+          Text(selectedParty.name)
+            .font(.system(.subheadline, design: .serif, weight: .bold))
+            .foregroundStyle(theme.palette.inkPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.78)
+
+          Spacer(minLength: 4)
+
+          Image(systemName: "chevron.up.chevron.down")
+            .font(.caption.weight(.bold))
+            .foregroundStyle(theme.palette.inkSecondary)
+        }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+        .background(
+          isLocked ? theme.palette.controlInactiveFill : theme.palette.controlSelectedFill,
+          in: RoundedRectangle(cornerRadius: 2)
+        )
+        .overlay(
+          RoundedRectangle(cornerRadius: 2)
+            .stroke(
+              isLocked ? theme.palette.hairline : theme.palette.doubleRule,
+              lineWidth: isLocked ? theme.metrics.hairlineWidth : 1.2
+            )
+        )
+      }
+      .disabled(isLocked)
+      .accessibilityIdentifier("online.friendChallenge.partyPicker")
+      .accessibilityLabel("Match party for this round only: \(selectedParty.name)")
+
+      Text("Play any of the 8 parties here without changing your seasonal campaign party.")
+        .font(.caption2)
+        .foregroundStyle(theme.palette.inkMuted)
+        .fixedSize(horizontal: false, vertical: true)
     }
   }
 
@@ -229,7 +339,7 @@ public struct FriendChallengeSheet: View {
             .foregroundStyle(theme.palette.youGoldDeep)
 
           Text(
-            "Issue a \(FriendInviteCode.codeLength)-character code valid for \(expiryMinutes) minutes. Your first \(cfg.weeklyFullMatchesGlobal) friend debates each week play at Full Stakes (1.0×), matches \(cfg.weeklyFullMatchesGlobal + 1)-\(cfg.weeklyHardCapGlobal) step down to Reduced Stakes (0.33×), and each friend pair caps at \(cfg.weeklyFullMatchesPerPair) full and \(cfg.weeklyHardCapPerPair) rated debates per week."
+            "Issue a \(FriendInviteCode.codeLength)-character code valid for \(expiryMinutes) minutes. Custom friend matches count for Personal Rating (1.0× for your first \(cfg.weeklyFullMatchesGlobal)/week and \(cfg.weeklyFullMatchesPerPair)/pair, stepping down to 0.33× up to \(cfg.weeklyHardCapGlobal)/week and \(cfg.weeklyHardCapPerPair)/pair) and award 0 Campaign Votes."
           )
           .font(theme.typography.questionDetail)
           .foregroundStyle(theme.palette.inkSecondary)
@@ -279,7 +389,7 @@ public struct FriendChallengeSheet: View {
         .fixedSize(horizontal: false, vertical: true)
 
       Text(
-        "Friend debates count at Full Stakes (1.0×) up to 10/week (3/pair), Reduced Stakes (0.33×) up to 22/week (6/pair), or Salon Exhibition (0×) beyond caps."
+        "Custom friend matches count for Personal Rating (1.0× up to 10/week, 0.33× up to 22/week, 0× exhibition beyond caps) and award 0 Campaign Votes."
       )
       .font(.caption2)
       .foregroundStyle(theme.palette.inkMuted)
@@ -345,10 +455,12 @@ public struct FriendChallengeSheet: View {
 
         let clampedFull = min(fullCap, max(0, used))
         let clampedHard = min(hardCap, max(0, used))
-        Text("\(clampedFull)/\(fullCap) full · \(clampedHard)/\(hardCap) rated this week")
-          .font(.caption2)
-          .monospacedDigit()
-          .foregroundStyle(theme.palette.inkSecondary)
+        Text(
+          "\(clampedFull)/\(fullCap) full · \(clampedHard)/\(hardCap) rated · 0 Campaign Votes"
+        )
+        .font(.caption2)
+        .monospacedDigit()
+        .foregroundStyle(theme.palette.inkSecondary)
       }
 
       Spacer(minLength: 4)
@@ -395,7 +507,7 @@ public struct FriendChallengeSheet: View {
             Task {
               await accountModel.createFriendChallenge(
                 bases: playerBases,
-                partyId: playerPartyId,
+                partyId: selectedPartyId,
                 look: playerLook,
                 stageLook: playerStageLook
               )
@@ -418,7 +530,7 @@ public struct FriendChallengeSheet: View {
             await accountModel.acceptFriendChallenge(
               rawCode: codeInput,
               bases: playerBases,
-              partyId: playerPartyId,
+              partyId: selectedPartyId,
               look: playerLook,
               stageLook: playerStageLook
             )

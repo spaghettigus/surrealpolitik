@@ -751,3 +751,84 @@ struct EditorialOrnamentHeader: View {
       .accessibilityHidden(true)
   }
 }
+
+/// Full-view top valance banner bar layered directly over a full-bleed `TheaterStageBackdrop`
+/// (`ignoresTopSafeArea: true`) across Home, Debate, and Final Tally so ONE continuous painted
+/// 1920s theater curtain crowns the entire play flow while controls hang as crisp Gazette banners
+/// strictly inside the safe area with guaranteed status-bar contrast.
+public struct StageValanceBannerBar<Leading: View, Center: View, Trailing: View>: View {
+  public let maxContentWidth: CGFloat
+  public let isDarkStageBackdrop: Bool
+  private let leading: Leading
+  private let center: Center
+  private let trailing: Trailing
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(
+    maxContentWidth: CGFloat,
+    isDarkStageBackdrop: Bool = false,
+    @ViewBuilder leading: () -> Leading,
+    @ViewBuilder center: () -> Center,
+    @ViewBuilder trailing: () -> Trailing
+  ) {
+    self.maxContentWidth = maxContentWidth
+    self.isDarkStageBackdrop = isDarkStageBackdrop
+    self.leading = leading()
+    self.center = center()
+    self.trailing = trailing()
+  }
+
+  /// Resolves the status-bar backing scrim tint so it ALWAYS matches the painted stage backdrop's
+  /// polarity across all 9 Backdrop × Chrome pairings (including Standard Broadsheet + Velvet
+  /// Playbill, where `palette.inkPrimary` is warm ivory while `palette.inkOnDark` is near-black).
+  public static func topScrimColor(
+    isDarkStageBackdrop: Bool,
+    theme: SurrealpolitikTheme
+  ) -> Color {
+    if isDarkStageBackdrop {
+      return Color.black
+    }
+    return theme.isDarkChrome ? theme.palette.inkPrimary : theme.palette.vellumSheet
+  }
+
+  public var body: some View {
+    let scrimColor = Self.topScrimColor(
+      isDarkStageBackdrop: isDarkStageBackdrop,
+      theme: theme
+    )
+
+    ZStack {
+      center
+      HStack(spacing: 8) {
+        leading
+        Spacer(minLength: 8)
+        trailing
+      }
+    }
+    .padding(.horizontal, 14)
+    .padding(.top, 4)
+    .padding(.bottom, 6)
+    .frame(maxWidth: maxContentWidth)
+    .frame(maxWidth: .infinity)
+    .background(alignment: .top) {
+      LinearGradient(
+        stops: [
+          .init(
+            color: scrimColor.opacity(isDarkStageBackdrop ? 0.46 : 0.76),
+            location: 0.0
+          ),
+          .init(
+            color: scrimColor.opacity(isDarkStageBackdrop ? 0.18 : 0.34),
+            location: 0.62
+          ),
+          .init(color: Color.clear, location: 1.0),
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+      )
+      .ignoresSafeArea(edges: .top)
+      .allowsHitTesting(false)
+    }
+  }
+}

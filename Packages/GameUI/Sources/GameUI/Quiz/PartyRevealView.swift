@@ -111,7 +111,8 @@ public struct PartyRevealView: View {
 
   private func dossierCard(isCompactSE: Bool, isRegular: Bool) -> some View {
     let eval = evaluation
-    let rules = RuleSet.v5Offline
+    let rules = RuleSet.v6Offline
+    let baseWinText = HalfPointFormatter.formatCompactWin(rules.unalignedWinHalfPoints)
     let personalWinText = HalfPointFormatter.formatCompactWin(
       rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
     )
@@ -131,14 +132,32 @@ public struct PartyRevealView: View {
     let lockedStatuses = eval.partyStatuses.filter { !$0.isQualified }
 
     return VStack(alignment: .leading, spacing: 0) {
-      // Pinned broadsheet header
+      // Pinned broadsheet header with explicit non-destructive Close exit (zero hardstuck routes)
       VStack(alignment: .leading, spacing: 4) {
-        Text("ELECTION EXTRA · OFFICIAL PLATFORM TALLY")
-          .font(theme.typography.jewelBadge)
-          .tracking(1.0)
-          .foregroundStyle(theme.palette.youGoldDeep)
-          .lineLimit(1)
-          .minimumScaleFactor(0.76)
+        HStack(alignment: .center, spacing: 8) {
+          Text("ELECTION EXTRA · PLATFORM TALLY")
+            .font(theme.typography.jewelBadge)
+            .tracking(0.8)
+            .foregroundStyle(theme.palette.youGoldDeep)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+
+          Spacer(minLength: 4)
+
+          Button {
+            model.exitQuizToHome()
+          } label: {
+            BroadsheetButtonLabel(
+              "Close",
+              role: .compact,
+              isEnabled: !model.isSubmittingPartySelection
+            )
+          }
+          .buttonStyle(.plain)
+          .disabled(model.isSubmittingPartySelection)
+          .accessibilityIdentifier("quizResult.closeButton")
+          .accessibilityLabel("Close platform reveal and return home without saving")
+        }
 
         Text("Your Platform & Party Ticket")
           .font(
@@ -146,6 +165,8 @@ public struct PartyRevealView: View {
               ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle
           )
           .foregroundStyle(theme.palette.inkPrimary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.78)
           .accessibilityAddTraits(.isHeader)
           .accessibilityIdentifier("quizResult.title")
 
@@ -172,7 +193,7 @@ public struct PartyRevealView: View {
               .foregroundStyle(theme.palette.youGoldDeep)
 
             Text(
-              "Win a turn on your Personal Base (★) for \(personalWinText), your Party Line (⚑) for \(partyWinText), or stack both (★⚑) for \(stackedWinText)."
+              "Base wins swing \(baseWinText)%. Match your Personal Base (\(personalWinText)%) or Party Line (\(partyWinText)%) for +1% each (up to \(stackedWinText)%), or lose 1% when betraying your opposite stance."
             )
             .font(theme.typography.questionDetail)
             .foregroundStyle(theme.palette.inkSecondary)
@@ -547,15 +568,15 @@ public struct PartyRevealView: View {
         }
 
         VStack(alignment: .leading, spacing: 2) {
-          Text("\(status.exactMatchCount) of 7 arenas stack to \(stackedWinText)")
+          Text("\(status.exactMatchCount) of 7 arenas stack to \(stackedWinText)%")
             .font(theme.typography.jewelBadge)
             .monospacedDigit()
             .foregroundStyle(theme.palette.youGoldDeep)
 
           Text(
             status.exactMatchCount > 0
-              ? "Highlighted chips match your personal stance (\(stackedWinText))"
-              : "No overlap with your personal stances · party wins pay \(partyWinText)"
+              ? "Highlighted chips match your personal stance (\(stackedWinText)%)"
+              : "No overlap with your personal stances · party wins pay \(partyWinText)%"
           )
           .font(.caption2.weight(.medium))
           .foregroundStyle(theme.palette.inkSecondary)

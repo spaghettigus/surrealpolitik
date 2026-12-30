@@ -309,6 +309,8 @@ public struct MetaReportsTabView: View {
         return theme.palette.chartInkStrong.opacity(0.14)
       case .defeatedBy:
         return theme.palette.vellumSheet
+      case .clash:
+        return theme.palette.youGoldSurface
       }
     }()
 

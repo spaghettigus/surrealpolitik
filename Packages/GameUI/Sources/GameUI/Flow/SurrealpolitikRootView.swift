@@ -35,9 +35,18 @@ public struct SurrealpolitikRootView: View {
     themeOverride ?? SurrealpolitikTheme.resolve(for: model.currentStageLook)
   }
 
-  /// Matches the iOS status bar ink to `PlaybillMarqueeHeader` (active UI chrome) across all screens.
+  /// Matches the iOS status bar ink to the top surface behind it:
+  /// - Full-view stage screens (`Home`, `Debate`, `Result`) render the painted theater curtain
+  ///   behind the top safe area via `StageValanceBannerBar`, so follow the stage backdrop tone.
+  /// - Paper/marquee screens (`Quiz`, `PartyReveal`, `Customizer`, `League`, `PassHub`) follow
+  ///   the active UI chrome.
   private var isStatusBarDarkSurface: Bool {
-    activeTheme.isDarkChrome
+    switch model.screen {
+    case .home, .debate, .result:
+      model.currentStageLook.resolvedThemeForRendering.isDarkBackdrop
+    case .quiz, .quizResult, .customizer, .league, .passHub:
+      activeTheme.isDarkChrome
+    }
   }
 
   public var body: some View {

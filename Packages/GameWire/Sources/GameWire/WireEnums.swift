@@ -1,4 +1,5 @@
 import Foundation
+import GameCore
 
 public enum QueueLeftReason: Codable, Hashable, Sendable {
   case requested
@@ -96,6 +97,9 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
   case usernameRequired
   case consentRequired
   case unownedItem
+  case computerOfferNotReady
+  case queueCooldown
+  case rematchUnavailable
   case unknown(String)
 
   public var rawValue: String {
@@ -111,6 +115,9 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
     case .usernameRequired: "usernameRequired"
     case .consentRequired: "consentRequired"
     case .unownedItem: "unownedItem"
+    case .computerOfferNotReady: "computerOfferNotReady"
+    case .queueCooldown: "queueCooldown"
+    case .rematchUnavailable: "rematchUnavailable"
     case .unknown(let value): value
     }
   }
@@ -128,6 +135,9 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
     case "usernameRequired": self = .usernameRequired
     case "consentRequired": self = .consentRequired
     case "unownedItem": self = .unownedItem
+    case "computerOfferNotReady": self = .computerOfferNotReady
+    case "queueCooldown": self = .queueCooldown
+    case "rematchUnavailable": self = .rematchUnavailable
     default: self = .unknown(rawValue)
     }
   }
@@ -359,5 +369,185 @@ public enum WirePhase: Codable, Hashable, Sendable {
     case .unknown(let kind):
       try container.encode(kind, forKey: .kind)
     }
+  }
+}
+
+public enum WireComputerDifficulty: Codable, Hashable, Sendable {
+  case easy
+  case medium
+  case hard
+  case unknown(String)
+
+  public var rawValue: String {
+    switch self {
+    case .easy: "easy"
+    case .medium: "medium"
+    case .hard: "hard"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(rawValue: String) {
+    switch rawValue {
+    case "easy": self = .easy
+    case "medium": self = .medium
+    case "hard": self = .hard
+    default: self = .unknown(rawValue)
+    }
+  }
+
+  public init(core: ComputerMatchDifficulty) {
+    switch core {
+    case .easy: self = .easy
+    case .medium: self = .medium
+    case .hard: self = .hard
+    }
+  }
+
+  public var coreDifficulty: ComputerMatchDifficulty? {
+    switch self {
+    case .easy: .easy
+    case .medium: .medium
+    case .hard: .hard
+    case .unknown: nil
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    self.init(rawValue: try container.decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum WireRematchStage: Codable, Hashable, Sendable {
+  case opening
+  case doubleDown
+  case realpolitik
+  case unknown(String)
+
+  public var rawValue: String {
+    switch self {
+    case .opening: "opening"
+    case .doubleDown: "doubleDown"
+    case .realpolitik: "realpolitik"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(rawValue: String) {
+    switch rawValue {
+    case "opening": self = .opening
+    case "doubleDown": self = .doubleDown
+    case "realpolitik": self = .realpolitik
+    default: self = .unknown(rawValue)
+    }
+  }
+
+  public init(core: RematchStage) {
+    switch core {
+    case .opening: self = .opening
+    case .doubleDown: self = .doubleDown
+    case .realpolitik: self = .realpolitik
+    }
+  }
+
+  public var coreStage: RematchStage? {
+    switch self {
+    case .opening: .opening
+    case .doubleDown: .doubleDown
+    case .realpolitik: .realpolitik
+    case .unknown: nil
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    self.init(rawValue: try container.decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum WireRematchUnavailableReason: Codable, Hashable, Sendable {
+  case opponentLeft
+  case opponentDeclined
+  case expired
+  case notEligible
+  case rateLimited
+  case unknown(String)
+
+  public var rawValue: String {
+    switch self {
+    case .opponentLeft: "opponentLeft"
+    case .opponentDeclined: "opponentDeclined"
+    case .expired: "expired"
+    case .notEligible: "notEligible"
+    case .rateLimited: "rateLimited"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(rawValue: String) {
+    switch rawValue {
+    case "opponentLeft": self = .opponentLeft
+    case "opponentDeclined": self = .opponentDeclined
+    case "expired": self = .expired
+    case "notEligible": self = .notEligible
+    case "rateLimited": self = .rateLimited
+    default: self = .unknown(rawValue)
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    self.init(rawValue: try container.decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum WireReportReason: Codable, Hashable, Sendable {
+  case inappropriateUsername
+  case abusiveBehavior
+  case cheating
+  case unknown(String)
+
+  public var rawValue: String {
+    switch self {
+    case .inappropriateUsername: "inappropriateUsername"
+    case .abusiveBehavior: "abusiveBehavior"
+    case .cheating: "cheating"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(rawValue: String) {
+    switch rawValue {
+    case "inappropriateUsername": self = .inappropriateUsername
+    case "abusiveBehavior": self = .abusiveBehavior
+    case "cheating": self = .cheating
+    default: self = .unknown(rawValue)
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    self.init(rawValue: try container.decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
   }
 }

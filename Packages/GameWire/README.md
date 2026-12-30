@@ -15,6 +15,7 @@ ends encode and decode with the same code.
 | `WireProjector` | Turns a `MatchState` into what one seat may see. `JoinQueueValidator` checks a request to queue. |
 | `HTTPModels` | Typed HTTP request and response DTOs for auth, account, consent, Content Passes (`PassStatusResponse`, `SetActivePassRequest`, `VerifyPurchaseRequest`), `LastMatchSummary`, `HTTPErrorResponse`, and `WireJSON`. |
 | `LeagueModels` | Typed HTTP response DTOs for seasonal badges, leaderboard, Hall of Fame, and the 4 meta reports. |
+| `StatsAndModerationModels` | Typed HTTP and scouting DTOs for `WirePlayerReportCard` (10-match privacy guard), `WireRatingHistoryPoint`, `WireYourStatsResponse`, `WirePlayerProfileResponse`, and Apple Guideline 1.2 UGC report/block payloads. |
 
 ## The envelope
 
@@ -59,7 +60,10 @@ ends encode and decode with the same code.
 
 ## What a player may see
 
-- Messages say "you" and "opponent". They never name a seat or a user ID.
+- Messages say "you" and "opponent" and never name a seat (`playerOne`/`playerTwo`). An optional
+  opaque `opponentUserId` / `userId` may accompany human matches and league entries strictly to
+  drive profile showcases and Apple Guideline 1.2 report/block endpoints (omitted for computer
+  matches and deleted accounts).
 - `opponentHasLocked` says that the opponent has picked. No field can hold what they picked until
   the turn has resolved.
 - Only the bases for the scheduled categories are sent. The others stay on the server.

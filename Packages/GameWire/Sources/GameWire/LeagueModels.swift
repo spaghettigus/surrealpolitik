@@ -53,6 +53,7 @@ public struct WireSeasonBadge: Codable, Hashable, Sendable {
 /// One ranked player row on `GET /v1/leaderboard`.
 public struct SeasonStandingEntry: Codable, Hashable, Sendable {
   public let rank: Int
+  public let userId: UUID?
   public let username: String
   public let currentSeasonElo: Int
   public let lifetimeBestElo: Int
@@ -62,6 +63,7 @@ public struct SeasonStandingEntry: Codable, Hashable, Sendable {
 
   public init(
     rank: Int,
+    userId: UUID? = nil,
     username: String,
     currentSeasonElo: Int,
     lifetimeBestElo: Int,
@@ -70,6 +72,7 @@ public struct SeasonStandingEntry: Codable, Hashable, Sendable {
     stageLook: StageLook? = nil
   ) {
     self.rank = rank
+    self.userId = userId
     self.username = username
     self.currentSeasonElo = currentSeasonElo
     self.lifetimeBestElo = lifetimeBestElo
@@ -164,6 +167,7 @@ public enum WireHallOfFameStatus: Codable, Hashable, Sendable {
 /// One placed candidate in a finalized season's Hall of Fame.
 public struct HallOfFameEntry: Codable, Hashable, Sendable {
   public let rank: Int
+  public let userId: UUID?
   public let displayName: String
   public let isFormerCandidate: Bool
   public let finalElo: Int?
@@ -173,6 +177,7 @@ public struct HallOfFameEntry: Codable, Hashable, Sendable {
 
   public init(
     rank: Int,
+    userId: UUID? = nil,
     displayName: String,
     isFormerCandidate: Bool,
     finalElo: Int? = nil,
@@ -181,6 +186,7 @@ public struct HallOfFameEntry: Codable, Hashable, Sendable {
     badge: WireBadgeTier? = nil
   ) {
     self.rank = rank
+    self.userId = userId
     self.displayName = displayName
     self.isFormerCandidate = isFormerCandidate
     self.finalElo = finalElo
@@ -275,6 +281,9 @@ public struct PickSpeedBucket: Codable, Hashable, Sendable {
     self.picks = picks
   }
 }
+
+/// Disambiguated alias for `PickSpeedBucket` when both `GameCore` and `GameWire` are imported.
+public typealias WirePickSpeedBucket = PickSpeedBucket
 
 /// Whole-count popularity row for one avatar part slot and value.
 public struct PopularPartCount: Codable, Hashable, Sendable {

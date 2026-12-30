@@ -96,6 +96,7 @@ public actor InMemoryMatchStore: MatchStore {
   private var playerReports: [PlayerReportRow] = []
   var playerBlocks: [UUID: [UUID: Date]] = [:]
   var partyAffiliations: [String: [UUID: InMemoryAffiliation]] = [:]
+  var partySwitchHadPrior: [String: Set<UUID>] = [:]
   var partyTotals: [String: [UUID: [String: InMemoryPartyTotals]]] = [:]
   var anonRollups: [String: [String: PartyAnonRollup]] = [:]
   var electionSnapshots: [String: (id: Int64, computedAt: Date, result: SeasonElectionResult)] = [:]
@@ -681,6 +682,10 @@ public actor InMemoryMatchStore: MatchStore {
       let remaining = until.timeIntervalSince(now())
       return remaining > 0 ? max(1, Int(ceil(remaining))) : nil
     }
+    let seasonId = currentSeasonInfo().id
+    let activeSeasonPartyId = partyAffiliations[seasonId]?[userId]?.currentPartyId
+    let requiresExplicitParty =
+      activeSeasonPartyId == nil && (partySwitchHadPrior[seasonId]?.contains(userId) ?? false)
     return UserQueueInfo(
       username: user.username,
       consentVersion: user.consentVersion,
@@ -688,7 +693,9 @@ public actor InMemoryMatchStore: MatchStore {
       rating: user.currentSeasonElo,
       seasonComputerNetGain: user.seasonComputerNetGain,
       cooldownRemainingSeconds: cooldownRemaining,
-      blockedUserIds: blocked)
+      blockedUserIds: blocked,
+      activeSeasonPartyId: activeSeasonPartyId,
+      requiresExplicitPartySelection: requiresExplicitParty)
   }
 
   public func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date {
@@ -990,6 +997,7 @@ public actor InMemoryMatchStore: MatchStore {
     friendChallenges = friendChallenges.filter { $0.value.challengerId != userId }
     for seasonKey in Array(partyAffiliations.keys) {
       partyAffiliations[seasonKey]?.removeValue(forKey: userId)
+      partySwitchHadPrior[seasonKey]?.remove(userId)
     }
     for seasonKey in Array(partyTotals.keys) {
       partyTotals[seasonKey]?.removeValue(forKey: userId)

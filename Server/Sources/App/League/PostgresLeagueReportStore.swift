@@ -268,8 +268,9 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         )
       }
 
-      // Merge independent `seasonal_cabinet` winners so President (#1) and Vice President (#2)
-      // outside the overall Elo Top 100 are preserved in Hall of Fame history.
+      // Load independent `seasonal_cabinet` winners so President (#1) and Vice President (#2)
+      // are returned in `cabinet` (including outside Top 100 overall Elo) and annotated on
+      // matching Top-100 rows without ever inventing fake ranks or duplicate Former Candidate rows.
       let cabinetRows = try await sql.raw(
         """
         SELECT c.cabinet_role,
@@ -288,6 +289,7 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         """
       ).all()
 
+      var cabinet: [WireCabinetLeader] = []
       for cRow in cabinetRows {
         let rawRole = try cRow.decode(column: "cabinet_role", as: Int.self)
         let role: WireCabinetRole = rawRole == 1 ? .president : .vicePresident
@@ -313,9 +315,9 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
               cabinetScore: cabinetScore
             )
           }
-          continue
         }
-        // Outside Top 100 overall Elo: append as a Cabinet-only honoree (scrubbed cleanly if deleted/withdrawn).
+
+        // Withdrawn-consent active account: omit political Cabinet plaque without showing deleted.
         if !isFormer && partyId == nil {
           continue
         }
@@ -327,19 +329,18 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         let stageLook: StageLook? =
           isFormer
           ? nil : stageLookText.flatMap { try? StoredValues.decode(StageLook.self, from: $0) }
-        entries.append(
-          HallOfFameEntry(
-            rank: 100 + rawRole,
+        cabinet.append(
+          WireCabinetLeader(
+            role: role,
             userId: uid,
-            displayName: try cRow.decode(column: "display_name", as: String.self),
-            isFormerCandidate: isFormer,
-            finalElo: isFormer ? nil : try cRow.decode(column: "final_elo", as: Int?.self),
+            username: isFormer
+              ? "Former Candidate" : try cRow.decode(column: "display_name", as: String.self),
+            cabinetScore: cabinetScore ?? 0,
+            seasonalElo: isFormer ? 0 : (try cRow.decode(column: "final_elo", as: Int?.self) ?? 0),
+            publicNetVotes: 0,
+            publicGEMatches: 0,
             look: look,
-            stageLook: stageLook,
-            badge: nil,
-            partyId: partyId,
-            cabinetRole: isFormer ? nil : role,
-            cabinetScore: cabinetScore
+            stageLook: stageLook
           )
         )
       }
@@ -349,7 +350,8 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         status: .final,
         availableSeasons: availableSeasons,
         entries: entries,
-        winningPartyId: winningPartyId
+        winningPartyId: winningPartyId,
+        cabinet: cabinet.isEmpty ? nil : cabinet
       )
     }
   }

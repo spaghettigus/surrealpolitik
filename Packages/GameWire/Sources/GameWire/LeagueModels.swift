@@ -215,19 +215,22 @@ public struct HallOfFameResponse: Codable, Hashable, Sendable {
   public let availableSeasons: [String]
   public let entries: [HallOfFameEntry]
   public let winningPartyId: String?
+  public let cabinet: [WireCabinetLeader]?
 
   public init(
     seasonId: String,
     status: WireHallOfFameStatus,
     availableSeasons: [String],
     entries: [HallOfFameEntry],
-    winningPartyId: String? = nil
+    winningPartyId: String? = nil,
+    cabinet: [WireCabinetLeader]? = nil
   ) {
     self.seasonId = seasonId
     self.status = status
     self.availableSeasons = availableSeasons
     self.entries = entries
     self.winningPartyId = winningPartyId
+    self.cabinet = cabinet
   }
 }
 

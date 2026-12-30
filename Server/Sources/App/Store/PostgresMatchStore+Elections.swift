@@ -255,13 +255,16 @@ extension PostgresMatchStore {
       throw MatchStoreError.invalidParty
     }
 
+    // Ensure the election snapshot is fresh (<= 15s) on `.reports` BEFORE opening the write lock.
+    _ = try? await loadLatestPartyMultiplierRanks()
+
     return try await transaction { sql in
       let season = try await resolveOrCreateCurrentSeason(on: sql)
 
       guard
         let userRow = try await sql.raw(
           """
-          SELECT bases_consent_version, current_season_elo, season_human_matches, party_id
+          SELECT bases_consent_version, current_season_elo, season_human_matches
           FROM users
           WHERE id = \(bind: userId)
           FOR UPDATE
@@ -277,7 +280,6 @@ extension PostgresMatchStore {
       }
       let currentElo = try userRow.decode(column: "current_season_elo", as: Int.self)
       let seasonHumanMatches = try userRow.decode(column: "season_human_matches", as: Int.self)
-      let userPartyId = try userRow.decode(column: "party_id", as: String?.self)
 
       // Refuse mid-match party switches so active match votes are never silently dropped.
       let hasActiveMatch =
@@ -329,6 +331,7 @@ extension PostgresMatchStore {
       let switchKind: String
       var nextGraceUsed = ledgerGraceUsed
       var nextMidSeasonCount = ledgerMidCount
+      var nextElectoralIneligible = false
 
       if let affRow {
         let currentPartyId = try affRow.decode(column: "current_party_id", as: String.self)
@@ -382,17 +385,19 @@ extension PostgresMatchStore {
           SET current_party_id = \(bind: partyId),
               grace_switch_used = \(bind: nextGraceUsed),
               midseason_switch_count = \(bind: Int16(nextMidSeasonCount)),
+              electoral_ineligible = false,
               updated_at = now()
           WHERE season_id = \(bind: season.id) AND user_id = \(bind: userId)
           """
         ).run()
-      } else if ledgerHadPrior || userPartyId != nil {
-        if let existingUserParty = userPartyId, existingUserParty == partyId {
-          throw MatchStoreError.partySwitchDenied(.deniedSameParty)
-        }
-        let priorSentinel = userPartyId ?? "__withdrawn__"
+      } else if ledgerHadPrior {
+        // Re-consenting after withdrawing consent earlier in THIS season.
+        // If switch rules permit a switch, grant a normal affiliation; otherwise allow re-enrolling
+        // with `electoral_ineligible = true` (0 Party Votes & 0 Cabinet credit this quarter) so
+        // withdrawing and re-consenting can neither lock a player out of online play nor bypass
+        // anti-carpetbagger limits or the 14-day filing freeze.
         let decision = PartyElectionCalculator.evaluatePartySwitch(
-          currentPartyId: priorSentinel,
+          currentPartyId: "__withdrawn__",
           targetPartyId: partyId,
           currentFrontrunnerPartyId: frontrunnerPartyId,
           seasonalHumanMatches: seasonHumanMatches,
@@ -406,47 +411,48 @@ extension PostgresMatchStore {
           switchKind = "grace"
           nextGraceUsed = true
           nextMidSeasonCount = ledgerMidCount
+          nextElectoralIneligible = false
         case .allowedMidSeason:
           switchKind = "mid_season"
           nextGraceUsed = ledgerGraceUsed
           nextMidSeasonCount = ledgerMidCount + 1
-        case .deniedSameParty, .deniedFrontrunnerEmbargo, .deniedFilingFreeze,
-          .deniedAlreadyUsedMidSeasonSwitch:
-          throw MatchStoreError.partySwitchDenied(decision)
-        }
-        if let existingUserParty = userPartyId {
-          try await foldActivePartyTotalsForUser(
-            seasonId: season.id, userId: userId, partyId: existingUserParty, on: sql)
-          try await sql.raw(
-            """
-            UPDATE player_season_party_totals
-            SET is_active_affiliation = false, updated_at = now()
-            WHERE season_id = \(bind: season.id)
-              AND user_id = \(bind: userId)
-              AND party_id = \(bind: existingUserParty)
-            """
-          ).run()
+          nextElectoralIneligible = false
+        case .deniedFrontrunnerEmbargo, .deniedFilingFreeze, .deniedAlreadyUsedMidSeasonSwitch,
+          .deniedSameParty:
+          switchKind = "reinstated"
+          nextGraceUsed = ledgerGraceUsed
+          nextMidSeasonCount = ledgerMidCount
+          nextElectoralIneligible = true
         }
         try await sql.raw(
           """
           INSERT INTO season_party_affiliations (
-            season_id, user_id, current_party_id, grace_switch_used, midseason_switch_count
+            season_id, user_id, current_party_id, grace_switch_used, midseason_switch_count,
+            electoral_ineligible
           )
-          VALUES (\(bind: season.id), \(bind: userId), \(bind: partyId), \(bind: nextGraceUsed), \(bind: Int16(nextMidSeasonCount)))
+          VALUES (
+            \(bind: season.id), \(bind: userId), \(bind: partyId), \(bind: nextGraceUsed),
+            \(bind: Int16(nextMidSeasonCount)), \(bind: nextElectoralIneligible)
+          )
           """
         ).run()
       } else {
+        // New season (no affiliation and no prior switch ledger this quarter):
+        // confirming last season's party or choosing any qualified party is always `initial`.
         switchKind = "initial"
         nextGraceUsed = false
         nextMidSeasonCount = 0
         try await sql.raw(
           """
           INSERT INTO season_party_affiliations (
-            season_id, user_id, current_party_id, grace_switch_used, midseason_switch_count
+            season_id, user_id, current_party_id, grace_switch_used, midseason_switch_count,
+            electoral_ineligible
           )
-          VALUES (\(bind: season.id), \(bind: userId), \(bind: partyId), false, 0)
+          VALUES (\(bind: season.id), \(bind: userId), \(bind: partyId), false, 0, false)
           ON CONFLICT (season_id, user_id) DO UPDATE
-          SET current_party_id = EXCLUDED.current_party_id, updated_at = now()
+          SET current_party_id = EXCLUDED.current_party_id,
+              electoral_ineligible = false,
+              updated_at = now()
           """
         ).run()
       }
@@ -592,6 +598,14 @@ extension PostgresMatchStore {
         seasonId: season.id, userId: challengerId, requestedPartyId: partyId, on: sql)
 
       // Cancel any prior open challenge by this user and scrub challenger_bases.
+      // Scrub globally lapsed open invites and cancel any existing open invite from this challenger.
+      try await sql.raw(
+        """
+        UPDATE friend_challenges
+        SET status = 'expired', challenger_bases = NULL
+        WHERE status = 'open' AND expires_at <= now()
+        """
+      ).run()
       try await sql.raw(
         """
         UPDATE friend_challenges
@@ -771,9 +785,13 @@ extension PostgresMatchStore {
       throw MatchStoreError.invalidParty
     }
 
+    // Ensure party multiplier ranks snapshot is <= 15s fresh on `.reports` BEFORE write locks.
+    let freshRankInfo = try? await loadLatestPartyMultiplierRanks()
+
     enum AcceptTxOutcome: Sendable {
       case accepted(AcceptFriendChallengeResponse)
       case expired
+      case unavailable
     }
 
     let outcome: AcceptTxOutcome = try await transaction { sql in
@@ -879,18 +897,21 @@ extension PostgresMatchStore {
         throw MatchStoreError.challengeNotFound
       }
 
-      for uid in [challengerId, redeemerId] {
-        guard let info = usersById[uid] else { throw MatchStoreError.accountNotFound }
-        guard let name = info.username, !name.isEmpty else {
-          throw MatchStoreError.usernameRequired(userId: uid)
-        }
-        guard info.consentVersion == GameWire.currentConsentVersion else {
-          throw MatchStoreError.consentRequired(userId: uid)
-        }
-        if let remaining = cooldownById[uid], remaining > 0 {
-          throw MatchStoreError.queueCooldown(remainingSeconds: remaining)
-        }
+      // Check redeemer eligibility first so the redeemer only ever sees their own errors.
+      guard let redeemerInfo = usersById[redeemerId] else {
+        throw MatchStoreError.accountNotFound
       }
+      guard let redeemerName = redeemerInfo.username, !redeemerName.isEmpty else {
+        throw MatchStoreError.usernameRequired(userId: redeemerId)
+      }
+      guard redeemerInfo.consentVersion == GameWire.currentConsentVersion else {
+        throw MatchStoreError.consentRequired(userId: redeemerId)
+      }
+      if let redeemerCooldown = cooldownById[redeemerId], redeemerCooldown > 0 {
+        throw MatchStoreError.queueCooldown(remainingSeconds: redeemerCooldown)
+      }
+      try await verifyPartyMatchesActiveAffiliation(
+        seasonId: season.id, userId: redeemerId, requestedPartyId: redeemerParty.id, on: sql)
 
       let challengerBases = try StoredValues.decode(
         CategoryBaseProfile.self, from: challengerBasesText)
@@ -906,22 +927,49 @@ extension PostgresMatchStore {
           try StoredValues.decode(StageLook.self, from: $0)
         } ?? .standardBroadsheet
 
-      guard
-        let challengerParty = PoliticalPartyCatalog.strictResolve(
-          partyId: challengerPartyId, for: challengerBases)
-      else {
-        throw MatchStoreError.invalidParty
-      }
+      // Verify challenger eligibility without leaking challenger's cooldown, consent, switch, or
+      // pass-refund state as the redeemer's own error.
+      let challengerParty = PoliticalPartyCatalog.strictResolve(
+        partyId: challengerPartyId, for: challengerBases)
+      let challengerValidBasic: Bool = {
+        guard let cInfo = usersById[challengerId],
+          let cName = cInfo.username, !cName.isEmpty,
+          cInfo.consentVersion == GameWire.currentConsentVersion,
+          (cooldownById[challengerId] ?? 0) <= 0,
+          challengerParty != nil
+        else { return false }
+        return true
+      }()
 
-      // Re-verify challenger cosmetic ownership (closes refund race between create and accept).
-      let challengerPassLib = try await loadUserPassLibrary(userId: challengerId, on: sql)
-      let challengerEnt = challengerPassLib.entitlementsBySeason
-      var unownedChallenger = challengerLook.unownedPartReasons(entitlements: challengerEnt)
-      for (slot, itemId) in challengerStageLook.unownedStageReasons(entitlements: challengerEnt) {
-        unownedChallenger[slot] = itemId
+      var challengerEligible = challengerValidBasic
+      if challengerEligible, let cParty = challengerParty {
+        do {
+          try await verifyPartyMatchesActiveAffiliation(
+            seasonId: season.id, userId: challengerId, requestedPartyId: cParty.id, on: sql)
+        } catch {
+          challengerEligible = false
+        }
       }
-      if !unownedChallenger.isEmpty {
-        throw MatchStoreError.unownedItem(unownedChallenger)
+      if challengerEligible {
+        let challengerPassLib = try await loadUserPassLibrary(userId: challengerId, on: sql)
+        let challengerEnt = challengerPassLib.entitlementsBySeason
+        var unownedChallenger = challengerLook.unownedPartReasons(entitlements: challengerEnt)
+        for (slot, itemId) in challengerStageLook.unownedStageReasons(entitlements: challengerEnt) {
+          unownedChallenger[slot] = itemId
+        }
+        if !unownedChallenger.isEmpty {
+          challengerEligible = false
+        }
+      }
+      guard challengerEligible, let challengerParty else {
+        try await sql.raw(
+          """
+          UPDATE friend_challenges
+          SET status = 'cancelled', challenger_bases = NULL
+          WHERE challenge_id = \(bind: challengeId)
+          """
+        ).run()
+        return .unavailable
       }
 
       // Check neither player is already in an active match.
@@ -955,7 +1003,16 @@ extension PostgresMatchStore {
           .generalElection
         }
 
-      let (snapshotId, ranks) = try await loadLatestMultiplierRanks(seasonId: season.id, on: sql)
+      let snapshotId: Int64?
+      let ranks: [String: Int]
+      if let freshRankInfo, !freshRankInfo.ranks.isEmpty {
+        snapshotId = freshRankInfo.snapshotId
+        ranks = freshRankInfo.ranks
+      } else {
+        let fallback = try await loadLatestMultiplierRanks(seasonId: season.id, on: sql)
+        snapshotId = fallback.snapshotId
+        ranks = fallback.ranks
+      }
       let p1Rank = ranks[challengerParty.id] ?? 1
       let p2Rank = ranks[redeemerParty.id] ?? 1
 
@@ -1035,6 +1092,8 @@ extension PostgresMatchStore {
       return response
     case .expired:
       throw MatchStoreError.challengeExpired
+    case .unavailable:
+      throw MatchStoreError.challengeNotFound
     }
   }
 
@@ -1059,7 +1118,7 @@ extension PostgresMatchStore {
     }
   }
 
-  public func markSeatJoined(matchId: UUID, seat: PlayerSeat) async throws {
+  public func markSeatJoined(matchId: UUID, roomEpoch: Int, seat: PlayerSeat) async throws {
     try await transaction { sql in
       switch seat {
       case .playerOne:
@@ -1067,7 +1126,7 @@ extension PostgresMatchStore {
           """
           UPDATE matches
           SET p1_joined_at = COALESCE(p1_joined_at, now())
-          WHERE id = \(bind: matchId) AND status = 'in_progress'
+          WHERE id = \(bind: matchId) AND room_epoch = \(bind: roomEpoch) AND status = 'in_progress'
           """
         ).run()
       case .playerTwo:
@@ -1075,10 +1134,25 @@ extension PostgresMatchStore {
           """
           UPDATE matches
           SET p2_joined_at = COALESCE(p2_joined_at, now())
-          WHERE id = \(bind: matchId) AND status = 'in_progress'
+          WHERE id = \(bind: matchId) AND room_epoch = \(bind: roomEpoch) AND status = 'in_progress'
           """
         ).run()
       }
+    }
+  }
+
+  @discardableResult
+  public func purgeExpiredFriendChallenges() async throws -> Int {
+    try await transaction { sql in
+      let rows = try await sql.raw(
+        """
+        UPDATE friend_challenges
+        SET status = 'expired', challenger_bases = NULL
+        WHERE status = 'open' AND expires_at <= now()
+        RETURNING challenge_id
+        """
+      ).all()
+      return rows.count
     }
   }
 
@@ -1266,11 +1340,15 @@ extension PostgresMatchStore {
   ) async throws -> SeasonElectionResult {
     let memberRows = try await sql.raw(
       """
-      SELECT user_id, party_id, personal_elo_snapshot, public_net_votes, friend_net_votes,
-             public_ge_matches, public_ge_wins, cross_party_wins_total,
-             EXTRACT(EPOCH FROM first_ge_25_match_at)::bigint AS first_ge_25_epoch
-      FROM player_season_party_totals
-      WHERE season_id = \(bind: seasonId) AND is_active_affiliation = true
+      SELECT t.user_id, t.party_id, t.personal_elo_snapshot, t.public_net_votes, t.friend_net_votes,
+             t.public_ge_matches, t.public_ge_wins, t.cross_party_wins_total,
+             EXTRACT(EPOCH FROM t.first_ge_25_match_at)::bigint AS first_ge_25_epoch
+      FROM player_season_party_totals t
+      JOIN season_party_affiliations spa
+        ON spa.season_id = t.season_id
+       AND spa.user_id = t.user_id
+       AND spa.electoral_ineligible = false
+      WHERE t.season_id = \(bind: seasonId) AND t.is_active_affiliation = true
       """
     ).all()
 
@@ -1346,14 +1424,16 @@ extension PostgresMatchStore {
   }
 
   /// Enforces seasonal party affiliation lock on match creation and binds an initial affiliation
-  /// only for a player with no prior affiliation in this season.
+  /// only for a player with no prior affiliation in this season. Returns `true` when the player is
+  /// eligible to earn Party Electoral Votes (false only for post-withdrawal reinstatement).
+  @discardableResult
   func enforceAndBindMatchPartyAffiliation(
     seasonId: String,
     userId: UUID,
     partyId: String,
     elo: Int,
     on sql: any SQLDatabase
-  ) async throws {
+  ) async throws -> Bool {
     try await verifyPartyMatchesActiveAffiliation(
       seasonId: seasonId, userId: userId, requestedPartyId: partyId, on: sql)
 
@@ -1388,6 +1468,22 @@ extension PostgresMatchStore {
       WHERE id = \(bind: userId) AND (party_id IS NULL OR party_id <> \(bind: partyId))
       """
     ).run()
+    return try await isSeasonAffiliationElectorallyEligible(
+      seasonId: seasonId, userId: userId, on: sql)
+  }
+
+  func isSeasonAffiliationElectorallyEligible(
+    seasonId: String, userId: UUID, on sql: any SQLDatabase
+  ) async throws -> Bool {
+    let row = try await sql.raw(
+      """
+      SELECT electoral_ineligible
+      FROM season_party_affiliations
+      WHERE season_id = \(bind: seasonId) AND user_id = \(bind: userId)
+      """
+    ).first()
+    let ineligible = try row?.decode(column: "electoral_ineligible", as: Bool.self) ?? false
+    return !ineligible
   }
 
   func ensureAffiliationAndTotalsOnMatchCreate(
@@ -1450,6 +1546,10 @@ extension PostgresMatchStore {
              u.look::text AS look
       FROM player_season_party_totals t
       JOIN users u ON u.id = t.user_id
+      JOIN season_party_affiliations spa
+        ON spa.season_id = t.season_id
+       AND spa.user_id = t.user_id
+       AND spa.electoral_ineligible = false
       WHERE t.season_id = \(bind: seasonId)
         AND t.is_active_affiliation = true
         AND t.public_ge_matches >= \(bind: PartyElectionConfig.v1.cabinetFallbackMinPublicGEMatches)
@@ -1668,13 +1768,15 @@ extension PostgresMatchStore {
         continue
       }
 
-      let delta = isP1 ? p1Delta : p2Delta
-      let wonCrossParty = isP1 ? p1WonCrossParty : p2WonCrossParty
+      let seatEligible = try await isSeasonAffiliationElectorallyEligible(
+        seasonId: seasonId, userId: item.uid, on: sql)
+      let delta = seatEligible ? (isP1 ? p1Delta : p2Delta) : 0
+      let wonCrossParty = seatEligible ? (isP1 ? p1WonCrossParty : p2WonCrossParty) : false
       let opponentHasConsent = isP1 ? p2HasConsent : p1HasConsent
       let opponentPartyId: String? = opponentHasConsent ? (isP1 ? p2PartyId : p1PartyId) : nil
 
       var appliedDelta = 0
-      if isElectoralMatch && (delta != 0 || isPublicGE || wonCrossParty) {
+      if seatEligible && isElectoralMatch && (delta != 0 || isPublicGE || wonCrossParty) {
         // Key by seat (never user UUID) so post-deletion anonymization leaves zero user identifier.
         let idemKey = "match:\(matchId.uuidString.lowercased()):seat:\(seatNumber)"
         let insertedEvent = try await sql.raw(
@@ -2026,7 +2128,8 @@ extension PostgresMatchStore {
     context: PersistedElectionContext,
     seriesGame: Int,
     friendEfficiencyBps: Int,
-    priorSeriesNetVotes: Int = 0
+    priorSeriesNetVotes: Int = 0,
+    isRated: Bool = true
   ) -> WireMatchElectionBanner {
     let wireContext = context.wireContext(origin: origin)
     let isFriend = (origin == .friendMatch)
@@ -2035,9 +2138,10 @@ extension PostgresMatchStore {
       ? (friendEfficiencyBps <= 0
         ? .salonExhibition : (friendEfficiencyBps >= 10_000 ? .full : .reduced))
       : nil
-    let seriesMult = seriesVoteMultBps(origin: origin, context: context, seriesGame: seriesGame)
+    let seriesMult =
+      isRated ? seriesVoteMultBps(origin: origin, context: context, seriesGame: seriesGame) : 0
 
-    guard let yourPartyId, let opponentPartyId,
+    guard isRated, let yourPartyId, let opponentPartyId,
       context != .computerFallback, context != .partyPrimary, context != .friendSalonExhibition,
       yourPartyId != opponentPartyId
     else {
@@ -2132,9 +2236,9 @@ extension PostgresMatchStore {
   ) -> WirePartySwitchStatus {
     let daysLeft = daysUntilRollover(season: season)
     let filingFreeze = daysLeft <= PartyElectionConfig.v1.filingFreezeDaysBeforeRollover
-    guard let effectiveCurrent = currentPartyId ?? (hadPriorAffiliation ? "__withdrawn__" : nil)
-    else {
-      // Brand-new initial party selection is always allowed (matches `switchParty` initial branch).
+    guard let effectiveCurrent = currentPartyId else {
+      // Brand-new initial party selection OR post-withdrawal re-enrollment is always allowed
+      // (with `electoral_ineligible = true` if re-enrolling past freeze/switch caps).
       return WirePartySwitchStatus(
         canSwitch: true,
         denialReason: nil,

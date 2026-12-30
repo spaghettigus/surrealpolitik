@@ -353,6 +353,18 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
         partyId: session.p2.partyId,
         partyBases: session.p2.partyBases
       )
+      let snapshotId: Int64?
+      let ranks: [String: Int]
+      do {
+        let latest = try await store.loadLatestPartyMultiplierRanks()
+        snapshotId = latest.snapshotId
+        ranks = latest.ranks
+      } catch {
+        logger.error(
+          "Could not load party multiplier ranks for rematch: \(String(reflecting: error))")
+        snapshotId = nil
+        ranks = [:]
+      }
       _ = try await registry.createRoom(
         rules: session.rules,
         schedule: schedule,
@@ -362,7 +374,10 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
         channels: (session.p1.channel, session.p2.channel),
         stageHostSeat: pickStageHost(),
         stageLooks: (session.p1.stageLook, session.p2.stageLook),
-        seriesState: session.nextSeries
+        seriesState: session.nextSeries,
+        standingsSnapshotId: snapshotId,
+        p1PartyMultRank: session.p1.partyId.flatMap { ranks[$0] },
+        p2PartyMultRank: session.p2.partyId.flatMap { ranks[$0] }
       )
 
       // Only detach channels that actually disconnected while `createRoom` was in flight.

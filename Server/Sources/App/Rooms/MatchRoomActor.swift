@@ -489,7 +489,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
     ])
     if seats.matchOrigin == .friendMatch {
       do {
-        try await store.markSeatJoined(matchId: matchId, seat: seat)
+        try await store.markSeatJoined(matchId: matchId, roomEpoch: roomEpoch, seat: seat)
       } catch {
         logger.error(
           "Could not mark seat \(seat) joined for friend match \(matchId): \(String(reflecting: error))"

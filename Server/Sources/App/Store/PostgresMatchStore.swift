@@ -126,10 +126,11 @@ public struct PostgresMatchStore: MatchStore {
     let orderedMatchPlayers = players.sorted { lhs, rhs in
       (lhs.1.userId?.uuidString ?? "") < (rhs.1.userId?.uuidString ?? "")
     }
+    var eligibleByUser: [UUID: Bool] = [:]
     for (_, player, _, partyId, _, _, _) in orderedMatchPlayers {
       if let userId = player.userId, let partyId {
         let elo = lockedUsers[userId]?.elo ?? Elo.start
-        try await enforceAndBindMatchPartyAffiliation(
+        eligibleByUser[userId] = try await enforceAndBindMatchPartyAffiliation(
           seasonId: seasonId, userId: userId, partyId: partyId, elo: elo, on: sql)
       }
     }
@@ -212,6 +213,21 @@ public struct PostgresMatchStore: MatchStore {
       p2PriorSeriesNet = 0
     }
 
+    let isRatedForBanner: Bool
+    if resolvedOrigin == .publicQueue,
+      let p1Id = input.playerOne.userId,
+      let p2Id = input.playerTwo.userId
+    {
+      let priorSeries = try await countPriorRatedSeriesLast24h(
+        between: p1Id, and: p2Id, excludingSeriesId: input.seriesId,
+        excludingMatchId: input.matchId, on: sql)
+      isRatedForBanner = (priorSeries == 0)
+    } else {
+      isRatedForBanner = true
+    }
+    let p1ElectorallyEligible = input.playerOne.userId.flatMap { eligibleByUser[$0] } ?? true
+    let p2ElectorallyEligible = input.playerTwo.userId.flatMap { eligibleByUser[$0] } ?? true
+
     let p1Banner = Self.buildElectionBanner(
       yourPartyId: plan.p1PartyId,
       opponentPartyId: plan.p2PartyId,
@@ -223,7 +239,8 @@ public struct PostgresMatchStore: MatchStore {
       context: resolvedContext,
       seriesGame: input.seriesGame,
       friendEfficiencyBps: resolvedFriendBps,
-      priorSeriesNetVotes: p1PriorSeriesNet
+      priorSeriesNetVotes: p1PriorSeriesNet,
+      isRated: isRatedForBanner && p1ElectorallyEligible
     )
     let p2Banner = Self.buildElectionBanner(
       yourPartyId: plan.p2PartyId,
@@ -236,7 +253,8 @@ public struct PostgresMatchStore: MatchStore {
       context: resolvedContext,
       seriesGame: input.seriesGame,
       friendEfficiencyBps: resolvedFriendBps,
-      priorSeriesNetVotes: p2PriorSeriesNet
+      priorSeriesNetVotes: p2PriorSeriesNet,
+      isRated: isRatedForBanner && p2ElectorallyEligible
     )
 
     let times = try await insertTurn(plan.turn, matchId: input.matchId, epoch: 1, on: sql)
@@ -971,10 +989,15 @@ public struct PostgresMatchStore: MatchStore {
       guard updated != nil else { throw MatchStoreError.accountNotFound }
       // Fold active party votes & voter units into anonymous rollups before deleting user party state.
       try await foldActivePartyTotalsForUser(seasonId: nil, userId: userId, partyId: nil, on: sql)
+      // Scrub user_id, match_id, and seat-linked idempotency_key so joining `match_players`
+      // can never recover the withdrawn player's party affiliation.
       try await sql.raw(
         """
         UPDATE party_vote_events
-        SET user_id = NULL, anonymized_at = now()
+        SET user_id = NULL,
+            match_id = NULL,
+            idempotency_key = 'anon:' || event_id::text,
+            anonymized_at = now()
         WHERE user_id = \(bind: userId)
         """
       ).run()
@@ -1121,7 +1144,10 @@ public struct PostgresMatchStore: MatchStore {
       try await sql.raw(
         """
         UPDATE party_vote_events
-        SET user_id = NULL, anonymized_at = now()
+        SET user_id = NULL,
+            match_id = NULL,
+            idempotency_key = 'anon:' || event_id::text,
+            anonymized_at = now()
         WHERE user_id = \(bind: userId)
         """
       ).run()
@@ -1831,6 +1857,8 @@ public struct PostgresMatchStore: MatchStore {
     let resolvedP1: RatingChange
     let resolvedP2: RatingChange
     let isRatedHumanMatch: Bool
+    let isUnstartedFriendNoShow =
+      isFriendMatch && (p1JoinedAt == nil || p2JoinedAt == nil) && finish.endReason != .completed
 
     if isFriendMatch {
       let usage = try await loadWeeklyFriendUsage(userA: p1Id, userB: p2Id, on: sql)
@@ -1854,10 +1882,8 @@ public struct PostgresMatchStore: MatchStore {
         winnerPriorElo: winnerPriorElo,
         loserPriorElo: loserPriorElo
       )
-      let friendUnstartedNoShow =
-        (p1JoinedAt == nil || p2JoinedAt == nil) && finish.endReason != .completed
       effectiveFriendBps =
-        friendUnstartedNoShow ? 0 : min(storedFriendEfficiencyBps, friendEval.efficiencyBps)
+        isUnstartedFriendNoShow ? 0 : min(storedFriendEfficiencyBps, friendEval.efficiencyBps)
       if effectiveFriendBps <= 0 {
         effectiveElectionContext = .friendSalonExhibition
       }
@@ -1945,6 +1971,9 @@ public struct PostgresMatchStore: MatchStore {
     func nextAbandonState(for seat: PlayerSeat, currentStreak: Int) -> (
       streak: Int, cooldownSec: Int?
     ) {
+      if isUnstartedFriendNoShow {
+        return (currentStreak, nil)
+      }
       switch finish.endReason {
       case .completed:
         return (0, nil)
@@ -2175,8 +2204,8 @@ public struct PostgresMatchStore: MatchStore {
       endReason: finish.endReason,
       p1Id: p1Id,
       p2Id: p2Id,
-      p1PartyId: p1HasConsent ? p1Seat.partyId : nil,
-      p2PartyId: p2HasConsent ? p2Seat.partyId : nil,
+      p1PartyId: p1Seat.partyId,
+      p2PartyId: p2Seat.partyId,
       p1HasConsent: p1HasConsent,
       p2HasConsent: p2HasConsent,
       p1MultRank: p1Seat.partyMultRank ?? 1,
@@ -3015,6 +3044,28 @@ public struct PostgresMatchStore: MatchStore {
       p1PriorNet = 0
       p2PriorNet = 0
     }
+    let isRatedForBanner: Bool
+    if matchOrigin == .publicQueue,
+      let p1Uid = p1Player?.userId,
+      let p2Uid = p2Player?.userId
+    {
+      let priorSeries = try await countPriorRatedSeriesLast24h(
+        between: p1Uid, and: p2Uid, excludingSeriesId: seriesId, excludingMatchId: matchId,
+        on: sql)
+      isRatedForBanner = (priorSeries == 0)
+    } else {
+      isRatedForBanner = true
+    }
+    let p1Eligible =
+      if let p1Uid = p1Player?.userId {
+        try await isSeasonAffiliationElectorallyEligible(
+          seasonId: seasonId, userId: p1Uid, on: sql)
+      } else { true }
+    let p2Eligible =
+      if let p2Uid = p2Player?.userId {
+        try await isSeasonAffiliationElectorallyEligible(
+          seasonId: seasonId, userId: p2Uid, on: sql)
+      } else { true }
     let p1Banner = Self.buildElectionBanner(
       yourPartyId: p1Player?.partyId,
       opponentPartyId: p2Player?.partyId,
@@ -3026,7 +3077,8 @@ public struct PostgresMatchStore: MatchStore {
       context: electionContext,
       seriesGame: seriesGame,
       friendEfficiencyBps: friendEfficiencyBps,
-      priorSeriesNetVotes: p1PriorNet
+      priorSeriesNetVotes: p1PriorNet,
+      isRated: isRatedForBanner && p1Eligible
     )
     let p2Banner = Self.buildElectionBanner(
       yourPartyId: p2Player?.partyId,
@@ -3039,7 +3091,8 @@ public struct PostgresMatchStore: MatchStore {
       context: electionContext,
       seriesGame: seriesGame,
       friendEfficiencyBps: friendEfficiencyBps,
-      priorSeriesNetVotes: p2PriorNet
+      priorSeriesNetVotes: p2PriorNet,
+      isRated: isRatedForBanner && p2Eligible
     )
 
     return PersistedMatchBundle(

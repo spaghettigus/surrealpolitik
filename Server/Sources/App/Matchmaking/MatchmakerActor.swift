@@ -435,8 +435,8 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
         matchOrigin: .publicQueue,
         electionContext: electionContext,
         standingsSnapshotId: snapshotId,
-        p1PartyMultRank: ranks[first.partyId] ?? 1,
-        p2PartyMultRank: ranks[second.partyId] ?? 1)
+        p1PartyMultRank: ranks[first.partyId],
+        p2PartyMultRank: ranks[second.partyId])
       recordRecentPairing(first.userId, second.userId)
       for ticket in [first, second] { await settleIntoMatch(ticket) }
     } catch MatchStoreError.seasonRollingOver {

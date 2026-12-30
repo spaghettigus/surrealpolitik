@@ -59,6 +59,7 @@ public struct M19AddPartyElectionsAndFriendChallenges: SQLMigration {
       grace_switch_used boolean NOT NULL DEFAULT false,
       midseason_switch_count smallint NOT NULL DEFAULT 0
         CONSTRAINT spa_midseason_switches_ck CHECK (midseason_switch_count BETWEEN 0 AND 1),
+      electoral_ineligible boolean NOT NULL DEFAULT false,
       affiliated_at timestamptz NOT NULL DEFAULT now(),
       updated_at timestamptz NOT NULL DEFAULT now(),
       PRIMARY KEY (season_id, user_id)
@@ -81,7 +82,7 @@ public struct M19AddPartyElectionsAndFriendChallenges: SQLMigration {
       event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
       idempotency_key text NOT NULL CONSTRAINT pve_idempotency_key_uq UNIQUE,
       season_id text NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
-      match_id uuid NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+      match_id uuid REFERENCES matches(id) ON DELETE CASCADE,
       user_id uuid REFERENCES users(id) ON DELETE SET NULL,
       party_id text NOT NULL,
       opponent_party_id text,

@@ -45,7 +45,7 @@ struct InMemoryFriendChallenge: Sendable {
 }
 
 extension InMemoryMatchStore {
-  private func currentSeasonInfo() -> (id: String, startsAt: Date, endsAt: Date, nowDate: Date) {
+  func currentSeasonInfo() -> (id: String, startsAt: Date, endsAt: Date, nowDate: Date) {
     let current = now()
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -237,6 +237,7 @@ extension InMemoryMatchStore {
     }
 
     partyAffiliations[info.id, default: [:]][userId] = nextAff
+    partySwitchHadPrior[info.id, default: []].insert(userId)
     partyTotals[info.id, default: [:]][userId, default: [:]][partyId] = InMemoryPartyTotals(
       isActive: true, personalEloSnapshot: user.currentSeasonElo)
     user.partyId = partyId
@@ -468,7 +469,19 @@ extension InMemoryMatchStore {
     friendChallenges[normalized] = row
   }
 
-  public func markSeatJoined(matchId: UUID, seat: PlayerSeat) async throws {
-    _ = (matchId, seat)
+  public func markSeatJoined(matchId: UUID, roomEpoch: Int, seat: PlayerSeat) async throws {
+    _ = (matchId, roomEpoch, seat)
+  }
+
+  @discardableResult
+  public func purgeExpiredFriendChallenges() async throws -> Int {
+    let current = now()
+    var count = 0
+    for (code, var row) in friendChallenges where row.status == "open" && row.expiresAt <= current {
+      row.status = "expired"
+      friendChallenges[code] = row
+      count += 1
+    }
+    return count
   }
 }

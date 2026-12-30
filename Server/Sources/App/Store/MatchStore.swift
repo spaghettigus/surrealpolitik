@@ -174,7 +174,9 @@ public protocol MatchStore: Sendable {
     graceMs: Int
   ) async throws -> AcceptFriendChallengeResponse
   func cancelFriendChallenge(code: String, challengerId: UUID) async throws
-  func markSeatJoined(matchId: UUID, seat: PlayerSeat) async throws
+  func markSeatJoined(matchId: UUID, roomEpoch: Int, seat: PlayerSeat) async throws
+  @discardableResult
+  func purgeExpiredFriendChallenges() async throws -> Int
 
   #if DEBUG
     func createDebugTestSession(

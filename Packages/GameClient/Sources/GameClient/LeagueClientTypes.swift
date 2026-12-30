@@ -156,19 +156,22 @@ public struct ClientHallOfFame: Equatable, Hashable, Sendable {
   public let availableSeasons: [String]
   public let entries: [ClientHallOfFameEntry]
   public let winningPartyId: String?
+  public let cabinet: [ClientCabinetLeader]
 
   public init(
     seasonId: String,
     status: ClientHallOfFameStatus,
     availableSeasons: [String],
     entries: [ClientHallOfFameEntry],
-    winningPartyId: String? = nil
+    winningPartyId: String? = nil,
+    cabinet: [ClientCabinetLeader] = []
   ) {
     self.seasonId = seasonId
     self.status = status
     self.availableSeasons = availableSeasons
     self.entries = entries
     self.winningPartyId = winningPartyId
+    self.cabinet = cabinet
   }
 }
 
@@ -382,7 +385,8 @@ extension ClientHallOfFame {
       status: ClientHallOfFameStatus(wire: wire.status),
       availableSeasons: wire.availableSeasons,
       entries: wire.entries.map(ClientHallOfFameEntry.init(wire:)),
-      winningPartyId: wire.winningPartyId
+      winningPartyId: wire.winningPartyId,
+      cabinet: wire.cabinet?.map(ClientCabinetLeader.init(wire:)) ?? []
     )
   }
 }

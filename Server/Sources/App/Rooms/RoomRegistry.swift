@@ -44,7 +44,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
 
   /// Commits a new human match (W0), then opens its room and sends `matchFound` to both players.
   public func createRoom(
-    rules: RuleSet = .v4Online,
+    rules: RuleSet = .v5Online,
     schedule: TopicSchedule, playerOne: NewMatchPlayer, playerTwo: NewMatchPlayer,
     looks: (CandidateLook, CandidateLook),
     channels: (any OutboundChannel, any OutboundChannel),
@@ -81,7 +81,10 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
       stageHostSeat: stageHostSeat, p1StageLook: stageLooks.0, p2StageLook: stageLooks.1,
       p1ComputerDifficulty: playerOne.computerDifficulty,
       p2ComputerDifficulty: playerTwo.computerDifficulty,
-      series: resolvedSeries, p1ReportCard: p1Card, p2ReportCard: p2Card)
+      series: resolvedSeries, p1ReportCard: p1Card, p2ReportCard: p2Card,
+      p1PartyId: playerOne.partyId, p2PartyId: playerTwo.partyId,
+      rematchP1Bases: playerOne.bases, rematchP2Bases: playerTwo.bases,
+      rematchP1PartyBases: playerOne.partyBases, rematchP2PartyBases: playerTwo.partyBases)
     let coordinator = rematchCoordinator
     return try await run(input.matchId) { [self] in
       let created = try await store.createMatch(input)
@@ -89,10 +92,13 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
         matchId: created.matchId, epoch: created.roomEpoch,
         state: MatchState(
           p1Bases: created.p1Bases, p2Bases: created.p2Bases, rules: input.rules,
-          schedule: input.schedule),
+          schedule: input.schedule,
+          p1PartyId: created.p1PartyId, p2PartyId: created.p2PartyId,
+          p1PartyBases: created.p1PartyBases, p2PartyBases: created.p2PartyBases),
         seats: seats, revealMs: input.revealMs, graceMs: input.graceMs,
         window: StoredTurnWindow(
           txnNow: created.txnNow, openedAt: created.openedAt, deadlineAt: created.deadlineAt),
+        matchStartedAt: created.txnNow,
         seatChannels: [.playerOne: channels.0, .playerTwo: channels.1],
         rematchCoordinator: coordinator)
       // Before `matchFound` goes out: the client may act on it at once.
@@ -104,7 +110,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
 
   /// Commits a server-hosted computer fallback match (W0) and opens its room for the human player.
   public func createComputerRoom(
-    rules: RuleSet = .v4Online,
+    rules: RuleSet = .v5Online,
     schedule: TopicSchedule,
     human: NewMatchPlayer,
     humanLook: CandidateLook,
@@ -118,6 +124,9 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
     for category in TopicCategory.allCases {
       computerBasesMap[category] = Ideology.allCases.randomElement(using: &rng) ?? .moderate
     }
+    let computerBases = CategoryBaseProfile(bases: computerBasesMap)
+    let computerParty = PoliticalPartyCatalog.bestMatch(for: computerBases)
+    let computerPartyBases = computerParty.platformProfile(for: computerBases)
     let computerLook: CandidateLook =
       switch difficulty {
       case .easy: .octopusDiva
@@ -127,12 +136,14 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
     let computerName = MatchStatsHelper.computerStageName(for: difficulty)
     let computerPlayer = NewMatchPlayer(
       userId: nil,
-      bases: CategoryBaseProfile(bases: computerBasesMap),
+      bases: computerBases,
       look: computerLook,
       eloBefore: nil,
       username: computerName,
       stageLook: .standardBroadsheet,
-      computerDifficulty: difficulty
+      computerDifficulty: difficulty,
+      partyId: computerParty.id,
+      partyBases: computerPartyBases
     )
     let input = NewMatchInput(
       matchId: UUID(), ownerInstance: instanceId, rules: rules, schedule: schedule,
@@ -144,17 +155,21 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
       p1Username: human.username, p2Username: computerName,
       stageHostSeat: stageHostSeat, p1StageLook: humanStageLook, p2StageLook: .standardBroadsheet,
       p1ComputerDifficulty: nil, p2ComputerDifficulty: difficulty,
-      series: nil, p1ReportCard: nil, p2ReportCard: nil)
+      series: nil, p1ReportCard: nil, p2ReportCard: nil,
+      p1PartyId: human.partyId, p2PartyId: computerParty.id)
     return try await run(input.matchId) { [self] in
       let created = try await store.createMatch(input)
       let room = try makeRoom(
         matchId: created.matchId, epoch: created.roomEpoch,
         state: MatchState(
           p1Bases: created.p1Bases, p2Bases: created.p2Bases, rules: input.rules,
-          schedule: input.schedule),
+          schedule: input.schedule,
+          p1PartyId: created.p1PartyId, p2PartyId: created.p2PartyId,
+          p1PartyBases: created.p1PartyBases, p2PartyBases: created.p2PartyBases),
         seats: seats, revealMs: input.revealMs, graceMs: input.graceMs,
         window: StoredTurnWindow(
           txnNow: created.txnNow, openedAt: created.openedAt, deadlineAt: created.deadlineAt),
+        matchStartedAt: created.txnNow,
         seatChannels: [.playerOne: humanChannel],
         rematchCoordinator: nil)
       await publish(room)
@@ -189,6 +204,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
         window: StoredTurnWindow(
           txnNow: taken.txnNow, openedAt: taken.openTurnOpenedAt,
           deadlineAt: taken.openTurnDeadlineAt),
+        matchStartedAt: taken.bundle.startedAt ?? taken.txnNow,
         rematchCoordinator: builtSeats.isComputerMatch ? nil : coordinator)
       await publish(room)
       await room.resume()
@@ -219,7 +235,8 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
 
   private nonisolated func makeRoom(
     matchId: UUID, epoch: Int, state: MatchState, seats: RoomSeats, revealMs: Int, graceMs: Int,
-    window: StoredTurnWindow, seatChannels: [PlayerSeat: any OutboundChannel] = [:],
+    window: StoredTurnWindow, matchStartedAt: Date? = nil,
+    seatChannels: [PlayerSeat: any OutboundChannel] = [:],
     rematchCoordinator: RematchCoordinatorActor<C>? = nil
   ) throws -> Room {
     // Both stores refuse such a match before it gets this far.
@@ -228,7 +245,8 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
     }
     return Room(
       matchId: matchId, roomEpoch: epoch, state: state, seats: seats, revealMs: revealMs,
-      graceMs: graceMs, turnTimeLimitMs: limitMs, window: window, store: store, clock: clock,
+      graceMs: graceMs, turnTimeLimitMs: limitMs, window: window,
+      matchStartedAt: matchStartedAt ?? window.txnNow, store: store, clock: clock,
       lifecycle: RoomLifecycle(
         finished: { [weak self] in await self?.roomFinished($0) },
         evicted: { [weak self] in await self?.evict(matchId: $0, epoch: $1) }),
@@ -253,7 +271,9 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
       p2StageLook: second?.stageLook ?? .standardBroadsheet,
       p1ComputerDifficulty: first?.computerDifficulty,
       p2ComputerDifficulty: second?.computerDifficulty,
-      series: series)
+      series: series,
+      p1PartyId: first?.partyId,
+      p2PartyId: second?.partyId)
   }
 
   public func roomFinished(_ matchId: UUID) {

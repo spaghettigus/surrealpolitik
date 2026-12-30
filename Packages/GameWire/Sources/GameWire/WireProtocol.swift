@@ -1,8 +1,8 @@
 import Foundation
 
 public enum GameWire {
-  public static let protocolVersion: Int = 2
-  public static let currentConsentVersion: Int = 2
+  public static let protocolVersion: Int = 3
+  public static let currentConsentVersion: Int = 3
 }
 
 public enum WireCloseCode: UInt16, Codable, Hashable, Sendable {

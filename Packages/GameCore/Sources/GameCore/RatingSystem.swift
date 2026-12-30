@@ -339,6 +339,8 @@ public enum RatingSystem {
       turnsRemainingInCategory: turnsRemaining,
       enforceDialWindow: rules.enforceDialWindow,
       rules: rules,
+      myPartyBase: visibleState.myPartyBase,
+      opponentPartyBase: visibleState.opponentPartyBase,
       using: &rng
     )
   }

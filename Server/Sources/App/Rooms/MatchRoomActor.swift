@@ -19,6 +19,14 @@ public struct RoomSeats: Sendable {
   public var series: RematchSeriesState?
   public var p1ReportCard: WirePlayerReportCard?
   public var p2ReportCard: WirePlayerReportCard?
+  public var p1PartyId: String?
+  public var p2PartyId: String?
+  /// In-memory full 7-category profiles strictly for Best-of-3 rematch category rotation.
+  /// Never persisted unpruned to Postgres and never sent over the wire.
+  public var rematchP1Bases: CategoryBaseProfile?
+  public var rematchP2Bases: CategoryBaseProfile?
+  public var rematchP1PartyBases: CategoryBaseProfile?
+  public var rematchP2PartyBases: CategoryBaseProfile?
 
   public init(
     p1UserId: UUID?, p2UserId: UUID?, p1Look: CandidateLook, p2Look: CandidateLook,
@@ -30,7 +38,13 @@ public struct RoomSeats: Sendable {
     p2ComputerDifficulty: ComputerMatchDifficulty? = nil,
     series: RematchSeriesState? = nil,
     p1ReportCard: WirePlayerReportCard? = nil,
-    p2ReportCard: WirePlayerReportCard? = nil
+    p2ReportCard: WirePlayerReportCard? = nil,
+    p1PartyId: String? = nil,
+    p2PartyId: String? = nil,
+    rematchP1Bases: CategoryBaseProfile? = nil,
+    rematchP2Bases: CategoryBaseProfile? = nil,
+    rematchP1PartyBases: CategoryBaseProfile? = nil,
+    rematchP2PartyBases: CategoryBaseProfile? = nil
   ) {
     self.p1UserId = p1UserId
     self.p2UserId = p2UserId
@@ -46,6 +60,12 @@ public struct RoomSeats: Sendable {
     self.series = series
     self.p1ReportCard = p1ReportCard
     self.p2ReportCard = p2ReportCard
+    self.p1PartyId = p1PartyId
+    self.p2PartyId = p2PartyId
+    self.rematchP1Bases = rematchP1Bases
+    self.rematchP2Bases = rematchP2Bases
+    self.rematchP1PartyBases = rematchP1PartyBases
+    self.rematchP2PartyBases = rematchP2PartyBases
   }
 
   public var isComputerMatch: Bool {
@@ -150,6 +170,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   private let revealMs: Int
   private let graceMs: Int
   private let limitMs: Int
+  private let matchStartedAt: Date
   private let attachedFastForwardGrace: Duration
 
   private var state: MatchState
@@ -171,7 +192,8 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   /// `open` replaces a seat's connection instead of being overwritten by it.
   public init(
     matchId: UUID, roomEpoch: Int, state: MatchState, seats: RoomSeats, revealMs: Int, graceMs: Int,
-    turnTimeLimitMs: Int, window: StoredTurnWindow, store: any MatchStore, clock: C,
+    turnTimeLimitMs: Int, window: StoredTurnWindow, matchStartedAt: Date? = nil,
+    store: any MatchStore, clock: C,
     lifecycle: RoomLifecycle, logger: Logger,
     seatChannels: [PlayerSeat: any OutboundChannel] = [:],
     rematchCoordinator: RematchCoordinatorActor<C>? = nil,
@@ -184,6 +206,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
     self.revealMs = revealMs
     self.graceMs = graceMs
     limitMs = turnTimeLimitMs
+    self.matchStartedAt = matchStartedAt ?? window.txnNow
     self.attachedFastForwardGrace = attachedFastForwardGrace
     self.store = store
     self.clock = clock
@@ -554,10 +577,12 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
         let currentSeries =
           seats.series ?? RematchSeriesState.start(seriesId: matchId.uuidString.lowercased())
         let playedPromptIds = state.history.compactMap { $0.prompt?.id }
+        let playedCategories = state.schedule.blocks.map(\.category)
         if let nextSeries = currentSeries.advancing(
           after: outcome,
           endReason: .completed,
           playedPromptIds: playedPromptIds,
+          playedCategories: playedCategories,
           isComputerMatch: false
         ) {
           let blocked = (try? await store.areUsersBlocked(p1Id, p2Id)) ?? true
@@ -565,13 +590,38 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
             (try? await store.countPriorRatedSeriesLast24h(
               between: p1Id, and: p2Id,
               excludingSeriesId: UUID(uuidString: currentSeries.seriesId))) ?? 1
-          if !blocked && priorSeries == 0 {
+          let p1QueueInfo = try? await store.loadUserQueueInfo(userId: p1Id)
+          let p2QueueInfo = try? await store.loadUserQueueInfo(userId: p2Id)
+          let p1ConsentContinuous =
+            p1QueueInfo?.consentVersion == GameWire.currentConsentVersion
+            && (p1QueueInfo?.consentAt.map { $0 <= matchStartedAt } ?? true)
+          let p2ConsentContinuous =
+            p2QueueInfo?.consentVersion == GameWire.currentConsentVersion
+            && (p2QueueInfo?.consentAt.map { $0 <= matchStartedAt } ?? true)
+          let bothConsented = p1ConsentContinuous && p2ConsentContinuous
+          if !blocked && priorSeries == 0 && bothConsented {
+            let p1FullBases = seats.rematchP1Bases
+            let p2FullBases = seats.rematchP2Bases
+            let p1HasFullSeven =
+              p1FullBases.map { $0.bases.count == TopicCategory.allCases.count } ?? false
+            let p2HasFullSeven =
+              p2FullBases.map { $0.bases.count == TopicCategory.allCases.count } ?? false
             let p1Snap = RematchCoordinatorActor<C>.SeatSnapshot(
-              userId: p1Id, username: seats.p1Username, bases: state.p1Bases,
-              look: seats.p1Look, stageLook: seats.p1StageLook, channel: p1Channel)
+              userId: p1Id, username: seats.p1Username,
+              bases: p1HasFullSeven ? (p1FullBases ?? state.p1Bases) : state.p1Bases,
+              look: seats.p1Look, stageLook: seats.p1StageLook, channel: p1Channel,
+              partyId: seats.p1PartyId ?? state.p1PartyId,
+              partyBases: p1HasFullSeven
+                ? (seats.rematchP1PartyBases ?? state.p1PartyBases) : state.p1PartyBases,
+              hasFullSevenBases: p1HasFullSeven)
             let p2Snap = RematchCoordinatorActor<C>.SeatSnapshot(
-              userId: p2Id, username: seats.p2Username, bases: state.p2Bases,
-              look: seats.p2Look, stageLook: seats.p2StageLook, channel: p2Channel)
+              userId: p2Id, username: seats.p2Username,
+              bases: p2HasFullSeven ? (p2FullBases ?? state.p2Bases) : state.p2Bases,
+              look: seats.p2Look, stageLook: seats.p2StageLook, channel: p2Channel,
+              partyId: seats.p2PartyId ?? state.p2PartyId,
+              partyBases: p2HasFullSeven
+                ? (seats.rematchP2PartyBases ?? state.p2PartyBases) : state.p2PartyBases,
+              hasFullSevenBases: p2HasFullSeven)
             if let windowMs = await rematchCoordinator.openWindow(
               matchId: matchId, rules: state.rules, nextSeries: nextSeries,
               p1: p1Snap, p2: p2Snap)

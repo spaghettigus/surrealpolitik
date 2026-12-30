@@ -13,6 +13,9 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
     public let look: CandidateLook
     public let stageLook: StageLook
     public let channel: any OutboundChannel
+    public let partyId: String?
+    public let partyBases: CategoryBaseProfile?
+    public let hasFullSevenBases: Bool
 
     public init(
       userId: UUID,
@@ -20,7 +23,10 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
       bases: CategoryBaseProfile,
       look: CandidateLook,
       stageLook: StageLook,
-      channel: any OutboundChannel
+      channel: any OutboundChannel,
+      partyId: String? = nil,
+      partyBases: CategoryBaseProfile? = nil,
+      hasFullSevenBases: Bool = true
     ) {
       self.userId = userId
       self.username = username
@@ -28,6 +34,9 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
       self.look = look
       self.stageLook = stageLook
       self.channel = channel
+      self.partyId = partyId
+      self.partyBases = partyBases
+      self.hasFullSevenBases = hasFullSevenBases
     }
   }
 
@@ -70,7 +79,8 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
   private let clock: C
   private let logger: Logger
   private let windowDuration: Duration
-  private let drawSchedule: @Sendable (RuleSet, Set<String>) -> TopicSchedule
+  private let drawSchedule:
+    @Sendable (RuleSet, Set<String>, Set<TopicCategory>, [TopicCategory]?) -> TopicSchedule
   private let pickStageHost: @Sendable () -> PlayerSeat
 
   private var sessions: [UUID: Session] = [:]
@@ -94,9 +104,13 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
     clock: C,
     logger: Logger,
     windowDuration: Duration = .seconds(30),
-    drawSchedule: @escaping @Sendable (RuleSet, Set<String>) -> TopicSchedule = {
-      MatchmakerSchedule.random(rules: $0, excludedPromptIds: $1)
-    },
+    drawSchedule:
+      @escaping @Sendable (
+        RuleSet, Set<String>, Set<TopicCategory>, [TopicCategory]?
+      ) -> TopicSchedule = {
+        MatchmakerSchedule.random(
+          rules: $0, excludedPromptIds: $1, priorCategories: $2, allowedCategories: $3)
+      },
     pickStageHost: @escaping @Sendable () -> PlayerSeat = MatchmakerStageHost.random
   ) {
     self.store = store
@@ -311,14 +325,23 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
         return
       }
 
-      let schedule = drawSchedule(session.rules, Set(session.nextSeries.usedPromptIds))
+      let priorCategories = Set(session.nextSeries.lastGameCategories)
+      let allowedCategories: [TopicCategory]? =
+        (!session.p1.hasFullSevenBases || !session.p2.hasFullSevenBases)
+          && !session.nextSeries.lastGameCategories.isEmpty
+        ? session.nextSeries.lastGameCategories
+        : nil
+      let schedule = drawSchedule(
+        session.rules, Set(session.nextSeries.usedPromptIds), priorCategories, allowedCategories)
       let p1Player = NewMatchPlayer(
         userId: session.p1.userId,
         bases: session.p1.bases,
         look: session.p1.look,
         eloBefore: p1Rating,
         username: session.p1.username,
-        stageLook: session.p1.stageLook
+        stageLook: session.p1.stageLook,
+        partyId: session.p1.partyId,
+        partyBases: session.p1.partyBases
       )
       let p2Player = NewMatchPlayer(
         userId: session.p2.userId,
@@ -326,7 +349,9 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
         look: session.p2.look,
         eloBefore: p2Rating,
         username: session.p2.username,
-        stageLook: session.p2.stageLook
+        stageLook: session.p2.stageLook,
+        partyId: session.p2.partyId,
+        partyBases: session.p2.partyBases
       )
       _ = try await registry.createRoom(
         rules: session.rules,

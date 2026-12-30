@@ -22,7 +22,8 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         WITH played AS (
           SELECT mp.user_id, count(*) AS matches_played,
                  (array_agg(mp.look ORDER BY m.finished_at DESC, m.id))[1] AS look,
-                 (array_agg(mp.stage_look ORDER BY m.finished_at DESC, m.id))[1] AS stage_look
+                 (array_agg(mp.stage_look ORDER BY m.finished_at DESC, m.id))[1] AS stage_look,
+                 (array_agg(mp.party_id ORDER BY m.finished_at DESC, m.id))[1] AS party_id
           FROM matches m
           JOIN match_players mp ON mp.match_id = m.id
           WHERE m.season_id = \(bind: season.id)
@@ -38,6 +39,9 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
           SELECT u.id, COALESCE(u.username, 'Former Candidate') AS username,
                  u.current_season_elo, u.lifetime_best_elo, p.matches_played,
                  p.look, p.stage_look,
+                 CASE WHEN u.bases_consent_version >= \(bind: Int16(GameWire.currentConsentVersion))
+                   THEN COALESCE(u.party_id, p.party_id)
+                 END AS party_id,
                  row_number() OVER (
                    ORDER BY u.current_season_elo DESC, u.lifetime_best_elo DESC, u.id
                  ) AS rank
@@ -47,6 +51,7 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         SELECT id, username, current_season_elo, lifetime_best_elo, matches_played,
                CASE WHEN rank <= 100 THEN look::text END AS look,
                CASE WHEN rank <= 100 THEN stage_look::text END AS stage_look,
+               CASE WHEN rank <= 100 THEN party_id END AS party_id,
                rank
         FROM ranked
         ORDER BY rank
@@ -62,6 +67,7 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         let stageLook: StageLook? = stageLookText.flatMap {
           try? StoredValues.decode(StageLook.self, from: $0)
         }
+        let partyId = try row.decode(column: "party_id", as: String?.self)
         let userId = try row.decode(column: "id", as: UUID.self)
         return RankedLeaderboardRow(
           userId: userId,
@@ -73,7 +79,8 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
             lifetimeBestElo: try row.decode(column: "lifetime_best_elo", as: Int.self),
             matchesPlayed: try row.decode(column: "matches_played", as: Int.self),
             look: look,
-            stageLook: stageLook
+            stageLook: stageLook,
+            partyId: partyId
           )
         )
       }
@@ -182,7 +189,8 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
                (h.user_id IS NULL) AS is_former_candidate,
                h.final_elo,
                h.look::text AS look,
-               h.stage_look::text AS stage_look
+               h.stage_look::text AS stage_look,
+               CASE WHEN u.bases_consent_version >= \(bind: Int16(GameWire.currentConsentVersion)) THEN h.party_id END AS party_id
         FROM seasonal_hall_of_fame h
         LEFT JOIN users u ON u.id = h.user_id
         WHERE h.season_id = \(bind: resolvedId)
@@ -207,6 +215,8 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
           : stageLookText.flatMap {
             try? StoredValues.decode(StageLook.self, from: $0)
           }
+        let partyId: String? =
+          isFormerCandidate ? nil : try row.decode(column: "party_id", as: String?.self)
         let badge: WireBadgeTier?
         if isFormerCandidate {
           badge = nil
@@ -228,7 +238,8 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
           finalElo: try row.decode(column: "final_elo", as: Int?.self),
           look: look,
           stageLook: stageLook,
-          badge: badge
+          badge: badge,
+          partyId: partyId
         )
       }
 

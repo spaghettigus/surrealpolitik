@@ -32,6 +32,7 @@ public struct ClientSeasonStandingEntry: Equatable, Hashable, Sendable {
   public let matchesPlayed: Int
   public let look: CandidateLook?
   public let stageLook: StageLook?
+  public let partyId: String?
 
   public init(
     rank: Int,
@@ -41,7 +42,8 @@ public struct ClientSeasonStandingEntry: Equatable, Hashable, Sendable {
     lifetimeBestElo: Int,
     matchesPlayed: Int,
     look: CandidateLook? = nil,
-    stageLook: StageLook? = nil
+    stageLook: StageLook? = nil,
+    partyId: String? = nil
   ) {
     self.rank = rank
     self.userId = userId
@@ -51,6 +53,7 @@ public struct ClientSeasonStandingEntry: Equatable, Hashable, Sendable {
     self.matchesPlayed = matchesPlayed
     self.look = look
     self.stageLook = stageLook
+    self.partyId = partyId
   }
 }
 
@@ -116,6 +119,7 @@ public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
   public let look: CandidateLook?
   public let stageLook: StageLook?
   public let badge: ClientBadgeTier?
+  public let partyId: String?
 
   public init(
     rank: Int,
@@ -125,7 +129,8 @@ public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
     finalElo: Int? = nil,
     look: CandidateLook? = nil,
     stageLook: StageLook? = nil,
-    badge: ClientBadgeTier? = nil
+    badge: ClientBadgeTier? = nil,
+    partyId: String? = nil
   ) {
     self.rank = rank
     self.userId = userId
@@ -135,6 +140,7 @@ public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
     self.look = look
     self.stageLook = stageLook
     self.badge = badge
+    self.partyId = partyId
   }
 }
 
@@ -301,7 +307,8 @@ extension ClientSeasonStandingEntry {
       lifetimeBestElo: wire.lifetimeBestElo,
       matchesPlayed: wire.matchesPlayed,
       look: wire.look,
-      stageLook: wire.stageLook
+      stageLook: wire.stageLook,
+      partyId: wire.partyId
     )
   }
 }
@@ -351,7 +358,8 @@ extension ClientHallOfFameEntry {
       finalElo: wire.finalElo,
       look: wire.look,
       stageLook: wire.stageLook,
-      badge: wire.badge.map(ClientBadgeTier.init(wire:))
+      badge: wire.badge.map(ClientBadgeTier.init(wire:)),
+      partyId: wire.partyId
     )
   }
 }

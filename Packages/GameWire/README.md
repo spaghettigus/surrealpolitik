@@ -20,7 +20,7 @@ ends encode and decode with the same code.
 ## The envelope
 
 ```json
-{"protocolVersion":2,"matchId":null,"seq":1,"type":"leaveQueue","payload":{}}
+{"protocolVersion":3,"matchId":null,"seq":1,"type":"leaveQueue","payload":{}}
 ```
 
 - `seq` counts one connection's messages. The server numbers its own from 1, and names the client's
@@ -41,7 +41,7 @@ ends encode and decode with the same code.
 ## HTTP models and JSON dates
 
 - Auth, account, consent and last-match HTTP payloads live in `HTTPModels.swift`.
-- `GameWire.currentConsentVersion` (`2`) pins the consent version shared by the server and the app (v4 5-of-5 topics & 10-match Rival Report Cards).
+- `GameWire.currentConsentVersion` (`3`) pins the consent version shared by the server and the app (v5 7 topics & Political Party affiliation).
 - Always encode and decode HTTP payloads with `WireJSON.makeEncoder()` and
   `WireJSON.makeDecoder()`, which configure `.iso8601` dates and `.withoutEscapingSlashes` so Vapor
   and iOS `URLSession` never disagree on date encoding.
@@ -66,7 +66,7 @@ ends encode and decode with the same code.
   matches and deleted accounts).
 - `opponentHasLocked` says that the opponent has picked. No field can hold what they picked until
   the turn has resolved.
-- Only the bases for the scheduled categories are sent. The others stay on the server.
+- Only the personal and party bases for the scheduled categories are sent. The sitting-out categories stay on the server.
 - No client message has a field for a user, a rating or a seed. The server takes those from the
   session.
 

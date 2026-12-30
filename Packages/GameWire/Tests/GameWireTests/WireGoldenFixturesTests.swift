@@ -22,13 +22,15 @@ struct WireGoldenFixturesTests {
     try JSONDecoder().decode(type, from: Data(json.utf8))
   }
 
-  private static var sampleBasesAllFive: [TopicCategory: Ideology] {
+  private static var sampleBasesAllSeven: [TopicCategory: Ideology] {
     [
       .monetarySurrealism: .radical,
       .impossibleTransit: .liberal,
       .publicSpectacle: .moderate,
       .parlorBureaucracy: .conservative,
       .celestialCustoms: .reactionary,
+      .landAndIndustry: .liberal,
+      .healthAndWelfare: .moderate,
     ]
   }
 
@@ -136,7 +138,7 @@ struct WireGoldenFixturesTests {
 
   @Test("Protocol version and close code raw values")
   func protocolVersionAndCloseCodes() throws {
-    #expect(GameWire.protocolVersion == 2)
+    #expect(GameWire.protocolVersion == 3)
     #expect(WireCloseCode.roomMoved.rawValue == 4001)
     #expect(WireCloseCode.serverDraining.rawValue == 4002)
     #expect(WireCloseCode.sessionReplaced.rawValue == 4003)
@@ -151,13 +153,13 @@ struct WireGoldenFixturesTests {
         WireEnvelope(
           matchId: nil,
           seq: 1,
-          message: .joinQueue(JoinQueue(bases: Self.sampleBasesAllFive, look: .boarMagnate))
+          message: .joinQueue(JoinQueue(bases: Self.sampleBasesAllSeven, look: .boarMagnate))
         ),
-        #"{"matchId":null,"payload":{"bases":{"celestialCustoms":4,"impossibleTransit":1,"monetarySurrealism":0,"parlorBureaucracy":3,"publicSpectacle":2},"look":{"emotes":{"celebration":"classic_bow","dance":"gentle_sway","reaction":"classic_gasp"},"parts":{"arms":{"item":"claws"},"body":{"item":"boar_ruff"},"glasses":{"item":"none"},"hair":{"item":"none"},"hat":{"item":"top_hat"},"head":{"item":"boar"},"lapel":{"item":"none"},"legs":{"item":"spats"},"outfit":{"item":"morning_coat"}},"silkColor":"vermilion"}},"protocolVersion":2,"seq":1,"type":"joinQueue"}"#
+        #"{"matchId":null,"payload":{"bases":{"celestialCustoms":4,"healthAndWelfare":2,"impossibleTransit":1,"landAndIndustry":1,"monetarySurrealism":0,"parlorBureaucracy":3,"publicSpectacle":2},"look":{"emotes":{"celebration":"classic_bow","dance":"gentle_sway","reaction":"classic_gasp"},"parts":{"arms":{"item":"claws"},"body":{"item":"boar_ruff"},"glasses":{"item":"none"},"hair":{"item":"none"},"hat":{"item":"top_hat"},"head":{"item":"boar"},"lapel":{"item":"none"},"legs":{"item":"spats"},"outfit":{"item":"morning_coat"}},"silkColor":"vermilion"}},"protocolVersion":3,"seq":1,"type":"joinQueue"}"#
       ),
       (
         WireEnvelope(matchId: nil, seq: 2, message: .leaveQueue),
-        #"{"matchId":null,"payload":{},"protocolVersion":2,"seq":2,"type":"leaveQueue"}"#
+        #"{"matchId":null,"payload":{},"protocolVersion":3,"seq":2,"type":"leaveQueue"}"#
       ),
       (
         WireEnvelope(
@@ -165,15 +167,15 @@ struct WireGoldenFixturesTests {
           seq: 3,
           message: .submitMove(SubmitMove(turnIndex: 2, ideology: .liberal))
         ),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"ideology":1,"turnIndex":2},"protocolVersion":2,"seq":3,"type":"submitMove"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"ideology":1,"turnIndex":2},"protocolVersion":3,"seq":3,"type":"submitMove"}"#
       ),
       (
         WireEnvelope(matchId: Self.fixedMatchId, seq: 4, message: .quitMatch),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{},"protocolVersion":2,"seq":4,"type":"quitMatch"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{},"protocolVersion":3,"seq":4,"type":"quitMatch"}"#
       ),
       (
         WireEnvelope(matchId: Self.fixedMatchId, seq: 5, message: .requestSnapshot),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{},"protocolVersion":2,"seq":5,"type":"requestSnapshot"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{},"protocolVersion":3,"seq":5,"type":"requestSnapshot"}"#
       ),
     ]
 
@@ -198,13 +200,13 @@ struct WireGoldenFixturesTests {
       let envelope = WireEnvelope(matchId: nil, seq: 1, message: message)
       let json = try Self.encodeJSON(envelope)
       let expected =
-        #"{"matchId":null,"payload":{},"protocolVersion":2,"seq":1,"type":"\#(typeName)"}"#
+        #"{"matchId":null,"payload":{},"protocolVersion":3,"seq":1,"type":"\#(typeName)"}"#
       #expect(json == expected)
 
       let withNull =
-        #"{"matchId":null,"payload":null,"protocolVersion":2,"seq":1,"type":"\#(typeName)"}"#
+        #"{"matchId":null,"payload":null,"protocolVersion":3,"seq":1,"type":"\#(typeName)"}"#
       let withOmitted =
-        #"{"matchId":null,"protocolVersion":2,"seq":1,"type":"\#(typeName)"}"#
+        #"{"matchId":null,"protocolVersion":3,"seq":1,"type":"\#(typeName)"}"#
 
       #expect(try Self.decodeJSON(json, as: WireEnvelope<ClientMessage>.self) == envelope)
       #expect(try Self.decodeJSON(withNull, as: WireEnvelope<ClientMessage>.self) == envelope)
@@ -248,9 +250,9 @@ struct WireGoldenFixturesTests {
         WireEnvelope(
           matchId: nil,
           seq: 1,
-          message: .hello(Hello(supportedProtocolVersions: [2], hasActiveMatch: false))
+          message: .hello(Hello(supportedProtocolVersions: [3], hasActiveMatch: false))
         ),
-        #"{"matchId":null,"payload":{"hasActiveMatch":false,"supportedProtocolVersions":[2]},"protocolVersion":2,"seq":1,"type":"hello"}"#
+        #"{"matchId":null,"payload":{"hasActiveMatch":false,"supportedProtocolVersions":[3]},"protocolVersion":3,"seq":1,"type":"hello"}"#
       ),
       (
         WireEnvelope(
@@ -258,7 +260,7 @@ struct WireGoldenFixturesTests {
           seq: 2,
           message: .queueStatus(QueueStatus(waitedMs: 10_000, ratingBracket: 150))
         ),
-        #"{"matchId":null,"payload":{"ratingBracket":150,"waitedMs":10000},"protocolVersion":2,"seq":2,"type":"queueStatus"}"#
+        #"{"matchId":null,"payload":{"ratingBracket":150,"waitedMs":10000},"protocolVersion":3,"seq":2,"type":"queueStatus"}"#
       ),
       (
         WireEnvelope(
@@ -266,7 +268,7 @@ struct WireGoldenFixturesTests {
           seq: 3,
           message: .queueLeft(QueueLeft(reason: .requested))
         ),
-        #"{"matchId":null,"payload":{"reason":"requested"},"protocolVersion":2,"seq":3,"type":"queueLeft"}"#
+        #"{"matchId":null,"payload":{"reason":"requested"},"protocolVersion":3,"seq":3,"type":"queueLeft"}"#
       ),
       (
         WireEnvelope(
@@ -274,7 +276,7 @@ struct WireGoldenFixturesTests {
           seq: 4,
           message: .matchFound(MatchFound(setup: Self.sampleSetup, progress: Self.sampleProgress))
         ),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"progress":\#(expectedProgressJSON),"setup":\#(expectedSetupJSON)},"protocolVersion":2,"seq":4,"type":"matchFound"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"progress":\#(expectedProgressJSON),"setup":\#(expectedSetupJSON)},"protocolVersion":3,"seq":4,"type":"matchFound"}"#
       ),
       (
         WireEnvelope(
@@ -288,7 +290,7 @@ struct WireGoldenFixturesTests {
             )
           )
         ),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"history":[\#(expectedTurnResultJSON)],"progress":\#(expectedProgressWithPendingJSON),"setup":\#(expectedSetupJSON)},"protocolVersion":2,"seq":5,"type":"matchSnapshot"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"history":[\#(expectedTurnResultJSON)],"progress":\#(expectedProgressWithPendingJSON),"setup":\#(expectedSetupJSON)},"protocolVersion":3,"seq":5,"type":"matchSnapshot"}"#
       ),
       (
         WireEnvelope(
@@ -296,7 +298,7 @@ struct WireGoldenFixturesTests {
           seq: 6,
           message: .moveAccepted(MoveAck(turnIndex: 0, clientSeq: 3))
         ),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"clientSeq":3,"turnIndex":0},"protocolVersion":2,"seq":6,"type":"moveAccepted"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"clientSeq":3,"turnIndex":0},"protocolVersion":3,"seq":6,"type":"moveAccepted"}"#
       ),
       (
         WireEnvelope(
@@ -311,7 +313,7 @@ struct WireGoldenFixturesTests {
             )
           )
         ),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"allowed":[4,0,1],"clientSeq":4,"reason":"outOfWindow","turnIndex":0},"protocolVersion":2,"seq":7,"type":"moveRejected"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"allowed":[4,0,1],"clientSeq":4,"reason":"outOfWindow","turnIndex":0},"protocolVersion":3,"seq":7,"type":"moveRejected"}"#
       ),
       (
         WireEnvelope(
@@ -319,7 +321,7 @@ struct WireGoldenFixturesTests {
           seq: 8,
           message: .opponentLocked(TurnRef(turnIndex: 0))
         ),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"turnIndex":0},"protocolVersion":2,"seq":8,"type":"opponentLocked"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"turnIndex":0},"protocolVersion":3,"seq":8,"type":"opponentLocked"}"#
       ),
       (
         WireEnvelope(
@@ -327,7 +329,7 @@ struct WireGoldenFixturesTests {
           seq: 9,
           message: .opponentPresence(Presence(isConnected: true))
         ),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"isConnected":true},"protocolVersion":2,"seq":9,"type":"opponentPresence"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"isConnected":true},"protocolVersion":3,"seq":9,"type":"opponentPresence"}"#
       ),
       (
         WireEnvelope(
@@ -337,7 +339,7 @@ struct WireGoldenFixturesTests {
             TurnResolved(result: Self.sampleTurnResult, progress: Self.sampleProgress)
           )
         ),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"progress":\#(expectedProgressJSON),"result":\#(expectedTurnResultJSON)},"protocolVersion":2,"seq":10,"type":"turnResolved"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"progress":\#(expectedProgressJSON),"result":\#(expectedTurnResultJSON)},"protocolVersion":3,"seq":10,"type":"turnResolved"}"#
       ),
       (
         WireEnvelope(
@@ -353,7 +355,7 @@ struct WireGoldenFixturesTests {
             )
           )
         ),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"opponentTotalHalfPoints":8,"outcome":"youWon","reason":"completed","yourTotalHalfPoints":12},"protocolVersion":2,"seq":11,"type":"matchFinished"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"opponentTotalHalfPoints":8,"outcome":"youWon","reason":"completed","yourTotalHalfPoints":12},"protocolVersion":3,"seq":11,"type":"matchFinished"}"#
       ),
       (
         WireEnvelope(
@@ -369,7 +371,7 @@ struct WireGoldenFixturesTests {
             )
           )
         ),
-        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"forfeitedBy":"opponent","opponentTotalHalfPoints":2,"outcome":"youWon","reason":"forfeitQuit","yourTotalHalfPoints":6},"protocolVersion":2,"seq":12,"type":"matchFinished"}"#
+        #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"forfeitedBy":"opponent","opponentTotalHalfPoints":2,"outcome":"youWon","reason":"forfeitQuit","yourTotalHalfPoints":6},"protocolVersion":3,"seq":12,"type":"matchFinished"}"#
       ),
       (
         WireEnvelope(
@@ -383,7 +385,7 @@ struct WireGoldenFixturesTests {
             )
           )
         ),
-        #"{"matchId":null,"payload":{"clientSeq":1,"code":"invalidLook","unknownParts":{"head":"kraken"}},"protocolVersion":2,"seq":13,"type":"error"}"#
+        #"{"matchId":null,"payload":{"clientSeq":1,"code":"invalidLook","unknownParts":{"head":"kraken"}},"protocolVersion":3,"seq":13,"type":"error"}"#
       ),
     ]
 
@@ -441,8 +443,8 @@ struct WireGoldenFixturesTests {
     #expect(try Self.decodeJSON(expectedWithNames, as: WireMatchSetup.self) == setupWithNames)
 
     let state = MatchState(
-      p1Bases: CategoryBaseProfile(bases: Self.sampleBasesAllFive),
-      p2Bases: CategoryBaseProfile(bases: Self.sampleBasesAllFive),
+      p1Bases: CategoryBaseProfile(bases: Self.sampleBasesAllSeven),
+      p2Bases: CategoryBaseProfile(bases: Self.sampleBasesAllSeven),
       rules: .standardOnline,
       schedule: Self.sampleSchedule
     )
@@ -482,7 +484,7 @@ struct WireGoldenFixturesTests {
     ] as [(String, WireQueueHoldReason?, Bool)])
   func queueStatusHold(payload: String, hold: WireQueueHoldReason?, isExact: Bool) throws {
     let json =
-      #"{"matchId":null,"payload":{\#(payload)},"protocolVersion":2,"seq":2,"type":"queueStatus"}"#
+      #"{"matchId":null,"payload":{\#(payload)},"protocolVersion":3,"seq":2,"type":"queueStatus"}"#
     let envelope = WireEnvelope<ServerMessage>(
       matchId: nil, seq: 2,
       message: .queueStatus(QueueStatus(waitedMs: 10_000, ratingBracket: 150, hold: hold)))
@@ -494,7 +496,7 @@ struct WireGoldenFixturesTests {
   @Test("MatchFinished encodes optional yourRating when present and decodes legacy payloads")
   func matchFinishedOptionalYourRating() throws {
     let legacyJSON =
-      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"opponentTotalHalfPoints":8,"outcome":"youWon","reason":"completed","yourTotalHalfPoints":12},"protocolVersion":2,"seq":11,"type":"matchFinished"}"#
+      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"opponentTotalHalfPoints":8,"outcome":"youWon","reason":"completed","yourTotalHalfPoints":12},"protocolVersion":3,"seq":11,"type":"matchFinished"}"#
     let decodedLegacy = try Self.decodeJSON(legacyJSON, as: WireEnvelope<ServerMessage>.self)
     #expect(
       decodedLegacy
@@ -529,7 +531,7 @@ struct WireGoldenFixturesTests {
       )
     )
     let expectedWithRatingJSON =
-      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"opponentTotalHalfPoints":8,"outcome":"youWon","reason":"completed","yourRating":{"after":1216,"before":1200},"yourTotalHalfPoints":12},"protocolVersion":2,"seq":11,"type":"matchFinished"}"#
+      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"opponentTotalHalfPoints":8,"outcome":"youWon","reason":"completed","yourRating":{"after":1216,"before":1200},"yourTotalHalfPoints":12},"protocolVersion":3,"seq":11,"type":"matchFinished"}"#
     #expect(try Self.encodeJSON(withRating) == expectedWithRatingJSON)
     #expect(
       try Self.decodeJSON(expectedWithRatingJSON, as: WireEnvelope<ServerMessage>.self)

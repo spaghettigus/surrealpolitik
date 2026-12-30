@@ -177,6 +177,7 @@ public struct ClientPlayerProfile: Equatable, Hashable, Sendable {
   public let badges: [ClientSeasonBadge]
   public let reportCard: PlayerReportCard
   public let isBlocked: Bool
+  public let partyId: String?
 
   public init(
     userId: UUID,
@@ -187,7 +188,8 @@ public struct ClientPlayerProfile: Equatable, Hashable, Sendable {
     stageLook: StageLook,
     badges: [ClientSeasonBadge],
     reportCard: PlayerReportCard,
-    isBlocked: Bool
+    isBlocked: Bool,
+    partyId: String? = nil
   ) {
     self.userId = userId
     self.username = username
@@ -198,6 +200,7 @@ public struct ClientPlayerProfile: Equatable, Hashable, Sendable {
     self.badges = badges
     self.reportCard = reportCard
     self.isBlocked = isBlocked
+    self.partyId = partyId
   }
 }
 
@@ -313,7 +316,8 @@ extension ClientPlayerProfile {
       stageLook: wire.stageLook,
       badges: wire.badges.map(ClientSeasonBadge.init(wire:)),
       reportCard: wire.reportCard.coreReportCard,
-      isBlocked: wire.isBlocked
+      isBlocked: wire.isBlocked,
+      partyId: wire.partyId
     )
   }
 }

@@ -1634,6 +1634,79 @@ struct GameClientTests {
     )
   }
 
+  @Test(
+    "joinQueue forwards partyId over the socket and 3-arg overload sends nil partyId",
+    .timeLimit(.minutes(1))
+  )
+  func joinQueueSendsPartyIdOverSocket() async throws {
+    let env = try await TestEnvironment.make()
+    await env.client.joinQueue(
+      bases: .uniform(.liberal),
+      look: .boarMagnate,
+      stageLook: .standardBroadsheet,
+      partyId: PoliticalPartyCatalog.civicLanternLeagueID
+    )
+    let conn1 = try await env.transport.waitForConnection(index: 0)
+    try conn1.emitServer(
+      WireEnvelope(
+        matchId: nil, seq: 1,
+        message: .hello(
+          Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: false)))
+    )
+    try conn1.emitServer(
+      WireEnvelope(
+        matchId: nil, seq: 2,
+        message: .queueStatus(QueueStatus(waitedMs: 1_000, ratingBracket: 100)))
+    )
+    _ = await collectEvents(
+      from: env.client.events,
+      until: { event in
+        if case .searching = event { return true }
+        return false
+      })
+    let sent1 = await conn1.decodedClientMessages()
+    let join1 = sent1.compactMap { msg -> JoinQueue? in
+      if case .joinQueue(let j) = msg { return j }
+      return nil
+    }.first
+    #expect(join1?.partyId == PoliticalPartyCatalog.civicLanternLeagueID)
+    await env.client.close()
+
+    // 3-argument overload (OnlineMatchClient witness) sends partyId == nil
+    let env2 = try await TestEnvironment.make()
+    await env2.client.joinQueue(
+      bases: .uniform(.moderate),
+      look: .boarMagnate,
+      stageLook: nil
+    )
+    let conn2 = try await env2.transport.waitForConnection(index: 0)
+    try conn2.emitServer(
+      WireEnvelope(
+        matchId: nil, seq: 1,
+        message: .hello(
+          Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: false)))
+    )
+    try conn2.emitServer(
+      WireEnvelope(
+        matchId: nil, seq: 2,
+        message: .queueStatus(QueueStatus(waitedMs: 1_000, ratingBracket: 100)))
+    )
+    _ = await collectEvents(
+      from: env2.client.events,
+      until: { event in
+        if case .searching = event { return true }
+        return false
+      })
+    let sent2 = await conn2.decodedClientMessages()
+    let join2 = sent2.compactMap { msg -> JoinQueue? in
+      if case .joinQueue(let j) = msg { return j }
+      return nil
+    }.first
+    #expect(join2 != nil)
+    #expect(join2?.partyId == nil)
+    await env2.client.close()
+  }
+
   private func collectEvents(
     from stream: AsyncStream<ClientMatchEvent>,
     until predicate: @escaping @Sendable (ClientMatchEvent) -> Bool

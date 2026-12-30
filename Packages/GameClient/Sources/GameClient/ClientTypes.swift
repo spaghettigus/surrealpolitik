@@ -99,6 +99,7 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
   public let activeMatchId: UUID?
   public let lastMatch: ClientLastMatch?
   public let badges: [ClientSeasonBadge]
+  public let partyId: String?
 
   public init(
     userId: UUID,
@@ -110,7 +111,8 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
     requiredConsentVersion: Int = AccountHTTPClient.currentConsentVersion,
     activeMatchId: UUID? = nil,
     lastMatch: ClientLastMatch? = nil,
-    badges: [ClientSeasonBadge] = []
+    badges: [ClientSeasonBadge] = [],
+    partyId: String? = nil
   ) {
     self.userId = userId
     self.username = username
@@ -122,6 +124,7 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
     self.activeMatchId = activeMatchId
     self.lastMatch = lastMatch
     self.badges = badges
+    self.partyId = partyId
   }
 }
 
@@ -381,6 +384,7 @@ public enum ClientServerErrorCode: Equatable, Hashable, Sendable {
   case invalidPayload
   case incompleteBases
   case invalidLook
+  case invalidParty
   case alreadyInMatch
   case notInMatch
   case serverBusy
@@ -604,7 +608,8 @@ extension ClientAccount {
       requiredConsentVersion: wire.requiredConsentVersion,
       activeMatchId: wire.activeMatchId,
       lastMatch: wire.lastMatch.map(ClientLastMatch.init(wire:)),
-      badges: wire.badges.map(ClientSeasonBadge.init(wire:))
+      badges: wire.badges.map(ClientSeasonBadge.init(wire:)),
+      partyId: wire.partyId
     )
   }
 }
@@ -644,6 +649,7 @@ extension ClientServerErrorCode {
     case .invalidPayload: self = .invalidPayload
     case .incompleteBases: self = .incompleteBases
     case .invalidLook: self = .invalidLook
+    case .invalidParty: self = .invalidParty
     case .alreadyInMatch: self = .alreadyInMatch
     case .notInMatch: self = .notInMatch
     case .serverBusy: self = .serverBusy

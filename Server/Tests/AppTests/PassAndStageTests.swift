@@ -67,7 +67,7 @@ struct PassAndStageUnitTests {
         stageLook: midGrayCurtain
       )
     )
-    if case .valid(_, _, let validatedStage) = validation {
+    if case .valid(_, _, let validatedStage, _) = validation {
       let clamped = try #require(validatedStage.curtainColor)
       #expect(TintGamut.isAllowedCurtainRGB(clamped))
       #expect(clamped != 0x777777)

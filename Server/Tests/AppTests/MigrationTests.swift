@@ -532,6 +532,12 @@ private let violations: [Violation] = [
     "player_blocks_no_self",
     "INSERT INTO player_blocks (blocker_user_id, blocked_user_id, created_at) VALUES (\(user1), \(user1), now())"
   ),
+
+  // M18 political party constraints
+  check(
+    "match_players_party_bases_check",
+    "INSERT INTO match_players (match_id, seat, user_id, is_active, bases, party_id, party_bases, half_points) VALUES (\(match1), 2, \(user2), true, '{}'::jsonb, 'civic_lantern_league', '[]'::jsonb, 0)"
+  ),
 ]
 
 /// Rebuilds the schema from the current migrations, so an edited statement is really exercised.
@@ -844,7 +850,7 @@ extension PostgresSuite {
         #expect(!columnsAfterRevert.contains("stage_look"))
         #expect(
           Set(columnsAfterRevert)
-            == Set(["season_id", "rank", "user_id", "final_elo", "look"])
+            == Set(["season_id", "rank", "user_id", "final_elo", "look", "party_id"])
         )
 
         try await m15.prepare(on: app.db(.psql))
@@ -959,6 +965,79 @@ extension PostgresSuite {
           ).first()
           #expect(try #require(row).decode(column: "found", as: Bool.self) == true)
         }
+      }
+    }
+
+    @Test("M18 enforces party CHECK constraints, reverts only its added columns, and re-migrates")
+    func m18PartyConstraintsAndRevert() async throws {
+      try await withFreshSchema { app, sql in
+        for statement in seed { try await sql.raw("\(unsafeRaw: statement)").run() }
+
+        // Non-object party_bases JSON is rejected by match_players_party_bases_check
+        let badPartyBasesErr = await #expect(throws: PSQLError.self) {
+          try await sql.raw(
+            """
+            INSERT INTO match_players (match_id, seat, user_id, is_active, bases, party_id, party_bases, half_points)
+            VALUES (\(unsafeRaw: match1), 2, \(unsafeRaw: user2), true, '{}'::jsonb, 'civic_lantern_league', '[]'::jsonb, 0)
+            """
+          ).run()
+        }
+        #expect(badPartyBasesErr?.serverInfo?[.sqlState] == "23514")
+        #expect(
+          badPartyBasesErr?.serverInfo?[.constraintName] == "match_players_party_bases_check")
+
+        // Valid object party_bases succeeds
+        try await sql.raw(
+          """
+          INSERT INTO match_players (match_id, seat, user_id, is_active, bases, party_id, party_bases, half_points)
+          VALUES (\(unsafeRaw: match1), 2, \(unsafeRaw: user2), true, '{}'::jsonb, 'civic_lantern_league', '{"bases":{}}'::jsonb, 0)
+          """
+        ).run()
+
+        // Rollback-safe expand-only guarantee: an older revision's deleteAccount (which clears
+        // user_id/final_elo/look/stage_look without knowing about party_id) must NOT fail with 23514.
+        try await sql.raw(
+          """
+          INSERT INTO seasonal_hall_of_fame (season_id, rank, user_id, final_elo, look, stage_look, party_id)
+          VALUES ('2026-Q4', 3, NULL, NULL, NULL, NULL, 'civic_lantern_league')
+          """
+        ).run()
+        try await sql.raw(
+          "DELETE FROM seasonal_hall_of_fame WHERE season_id = '2026-Q4' AND rank = 3"
+        ).run()
+
+        // Revert removes ONLY the party columns while keeping tables and rows intact
+        let m18 = M18AddPoliticalParties()
+        try await m18.revert(on: app.db(.psql))
+
+        let usersCount = try await sql.raw("SELECT count(*) AS n FROM users").first()
+        #expect(try #require(usersCount).decode(column: "n", as: Int.self) == 2)
+        let playersCount = try await sql.raw("SELECT count(*) AS n FROM match_players").first()
+        #expect(try #require(playersCount).decode(column: "n", as: Int.self) == 2)
+        let hofCount = try await sql.raw("SELECT count(*) AS n FROM seasonal_hall_of_fame").first()
+        #expect(try #require(hofCount).decode(column: "n", as: Int.self) == 1)
+
+        let mpCols = try await sql.raw(
+          """
+          SELECT column_name::text AS name
+          FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'match_players'
+          """
+        ).all().map { try $0.decode(column: "name", as: String.self) }
+        #expect(!mpCols.contains("party_id"))
+        #expect(!mpCols.contains("party_bases"))
+
+        // Re-migrate cleanly and confirm columns & constraints are back
+        try await m18.prepare(on: app.db(.psql))
+        let mpColsRestored = try await sql.raw(
+          """
+          SELECT column_name::text AS name
+          FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'match_players'
+          """
+        ).all().map { try $0.decode(column: "name", as: String.self) }
+        #expect(mpColsRestored.contains("party_id"))
+        #expect(mpColsRestored.contains("party_bases"))
       }
     }
   }

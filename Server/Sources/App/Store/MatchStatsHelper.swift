@@ -41,6 +41,9 @@ enum MatchStatsHelper {
     stakesMultiplier: Int,
     p1Bases: CategoryBaseProfile,
     p2Bases: CategoryBaseProfile,
+    p1PartyBases: CategoryBaseProfile? = nil,
+    p2PartyBases: CategoryBaseProfile? = nil,
+    useDualPartyScoring: Bool = false,
     p1HalfPoints: Int,
     p2HalfPoints: Int,
     schedule: TopicSchedule,
@@ -59,11 +62,16 @@ enum MatchStatsHelper {
       guard let result = turn.result else { continue }
       let p1Base = p1Bases.base(for: turn.category)
       let p2Base = p2Bases.base(for: turn.category)
+      let p1PartyBase = p1PartyBases?.base(for: turn.category)
+      let p2PartyBase = p2PartyBases?.base(for: turn.category)
       telemetry.append(
         MatchTurnTelemetry(
           category: turn.category,
           yourBase: isP1 ? p1Base : p2Base,
           opponentBase: isP1 ? p2Base : p1Base,
+          yourPartyBase: isP1 ? p1PartyBase : p2PartyBase,
+          opponentPartyBase: isP1 ? p2PartyBase : p1PartyBase,
+          useDualPartyScoring: useDualPartyScoring,
           yourMove: isP1 ? turn.p1Move : turn.p2Move,
           opponentMove: isP1 ? turn.p2Move : turn.p1Move,
           yourAnchorBefore: isP1 ? p1Anchor : p2Anchor,

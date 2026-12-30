@@ -13,6 +13,7 @@ public actor InMemoryMatchStore: MatchStore {
     public var finalElo: Int?
     public var look: CandidateLook?
     public var stageLook: StageLook?
+    public var partyId: String?
   }
 
   private struct Season {
@@ -44,6 +45,7 @@ public actor InMemoryMatchStore: MatchStore {
     var lifetimeHumanMatches: Int = 0
     var abandonStreak: Int = 0
     var queueCooldownUntil: Date? = nil
+    var partyId: String? = nil
   }
 
   private struct PlayerReportRow {
@@ -232,12 +234,20 @@ public actor InMemoryMatchStore: MatchStore {
         throw MatchStoreError.userAlreadyInActiveMatch(userId: second)
       }
     }
+    for (player, partyId) in [
+      (input.playerOne, plan.p1PartyId),
+      (input.playerTwo, plan.p2PartyId),
+    ] {
+      if let userId = player.userId, let partyId {
+        users[userId]?.partyId = partyId
+      }
+    }
     let openedAt = txnNow.addingMilliseconds(input.introMs)
     let deadlineAt = openedAt.addingMilliseconds(plan.turn.windowMs)
     let players = [
-      (PlayerSeat.playerOne, input.playerOne, plan.p1Bases),
-      (.playerTwo, input.playerTwo, plan.p2Bases),
-    ].map { seat, player, bases in
+      (PlayerSeat.playerOne, input.playerOne, plan.p1Bases, plan.p1PartyId, plan.p1PartyBases),
+      (.playerTwo, input.playerTwo, plan.p2Bases, plan.p2PartyId, plan.p2PartyBases),
+    ].map { seat, player, bases, partyId, partyBases in
       let resolvedName: String? =
         if let diff = player.computerDifficulty {
           MatchStatsHelper.computerStageName(for: diff)
@@ -248,7 +258,8 @@ public actor InMemoryMatchStore: MatchStore {
         seat: seat, userId: player.userId, isActive: true, bases: bases, look: player.look,
         halfPoints: 0, eloBefore: player.userId.flatMap { users[$0]?.currentSeasonElo },
         username: resolvedName, stageLook: player.stageLook,
-        computerDifficulty: player.computerDifficulty)
+        computerDifficulty: player.computerDifficulty,
+        partyId: partyId, partyBases: partyBases)
     }
     matches[input.matchId] = PersistedMatchBundle(
       matchId: input.matchId, seasonId: seasonId, status: .inProgress, roomEpoch: 1,
@@ -257,10 +268,13 @@ public actor InMemoryMatchStore: MatchStore {
       seriesId: input.seriesId, seriesGame: input.seriesGame,
       stakesMultiplier: input.stakesMultiplier, isComputerMatch: input.isComputerMatch,
       outcome: nil, endReason: nil, players: players,
-      turns: [Self.openTurn(plan.turn, epoch: 1, openedAt: openedAt, deadlineAt: deadlineAt)])
+      turns: [Self.openTurn(plan.turn, epoch: 1, openedAt: openedAt, deadlineAt: deadlineAt)],
+      startedAt: txnNow)
     return CreatedMatchRecord(
       matchId: input.matchId, seasonId: seasonId, roomEpoch: 1, txnNow: txnNow,
-      openedAt: openedAt, deadlineAt: deadlineAt, p1Bases: plan.p1Bases, p2Bases: plan.p2Bases)
+      openedAt: openedAt, deadlineAt: deadlineAt, p1Bases: plan.p1Bases, p2Bases: plan.p2Bases,
+      p1PartyId: plan.p1PartyId, p2PartyId: plan.p2PartyId,
+      p1PartyBases: plan.p1PartyBases, p2PartyBases: plan.p2PartyBases)
   }
 
   public func recordFirstPick(_ write: FirstPickWrite) async throws {
@@ -383,17 +397,27 @@ public actor InMemoryMatchStore: MatchStore {
       .sorted {
         $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.matchId.uuidString < $1.0.matchId.uuidString
       }
-    var played: [UUID: (matches: Int, look: CandidateLook?, stageLook: StageLook?)] = [:]
+    var played:
+      [UUID: (matches: Int, look: CandidateLook?, stageLook: StageLook?, partyId: String?)] =
+        [:]
     for (match, _) in counted {
       for player in match.players where player.eloAfter != nil && player.computerDifficulty == nil {
         guard let userId = player.userId else { continue }
-        played[userId, default: (0, player.look, player.stageLook)].matches += 1
+        played[userId, default: (0, player.look, player.stageLook, player.partyId)].matches += 1
       }
     }
     let ranked =
       played
       .filter { $0.value.matches >= minimumMatches }
-      .compactMap { userId, record in users[userId].map { ($0, record.look, record.stageLook) } }
+      .compactMap { userId, record in
+        users[userId].map {
+          (
+            $0, record.look, record.stageLook,
+            ($0.consentVersion ?? 0) >= GameWire.currentConsentVersion
+              ? ($0.partyId ?? record.partyId) : nil
+          )
+        }
+      }
       .sorted { first, second in
         let (a, b) = (first.0, second.0)
         if a.currentSeasonElo != b.currentSeasonElo {
@@ -404,12 +428,12 @@ public actor InMemoryMatchStore: MatchStore {
       }
       .prefix(100)
 
-    for (index, (user, look, stageLook)) in ranked.enumerated() {
+    for (index, (user, look, stageLook, partyId)) in ranked.enumerated() {
       let rank = index + 1
       hallOfFame.append(
         HallOfFamePlace(
           seasonId: seasonId, rank: rank, userId: user.id, finalElo: user.currentSeasonElo,
-          look: look, stageLook: stageLook))
+          look: look, stageLook: stageLook, partyId: partyId))
       guard rank <= 10 else { continue }
       badges[user.id, default: [:]][seasonId] =
         rank == 1 ? "season_champion" : rank <= 3 ? "season_podium" : "season_top_ten"
@@ -444,6 +468,8 @@ public actor InMemoryMatchStore: MatchStore {
       match.players[player].isActive = false
       if let userId = match.players[player].userId, users[userId]?.consentVersion == nil {
         match.players[player].bases = nil
+        match.players[player].partyId = nil
+        match.players[player].partyBases = nil
       }
     }
     matches[matchId] = match
@@ -614,6 +640,7 @@ public actor InMemoryMatchStore: MatchStore {
     return UserQueueInfo(
       username: user.username,
       consentVersion: user.consentVersion,
+      consentAt: user.consentAt,
       rating: user.currentSeasonElo,
       seasonComputerNetGain: user.seasonComputerNetGain,
       cooldownRemainingSeconds: cooldownRemaining,
@@ -728,7 +755,8 @@ public actor InMemoryMatchStore: MatchStore {
       requiredConsentVersion: GameWire.currentConsentVersion,
       activeMatchId: activeMatch(for: userId),
       lastMatch: lastMatch,
-      badges: userBadges)
+      badges: userBadges,
+      partyId: (user.consentVersion ?? 0) >= GameWire.currentConsentVersion ? user.partyId : nil)
   }
 
   public func updateUsername(userId: UUID, username: String) async throws -> AccountProfile {
@@ -760,8 +788,34 @@ public actor InMemoryMatchStore: MatchStore {
       throw MatchStoreError.invalidConsentVersion
     }
     guard var user = users[userId] else { throw MatchStoreError.accountNotFound }
+    let hadWithdrawnOrOlderConsent =
+      user.consentVersion == nil || (user.consentVersion ?? 0) < version
+    if hadWithdrawnOrOlderConsent {
+      user.partyId = nil
+      for (matchId, var match) in matches where match.status == .finished || match.status == .voided
+      {
+        var changed = false
+        for index in match.players.indices
+        where match.players[index].userId == userId && !match.players[index].isActive {
+          match.players[index].partyId = nil
+          match.players[index].partyBases = nil
+          changed = true
+        }
+        if changed { matches[matchId] = match }
+      }
+      for index in hallOfFame.indices where hallOfFame[index].userId == userId {
+        hallOfFame[index].partyId = nil
+      }
+    }
     user.consentVersion = version
-    user.consentAt = now()
+    let currentNow = now()
+    if hadWithdrawnOrOlderConsent,
+      let latestMatchStart = matches.values.compactMap(\.startedAt).max()
+    {
+      user.consentAt = max(currentNow, latestMatchStart.addingTimeInterval(0.001))
+    } else {
+      user.consentAt = currentNow
+    }
     users[userId] = user
     guard let profile = try await loadAccountProfile(userId: userId) else {
       throw MatchStoreError.accountNotFound
@@ -773,15 +827,21 @@ public actor InMemoryMatchStore: MatchStore {
     guard var user = users[userId] else { throw MatchStoreError.accountNotFound }
     user.consentVersion = nil
     user.consentAt = nil
+    user.partyId = nil
     users[userId] = user
-    for (matchId, var match) in matches where match.status == .finished {
+    for (matchId, var match) in matches where match.status == .finished || match.status == .voided {
       var changed = false
       for index in match.players.indices
       where match.players[index].userId == userId && !match.players[index].isActive {
         match.players[index].bases = nil
+        match.players[index].partyId = nil
+        match.players[index].partyBases = nil
         changed = true
       }
       if changed { matches[matchId] = match }
+    }
+    for index in hallOfFame.indices where hallOfFame[index].userId == userId {
+      hallOfFame[index].partyId = nil
     }
     reportCards.removeValue(forKey: userId)
     guard let profile = try await loadAccountProfile(userId: userId) else {
@@ -821,6 +881,8 @@ public actor InMemoryMatchStore: MatchStore {
         let seat = match.players[index].seat
         match.players[index].userId = nil
         match.players[index].bases = nil
+        match.players[index].partyId = nil
+        match.players[index].partyBases = nil
         match.players[index].look = nil
         match.players[index].stageLook = nil
         match.players[index].eloBefore = nil
@@ -843,6 +905,7 @@ public actor InMemoryMatchStore: MatchStore {
       hallOfFame[index].finalElo = nil
       hallOfFame[index].look = nil
       hallOfFame[index].stageLook = nil
+      hallOfFame[index].partyId = nil
     }
     badges.removeValue(forKey: userId)
     badgeAwardedAt.removeValue(forKey: userId)
@@ -1339,6 +1402,8 @@ public actor InMemoryMatchStore: MatchStore {
         }
         if let uid = match.players[index].userId, users[uid]?.consentVersion == nil {
           match.players[index].bases = nil
+          match.players[index].partyId = nil
+          match.players[index].partyBases = nil
         }
       }
 
@@ -1456,6 +1521,9 @@ public actor InMemoryMatchStore: MatchStore {
             stakesMultiplier: match.stakesMultiplier,
             p1Bases: p1Bases,
             p2Bases: p2Bases,
+            p1PartyBases: p1Seat?.partyBases,
+            p2PartyBases: p2Seat?.partyBases,
+            useDualPartyScoring: match.rules.useDualPartyScoring,
             p1HalfPoints: p1Seat?.halfPoints ?? 0,
             p2HalfPoints: p2Seat?.halfPoints ?? 0,
             schedule: match.schedule,
@@ -1482,6 +1550,8 @@ public actor InMemoryMatchStore: MatchStore {
         }
         if let userId = match.players[player].userId, users[userId]?.consentVersion == nil {
           match.players[player].bases = nil
+          match.players[player].partyId = nil
+          match.players[player].partyBases = nil
         }
       }
     } else {
@@ -1489,6 +1559,8 @@ public actor InMemoryMatchStore: MatchStore {
         match.players[player].isActive = false
         if let userId = match.players[player].userId, users[userId]?.consentVersion == nil {
           match.players[player].bases = nil
+          match.players[player].partyId = nil
+          match.players[player].partyBases = nil
         }
       }
     }
@@ -1550,7 +1622,8 @@ public actor InMemoryMatchStore: MatchStore {
       stageLook: latest.stageLook ?? .standardBroadsheet,
       badges: userBadges,
       reportCard: WirePlayerReportCard(from: acc.reportCard()),
-      isBlocked: isBlocked)
+      isBlocked: isBlocked,
+      partyId: (user.consentVersion ?? 0) >= GameWire.currentConsentVersion ? user.partyId : nil)
   }
 
   public func submitPlayerReport(

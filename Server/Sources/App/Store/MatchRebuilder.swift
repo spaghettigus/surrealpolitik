@@ -6,11 +6,17 @@ public enum MatchRebuilder {
     guard bundle.rules.version <= RuleSet.currentVersion else {
       throw MatchStoreError.unsupportedRulesVersion(bundle.rules.version)
     }
+    let p1Player = bundle.players.first(where: { $0.seat == .playerOne })
+    let p2Player = bundle.players.first(where: { $0.seat == .playerTwo })
     var state = MatchState(
       p1Bases: try bases(.playerOne, in: bundle),
       p2Bases: try bases(.playerTwo, in: bundle),
       rules: bundle.rules,
-      schedule: bundle.schedule
+      schedule: bundle.schedule,
+      p1PartyId: p1Player?.partyId,
+      p2PartyId: p2Player?.partyId,
+      p1PartyBases: p1Player?.partyBases,
+      p2PartyBases: p2Player?.partyBases
     )
 
     var hasOpenTurn = false

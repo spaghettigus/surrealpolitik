@@ -18,6 +18,10 @@ public struct WireRules: Codable, Hashable, Sendable {
   public let targetHalfPoints: Int?
   public let autoPickOnTimeout: Bool?
   public let fastForwardAutoPickThreshold: Int?
+  public let useDualPartyScoring: Bool?
+  public let unalignedWinHalfPoints: Int?
+  public let personalMatchBonusHalfPoints: Int?
+  public let partyMatchBonusHalfPoints: Int?
 
   public init(
     version: Int,
@@ -35,7 +39,11 @@ public struct WireRules: Codable, Hashable, Sendable {
     enforceDialWindow: Bool,
     targetHalfPoints: Int? = nil,
     autoPickOnTimeout: Bool? = nil,
-    fastForwardAutoPickThreshold: Int? = nil
+    fastForwardAutoPickThreshold: Int? = nil,
+    useDualPartyScoring: Bool? = nil,
+    unalignedWinHalfPoints: Int? = nil,
+    personalMatchBonusHalfPoints: Int? = nil,
+    partyMatchBonusHalfPoints: Int? = nil
   ) {
     self.version = version
     self.categoriesPerMatch = categoriesPerMatch
@@ -53,6 +61,10 @@ public struct WireRules: Codable, Hashable, Sendable {
     self.targetHalfPoints = targetHalfPoints
     self.autoPickOnTimeout = autoPickOnTimeout
     self.fastForwardAutoPickThreshold = fastForwardAutoPickThreshold
+    self.useDualPartyScoring = useDualPartyScoring
+    self.unalignedWinHalfPoints = unalignedWinHalfPoints
+    self.personalMatchBonusHalfPoints = personalMatchBonusHalfPoints
+    self.partyMatchBonusHalfPoints = partyMatchBonusHalfPoints
   }
 
   public init(from rules: RuleSet) {
@@ -72,7 +84,13 @@ public struct WireRules: Codable, Hashable, Sendable {
       enforceDialWindow: rules.enforceDialWindow,
       targetHalfPoints: rules.targetHalfPoints,
       autoPickOnTimeout: rules.autoPickOnTimeout ? true : nil,
-      fastForwardAutoPickThreshold: rules.fastForwardAutoPickThreshold
+      fastForwardAutoPickThreshold: rules.fastForwardAutoPickThreshold,
+      useDualPartyScoring: rules.version >= 5
+        ? rules.useDualPartyScoring : (rules.useDualPartyScoring ? true : nil),
+      unalignedWinHalfPoints: rules.useDualPartyScoring ? rules.unalignedWinHalfPoints : nil,
+      personalMatchBonusHalfPoints: rules.useDualPartyScoring
+        ? rules.personalMatchBonusHalfPoints : nil,
+      partyMatchBonusHalfPoints: rules.useDualPartyScoring ? rules.partyMatchBonusHalfPoints : nil
     )
   }
 
@@ -93,7 +111,11 @@ public struct WireRules: Codable, Hashable, Sendable {
       forfeitAfterConsecutiveMisses: forfeitAfterConsecutiveMisses,
       targetHalfPoints: targetHalfPoints,
       autoPickOnTimeout: autoPickOnTimeout ?? false,
-      fastForwardAutoPickThreshold: fastForwardAutoPickThreshold
+      fastForwardAutoPickThreshold: fastForwardAutoPickThreshold,
+      useDualPartyScoring: useDualPartyScoring ?? (version >= 5),
+      unalignedWinHalfPoints: unalignedWinHalfPoints ?? 2,
+      personalMatchBonusHalfPoints: personalMatchBonusHalfPoints ?? 2,
+      partyMatchBonusHalfPoints: partyMatchBonusHalfPoints ?? 2
     )
   }
 }
@@ -245,6 +267,10 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
   public let series: WireRematchSeries?
   public let opponentReportCard: WirePlayerReportCard?
   public let opponentStageLook: StageLook?
+  public let yourPartyId: String?
+  public let opponentPartyId: String?
+  public let yourPartyBases: [TopicCategory: Ideology]?
+  public let opponentPartyBases: [TopicCategory: Ideology]?
 
   public init(
     rules: WireRules,
@@ -261,7 +287,11 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
     opponentComputerDifficulty: WireComputerDifficulty? = nil,
     series: WireRematchSeries? = nil,
     opponentReportCard: WirePlayerReportCard? = nil,
-    opponentStageLook: StageLook? = nil
+    opponentStageLook: StageLook? = nil,
+    yourPartyId: String? = nil,
+    opponentPartyId: String? = nil,
+    yourPartyBases: [TopicCategory: Ideology]? = nil,
+    opponentPartyBases: [TopicCategory: Ideology]? = nil
   ) {
     self.rules = rules
     self.schedule = schedule
@@ -278,6 +308,10 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
     self.series = series
     self.opponentReportCard = opponentReportCard
     self.opponentStageLook = opponentStageLook
+    self.yourPartyId = yourPartyId
+    self.opponentPartyId = opponentPartyId
+    self.yourPartyBases = yourPartyBases
+    self.opponentPartyBases = opponentPartyBases
   }
 }
 
@@ -349,6 +383,8 @@ public struct WireTurnResult: Codable, Hashable, Sendable {
   public let promptId: String?
   public let yourBase: Ideology
   public let opponentBase: Ideology
+  public let yourPartyBase: Ideology?
+  public let opponentPartyBase: Ideology?
   public let yourMove: Ideology?
   public let opponentMove: Ideology?
   public let yourAnchorAfter: Ideology
@@ -368,6 +404,8 @@ public struct WireTurnResult: Codable, Hashable, Sendable {
     promptId: String?,
     yourBase: Ideology,
     opponentBase: Ideology,
+    yourPartyBase: Ideology? = nil,
+    opponentPartyBase: Ideology? = nil,
     yourMove: Ideology?,
     opponentMove: Ideology?,
     yourAnchorAfter: Ideology,
@@ -386,6 +424,8 @@ public struct WireTurnResult: Codable, Hashable, Sendable {
     self.promptId = promptId
     self.yourBase = yourBase
     self.opponentBase = opponentBase
+    self.yourPartyBase = yourPartyBase
+    self.opponentPartyBase = opponentPartyBase
     self.yourMove = yourMove
     self.opponentMove = opponentMove
     self.yourAnchorAfter = yourAnchorAfter
@@ -406,15 +446,18 @@ public struct JoinQueue: Codable, Hashable, Sendable {
   public let bases: [TopicCategory: Ideology]
   public let look: CandidateLook
   public let stageLook: StageLook?
+  public let partyId: String?
 
   public init(
     bases: [TopicCategory: Ideology],
     look: CandidateLook,
-    stageLook: StageLook? = nil
+    stageLook: StageLook? = nil,
+    partyId: String? = nil
   ) {
     self.bases = bases
     self.look = look
     self.stageLook = stageLook
+    self.partyId = partyId
   }
 }
 

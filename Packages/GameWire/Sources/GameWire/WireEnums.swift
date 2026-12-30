@@ -90,6 +90,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
   case invalidPayload
   case incompleteBases
   case invalidLook
+  case invalidParty
   case alreadyInMatch
   case notInMatch
   case serverBusy
@@ -108,6 +109,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
     case .invalidPayload: "invalidPayload"
     case .incompleteBases: "incompleteBases"
     case .invalidLook: "invalidLook"
+    case .invalidParty: "invalidParty"
     case .alreadyInMatch: "alreadyInMatch"
     case .notInMatch: "notInMatch"
     case .serverBusy: "serverBusy"
@@ -128,6 +130,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
     case "invalidPayload": self = .invalidPayload
     case "incompleteBases": self = .incompleteBases
     case "invalidLook": self = .invalidLook
+    case "invalidParty": self = .invalidParty
     case "alreadyInMatch": self = .alreadyInMatch
     case "notInMatch": self = .notInMatch
     case "serverBusy": self = .serverBusy

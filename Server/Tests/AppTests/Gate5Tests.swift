@@ -30,8 +30,13 @@ struct Reference {
         bases: Dictionary(
           scheduled.map { ($0, profile.base(for: $0)) }, uniquingKeysWith: { first, _ in first }))
     }
+    let p1Party = PoliticalPartyCatalog.bestMatch(for: p1)
+    let p2Party = PoliticalPartyCatalog.bestMatch(for: p2)
     state = MatchState(
-      p1Bases: pruned(p1), p2Bases: pruned(p2), rules: rules, schedule: schedule)
+      p1Bases: pruned(p1), p2Bases: pruned(p2), rules: rules, schedule: schedule,
+      p1PartyId: p1Party.id, p2PartyId: p2Party.id,
+      p1PartyBases: pruned(p1Party.platformProfile(for: p1)),
+      p2PartyBases: pruned(p2Party.platformProfile(for: p2)))
   }
 
   @discardableResult
@@ -58,6 +63,8 @@ private func received(_ turn: TurnResolution, by seat: PlayerSeat) -> WireTurnRe
     promptId: turn.prompt?.id,
     yourBase: first ? turn.p1Base : turn.p2Base,
     opponentBase: first ? turn.p2Base : turn.p1Base,
+    yourPartyBase: first ? turn.p1PartyBase : turn.p2PartyBase,
+    opponentPartyBase: first ? turn.p2PartyBase : turn.p1PartyBase,
     yourMove: first ? turn.p1Move : turn.p2Move,
     opponentMove: first ? turn.p2Move : turn.p1Move,
     yourAnchorAfter: first ? turn.p1AnchorAfter : turn.p2AnchorAfter,

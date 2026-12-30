@@ -93,6 +93,7 @@ public struct AccountProfile: Codable, Hashable, Sendable {
   public let activeMatchId: UUID?
   public let lastMatch: LastMatchSummary?
   public let badges: [WireSeasonBadge]
+  public let partyId: String?
 
   public init(
     userId: UUID,
@@ -104,7 +105,8 @@ public struct AccountProfile: Codable, Hashable, Sendable {
     requiredConsentVersion: Int = GameWire.currentConsentVersion,
     activeMatchId: UUID? = nil,
     lastMatch: LastMatchSummary? = nil,
-    badges: [WireSeasonBadge] = []
+    badges: [WireSeasonBadge] = [],
+    partyId: String? = nil
   ) {
     self.userId = userId
     self.username = username
@@ -116,6 +118,7 @@ public struct AccountProfile: Codable, Hashable, Sendable {
     self.activeMatchId = activeMatchId
     self.lastMatch = lastMatch
     self.badges = badges
+    self.partyId = partyId
   }
 
   public init(from decoder: any Decoder) throws {
@@ -130,6 +133,7 @@ public struct AccountProfile: Codable, Hashable, Sendable {
     activeMatchId = try container.decodeIfPresent(UUID.self, forKey: .activeMatchId)
     lastMatch = try container.decodeIfPresent(LastMatchSummary.self, forKey: .lastMatch)
     badges = try container.decodeIfPresent([WireSeasonBadge].self, forKey: .badges) ?? []
+    partyId = try container.decodeIfPresent(String.self, forKey: .partyId)
   }
 }
 

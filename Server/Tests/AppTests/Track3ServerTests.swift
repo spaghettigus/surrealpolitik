@@ -614,8 +614,8 @@ struct Track3EngineTests {
     #expect(await c1.count("matchFound") == 0)
     #expect(await c2.count("matchFound") == 0)
 
-    // u3 joins -> pairs with u1 (oldest non-blocked ticket), leaving u2 queued!
-    await engine.join(u3, on: c3)
+    // u3 joins (opposing party to u1) -> pairs with u1 (oldest non-blocked ticket), leaving u2 queued!
+    await engine.join(u3, on: c3, join: .validAlternate)
     #expect(try await c1.next("matchFound").type == "matchFound")
     #expect(try await c3.next("matchFound").type == "matchFound")
     #expect(await c2.count("matchFound") == 0)

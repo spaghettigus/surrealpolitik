@@ -16,9 +16,10 @@ public actor InMemoryMatchStore: MatchStore {
     public var partyId: String?
   }
 
-  private struct Season {
+  struct Season {
     var endsAt: Date
     var resetCompletedAt: Date?
+    var winningPartyId: String?
   }
 
   private struct Session {
@@ -28,7 +29,7 @@ public actor InMemoryMatchStore: MatchStore {
     var revoked: Bool
   }
 
-  private struct UserRecord {
+  struct UserRecord {
     var id: UUID
     var username: String?
     var usernameChangedAt: Date?
@@ -57,16 +58,16 @@ public actor InMemoryMatchStore: MatchStore {
     var createdAt: Date
   }
 
-  private let now: @Sendable () -> Date
+  let now: @Sendable () -> Date
   private var beforeWrite: (@Sendable () async -> Void)?
-  private var matches: [UUID: PersistedMatchBundle] = [:]
+  var matches: [UUID: PersistedMatchBundle] = [:]
   private var matchFinishedAt: [UUID: Date] = [:]
-  private var users: [UUID: UserRecord] = [:]
+  var users: [UUID: UserRecord] = [:]
   private var sessions: [Data: Session] = [:]
   private var nonces: [Data: Date] = [:]
   private var appleRevocations: [UUID: AppleRevocationRecord] = [:]
   private var deployGeneration: Int64 = 0
-  private var seasons: [String: Season] = [:]
+  var seasons: [String: Season] = [:]
   private var hallOfFame: [HallOfFamePlace] = []
   /// Badge names by user, then season.
   private var badges: [UUID: [String: String]] = [:]
@@ -93,7 +94,14 @@ public actor InMemoryMatchStore: MatchStore {
   private var reportCards: [UUID: PlayerStatsAccumulator] = [:]
   private var ratingHistory: [UUID: [WireRatingHistoryPoint]] = [:]
   private var playerReports: [PlayerReportRow] = []
-  private var playerBlocks: [UUID: [UUID: Date]] = [:]
+  var playerBlocks: [UUID: [UUID: Date]] = [:]
+  var partyAffiliations: [String: [UUID: InMemoryAffiliation]] = [:]
+  var partyTotals: [String: [UUID: [String: InMemoryPartyTotals]]] = [:]
+  var anonRollups: [String: [String: PartyAnonRollup]] = [:]
+  var electionSnapshots: [String: (id: Int64, computedAt: Date, result: SeasonElectionResult)] = [:]
+  var nextSnapshotId: Int64 = 1
+  var friendChallenges: [String: InMemoryFriendChallenge] = [:]
+  var weeklyFriendUsage: [String: Int] = [:]
 
   public init(now: @escaping @Sendable () -> Date = { Date() }) {
     self.now = now
@@ -261,12 +269,47 @@ public actor InMemoryMatchStore: MatchStore {
         computerDifficulty: player.computerDifficulty,
         partyId: partyId, partyBases: partyBases)
     }
+    let resolvedElectionContext: PersistedElectionContext =
+      if input.isComputerMatch || input.matchOrigin == .computerFallback {
+        .computerFallback
+      } else {
+        input.electionContext
+      }
+    let p1Rank = input.p1PartyMultRank ?? 1
+    let p2Rank = input.p2PartyMultRank ?? 1
+    let p1Banner = PostgresMatchStore.buildElectionBanner(
+      yourPartyId: plan.p1PartyId,
+      opponentPartyId: plan.p2PartyId,
+      yourPartyRank: p1Rank,
+      opponentPartyRank: p2Rank,
+      yourCaucusRank: nil,
+      opponentCaucusRank: nil,
+      origin: input.matchOrigin,
+      context: resolvedElectionContext,
+      seriesGame: input.seriesGame,
+      friendEfficiencyBps: input.friendEfficiencyBps
+    )
+    let p2Banner = PostgresMatchStore.buildElectionBanner(
+      yourPartyId: plan.p2PartyId,
+      opponentPartyId: plan.p1PartyId,
+      yourPartyRank: p2Rank,
+      opponentPartyRank: p1Rank,
+      yourCaucusRank: nil,
+      opponentCaucusRank: nil,
+      origin: input.matchOrigin,
+      context: resolvedElectionContext,
+      seriesGame: input.seriesGame,
+      friendEfficiencyBps: input.friendEfficiencyBps
+    )
     matches[input.matchId] = PersistedMatchBundle(
       matchId: input.matchId, seasonId: seasonId, status: .inProgress, roomEpoch: 1,
       ownerInstance: input.ownerInstance, rules: input.rules, schedule: input.schedule,
       revealMs: input.revealMs, graceMs: input.graceMs, stageHostSeat: input.stageHostSeat,
       seriesId: input.seriesId, seriesGame: input.seriesGame,
       stakesMultiplier: input.stakesMultiplier, isComputerMatch: input.isComputerMatch,
+      matchOrigin: input.matchOrigin, electionContext: resolvedElectionContext,
+      friendEfficiencyBps: input.friendEfficiencyBps,
+      p1ElectionBanner: p1Banner, p2ElectionBanner: p2Banner,
       outcome: nil, endReason: nil, players: players,
       turns: [Self.openTurn(plan.turn, epoch: 1, openedAt: openedAt, deadlineAt: deadlineAt)],
       startedAt: txnNow)
@@ -274,7 +317,8 @@ public actor InMemoryMatchStore: MatchStore {
       matchId: input.matchId, seasonId: seasonId, roomEpoch: 1, txnNow: txnNow,
       openedAt: openedAt, deadlineAt: deadlineAt, p1Bases: plan.p1Bases, p2Bases: plan.p2Bases,
       p1PartyId: plan.p1PartyId, p2PartyId: plan.p2PartyId,
-      p1PartyBases: plan.p1PartyBases, p2PartyBases: plan.p2PartyBases)
+      p1PartyBases: plan.p1PartyBases, p2PartyBases: plan.p2PartyBases,
+      p1ElectionBanner: p1Banner, p2ElectionBanner: p2Banner)
   }
 
   public func recordFirstPick(_ write: FirstPickWrite) async throws {
@@ -844,6 +888,13 @@ public actor InMemoryMatchStore: MatchStore {
       hallOfFame[index].partyId = nil
     }
     reportCards.removeValue(forKey: userId)
+    friendChallenges = friendChallenges.filter { $0.value.challengerId != userId }
+    for seasonKey in Array(partyAffiliations.keys) {
+      partyAffiliations[seasonKey]?.removeValue(forKey: userId)
+    }
+    for seasonKey in Array(partyTotals.keys) {
+      partyTotals[seasonKey]?.removeValue(forKey: userId)
+    }
     guard let profile = try await loadAccountProfile(userId: userId) else {
       throw MatchStoreError.accountNotFound
     }
@@ -910,6 +961,13 @@ public actor InMemoryMatchStore: MatchStore {
     badges.removeValue(forKey: userId)
     badgeAwardedAt.removeValue(forKey: userId)
     reportCards.removeValue(forKey: userId)
+    friendChallenges = friendChallenges.filter { $0.value.challengerId != userId }
+    for seasonKey in Array(partyAffiliations.keys) {
+      partyAffiliations[seasonKey]?.removeValue(forKey: userId)
+    }
+    for seasonKey in Array(partyTotals.keys) {
+      partyTotals[seasonKey]?.removeValue(forKey: userId)
+    }
     ratingHistory.removeValue(forKey: userId)
     playerBlocks.removeValue(forKey: userId)
     for blockerId in Array(playerBlocks.keys) {
@@ -929,6 +987,13 @@ public actor InMemoryMatchStore: MatchStore {
       purchaseTransactions[origId] = row
     }
     sessions = sessions.filter { $0.value.userId != userId }
+    friendChallenges = friendChallenges.filter { $0.value.challengerId != userId }
+    for seasonKey in Array(partyAffiliations.keys) {
+      partyAffiliations[seasonKey]?.removeValue(forKey: userId)
+    }
+    for seasonKey in Array(partyTotals.keys) {
+      partyTotals[seasonKey]?.removeValue(forKey: userId)
+    }
     users.removeValue(forKey: userId)
     return .deleted(revocationId: revocationId)
   }

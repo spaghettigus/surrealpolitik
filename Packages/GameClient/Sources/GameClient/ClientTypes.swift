@@ -64,6 +64,7 @@ public struct ClientLastMatch: Equatable, Hashable, Sendable {
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
   public let finishedAt: Date
+  public let electionResult: ClientMatchElectionResult?
 
   public init(
     matchId: UUID,
@@ -74,7 +75,8 @@ public struct ClientLastMatch: Equatable, Hashable, Sendable {
     opponentLook: CandidateLook? = nil,
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int,
-    finishedAt: Date
+    finishedAt: Date,
+    electionResult: ClientMatchElectionResult? = nil
   ) {
     self.matchId = matchId
     self.outcome = outcome
@@ -85,6 +87,7 @@ public struct ClientLastMatch: Equatable, Hashable, Sendable {
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
     self.finishedAt = finishedAt
+    self.electionResult = electionResult
   }
 }
 
@@ -597,7 +600,8 @@ extension ClientLastMatch {
       opponentLook: wire.opponentLook,
       yourTotalHalfPoints: wire.yourTotalHalfPoints,
       opponentTotalHalfPoints: wire.opponentTotalHalfPoints,
-      finishedAt: wire.finishedAt
+      finishedAt: wire.finishedAt,
+      electionResult: wire.electionResult.map(ClientMatchElectionResult.init(wire:))
     )
   }
 }

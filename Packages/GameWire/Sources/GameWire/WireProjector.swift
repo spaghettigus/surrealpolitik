@@ -32,7 +32,8 @@ public enum WireProjector {
     opponentComputerDifficulty: WireComputerDifficulty? = nil,
     series: WireRematchSeries? = nil,
     opponentReportCard: WirePlayerReportCard? = nil,
-    opponentStageLook: StageLook? = nil
+    opponentStageLook: StageLook? = nil,
+    electionBanner: WireMatchElectionBanner? = nil
   ) -> WireMatchSetup {
     let yourProfile = seat == .playerOne ? state.p1Bases : state.p2Bases
     let opponentProfile = seat == .playerOne ? state.p2Bases : state.p1Bases
@@ -67,7 +68,8 @@ public enum WireProjector {
       yourPartyId: yourPartyId,
       opponentPartyId: opponentPartyId,
       yourPartyBases: yourPartyProfile.map { prunedBases($0, for: state.schedule) },
-      opponentPartyBases: opponentPartyProfile.map { prunedBases($0, for: state.schedule) }
+      opponentPartyBases: opponentPartyProfile.map { prunedBases($0, for: state.schedule) },
+      electionBanner: electionBanner
     )
   }
 
@@ -181,7 +183,8 @@ public enum WireProjector {
     yourRating: WireRatingChange? = nil,
     series: WireRematchSeries? = nil,
     rematchWindowMs: Int? = nil,
-    opponentIsComputer: Bool? = nil
+    opponentIsComputer: Bool? = nil,
+    electionResult: WireMatchElectionResult? = nil
   ) -> MatchFinished? {
     guard case .finished(let outcome) = state.phase else {
       return nil
@@ -199,7 +202,8 @@ public enum WireProjector {
       yourRating: yourRating,
       series: series,
       rematchWindowMs: rematchWindowMs,
-      opponentIsComputer: opponentIsComputer
+      opponentIsComputer: opponentIsComputer,
+      electionResult: electionResult
     )
   }
 

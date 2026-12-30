@@ -249,7 +249,7 @@ struct Track4ElectionAndFriendClientTests {
       try await client.cancelFriendChallenge(code: "BCDFGH")
     }
     #expect(ClientHTTPErrorCode(wire: .filingFreezeActive) == .filingFreezeActive)
-    #expect(ClientHTTPErrorCode(wire: .frontrunnerEmbargo) == .unknown("frontrunner_embargo"))
+    #expect(ClientHTTPErrorCode(wire: .frontrunnerEmbargo) == .unknown("frontrunnerEmbargo"))
   }
 
   @Test("A 401 on any new endpoint wipes the token")

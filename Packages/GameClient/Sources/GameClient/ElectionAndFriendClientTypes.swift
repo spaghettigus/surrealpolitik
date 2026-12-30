@@ -603,10 +603,10 @@ extension ClientAcceptedFriendChallenge {
 /// Named values rather than new cases, so screens that switch over every case still compile and
 /// show the server's message for these until they handle them.
 extension ClientHTTPErrorCode {
-  public static let challengeNotFound = ClientHTTPErrorCode.unknown("challenge_not_found")
-  public static let challengeExpired = ClientHTTPErrorCode.unknown("challenge_expired")
-  public static let cannotChallengeSelf = ClientHTTPErrorCode.unknown("cannot_challenge_self")
-  public static let partySwitchDenied = ClientHTTPErrorCode.unknown("party_switch_denied")
-  public static let filingFreezeActive = ClientHTTPErrorCode.unknown("filing_freeze_active")
-  public static let frontrunnerEmbargo = ClientHTTPErrorCode.unknown("frontrunner_embargo")
+  public static let challengeNotFound = ClientHTTPErrorCode.unknown("challengeNotFound")
+  public static let challengeExpired = ClientHTTPErrorCode.unknown("challengeExpired")
+  public static let cannotChallengeSelf = ClientHTTPErrorCode.unknown("cannotChallengeSelf")
+  public static let partySwitchDenied = ClientHTTPErrorCode.unknown("partySwitchDenied")
+  public static let filingFreezeActive = ClientHTTPErrorCode.unknown("filingFreezeActive")
+  public static let frontrunnerEmbargo = ClientHTTPErrorCode.unknown("frontrunnerEmbargo")
 }

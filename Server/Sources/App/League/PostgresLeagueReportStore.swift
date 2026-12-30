@@ -34,7 +34,14 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
             AND mp.computer_difficulty IS NULL
             AND mp.elo_after IS NOT NULL
           GROUP BY mp.user_id
-          HAVING count(*) >= \(bind: minimumMatches)
+          HAVING (
+            count(*) FILTER (WHERE m.match_origin = 0)
+            + LEAST(count(*) FILTER (WHERE m.match_origin = 1 AND m.friend_efficiency_bps > 0), 2)
+          ) >= \(bind: minimumMatches)
+            AND (
+              \(bind: minimumMatches) < 5
+              OR count(*) FILTER (WHERE m.match_origin = 0) >= 3
+            )
         ), ranked AS (
           SELECT u.id, COALESCE(u.username, 'Former Candidate') AS username,
                  u.current_season_elo, u.lifetime_best_elo, p.matches_played,
@@ -144,20 +151,22 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
 
       let resolvedId: String
       let isFinal: Bool
+      let winningPartyId: String?
 
       if let requested = seasonId {
         guard
           let row = try await sql.raw(
-            "SELECT id, reset_completed_at IS NOT NULL AS is_final FROM seasons WHERE id = \(bind: requested)"
+            "SELECT id, reset_completed_at IS NOT NULL AS is_final, winning_party_id FROM seasons WHERE id = \(bind: requested)"
           ).first()
         else {
           throw LeagueReportError.seasonNotFound(requested)
         }
         resolvedId = try row.decode(column: "id", as: String.self)
         isFinal = try row.decode(column: "is_final", as: Bool.self)
+        winningPartyId = try row.decode(column: "winning_party_id", as: String?.self)
       } else if let latestEnded = try await sql.raw(
         """
-        SELECT id, reset_completed_at IS NOT NULL AS is_final
+        SELECT id, reset_completed_at IS NOT NULL AS is_final, winning_party_id
         FROM seasons
         WHERE reset_completed_at IS NOT NULL OR ends_at <= now()
         ORDER BY ends_at DESC
@@ -166,10 +175,12 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
       ).first() {
         resolvedId = try latestEnded.decode(column: "id", as: String.self)
         isFinal = try latestEnded.decode(column: "is_final", as: Bool.self)
+        winningPartyId = try latestEnded.decode(column: "winning_party_id", as: String?.self)
       } else {
         let current = try await resolveCurrentSeason(on: sql)
         resolvedId = current.id
         isFinal = false
+        winningPartyId = nil
       }
 
       guard isFinal else {
@@ -190,7 +201,9 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
                h.final_elo,
                h.look::text AS look,
                h.stage_look::text AS stage_look,
-               CASE WHEN u.bases_consent_version >= \(bind: Int16(GameWire.currentConsentVersion)) THEN h.party_id END AS party_id
+               CASE WHEN u.bases_consent_version >= \(bind: Int16(GameWire.currentConsentVersion)) THEN h.party_id END AS party_id,
+               CASE WHEN u.bases_consent_version >= \(bind: Int16(GameWire.currentConsentVersion)) THEN h.cabinet_role END AS cabinet_role,
+               CASE WHEN u.bases_consent_version >= \(bind: Int16(GameWire.currentConsentVersion)) THEN h.cabinet_score END AS cabinet_score
         FROM seasonal_hall_of_fame h
         LEFT JOIN users u ON u.id = h.user_id
         WHERE h.season_id = \(bind: resolvedId)
@@ -217,6 +230,16 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
           }
         let partyId: String? =
           isFormerCandidate ? nil : try row.decode(column: "party_id", as: String?.self)
+        let rawCabinetRole: Int? =
+          isFormerCandidate ? nil : try row.decode(column: "cabinet_role", as: Int?.self)
+        let cabinetRole: WireCabinetRole? =
+          switch rawCabinetRole {
+          case 1: .president
+          case 2: .vicePresident
+          default: nil
+          }
+        let cabinetScore: Int? =
+          isFormerCandidate ? nil : try row.decode(column: "cabinet_score", as: Int?.self)
         let badge: WireBadgeTier?
         if isFormerCandidate {
           badge = nil
@@ -239,7 +262,9 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
           look: look,
           stageLook: stageLook,
           badge: badge,
-          partyId: partyId
+          partyId: partyId,
+          cabinetRole: cabinetRole,
+          cabinetScore: cabinetScore
         )
       }
 
@@ -247,7 +272,8 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         seasonId: resolvedId,
         status: .final,
         availableSeasons: availableSeasons,
-        entries: entries
+        entries: entries,
+        winningPartyId: winningPartyId
       )
     }
   }

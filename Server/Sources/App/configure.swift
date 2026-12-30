@@ -126,6 +126,8 @@ public func configure<C: Clock>(
     maxGlobalRequestsPerWindow: 1_000, clock: clock)
   let reportRateLimiter = AuthRateLimiter(
     limit: 10, window: .seconds(3_600), maxGlobalRequestsPerWindow: 1_000, clock: clock)
+  let challengeRateLimiter = AuthRateLimiter(
+    limit: 5, window: .seconds(60), maxGlobalRequestsPerWindow: 1_000, clock: clock)
   let resolvedAppStoreVerifier =
     try appStoreVerifier
     ?? PassFeatureConfig.makeAppStoreVerifier(
@@ -141,6 +143,7 @@ public func configure<C: Clock>(
     notificationRateLimiter: notificationRateLimiter,
     appStoreNotificationRateLimiter: appStoreNotificationRateLimiter,
     reportRateLimiter: reportRateLimiter,
+    challengeRateLimiter: challengeRateLimiter,
     checkDatabase: checkDatabase)
   return runtime
 }
@@ -155,6 +158,7 @@ private func routes<C: Clock>(
   notificationRateLimiter: AuthRateLimiter<C>,
   appStoreNotificationRateLimiter: AuthRateLimiter<C>,
   reportRateLimiter: AuthRateLimiter<C>,
+  challengeRateLimiter: AuthRateLimiter<C>,
   checkDatabase: @escaping @Sendable () async throws -> Void
 ) where C.Duration == Duration {
   app.get("healthz", "live") { _ in HTTPStatus.ok }
@@ -210,6 +214,13 @@ private func routes<C: Clock>(
       notificationRateLimiter: notificationRateLimiter)
   }
   LeagueRoutes.register(on: app, sessions: sessions, cache: leagueCache)
+  ElectionAndChallengeRoutes.register(
+    on: app,
+    sessions: sessions,
+    runtime: runtime,
+    challengeRateLimiter: challengeRateLimiter,
+    onLeagueDataChanged: runtime.onLeagueDataChanged ?? {}
+  )
   StatsAndModerationRoutes.register(
     on: app, sessions: sessions, store: runtime.store,
     reportRateLimiter: reportRateLimiter,

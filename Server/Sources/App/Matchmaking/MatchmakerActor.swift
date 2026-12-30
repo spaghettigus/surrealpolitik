@@ -261,16 +261,19 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
   // MARK: - Pairing
 
-  /// The rating gap a player accepts after waiting; it widens by 50 every 10 seconds, uncapped.
+  /// The 4-phase Elo tolerance a player accepts after waiting (`75 + 25*w` for `0..25s`,
+  /// `1_000` rescue at `26+s`).
   static func bracket(_ waited: Duration) -> Int {
-    100 + 50 * Int(max(0, waited.components.seconds) / 10)
+    let config = PartyElectionConfig.v1
+    let sec = Int(max(0, waited.components.seconds))
+    if sec >= config.mmRescueStartSec {
+      return config.mmRescueTol
+    }
+    return config.mmTolBase + config.mmTolPerSec * sec
   }
 
-  private func bracket(_ ticket: Ticket, at now: C.Instant) -> Int {
-    Self.bracket(ticket.joinedAt.duration(to: now))
-  }
-
-  /// Oldest ticket first; skips blocked pairs, prefers non-recent rivals, then closest rating, then longer wait.
+  /// Oldest ticket first; evaluates every candidate with `GameCore.CrossPartyMatchmaker`, skips
+  /// blocked pairs, prefers non-recent rivals, then lowest penalized score, then longer wait.
   private func pairWaiting() {
     guard !isHeldForSeason else { return }
     let now = clock.now
@@ -279,22 +282,34 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     }
     while !waiting.isEmpty {
       let ticket = waiting.removeFirst()
+      let waitSecA = Int(max(0, ticket.joinedAt.duration(to: now).components.seconds))
       let match = waiting.indices
-        .filter { index in
+        .compactMap {
+          index -> (index: Int, recentRank: Int, score: Int, matchKind: MatchElectionKind)? in
           let candidate = waiting[index]
-          return !ticket.blockedUserIds.contains(candidate.userId)
-            && !candidate.blockedUserIds.contains(ticket.userId)
-        }
-        .map { index in
-          let candidate = waiting[index]
+          guard !ticket.blockedUserIds.contains(candidate.userId),
+            !candidate.blockedUserIds.contains(ticket.userId)
+          else { return nil }
+          let waitSecB = Int(max(0, candidate.joinedAt.duration(to: now).components.seconds))
+          let evaluation = CrossPartyMatchmaker.evaluatePair(
+            eloA: ticket.rating,
+            partyA: ticket.partyId,
+            waitSecA: waitSecA,
+            eloB: candidate.rating,
+            partyB: candidate.partyId,
+            waitSecB: waitSecB
+          )
+          guard evaluation.isEligible else { return nil }
           let recentRank = hasPlayedRecently(ticket.userId, candidate.userId, at: now) ? 1 : 0
           return (
-            index: index, recentRank: recentRank, gap: abs(ticket.rating - candidate.rating)
+            index: index, recentRank: recentRank, score: evaluation.score,
+            matchKind: evaluation.matchKind
           )
         }
-        .filter { $0.gap <= min(bracket(ticket, at: now), bracket(waiting[$0.index], at: now)) }
-        .min { ($0.recentRank, $0.gap, $0.index) < ($1.recentRank, $1.gap, $1.index) }
-      if let match { startMatch(ticket, waiting.remove(at: match.index)) }
+        .min { ($0.recentRank, $0.score, $0.index) < ($1.recentRank, $1.score, $1.index) }
+      if let match {
+        startMatch(ticket, waiting.remove(at: match.index), matchKind: match.matchKind)
+      }
     }
   }
 
@@ -309,7 +324,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     recentOpponents[b, default: [:]][a] = now
   }
 
-  private func startMatch(_ first: Ticket, _ second: Ticket) {
+  private func startMatch(_ first: Ticket, _ second: Ticket, matchKind: MatchElectionKind) {
     for ticket in [first, second] {
       tickets[ticket.userId] = nil
       pairing[ticket.userId] = (ticket.channel.id, .none)
@@ -317,7 +332,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     // Not awaited by the caller: a player's connection may end while the match is being written.
     let id = UUID()
     let task = Task {
-      await createMatch(first, second)
+      await createMatch(first, second, matchKind: matchKind)
       pairingTasks[id] = nil
     }
     pairingTasks[id] = (users: (first.userId, second.userId), task: task)
@@ -338,7 +353,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     }
   }
 
-  private func createMatch(_ first: Ticket, _ second: Ticket) async {
+  private func createMatch(_ first: Ticket, _ second: Ticket, matchKind: MatchElectionKind) async {
     // Re-check bidirectional block immediately before pairing to close mid-queue block races.
     do {
       if try await store.areUsersBlocked(first.userId, second.userId) {
@@ -393,11 +408,19 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
     do {
       let hostSeat = pickStageHost()
+      let (snapshotId, ranks) = (try? await store.loadLatestPartyMultiplierRanks()) ?? (nil, [:])
+      let electionContext: PersistedElectionContext =
+        matchKind == .partyPrimary ? .partyPrimary : .generalElection
       _ = try await registry.createRoom(
         rules: matchRules,
         schedule: drawSchedule(), playerOne: first.player, playerTwo: second.player,
         looks: (first.look, second.look), channels: (first.channel, second.channel),
-        stageHostSeat: hostSeat, stageLooks: (first.stageLook, second.stageLook))
+        stageHostSeat: hostSeat, stageLooks: (first.stageLook, second.stageLook),
+        matchOrigin: .publicQueue,
+        electionContext: electionContext,
+        standingsSnapshotId: snapshotId,
+        p1PartyMultRank: ranks[first.partyId] ?? 1,
+        p2PartyMultRank: ranks[second.partyId] ?? 1)
       recordRecentPairing(first.userId, second.userId)
       for ticket in [first, second] { await settleIntoMatch(ticket) }
     } catch MatchStoreError.seasonRollingOver {

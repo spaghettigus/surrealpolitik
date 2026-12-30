@@ -50,7 +50,13 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
     channels: (any OutboundChannel, any OutboundChannel),
     stageHostSeat: PlayerSeat? = nil,
     stageLooks: (StageLook, StageLook) = (.standardBroadsheet, .standardBroadsheet),
-    seriesState: RematchSeriesState? = nil
+    seriesState: RematchSeriesState? = nil,
+    matchOrigin: MatchOrigin = .publicQueue,
+    electionContext: PersistedElectionContext? = nil,
+    friendEfficiencyBps: Int = 10_000,
+    standingsSnapshotId: Int64? = nil,
+    p1PartyMultRank: Int? = nil,
+    p2PartyMultRank: Int? = nil
   ) async throws -> Room {
     let seriesUUID = seriesState.flatMap { UUID(uuidString: $0.seriesId) } ?? UUID()
     let resolvedSeries =
@@ -60,6 +66,9 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
       playerOne: playerOne, playerTwo: playerTwo, stageHostSeat: stageHostSeat,
       seriesId: seriesUUID, seriesGame: resolvedSeries.gameNumber,
       stakesMultiplier: resolvedSeries.stakesMultiplier, isComputerMatch: false,
+      matchOrigin: matchOrigin, electionContext: electionContext,
+      friendEfficiencyBps: friendEfficiencyBps, standingsSnapshotId: standingsSnapshotId,
+      p1PartyMultRank: p1PartyMultRank, p2PartyMultRank: p2PartyMultRank,
       introMs: config.introMs, revealMs: config.revealMs, graceMs: config.graceMs)
 
     let p1Card =
@@ -83,11 +92,15 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
       p2ComputerDifficulty: playerTwo.computerDifficulty,
       series: resolvedSeries, p1ReportCard: p1Card, p2ReportCard: p2Card,
       p1PartyId: playerOne.partyId, p2PartyId: playerTwo.partyId,
+      matchOrigin: matchOrigin,
       rematchP1Bases: playerOne.bases, rematchP2Bases: playerTwo.bases,
       rematchP1PartyBases: playerOne.partyBases, rematchP2PartyBases: playerTwo.partyBases)
     let coordinator = rematchCoordinator
     return try await run(input.matchId) { [self] in
       let created = try await store.createMatch(input)
+      var resolvedSeats = seats
+      resolvedSeats.p1ElectionBanner = created.p1ElectionBanner
+      resolvedSeats.p2ElectionBanner = created.p2ElectionBanner
       let room = try makeRoom(
         matchId: created.matchId, epoch: created.roomEpoch,
         state: MatchState(
@@ -95,7 +108,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
           schedule: input.schedule,
           p1PartyId: created.p1PartyId, p2PartyId: created.p2PartyId,
           p1PartyBases: created.p1PartyBases, p2PartyBases: created.p2PartyBases),
-        seats: seats, revealMs: input.revealMs, graceMs: input.graceMs,
+        seats: resolvedSeats, revealMs: input.revealMs, graceMs: input.graceMs,
         window: StoredTurnWindow(
           txnNow: created.txnNow, openedAt: created.openedAt, deadlineAt: created.deadlineAt),
         matchStartedAt: created.txnNow,
@@ -156,9 +169,13 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
       stageHostSeat: stageHostSeat, p1StageLook: humanStageLook, p2StageLook: .standardBroadsheet,
       p1ComputerDifficulty: nil, p2ComputerDifficulty: difficulty,
       series: nil, p1ReportCard: nil, p2ReportCard: nil,
-      p1PartyId: human.partyId, p2PartyId: computerParty.id)
+      p1PartyId: human.partyId, p2PartyId: computerParty.id,
+      matchOrigin: .computerFallback)
     return try await run(input.matchId) { [self] in
       let created = try await store.createMatch(input)
+      var resolvedSeats = seats
+      resolvedSeats.p1ElectionBanner = created.p1ElectionBanner
+      resolvedSeats.p2ElectionBanner = created.p2ElectionBanner
       let room = try makeRoom(
         matchId: created.matchId, epoch: created.roomEpoch,
         state: MatchState(
@@ -166,7 +183,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
           schedule: input.schedule,
           p1PartyId: created.p1PartyId, p2PartyId: created.p2PartyId,
           p1PartyBases: created.p1PartyBases, p2PartyBases: created.p2PartyBases),
-        seats: seats, revealMs: input.revealMs, graceMs: input.graceMs,
+        seats: resolvedSeats, revealMs: input.revealMs, graceMs: input.graceMs,
         window: StoredTurnWindow(
           txnNow: created.txnNow, openedAt: created.openedAt, deadlineAt: created.deadlineAt),
         matchStartedAt: created.txnNow,
@@ -273,7 +290,10 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
       p2ComputerDifficulty: second?.computerDifficulty,
       series: series,
       p1PartyId: first?.partyId,
-      p2PartyId: second?.partyId)
+      p2PartyId: second?.partyId,
+      matchOrigin: bundle.matchOrigin,
+      p1ElectionBanner: bundle.p1ElectionBanner,
+      p2ElectionBanner: bundle.p2ElectionBanner)
   }
 
   public func roomFinished(_ matchId: UUID) {

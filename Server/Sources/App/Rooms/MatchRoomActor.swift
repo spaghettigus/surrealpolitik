@@ -21,6 +21,9 @@ public struct RoomSeats: Sendable {
   public var p2ReportCard: WirePlayerReportCard?
   public var p1PartyId: String?
   public var p2PartyId: String?
+  public var matchOrigin: MatchOrigin
+  public var p1ElectionBanner: WireMatchElectionBanner?
+  public var p2ElectionBanner: WireMatchElectionBanner?
   /// In-memory full 7-category profiles strictly for Best-of-3 rematch category rotation.
   /// Never persisted unpruned to Postgres and never sent over the wire.
   public var rematchP1Bases: CategoryBaseProfile?
@@ -41,6 +44,9 @@ public struct RoomSeats: Sendable {
     p2ReportCard: WirePlayerReportCard? = nil,
     p1PartyId: String? = nil,
     p2PartyId: String? = nil,
+    matchOrigin: MatchOrigin = .publicQueue,
+    p1ElectionBanner: WireMatchElectionBanner? = nil,
+    p2ElectionBanner: WireMatchElectionBanner? = nil,
     rematchP1Bases: CategoryBaseProfile? = nil,
     rematchP2Bases: CategoryBaseProfile? = nil,
     rematchP1PartyBases: CategoryBaseProfile? = nil,
@@ -62,6 +68,9 @@ public struct RoomSeats: Sendable {
     self.p2ReportCard = p2ReportCard
     self.p1PartyId = p1PartyId
     self.p2PartyId = p2PartyId
+    self.matchOrigin = matchOrigin
+    self.p1ElectionBanner = p1ElectionBanner
+    self.p2ElectionBanner = p2ElectionBanner
     self.rematchP1Bases = rematchP1Bases
     self.rematchP2Bases = rematchP2Bases
     self.rematchP1PartyBases = rematchP1PartyBases
@@ -100,6 +109,10 @@ public struct RoomSeats: Sendable {
 
   func reportCard(for seat: PlayerSeat) -> WirePlayerReportCard? {
     seat == .playerOne ? p1ReportCard : p2ReportCard
+  }
+
+  func electionBanner(for seat: PlayerSeat) -> WireMatchElectionBanner? {
+    seat == .playerOne ? p1ElectionBanner : p2ElectionBanner
   }
 }
 
@@ -568,7 +581,8 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
       }
       var rematchWindowMs: Int?
       var nextStage: RematchStage?
-      if effect.endsMatch, !seats.isComputerMatch, state.endReason == .completed,
+      if effect.endsMatch, !seats.isComputerMatch, seats.matchOrigin != .friendMatch,
+        state.endReason == .completed,
         case .finished(let outcome) = state.phase,
         let p1Id = seats.p1UserId, let p2Id = seats.p2UserId,
         let p1Channel = seatChannels[.playerOne], let p2Channel = seatChannels[.playerTwo],
@@ -672,7 +686,9 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
               yourRating: ratingChanges?.rating(for: delivery.seat) ?? finished.yourRating,
               series: seriesForSeat,
               rematchWindowMs: rematchWindowMs,
-              opponentIsComputer: seats.isComputerMatch ? true : nil
+              opponentIsComputer: seats.isComputerMatch ? true : nil,
+              electionResult: ratingChanges?.electionResult(for: delivery.seat)
+                ?? finished.electionResult
             )
           )
         } else {
@@ -830,7 +846,8 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
         .map(WireComputerDifficulty.init(core:)),
       series: seats.series.map { WireRematchSeries(from: $0.visible(for: seat)) },
       opponentReportCard: seats.reportCard(for: opponent),
-      opponentStageLook: seats.stageLook(for: opponent))
+      opponentStageLook: seats.stageLook(for: opponent),
+      electionBanner: seats.electionBanner(for: seat))
   }
 
   private func progress(for seat: PlayerSeat, _ timer: WireTurnTimer?) -> WireMatchProgress {

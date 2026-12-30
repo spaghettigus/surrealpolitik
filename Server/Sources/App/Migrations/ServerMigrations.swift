@@ -13,7 +13,7 @@ public enum ServerMigrations {
         M10CreateDeployGeneration(), M7CreateHallOfFameAndBadges(),
         M13CreatePassTables(), M14CreatePurchaseTransactions(), M15AddHallOfFameStageLook(),
         M16AddV4RulesComputerAndFairPlay(), M17CreateReportCardsAndModeration(),
-        M18AddPoliticalParties(),
+        M18AddPoliticalParties(), M19AddPartyElectionsAndFriendChallenges(),
       ],
       to: .psql
     )

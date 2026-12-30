@@ -7,33 +7,33 @@ import Testing
 
 @Suite("Matchmaker", .timeLimit(.minutes(1)))
 struct MatchmakerTests {
-  @Test("The accepted rating gap widens by 50 every ten seconds, uncapped")
+  @Test("The 4-phase Elo tolerance widens by 25 per second and rescues at 26s")
   func bracket() {
-    let brackets = [0, 9, 10, 19, 20, 600].map {
+    let brackets = [0, 5, 10, 20, 25, 26, 29].map {
       MatchmakerActor<TestClock>.bracket(.seconds($0))
     }
-    #expect(brackets == [100, 100, 150, 150, 200, 3_100])
+    #expect(brackets == [75, 200, 325, 575, 700, 1_000, 1_000])
   }
 
-  @Test("1200 and 1400 do not pair at 19 seconds and do at 20")
+  @Test("1200 and 1400 cross-party do not pair at 4 seconds and do at 5")
   func bracketWidening() async throws {
     let engine = Engine()
     let (a, b) = (FakeOutboundChannel(), FakeOutboundChannel())
     let (first, second) = (await engine.addUser(rating: 1_200), await engine.addUser(rating: 1_400))
-    await engine.join(first, on: a)
-    await engine.join(second, on: b)
-    #expect(try await a.next() == .queueStatus(QueueStatus(waitedMs: 0, ratingBracket: 100)))
-    #expect(try await b.next() == .queueStatus(QueueStatus(waitedMs: 0, ratingBracket: 100)))
+    await engine.join(first, on: a, join: .valid)
+    await engine.join(second, on: b, join: .validAlternate)
+    #expect(try await a.next() == .queueStatus(QueueStatus(waitedMs: 0, ratingBracket: 75)))
+    #expect(try await b.next() == .queueStatus(QueueStatus(waitedMs: 0, ratingBracket: 75)))
     await engine.matchmaker.start()
 
     try await engine.clock.waitForSleeper(at: .seconds(1))
-    engine.clock.advance(by: .seconds(19))
-    // Sent after that second's pairing attempt.
-    #expect(try await a.next() == .queueStatus(QueueStatus(waitedMs: 19_000, ratingBracket: 150)))
-    #expect(try await b.next() == .queueStatus(QueueStatus(waitedMs: 19_000, ratingBracket: 150)))
+    engine.clock.advance(by: .seconds(4))
+    // Sent after that second's pairing attempt (`75 + 25*4 = 175 < 200`).
+    #expect(try await a.next() == .queueStatus(QueueStatus(waitedMs: 4_000, ratingBracket: 175)))
+    #expect(try await b.next() == .queueStatus(QueueStatus(waitedMs: 4_000, ratingBracket: 175)))
     #expect(try await engine.store.findActiveMatch(for: first) == nil)
 
-    try await engine.clock.waitForSleeper(at: .seconds(20))
+    try await engine.clock.waitForSleeper(at: .seconds(5))
     engine.clock.advance(by: .seconds(1))
     let found = try await a.nextEnvelope()
     #expect(found.message.type == "matchFound")
@@ -45,37 +45,39 @@ struct MatchmakerTests {
     await engine.matchmaker.drain()
   }
 
-  @Test("The narrower of the two brackets decides")
-  func narrowerBracket() async throws {
+  @Test("Cross-party matchmaker uses the longer wait of the pair")
+  func longerWaitDecides() async throws {
     let engine = Engine()
     let (a, b) = (FakeOutboundChannel(), FakeOutboundChannel())
-    await engine.join(await engine.addUser(rating: 1_200), on: a)
-    engine.clock.advance(by: .seconds(30))
-    await engine.join(await engine.addUser(rating: 1_400), on: b)
-    await engine.matchmaker.start()
-    try await engine.clock.waitForSleeper(at: .seconds(31))
-    engine.clock.advance(by: .seconds(1))
-    #expect(
-      try await b.next("queueStatus") == .queueStatus(QueueStatus(waitedMs: 0, ratingBracket: 100)))
-    #expect(try await b.next() == .queueStatus(QueueStatus(waitedMs: 1_000, ratingBracket: 100)))
-    #expect(await a.count("matchFound") == 0)
+    await engine.join(await engine.addUser(rating: 1_200), on: a, join: .valid)
+    engine.clock.advance(by: .seconds(10))
+    await engine.join(await engine.addUser(rating: 1_400), on: b, join: .validAlternate)
+    // max(waitA=10, waitB=0) = 10 -> tol = 325 >= 200, so they pair immediately.
+    #expect(try await a.next("matchFound").type == "matchFound")
+    #expect(try await b.next("matchFound").type == "matchFound")
     await engine.matchmaker.drain()
   }
 
   @Test("The oldest ticket chooses first: closest rating, then the longer wait")
   func sweepOrder() async throws {
     let engine = Engine()
-    // None of these can pair with each other until the brackets widen.
+    // 1500 is radical; 1350, 1650 are moderate (cross-party with 1500); 1780 is radical (cross-party with 1650).
     var channels: [Int: FakeOutboundChannel] = [:]
-    for rating in [1_500, 1_350, 1_650, 1_780] {
+    let specs: [(Int, JoinQueue)] = [
+      (1_500, .validAlternate),
+      (1_350, .valid),
+      (1_650, .valid),
+      (1_780, .validAlternate),
+    ]
+    for (rating, join) in specs {
       let channel = FakeOutboundChannel()
       channels[rating] = channel
-      await engine.join(await engine.addUser(rating: rating), on: channel)
+      await engine.join(await engine.addUser(rating: rating), on: channel, join: join)
     }
     await engine.matchmaker.start()
     try await engine.clock.waitForSleeper(at: .seconds(1))
-    engine.clock.advance(by: .seconds(10))
-    // 1350 and 1650 are equally close to 1500; 1350 joined first, leaving 1650 for 1780.
+    engine.clock.advance(by: .seconds(3))
+    // At t=3s, tol=150: 1350 and 1650 are equally close to 1500; 1350 joined first, leaving 1650 for 1780.
     let ids = try await [1_500, 1_350, 1_650, 1_780].asyncMap { rating in
       while true {
         let envelope = try await channels[rating]!.nextEnvelope()
@@ -94,12 +96,12 @@ struct MatchmakerTests {
     let (oldest, older, closer) = (
       FakeOutboundChannel(), FakeOutboundChannel(), FakeOutboundChannel()
     )
-    await engine.join(await engine.addUser(rating: 1_500), on: oldest)
-    await engine.join(await engine.addUser(rating: 1_350), on: older)
-    await engine.join(await engine.addUser(rating: 1_610), on: closer)
+    await engine.join(await engine.addUser(rating: 1_500), on: oldest, join: .validAlternate)
+    await engine.join(await engine.addUser(rating: 1_350), on: older, join: .valid)
+    await engine.join(await engine.addUser(rating: 1_610), on: closer, join: .valid)
     await engine.matchmaker.start()
     try await engine.clock.waitForSleeper(at: .seconds(1))
-    engine.clock.advance(by: .seconds(10))
+    engine.clock.advance(by: .seconds(2))
     #expect(try await oldest.next("matchFound").type == "matchFound")
     #expect(try await closer.next("matchFound").type == "matchFound")
     await engine.matchmaker.drain()
@@ -227,18 +229,18 @@ struct MatchmakerTests {
     let elsewhere = try await engine.storedMatch(offender, await engine.addUser())
     await engine.matchmaker.start()
     try await engine.clock.waitForSleeper(at: .seconds(1))
-    engine.clock.advance(by: .seconds(20))
+    engine.clock.advance(by: .seconds(5))
 
     #expect(try await a.next("error") == .error(WireError(code: .alreadyInMatch, clientSeq: 7)))
     let snapshot = try await a.nextEnvelope()
     #expect(snapshot.message.type == "matchSnapshot")
     #expect(snapshot.matchId == elsewhere)
 
-    try await engine.clock.waitForSleeper(at: .seconds(21))
+    try await engine.clock.waitForSleeper(at: .seconds(6))
     engine.clock.advance(by: .seconds(1))
     #expect(
-      try await b.next("queueStatus") == .queueStatus(QueueStatus(waitedMs: 0, ratingBracket: 100)))
-    #expect(try await b.next() == .queueStatus(QueueStatus(waitedMs: 21_000, ratingBracket: 200)))
+      try await b.next("queueStatus") == .queueStatus(QueueStatus(waitedMs: 0, ratingBracket: 75)))
+    #expect(try await b.next() == .queueStatus(QueueStatus(waitedMs: 6_000, ratingBracket: 225)))
     #expect(await b.count("error") == 0)
     #expect(try await engine.store.findActiveMatch(for: innocent) == nil)
     await engine.matchmaker.drain()

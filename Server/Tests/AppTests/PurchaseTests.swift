@@ -1134,6 +1134,48 @@ extension PostgresSuite {
             try await base.countPriorRatedSeriesLast24h(
               between: a, and: b, excludingSeriesId: excludingSeriesId)
           }
+          func loadLatestPartyMultiplierRanks() async throws -> (
+            snapshotId: Int64?, ranks: [String: Int]
+          ) {
+            try await base.loadLatestPartyMultiplierRanks()
+          }
+          func loadElectionStandings(seasonId: String?, viewerUserId: UUID) async throws
+            -> ElectionStandingsResponse
+          {
+            try await base.loadElectionStandings(seasonId: seasonId, viewerUserId: viewerUserId)
+          }
+          func switchParty(userId: UUID, partyId: String, bases: CategoryBaseProfile) async throws
+            -> SwitchPartyResponse
+          {
+            try await base.switchParty(userId: userId, partyId: partyId, bases: bases)
+          }
+          func createFriendChallenge(
+            challengerId: UUID, bases: CategoryBaseProfile, partyId: String, look: CandidateLook,
+            stageLook: StageLook?
+          ) async throws -> CreateFriendChallengeResponse {
+            try await base.createFriendChallenge(
+              challengerId: challengerId, bases: bases, partyId: partyId, look: look,
+              stageLook: stageLook)
+          }
+          func loadFriendChallengeStatus(code: String, viewerUserId: UUID) async throws
+            -> (response: FriendChallengeStatusResponse, etag: String)
+          {
+            try await base.loadFriendChallengeStatus(code: code, viewerUserId: viewerUserId)
+          }
+          func acceptFriendChallenge(
+            code: String, redeemerId: UUID, bases: CategoryBaseProfile, partyId: String,
+            look: CandidateLook, stageLook: StageLook?, ownerInstance: UUID, rules: RuleSet,
+            schedule: TopicSchedule, stageHostSeat: PlayerSeat?, introMs: Int, revealMs: Int,
+            graceMs: Int
+          ) async throws -> AcceptFriendChallengeResponse {
+            try await base.acceptFriendChallenge(
+              code: code, redeemerId: redeemerId, bases: bases, partyId: partyId, look: look,
+              stageLook: stageLook, ownerInstance: ownerInstance, rules: rules, schedule: schedule,
+              stageHostSeat: stageHostSeat, introMs: introMs, revealMs: revealMs, graceMs: graceMs)
+          }
+          func cancelFriendChallenge(code: String, challengerId: UUID) async throws {
+            try await base.cancelFriendChallenge(code: code, challengerId: challengerId)
+          }
           #if DEBUG
             func createDebugTestSession(
               handle: String, withConsent: Bool, sessionTokenHash: Data, sessionLifetimeDays: Int

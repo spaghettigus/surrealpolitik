@@ -65,12 +65,12 @@ struct Track4ElectionAndFriendWireTests {
       ], unknown: .unknown("from_the_future"))
     try Self.expectRawValues(
       [
-        (HTTPErrorCode.challengeNotFound, "challenge_not_found"),
-        (.challengeExpired, "challenge_expired"),
-        (.cannotChallengeSelf, "cannot_challenge_self"),
-        (.partySwitchDenied, "party_switch_denied"),
-        (.filingFreezeActive, "filing_freeze_active"),
-        (.frontrunnerEmbargo, "frontrunner_embargo"),
+        (HTTPErrorCode.challengeNotFound, "challengeNotFound"),
+        (.challengeExpired, "challengeExpired"),
+        (.cannotChallengeSelf, "cannotChallengeSelf"),
+        (.partySwitchDenied, "partySwitchDenied"),
+        (.filingFreezeActive, "filingFreezeActive"),
+        (.frontrunnerEmbargo, "frontrunnerEmbargo"),
       ], unknown: .unknown("from_the_future"))
   }
 

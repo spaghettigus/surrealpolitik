@@ -10,6 +10,9 @@ private let tables = [
   "auth_nonces", "apple_revocations", "seasonal_hall_of_fame", "user_badges",
   "user_passes", "user_active_pass", "pass_match_credits", "purchase_transactions",
   "player_report_cards", "player_rating_history", "player_reports", "player_blocks",
+  "season_party_affiliations", "party_vote_events", "player_season_party_totals",
+  "party_season_anon_rollups", "party_election_snapshots", "friend_challenges",
+  "friend_pair_weekly_usage",
 ]
 
 private let user1 = "'00000000-0000-0000-0000-000000000001'"
@@ -47,6 +50,13 @@ private let seed = [
   "INSERT INTO player_rating_history (id, user_id, season_id, match_id, rating_after, delta, stakes_multiplier, recorded_at) VALUES (\(ratingHist1), \(user1), '2026-Q4', \(match1), 1216, 16, 1, now())",
   "INSERT INTO player_reports (id, reporter_user_id, reported_user_id, reason, details, created_at) VALUES (\(report1), \(user1), \(user2), 'cheating', 'test', now())",
   "INSERT INTO player_blocks (blocker_user_id, blocked_user_id, created_at) VALUES (\(user1), \(user2), now())",
+  "INSERT INTO season_party_affiliations (season_id, user_id, current_party_id) VALUES ('2026-Q4', \(user1), 'horned_up')",
+  "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:seed:user:1', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 122, true)",
+  "INSERT INTO player_season_party_totals (season_id, user_id, party_id, public_net_votes, friend_net_votes, public_ge_matches, public_ge_wins, cross_party_wins_total, personal_elo_snapshot) VALUES ('2026-Q4', \(user1), 'horned_up', 200, 600, 10, 6, 8, 1350)",
+  "INSERT INTO party_season_anon_rollups (season_id, party_id, anon_votes_total, anon_voter_units, anon_cross_party_wins) VALUES ('2026-Q4', 'horned_up', 100, 4, 2)",
+  "INSERT INTO party_election_snapshots (season_id, k2_slate_size, k3_slate_size, standings_json) VALUES ('2026-Q4', 10, 3, '[]'::jsonb)",
+  "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c1', 'BCDFGH', \(user1), '{}'::jsonb, 'horned_up', '{}'::jsonb, 'open', now() + interval '15 minutes')",
+  "INSERT INTO friend_pair_weekly_usage (iso_week_start, user_low_id, user_high_id, completed_matches) VALUES ('2026-12-28', \(user1), \(user2), 1)",
 ]
 
 private func place(
@@ -538,6 +548,193 @@ private let violations: [Violation] = [
     "match_players_party_bases_check",
     "INSERT INTO match_players (match_id, seat, user_id, is_active, bases, party_id, party_bases, half_points) VALUES (\(match1), 2, \(user2), true, '{}'::jsonb, 'taurine_thicknecks', '[]'::jsonb, 0)"
   ),
+  // M19 constraints
+  check("matches_origin_ck", "UPDATE matches SET match_origin = 3 WHERE id = \(match1)"),
+  check(
+    "matches_election_context_ck", "UPDATE matches SET election_context = 4 WHERE id = \(match1)"),
+  check(
+    "matches_series_vote_mult_bps_ck",
+    "UPDATE matches SET series_vote_mult_bps = 12000 WHERE id = \(match1)"),
+  check(
+    "matches_friend_efficiency_bps_ck",
+    "UPDATE matches SET friend_efficiency_bps = 10001 WHERE id = \(match1)"),
+  check(
+    "match_players_party_mult_rank_ck",
+    "UPDATE match_players SET party_mult_rank_at_match = 9 WHERE match_id = \(match1) AND seat = 1"),
+  check(
+    "hall_cabinet_role_ck",
+    "UPDATE seasonal_hall_of_fame SET cabinet_role = 3 WHERE season_id = '2026-Q4' AND rank = 1"),
+  check(
+    "hall_cabinet_score_ck",
+    "UPDATE seasonal_hall_of_fame SET cabinet_score = -1 WHERE season_id = '2026-Q4' AND rank = 1"),
+  unique(
+    "season_party_affiliations_pkey",
+    "INSERT INTO season_party_affiliations (season_id, user_id, current_party_id) VALUES ('2026-Q4', \(user1), 'bleached_brass')"
+  ),
+  foreignKey(
+    "season_party_affiliations_season_id_fkey",
+    "INSERT INTO season_party_affiliations (season_id, user_id, current_party_id) VALUES ('1999-Q1', \(user2), 'horned_up')"
+  ),
+  foreignKey(
+    "season_party_affiliations_user_id_fkey",
+    "INSERT INTO season_party_affiliations (season_id, user_id, current_party_id) VALUES ('2026-Q4', \(nobody), 'horned_up')"
+  ),
+  check(
+    "spa_midseason_switches_ck",
+    "INSERT INTO season_party_affiliations (season_id, user_id, current_party_id, midseason_switch_count) VALUES ('2026-Q4', \(user2), 'horned_up', 2)"
+  ),
+  unique(
+    "party_vote_events_pkey",
+    "INSERT INTO party_vote_events (event_id, idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) OVERRIDING SYSTEM VALUE VALUES (1, 'match:seed:user:dup_pk', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 100, true)"
+  ),
+  unique(
+    "pve_idempotency_key_uq",
+    "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:seed:user:1', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 100, true)"
+  ),
+  foreignKey(
+    "party_vote_events_season_id_fkey",
+    "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:fk:season', '1999-Q1', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 100, true)"
+  ),
+  foreignKey(
+    "party_vote_events_match_id_fkey",
+    "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:fk:match', '2026-Q4', \(other), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 100, true)"
+  ),
+  foreignKey(
+    "party_vote_events_user_id_fkey",
+    "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:fk:user', '2026-Q4', \(match1), \(nobody), 'horned_up', 'bleached_brass', false, 5, 2, 100, true)"
+  ),
+  check(
+    "pve_winner_rank_ck",
+    "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:bad:wr', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 0, 2, 100, true)"
+  ),
+  check(
+    "pve_loser_rank_ck",
+    "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:bad:lr', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 9, 100, true)"
+  ),
+  check(
+    "pve_vote_delta_ck",
+    "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:bad:delta', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 451, true)"
+  ),
+  unique(
+    "player_season_party_totals_pkey",
+    "INSERT INTO player_season_party_totals (season_id, user_id, party_id) VALUES ('2026-Q4', \(user1), 'horned_up')"
+  ),
+  foreignKey(
+    "player_season_party_totals_season_id_fkey",
+    "INSERT INTO player_season_party_totals (season_id, user_id, party_id) VALUES ('1999-Q1', \(user2), 'horned_up')"
+  ),
+  foreignKey(
+    "player_season_party_totals_user_id_fkey",
+    "INSERT INTO player_season_party_totals (season_id, user_id, party_id) VALUES ('2026-Q4', \(nobody), 'horned_up')"
+  ),
+  check(
+    "pspt_public_votes_ck",
+    "INSERT INTO player_season_party_totals (season_id, user_id, party_id, public_net_votes) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
+  ),
+  check(
+    "pspt_friend_votes_ck",
+    "INSERT INTO player_season_party_totals (season_id, user_id, party_id, friend_net_votes) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
+  ),
+  check(
+    "pspt_ge_matches_ck",
+    "INSERT INTO player_season_party_totals (season_id, user_id, party_id, public_ge_matches) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
+  ),
+  check(
+    "pspt_ge_wins_ck",
+    "INSERT INTO player_season_party_totals (season_id, user_id, party_id, public_ge_wins) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
+  ),
+  check(
+    "pspt_cp_wins_ck",
+    "INSERT INTO player_season_party_totals (season_id, user_id, party_id, cross_party_wins_total) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
+  ),
+  check(
+    "pspt_elo_ck",
+    "INSERT INTO player_season_party_totals (season_id, user_id, party_id, personal_elo_snapshot) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
+  ),
+  unique(
+    "party_season_anon_rollups_pkey",
+    "INSERT INTO party_season_anon_rollups (season_id, party_id) VALUES ('2026-Q4', 'horned_up')"
+  ),
+  foreignKey(
+    "party_season_anon_rollups_season_id_fkey",
+    "INSERT INTO party_season_anon_rollups (season_id, party_id) VALUES ('1999-Q1', 'horned_up')"
+  ),
+  check(
+    "psar_votes_ck",
+    "INSERT INTO party_season_anon_rollups (season_id, party_id, anon_votes_total) VALUES ('2026-Q4', 'bleached_brass', -1)"
+  ),
+  check(
+    "psar_units_ck",
+    "INSERT INTO party_season_anon_rollups (season_id, party_id, anon_voter_units) VALUES ('2026-Q4', 'bleached_brass', -1)"
+  ),
+  check(
+    "psar_wins_ck",
+    "INSERT INTO party_season_anon_rollups (season_id, party_id, anon_cross_party_wins) VALUES ('2026-Q4', 'bleached_brass', -1)"
+  ),
+  unique(
+    "party_election_snapshots_pkey",
+    "INSERT INTO party_election_snapshots (snapshot_id, season_id, k2_slate_size, k3_slate_size, standings_json) OVERRIDING SYSTEM VALUE VALUES (1, '2026-Q4', 10, 3, '[]'::jsonb)"
+  ),
+  foreignKey(
+    "party_election_snapshots_season_id_fkey",
+    "INSERT INTO party_election_snapshots (season_id, k2_slate_size, k3_slate_size, standings_json) VALUES ('1999-Q1', 10, 3, '[]'::jsonb)"
+  ),
+  check(
+    "pes_k2_ck",
+    "INSERT INTO party_election_snapshots (season_id, k2_slate_size, k3_slate_size, standings_json) VALUES ('2026-Q4', 9, 3, '[]'::jsonb)"
+  ),
+  check(
+    "pes_k3_ck",
+    "INSERT INTO party_election_snapshots (season_id, k2_slate_size, k3_slate_size, standings_json) VALUES ('2026-Q4', 10, 11, '[]'::jsonb)"
+  ),
+  unique(
+    "friend_challenges_pkey",
+    "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c1', 'CDFGHJ', \(user2), '{}'::jsonb, 'horned_up', '{}'::jsonb, 'open', now() + interval '15 minutes')"
+  ),
+  unique(
+    "fc_open_code_uq",
+    "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c2', 'BCDFGH', \(user2), '{}'::jsonb, 'horned_up', '{}'::jsonb, 'open', now() + interval '15 minutes')"
+  ),
+  foreignKey(
+    "friend_challenges_challenger_id_fkey",
+    "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c2', 'CDFGHJ', \(nobody), '{}'::jsonb, 'horned_up', '{}'::jsonb, 'open', now() + interval '15 minutes')"
+  ),
+  foreignKey(
+    "friend_challenges_redeemer_id_fkey",
+    "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, redeemer_id, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c2', 'CDFGHJ', \(user2), '{}'::jsonb, 'horned_up', '{}'::jsonb, \(nobody), 'accepted', now() + interval '15 minutes')"
+  ),
+  foreignKey(
+    "friend_challenges_match_id_fkey",
+    "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, match_id, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c2', 'CDFGHJ', \(user2), '{}'::jsonb, 'horned_up', '{}'::jsonb, \(other), 'accepted', now() + interval '15 minutes')"
+  ),
+  check(
+    "fc_eff_bps_ck",
+    "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, efficiency_bps, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c2', 'CDFGHJ', \(user2), '{}'::jsonb, 'horned_up', '{}'::jsonb, 10001, 'open', now() + interval '15 minutes')"
+  ),
+  check(
+    "fc_status_ck",
+    "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c2', 'CDFGHJ', \(user2), '{}'::jsonb, 'horned_up', '{}'::jsonb, 'bogus', now() + interval '15 minutes')"
+  ),
+  unique(
+    "friend_pair_weekly_usage_pkey",
+    "INSERT INTO friend_pair_weekly_usage (iso_week_start, user_low_id, user_high_id, completed_matches) VALUES ('2026-12-28', \(user1), \(user2), 2)"
+  ),
+  foreignKey(
+    "friend_pair_weekly_usage_user_low_id_fkey",
+    "INSERT INTO friend_pair_weekly_usage (iso_week_start, user_low_id, user_high_id, completed_matches) VALUES ('2026-12-28', '00000000-0000-0000-0000-000000000000', \(user2), 1)"
+  ),
+  foreignKey(
+    "friend_pair_weekly_usage_user_high_id_fkey",
+    "INSERT INTO friend_pair_weekly_usage (iso_week_start, user_low_id, user_high_id, completed_matches) VALUES ('2026-12-28', \(user1), \(nobody), 1)"
+  ),
+  check(
+    "fpwu_completed_ck",
+    "INSERT INTO friend_pair_weekly_usage (iso_week_start, user_low_id, user_high_id, completed_matches) VALUES ('2026-12-28', \(user1), \(user2), -1)"
+  ),
+  check(
+    "fpwu_user_order_ck",
+    "INSERT INTO friend_pair_weekly_usage (iso_week_start, user_low_id, user_high_id, completed_matches) VALUES ('2026-12-28', \(user2), \(user1), 1)"
+  ),
 ]
 
 /// Rebuilds the schema from the current migrations, so an edited statement is really exercised.
@@ -850,7 +1047,10 @@ extension PostgresSuite {
         #expect(!columnsAfterRevert.contains("stage_look"))
         #expect(
           Set(columnsAfterRevert)
-            == Set(["season_id", "rank", "user_id", "final_elo", "look", "party_id"])
+            == Set([
+              "season_id", "rank", "user_id", "final_elo", "look", "party_id", "cabinet_role",
+              "cabinet_score",
+            ])
         )
 
         try await m15.prepare(on: app.db(.psql))
@@ -1038,6 +1238,221 @@ extension PostgresSuite {
         ).all().map { try $0.decode(column: "name", as: String.self) }
         #expect(mpColsRestored.contains("party_id"))
         #expect(mpColsRestored.contains("party_bases"))
+      }
+    }
+
+    @Test(
+      "M19 enforces every election and friend constraint, generated columns, revert, and re-apply")
+    func m19ElectionAndFriendConstraintsAndRevert() async throws {
+      try await withFreshSchema { app, sql in
+        for statement in seed { try await sql.raw("\(unsafeRaw: statement)").run() }
+
+        let challenge2 = "'00000000-0000-0000-0000-0000000000c2'"
+
+        // Seed rows already include valid M19 rows; verify generated columns on player_season_party_totals.
+        let genRow = try #require(
+          try await sql.raw(
+            """
+            SELECT effective_votes, cabinet_score
+            FROM player_season_party_totals
+            WHERE season_id = '2026-Q4' AND user_id = \(unsafeRaw: user1) AND party_id = 'horned_up'
+            """
+          ).first()
+        )
+        // 200 + LEAST(600, 400 + 200/2) = 200 + 500 = 700
+        #expect(try genRow.decode(column: "effective_votes", as: Int.self) == 700)
+        // 1350 + LEAST(200, 200/25) = 1358
+        #expect(try genRow.decode(column: "cabinet_score", as: Int.self) == 1358)
+
+        let m19Violations: [Violation] = [
+          check(
+            "matches_origin_ck",
+            "UPDATE matches SET match_origin = 3 WHERE id = \(match1)"),
+          check(
+            "matches_election_context_ck",
+            "UPDATE matches SET election_context = 4 WHERE id = \(match1)"),
+          check(
+            "matches_series_vote_mult_bps_ck",
+            "UPDATE matches SET series_vote_mult_bps = 12000 WHERE id = \(match1)"),
+          check(
+            "matches_friend_efficiency_bps_ck",
+            "UPDATE matches SET friend_efficiency_bps = 10001 WHERE id = \(match1)"),
+          check(
+            "match_players_party_mult_rank_ck",
+            "UPDATE match_players SET party_mult_rank_at_match = 9 WHERE match_id = \(match1) AND seat = 1"
+          ),
+          check(
+            "hall_cabinet_role_ck",
+            "UPDATE seasonal_hall_of_fame SET cabinet_role = 3 WHERE season_id = '2026-Q4' AND rank = 1"
+          ),
+          check(
+            "hall_cabinet_score_ck",
+            "UPDATE seasonal_hall_of_fame SET cabinet_score = -1 WHERE season_id = '2026-Q4' AND rank = 1"
+          ),
+          check(
+            "spa_midseason_switches_ck",
+            """
+            INSERT INTO season_party_affiliations (season_id, user_id, current_party_id, midseason_switch_count)
+            VALUES ('2026-Q4', \(user1), 'horned_up', 2)
+            """),
+          unique(
+            "pve_idempotency_key_uq",
+            """
+            INSERT INTO party_vote_events (
+              idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id,
+              is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win
+            )
+            VALUES ('match:seed:user:1', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 100, true)
+            """),
+          check(
+            "pve_winner_rank_ck",
+            """
+            INSERT INTO party_vote_events (
+              idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id,
+              is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win
+            )
+            VALUES ('match:bad:wr', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 0, 2, 100, true)
+            """),
+          check(
+            "pve_loser_rank_ck",
+            """
+            INSERT INTO party_vote_events (
+              idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id,
+              is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win
+            )
+            VALUES ('match:bad:lr', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 9, 100, true)
+            """),
+          check(
+            "pve_vote_delta_ck",
+            """
+            INSERT INTO party_vote_events (
+              idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id,
+              is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win
+            )
+            VALUES ('match:bad:delta', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 451, true)
+            """),
+          check(
+            "pspt_public_votes_ck",
+            "INSERT INTO player_season_party_totals (season_id, user_id, party_id, public_net_votes) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
+          ),
+          check(
+            "pspt_friend_votes_ck",
+            "INSERT INTO player_season_party_totals (season_id, user_id, party_id, friend_net_votes) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
+          ),
+          check(
+            "pspt_ge_matches_ck",
+            "INSERT INTO player_season_party_totals (season_id, user_id, party_id, public_ge_matches) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
+          ),
+          check(
+            "pspt_ge_wins_ck",
+            "INSERT INTO player_season_party_totals (season_id, user_id, party_id, public_ge_wins) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
+          ),
+          check(
+            "pspt_cp_wins_ck",
+            "INSERT INTO player_season_party_totals (season_id, user_id, party_id, cross_party_wins_total) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
+          ),
+          check(
+            "pspt_elo_ck",
+            "INSERT INTO player_season_party_totals (season_id, user_id, party_id, personal_elo_snapshot) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
+          ),
+          check(
+            "psar_votes_ck",
+            "INSERT INTO party_season_anon_rollups (season_id, party_id, anon_votes_total) VALUES ('2026-Q4', 'horned_up', -1)"
+          ),
+          check(
+            "psar_units_ck",
+            "INSERT INTO party_season_anon_rollups (season_id, party_id, anon_voter_units) VALUES ('2026-Q4', 'horned_up', -1)"
+          ),
+          check(
+            "psar_wins_ck",
+            "INSERT INTO party_season_anon_rollups (season_id, party_id, anon_cross_party_wins) VALUES ('2026-Q4', 'horned_up', -1)"
+          ),
+          check(
+            "pes_k2_ck",
+            "INSERT INTO party_election_snapshots (season_id, k2_slate_size, k3_slate_size, standings_json) VALUES ('2026-Q4', 9, 3, '[]'::jsonb)"
+          ),
+          check(
+            "pes_k3_ck",
+            "INSERT INTO party_election_snapshots (season_id, k2_slate_size, k3_slate_size, standings_json) VALUES ('2026-Q4', 10, 11, '[]'::jsonb)"
+          ),
+          check(
+            "fc_eff_bps_ck",
+            """
+            INSERT INTO friend_challenges (
+              challenge_id, code, challenger_id, challenger_bases, challenger_party_id,
+              challenger_look, efficiency_bps, status, expires_at
+            )
+            VALUES (\(challenge2), 'CDFGHJ', \(user1), '{}'::jsonb, 'horned_up', '{}'::jsonb, 10001, 'open', now() + interval '15 minutes')
+            """),
+          check(
+            "fc_status_ck",
+            """
+            INSERT INTO friend_challenges (
+              challenge_id, code, challenger_id, challenger_bases, challenger_party_id,
+              challenger_look, status, expires_at
+            )
+            VALUES (\(challenge2), 'CDFGHJ', \(user1), '{}'::jsonb, 'horned_up', '{}'::jsonb, 'bogus', now() + interval '15 minutes')
+            """),
+          unique(
+            "fc_open_code_uq",
+            """
+            INSERT INTO friend_challenges (
+              challenge_id, code, challenger_id, challenger_bases, challenger_party_id,
+              challenger_look, status, expires_at
+            )
+            VALUES (\(challenge2), 'BCDFGH', \(user2), '{}'::jsonb, 'bleached_brass', '{}'::jsonb, 'open', now() + interval '15 minutes')
+            """),
+          check(
+            "fpwu_completed_ck",
+            "INSERT INTO friend_pair_weekly_usage (iso_week_start, user_low_id, user_high_id, completed_matches) VALUES ('2026-12-28', \(user1), \(user2), -1)"
+          ),
+          check(
+            "fpwu_user_order_ck",
+            "INSERT INTO friend_pair_weekly_usage (iso_week_start, user_low_id, user_high_id, completed_matches) VALUES ('2026-12-28', \(user2), \(user1), 1)"
+          ),
+        ]
+
+        for violation in m19Violations {
+          let err = await #expect(throws: PSQLError.self, "\(violation.testDescription)") {
+            try await sql.raw("\(unsafeRaw: violation.statement)").run()
+          }
+          #expect(err?.serverInfo?[.sqlState] == violation.state, "\(violation.testDescription)")
+          #expect(
+            err?.serverInfo?[.constraintName] == violation.constraint,
+            "\(violation.testDescription)")
+        }
+
+        // Revert removes ONLY M19 tables and columns while keeping existing tables & rows intact
+        let m19 = M19AddPartyElectionsAndFriendChallenges()
+        try await m19.revert(on: app.db(.psql))
+
+        for dropped in [
+          "season_party_affiliations", "party_vote_events", "player_season_party_totals",
+          "party_season_anon_rollups", "party_election_snapshots", "friend_challenges",
+          "friend_pair_weekly_usage",
+        ] {
+          let row = try await sql.raw(
+            "SELECT to_regclass(\(bind: dropped)) IS NOT NULL AS found"
+          ).first()
+          #expect(try #require(row).decode(column: "found", as: Bool.self) == false)
+        }
+        let matchesCount = try await sql.raw("SELECT count(*) AS n FROM matches").first()
+        #expect(try #require(matchesCount).decode(column: "n", as: Int.self) == 2)
+        let hofCount = try await sql.raw("SELECT count(*) AS n FROM seasonal_hall_of_fame").first()
+        #expect(try #require(hofCount).decode(column: "n", as: Int.self) == 1)
+
+        // Re-apply cleanly
+        try await m19.prepare(on: app.db(.psql))
+        for restored in [
+          "season_party_affiliations", "party_vote_events", "player_season_party_totals",
+          "party_season_anon_rollups", "party_election_snapshots", "friend_challenges",
+          "friend_pair_weekly_usage",
+        ] {
+          let row = try await sql.raw(
+            "SELECT to_regclass(\(bind: restored)) IS NOT NULL AS found"
+          ).first()
+          #expect(try #require(row).decode(column: "found", as: Bool.self) == true)
+        }
       }
     }
   }

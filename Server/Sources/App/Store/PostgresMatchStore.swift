@@ -18,46 +18,9 @@ public struct PostgresMatchStore: MatchStore {
   // MARK: - W0
 
   public func createMatch(_ input: NewMatchInput) async throws -> CreatedMatchRecord {
-    let plan = try MatchValidation.plan(input)
-    let rules = try StoredValues.json(input.rules)
-    let schedule = try StoredValues.json(input.schedule)
-    let players = try [
-      (1, input.playerOne, StoredValues.json(plan.p1Bases), plan.p1PartyId, plan.p1PartyBases),
-      (2, input.playerTwo, StoredValues.json(plan.p2Bases), plan.p2PartyId, plan.p2PartyBases),
-    ].map { seat, player, bases, partyId, partyBases in
-      (
-        seat,
-        player,
-        bases,
-        partyId,
-        try partyBases.map { try StoredValues.json($0) },
-        try player.look.map { try StoredValues.json($0) },
-        try player.stageLook.map { try StoredValues.json($0) }
-      )
-    }
-    let stageHostSeatNumber = input.stageHostSeat.map { StoredValues.number($0) }
-
     return try await transaction { sql in
-      // Global lock order: seasons, matches, match_turns, users by id, seasonal_hall_of_fame.
-      // Seasons are calendar quarters in UTC, decided by the database clock.
-      let season = try await one(
-        sql.raw(
-          """
-          SELECT to_char(q, 'YYYY"-Q"Q') AS id, q AT TIME ZONE 'UTC' AS starts_at,
-                 (q + interval '3 months') AT TIME ZONE 'UTC' AS ends_at, now() AS txn_now
-          FROM (SELECT date_trunc('quarter', now() AT TIME ZONE 'UTC') AS q) AS quarter
-          """))
-      let seasonId = try season.decode(column: "id", as: String.self)
-      let txnNow = try season.decode(column: "txn_now", as: Date.self)
-      try await sql.raw(
-        """
-        INSERT INTO seasons (id, starts_at, ends_at)
-        VALUES (\(bind: seasonId), \(bind: try season.decode(column: "starts_at", as: Date.self)),
-                \(bind: try season.decode(column: "ends_at", as: Date.self)))
-        ON CONFLICT DO NOTHING
-        """
-      ).run()
-      try await checkPairingGate(seasonId: seasonId, on: sql)
+      let season = try await resolveOrCreateCurrentSeason(on: sql)
+      try await checkPairingGate(seasonId: season.id, on: sql)
 
       // Lock human user rows in deterministic order and re-verify username, consent & fresh Elo.
       let humanIds = [input.playerOne.userId, input.playerTwo.userId].compactMap(\.self)
@@ -101,63 +64,175 @@ public struct PostgresMatchStore: MatchStore {
         }
       }
 
-      for (_, player, _, partyId, _, _, _) in players {
-        if let userId = player.userId, let partyId {
-          try await sql.raw(
-            """
-            UPDATE users
-            SET party_id = \(bind: partyId), updated_at = now()
-            WHERE id = \(bind: userId)
-            """
-          ).run()
-        }
-      }
-
-      try await sql.raw(
-        """
-        INSERT INTO matches (id, season_id, status, owner_instance, rules_version, rules, schedule,
-                             reveal_ms, grace_ms, stage_host_seat, series_id, series_game,
-                             stakes_multiplier, is_computer_match, started_at)
-        VALUES (\(bind: input.matchId), \(bind: seasonId), 'in_progress',
-                \(bind: input.ownerInstance), \(bind: input.rules.version), \(bind: rules)::jsonb,
-                \(bind: schedule)::jsonb, \(bind: input.revealMs), \(bind: input.graceMs),
-                \(bind: stageHostSeatNumber), \(bind: input.seriesId), \(bind: Int16(input.seriesGame)),
-                \(bind: Int16(input.stakesMultiplier)), \(bind: input.isComputerMatch), now())
-        """
-      ).run()
-
-      for (seat, player, bases, partyId, partyBases, look, stageLook) in players {
-        let eloBefore = player.userId.flatMap { lockedUsers[$0]?.elo }
-        let difficultyRaw = player.computerDifficulty?.rawValue
-        do {
-          try await sql.raw(
-            """
-            INSERT INTO match_players (match_id, seat, user_id, computer_difficulty, is_active, bases, party_id, party_bases, look, stage_look, elo_before)
-            VALUES (\(bind: input.matchId), \(bind: seat), \(bind: player.userId), \(bind: difficultyRaw), true,
-                    \(bind: bases)::jsonb, \(bind: partyId), \(bind: partyBases)::jsonb, \(bind: look)::jsonb, \(bind: stageLook)::jsonb, \(bind: eloBefore))
-            """
-          ).run()
-        } catch let error as PSQLError where Self.isSeatTaken(error) {
-          if let userId = player.userId {
-            throw MatchStoreError.userAlreadyInActiveMatch(userId: userId)
-          }
-          throw error
-        }
-      }
-
-      let times = try await insertTurn(plan.turn, matchId: input.matchId, epoch: 1, on: sql)
-      return CreatedMatchRecord(
-        matchId: input.matchId, seasonId: seasonId, roomEpoch: 1, txnNow: txnNow,
-        openedAt: times.openedAt, deadlineAt: times.deadlineAt,
-        p1Bases: plan.p1Bases, p2Bases: plan.p2Bases,
-        p1PartyId: plan.p1PartyId, p2PartyId: plan.p2PartyId,
-        p1PartyBases: plan.p1PartyBases, p2PartyBases: plan.p2PartyBases)
+      return try await insertMatchInTransaction(
+        input, seasonId: season.id, txnNow: season.txnNow, lockedUsers: lockedUsers, on: sql)
     }
+  }
+
+  func insertMatchInTransaction(
+    _ input: NewMatchInput,
+    seasonId: String,
+    txnNow: Date,
+    lockedUsers: [UUID: (username: String?, consentVersion: Int?, elo: Int)],
+    on sql: any SQLDatabase
+  ) async throws -> CreatedMatchRecord {
+    let plan = try MatchValidation.plan(input)
+    let rules = try StoredValues.json(input.rules)
+    let schedule = try StoredValues.json(input.schedule)
+    let players = try [
+      (1, input.playerOne, StoredValues.json(plan.p1Bases), plan.p1PartyId, plan.p1PartyBases),
+      (2, input.playerTwo, StoredValues.json(plan.p2Bases), plan.p2PartyId, plan.p2PartyBases),
+    ].map { seat, player, bases, partyId, partyBases in
+      (
+        seat,
+        player,
+        bases,
+        partyId,
+        try partyBases.map { try StoredValues.json($0) },
+        try player.look.map { try StoredValues.json($0) },
+        try player.stageLook.map { try StoredValues.json($0) }
+      )
+    }
+    let stageHostSeatNumber = input.stageHostSeat.map { StoredValues.number($0) }
+
+    let resolvedOrigin: MatchOrigin =
+      input.isComputerMatch ? .computerFallback : input.matchOrigin
+    let resolvedContext: PersistedElectionContext =
+      input.isComputerMatch ? .computerFallback : input.electionContext
+    let resolvedFriendBps =
+      resolvedOrigin == .friendMatch ? max(0, min(10_000, input.friendEfficiencyBps)) : 10_000
+    let seriesVoteMult = Self.seriesVoteMultBps(
+      origin: resolvedOrigin, context: resolvedContext, seriesGame: input.seriesGame)
+
+    var snapshotId = input.standingsSnapshotId
+    var p1MultRank = input.p1PartyMultRank
+    var p2MultRank = input.p2PartyMultRank
+    if !input.isComputerMatch && (p1MultRank == nil || p2MultRank == nil) {
+      let latest = try await loadLatestMultiplierRanks(seasonId: seasonId, on: sql)
+      if snapshotId == nil { snapshotId = latest.snapshotId }
+      if p1MultRank == nil, let p1Party = plan.p1PartyId {
+        p1MultRank = latest.ranks[p1Party] ?? 1
+      }
+      if p2MultRank == nil, let p2Party = plan.p2PartyId {
+        p2MultRank = latest.ranks[p2Party] ?? 1
+      }
+    }
+
+    for (_, player, _, partyId, _, _, _) in players {
+      if let userId = player.userId, let partyId {
+        try await sql.raw(
+          """
+          UPDATE users
+          SET party_id = \(bind: partyId), updated_at = now()
+          WHERE id = \(bind: userId)
+          """
+        ).run()
+        let elo = lockedUsers[userId]?.elo ?? Elo.start
+        try await ensureAffiliationAndTotalsOnMatchCreate(
+          seasonId: seasonId, userId: userId, partyId: partyId, elo: elo, on: sql)
+      }
+    }
+
+    try await sql.raw(
+      """
+      INSERT INTO matches (id, season_id, status, owner_instance, rules_version, rules, schedule,
+                           reveal_ms, grace_ms, stage_host_seat, series_id, series_game,
+                           stakes_multiplier, is_computer_match, match_origin, election_context,
+                           series_vote_mult_bps, friend_efficiency_bps, standings_snapshot_id,
+                           started_at)
+      VALUES (\(bind: input.matchId), \(bind: seasonId), 'in_progress',
+              \(bind: input.ownerInstance), \(bind: input.rules.version), \(bind: rules)::jsonb,
+              \(bind: schedule)::jsonb, \(bind: input.revealMs), \(bind: input.graceMs),
+              \(bind: stageHostSeatNumber), \(bind: input.seriesId), \(bind: Int16(input.seriesGame)),
+              \(bind: Int16(input.stakesMultiplier)), \(bind: input.isComputerMatch),
+              \(bind: Int16(resolvedOrigin.rawValue)), \(bind: Int16(resolvedContext.rawValue)),
+              \(bind: seriesVoteMult), \(bind: resolvedFriendBps), \(bind: snapshotId),
+              now())
+      """
+    ).run()
+
+    for (seat, player, bases, partyId, partyBases, look, stageLook) in players {
+      let eloBefore = player.userId.flatMap { lockedUsers[$0]?.elo }
+      let difficultyRaw = player.computerDifficulty?.rawValue
+      let seatMultRank: Int16? =
+        if input.isComputerMatch {
+          nil
+        } else {
+          (seat == 1 ? p1MultRank : p2MultRank).map { Int16(max(1, min(8, $0))) }
+        }
+      do {
+        try await sql.raw(
+          """
+          INSERT INTO match_players (
+            match_id, seat, user_id, computer_difficulty, is_active, bases, party_id, party_bases,
+            look, stage_look, elo_before, party_mult_rank_at_match
+          )
+          VALUES (
+            \(bind: input.matchId), \(bind: seat), \(bind: player.userId), \(bind: difficultyRaw), true,
+            \(bind: bases)::jsonb, \(bind: partyId), \(bind: partyBases)::jsonb,
+            \(bind: look)::jsonb, \(bind: stageLook)::jsonb, \(bind: eloBefore), \(bind: seatMultRank)
+          )
+          """
+        ).run()
+      } catch let error as PSQLError where Self.isSeatTaken(error) {
+        if let userId = player.userId {
+          throw MatchStoreError.userAlreadyInActiveMatch(userId: userId)
+        }
+        throw error
+      }
+    }
+
+    var p1CaucusRank: Int?
+    var p2CaucusRank: Int?
+    if resolvedContext == .partyPrimary, let sharedParty = plan.p1PartyId {
+      if let p1Id = input.playerOne.userId {
+        p1CaucusRank = try await loadCaucusRank(
+          seasonId: seasonId, partyId: sharedParty, userId: p1Id, on: sql)
+      }
+      if let p2Id = input.playerTwo.userId {
+        p2CaucusRank = try await loadCaucusRank(
+          seasonId: seasonId, partyId: sharedParty, userId: p2Id, on: sql)
+      }
+    }
+
+    let p1Banner = Self.buildElectionBanner(
+      yourPartyId: plan.p1PartyId,
+      opponentPartyId: plan.p2PartyId,
+      yourPartyRank: p1MultRank ?? 1,
+      opponentPartyRank: p2MultRank ?? 1,
+      yourCaucusRank: p1CaucusRank,
+      opponentCaucusRank: p2CaucusRank,
+      origin: resolvedOrigin,
+      context: resolvedContext,
+      seriesGame: input.seriesGame,
+      friendEfficiencyBps: resolvedFriendBps
+    )
+    let p2Banner = Self.buildElectionBanner(
+      yourPartyId: plan.p2PartyId,
+      opponentPartyId: plan.p1PartyId,
+      yourPartyRank: p2MultRank ?? 1,
+      opponentPartyRank: p1MultRank ?? 1,
+      yourCaucusRank: p2CaucusRank,
+      opponentCaucusRank: p1CaucusRank,
+      origin: resolvedOrigin,
+      context: resolvedContext,
+      seriesGame: input.seriesGame,
+      friendEfficiencyBps: resolvedFriendBps
+    )
+
+    let times = try await insertTurn(plan.turn, matchId: input.matchId, epoch: 1, on: sql)
+    return CreatedMatchRecord(
+      matchId: input.matchId, seasonId: seasonId, roomEpoch: 1, txnNow: txnNow,
+      openedAt: times.openedAt, deadlineAt: times.deadlineAt,
+      p1Bases: plan.p1Bases, p2Bases: plan.p2Bases,
+      p1PartyId: plan.p1PartyId, p2PartyId: plan.p2PartyId,
+      p1PartyBases: plan.p1PartyBases, p2PartyBases: plan.p2PartyBases,
+      p1ElectionBanner: p1Banner, p2ElectionBanner: p2Banner)
   }
 
   /// Holds the current season against the rollover until this match is committed, and refuses the
   /// match while an ended season is unreset or this one already is.
-  private func checkPairingGate(seasonId: String, on sql: any SQLDatabase) async throws {
+  func checkPairingGate(seasonId: String, on sql: any SQLDatabase) async throws {
     try await sql.raw("SELECT 1 FROM seasons WHERE id = \(bind: seasonId) FOR KEY SHARE").run()
     let gate = try await one(
       sql.raw(
@@ -331,7 +406,14 @@ public struct PostgresMatchStore: MatchStore {
             AND mp.computer_difficulty IS NULL
             AND mp.elo_after IS NOT NULL
           GROUP BY mp.user_id
-          HAVING count(*) >= \(bind: minimumMatches)
+          HAVING (
+            count(*) FILTER (WHERE m.match_origin = 0)
+            + LEAST(count(*) FILTER (WHERE m.match_origin = 1 AND m.friend_efficiency_bps > 0), 2)
+          ) >= \(bind: minimumMatches)
+            AND (
+              \(bind: minimumMatches) < 5
+              OR count(*) FILTER (WHERE m.match_origin = 0) >= 3
+            )
         ), ranked AS (
           SELECT u.id, u.current_season_elo, p.look, p.stage_look,
                  CASE WHEN u.bases_consent_version >= \(bind: Int16(GameWire.currentConsentVersion))
@@ -363,6 +445,8 @@ public struct PostgresMatchStore: MatchStore {
         WHERE season_id = \(bind: seasonId) AND rank <= 10
         """
       ).run()
+
+      try await coronateSeasonElection(seasonId: seasonId, on: sql)
 
       try await sql.raw(
         """
@@ -840,10 +924,29 @@ public struct PostgresMatchStore: MatchStore {
         """
       ).first()
       guard updated != nil else { throw MatchStoreError.accountNotFound }
+      // Fold active party votes & voter units into anonymous rollups before deleting user party state.
+      try await foldActivePartyTotalsForUser(seasonId: nil, userId: userId, partyId: nil, on: sql)
+      try await sql.raw(
+        """
+        UPDATE party_vote_events
+        SET user_id = NULL, anonymized_at = now()
+        WHERE user_id = \(bind: userId)
+        """
+      ).run()
+      try await sql.raw(
+        "DELETE FROM season_party_affiliations WHERE user_id = \(bind: userId)"
+      ).run()
+      try await sql.raw(
+        "DELETE FROM player_season_party_totals WHERE user_id = \(bind: userId)"
+      ).run()
+      try await sql.raw(
+        "DELETE FROM friend_challenges WHERE challenger_id = \(bind: userId)"
+      ).run()
       try await sql.raw(
         """
         UPDATE match_players mp
-        SET bases = NULL, party_id = NULL, party_bases = NULL
+        SET bases = NULL, party_id = NULL, party_bases = NULL,
+            party_mult_rank_at_match = NULL, party_votes_delta = NULL
         FROM matches m
         WHERE mp.match_id = m.id
           AND mp.user_id = \(bind: userId)
@@ -854,8 +957,9 @@ public struct PostgresMatchStore: MatchStore {
       try await sql.raw(
         """
         UPDATE seasonal_hall_of_fame
-        SET party_id = NULL
-        WHERE user_id = \(bind: userId) AND party_id IS NOT NULL
+        SET party_id = NULL, cabinet_role = NULL, cabinet_score = NULL
+        WHERE user_id = \(bind: userId)
+          AND (party_id IS NOT NULL OR cabinet_role IS NOT NULL OR cabinet_score IS NOT NULL)
         """
       ).run()
       try await sql.raw("DELETE FROM player_report_cards WHERE user_id = \(bind: userId)").run()
@@ -948,10 +1052,22 @@ public struct PostgresMatchStore: MatchStore {
         """
       ).run()
 
+      // Fold active party votes & voter units into anonymous rollups (0 bps Tier 1 drift).
+      try await foldActivePartyTotalsForUser(seasonId: nil, userId: userId, partyId: nil, on: sql)
+      try await sql.raw(
+        """
+        UPDATE party_vote_events
+        SET user_id = NULL, anonymized_at = now()
+        WHERE user_id = \(bind: userId)
+        """
+      ).run()
+
       try await sql.raw(
         """
         UPDATE match_players
-        SET bases = NULL, party_id = NULL, party_bases = NULL, look = NULL, stage_look = NULL, elo_before = NULL, elo_after = NULL
+        SET bases = NULL, party_id = NULL, party_bases = NULL,
+            party_mult_rank_at_match = NULL, party_votes_delta = NULL,
+            look = NULL, stage_look = NULL, elo_before = NULL, elo_after = NULL
         WHERE user_id = \(bind: userId)
         """
       ).run()
@@ -960,11 +1076,13 @@ public struct PostgresMatchStore: MatchStore {
       try await sql.raw(
         """
         UPDATE match_players
-        SET stage_look = NULL, party_id = NULL, party_bases = NULL
+        SET stage_look = NULL, party_id = NULL, party_bases = NULL,
+            party_mult_rank_at_match = NULL, party_votes_delta = NULL
         WHERE user_id IS NULL
           AND computer_difficulty IS NULL
           AND is_active = false
-          AND (stage_look IS NOT NULL OR party_id IS NOT NULL OR party_bases IS NOT NULL)
+          AND (stage_look IS NOT NULL OR party_id IS NOT NULL OR party_bases IS NOT NULL
+               OR party_mult_rank_at_match IS NOT NULL OR party_votes_delta IS NOT NULL)
         """
       ).run()
 
@@ -972,7 +1090,8 @@ public struct PostgresMatchStore: MatchStore {
       try await sql.raw(
         """
         UPDATE seasonal_hall_of_fame
-        SET user_id = NULL, final_elo = NULL, look = NULL, stage_look = NULL, party_id = NULL
+        SET user_id = NULL, final_elo = NULL, look = NULL, stage_look = NULL,
+            party_id = NULL, cabinet_role = NULL, cabinet_score = NULL
         WHERE user_id = \(bind: userId)
         """
       ).run()
@@ -980,13 +1099,24 @@ public struct PostgresMatchStore: MatchStore {
       try await sql.raw(
         """
         UPDATE seasonal_hall_of_fame
-        SET stage_look = NULL, party_id = NULL
-        WHERE user_id IS NULL AND (stage_look IS NOT NULL OR party_id IS NOT NULL)
+        SET stage_look = NULL, party_id = NULL, cabinet_role = NULL, cabinet_score = NULL
+        WHERE user_id IS NULL
+          AND (stage_look IS NOT NULL OR party_id IS NOT NULL
+               OR cabinet_role IS NOT NULL OR cabinet_score IS NOT NULL)
         """
       ).run()
 
-      // Explicitly scrub report cards, rating history, blocks, and reports inside the transaction
-      // in canonical lock order (after `users`).
+      // Explicitly scrub election & friend tables, report cards, rating history, blocks, and reports
+      // inside the transaction in canonical lock order (after `users`).
+      try await sql.raw("DELETE FROM season_party_affiliations WHERE user_id = \(bind: userId)")
+        .run()
+      try await sql.raw("DELETE FROM player_season_party_totals WHERE user_id = \(bind: userId)")
+        .run()
+      try await sql.raw("DELETE FROM friend_challenges WHERE challenger_id = \(bind: userId)")
+        .run()
+      try await sql.raw(
+        "DELETE FROM friend_pair_weekly_usage WHERE user_low_id = \(bind: userId) OR user_high_id = \(bind: userId)"
+      ).run()
       try await sql.raw("DELETE FROM player_report_cards WHERE user_id = \(bind: userId)").run()
       try await sql.raw("DELETE FROM player_rating_history WHERE user_id = \(bind: userId)").run()
       try await sql.raw(
@@ -1185,8 +1315,10 @@ public struct PostgresMatchStore: MatchStore {
   ) async throws -> LastMatchSummary? {
     let row = try await sql.raw(
       """
-      SELECT m.id, m.outcome, m.end_reason, m.finished_at,
+      SELECT m.id, m.season_id, m.outcome, m.end_reason, m.finished_at,
+             m.match_origin, m.election_context, m.friend_efficiency_bps,
              me.seat AS my_seat, me.half_points AS my_points,
+             me.party_id AS my_party_id, me.party_votes_delta AS my_party_votes_delta,
              opp.half_points AS opp_points, opp.look::text AS opp_look,
              opp.user_id AS opp_user_id,
              opp.computer_difficulty AS opp_computer_difficulty,
@@ -1247,6 +1379,45 @@ public struct PostgresMatchStore: MatchStore {
       } else {
         try row.decode(column: "opp_username", as: String?.self)
       }
+
+    var electionResult: WireMatchElectionResult?
+    if let votesDelta = try row.decode(column: "my_party_votes_delta", as: Int?.self) {
+      let origin =
+        MatchOrigin(rawValue: try row.decode(column: "match_origin", as: Int.self)) ?? .publicQueue
+      let context =
+        PersistedElectionContext(
+          rawValue: try row.decode(column: "election_context", as: Int.self)) ?? .generalElection
+      let friendBps = try row.decode(column: "friend_efficiency_bps", as: Int.self)
+      let matchSeasonId = try row.decode(column: "season_id", as: String.self)
+      let myPartyId = try row.decode(column: "my_party_id", as: String?.self)
+      var totalVotes = 0
+      var effVotes = 0
+      if let myPartyId,
+        let totRow = try await sql.raw(
+          """
+          SELECT public_net_votes, friend_net_votes, effective_votes
+          FROM player_season_party_totals
+          WHERE season_id = \(bind: matchSeasonId)
+            AND user_id = \(bind: userId)
+            AND party_id = \(bind: myPartyId)
+          """
+        ).first()
+      {
+        totalVotes =
+          (try totRow.decode(column: "public_net_votes", as: Int.self))
+          + (try totRow.decode(column: "friend_net_votes", as: Int.self))
+        effVotes = try totRow.decode(column: "effective_votes", as: Int.self)
+      }
+      electionResult = WireMatchElectionResult(
+        context: context.wireContext(origin: origin),
+        yourPartyVotesDelta: votesDelta,
+        yourPartyVotesTotal: totalVotes,
+        yourEffectiveVotes: effVotes,
+        partyDisplayRankAfter: nil,
+        friendEfficiencyBps: origin == .friendMatch ? friendBps : nil
+      )
+    }
+
     return LastMatchSummary(
       matchId: try row.decode(column: "id", as: UUID.self),
       outcome: wireOutcome,
@@ -1256,7 +1427,8 @@ public struct PostgresMatchStore: MatchStore {
       opponentLook: opponentLook,
       yourTotalHalfPoints: try row.decode(column: "my_points", as: Int.self),
       opponentTotalHalfPoints: try row.decode(column: "opp_points", as: Int.self),
-      finishedAt: try row.decode(column: "finished_at", as: Date.self))
+      finishedAt: try row.decode(column: "finished_at", as: Date.self),
+      electionResult: electionResult)
   }
 
   // MARK: - Helpers
@@ -1266,7 +1438,7 @@ public struct PostgresMatchStore: MatchStore {
     return sql
   }
 
-  private func transaction<Value: Sendable>(
+  func transaction<Value: Sendable>(
     _ body: @escaping @Sendable (any SQLDatabase) async throws -> Value
   ) async throws -> Value {
     try await database().transaction { transaction in
@@ -1275,7 +1447,7 @@ public struct PostgresMatchStore: MatchStore {
     }
   }
 
-  private func one(_ query: SQLRawBuilder) async throws -> any SQLRow {
+  func one(_ query: SQLRawBuilder) async throws -> any SQLRow {
     guard let row = try await query.first() else {
       throw MatchStoreError.invalidStoredData("an expected row is missing")
     }
@@ -1293,7 +1465,7 @@ public struct PostgresMatchStore: MatchStore {
     guard !rows.isEmpty else { throw MatchStoreError.fencedOut }
   }
 
-  private func insertTurn(
+  func insertTurn(
     _ turn: NextTurnInput, matchId: UUID, epoch: Int, on sql: any SQLDatabase
   ) async throws -> (openedAt: Date, deadlineAt: Date) {
     let row = try await one(
@@ -1330,7 +1502,8 @@ public struct PostgresMatchStore: MatchStore {
           end_reason = \(bind: StoredValues.endReason(finish.endReason))
         WHERE id = \(bind: matchId)
         RETURNING season_id, rules::text AS rules, schedule::text AS schedule, series_id,
-                  stakes_multiplier, is_computer_match
+                  series_game, stakes_multiplier, is_computer_match,
+                  match_origin, election_context, friend_efficiency_bps
         """))
     let seasonId = try matchRow.decode(column: "season_id", as: String.self)
     let rules = try StoredValues.decode(
@@ -1338,13 +1511,23 @@ public struct PostgresMatchStore: MatchStore {
     let schedule = try StoredValues.decode(
       TopicSchedule.self, from: matchRow.decode(column: "schedule", as: String.self))
     let seriesId = try matchRow.decode(column: "series_id", as: UUID?.self)
+    let seriesGame = try matchRow.decode(column: "series_game", as: Int.self)
     let stakesMultiplier = try matchRow.decode(column: "stakes_multiplier", as: Int.self)
     let isComputerMatch = try matchRow.decode(column: "is_computer_match", as: Bool.self)
+    let matchOrigin =
+      MatchOrigin(rawValue: try matchRow.decode(column: "match_origin", as: Int.self))
+      ?? (isComputerMatch ? .computerFallback : .publicQueue)
+    let electionContext =
+      PersistedElectionContext(
+        rawValue: try matchRow.decode(column: "election_context", as: Int.self))
+      ?? (isComputerMatch ? .computerFallback : .generalElection)
+    let storedFriendEfficiencyBps = try matchRow.decode(
+      column: "friend_efficiency_bps", as: Int.self)
 
     let seatRows = try await sql.raw(
       """
       SELECT seat, user_id, computer_difficulty, bases::text AS bases,
-             party_bases::text AS party_bases, half_points
+             party_id, party_bases::text AS party_bases, party_mult_rank_at_match, half_points
       FROM match_players
       WHERE match_id = \(bind: matchId)
       ORDER BY seat
@@ -1355,7 +1538,9 @@ public struct PostgresMatchStore: MatchStore {
       let userId: UUID?
       let computerDifficulty: ComputerMatchDifficulty?
       let bases: CategoryBaseProfile?
+      let partyId: String?
       let partyBases: CategoryBaseProfile?
+      let partyMultRank: Int?
       let halfPoints: Int
     }
 
@@ -1368,13 +1553,15 @@ public struct PostgresMatchStore: MatchStore {
       let bases = try row.decode(column: "bases", as: String?.self).map {
         try StoredValues.decode(CategoryBaseProfile.self, from: $0)
       }
+      let partyId = try row.decode(column: "party_id", as: String?.self)
       let partyBases = try row.decode(column: "party_bases", as: String?.self).map {
         try StoredValues.decode(CategoryBaseProfile.self, from: $0)
       }
+      let partyMultRank = try row.decode(column: "party_mult_rank_at_match", as: Int?.self)
       let halfPoints = try row.decode(column: "half_points", as: Int.self)
       seats[seat] = SeatSnapshot(
-        userId: userId, computerDifficulty: difficulty, bases: bases, partyBases: partyBases,
-        halfPoints: halfPoints)
+        userId: userId, computerDifficulty: difficulty, bases: bases, partyId: partyId,
+        partyBases: partyBases, partyMultRank: partyMultRank, halfPoints: halfPoints)
     }
 
     // MARK: Computer Match Finish (§4.5 Invariant #4: strictly no human stats, lifetime best, or pass)
@@ -1527,28 +1714,118 @@ public struct PostgresMatchStore: MatchStore {
       between: p1Id, and: p2Id, excludingSeriesId: seriesId, excludingMatchId: matchId, on: sql)
 
     let categories = schedule.blocks.map(\.category)
-    let resolved = RatingSystem.resolveHumanMatch(
-      p1: p1User.snapshot,
-      p2: p2User.snapshot,
-      outcome: finish.outcome,
-      endReason: finish.endReason,
-      p1HalfPoints: p1Seat.halfPoints,
-      p2HalfPoints: p2Seat.halfPoints,
-      p1Bases: p1Seat.bases,
-      p2Bases: p2Seat.bases,
-      categories: categories,
-      stakesMultiplier: stakesMultiplier,
-      priorRatedSeriesWithOpponentLast24h: priorSeries
-    )
+    let isFriendMatch = (matchOrigin == .friendMatch)
+    var effectiveFriendBps = isFriendMatch ? storedFriendEfficiencyBps : 10_000
+    var effectiveElectionContext = electionContext
 
-    let changes = MatchRatingChanges(
-      playerOne: WireRatingChange(
-        before: resolved.playerOne.before, after: resolved.playerOne.after),
-      playerTwo: WireRatingChange(
-        before: resolved.playerTwo.before, after: resolved.playerTwo.after)
-    )
+    let resolvedP1: RatingChange
+    let resolvedP2: RatingChange
+    let isRatedHumanMatch: Bool
 
-    let isRatedHumanMatch = (finish.endReason != .doubleForfeit && priorSeries == 0)
+    if isFriendMatch {
+      let usage = try await loadWeeklyFriendUsage(userA: p1Id, userB: p2Id, on: sql)
+      let winnerPriorElo: Int?
+      let loserPriorElo: Int?
+      switch finish.outcome {
+      case .winner(.playerOne):
+        winnerPriorElo = p1User.snapshot.rating
+        loserPriorElo = p2User.snapshot.rating
+      case .winner(.playerTwo):
+        winnerPriorElo = p2User.snapshot.rating
+        loserPriorElo = p1User.snapshot.rating
+      case .draw:
+        winnerPriorElo = nil
+        loserPriorElo = nil
+      }
+      let friendEval = FriendMatchPolicy.evaluate(
+        priorGlobalMatchesPlayerA: usage.globalA,
+        priorGlobalMatchesPlayerB: usage.globalB,
+        priorPairMatchesThisWeek: usage.pair,
+        winnerPriorElo: winnerPriorElo,
+        loserPriorElo: loserPriorElo
+      )
+      effectiveFriendBps = min(storedFriendEfficiencyBps, friendEval.efficiencyBps)
+      if effectiveFriendBps <= 0 {
+        effectiveElectionContext = .friendSalonExhibition
+      }
+
+      // Friend matches NEVER trigger Bo3 2x/3x escalation or the v5 active-winner climb cushion.
+      let p1NoClimb = RatingPlayerSnapshot(
+        rating: p1User.snapshot.rating,
+        completedHumanMatches: p1User.snapshot.completedHumanMatches,
+        seasonHumanMatches: 0,
+        seasonHumanWins: 0,
+        seasonComputerNetGain: p1User.snapshot.seasonComputerNetGain
+      )
+      let p2NoClimb = RatingPlayerSnapshot(
+        rating: p2User.snapshot.rating,
+        completedHumanMatches: p2User.snapshot.completedHumanMatches,
+        seasonHumanMatches: 0,
+        seasonHumanWins: 0,
+        seasonComputerNetGain: p2User.snapshot.seasonComputerNetGain
+      )
+      let baseResolved = RatingSystem.resolveHumanMatch(
+        p1: p1NoClimb,
+        p2: p2NoClimb,
+        outcome: finish.outcome,
+        endReason: finish.endReason,
+        p1HalfPoints: p1Seat.halfPoints,
+        p2HalfPoints: p2Seat.halfPoints,
+        p1Bases: p1Seat.bases,
+        p2Bases: p2Seat.bases,
+        categories: categories,
+        stakesMultiplier: 1,
+        priorRatedSeriesWithOpponentLast24h: 0
+      )
+      if effectiveFriendBps <= 0 || finish.endReason == .doubleForfeit {
+        resolvedP1 = RatingChange(before: p1User.snapshot.rating, after: p1User.snapshot.rating)
+        resolvedP2 = RatingChange(before: p2User.snapshot.rating, after: p2User.snapshot.rating)
+        isRatedHumanMatch = false
+      } else {
+        let scaledP1 = FriendMatchPolicy.applyEfficiency(
+          delta: baseResolved.playerOne.delta, efficiencyBps: effectiveFriendBps)
+        let scaledP2 = FriendMatchPolicy.applyEfficiency(
+          delta: baseResolved.playerTwo.delta, efficiencyBps: effectiveFriendBps)
+        resolvedP1 = RatingChange(
+          before: p1User.snapshot.rating,
+          after: RatingSystem.apply(scaledP1, to: p1User.snapshot.rating))
+        resolvedP2 = RatingChange(
+          before: p2User.snapshot.rating,
+          after: RatingSystem.apply(scaledP2, to: p2User.snapshot.rating))
+        isRatedHumanMatch = true
+      }
+
+      try await sql.raw(
+        """
+        UPDATE matches
+        SET friend_efficiency_bps = \(bind: effectiveFriendBps),
+            election_context = \(bind: Int16(effectiveElectionContext.rawValue))
+        WHERE id = \(bind: matchId)
+        """
+      ).run()
+
+      if finish.endReason != .doubleForfeit {
+        try await incrementWeeklyFriendUsage(userA: p1Id, userB: p2Id, on: sql)
+      }
+    } else {
+      let resolved = RatingSystem.resolveHumanMatch(
+        p1: p1User.snapshot,
+        p2: p2User.snapshot,
+        outcome: finish.outcome,
+        endReason: finish.endReason,
+        p1HalfPoints: p1Seat.halfPoints,
+        p2HalfPoints: p2Seat.halfPoints,
+        p1Bases: p1Seat.bases,
+        p2Bases: p2Seat.bases,
+        categories: categories,
+        stakesMultiplier: stakesMultiplier,
+        priorRatedSeriesWithOpponentLast24h: priorSeries
+      )
+      resolvedP1 = resolved.playerOne
+      resolvedP2 = resolved.playerTwo
+      isRatedHumanMatch = (finish.endReason != .doubleForfeit && priorSeries == 0)
+    }
+
     let p1Won = finish.outcome == .winner(.playerOne)
     let p2Won = finish.outcome == .winner(.playerTwo)
 
@@ -1578,19 +1855,20 @@ public struct PostgresMatchStore: MatchStore {
     let p1Abandon = nextAbandonState(for: .playerOne, currentStreak: p1User.abandonStreak)
     let p2Abandon = nextAbandonState(for: .playerTwo, currentStreak: p2User.abandonStreak)
 
+    let countsTowardSeasonClimb = isRatedHumanMatch && !isFriendMatch
     let seatUpdates: [(UUID, Int, Int, Int, Int, Int, Int?)] = [
       (
-        p1Id, changes.playerOne.after,
-        isRatedHumanMatch ? 1 : 0,
-        (isRatedHumanMatch && p1Won) ? 1 : 0,
+        p1Id, resolvedP1.after,
+        countsTowardSeasonClimb ? 1 : 0,
+        (countsTowardSeasonClimb && p1Won) ? 1 : 0,
         isRatedHumanMatch ? 1 : 0,
         p1Abandon.streak,
         p1Abandon.cooldownSec
       ),
       (
-        p2Id, changes.playerTwo.after,
-        isRatedHumanMatch ? 1 : 0,
-        (isRatedHumanMatch && p2Won) ? 1 : 0,
+        p2Id, resolvedP2.after,
+        countsTowardSeasonClimb ? 1 : 0,
+        (countsTowardSeasonClimb && p2Won) ? 1 : 0,
         isRatedHumanMatch ? 1 : 0,
         p2Abandon.streak,
         p2Abandon.cooldownSec
@@ -1647,8 +1925,8 @@ public struct PostgresMatchStore: MatchStore {
       SET is_active = false,
           elo_after = CASE
             WHEN \(bind: isRatedHumanMatch) THEN
-              CASE mp.seat WHEN 1 THEN \(bind: changes.playerOne.after)::integer
-                           ELSE \(bind: changes.playerTwo.after)::integer END
+              CASE mp.seat WHEN 1 THEN \(bind: resolvedP1.after)::integer
+                           ELSE \(bind: resolvedP2.after)::integer END
             ELSE NULL
           END,
           bases = CASE
@@ -1677,7 +1955,8 @@ public struct PostgresMatchStore: MatchStore {
     ).run()
 
     // Lock order: users -> player_report_cards -> player_rating_history
-    if isRatedHumanMatch, finish.endReason == .completed,
+    // Friend Salon Exhibitions still record 100% Rival Report Cards.
+    if isRatedHumanMatch || isFriendMatch, finish.endReason == .completed,
       let p1Bases = p1Seat.bases, let p2Bases = p2Seat.bases
     {
       let persistedTurns = try await sql.raw(
@@ -1741,23 +2020,49 @@ public struct PostgresMatchStore: MatchStore {
 
     if isRatedHumanMatch {
       let historyEntries: [(UUID, RatingChange)] = [
-        (p1Id, resolved.playerOne), (p2Id, resolved.playerTwo),
+        (p1Id, resolvedP1), (p2Id, resolvedP2),
       ].sorted { $0.0.uuidString < $1.0.uuidString }
       for (uid, change) in historyEntries {
         try await sql.raw(
           """
           INSERT INTO player_rating_history (id, user_id, season_id, match_id, rating_after, delta, stakes_multiplier, recorded_at)
           VALUES (\(bind: UUID()), \(bind: uid), \(bind: seasonId), \(bind: matchId),
-                  \(bind: change.after), \(bind: change.delta), \(bind: Int16(stakesMultiplier)), now())
+                  \(bind: change.after), \(bind: change.delta), \(bind: Int16(isFriendMatch ? 1 : stakesMultiplier)), now())
           """
         ).run()
       }
     }
 
+    let electionResults = try await settleMatchElection(
+      matchId: matchId,
+      seasonId: seasonId,
+      seriesId: seriesId,
+      seriesGame: seriesGame,
+      matchOrigin: matchOrigin,
+      electionContext: effectiveElectionContext,
+      effectiveFriendEfficiencyBps: effectiveFriendBps,
+      outcome: finish.outcome,
+      endReason: finish.endReason,
+      p1Id: p1Id,
+      p2Id: p2Id,
+      p1PartyId: p1Seat.partyId,
+      p2PartyId: p2Seat.partyId,
+      p1MultRank: p1Seat.partyMultRank ?? 1,
+      p2MultRank: p2Seat.partyMultRank ?? 1,
+      p1EloAfter: resolvedP1.after,
+      p2EloAfter: resolvedP2.after,
+      on: sql
+    )
+
     try await creditPassProgress(
       matchId: matchId, p1Id: p1Id, p2Id: p2Id, finish: finish, on: sql)
 
-    return changes
+    return MatchRatingChanges(
+      playerOne: WireRatingChange(before: resolvedP1.before, after: resolvedP1.after),
+      playerTwo: WireRatingChange(before: resolvedP2.before, after: resolvedP2.after),
+      p1ElectionResult: electionResults.p1,
+      p2ElectionResult: electionResults.p2
+    )
   }
 
   private func deactivateSeatsRespectingConsent(matchId: UUID, on sql: any SQLDatabase) async throws
@@ -2467,6 +2772,7 @@ public struct PostgresMatchStore: MatchStore {
       SELECT season_id, status, room_epoch, owner_instance, rules::text AS rules,
              schedule::text AS schedule, reveal_ms, grace_ms, stage_host_seat,
              series_id, series_game, stakes_multiplier, is_computer_match,
+             match_origin, election_context, friend_efficiency_bps,
              outcome, end_reason, started_at
       FROM matches WHERE id = \(bind: matchId)
       """
@@ -2478,10 +2784,11 @@ public struct PostgresMatchStore: MatchStore {
     let stageHostSeat = try row.decode(column: "stage_host_seat", as: Int?.self).map {
       try StoredValues.seat($0)
     }
-    let players = try await sql.raw(
+    let playerRows = try await sql.raw(
       """
       SELECT mp.seat, mp.user_id, mp.computer_difficulty, mp.is_active,
              mp.bases::text AS bases, mp.party_id, mp.party_bases::text AS party_bases,
+             mp.party_mult_rank_at_match,
              mp.look::text AS look,
              mp.stage_look::text AS stage_look, mp.half_points, mp.elo_before, mp.elo_after, u.username
       FROM match_players mp
@@ -2489,19 +2796,64 @@ public struct PostgresMatchStore: MatchStore {
       WHERE mp.match_id = \(bind: matchId)
       ORDER BY mp.seat
       """
-    ).all().map { try player($0, logger: sql.logger) }
+    ).all()
+    let players = try playerRows.map { try player($0, logger: sql.logger) }
+    var multRankBySeat: [PlayerSeat: Int] = [:]
+    for pRow in playerRows {
+      let s = try StoredValues.seat(pRow.decode(column: "seat", as: Int.self))
+      if let rank = try pRow.decode(column: "party_mult_rank_at_match", as: Int?.self) {
+        multRankBySeat[s] = rank
+      }
+    }
     let turns = try await sql.raw(
       "SELECT * FROM match_turns WHERE match_id = \(bind: matchId) ORDER BY turn_index"
     ).all().map(turn)
 
+    let seasonId = try row.decode(column: "season_id", as: String.self)
     let seriesId = try row.decode(column: "series_id", as: UUID?.self)
     let seriesGame = try row.decode(column: "series_game", as: Int.self)
+    let isComputerMatch = try row.decode(column: "is_computer_match", as: Bool.self)
+    let matchOrigin =
+      MatchOrigin(rawValue: try row.decode(column: "match_origin", as: Int.self))
+      ?? (isComputerMatch ? .computerFallback : .publicQueue)
+    let electionContext =
+      PersistedElectionContext(
+        rawValue: try row.decode(column: "election_context", as: Int.self))
+      ?? (isComputerMatch ? .computerFallback : .generalElection)
+    let friendEfficiencyBps = try row.decode(column: "friend_efficiency_bps", as: Int.self)
     let seriesState = try await loadSeriesState(
       matchId: matchId, seriesId: seriesId, seriesGame: seriesGame, players: players, on: sql)
 
+    let p1Player = players.first { $0.seat == .playerOne }
+    let p2Player = players.first { $0.seat == .playerTwo }
+    let p1Banner = Self.buildElectionBanner(
+      yourPartyId: p1Player?.partyId,
+      opponentPartyId: p2Player?.partyId,
+      yourPartyRank: multRankBySeat[.playerOne] ?? 1,
+      opponentPartyRank: multRankBySeat[.playerTwo] ?? 1,
+      yourCaucusRank: nil,
+      opponentCaucusRank: nil,
+      origin: matchOrigin,
+      context: electionContext,
+      seriesGame: seriesGame,
+      friendEfficiencyBps: friendEfficiencyBps
+    )
+    let p2Banner = Self.buildElectionBanner(
+      yourPartyId: p2Player?.partyId,
+      opponentPartyId: p1Player?.partyId,
+      yourPartyRank: multRankBySeat[.playerTwo] ?? 1,
+      opponentPartyRank: multRankBySeat[.playerOne] ?? 1,
+      yourCaucusRank: nil,
+      opponentCaucusRank: nil,
+      origin: matchOrigin,
+      context: electionContext,
+      seriesGame: seriesGame,
+      friendEfficiencyBps: friendEfficiencyBps
+    )
+
     return PersistedMatchBundle(
       matchId: matchId,
-      seasonId: try row.decode(column: "season_id", as: String.self),
+      seasonId: seasonId,
       status: status,
       roomEpoch: try row.decode(column: "room_epoch", as: Int.self),
       ownerInstance: try row.decode(column: "owner_instance", as: UUID.self),
@@ -2515,7 +2867,12 @@ public struct PostgresMatchStore: MatchStore {
       seriesId: seriesId,
       seriesGame: seriesGame,
       stakesMultiplier: try row.decode(column: "stakes_multiplier", as: Int.self),
-      isComputerMatch: try row.decode(column: "is_computer_match", as: Bool.self),
+      isComputerMatch: isComputerMatch,
+      matchOrigin: matchOrigin,
+      electionContext: electionContext,
+      friendEfficiencyBps: friendEfficiencyBps,
+      p1ElectionBanner: p1Banner,
+      p2ElectionBanner: p2Banner,
       seriesState: seriesState,
       outcome: try row.decode(column: "outcome", as: String?.self).map {
         try StoredValues.outcome($0)
@@ -2939,7 +3296,11 @@ public struct PostgresMatchStore: MatchStore {
   }
 
   public func areUsersBlocked(_ a: UUID, _ b: UUID) async throws -> Bool {
-    try await sql().raw(
+    try await areUsersBlocked(a, b, on: try sql())
+  }
+
+  func areUsersBlocked(_ a: UUID, _ b: UUID, on sql: any SQLDatabase) async throws -> Bool {
+    try await sql.raw(
       """
       SELECT 1 FROM player_blocks
       WHERE (blocker_user_id = \(bind: a) AND blocked_user_id = \(bind: b))

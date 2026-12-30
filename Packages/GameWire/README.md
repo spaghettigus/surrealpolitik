@@ -46,7 +46,7 @@ ends encode and decode with the same code.
 - Always encode and decode HTTP payloads with `WireJSON.makeEncoder()` and
   `WireJSON.makeDecoder()`, which configure `.iso8601` dates and `.withoutEscapingSlashes` so Vapor
   and iOS `URLSession` never disagree on date encoding.
-- `HTTPErrorCode` decodes unknown codes to `.unknown(String)` just like socket enums. The election and challenge codes are snake_case (`challenge_not_found`); the older codes are camelCase. Both are shipped values.
+- `HTTPErrorCode` decodes unknown codes to `.unknown(String)` just like socket enums, and uses camelCase raw values across all shipped codes.
 
 ## Old and new versions together
 

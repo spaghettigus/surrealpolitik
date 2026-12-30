@@ -69,6 +69,8 @@ public enum ComputerOpponent {
     turnsRemainingInCategory: Int = 3,
     enforceDialWindow: Bool = true,
     rules: RuleSet = .standardOffline,
+    myPartyBase: Ideology? = nil,
+    opponentPartyBase: Ideology? = nil,
     using rng: inout some RandomNumberGenerator
   ) -> Ideology {
     let allowedMoves = enforceDialWindow ? myAnchor.availableDialOptions : Ideology.allCases
@@ -84,8 +86,12 @@ public enum ComputerOpponent {
       return allowedMoves.randomElement(using: &rng) ?? myAnchor
 
     case .loyal:
-      let weights = restrictWeights(loyalWeights(myBase: myBase), to: allowedMoves)
-      return weightedPick(weights: weights, using: &rng) ?? allowedMoves.first ?? myAnchor
+      var weights = loyalWeights(myBase: myBase)
+      if rules.useDualPartyScoring, let myPartyBase {
+        weights[myPartyBase.rawValue] += 8
+      }
+      let restricted = restrictWeights(weights, to: allowedMoves)
+      return weightedPick(weights: restricted, using: &rng) ?? allowedMoves.first ?? myAnchor
 
     case .optimal:
       let weights = restrictWeights(
@@ -102,6 +108,8 @@ public enum ComputerOpponent {
           candidate: candidate,
           myBase: myBase,
           opponentBase: opponentBase,
+          myPartyBase: myPartyBase,
+          opponentPartyBase: opponentPartyBase,
           opponentMoves: opponentAllowedMoves,
           rules: rules
         )
@@ -138,11 +146,22 @@ public enum ComputerOpponent {
     }
   }
 
-  private static func opponentClosenessWeight(pick: Ideology, base: Ideology) -> Int {
+  private static func opponentClosenessWeight(
+    pick: Ideology,
+    base: Ideology,
+    partyBase: Ideology?,
+    rules: RuleSet
+  ) -> Int {
+    if rules.useDualPartyScoring {
+      var weight = 1
+      if pick == base { weight += 3 }
+      if let partyBase, pick == partyBase { weight += 3 }
+      return weight
+    }
     switch pick.circularDistance(to: base) {
-    case 0: 4
-    case 1: 2
-    default: 1
+    case 0: return 4
+    case 1: return 2
+    default: return 1
     }
   }
 
@@ -150,17 +169,26 @@ public enum ComputerOpponent {
     candidate: Ideology,
     myBase: Ideology,
     opponentBase: Ideology,
+    myPartyBase: Ideology?,
+    opponentPartyBase: Ideology?,
     opponentMoves: [Ideology],
     rules: RuleSet
   ) -> Int {
     var total = 0
     for opponentMove in opponentMoves {
-      let weight = opponentClosenessWeight(pick: opponentMove, base: opponentBase)
+      let weight = opponentClosenessWeight(
+        pick: opponentMove,
+        base: opponentBase,
+        partyBase: opponentPartyBase,
+        rules: rules
+      )
       let score = Scoring.scoreTurn(
         p1Move: candidate,
         p2Move: opponentMove,
         p1Base: myBase,
         p2Base: opponentBase,
+        p1PartyBase: myPartyBase,
+        p2PartyBase: opponentPartyBase,
         rules: rules
       )
       total += weight * (score.p1HalfPoints - score.p2HalfPoints)

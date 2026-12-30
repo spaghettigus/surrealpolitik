@@ -298,6 +298,118 @@ public enum DebatePrompts {
       headline: "Should the customs house monopolize bottled midnight fog?",
       detail: "Smugglers already peddle unlicensed harbor mist to inland salons."
     ),
+
+    // MARK: - Land & Industry
+    DebatePrompt(
+      id: "coal-smog-tax",
+      category: .landAndIndustry,
+      headline: "Will you tax coal barons for choking sepia smog over tenements?",
+      detail: "Foundry chimneys turn laundry black while profits soar on the bourse."
+    ),
+    DebatePrompt(
+      id: "royal-park-copper",
+      category: .landAndIndustry,
+      headline: "Should magnates strip-mine the last royal park for copper ore?",
+      detail: "Syndicates bid millions to dig beneath the city's oldest elms."
+    ),
+    DebatePrompt(
+      id: "child-hat-press",
+      category: .landAndIndustry,
+      headline: "Will you outlaw child shifts inside steam-powered hat presses?",
+      detail: "Mill bosses warn banning ten-year-olds will raise derby prices."
+    ),
+    DebatePrompt(
+      id: "river-dye-dump",
+      category: .landAndIndustry,
+      headline: "Should textile mills pay fines for dyeing the river magenta?",
+      detail: "Harbor fish now glow fuchsia while dyehouses claim boom-year growth."
+    ),
+    DebatePrompt(
+      id: "rail-land-grab",
+      category: .landAndIndustry,
+      headline: "Will you seize private orchards for a gilded express railway?",
+      detail: "Rail barons demand eminent domain straight through small farms."
+    ),
+    DebatePrompt(
+      id: "timber-clearcut",
+      category: .landAndIndustry,
+      headline: "Should lumber syndicates clear-cut the watershed for parlor oak?",
+      detail: "Logging chiefs promise cheap parquet while hill towns fear mudslides."
+    ),
+    DebatePrompt(
+      id: "factory-boiler-valve",
+      category: .landAndIndustry,
+      headline: "Will you mandate surprise safety inspections on factory boilers?",
+      detail: "Boiler explosions rattle the wharf while owners call inspectors meddling."
+    ),
+    DebatePrompt(
+      id: "oil-derrick-plaza",
+      category: .landAndIndustry,
+      headline: "Should wildcatters drill a brass oil derrick in Opera Plaza?",
+      detail: "Geologists swear crude lies beneath the fountain and symphony hall."
+    ),
+    DebatePrompt(
+      id: "mineral-monopoly",
+      category: .landAndIndustry,
+      headline: "Will you break up the steel cartel fixing girders and bridge rivets?",
+      detail: "One trust controls every foundry from the dockyard to the spire."
+    ),
+
+    // MARK: - Health & Welfare
+    DebatePrompt(
+      id: "snake-oil-hospitals",
+      category: .healthAndWelfare,
+      headline: "Will you replace patent-medicine barons with free public clinics?",
+      detail: "Workers buy glowing tonics because hospital wards charge a month's pay."
+    ),
+    DebatePrompt(
+      id: "apprentice-debt-wipe",
+      category: .healthAndWelfare,
+      headline: "Should the city cancel crushing tuition debts for apprentices?",
+      detail: "Young machinists spend a decade paying interest to gilded academies."
+    ),
+    DebatePrompt(
+      id: "estate-tax-pensions",
+      category: .healthAndWelfare,
+      headline: "Will you fund guaranteed old-age pensions via inheritance taxes?",
+      detail: "Retired dockers face poorhouses while grand estates pass untaxed."
+    ),
+    DebatePrompt(
+      id: "milk-adulteration",
+      category: .healthAndWelfare,
+      headline: "Should city chemists jail dairies that water milk with chalk?",
+      detail: "Tenement nurseries demand pure milk inspections at every creamery."
+    ),
+    DebatePrompt(
+      id: "orphan-workhouse",
+      category: .healthAndWelfare,
+      headline: "Will you close harsh workhouses in favor of public family stipends?",
+      detail: "Reformers call workhouses cruel while hawks fear idle parlors."
+    ),
+    DebatePrompt(
+      id: "rent-strike-freeze",
+      category: .healthAndWelfare,
+      headline: "Should parliament cap tenement rents during winter coal shortages?",
+      detail: "Landlords double leases as frost creeps up the brick stairwells."
+    ),
+    DebatePrompt(
+      id: "asylum-reform",
+      category: .healthAndWelfare,
+      headline: "Will you replace locked charity wards with funded neighborhood care?",
+      detail: "Doctors beg for modern clinics instead of Dickensian stone halls."
+    ),
+    DebatePrompt(
+      id: "soup-kitchen-voucher",
+      category: .healthAndWelfare,
+      headline: "Should the treasury fund hot school lunches in every tenement ward?",
+      detail: "Teachers report hungry pupils nodding off over arithmetic slates."
+    ),
+    DebatePrompt(
+      id: "factory-injury-fund",
+      category: .healthAndWelfare,
+      headline: "Will you force employers to pay into a disabled workers' pension?",
+      detail: "Injured machinists currently receive a brass pocket watch and a dismissal."
+    ),
   ]
 
   public static func prompts(
@@ -331,32 +443,58 @@ public enum DebatePrompts {
     suddenDeathTurns: Int = 3,
     using rng: inout some RandomNumberGenerator,
     from pool: [DebatePrompt] = all,
-    excludedPromptIds: Set<String> = []
+    excludedPromptIds: Set<String> = [],
+    preferredCategories: [TopicCategory] = [],
+    priorCategories: Set<TopicCategory> = []
   ) -> TopicSchedule {
     let availableCategories = TopicCategory.allCases.filter { category in
       pool.contains { $0.category == category }
     }
-    var shuffledCategories =
-      availableCategories.isEmpty ? TopicCategory.allCases : availableCategories
-    shuffledCategories.shuffle(using: &rng)
+    let categoryPool = availableCategories.isEmpty ? TopicCategory.allCases : availableCategories
+    let availableSet = Set(categoryPool)
+
+    var orderedCategories: [TopicCategory] = []
+    var seenCategories: Set<TopicCategory> = []
+
+    for preferred in preferredCategories where availableSet.contains(preferred) {
+      if seenCategories.insert(preferred).inserted {
+        orderedCategories.append(preferred)
+      }
+    }
+
+    var sittingOut = categoryPool.filter {
+      !priorCategories.contains($0) && !seenCategories.contains($0)
+    }
+    sittingOut.shuffle(using: &rng)
+    for category in sittingOut {
+      seenCategories.insert(category)
+      orderedCategories.append(category)
+    }
+
+    var previouslyPlayed = categoryPool.filter { !seenCategories.contains($0) }
+    previouslyPlayed.shuffle(using: &rng)
+    orderedCategories.append(contentsOf: previouslyPlayed)
 
     let targetTurns = max(
       0, totalStandardTurns ?? (max(0, categoriesCount) * max(0, questionsPerCategory)))
     let perBlockLimit = max(1, questionsPerCategory)
-    let distinctBlockTarget = min(max(0, categoriesCount), shuffledCategories.count)
-    let preferredCategories =
+    let distinctBlockTarget = min(max(0, categoriesCount), orderedCategories.count)
+    var selectedCategories =
       distinctBlockTarget > 0
-      ? Array(shuffledCategories.prefix(distinctBlockTarget))
-      : shuffledCategories
+      ? Array(orderedCategories.prefix(distinctBlockTarget))
+      : orderedCategories
+    if preferredCategories.isEmpty && !priorCategories.isEmpty {
+      selectedCategories.shuffle(using: &rng)
+    }
 
     var usedPromptIDs: Set<String> = []
     var blocks: [TopicBlock] = []
     var remainingTurns = targetTurns
 
-    if !pool.isEmpty, remainingTurns > 0, !preferredCategories.isEmpty {
+    if !pool.isEmpty, remainingTurns > 0, !selectedCategories.isEmpty {
       var categoryCursor = 0
       while remainingTurns > 0 {
-        let category = preferredCategories[categoryCursor % preferredCategories.count]
+        let category = selectedCategories[categoryCursor % selectedCategories.count]
         categoryCursor += 1
 
         let countForBlock = min(perBlockLimit, remainingTurns)
@@ -371,7 +509,7 @@ public enum DebatePrompts {
         )
         guard !drawn.isEmpty else { break }
         if let existingIndex = blocks.firstIndex(where: { $0.category == category }),
-          categoryCursor > preferredCategories.count
+          categoryCursor > selectedCategories.count
         {
           let combined = blocks[existingIndex].prompts + drawn
           blocks[existingIndex] = TopicBlock(category: category, prompts: combined)
@@ -384,7 +522,7 @@ public enum DebatePrompts {
 
     // Sudden death stays on the final scheduled category so players always know and have quizzed on it.
     let suddenDeathCategory =
-      blocks.last?.category ?? shuffledCategories.first ?? .monetarySurrealism
+      blocks.last?.category ?? selectedCategories.first ?? .monetarySurrealism
 
     let sdCategoryPool = prompts(for: suddenDeathCategory, from: pool)
     let suddenDeathPrompts = drawTiered(

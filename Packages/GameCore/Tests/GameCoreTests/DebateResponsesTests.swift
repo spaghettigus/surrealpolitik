@@ -4,9 +4,9 @@ import Testing
 
 @Suite("DebatePrompts & DebateResponses")
 struct DebateResponsesTests {
-  @Test("All 45 prompts have complete 5x3 ideology-loyalty matrices within length & voice rules")
+  @Test("All 63 prompts have complete 5x3 ideology-loyalty matrices within length & voice rules")
   func catalogCompletenessAndLimits() {
-    #expect(DebatePrompts.all.count == 45)
+    #expect(DebatePrompts.all.count == 63)
 
     for prompt in DebatePrompts.all {
       #expect(prompt.headline.hasSuffix("?"), "Prompt \(prompt.id) must end with '?'")

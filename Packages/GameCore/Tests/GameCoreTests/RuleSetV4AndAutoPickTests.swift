@@ -6,7 +6,7 @@ import Testing
 struct RuleSetV4AndAutoPickTests {
   @Test("v4 presets have expected values while standardOffline/standardOnline remain legacy v3")
   func presetsAndLegacyCompatibility() {
-    #expect(RuleSet.currentVersion == 4)
+    #expect(RuleSet.currentVersion == 5)
 
     #expect(RuleSet.standardOffline == RuleSet.legacyV3Offline)
     #expect(RuleSet.standardOnline == RuleSet.legacyV3Online)
@@ -411,7 +411,8 @@ struct RuleSetV4AndAutoPickTests {
       totalStandardTurns: 15,
       suddenDeathTurns: 3,
       using: &rng,
-      excludedPromptIds: excluded
+      excludedPromptIds: excluded,
+      preferredCategories: [.monetarySurrealism]
     )
 
     // All 15 standard prompts + 3 sudden death prompts = 18 distinct prompts within the match!

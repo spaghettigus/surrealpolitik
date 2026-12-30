@@ -31,556 +31,604 @@ public struct AlignmentQuizQuestion: Codable, Hashable, Sendable, Identifiable {
 
 public enum AlignmentQuiz {
   public static let allQuestions: [AlignmentQuizQuestion] = [
-    // MARK: - Monetary Surrealism (5 questions)
+    // MARK: - Taxes & Currency (3 questions)
     AlignmentQuizQuestion(
       id: "ms-1",
       category: .monetarySurrealism,
       prompt:
-        "The treasury vaults have overflowed with salted butter. What backs the currency next?",
+        "Billionaire tycoons park golden zeppelins above the clouds to dodge city taxes. Your move?",
       choices: [
         AlignmentQuizChoice(
-          id: "ms-1-rad", text: "Abolish coinage and trade in collective IOUs.", ideology: .radical),
+          id: "ms-1-rad",
+          text: "Seize the zeppelins and fund free bread and housing for every ward.",
+          ideology: .radical),
         AlignmentQuizChoice(
-          id: "ms-1-lib", text: "Peg half to butter and half to public arts bonds.",
+          id: "ms-1-lib",
+          text: "Levy a steep progressive wealth tax on every luxury airship.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "ms-1-mod", text: "Form a bipartisan dairy auditing commission.", ideology: .moderate),
+          id: "ms-1-mod",
+          text: "Close the cloud loophole with a modest flat mooring surcharge.",
+          ideology: .moderate),
         AlignmentQuizChoice(
-          id: "ms-1-con", text: "Return immediately to heavy silver ingots.",
+          id: "ms-1-con",
+          text: "Keep airship taxes low so wealthy fleets keep hiring local crews.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "ms-1-rea", text: "Mint imperial sovereigns stamped with the Duke's crest.",
+          id: "ms-1-rea",
+          text: "Grant hereditary tax immunity to noble zeppelin houses.",
           ideology: .reactionary),
       ]
     ),
     AlignmentQuizQuestion(
       id: "ms-2",
       category: .monetarySurrealism,
-      prompt: "Imported surrealist mustaches are undercutting local wax guilds.",
+      prompt:
+        "City debt is crushing neighborhoods. Should the central bank print fresh notes to wipe it out?",
       choices: [
         AlignmentQuizChoice(
-          id: "ms-2-rad", text: "Nationalize the mustache ateliers for the workers.",
+          id: "ms-2-rad",
+          text: "Cancel the bankers' debt outright and issue public labor credits.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "ms-2-lib", text: "Subsidize apprentice barbers while keeping ports open.",
+          id: "ms-2-lib",
+          text: "Mint targeted public-works notes to refinance schools and clinics.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "ms-2-mod", text: "Set a modest seasonal quota on foreign whiskers.",
+          id: "ms-2-mod",
+          text: "Stretch repayment over twenty years with a strict audit board.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "ms-2-con", text: "Raise a steep protective tariff at every pier.",
+          id: "ms-2-con",
+          text: "Cut municipal spending and defend a hard bullion-backed currency.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "ms-2-rea", text: "Ban all non-hereditary facial hair by royal decree.",
+          id: "ms-2-rea",
+          text: "Lock the mint vaults and let creditors foreclose on spendthrift wards.",
           ideology: .reactionary),
       ]
     ),
     AlignmentQuizQuestion(
       id: "ms-3",
       category: .monetarySurrealism,
-      prompt: "To close the deficit, clerks propose inserting a thirteenth month into autumn.",
+      prompt:
+        "A gilded brokerage run by monocled pelicans just collapsed, threatening city savings.",
       choices: [
         AlignmentQuizChoice(
-          id: "ms-3-rad", text: "Declare the extra month a rent-free Jubilee.", ideology: .radical),
-        AlignmentQuizChoice(
-          id: "ms-3-lib", text: "Dedicate it to civic schools and jazz festivals.",
-          ideology: .liberal),
-        AlignmentQuizChoice(
-          id: "ms-3-mod", text: "Trial a single extra Thursday before committing.",
-          ideology: .moderate),
-        AlignmentQuizChoice(
-          id: "ms-3-con", text: "Cut parlor expenditures instead of tampering with time.",
-          ideology: .conservative),
-        AlignmentQuizChoice(
-          id: "ms-3-rea", text: "Restore the Julian calendar and fine dissenters.",
-          ideology: .reactionary),
-      ]
-    ),
-    AlignmentQuizQuestion(
-      id: "ms-4",
-      category: .monetarySurrealism,
-      prompt: "Banknotes perfumed with lavender are sparking debates in the bourse.",
-      choices: [
-        AlignmentQuizChoice(
-          id: "ms-4-rad", text: "Burn the perfumed notes and issue labor vouchers.",
+          id: "ms-3-rad",
+          text: "Jail the pelicans, make depositors whole, and nationalize the bank.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "ms-4-lib", text: "Let every neighborhood vote on its own bouquet.",
+          id: "ms-3-lib",
+          text: "Insure small savers and break up speculative brokerage houses.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "ms-4-mod", text: "Restrict fragrance to denominations above ten crowns.",
+          id: "ms-3-mod",
+          text: "Broker a supervised rescue loan repaid with strict reserve rules.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "ms-4-con", text: "Keep bills unscented and ledger-strict.", ideology: .conservative),
-        AlignmentQuizChoice(
-          id: "ms-4-rea", text: "Reserve floral ink exclusively for the aristocracy.",
-          ideology: .reactionary),
-      ]
-    ),
-    AlignmentQuizQuestion(
-      id: "ms-5",
-      category: .monetarySurrealism,
-      prompt: "Municipal bonds are now tethered to dirigibles hovering above the stock exchange.",
-      choices: [
-        AlignmentQuizChoice(
-          id: "ms-5-rad", text: "Cut the tethers and cancel all municipal debt.", ideology: .radical
-        ),
-        AlignmentQuizChoice(
-          id: "ms-5-lib", text: "Open the gondolas to small-savings cooperatives.",
-          ideology: .liberal),
-        AlignmentQuizChoice(
-          id: "ms-5-mod", text: "Lower the balloons to roof height for safer audits.",
-          ideology: .moderate),
-        AlignmentQuizChoice(
-          id: "ms-5-con", text: "Anchor the treasury firmly in granite vaults.",
+          id: "ms-3-con",
+          text: "Let the failed brokerage go bankrupt without taxpayer bailouts.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "ms-5-rea", text: "Grant exclusive mooring rights to landed syndicates.",
+          id: "ms-3-rea",
+          text: "Shield the grand banking syndicate from lawsuits to preserve order.",
           ideology: .reactionary),
       ]
     ),
 
-    // MARK: - Impossible Transit (5 questions)
+    // MARK: - Labor & Infrastructure (3 questions)
     AlignmentQuizQuestion(
       id: "it-1",
       category: .impossibleTransit,
-      prompt: "Clockwork tram conductors demand Tuesdays off for existential maintenance.",
+      prompt:
+        "The clockwork tram union shuts down the city demanding a four-day workweek at full pay.",
       choices: [
         AlignmentQuizChoice(
-          id: "it-1-rad", text: "Grant full automaton self-governance on the rails.",
+          id: "it-1-rad",
+          text: "Hand the tram lines to the union and pass a four-day week for all.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "it-1-lib", text: "Guarantee paid oil-and-reflection Tuesdays.", ideology: .liberal),
+          id: "it-1-lib",
+          text: "Back the union's shorter hours and raise overtime pay by statute.",
+          ideology: .liberal),
         AlignmentQuizChoice(
-          id: "it-1-mod", text: "Stagger half-day maintenance shifts across the week.",
+          id: "it-1-mod",
+          text: "Bring both sides to arbitration for a phased four-and-a-half-day week.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "it-1-con", text: "Enforce the original brass timetable contracts.",
+          id: "it-1-con",
+          text: "Keep the five-day schedule so transit fares and payrolls stay lean.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "it-1-rea", text: "Replace the automatons with horse-drawn carriages.",
+          id: "it-1-rea",
+          text: "Outlaw transit strikes and draft conductors back onto the rails.",
           ideology: .reactionary),
       ]
     ),
     AlignmentQuizQuestion(
       id: "it-2",
       category: .impossibleTransit,
-      prompt: "Dirigibles wish to moor to the municipal opera spire after midnight.",
+      prompt:
+        "A private toll baron offers to buy the crumbling public harbor bridge and charge every cart.",
       choices: [
         AlignmentQuizChoice(
-          id: "it-2-rad", text: "Turn the opera house into a free public airship depot.",
+          id: "it-2-rad",
+          text: "Reject the baron, tax his mansions, and keep the bridge free forever.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "it-2-lib", text: "Allow midnight berths if they fund rooftop concerts.",
+          id: "it-2-lib",
+          text: "Keep the bridge public and issue municipal bonds to rebuild it.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "it-2-mod", text: "Permit quiet moorings on weekends with decibel limits.",
+          id: "it-2-mod",
+          text: "Hire private builders on a fixed contract while keeping public ownership.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "it-2-con", text: "Keep commercial dirigibles confined to the outer docks.",
+          id: "it-2-con",
+          text: "Lease the bridge to the baron if he caps tolls and pays all repairs.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "it-2-rea", text: "Forbid all heavier-than-gossip air traffic over the city.",
+          id: "it-2-rea",
+          text: "Sell the crossing outright and let the baron set tolls as he pleases.",
           ideology: .reactionary),
       ]
     ),
     AlignmentQuizQuestion(
       id: "it-3",
       category: .impossibleTransit,
-      prompt: "Traffic wardens want pedestrians to signal turns with brass umbrella taps.",
+      prompt:
+        "Should the city mandate affordable workers' flats inside the millionaire palace district?",
       choices: [
         AlignmentQuizChoice(
-          id: "it-3-rad", text: "Abolish boulevards and reclaim streets for wandering.",
+          id: "it-3-rad",
+          text: "Convert vacant marble estates into rent-capped worker cooperatives.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "it-3-lib", text: "Provide free municipal umbrellas at every corner.",
+          id: "it-3-lib",
+          text: "Require every new luxury block to include subsidized family flats.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "it-3-mod", text: "Require signals only during rush-hour drizzle.",
+          id: "it-3-mod",
+          text: "Offer density bonuses for mixed-income housing near tram stops.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "it-3-con", text: "Rely on traditional polite nods and curb etiquette.",
+          id: "it-3-con",
+          text: "Protect neighborhood zoning and let developers build on outer lots.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "it-3-rea", text: "Clear the sidewalks whenever a motorcade approaches.",
-          ideology: .reactionary),
-      ]
-    ),
-    AlignmentQuizQuestion(
-      id: "it-4",
-      category: .impossibleTransit,
-      prompt: "Pneumatic commuter tubes promise three-minute rides with mild vertigo.",
-      choices: [
-        AlignmentQuizChoice(
-          id: "it-4-rad", text: "Build free public tubes straight into every factory.",
-          ideology: .radical),
-        AlignmentQuizChoice(
-          id: "it-4-lib", text: "Fund safety cushions and universal fare passes.",
-          ideology: .liberal),
-        AlignmentQuizChoice(
-          id: "it-4-mod", text: "Run a single pilot line from the harbor to city hall.",
-          ideology: .moderate),
-        AlignmentQuizChoice(
-          id: "it-4-con", text: "Let private investors bear the risk of brass plumbing.",
-          ideology: .conservative),
-        AlignmentQuizChoice(
-          id: "it-4-rea", text: "Ban subterranean tubes as an affront to dignified gait.",
-          ideology: .reactionary),
-      ]
-    ),
-    AlignmentQuizQuestion(
-      id: "it-5",
-      category: .impossibleTransit,
-      prompt: "Engineers propose an endless oak escalator spanning the foggy harbor.",
-      choices: [
-        AlignmentQuizChoice(
-          id: "it-5-rad", text: "Dismantle toll bridges and socialize the harbor steps.",
-          ideology: .radical),
-        AlignmentQuizChoice(
-          id: "it-5-lib", text: "Approve it with covered benches and union upkeep.",
-          ideology: .liberal),
-        AlignmentQuizChoice(
-          id: "it-5-mod", text: "Pair a modest escalator with existing steam ferries.",
-          ideology: .moderate),
-        AlignmentQuizChoice(
-          id: "it-5-con", text: "Reject extravagant woodwork and repair the pier.",
-          ideology: .conservative),
-        AlignmentQuizChoice(
-          id: "it-5-rea", text: "Preserve the harbor crossing for chartered barges only.",
+          id: "it-3-rea",
+          text: "Bar tenements from grand avenues to preserve aristocratic districts.",
           ideology: .reactionary),
       ]
     ),
 
-    // MARK: - Public Spectacle (5 questions)
+    // MARK: - Speech & Culture (3 questions)
     AlignmentQuizQuestion(
       id: "ps-1",
       category: .publicSpectacle,
-      prompt: "Poets petition to dim the boulevard gaslamps while merchants demand full wattage.",
+      prompt:
+        "A scandalous midnight jazz play ruthlessly mocks the Velvet Senate. Senators demand a ban.",
       choices: [
         AlignmentQuizChoice(
-          id: "ps-1-rad", text: "Hand the gas valves over to neighborhood assemblies.",
+          id: "ps-1-rad",
+          text: "Protect the play and stage free street encores outside the Senate.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "ps-1-lib", text: "Designate alternating twilight avenues for the arts.",
+          id: "ps-1-lib",
+          text: "Defend full free speech; politicians have no right to censor satire.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "ps-1-mod", text: "Dim lamps by half after ten o'clock.", ideology: .moderate),
+          id: "ps-1-mod",
+          text: "Keep the play legal with an adult-only notice posted at the box office.",
+          ideology: .moderate),
         AlignmentQuizChoice(
-          id: "ps-1-con", text: "Keep boulevards brightly lit for commerce and order.",
+          id: "ps-1-con",
+          text: "Enforce public decency bylaws and fine theaters that cross the line.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "ps-1-rea", text: "Enforce a strict curfew and extinguish lamps at nine.",
+          id: "ps-1-rea",
+          text: "Padlock the playhouse and arrest the playwright for sedition.",
           ideology: .reactionary),
       ]
     ),
     AlignmentQuizQuestion(
       id: "ps-2",
       category: .publicSpectacle,
-      prompt: "Should the city endow every citizen with a complimentary brass monocle?",
+      prompt:
+        "One press baron just bought all nine morning broadsheets and prints only his own speeches.",
       choices: [
         AlignmentQuizChoice(
-          id: "ps-2-rad", text: "Melt gilded monocles into communal telescopes.", ideology: .radical
-        ),
+          id: "ps-2-rad",
+          text: "Break up the syndicate and hand three presses to worker newsrooms.",
+          ideology: .radical),
         AlignmentQuizChoice(
-          id: "ps-2-lib", text: "Yes—universal optical flair elevates civic discourse.",
+          id: "ps-2-lib",
+          text: "Enforce antitrust caps so no owner can hold more than two papers.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "ps-2-mod", text: "Offer discounted spectacles through local opticians.",
+          id: "ps-2-mod",
+          text: "Mandate equal-time rebuttal columns and transparent ad ledgers.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "ps-2-con", text: "Citizens should purchase their own haberdashery.",
+          id: "ps-2-con",
+          text: "Let readers vote with their pennies and launch rival broadsheets.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "ps-2-rea", text: "Monocles belong solely to titled magistrates.",
+          id: "ps-2-rea",
+          text: "Charter one official state gazette to keep public news disciplined.",
           ideology: .reactionary),
       ]
     ),
     AlignmentQuizQuestion(
       id: "ps-3",
       category: .publicSpectacle,
-      prompt: "Industrialists want surrealist daydreams zoned strictly to the harbor ward.",
+      prompt:
+        "Should taxpayers subsidize avant-garde street murals, or let the art market decide?",
       choices: [
         AlignmentQuizChoice(
-          id: "ps-3-rad", text: "Turn the stock exchange floor into a dream commons.",
+          id: "ps-3-rad",
+          text: "Fund neighborhood mural guilds on every blank factory wall.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "ps-3-lib", text: "Protect daydreaming as a fundamental boulevard right.",
+          id: "ps-3-lib",
+          text: "Award public arts grants through an independent citizen jury.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "ps-3-mod", text: "Mark quiet daydream lanes inside municipal parks.",
+          id: "ps-3-mod",
+          text: "Match private arts donations penny for penny with a modest cap.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "ps-3-con", text: "Keep reveries out of busy commercial intersections.",
+          id: "ps-3-con",
+          text: "End taxpayer art grants and let patrons buy the paintings they love.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "ps-3-rea", text: "Outlaw unscheduled woolgathering during work hours.",
-          ideology: .reactionary),
-      ]
-    ),
-    AlignmentQuizQuestion(
-      id: "ps-4",
-      category: .publicSpectacle,
-      prompt: "Conservatory directors want every harbor foghorn tuned to C minor.",
-      choices: [
-        AlignmentQuizChoice(
-          id: "ps-4-rad", text: "Compose an avant-garde brass symphony for dockworkers.",
-          ideology: .radical),
-        AlignmentQuizChoice(
-          id: "ps-4-lib", text: "Fund harmonic retuning as a public acoustic gift.",
-          ideology: .liberal),
-        AlignmentQuizChoice(
-          id: "ps-4-mod", text: "Tune only passenger ferries and leave freighters loud.",
-          ideology: .moderate),
-        AlignmentQuizChoice(
-          id: "ps-4-con", text: "Prioritize maritime safety over conservatory taste.",
-          ideology: .conservative),
-        AlignmentQuizChoice(
-          id: "ps-4-rea", text: "Mandate classical marches approved by the Admiralty.",
-          ideology: .reactionary),
-      ]
-    ),
-    AlignmentQuizQuestion(
-      id: "ps-5",
-      category: .publicSpectacle,
-      prompt: "A lottery would rotate every bronze civic statue to face a new street each week.",
-      choices: [
-        AlignmentQuizChoice(
-          id: "ps-5-rad", text: "Replace the pedestals with rotating citizen soapboxes.",
-          ideology: .radical),
-        AlignmentQuizChoice(
-          id: "ps-5-lib", text: "Spin them weekly—every ward deserves a bronze wink.",
-          ideology: .liberal),
-        AlignmentQuizChoice(
-          id: "ps-5-mod", text: "Rotate statues once a season during civic parades.",
-          ideology: .moderate),
-        AlignmentQuizChoice(
-          id: "ps-5-con", text: "Leave historical monuments bolted as originally sited.",
-          ideology: .conservative),
-        AlignmentQuizChoice(
-          id: "ps-5-rea", text: "Face all monuments permanently toward the palace.",
+          id: "ps-3-rea",
+          text: "Whitewash modernist murals and commission only classical hero busts.",
           ideology: .reactionary),
       ]
     ),
 
-    // MARK: - Parlor Bureaucracy (5 questions)
+    // MARK: - Power & Courts (3 questions)
     AlignmentQuizQuestion(
       id: "pb-1",
       category: .parlorBureaucracy,
-      prompt: "Regulators propose taxing every adverb sent over provincial telegraph wires.",
+      prompt:
+        "Diamond-cufflink corporate lobbyists crowd parliament halls handing out fat campaign envelopes.",
       choices: [
         AlignmentQuizChoice(
-          id: "pb-1-rad", text: "Open the telegraph lines free to every citizen.",
+          id: "pb-1-rad",
+          text: "Ban all private campaign money and fund elections strictly publicly.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "pb-1-lib", text: "Exempt poets, journalists, and love letters.", ideology: .liberal),
+          id: "pb-1-lib",
+          text: "Cap donations tightly and bar lobbyists from legislative floors.",
+          ideology: .liberal),
         AlignmentQuizChoice(
-          id: "pb-1-mod", text: "Charge a flat per-dispatch fee regardless of grammar.",
+          id: "pb-1-mod",
+          text: "Require real-time public donor ledgers and a two-year cooling rule.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "pb-1-con", text: "Keep private wires free of bureaucratic meddling.",
+          id: "pb-1-con",
+          text: "Keep petitioning open; citizens and guilds may back any candidate.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "pb-1-rea", text: "Require state censors to approve every adjective too.",
+          id: "pb-1-rea",
+          text: "Reserve formal floor counsel for grand chambers of commerce.",
           ideology: .reactionary),
       ]
     ),
     AlignmentQuizQuestion(
       id: "pb-2",
       category: .parlorBureaucracy,
-      prompt: "Reflected citizens in parlor mirrors are demanding inclusion in the census.",
+      prompt:
+        "Police chiefs want secret telegraph wiretaps without asking a judge for a warrant first.",
       choices: [
         AlignmentQuizChoice(
-          id: "pb-2-rad", text: "Enfranchise reflections—every double has a voice.",
+          id: "pb-2-rad",
+          text: "Outlaw secret wiretaps completely and dismantle the spy bureau.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "pb-2-lib", text: "Count them for public library funding, not seats.",
+          id: "pb-2-lib",
+          text: "Require a sworn judicial warrant and notify targets afterward.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "pb-2-mod", text: "Appoint a nonpartisan committee of glassmakers.",
+          id: "pb-2-mod",
+          text: "Require warrants normally, with a forty-eight-hour emergency review.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "pb-2-con", text: "Count only flesh-and-blood taxpayers on the rolls.",
+          id: "pb-2-con",
+          text: "Give prosecutors broad wiretap leeway against organized rackets.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "pb-2-rea", text: "Tax ornate mirrors as luxury contraband.", ideology: .reactionary),
+          id: "pb-2-rea",
+          text: "Authorize permanent warrantless monitoring of all civic wires.",
+          ideology: .reactionary),
       ]
     ),
     AlignmentQuizQuestion(
       id: "pb-3",
       category: .parlorBureaucracy,
-      prompt: "Parliamentary filibusters now run on pressurized espresso machines.",
-      choices: [
-        AlignmentQuizChoice(
-          id: "pb-3-rad", text: "Abolish the upper chamber and brew coffee for all.",
-          ideology: .radical),
-        AlignmentQuizChoice(
-          id: "pb-3-lib", text: "Cap speeches at ten minutes and share the espresso.",
-          ideology: .liberal),
-        AlignmentQuizChoice(
-          id: "pb-3-mod", text: "Limit each caucus to two demitasses per debate.",
-          ideology: .moderate),
-        AlignmentQuizChoice(
-          id: "pb-3-con", text: "Preserve traditional floor rules and kettle tea.",
-          ideology: .conservative),
-        AlignmentQuizChoice(
-          id: "pb-3-rea", text: "Suspend debate altogether when the Chancellor speaks.",
-          ideology: .reactionary),
-      ]
-    ),
-    AlignmentQuizQuestion(
-      id: "pb-4",
-      category: .parlorBureaucracy,
-      prompt: "Voters may soon sing their ballots into brass phonograph horns at noon.",
-      choices: [
-        AlignmentQuizChoice(
-          id: "pb-4-rad", text: "Hold open-air choral assemblies in every square.",
-          ideology: .radical),
-        AlignmentQuizChoice(
-          id: "pb-4-lib", text: "Offer sung, written, and whispered ballot booths.",
-          ideology: .liberal),
-        AlignmentQuizChoice(
-          id: "pb-4-mod", text: "Accept wax cylinders alongside stamped paper slips.",
-          ideology: .moderate),
-        AlignmentQuizChoice(
-          id: "pb-4-con", text: "Stick to quiet, verifiable paper ledgers.", ideology: .conservative
-        ),
-        AlignmentQuizChoice(
-          id: "pb-4-rea", text: "Restrict suffrage to accredited baritones of property.",
-          ideology: .reactionary),
-      ]
-    ),
-    AlignmentQuizQuestion(
-      id: "pb-5",
-      category: .parlorBureaucracy,
       prompt:
-        "Carrier pigeons at the ministry insist on diplomatic immunity for rooftop dispatches.",
+        "Elderly lords hold lifetime seats in the Velvet Senate and veto popular bills from velvet chairs.",
       choices: [
         AlignmentQuizChoice(
-          id: "pb-5-rad", text: "Disband the secret pigeon corps and publish all cables.",
+          id: "pb-3-rad",
+          text: "Abolish the Velvet Senate and elect one recallable people's assembly.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "pb-5-lib", text: "Grant birds whistleblower protection and grain pensions.",
+          id: "pb-3-lib",
+          text: "Replace lifetime appointments with direct elections and term limits.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "pb-5-mod", text: "Issue numbered ankle bands with clear flight charters.",
+          id: "pb-3-mod",
+          text: "Set mandatory retirement ages and let the lower house override vetoes.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "pb-5-con", text: "Audit the dovecote budget and trim idle flocks.",
+          id: "pb-3-con",
+          text: "Keep the upper chamber's long terms as a brake on passing fads.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "pb-5-rea", text: "Place the Pigeon Ministry under martial command.",
+          id: "pb-3-rea",
+          text: "Strengthen hereditary lifetime seats to guard constitutional rank.",
           ideology: .reactionary),
       ]
     ),
 
-    // MARK: - Celestial Customs (5 questions)
+    // MARK: - Borders & Empire (3 questions)
     AlignmentQuizQuestion(
       id: "cc-1",
       category: .celestialCustoms,
-      prompt: "Customs officers want to levy a smoked-glass stamp toll on solar eclipses.",
+      prompt:
+        "Factory owners demand 200% tariffs on cheaper foreign clockwork imports flooding the docks.",
       choices: [
         AlignmentQuizChoice(
-          id: "cc-1-rad", text: "The sky belongs to no treasury—distribute free lenses.",
+          id: "cc-1-rad",
+          text: "Replace trade wars with cross-border labor standards for all workers.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "cc-1-lib", text: "Fund public observatories via a tiny luxury-box fee.",
+          id: "cc-1-lib",
+          text: "Keep ports open and fund retraining grants for displaced machinists.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "cc-1-mod", text: "Sell optional commemorative stamps for collectors.",
+          id: "cc-1-mod",
+          text: "Impose modest temporary duties only against dumped foreign goods.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "cc-1-con", text: "Do not invent absurd excises on natural shadows.",
+          id: "cc-1-con",
+          text: "Raise strong protective tariffs to shield domestic workshops.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "cc-1-rea", text: "Declare totality a royal prerogative under guard.",
+          id: "cc-1-rea",
+          text: "Seal the piers with 200% duties and ban foreign clockwork outright.",
           ideology: .reactionary),
       ]
     ),
     AlignmentQuizQuestion(
       id: "cc-2",
       category: .celestialCustoms,
-      prompt: "The port authority has proposed an excise duty on imported moonlight.",
+      prompt:
+        "Ships of stateless immigrant artisans arrive at the harbor seeking shelter and workshop permits.",
       choices: [
         AlignmentQuizChoice(
-          id: "cc-2-rad", text: "Tear down the customs gates and dance in the silver.",
+          id: "cc-2-rad",
+          text: "Open the harbor wide with immediate citizenship and housing aid.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "cc-2-lib", text: "Exempt rooftop gardens and nocturnal students.", ideology: .liberal
-        ),
+          id: "cc-2-lib",
+          text: "Grant swift asylum, work permits, and language classes at the pier.",
+          ideology: .liberal),
         AlignmentQuizChoice(
-          id: "cc-2-mod", text: "Tax only bottled moonlight sold in apothecaries.",
+          id: "cc-2-mod",
+          text: "Admit vetted artisans under annual quotas tied to local guild needs.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "cc-2-con", text: "Repeal the excise; stick to tangible cargo manifests.",
+          id: "cc-2-con",
+          text: "Tighten border checks and admit only sponsored skilled specialists.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "cc-2-rea", text: "Grant a crown monopoly on all lunar reflection.",
+          id: "cc-2-rea",
+          text: "Build a brass sea wall and turn every foreign vessel back to sea.",
           ideology: .reactionary),
       ]
     ),
     AlignmentQuizQuestion(
       id: "cc-3",
       category: .celestialCustoms,
-      prompt: "Health inspectors recommend a fourteen-day quarantine against passing comet dust.",
+      prompt:
+        "Admirals urge sending ironclad gunboats to seize a rival republic's lucrative spice island.",
       choices: [
         AlignmentQuizChoice(
-          id: "cc-3-rad", text: "Embrace the stardust—eccentric waltzes liberate us.",
+          id: "cc-3-rad",
+          text: "Refuse imperial war, slash the naval budget, and back island self-rule.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "cc-3-lib", text: "Post voluntary advisories and keep dance halls open.",
+          id: "cc-3-lib",
+          text: "Resolve the shipping dispute at an international arbitration court.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "cc-3-mod", text: "Sweep the boulevards gently after the comet passes.",
+          id: "cc-3-mod",
+          text: "Patrol neutral sea lanes while negotiating a joint trade treaty.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "cc-3-con", text: "Issue sensible umbrella guidance without panic.",
+          id: "cc-3-con",
+          text: "Park gunboats offshore to force favorable spice tariffs by leverage.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "cc-3-rea", text: "Shutter all windows and patrol the roofs at dusk.",
+          id: "cc-3-rea",
+          text: "Hoist the imperial flag on the island and annex the entire harbor.",
+          ideology: .reactionary),
+      ]
+    ),
+
+    // MARK: - Land & Industry (3 questions)
+    AlignmentQuizQuestion(
+      id: "li-1",
+      category: .landAndIndustry,
+      prompt:
+        "Coal barons blanket tenement roofs in choking sepia smog while posting record quarterly profits.",
+      choices: [
+        AlignmentQuizChoice(
+          id: "li-1-rad",
+          text: "Shut down dirty pits, fine owners severely, and socialize clean power.",
+          ideology: .radical),
+        AlignmentQuizChoice(
+          id: "li-1-lib",
+          text: "Tax every ton of soot and fund rooftop filters plus asthma clinics.",
+          ideology: .liberal),
+        AlignmentQuizChoice(
+          id: "li-1-mod",
+          text: "Phase in smokestack scrubbers over five years with modest tax credits.",
+          ideology: .moderate),
+        AlignmentQuizChoice(
+          id: "li-1-con",
+          text: "Use voluntary industry pledges so factory output stays competitive.",
+          ideology: .conservative),
+        AlignmentQuizChoice(
+          id: "li-1-rea",
+          text: "Repeal smoke ordinances; soot is the perfume of industrial might.",
           ideology: .reactionary),
       ]
     ),
     AlignmentQuizQuestion(
-      id: "cc-4",
-      category: .celestialCustoms,
-      prompt: "Low-hanging clouds lingering past noon may soon owe coastal anchorage fees.",
+      id: "li-2",
+      category: .landAndIndustry,
+      prompt:
+        "Strip-mining magnates bid millions to buy the city's last royal green park for copper ore.",
       choices: [
         AlignmentQuizChoice(
-          id: "cc-4-rad", text: "Abolish harbor tolls for ships and cumulus alike.",
+          id: "li-2-rad",
+          text: "Forbid mining forever and expand public commons across unused estates.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "cc-4-lib", text: "Credit rain clouds that water municipal parks.", ideology: .liberal
-        ),
+          id: "li-2-lib",
+          text: "Protect the entire park permanently as a civic wildlife sanctuary.",
+          ideology: .liberal),
         AlignmentQuizChoice(
-          id: "cc-4-mod", text: "Charge only thunderheads blocking the lighthouse.",
+          id: "li-2-mod",
+          text: "Keep the park intact and offer regulated leases on barren outer hills.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "cc-4-con", text: "Keep maritime law focused on wooden hulls.",
+          id: "li-2-con",
+          text: "Allow deep-shaft mining on one edge if magnates replant the trees.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "cc-4-rea", text: "Fire ceremonial cannons to disperse unlicensed fog.",
+          id: "li-2-rea",
+          text: "Auction the whole park to the highest syndicate for copper revenue.",
           ideology: .reactionary),
       ]
     ),
     AlignmentQuizQuestion(
-      id: "cc-5",
-      category: .celestialCustoms,
-      prompt: "Officials want nocturnal aurora displays to carry a countersigned municipal ribbon.",
+      id: "li-3",
+      category: .landAndIndustry,
+      prompt:
+        "Mill owners employ ten-year-olds inside roaring steam-powered hat presses to keep prices low.",
       choices: [
         AlignmentQuizChoice(
-          id: "cc-5-rad", text: "Let the northern lights blaze without a single permit.",
+          id: "li-3-rad",
+          text: "Outlaw child labor immediately, jail violators, and fund free schools.",
           ideology: .radical),
         AlignmentQuizChoice(
-          id: "cc-5-lib", text: "Host free civic viewing nights on the hilltops.",
+          id: "li-3-lib",
+          text: "Ban factory shifts under sixteen and deploy surprise mill inspectors.",
           ideology: .liberal),
         AlignmentQuizChoice(
-          id: "cc-5-mod", text: "Publish a friendly municipal sky-watching calendar.",
+          id: "li-3-mod",
+          text: "Bar dangerous machinery under sixteen while allowing light shop chores.",
           ideology: .moderate),
         AlignmentQuizChoice(
-          id: "cc-5-con", text: "Save the ribbon budget for streetcar maintenance.",
+          id: "li-3-con",
+          text: "Let local magistrates and parents set safe apprenticeship hours.",
           ideology: .conservative),
         AlignmentQuizChoice(
-          id: "cc-5-rea", text: "Require formal evening dress for celestial viewing.",
+          id: "li-3-rea",
+          text: "Keep factory floors unregulated; early toil builds sturdy character.",
+          ideology: .reactionary),
+      ]
+    ),
+
+    // MARK: - Health & Welfare (3 questions)
+    AlignmentQuizQuestion(
+      id: "hw-1",
+      category: .healthAndWelfare,
+      prompt:
+        "Snake-oil patent-medicine barons charge a month's wages for clinics while workers go untreated.",
+      choices: [
+        AlignmentQuizChoice(
+          id: "hw-1-rad",
+          text: "Replace for-profit clinics with free universal public hospitals.",
+          ideology: .radical),
+        AlignmentQuizChoice(
+          id: "hw-1-lib",
+          text: "Create a public health option and cap prices on real medicines.",
+          ideology: .liberal),
+        AlignmentQuizChoice(
+          id: "hw-1-mod",
+          text: "Subsidize private coverage for low earners and ban fake tonics.",
+          ideology: .moderate),
+        AlignmentQuizChoice(
+          id: "hw-1-con",
+          text: "Keep hospitals private and rely on fraternal mutual-aid societies.",
+          ideology: .conservative),
+        AlignmentQuizChoice(
+          id: "hw-1-rea",
+          text: "End medical licensing boards and let buyers judge every tonic.",
+          ideology: .reactionary),
+      ]
+    ),
+    AlignmentQuizQuestion(
+      id: "hw-2",
+      category: .healthAndWelfare,
+      prompt:
+        "Working apprentices are buried under crushing academy tuition debts owed to gilded lenders.",
+      choices: [
+        AlignmentQuizChoice(
+          id: "hw-2-rad",
+          text: "Cancel all student debts and make every trade academy tuition-free.",
+          ideology: .radical),
+        AlignmentQuizChoice(
+          id: "hw-2-lib",
+          text: "Forgive debt for working families and cap loan interest near zero.",
+          ideology: .liberal),
+        AlignmentQuizChoice(
+          id: "hw-2-mod",
+          text: "Tie monthly payments to actual wages and expand need-based grants.",
+          ideology: .moderate),
+        AlignmentQuizChoice(
+          id: "hw-2-con",
+          text: "Honor signed contracts; taxpayers should not pay private tuition.",
+          ideology: .conservative),
+        AlignmentQuizChoice(
+          id: "hw-2-rea",
+          text: "Garnish delinquent wages and reserve academies for paying families.",
+          ideology: .reactionary),
+      ]
+    ),
+    AlignmentQuizQuestion(
+      id: "hw-3",
+      category: .healthAndWelfare,
+      prompt:
+        "Should the republic fund guaranteed old-age pensions using a steep estate tax on fortunes?",
+      choices: [
+        AlignmentQuizChoice(
+          id: "hw-3-rad",
+          text: "Tax grand estates heavily and guarantee dignified pensions for all.",
+          ideology: .radical),
+        AlignmentQuizChoice(
+          id: "hw-3-lib",
+          text: "Fund a universal social pension with progressive inheritance brackets.",
+          ideology: .liberal),
+        AlignmentQuizChoice(
+          id: "hw-3-mod",
+          text: "Pair modest payroll pensions with tax-favored personal savings books.",
+          ideology: .moderate),
+        AlignmentQuizChoice(
+          id: "hw-3-con",
+          text: "Protect family inheritances and encourage private retirement annuities.",
+          ideology: .conservative),
+        AlignmentQuizChoice(
+          id: "hw-3-rea",
+          text: "Abolish estate taxes; old age is a family duty, not a state stipend.",
           ideology: .reactionary),
       ]
     ),
@@ -593,6 +641,21 @@ public enum AlignmentQuiz {
     let available = allQuestions.filter { $0.category == category }
     let clampedCount = min(max(0, count), available.count)
     return Array(available.prefix(clampedCount))
+  }
+
+  /// Deterministically shuffles a question's 5 choices using a stable FNV-1a hash of `question.id`
+  /// so blind-quiz respondents cannot infer ideology from top-to-bottom choice ordering.
+  public static func shuffledChoices(for question: AlignmentQuizQuestion) -> [AlignmentQuizChoice] {
+    guard question.choices.count > 1 else { return question.choices }
+    var hash: UInt64 = 14_695_981_039_346_656_037
+    for byte in question.id.utf8 {
+      hash ^= UInt64(byte)
+      hash &*= 1_099_511_628_211
+    }
+    var rng = SeededRandomNumberGenerator(seed: hash == 0 ? 1 : hash)
+    var result = question.choices
+    result.shuffle(using: &rng)
+    return result
   }
 
   public static func computeBase(

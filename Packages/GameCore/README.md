@@ -13,7 +13,7 @@ The package is small and stays flat. Files group like this:
 |---|---|
 | `Ideology`, `Scoring`, `RuleSet` | The circle, who defeats whom, the three-slice dial window, win values and every tunable number. |
 | `MatchState`, `MatchEvent`, `MatchReducer` | A match, what can happen to it (moves, timeouts, forfeits), and the one function that applies it. |
-| `TopicCategory`, `Prompts`, `DebateResponses`, `AlignmentQuiz` | Categories, per-category bases, the turn schedule, written prompts, loyalty-tiered rebuttals and reveal punchlines, and quiz questions. |
+| `TopicCategory`, `PoliticalParty`, `Prompts`, `DebateResponses`, `AlignmentQuiz` | Seven political categories, per-category bases, the 8 satirical 1920s political parties & qualification engine, the turn schedule (5-of-7 with sitting-out priority), 63 written prompts, loyalty & dual-alignment rebuttals and reveal punchlines, and the 21-question blind quiz. |
 | `ComputerOpponent` | The four computer strategies and the seeded random generator. |
 | `RatingSystem`, `RematchSeries`, `PlayerStats` | Pure integer/basis-point handicap rating & 30s computer fallback stakes, Double Down (2×) / REALPOLITIK (3×) Best-of-3 rematch ladder, and O(1) incremental player stats & 10-match privacy-gated report cards. |
 | `CandidateLook`, `CosmeticCatalog`, `TintGamut`, `StageCatalog`, `PassCatalog` | Extensible 9-slot mix-and-match look (`parts` + `emotes` + per-slot custom colors), integer `TintGamut` editorial & WCAG AAA (`>= 7.0:1`) curtain guardrails, modular `StageLook` (theater, podium, lighting, UI chrome, pinwheel finish, additive `curtainColor` & unlockable `signStyleId`) + `StagePreset` sets (`Standard Broadsheet`, `Parlor Emerald Speakeasy`, `Midnight Grand Opera`), semi-annual 11-level Content Pass rules, and honest validation. |
@@ -38,7 +38,7 @@ Why the rules are fair, with the exact balance table, is in
 
 - Every type is `Codable`, `Hashable` and `Sendable`. They are saved on devices and sent to the
   server as they are.
-- Scores are whole half-points: `4`, `2`, `1`, `0`. No `Double` appears anywhere in the package.
+- Scores are whole half-points: `6` (+3.0), `4` (+2.0), `2` (+1.0), `1` (+0.5), `0` (v5 dual personal + party scoring uses `2 / 4 / 6` half-points with First to 15 = `30` half-points; legacy v3/v4 distance scoring uses `4 / 2 / 1`). No `Double` appears anywhere in the package.
 - Tunable numbers live in `RuleSet`, never as literals in the reducer. `RuleSet` carries a
   `version`; raise `currentVersion` when a rule or default changes, so saved and sent rule sets
   can be told apart.

@@ -1,5 +1,5 @@
 public struct RuleSet: Codable, Hashable, Sendable {
-  public static let currentVersion: Int = 4
+  public static let currentVersion: Int = 5
 
   public let version: Int
   public let categoriesPerMatch: Int
@@ -17,6 +17,10 @@ public struct RuleSet: Codable, Hashable, Sendable {
   public let targetHalfPoints: Int?
   public let autoPickOnTimeout: Bool
   public let fastForwardAutoPickThreshold: Int?
+  public let useDualPartyScoring: Bool
+  public let unalignedWinHalfPoints: Int
+  public let personalMatchBonusHalfPoints: Int
+  public let partyMatchBonusHalfPoints: Int
 
   public var turnTimeLimit: Duration? {
     turnTimeLimitMilliseconds.map { .milliseconds($0) }
@@ -38,7 +42,11 @@ public struct RuleSet: Codable, Hashable, Sendable {
     forfeitAfterConsecutiveMisses: Int? = nil,
     targetHalfPoints: Int? = nil,
     autoPickOnTimeout: Bool = false,
-    fastForwardAutoPickThreshold: Int? = nil
+    fastForwardAutoPickThreshold: Int? = nil,
+    useDualPartyScoring: Bool = false,
+    unalignedWinHalfPoints: Int = 2,
+    personalMatchBonusHalfPoints: Int = 2,
+    partyMatchBonusHalfPoints: Int = 2
   ) {
     self.version = version
     self.categoriesPerMatch = categoriesPerMatch
@@ -56,6 +64,10 @@ public struct RuleSet: Codable, Hashable, Sendable {
     self.targetHalfPoints = targetHalfPoints
     self.autoPickOnTimeout = autoPickOnTimeout
     self.fastForwardAutoPickThreshold = fastForwardAutoPickThreshold
+    self.useDualPartyScoring = useDualPartyScoring
+    self.unalignedWinHalfPoints = unalignedWinHalfPoints
+    self.personalMatchBonusHalfPoints = personalMatchBonusHalfPoints
+    self.partyMatchBonusHalfPoints = partyMatchBonusHalfPoints
   }
 
   public init(
@@ -74,7 +86,11 @@ public struct RuleSet: Codable, Hashable, Sendable {
     forfeitAfterConsecutiveMisses: Int? = nil,
     targetHalfPoints: Int? = nil,
     autoPickOnTimeout: Bool = false,
-    fastForwardAutoPickThreshold: Int? = nil
+    fastForwardAutoPickThreshold: Int? = nil,
+    useDualPartyScoring: Bool = false,
+    unalignedWinHalfPoints: Int = 2,
+    personalMatchBonusHalfPoints: Int = 2,
+    partyMatchBonusHalfPoints: Int = 2
   ) {
     let millis: Int? = turnTimeLimit.map { duration in
       let (seconds, attoseconds) = duration.components
@@ -96,7 +112,11 @@ public struct RuleSet: Codable, Hashable, Sendable {
       forfeitAfterConsecutiveMisses: forfeitAfterConsecutiveMisses,
       targetHalfPoints: targetHalfPoints,
       autoPickOnTimeout: autoPickOnTimeout,
-      fastForwardAutoPickThreshold: fastForwardAutoPickThreshold
+      fastForwardAutoPickThreshold: fastForwardAutoPickThreshold,
+      useDualPartyScoring: useDualPartyScoring,
+      unalignedWinHalfPoints: unalignedWinHalfPoints,
+      personalMatchBonusHalfPoints: personalMatchBonusHalfPoints,
+      partyMatchBonusHalfPoints: partyMatchBonusHalfPoints
     )
   }
 
@@ -117,6 +137,10 @@ public struct RuleSet: Codable, Hashable, Sendable {
     case targetHalfPoints
     case autoPickOnTimeout
     case fastForwardAutoPickThreshold
+    case useDualPartyScoring
+    case unalignedWinHalfPoints
+    case personalMatchBonusHalfPoints
+    case partyMatchBonusHalfPoints
   }
 
   public init(from decoder: Decoder) throws {
@@ -142,6 +166,14 @@ public struct RuleSet: Codable, Hashable, Sendable {
       try container.decodeIfPresent(Bool.self, forKey: .autoPickOnTimeout) ?? false
     self.fastForwardAutoPickThreshold = try container.decodeIfPresent(
       Int.self, forKey: .fastForwardAutoPickThreshold)
+    self.useDualPartyScoring =
+      try container.decodeIfPresent(Bool.self, forKey: .useDualPartyScoring) ?? false
+    self.unalignedWinHalfPoints =
+      try container.decodeIfPresent(Int.self, forKey: .unalignedWinHalfPoints) ?? 2
+    self.personalMatchBonusHalfPoints =
+      try container.decodeIfPresent(Int.self, forKey: .personalMatchBonusHalfPoints) ?? 2
+    self.partyMatchBonusHalfPoints =
+      try container.decodeIfPresent(Int.self, forKey: .partyMatchBonusHalfPoints) ?? 2
   }
 
   public static let legacyV3Offline = RuleSet(
@@ -208,6 +240,82 @@ public struct RuleSet: Codable, Hashable, Sendable {
     targetHalfPoints: 24,
     autoPickOnTimeout: true,
     fastForwardAutoPickThreshold: 2
+  )
+
+  public static let v5Offline = RuleSet(
+    version: 5,
+    categoriesPerMatch: 5,
+    questionsPerCategory: 3,
+    standardTurns: 15,
+    maxSuddenDeathTurns: 3,
+    missedTurnOpponentHalfPoints: 2,
+    samePickHalfPoints: 0,
+    turnTimeLimitMilliseconds: nil,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: 30,
+    autoPickOnTimeout: true,
+    fastForwardAutoPickThreshold: 2,
+    useDualPartyScoring: true,
+    unalignedWinHalfPoints: 2,
+    personalMatchBonusHalfPoints: 2,
+    partyMatchBonusHalfPoints: 2
+  )
+
+  public static let v5Online = RuleSet(
+    version: 5,
+    categoriesPerMatch: 5,
+    questionsPerCategory: 3,
+    standardTurns: 15,
+    maxSuddenDeathTurns: 3,
+    missedTurnOpponentHalfPoints: 2,
+    samePickHalfPoints: 0,
+    turnTimeLimitMilliseconds: 20_000,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: 30,
+    autoPickOnTimeout: true,
+    fastForwardAutoPickThreshold: 2,
+    useDualPartyScoring: true,
+    unalignedWinHalfPoints: 2,
+    personalMatchBonusHalfPoints: 2,
+    partyMatchBonusHalfPoints: 2
+  )
+
+  public static let v5PracticeTimed = RuleSet(
+    version: 5,
+    categoriesPerMatch: 5,
+    questionsPerCategory: 3,
+    standardTurns: 15,
+    maxSuddenDeathTurns: 3,
+    missedTurnOpponentHalfPoints: 2,
+    samePickHalfPoints: 0,
+    turnTimeLimitMilliseconds: 20_000,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: 30,
+    autoPickOnTimeout: true,
+    fastForwardAutoPickThreshold: 2,
+    useDualPartyScoring: true,
+    unalignedWinHalfPoints: 2,
+    personalMatchBonusHalfPoints: 2,
+    partyMatchBonusHalfPoints: 2
+  )
+
+  public static let v5PracticeAccessible = RuleSet(
+    version: 5,
+    categoriesPerMatch: 5,
+    questionsPerCategory: 3,
+    standardTurns: 15,
+    maxSuddenDeathTurns: 3,
+    missedTurnOpponentHalfPoints: 2,
+    samePickHalfPoints: 0,
+    turnTimeLimitMilliseconds: 45_000,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: 30,
+    autoPickOnTimeout: true,
+    fastForwardAutoPickThreshold: 2,
+    useDualPartyScoring: true,
+    unalignedWinHalfPoints: 2,
+    personalMatchBonusHalfPoints: 2,
+    partyMatchBonusHalfPoints: 2
   )
 
   public static let standardOffline = legacyV3Offline

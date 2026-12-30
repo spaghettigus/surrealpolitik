@@ -10,6 +10,7 @@ public struct PartyRevealView: View {
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var isConfirmingRetake = false
 
   public init(model: MatchFlowModel, isActive: Bool = true) {
     self.model = model
@@ -46,7 +47,7 @@ public struct PartyRevealView: View {
         )
 
         VStack(spacing: 0) {
-          dossierCard(isCompactSE: isCompactSE)
+          dossierCard(isCompactSE: isCompactSE, isRegular: isRegular)
             .frame(maxWidth: contentMaxW, maxHeight: .infinity)
             .padding(.horizontal, isCompactSE ? 10 : 14)
             .padding(.top, isCompactSE ? 6 : 10)
@@ -62,14 +63,37 @@ public struct PartyRevealView: View {
         }
       }
     }
+    .confirmationDialog(
+      "Retake Alignment Quiz?",
+      isPresented: $isConfirmingRetake,
+      titleVisibility: .visible
+    ) {
+      Button("Retake Quiz", role: .destructive) {
+        model.retakeQuizFromReveal()
+      }
+      Button("Keep Results", role: .cancel) {}
+    } message: {
+      Text("Your 21 quiz answers and current platform tally will be cleared.")
+    }
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .sensoryFeedback(.selection, trigger: model.wheelTickHapticCount) { _, _ in
       !reduceMotion
     }
   }
 
-  private func dossierCard(isCompactSE: Bool) -> some View {
+  private func dossierCard(isCompactSE: Bool, isRegular: Bool) -> some View {
     let eval = evaluation
+    let rules = RuleSet.v5Offline
+    let personalWinText = HalfPointFormatter.formatCompactWin(
+      rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
+    )
+    let partyWinText = HalfPointFormatter.formatCompactWin(
+      rules.unalignedWinHalfPoints + rules.partyMatchBonusHalfPoints
+    )
+    let stackedWinText = HalfPointFormatter.formatCompactWin(
+      rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
+        + rules.partyMatchBonusHalfPoints
+    )
     let eligibleStatuses = eval.partyStatuses.filter(\.isQualified)
     let lockedStatuses = eval.partyStatuses.filter { !$0.isQualified }
 
@@ -102,7 +126,7 @@ public struct PartyRevealView: View {
       // Scrollable dossier core
       ScrollView {
         VStack(alignment: .leading, spacing: isCompactSE ? 12 : 14) {
-          topSummaryBand(eval: eval, isCompactSE: isCompactSE)
+          topSummaryBand(eval: eval, isCompactSE: isCompactSE, isRegular: isRegular)
 
           VStack(alignment: .leading, spacing: 8) {
             Text("CHOOSE YOUR POLITICAL PARTY")
@@ -111,7 +135,7 @@ public struct PartyRevealView: View {
               .foregroundStyle(theme.palette.youGoldDeep)
 
             Text(
-              "Win a turn on your Personal Base (★) for +2, your Party Line (⚑) for +2, or stack both (★⚑) for +3."
+              "Win a turn on your Personal Base (★) for \(personalWinText), your Party Line (⚑) for \(partyWinText), or stack both (★⚑) for \(stackedWinText)."
             )
             .font(theme.typography.questionDetail)
             .foregroundStyle(theme.palette.inkSecondary)
@@ -121,7 +145,9 @@ public struct PartyRevealView: View {
               eligiblePartyCard(
                 status: status,
                 eval: eval,
+                stackedWinText: stackedWinText,
                 isSelected: status.party.id == selectedPartyId,
+                isRecommended: status.party.id == eval.recommendedParty.id,
                 isCompactSE: isCompactSE
               )
             }
@@ -163,7 +189,7 @@ public struct PartyRevealView: View {
       // Pinned 2-control bottom action row (action-row compliant: Retake | Claim Ticket)
       HStack(spacing: 10) {
         Button {
-          model.retakeQuizFromReveal()
+          isConfirmingRetake = true
         } label: {
           BroadsheetButtonLabel("Retake", role: .secondary)
         }
@@ -186,9 +212,13 @@ public struct PartyRevealView: View {
     }
   }
 
-  private func topSummaryBand(eval: QuizEvaluation, isCompactSE: Bool) -> some View {
+  private func topSummaryBand(
+    eval: QuizEvaluation,
+    isCompactSE: Bool,
+    isRegular: Bool
+  ) -> some View {
     let compassFraction = min(1.0, max(0.0, CGFloat(eval.compassTotal) / 28.0))
-    let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: isCompactSE ? 4 : 7)
+    let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: isRegular ? 7 : 4)
 
     return VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 12) {
@@ -246,16 +276,16 @@ public struct PartyRevealView: View {
           .frame(height: 7)
 
           HStack {
-            Text("RADICAL (0)")
-            Spacer()
-            Text("MODERATE (14)")
-            Spacer()
-            Text("REACTIONARY (28)")
+            Text(isRegular ? "RADICAL (0)" : "0 · Radical")
+            Spacer(minLength: 4)
+            Text(isRegular ? "MODERATE (14)" : "14 · Mod")
+            Spacer(minLength: 4)
+            Text(isRegular ? "REACTIONARY (28)" : "28 · React.")
           }
           .font(.caption2.weight(.semibold))
           .foregroundStyle(theme.palette.inkMuted)
           .lineLimit(1)
-          .minimumScaleFactor(0.72)
+          .minimumScaleFactor(0.8)
         }
       }
 
@@ -298,7 +328,9 @@ public struct PartyRevealView: View {
   private func eligiblePartyCard(
     status: PartyRequirementStatus,
     eval: QuizEvaluation,
+    stackedWinText: String,
     isSelected: Bool,
+    isRecommended: Bool,
     isCompactSE: Bool
   ) -> some View {
     let party = status.party
@@ -326,6 +358,14 @@ public struct PartyRevealView: View {
             )
 
           VStack(alignment: .leading, spacing: 2) {
+            if isRecommended {
+              Text("BEST MATCH")
+                .font(.caption2.weight(.heavy))
+                .tracking(0.8)
+                .foregroundStyle(theme.palette.youGoldDeep)
+                .accessibilityIdentifier("quizResult.bestMatchKicker")
+            }
+
             HStack(spacing: 6) {
               Text(party.name)
                 .font(theme.typography.sectionHeader)
@@ -354,12 +394,16 @@ public struct PartyRevealView: View {
           }
         }
 
-        HStack(spacing: 6) {
-          Text("\(status.exactMatchCount)/7 personal + party +3 arenas")
+        VStack(alignment: .leading, spacing: 2) {
+          Text("\(status.exactMatchCount) of 7 arenas stack to \(stackedWinText)")
             .font(theme.typography.jewelBadge)
             .monospacedDigit()
             .foregroundStyle(theme.palette.youGoldDeep)
-          Spacer(minLength: 0)
+
+          Text("Gold chips match your personal stance (\(stackedWinText))")
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(theme.palette.inkSecondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
 
         // Compact row of the party's 7 arena stances

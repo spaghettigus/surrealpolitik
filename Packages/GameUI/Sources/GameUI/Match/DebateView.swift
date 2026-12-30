@@ -870,13 +870,15 @@ public struct DebateView: View {
     arena: DebateArenaMetrics,
     bottomSafeInset: CGFloat
   ) -> some View {
+    let isCompactSEDualTrack = isCompactSE && model.resolvedRivalWheelStyle == .dualTrack
     let maxWheelByWidth = containerWidth - (isCompactSE ? 76 : 82)
     let maxWheelByHeight =
       containerHeight * (isCompactSE ? 0.30 : (isRegular ? 0.30 : 0.315))
     let maxCap: CGFloat =
       isRegular ? arena.wheelMaxDiameterRegular : arena.wheelMaxDiameterPhone
     let minDiameter: CGFloat = isCompactSE ? 196 : 238
-    let wheelDiameter = min(max(minDiameter, min(maxWheelByWidth, maxWheelByHeight)), maxCap)
+    let baseWheelDiameter = min(max(minDiameter, min(maxWheelByWidth, maxWheelByHeight)), maxCap)
+    let wheelDiameter = isCompactSEDualTrack ? baseWheelDiameter - 10 : baseWheelDiameter
 
     return TimelineView(
       .periodic(
@@ -1035,10 +1037,10 @@ public struct DebateView: View {
           onTapSlice: { model.tapPinwheelSlice($0) },
           onTapCast: { model.castFocusedIdeology() }
         )
-        .padding(.bottom, isCompactSE ? 6 : 2)
+        .padding(.bottom, isCompactSE ? (isCompactSEDualTrack ? 4 : 6) : 2)
       }
       .frame(maxWidth: contentMaxW)
-      .padding(.top, isCompactSE ? 18 : 22)
+      .padding(.top, isCompactSE ? (isCompactSEDualTrack ? 12 : 18) : 22)
       .dynamicTypeSize(...typeScale.dynamicTypeCap)
     }
     .frame(maxWidth: .infinity)

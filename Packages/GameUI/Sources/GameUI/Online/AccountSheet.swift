@@ -31,7 +31,7 @@ public struct AccountSheet: View {
     ) {
       model.dismissModal()
     } content: {
-      VStack(alignment: .leading, spacing: 14) {
+      VStack(alignment: .leading, spacing: 10) {
         VStack(alignment: .leading, spacing: 4) {
           Text("Account")
             .font(theme.typography.stageTitle)
@@ -72,7 +72,7 @@ public struct AccountSheet: View {
           }
           .scrollIndicators(.visible)
           .scrollBounceBehavior(.basedOnSize)
-          .frame(maxHeight: 352)
+          .frame(maxHeight: 430)
           .overlay(alignment: .bottom) {
             LinearGradient(
               stops: [
@@ -84,6 +84,7 @@ public struct AccountSheet: View {
               endPoint: .bottom
             )
             .frame(height: 28)
+            .padding(.horizontal, 4)
             .allowsHitTesting(false)
           }
         }
@@ -98,7 +99,8 @@ public struct AccountSheet: View {
         .disabled(model.isWorking)
         .accessibilityIdentifier("account.closeButton")
       }
-      .padding(20)
+      .padding(.horizontal, 20)
+      .padding(.vertical, 14)
     }
     .confirmationDialog(
       "Withdraw Online Consent?",
@@ -122,26 +124,46 @@ public struct AccountSheet: View {
   private var accountRowsContent: some View {
     VStack(spacing: 0) {
       if let party = resolvedParty {
-        BroadsheetLedgerRow(
-          title: "Political Party",
-          subtitle: party.name
-        ) {
-          HStack(spacing: 4) {
-            Image(systemName: party.crestSymbol)
-              .font(.caption.weight(.bold))
-              .foregroundStyle(theme.palette.youGoldDeep)
-            Text(party.shortName.uppercased())
-              .font(theme.typography.jewelBadge)
-              .foregroundStyle(theme.palette.youGoldDeep)
+        VStack(spacing: 0) {
+          VStack(alignment: .leading, spacing: 4) {
+            Text("Political Party")
+              .font(theme.typography.sectionHeader)
+              .foregroundStyle(theme.palette.inkPrimary)
+
+            HStack(spacing: 6) {
+              Text(party.name)
+                .font(theme.typography.questionDetail)
+                .foregroundStyle(theme.palette.inkSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
+              HStack(spacing: 3) {
+                Image(systemName: party.crestSymbol)
+                  .font(.caption2.weight(.bold))
+                  .foregroundStyle(theme.palette.youGoldDeep)
+                Text(party.shortName.uppercased())
+                  .font(.caption2.weight(.bold))
+                  .foregroundStyle(theme.palette.youGoldDeep)
+              }
+              .padding(.horizontal, 6)
+              .padding(.vertical, 2)
+              .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 3))
+              .overlay(
+                RoundedRectangle(cornerRadius: 3)
+                  .stroke(theme.palette.youGold.opacity(0.45), lineWidth: 0.75)
+              )
+              .accessibilityIdentifier("account.politicalPartyBadge")
+
+              Spacer(minLength: 0)
+            }
           }
-          .padding(.horizontal, 8)
-          .padding(.vertical, 5)
-          .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 4))
-          .overlay(
-            RoundedRectangle(cornerRadius: 4)
-              .stroke(theme.palette.youGold.opacity(0.45), lineWidth: 1)
-          )
-          .accessibilityIdentifier("account.politicalPartyBadge")
+          .padding(.horizontal, 10)
+          .padding(.vertical, 8)
+          .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading)
+
+          Rectangle()
+            .fill(theme.palette.hairline)
+            .frame(height: theme.metrics.hairlineWidth)
         }
       }
 

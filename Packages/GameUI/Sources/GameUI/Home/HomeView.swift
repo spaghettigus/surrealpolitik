@@ -193,7 +193,7 @@ public struct HomeView: View {
         Button {
           model.openAlignmentQuiz()
         } label: {
-          HStack(spacing: 5) {
+          HStack(spacing: 6) {
             Image(systemName: model.activeParty.crestSymbol)
               .font(.caption2.weight(.bold))
               .foregroundStyle(theme.palette.youGoldDeep)
@@ -202,15 +202,17 @@ public struct HomeView: View {
               .foregroundStyle(theme.palette.inkPrimary)
               .lineLimit(1)
               .minimumScaleFactor(0.78)
+            Image(systemName: "chevron.right")
+              .font(.caption2.weight(.bold))
+              .foregroundStyle(theme.palette.inkSecondary)
           }
-          .padding(.horizontal, 12)
-          .padding(.vertical, 6)
-          .background(theme.palette.controlInactiveFill, in: RoundedRectangle(cornerRadius: 4))
+          .padding(.horizontal, 14)
+          .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 4))
           .overlay(
             RoundedRectangle(cornerRadius: 4)
               .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
           )
-          .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

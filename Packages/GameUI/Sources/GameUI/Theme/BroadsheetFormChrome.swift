@@ -174,9 +174,20 @@ public struct BroadsheetCardBackground: View {
 
 /// Optional front-page gazette masthead bar rendered at the top of `EditorialModalCard` under `.gazette`.
 public struct GazetteMastheadStrip: View {
+  public let kicker: String?
+
   @Environment(\.surrealpolitikTheme) private var theme
 
-  public init() {}
+  public init(kicker: String? = nil) {
+    self.kicker = kicker
+  }
+
+  private var mastheadTitle: String {
+    if let kicker, !kicker.isEmpty {
+      return "THE CHAMBERS GAZETTE · \(kicker.uppercased())"
+    }
+    return "THE CHAMBERS GAZETTE · EDITION 1926"
+  }
 
   public var body: some View {
     VStack(spacing: 3) {
@@ -187,9 +198,9 @@ public struct GazetteMastheadStrip: View {
         .fill(theme.palette.doubleRule)
         .frame(height: 0.75)
 
-      Text("VOL. IV · THE CHAMBERS GAZETTE · 1926")
+      Text(mastheadTitle)
         .font(.system(.caption2, design: .serif, weight: .bold))
-        .tracking(1.1)
+        .tracking(0.9)
         .foregroundStyle(theme.palette.inkSecondary)
         .lineLimit(1)
         .minimumScaleFactor(0.75)
@@ -422,42 +433,56 @@ public struct BroadsheetButtonLabel: View {
 
   @ViewBuilder
   private var buttonBackground: some View {
+    let showsInnerRule = role == .primary || role == .destructive
     switch formStyle {
     case .broadsheet:
       let shape = RoundedRectangle(cornerRadius: 4)
       ZStack {
         shape.fill(fillColor)
-        shape.stroke(
-          outerBorderColor, lineWidth: role == .primary || role == .destructive ? 1.2 : 1.1)
-        shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: 0.75)
+        shape.stroke(outerBorderColor, lineWidth: 1.2)
+        if showsInnerRule {
+          shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: 0.75)
+        }
       }
 
     case .gazette:
       let shape = RoundedRectangle(cornerRadius: 2)
       ZStack {
         shape.fill(fillColor)
-        shape.stroke(outerBorderColor, lineWidth: 1.5)
-        shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: 0.75)
+        shape.stroke(outerBorderColor, lineWidth: showsInnerRule ? 1.5 : 1.2)
+        if showsInnerRule {
+          shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: 0.75)
+        }
       }
 
     case .playbill:
       let shape = ArtDecoBevelShape(cut: 6)
       ZStack {
         shape.fill(fillColor)
-        shape.stroke(outerBorderColor, lineWidth: 1.35)
-        shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: 0.8)
+        shape.stroke(outerBorderColor, lineWidth: showsInnerRule ? 1.35 : 1.2)
+        if showsInnerRule {
+          shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: 0.8)
+        }
       }
     }
   }
 }
 
-/// Inked ballot selection row replacing generic iOS radio circles with squared ballot boxes
-/// (or brass diamonds under `.playbill`) and lifted `controlSelectedFill` elevation.
+/// Selection indicator style for `BroadsheetBallotRow` (multi-select checkbox vs single-select radio).
+public nonisolated enum BroadsheetSelectionStyle: Equatable, Hashable, Sendable {
+  case checkbox
+  case radio
+}
+
+/// Inked ballot selection row honoring `BroadsheetSelectionStyle` (`.checkbox` vs `.radio`),
+/// `BroadsheetFormStyle`, and lifted `vellumElevated` / `controlSelectedFill` surfaces.
 public struct BroadsheetBallotRow: View {
   public let text: String
   public let subtitle: String?
   public let isSelected: Bool
   public let isCompact: Bool
+  public let selectionStyle: BroadsheetSelectionStyle
+  public let verticalPadding: CGFloat?
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.broadsheetFormStyle) private var formStyle
@@ -466,28 +491,53 @@ public struct BroadsheetBallotRow: View {
     text: String,
     subtitle: String? = nil,
     isSelected: Bool,
-    isCompact: Bool = false
+    isCompact: Bool = false,
+    selectionStyle: BroadsheetSelectionStyle = .checkbox,
+    verticalPadding: CGFloat? = nil
   ) {
     self.text = text
     self.subtitle = subtitle
     self.isSelected = isSelected
     self.isCompact = isCompact
+    self.selectionStyle = selectionStyle
+    self.verticalPadding = verticalPadding
   }
 
-  private var indicatorSymbol: String {
-    switch formStyle {
-    case .broadsheet, .gazette:
-      isSelected ? "checkmark.square.fill" : "square"
-    case .playbill:
-      isSelected ? "diamond.fill" : "diamond"
+  @ViewBuilder
+  private var selectionIndicator: some View {
+    let iconColor = isSelected ? theme.palette.youGoldDeep : theme.palette.inkSecondary
+    switch (formStyle, selectionStyle) {
+    case (.playbill, .radio):
+      ZStack {
+        Image(systemName: "diamond")
+          .font(.subheadline.weight(.bold))
+        if isSelected {
+          Image(systemName: "diamond.fill")
+            .font(.system(size: 7, weight: .bold))
+        }
+      }
+      .foregroundStyle(iconColor)
+
+    case (.playbill, .checkbox):
+      Image(systemName: isSelected ? "diamond.fill" : "diamond")
+        .font(.subheadline.weight(.bold))
+        .foregroundStyle(iconColor)
+
+    case (.broadsheet, .radio), (.gazette, .radio):
+      Image(systemName: isSelected ? "inset.filled.circle" : "circle")
+        .font(.subheadline.weight(.bold))
+        .foregroundStyle(iconColor)
+
+    case (.broadsheet, .checkbox), (.gazette, .checkbox):
+      Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+        .font(.subheadline.weight(.bold))
+        .foregroundStyle(iconColor)
     }
   }
 
   public var body: some View {
     HStack(spacing: 10) {
-      Image(systemName: indicatorSymbol)
-        .font(.subheadline.weight(.bold))
-        .foregroundStyle(isSelected ? theme.palette.youGoldDeep : theme.palette.inkMuted)
+      selectionIndicator
         .accessibilityHidden(true)
 
       VStack(alignment: .leading, spacing: 2) {
@@ -513,7 +563,7 @@ public struct BroadsheetBallotRow: View {
       Spacer(minLength: 4)
     }
     .padding(.horizontal, 12)
-    .padding(.vertical, isCompact ? 7 : 10)
+    .padding(.vertical, verticalPadding ?? (isCompact ? 7 : 10))
     .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading)
     .background {
       rowBackground
@@ -522,7 +572,7 @@ public struct BroadsheetBallotRow: View {
 
   @ViewBuilder
   private var rowBackground: some View {
-    let fill = isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill
+    let fill = isSelected ? theme.palette.controlSelectedFill : theme.palette.vellumElevated
     let stroke = isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline
     let lineWidth: CGFloat = isSelected ? 1.6 : 1.0
 

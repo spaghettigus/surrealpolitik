@@ -39,12 +39,10 @@ public struct EditorialModalCard<Content: View>: View {
 
       VStack(spacing: 0) {
         if formStyle == .gazette {
-          GazetteMastheadStrip()
+          GazetteMastheadStrip(kicker: kicker)
             .padding(.horizontal, 16)
-            .padding(.top, 12)
-        }
-
-        if let kicker, !kicker.isEmpty {
+            .padding(.top, 10)
+        } else if let kicker, !kicker.isEmpty {
           HStack(spacing: 6) {
             Text(kicker.uppercased())
               .font(theme.typography.jewelBadge)
@@ -55,7 +53,7 @@ public struct EditorialModalCard<Content: View>: View {
             Spacer(minLength: 0)
           }
           .padding(.horizontal, 20)
-          .padding(.top, formStyle == .gazette ? 8 : 16)
+          .padding(.top, 16)
           .padding(.bottom, -6)
         }
 

@@ -119,7 +119,9 @@ public struct BrassPinwheelView: View {
     let radius = diameter * 0.5
     let hubDiameter = diameter * 0.24
     let isDarkDial = theme.pinwheel.isDarkDial
-    let topPad: CGFloat = 26
+    let hasStackedTopBadge =
+      opponentAnchorSlot?.offset == 0 && bonusBadge(for: anchor) != nil
+    let topPad: CGFloat = hasStackedTopBadge ? 34 : 26
     let bottomPad: CGFloat = diameter < 220 ? 14 : 12
     let sidePad: CGFloat = 28
     let centerYOffset = (topPad - bottomPad) * 0.5
@@ -132,7 +134,7 @@ public struct BrassPinwheelView: View {
       ZStack {
         // 1. Heirloom 1920s Brass Bezel + 5-Wedge Lithograph Disc + Rival Cobalt Outer Arc
         ZStack {
-          // 216° Rival Cobalt Active Arc cleanly outside the brass bezel
+          // 216° Rival Cobalt Active Arc cleanly outside the brass bezel (crisp solid stroke in both styles)
           if let oppSlot = opponentAnchorSlot {
             RivalActiveArcShape(
               startAngle: .degrees(oppSlot.centerDegrees - 108.0),
@@ -141,9 +143,8 @@ public struct BrassPinwheelView: View {
             .stroke(
               theme.palette.oppCobalt,
               style: StrokeStyle(
-                lineWidth: 4.5,
-                lineCap: .round,
-                dash: wheelStyle == .outerArc ? [] : [8, 4]
+                lineWidth: wheelStyle == .dualTrack ? 4.0 : 4.5,
+                lineCap: .round
               )
             )
             .frame(width: diameter + 19, height: diameter + 19)
@@ -209,15 +210,15 @@ public struct BrassPinwheelView: View {
             wedgeVisual(for: slot, isDarkDial: isDarkDial)
           }
 
-          // Option B (`dualTrack`): Cobalt inner-edge rim highlight along the rival's 3 active wedges
+          // Option B (`dualTrack`): Subtle solid cobalt inner-rim tick along the rival's 3 active wedges
           if wheelStyle == .dualTrack, let oppSlot = opponentAnchorSlot {
             RivalActiveArcShape(
               startAngle: .degrees(oppSlot.centerDegrees - 106.0),
               endAngle: .degrees(oppSlot.centerDegrees + 106.0)
             )
             .stroke(
-              theme.palette.oppCobalt.opacity(0.88),
-              style: StrokeStyle(lineWidth: 3.0, lineCap: .butt)
+              theme.palette.oppCobalt.opacity(0.85),
+              style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
             )
             .frame(width: diameter - 6, height: diameter - 6)
             .allowsHitTesting(false)
@@ -278,8 +279,9 @@ public struct BrassPinwheelView: View {
             .offset(y: centerYOffset)
         }
 
-        // 5. Rival Anchor Diamond Pointer (◆ + compact RIVAL badge) along the cobalt outer arc
-        if let oppSlot = opponentAnchorSlot {
+        // 5. Rival Anchor Diamond Pointer pinned dead-center on oppSlot.centerDegrees
+        //    (when a bonus jewel sits on the same slot, they stack cleanly together in step 6)
+        if let oppSlot = opponentAnchorSlot, bonusBadge(for: oppSlot.ideology) == nil {
           rivalAnchorPointer(slot: oppSlot, radius: radius)
             .offset(y: centerYOffset)
             .allowsHitTesting(false)
@@ -289,10 +291,16 @@ public struct BrassPinwheelView: View {
         // 6. Upright outer-rim bonus jewels tucked cleanly along outer arcs
         ForEach(slots) { slot in
           if let badge = bonusBadge(for: slot.ideology) {
-            outerRimBonusBadge(badge, slot: slot, radius: radius)
-              .offset(y: centerYOffset)
-              .allowsHitTesting(false)
-              .accessibilityHidden(true)
+            let isSameSlotAsRival = opponentAnchorSlot?.offset == slot.offset
+            outerRimBonusBadge(
+              badge,
+              slot: slot,
+              radius: radius,
+              includeRivalChip: isSameSlotAsRival
+            )
+            .offset(y: centerYOffset)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
           }
         }
       }
@@ -310,21 +318,21 @@ public struct BrassPinwheelView: View {
       opponentOptions.isEmpty
       ? oppAnchor.availableDialOptions
       : opponentOptions
-    let openText = openList.map(\.shortAbbreviation).joined(separator: " · ")
+    let openText = openList.map(\.shortAbbreviation).joined(separator: ", ")
 
-    return HStack(spacing: 5) {
+    return HStack(spacing: 4) {
       Image(systemName: "diamond.fill")
-        .font(.system(size: 7.5, weight: .bold))
+        .font(.system(size: 7.0, weight: .bold))
         .foregroundStyle(theme.palette.oppCobalt)
 
-      Text("RIVAL: \(oppAnchor.displayName.uppercased()) · OPEN: \(openText)")
-        .font(.caption2.weight(.bold))
+      Text("Rival on \(oppAnchor.displayName) · Can play \(openText)")
+        .font(.system(size: 9.5, weight: .semibold))
         .foregroundStyle(theme.palette.inkPrimary)
         .lineLimit(1)
         .minimumScaleFactor(0.76)
     }
     .padding(.horizontal, 10)
-    .padding(.vertical, 3)
+    .padding(.vertical, 2.5)
     .background(theme.palette.oppCobaltSurface, in: Capsule())
     .overlay(Capsule().stroke(theme.palette.oppCobalt.opacity(0.55), lineWidth: 1))
     .accessibilityIdentifier("pinwheel.rivalSummaryStrip")
@@ -332,15 +340,8 @@ public struct BrassPinwheelView: View {
 
   // MARK: - Rival Anchor Diamond Pointer
 
-  private func rivalAnchorPointer(slot: SliceSlot, radius: CGFloat) -> some View {
-    let hasBonusOnSameSlot = bonusBadge(for: slot.ideology) != nil
-    let angleOffset: Double = hasBonusOnSameSlot ? (slot.offset >= 0 ? 18.0 : -18.0) : 0.0
-    let rad = (slot.centerDegrees + angleOffset) * .pi / 180.0
-    let pointerRadius = radius + 12.5
-    let x = cos(rad) * pointerRadius
-    let y = sin(rad) * pointerRadius
-
-    return HStack(spacing: 2.5) {
+  private var rivalAnchorChip: some View {
+    HStack(spacing: 2.5) {
       Image(systemName: "diamond.fill")
         .font(.system(size: 7.5, weight: .bold))
       Text("RIVAL")
@@ -354,7 +355,17 @@ public struct BrassPinwheelView: View {
     .overlay(Capsule().stroke(theme.pinwheel.jewelBorder, lineWidth: 1.5))
     .shadow(color: .black.opacity(0.16), radius: 3, y: 1)
     .fixedSize()
-    .offset(x: x, y: y)
+  }
+
+  private func rivalAnchorPointer(slot: SliceSlot, radius: CGFloat) -> some View {
+    let rad = slot.centerDegrees * .pi / 180.0
+    let pointerRadius = radius + 12.5
+    let x = cos(rad) * pointerRadius
+    let y = sin(rad) * pointerRadius
+
+    return
+      rivalAnchorChip
+      .offset(x: x, y: y)
   }
 
   // MARK: - Polar Hit Mapping
@@ -673,6 +684,25 @@ public struct BrassPinwheelView: View {
     case shared(youLabel: String, oppLabel: String)
   }
 
+  private var personalWinText: String {
+    HalfPointFormatter.formatCompactWin(
+      rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
+    )
+  }
+
+  private var partyWinText: String {
+    HalfPointFormatter.formatCompactWin(
+      rules.unalignedWinHalfPoints + rules.partyMatchBonusHalfPoints
+    )
+  }
+
+  private var stackedWinText: String {
+    HalfPointFormatter.formatCompactWin(
+      rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
+        + rules.partyMatchBonusHalfPoints
+    )
+  }
+
   private func bonusBadge(for ideology: Ideology) -> BonusBadge? {
     if !rules.useDualPartyScoring {
       let isYou = ideology == playerBase
@@ -690,17 +720,17 @@ public struct BrassPinwheelView: View {
 
     let youTag: String? =
       switch (youPersonal, youParty) {
-      case (true, true): "YOU ★⚑ +3"
-      case (true, false): "YOU ★ +2"
-      case (false, true): "PARTY ⚑ +2"
+      case (true, true): "YOU ★⚑ \(stackedWinText)"
+      case (true, false): "YOU ★ \(personalWinText)"
+      case (false, true): "PARTY ⚑ \(partyWinText)"
       case (false, false): nil
       }
 
     let oppTag: String? =
       switch (oppPersonal, oppParty) {
-      case (true, true): "OPP ★⚑ +3"
-      case (true, false): "OPP ★ +2"
-      case (false, true): "OPP ⚑ +2"
+      case (true, true): "OPP ★⚑ \(stackedWinText)"
+      case (true, false): "OPP ★ \(personalWinText)"
+      case (false, true): "OPP ⚑ \(partyWinText)"
       case (false, false): nil
       }
 
@@ -708,15 +738,15 @@ public struct BrassPinwheelView: View {
     case (let y?, let o?):
       let compactYou: String =
         switch (youPersonal, youParty) {
-        case (true, true): "YOU +3"
-        case (true, false): "★ +2"
-        default: "⚑ +2"
+        case (true, true): "YOU \(stackedWinText)"
+        case (true, false): "★ \(personalWinText)"
+        default: "⚑ \(partyWinText)"
         }
       let compactOpp: String =
         switch (oppPersonal, oppParty) {
-        case (true, true): "OPP +3"
-        case (true, false): "★ +2"
-        default: "⚑ +2"
+        case (true, true): "OPP \(stackedWinText)"
+        case (true, false): "★ \(personalWinText)"
+        default: "⚑ \(partyWinText)"
         }
       _ = (y, o)
       return .shared(youLabel: compactYou, oppLabel: compactOpp)
@@ -732,14 +762,15 @@ public struct BrassPinwheelView: View {
   private func outerRimBonusBadge(
     _ badge: BonusBadge,
     slot: SliceSlot,
-    radius: CGFloat
+    radius: CGFloat,
+    includeRivalChip: Bool = false
   ) -> some View {
     let x: CGFloat
     let y: CGFloat
     switch slot.offset {
     case 0:
       x = 0
-      y = -(radius + 12)
+      y = -(radius + (includeRivalChip ? 18 : 12))
     case -1:
       x = -(radius + 7)
       y = -(radius * 0.56)
@@ -754,7 +785,7 @@ public struct BrassPinwheelView: View {
       y = radius * 0.62
     }
 
-    return Group {
+    let badgePill = Group {
       switch badge {
       case .youOnly(let label):
         Text(label)
@@ -798,6 +829,14 @@ public struct BrassPinwheelView: View {
     }
     .lineLimit(1)
     .fixedSize()
+
+    return VStack(spacing: 2) {
+      badgePill
+      if includeRivalChip {
+        rivalAnchorChip
+      }
+    }
+    .fixedSize()
     .offset(x: x, y: y)
   }
 
@@ -809,16 +848,17 @@ public struct BrassPinwheelView: View {
       rules: rules
     )
     let compactWin = HalfPointFormatter.formatCompactWin(winPts)
-    let isRivalLocked = !rivalOpenSet.isEmpty && !rivalOpenSet.contains(slot.ideology)
+    let hasRivalWheel = !rivalOpenSet.isEmpty
+    let isRivalLocked = hasRivalWheel && !rivalOpenSet.contains(slot.ideology)
     var parts = [slot.ideology.displayName]
 
     if rules.useDualPartyScoring {
       if slot.ideology == playerBase && slot.ideology == playerPartyBase {
-        parts.append("your personal and party base, plus 3 on win")
+        parts.append("your personal and party base, win \(stackedWinText)")
       } else if slot.ideology == playerBase {
-        parts.append("your personal base, plus 2 on win")
+        parts.append("your personal base, win \(personalWinText)")
       } else if slot.ideology == playerPartyBase {
-        parts.append("your party base, plus 2 on win")
+        parts.append("your party base, win \(partyWinText)")
       }
       if slot.ideology == opponentBase && slot.ideology == opponentPartyBase {
         parts.append("rival personal and party base")
@@ -836,6 +876,10 @@ public struct BrassPinwheelView: View {
       parts.append("rival center anchor")
     }
 
+    if hasRivalWheel {
+      parts.append(isRivalLocked ? "locked on rival's wheel" : "open on rival's wheel")
+    }
+
     if !slot.isActive {
       parts.append("locked this turn")
       if let focused {
@@ -843,7 +887,7 @@ public struct BrassPinwheelView: View {
           focused.defeats(slot.ideology)
           ? "your focused pick wins against this"
           : "your focused pick loses to this"
-        parts.append(isRivalLocked ? "\(matchup), currently locked on rival's wheel" : matchup)
+        parts.append(matchup)
       }
     } else if isFocused {
       parts.append("focused, win \(compactWin), tap again to cast")
@@ -852,8 +896,7 @@ public struct BrassPinwheelView: View {
         focused.defeats(slot.ideology)
         ? "your focused pick wins against this"
         : "your focused pick loses to this"
-      let suffix = isRivalLocked ? ", currently locked on rival's wheel" : ""
-      parts.append("\(matchup)\(suffix), tap to preview \(slot.ideology.displayName)")
+      parts.append("\(matchup), tap to preview \(slot.ideology.displayName)")
     } else {
       parts.append("available, win \(compactWin), tap to preview")
     }

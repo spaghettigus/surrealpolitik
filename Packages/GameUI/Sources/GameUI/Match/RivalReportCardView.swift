@@ -323,13 +323,13 @@ public struct RivalReportCardView: View {
   }
 
   private func formatBps(_ bps: Int?) -> String {
-    guard let bps else { return "—" }
+    guard let bps else { return "-" }
     let pct = (bps + 50) / 100
     return "\(pct)%"
   }
 
   private func formatPace(_ ms: Int?) -> String {
-    guard let ms else { return "—" }
+    guard let ms else { return "-" }
     let tenths = (ms + 50) / 100
     return "\(tenths / 10).\(tenths % 10)s"
   }

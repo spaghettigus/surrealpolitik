@@ -178,7 +178,7 @@ public struct ReportPlayerSheet: View {
           Button {
             selectedReason = reason
           } label: {
-            BroadsheetBallotRow(text: title, isSelected: isSelected)
+            BroadsheetBallotRow(text: title, isSelected: isSelected, selectionStyle: .radio)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier(

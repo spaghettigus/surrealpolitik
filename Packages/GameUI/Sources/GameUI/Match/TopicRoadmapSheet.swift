@@ -228,7 +228,11 @@ public struct TopicRoadmapSheet: View {
       return "\(prefix) ★ \(personal.shortAbbreviation.uppercased())"
     }
     if personal == party {
-      return "\(prefix) ★⚑ \(personal.shortAbbreviation.uppercased()) +3"
+      let stackedWin = HalfPointFormatter.formatCompactWin(
+        rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
+          + rules.partyMatchBonusHalfPoints
+      )
+      return "\(prefix) ★⚑ \(personal.shortAbbreviation.uppercased()) \(stackedWin)"
     }
     return
       "\(prefix) ★ \(personal.shortAbbreviation.uppercased()) · ⚑ \(party.shortAbbreviation.uppercased())"

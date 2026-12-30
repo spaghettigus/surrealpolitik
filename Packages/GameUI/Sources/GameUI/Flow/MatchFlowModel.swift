@@ -146,37 +146,36 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
       if arg == "--surrealpolitik-seed", index + 1 < arguments.count {
         seed = UInt64(arguments[index + 1])
         index += 2
+        continue
       } else if arg == "--surrealpolitik-stage", index + 1 < arguments.count {
         stage = arguments[index + 1]
         index += 2
-      } else if arg == "--surrealpolitik-arena-preset", index + 1 < arguments.count {
-        #if DEBUG
-          preset = arguments[index + 1]
-        #endif
-        index += 2
-      } else if arg == "--surrealpolitik-curtain-tint", index + 1 < arguments.count {
-        #if DEBUG
-          tint = arguments[index + 1]
-        #endif
-        index += 2
-      } else if arg == "--surrealpolitik-form-style", index + 1 < arguments.count {
-        #if DEBUG
-          formStyle = arguments[index + 1]
-        #endif
-        index += 2
-      } else if arg == "--surrealpolitik-wheel-style", index + 1 < arguments.count {
-        #if DEBUG
-          wheelStyle = arguments[index + 1]
-        #endif
-        index += 2
-      } else if arg == "--surrealpolitik-chrome", index + 1 < arguments.count {
-        #if DEBUG
-          chromeOverride = arguments[index + 1]
-        #endif
-        index += 2
-      } else {
-        index += 1
+        continue
       }
+      #if DEBUG
+        if arg == "--surrealpolitik-arena-preset", index + 1 < arguments.count {
+          preset = arguments[index + 1]
+          index += 2
+          continue
+        } else if arg == "--surrealpolitik-curtain-tint", index + 1 < arguments.count {
+          tint = arguments[index + 1]
+          index += 2
+          continue
+        } else if arg == "--surrealpolitik-form-style", index + 1 < arguments.count {
+          formStyle = arguments[index + 1]
+          index += 2
+          continue
+        } else if arg == "--surrealpolitik-wheel-style", index + 1 < arguments.count {
+          wheelStyle = arguments[index + 1]
+          index += 2
+          continue
+        } else if arg == "--surrealpolitik-chrome", index + 1 < arguments.count {
+          chromeOverride = arguments[index + 1]
+          index += 2
+          continue
+        }
+      #endif
+      index += 1
     }
 
     return MatchLaunchConfiguration(
@@ -873,16 +872,28 @@ public final class MatchFlowModel {
   public var revealSubtitle: String {
     guard let res = lastResolution else { return "" }
     if rules.useDualPartyScoring {
+      let unalignedWin = HalfPointFormatter.formatCompactWin(rules.unalignedWinHalfPoints)
+      let personalWin = HalfPointFormatter.formatCompactWin(
+        rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
+      )
+      let partyWin = HalfPointFormatter.formatCompactWin(
+        rules.unalignedWinHalfPoints + rules.partyMatchBonusHalfPoints
+      )
+      let stackedWin = HalfPointFormatter.formatCompactWin(
+        rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
+          + rules.partyMatchBonusHalfPoints
+      )
       switch res.winner {
       case .you:
         if let move = res.yourMove {
           switch DebateResponses.dualAlignment(
             pick: move, categoryBase: res.yourBase, partyBase: res.yourPartyBase)
           {
-          case .alignedBoth: return "Personal base and party line stacked for +3!"
-          case .personalOnly: return "Your personal stance carried the floor for +2."
-          case .partyOnly: return "Holding the party line earned +2."
-          case .crossedBoth: return "Outmaneuvered the opposition across the aisle for +1."
+          case .alignedBoth: return "Personal base and party line stacked for \(stackedWin)!"
+          case .personalOnly: return "Your personal stance carried the floor for \(personalWin)."
+          case .partyOnly: return "Holding the party line earned \(partyWin)."
+          case .crossedBoth:
+            return "Outmaneuvered the opposition across the aisle for \(unalignedWin)."
           }
         }
         return "Outmaneuvered the opposition on the floor."
@@ -891,9 +902,9 @@ public final class MatchFlowModel {
           switch DebateResponses.dualAlignment(
             pick: move, categoryBase: res.opponentBase, partyBase: res.opponentPartyBase)
           {
-          case .alignedBoth: return "Their personal base and party line stacked for +3."
-          case .personalOnly: return "Their personal stance carried the floor for +2."
-          case .partyOnly: return "Their party line earned +2."
+          case .alignedBoth: return "Their personal base and party line stacked for \(stackedWin)."
+          case .personalOnly: return "Their personal stance carried the floor for \(personalWin)."
+          case .partyOnly: return "Their party line earned \(partyWin)."
           case .crossedBoth: return "Regroup on the next rotation."
           }
         }
@@ -2639,9 +2650,9 @@ public final class MatchFlowModel {
         }
         let eval = PoliticalPartyCatalog.evaluateQuiz(answersByCategory: answers)
         playerBases = eval.profile
-        playerPartyId = PoliticalPartyCatalog.civicLanternLeagueID
+        playerPartyId = eval.recommendedParty.id
         latestQuizEvaluation = eval
-        selectedPartyIdInReveal = PoliticalPartyCatalog.civicLanternLeagueID
+        selectedPartyIdInReveal = eval.recommendedParty.id
         screen = .quizResult
 
       case "stage3d-wheel-turn", "stage3d-wheel-focused":

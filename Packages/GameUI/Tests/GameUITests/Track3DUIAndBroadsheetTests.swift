@@ -186,12 +186,14 @@ struct Track3DUIAndBroadsheetTests {
       #expect(contrastRatio(p.inkOnDark, p.loseCrimson) >= 7.0)
       // Secondary ticket button: inkPrimary on vellumSheet
       #expect(contrastRatio(p.inkPrimary, p.vellumSheet) >= 7.0)
-      // Card body: inkPrimary & inkSecondary on vellumElevated
+      // Card body: inkPrimary & inkSecondary on vellumElevated and vellumSheet
       #expect(contrastRatio(p.inkPrimary, p.vellumElevated) >= 7.0)
       #expect(contrastRatio(p.inkSecondary, p.vellumElevated) >= 7.0)
-      // Ballot rows: inkPrimary on controlSelectedFill & controlInactiveFill
+      #expect(contrastRatio(p.inkSecondary, p.vellumSheet) >= 7.0)
+      // Ballot rows: inkPrimary & unselected radio/checkbox icon (inkSecondary) on vellumElevated
       #expect(contrastRatio(p.inkPrimary, p.controlSelectedFill) >= 7.0)
       #expect(contrastRatio(p.inkPrimary, p.controlInactiveFill) >= 7.0)
+      #expect(contrastRatio(p.inkSecondary, p.controlSelectedFill) >= 7.0)
       // Kicker eyebrow: youGoldDeep on vellumElevated
       #expect(contrastRatio(p.youGoldDeep, p.vellumElevated) >= 7.0)
     }
@@ -200,7 +202,48 @@ struct Track3DUIAndBroadsheetTests {
     #expect(RivalWheelStyle.allCases.count == 2)
   }
 
-  @Test("Zero em dashes in player-facing copy across Stage 3D views")
+  @Test("Dynamic RuleSet v5 bonus values drive reveal subtitle and compact win formatting")
+  func dynamicRuleSetBonusFormatting() throws {
+    let customRules = RuleSet(
+      version: 5,
+      categoriesPerMatch: 5,
+      questionsPerCategory: 3,
+      standardTurns: 15,
+      maxSuddenDeathTurns: 3,
+      targetHalfPoints: 40,
+      useDualPartyScoring: true,
+      unalignedWinHalfPoints: 2,
+      personalMatchBonusHalfPoints: 4,
+      partyMatchBonusHalfPoints: 6
+    )
+
+    let unalignedText = HalfPointFormatter.formatCompactWin(customRules.unalignedWinHalfPoints)
+    let personalText = HalfPointFormatter.formatCompactWin(
+      customRules.unalignedWinHalfPoints + customRules.personalMatchBonusHalfPoints
+    )
+    let partyText = HalfPointFormatter.formatCompactWin(
+      customRules.unalignedWinHalfPoints + customRules.partyMatchBonusHalfPoints
+    )
+    let stackedText = HalfPointFormatter.formatCompactWin(
+      customRules.unalignedWinHalfPoints + customRules.personalMatchBonusHalfPoints
+        + customRules.partyMatchBonusHalfPoints
+    )
+
+    #expect(unalignedText == "+1")
+    #expect(personalText == "+3")
+    #expect(partyText == "+4")
+    #expect(stackedText == "+6")
+
+    let winStacked = Scoring.halfPointsForWin(
+      pick: .radical,
+      base: .radical,
+      partyBase: .radical,
+      rules: customRules
+    )
+    #expect(HalfPointFormatter.formatCompactWin(winStacked) == "+6")
+  }
+
+  @Test("Zero em dashes in player-facing Swift source lines across all GameUI/Sources files")
   func zeroEmDashesInPlayerFacingFiles() throws {
     let thisFile = URL(fileURLWithPath: #filePath)
     let packageRoot =
@@ -210,24 +253,31 @@ struct Track3DUIAndBroadsheetTests {
       .deletingLastPathComponent()
     let sourcesRoot = packageRoot.appendingPathComponent("Sources/GameUI")
 
-    let checkedRelativePaths = [
-      "Online/ConsentSheet.swift",
-      "Quiz/AlignmentQuizView.swift",
-      "Quiz/PartyRevealView.swift",
-      "Home/HomeView.swift",
-      "Match/TopicRoadmapSheet.swift",
-      "Online/ReportPlayerSheet.swift",
-      "Online/AccountSheet.swift",
-    ]
-
-    for relPath in checkedRelativePaths {
-      let url = sourcesRoot.appendingPathComponent(relPath)
-      let content = try String(contentsOf: url, encoding: .utf8)
-      #expect(
-        !content.contains("\u{2014}"),
-        "Found forbidden em dash (—) in \(relPath)"
+    let enumerator = try #require(
+      FileManager.default.enumerator(
+        at: sourcesRoot,
+        includingPropertiesForKeys: [.isRegularFileKey],
+        options: [.skipsHiddenFiles]
       )
+    )
+
+    var scannedFileCount = 0
+    for case let fileURL as URL in enumerator where fileURL.pathExtension == "swift" {
+      scannedFileCount += 1
+      let content = try String(contentsOf: fileURL, encoding: .utf8)
+      let relPath = fileURL.path.replacingOccurrences(of: sourcesRoot.path + "/", with: "")
+      for (lineIndex, rawLine) in content.components(separatedBy: .newlines).enumerated() {
+        let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("//") || trimmed.hasPrefix("*") || trimmed.hasPrefix("/*") {
+          continue
+        }
+        #expect(
+          !rawLine.contains("\u{2014}"),
+          "Found forbidden em dash (—) in \(relPath):\(lineIndex + 1)"
+        )
+      }
     }
+    #expect(scannedFileCount > 20)
   }
 
   // MARK: - Contrast Helper

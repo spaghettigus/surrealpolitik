@@ -57,6 +57,7 @@ public struct ConsentSheet: View {
               endPoint: .bottom
             )
             .frame(height: 24)
+            .padding(.horizontal, 4)
             .allowsHitTesting(false)
           }
         }

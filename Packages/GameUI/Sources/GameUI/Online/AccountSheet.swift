@@ -72,7 +72,7 @@ public struct AccountSheet: View {
           }
           .scrollIndicators(.visible)
           .scrollBounceBehavior(.basedOnSize)
-          .frame(maxHeight: 430)
+          .frame(maxHeight: 480)
           .overlay(alignment: .bottom) {
             LinearGradient(
               stops: [

@@ -184,9 +184,9 @@ public struct GazetteMastheadStrip: View {
 
   private var mastheadTitle: String {
     if let kicker, !kicker.isEmpty {
-      return "THE CHAMBERS GAZETTE · \(kicker.uppercased())"
+      return "THE SURREALPOLITIK GAZETTE · \(kicker.uppercased())"
     }
-    return "THE CHAMBERS GAZETTE · EDITION 1926"
+    return "THE SURREALPOLITIK GAZETTE · EDITION 1926"
   }
 
   public var body: some View {

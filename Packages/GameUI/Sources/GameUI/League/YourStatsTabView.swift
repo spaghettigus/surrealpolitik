@@ -149,14 +149,16 @@ public struct YourStatsTabView: View {
 
           Canvas { ctx, size in
             let span = max(1, maxElo - minElo)
+            let padX: CGFloat = 6
             let padY: CGFloat = 8
+            let usableW = max(1, size.width - padX * 2)
             let usableH = max(1, size.height - padY * 2)
-            let stepX = size.width / CGFloat(max(1, history.count - 1))
+            let stepX = usableW / CGFloat(max(1, history.count - 1))
 
             var line = Path()
             var points: [CGPoint] = []
             for (idx, pt) in history.enumerated() {
-              let x = CGFloat(idx) * stepX
+              let x = padX + CGFloat(idx) * stepX
               let norm = CGFloat(pt.rating - minElo) / CGFloat(span)
               let y = size.height - padY - norm * usableH
               let cg = CGPoint(x: x, y: y)

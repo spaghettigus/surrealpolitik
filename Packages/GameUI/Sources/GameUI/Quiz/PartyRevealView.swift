@@ -184,9 +184,23 @@ public struct PartyRevealView: View {
         }
         .padding(.horizontal, isCompactSE ? 14 : 18)
         .padding(.top, 4)
-        .padding(.bottom, 18)
+        .padding(.bottom, 26)
       }
       .scrollIndicators(.visible)
+      .overlay(alignment: .bottom) {
+        LinearGradient(
+          stops: [
+            .init(color: theme.palette.vellumElevated.opacity(0), location: 0.0),
+            .init(color: theme.palette.vellumElevated.opacity(0.86), location: 0.72),
+            .init(color: theme.palette.vellumElevated, location: 1.0),
+          ],
+          startPoint: .top,
+          endPoint: .bottom
+        )
+        .frame(height: 24)
+        .padding(.horizontal, 4)
+        .allowsHitTesting(false)
+      }
 
       BroadsheetDoubleRule()
         .padding(.horizontal, isCompactSE ? 14 : 18)
@@ -362,34 +376,39 @@ public struct PartyRevealView: View {
                 )
             )
 
-          VStack(alignment: .leading, spacing: 2) {
-            if isRecommended {
-              Text("BEST MATCH")
-                .font(.caption2.weight(.heavy))
-                .tracking(0.8)
-                .foregroundStyle(theme.palette.youGoldDeep)
-                .accessibilityIdentifier("quizResult.bestMatchKicker")
-            }
-
+          VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-              Text(party.name)
-                .font(theme.typography.sectionHeader)
-                .foregroundStyle(theme.palette.inkPrimary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.82)
+              if isRecommended {
+                Text("BEST MATCH")
+                  .font(.caption2.weight(.heavy))
+                  .tracking(0.8)
+                  .foregroundStyle(theme.palette.youGoldDeep)
+                  .accessibilityIdentifier("quizResult.bestMatchKicker")
+              } else {
+                Text("ELIGIBLE COALITION")
+                  .font(.caption2.weight(.bold))
+                  .tracking(0.7)
+                  .foregroundStyle(theme.palette.inkMuted)
+              }
 
               Spacer(minLength: 4)
 
-              if isSelected {
-                Text("SELECTED")
-                  .font(.caption2.weight(.heavy))
-                  .tracking(0.6)
-                  .foregroundStyle(theme.palette.inkOnDark)
-                  .padding(.horizontal, 7)
-                  .padding(.vertical, 3)
-                  .background(theme.palette.youGold, in: RoundedRectangle(cornerRadius: 3))
-              }
+              Text("SELECTED")
+                .font(.caption2.weight(.heavy))
+                .tracking(0.6)
+                .foregroundStyle(theme.palette.inkOnDark)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(theme.palette.youGold, in: RoundedRectangle(cornerRadius: 3))
+                .opacity(isSelected ? 1 : 0)
+                .accessibilityHidden(!isSelected)
             }
+
+            Text(party.name)
+              .font(theme.typography.sectionHeader)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.82)
 
             Text(party.tagline)
               .font(theme.typography.questionDetail)
@@ -405,7 +424,7 @@ public struct PartyRevealView: View {
             .monospacedDigit()
             .foregroundStyle(theme.palette.youGoldDeep)
 
-          Text("Gold chips match your personal stance (\(stackedWinText))")
+          Text("Highlighted chips match your personal stance (\(stackedWinText))")
             .font(.caption2.weight(.medium))
             .foregroundStyle(theme.palette.inkSecondary)
             .fixedSize(horizontal: false, vertical: true)

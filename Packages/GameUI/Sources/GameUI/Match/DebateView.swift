@@ -159,8 +159,8 @@ public struct DebateView: View {
                 : HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints)
               let burstShiftX: CGFloat =
                 switch resolution.winner {
-                case .you: isRegular ? 64 : 44
-                case .opponent: isRegular ? -64 : -44
+                case .you: isRegular ? 84 : (isCompactSE ? 68 : 74)
+                case .opponent: isRegular ? -84 : (isCompactSE ? -68 : -74)
                 case .none: 0
                 }
               RevealSurrealOverlay(
@@ -169,7 +169,7 @@ public struct DebateView: View {
                 avatarHeight: avatarH * (resolution.winner == .none ? 0.88 : 0.62),
                 isDarkBackdrop: isDarkBackdrop
               )
-              .offset(x: burstShiftX, y: -12)
+              .offset(x: burstShiftX, y: -26)
               .padding(.bottom, avatarBottomPadding)
               .id(resolution.turnIndex)
             }
@@ -510,7 +510,7 @@ public struct DebateView: View {
       }
 
     return VStack(spacing: 4) {
-      // Single compact flanking nameplate + centered timer row (splits only when reconnecting)
+      // Single compact flanking nameplate + centered timer/sync row (never drops to 2nd row!)
       HStack(spacing: 6) {
         stageNameplate(
           name: model.board?.yourUsername ?? "You",
@@ -522,9 +522,7 @@ public struct DebateView: View {
 
         Spacer(minLength: 4)
 
-        if !model.isReconnectingOnline {
-          onlineTimerPill
-        }
+        onlineTimerPill
 
         Spacer(minLength: 4)
 
@@ -558,11 +556,6 @@ public struct DebateView: View {
       .padding(.horizontal, isCompactSE ? 10 : 14)
       .padding(.top, baseTop + expandedOffset)
 
-      // Dedicated centered pill only when wide Reconnecting copy is active (avoids squeezing names)
-      if model.isReconnectingOnline {
-        onlineTimerPill
-      }
-
       Spacer(minLength: 0)
     }
     .frame(width: stageW, height: stageH)
@@ -580,7 +573,7 @@ public struct DebateView: View {
           ProgressView()
             .controlSize(.mini)
             .tint(theme.palette.loseCrimson)
-          Text("Reconnecting")
+          Text("Syncing")
             .font(theme.typography.jewelBadge)
             .foregroundStyle(theme.palette.loseCrimson)
             .lineLimit(1)
@@ -591,11 +584,15 @@ public struct DebateView: View {
           Text(formattedTime)
             .font(theme.typography.hudPill)
             .monospacedDigit()
-            .foregroundStyle(isUrgent ? theme.palette.urgentCrimson : theme.palette.inkPrimary)
+            .foregroundStyle(
+              model.isReconnectingOnline || isUrgent
+                ? theme.palette.urgentCrimson
+                : theme.palette.inkPrimary
+            )
             .accessibilityIdentifier("debate.countdownLabel")
         }
       }
-      .padding(.horizontal, 9)
+      .padding(.horizontal, 8)
       .padding(.vertical, 4)
       .frame(minHeight: 26)
       .background {
@@ -616,6 +613,9 @@ public struct DebateView: View {
         }
       }
       .accessibilityElement(children: .combine)
+      .accessibilityLabel(
+        model.isReconnectingOnline ? "Reconnecting, \(formattedTime) remaining" : formattedTime
+      )
       .accessibilityIdentifier("debate.onlineStatusPill")
     }
   }
@@ -805,7 +805,7 @@ public struct DebateView: View {
         .padding(.horizontal, 16)
         .accessibilityIdentifier("debate.pinwheelCaption")
 
-        // 5. Heirloom Brass Pinwheel lowered tightly against the bottom safe area
+        // 5. Heirloom Brass Pinwheel lowered tightly against the bottom safe area (stays AAA even when paused!)
         BrassPinwheelView(
           anchor: model.currentAnchor,
           playerBase: model.currentPlayerBase,
@@ -818,7 +818,6 @@ public struct DebateView: View {
           onTapSlice: { model.tapPinwheelSlice($0) },
           onTapCast: { model.castFocusedIdeology() }
         )
-        .opacity(model.isReconnectingOnline ? (palette.isDarkFabric ? 0.86 : 0.78) : 1.0)
         .padding(.bottom, isCompactSE ? 6 : 2)
       }
       .frame(maxWidth: contentMaxW)

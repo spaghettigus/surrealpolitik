@@ -207,7 +207,6 @@ public struct BrassPinwheelView: View {
       ForEach(slots) { slot in
         if let jewel = jewelKind(for: slot.ideology) {
           outerRimJewel(kind: jewel, slot: slot, radius: radius)
-            .opacity(isEnabled ? 1.0 : 0.74)
             .offset(y: centerYOffset)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -340,7 +339,6 @@ public struct BrassPinwheelView: View {
   private func wedgeLabelVisual(for slot: SliceSlot, radius: CGFloat) -> some View {
     let isFocused = focused == slot.ideology
     let isLockedIn = lockedInPick == slot.ideology
-    let isDimmedInactive = !slot.isActive || (!isEnabled && !isLockedIn)
     let pos = labelPosition(for: slot, radius: radius)
     let winPts = Scoring.halfPointsForWin(pick: slot.ideology, base: playerBase, rules: rules)
     let compactWin = HalfPointFormatter.formatCompactWin(winPts)
@@ -367,9 +365,7 @@ public struct BrassPinwheelView: View {
         .foregroundStyle(
           !slot.isActive
             ? theme.pinwheel.lockedTitleInk
-            : (isDimmedInactive
-              ? theme.pinwheel.activeTitleInk.opacity(0.84)
-              : theme.pinwheel.activeTitleInk)
+            : theme.pinwheel.activeTitleInk
         )
         .lineLimit(1)
         .minimumScaleFactor(0.72)
@@ -416,7 +412,7 @@ public struct BrassPinwheelView: View {
           .monospacedDigit()
           .foregroundStyle(
             !isEnabled
-              ? theme.pinwheel.metaInk.opacity(0.82)
+              ? theme.pinwheel.metaInk
               : (slot.ideology == playerBase
                 ? theme.pinwheel.baseMetaInk
                 : theme.pinwheel.metaInk)

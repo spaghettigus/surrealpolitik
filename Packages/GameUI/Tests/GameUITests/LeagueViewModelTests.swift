@@ -577,8 +577,8 @@ struct LeagueViewModelTests {
         "username": "BaronessVex",
         "currentSeasonElo": 1300,
         "lifetimeBestElo": 1310,
-        "consentVersion": 1,
-        "requiredConsentVersion": 1,
+        "consentVersion": \(AccountHTTPClient.currentConsentVersion),
+        "requiredConsentVersion": \(AccountHTTPClient.currentConsentVersion),
         "activeMatchId": null
       }
       """.utf8
@@ -700,8 +700,8 @@ struct LeagueViewModelTests {
         "username": "BaronessVex",
         "currentSeasonElo": 1284,
         "lifetimeBestElo": 1512,
-        "consentVersion": 1,
-        "requiredConsentVersion": 1,
+        "consentVersion": \(AccountHTTPClient.currentConsentVersion),
+        "requiredConsentVersion": \(AccountHTTPClient.currentConsentVersion),
         "activeMatchId": null
       }
       """.utf8

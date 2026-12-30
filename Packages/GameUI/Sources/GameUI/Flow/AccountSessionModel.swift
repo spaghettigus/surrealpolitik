@@ -123,6 +123,7 @@ public final class AccountSessionModel {
 
   private var pendingNonce: String?
   private var challengeGeneration: UInt64 = 0
+  private var sessionGeneration: UInt64 = 0
   private var challengeTask: Task<Void, Never>?
   private var postMatchRefreshTask: Task<Void, Never>?
 
@@ -308,39 +309,65 @@ public final class AccountSessionModel {
 
   public func loadBlockedPlayers() async {
     guard isSignedIn else { return }
+    let generation = sessionGeneration
     isWorking = true
     modalErrorMessage = nil
-    defer { isWorking = false }
+    defer {
+      if generation == sessionGeneration {
+        isWorking = false
+      }
+    }
     do {
-      blockedPlayers = try await accountClient.fetchBlockedPlayerProfiles()
+      let fetched = try await accountClient.fetchBlockedPlayerProfiles()
+      guard generation == sessionGeneration else { return }
+      blockedPlayers = fetched
     } catch {
+      guard generation == sessionGeneration else { return }
       await handleAccountMutationError(error)
     }
   }
 
   public func unblockPlayer(userId: UUID) async {
     guard isSignedIn else { return }
+    let generation = sessionGeneration
     isWorking = true
     modalErrorMessage = nil
-    defer { isWorking = false }
+    defer {
+      if generation == sessionGeneration {
+        isWorking = false
+      }
+    }
     do {
       try await accountClient.unblockPlayer(userId: userId)
+      guard generation == sessionGeneration else { return }
       blockedPlayers.removeAll { $0.userId == userId }
+      bannerNotice = "Candidate unblocked."
     } catch {
+      guard generation == sessionGeneration else { return }
       await handleAccountMutationError(error)
     }
   }
 
   public func blockPlayer(userId: UUID) async {
     guard isSignedIn else { return }
+    let generation = sessionGeneration
     isWorking = true
     modalErrorMessage = nil
-    defer { isWorking = false }
+    defer {
+      if generation == sessionGeneration {
+        isWorking = false
+      }
+    }
     do {
       try await accountClient.blockPlayer(userId: userId)
+      guard generation == sessionGeneration else { return }
       bannerNotice = "Candidate blocked."
     } catch {
+      guard generation == sessionGeneration else { return }
       await handleAccountMutationError(error)
+      if activeModal == nil, let modalError = modalErrorMessage {
+        bannerNotice = modalError
+      }
     }
   }
 
@@ -350,18 +377,25 @@ public final class AccountSessionModel {
     details: String?
   ) async {
     guard isSignedIn else { return }
+    let generation = sessionGeneration
     isWorking = true
     modalErrorMessage = nil
-    defer { isWorking = false }
+    defer {
+      if generation == sessionGeneration {
+        isWorking = false
+      }
+    }
     do {
       _ = try await accountClient.reportPlayer(
         userId: userId,
         reason: reason,
         details: details
       )
+      guard generation == sessionGeneration else { return }
       activeModal = nil
       bannerNotice = "Report submitted. Thank you for keeping the chamber civil."
     } catch {
+      guard generation == sessionGeneration else { return }
       await handleAccountMutationError(error)
     }
   }
@@ -658,6 +692,8 @@ public final class AccountSessionModel {
 
     postMatchRefreshTask?.cancel()
     postMatchRefreshTask = nil
+    sessionGeneration &+= 1
+    blockedPlayers = []
     hasOfflineStoredSession = false
     pendingOnlinePlay = false
     pendingLeagueOpen = false
@@ -713,6 +749,8 @@ public final class AccountSessionModel {
 
     postMatchRefreshTask?.cancel()
     postMatchRefreshTask = nil
+    sessionGeneration &+= 1
+    blockedPlayers = []
     hasOfflineStoredSession = false
     pendingOnlinePlay = false
     pendingLeagueOpen = false
@@ -780,14 +818,15 @@ public final class AccountSessionModel {
 
     /// Deterministic debug-only visual stage setup for full-route simulator screenshot review.
     public func applyDebugVisualStage(_ stage: String) {
+      let currentConsent = AccountHTTPClient.currentConsentVersion
       let sampleSignedInNoBadges = ClientAccount(
         userId: UUID(),
         username: "BaronessVex",
         usernameNextChangeAt: nil,
         currentSeasonElo: 1_284,
         lifetimeBestElo: 1_512,
-        consentVersion: 1,
-        requiredConsentVersion: 1,
+        consentVersion: currentConsent,
+        requiredConsentVersion: currentConsent,
         activeMatchId: nil,
         lastMatch: nil,
         badges: []
@@ -798,8 +837,8 @@ public final class AccountSessionModel {
         usernameNextChangeAt: nil,
         currentSeasonElo: 1_284,
         lifetimeBestElo: 1_512,
-        consentVersion: 1,
-        requiredConsentVersion: 1,
+        consentVersion: currentConsent,
+        requiredConsentVersion: currentConsent,
         activeMatchId: nil,
         lastMatch: nil,
         badges: [
@@ -827,7 +866,7 @@ public final class AccountSessionModel {
         currentSeasonElo: 1_200,
         lifetimeBestElo: 1_200,
         consentVersion: nil,
-        requiredConsentVersion: 1,
+        requiredConsentVersion: currentConsent,
         activeMatchId: nil,
         lastMatch: nil
       )
@@ -838,7 +877,7 @@ public final class AccountSessionModel {
         currentSeasonElo: 1_240,
         lifetimeBestElo: 1_512,
         consentVersion: nil,
-        requiredConsentVersion: 1,
+        requiredConsentVersion: currentConsent,
         activeMatchId: nil,
         lastMatch: nil
       )
@@ -954,6 +993,8 @@ public final class AccountSessionModel {
 
     postMatchRefreshTask?.cancel()
     postMatchRefreshTask = nil
+    sessionGeneration &+= 1
+    blockedPlayers = []
     pendingOnlinePlay = false
     activeModal = nil
     if tokenClearFailed {

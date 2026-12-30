@@ -25,9 +25,7 @@ struct SurrealpolitikApp: App {
           composition.flowModel.handleAppBackground()
         case .active:
           #if DEBUG
-            if let stage = MatchLaunchConfiguration.fromProcessArguments().initialStage,
-              Self.isStaticDebugVisualStage(stage)
-            {
+            if MatchLaunchConfiguration.fromProcessArguments().initialStage != nil {
               return
             }
           #endif
@@ -88,9 +86,13 @@ private final class AppComposition {
     #if DEBUG
       let initialStageForStore = MatchLaunchConfiguration.fromProcessArguments().initialStage
       let store: any TokenStoring =
-        initialStageForStore?.hasPrefix("league-") == true
-        ? InMemoryTokenStore(initialToken: "debug-league-stage-token")
-        : KeychainTokenStore()
+        if let initialStageForStore {
+          initialStageForStore.hasPrefix("league-")
+            ? InMemoryTokenStore(initialToken: "debug-league-stage-token")
+            : InMemoryTokenStore()
+        } else {
+          KeychainTokenStore()
+        }
     #else
       let store: any TokenStoring = KeychainTokenStore()
     #endif
@@ -210,8 +212,7 @@ private final class AppComposition {
 
   func bootstrapOnLaunch() async {
     #if DEBUG
-      let stage = MatchLaunchConfiguration.fromProcessArguments().initialStage
-      if let stage, SurrealpolitikApp.isStaticDebugVisualStage(stage) {
+      if MatchLaunchConfiguration.fromProcessArguments().initialStage != nil {
         return
       }
       let debugArgs = DebugTestLaunchArguments.fromProcessArguments()

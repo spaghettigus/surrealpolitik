@@ -8,7 +8,8 @@ public struct RivalReportCardView: View {
   public let card: PlayerReportCard
   public let rivalName: String?
   public let compact: Bool
-  public let onReportOrBlock: (() -> Void)?
+  public let onReport: (() -> Void)?
+  public let onBlock: (() -> Void)?
   public let onDismiss: (() -> Void)?
 
   @Environment(\.surrealpolitikTheme) private var theme
@@ -17,13 +18,15 @@ public struct RivalReportCardView: View {
     card: PlayerReportCard,
     rivalName: String? = nil,
     compact: Bool = false,
-    onReportOrBlock: (() -> Void)? = nil,
+    onReport: (() -> Void)? = nil,
+    onBlock: (() -> Void)? = nil,
     onDismiss: (() -> Void)? = nil
   ) {
     self.card = card
     self.rivalName = rivalName
     self.compact = compact
-    self.onReportOrBlock = onReportOrBlock
+    self.onReport = onReport
+    self.onBlock = onBlock
     self.onDismiss = onDismiss
   }
 
@@ -32,17 +35,19 @@ public struct RivalReportCardView: View {
       // Header row
       HStack(spacing: 8) {
         VStack(alignment: .leading, spacing: 2) {
-          Text(rivalName.map { "\($0.uppercased()) · SCOUTING" } ?? "RIVAL REPORT CARD")
+          Text(rivalName.map { "\($0.uppercased()) · SCOUTING" } ?? "SCOUTING REPORT")
             .font(theme.typography.jewelBadge)
             .tracking(0.6)
             .foregroundStyle(theme.palette.youGoldDeep)
             .lineLimit(1)
             .minimumScaleFactor(0.76)
 
-          Text("\(card.wins)W – \(card.losses)L – \(card.draws)D")
+          Text("\(card.wins)W–\(card.losses)L–\(card.draws)D")
             .font(compact ? theme.typography.sectionHeader : theme.typography.stageTitle)
             .monospacedDigit()
             .foregroundStyle(theme.palette.inkPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
         }
 
         Spacer(minLength: 4)
@@ -56,7 +61,7 @@ public struct RivalReportCardView: View {
             Image(systemName: "xmark")
               .font(.caption.weight(.bold))
               .foregroundStyle(theme.palette.inkPrimary)
-              .frame(width: 32, height: 32)
+              .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
               .background(theme.palette.controlInactiveFill, in: Circle())
               .overlay(Circle().stroke(theme.palette.hairline, lineWidth: 1))
           }
@@ -72,24 +77,45 @@ public struct RivalReportCardView: View {
         tendenciesContent
       }
 
-      if let onReportOrBlock {
-        HStack {
+      if onReport != nil || onBlock != nil {
+        HStack(spacing: 8) {
           Spacer(minLength: 0)
-          Button(action: onReportOrBlock) {
-            HStack(spacing: 4) {
-              Image(systemName: "flag")
-                .font(.caption2.weight(.bold))
-              Text("Report / Block")
-                .font(theme.typography.jewelBadge)
+
+          if let onReport {
+            Button(action: onReport) {
+              HStack(spacing: 4) {
+                Image(systemName: "flag")
+                  .font(.caption2.weight(.bold))
+                Text("Report")
+                  .font(theme.typography.jewelBadge)
+              }
+              .foregroundStyle(theme.palette.loseCrimson)
+              .padding(.horizontal, 12)
+              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+              .background(theme.palette.vellumElevated, in: Capsule())
+              .overlay(Capsule().stroke(theme.palette.loseCrimson.opacity(0.45), lineWidth: 1))
             }
-            .foregroundStyle(theme.palette.loseCrimson)
-            .padding(.horizontal, 12)
-            .frame(minHeight: compact ? 36 : theme.metrics.minTapTarget)
-            .background(theme.palette.controlInactiveFill, in: Capsule())
-            .overlay(Capsule().stroke(theme.palette.loseCrimson.opacity(0.45), lineWidth: 1))
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("rivalCard.reportButton")
           }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("rivalCard.reportBlockButton")
+
+          if let onBlock {
+            Button(action: onBlock) {
+              HStack(spacing: 4) {
+                Image(systemName: "hand.raised.slash")
+                  .font(.caption2.weight(.bold))
+                Text("Block")
+                  .font(theme.typography.jewelBadge)
+              }
+              .foregroundStyle(theme.palette.loseCrimson)
+              .padding(.horizontal, 12)
+              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+              .background(theme.palette.vellumElevated, in: Capsule())
+              .overlay(Capsule().stroke(theme.palette.loseCrimson.opacity(0.45), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("rivalCard.blockButton")
+          }
         }
       }
     }
@@ -209,8 +235,16 @@ public struct RivalReportCardView: View {
         metricTile(title: "HOLD RATE", value: formatBps(card.holdRateBps))
         metricTile(title: "AVG PACE", value: formatPace(card.averagePickMilliseconds))
         if !compact {
-          metricTile(title: "POST-WIN HOLD", value: formatBps(card.postWinHoldRateBps))
-          metricTile(title: "POST-LOSS SHIFT", value: formatBps(card.postLossShiftRateBps))
+          metricTile(
+            title: "WIN HOLD",
+            value: formatBps(card.postWinHoldRateBps),
+            accessibilityLabel: "Post-win hold rate, \(formatBps(card.postWinHoldRateBps))"
+          )
+          metricTile(
+            title: "LOSS SHIFT",
+            value: formatBps(card.postLossShiftRateBps),
+            accessibilityLabel: "Post-loss shift rate, \(formatBps(card.postLossShiftRateBps))"
+          )
           metricTile(title: "COMEBACKS", value: "\(card.comebackWins)")
         }
       }
@@ -239,7 +273,11 @@ public struct RivalReportCardView: View {
     )
   }
 
-  private func metricTile(title: String, value: String) -> some View {
+  private func metricTile(
+    title: String,
+    value: String,
+    accessibilityLabel: String? = nil
+  ) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(title)
         .font(.caption2.weight(.bold))
@@ -261,6 +299,8 @@ public struct RivalReportCardView: View {
       RoundedRectangle(cornerRadius: 10)
         .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
     )
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(accessibilityLabel ?? "\(title), \(value)")
   }
 
   private func formatBps(_ bps: Int?) -> String {

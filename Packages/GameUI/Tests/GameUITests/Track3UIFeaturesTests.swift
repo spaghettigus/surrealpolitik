@@ -1,7 +1,9 @@
 import Foundation
 import GameClient
 import GameCore
+import SwiftUI
 import Testing
+import UIKit
 
 @testable import GameUI
 
@@ -225,6 +227,387 @@ struct Track3UIFeaturesTests {
     #expect(await fetcher.unblockedUserIds == [profileId])
   }
 
+  @Test(
+    "playAgain() during open online rematch window does not call declineRematch and keeps searching"
+  )
+  func playAgainDuringRematchWindowDoesNotDeclineOrWipeSearch() async {
+    let client = Track3MockOnlineClient()
+    let onlineDriver = OnlineMatchDriver(client: client)
+    let clockNow = ContinuousClock.now
+    let model = MatchFlowModel(
+      seed: 101,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      nowProvider: { clockNow },
+      onlineDriver: onlineDriver
+    )
+
+    model.startOnlineMatch()
+    let series = ClientRematchSeries(
+      seriesId: "s-race",
+      stage: .opening,
+      gameNumber: 1,
+      stakesMultiplier: 1,
+      yourWins: 1,
+      opponentWins: 0,
+      draws: 0,
+      nextAvailableStage: .doubleDown
+    )
+    client.emit(
+      .finished(
+        ClientMatchFinished(
+          outcome: .youWon,
+          reason: .completed,
+          yourTotalHalfPoints: 24,
+          opponentTotalHalfPoints: 18,
+          series: series,
+          rematchWindowMs: 30_000,
+          opponentIsComputer: false
+        )
+      )
+    )
+    await waitUntil { model.screen == .result && model.canOfferRematch }
+
+    model.playAgain()
+    #expect(model.isSearchingOnline == true)
+    #expect(model.isOnlineSession == true)
+    #expect(await client.declinedRematchCount == 0)
+    await waitUntil { await client.joinQueueCallCount >= 2 }
+    #expect(model.isSearchingOnline == true)
+    #expect(await client.declinedRematchCount == 0)
+  }
+
+  @Test("Link .idle while on .result clears stale rematch offer and waiting state")
+  func linkIdleOnResultClearsStaleRematchBanner() async {
+    let client = Track3MockOnlineClient()
+    let onlineDriver = OnlineMatchDriver(client: client)
+    let clockNow = ContinuousClock.now
+    let model = MatchFlowModel(
+      seed: 102,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      nowProvider: { clockNow },
+      onlineDriver: onlineDriver
+    )
+
+    model.startOnlineMatch()
+    let series = ClientRematchSeries(
+      seriesId: "s-idle",
+      stage: .opening,
+      gameNumber: 1,
+      stakesMultiplier: 1,
+      yourWins: 1,
+      opponentWins: 0,
+      draws: 0,
+      nextAvailableStage: .doubleDown
+    )
+    client.emit(
+      .finished(
+        ClientMatchFinished(
+          outcome: .youWon,
+          reason: .completed,
+          yourTotalHalfPoints: 24,
+          opponentTotalHalfPoints: 18,
+          series: series,
+          rematchWindowMs: 30_000,
+          opponentIsComputer: false
+        )
+      )
+    )
+    client.emit(
+      .rematchOffer(
+        ClientRematchOffer(
+          seriesId: "s-idle",
+          nextStage: .doubleDown,
+          stakesMultiplier: 2,
+          offeredByOpponent: true,
+          expiresInMs: 25_000
+        )
+      )
+    )
+    await waitUntil { model.screen == .result && model.incomingRematchOffer != nil }
+
+    client.emit(.linkChanged(.idle))
+    await waitUntil { model.linkStatus == .idle && model.incomingRematchOffer == nil }
+
+    #expect(model.canOfferRematch == false)
+    #expect(model.incomingRematchOffer == nil)
+    #expect(model.didSendRematchOffer == false)
+    #expect(model.rematchWindowDeadline == nil)
+    #expect(model.rematchStatusNotice == "Rematch window closed.")
+  }
+
+  @Test("LocalMatchDriver Practice rematch excludes sudden-death prompts from state.history")
+  func localMatchDriverExcludesSuddenDeathPrompts() throws {
+    let rules = RuleSet(
+      categoriesPerMatch: 1,
+      questionsPerCategory: 1,
+      standardTurns: 1,
+      maxSuddenDeathTurns: 1,
+      enforceDialWindow: false,
+      targetHalfPoints: 24
+    )
+
+    // Pick whichever ideology matches the computer's deterministic turn-0 pick to force sudden death.
+    var forcedSuddenDeathDriver: LocalMatchDriver?
+    for candidatePick in Ideology.allCases {
+      let driver = LocalMatchDriver(
+        seed: 77,
+        makeOpponentBases: { _ in .uniform(.radical) }
+      )
+      driver.begin(
+        MatchRequest(
+          playerBases: .uniform(.radical),
+          playerLook: .boarMagnate,
+          opponentStrategy: .optimal,
+          rules: rules,
+          seed: 77
+        )
+      )
+      driver.submit(turnIndex: 0, ideology: candidatePick)
+      if let state = driver.matchState, !state.isFinished {
+        forcedSuddenDeathDriver = driver
+        break
+      }
+    }
+
+    let driver = try #require(
+      forcedSuddenDeathDriver, "Expected a turn-0 tie to enter sudden death")
+    driver.submit(turnIndex: 1, ideology: .liberal)
+
+    let state = try #require(driver.matchState)
+    #expect(state.isFinished == true)
+    #expect(state.history.count == 2)
+
+    let blockPromptIds = Set(state.schedule.blocks.flatMap { $0.prompts.map(\.id) })
+    let suddenDeathPromptId = try #require(state.history[1].prompt?.id)
+    #expect(!blockPromptIds.contains(suddenDeathPromptId))
+
+    let nextSeries = try #require(driver.nextPracticeSeriesState())
+    let usedSet = Set(nextSeries.usedPromptIds)
+    #expect(usedSet.contains(suddenDeathPromptId))
+  }
+
+  @Test(
+    "AccountSessionModel sign-out clears blockedPlayers and discards in-flight pre-sign-out loads")
+  func accountSignOutClearsBlockedPlayersAndDropsStaleLoad() async {
+    let blockedId = UUID()
+    let blockedGate = Track3AsyncGate()
+    let tokenStore = InMemoryTokenStore(initialToken: "tok-active")
+
+    let transport = Track3StubHTTPTransport { request in
+      let path = request.url?.path ?? ""
+      let method = request.httpMethod ?? "GET"
+      if path.hasSuffix("/v1/account") && method == "GET" {
+        let body = Data(
+          """
+          {
+            "userId": "00000000-0000-0000-0000-000000000001",
+            "username": "BaronessVex",
+            "currentSeasonElo": 1280,
+            "lifetimeBestElo": 1350,
+            "consentVersion": \(AccountHTTPClient.currentConsentVersion),
+            "requiredConsentVersion": \(AccountHTTPClient.currentConsentVersion),
+            "activeMatchId": null
+          }
+          """.utf8
+        )
+        return HTTPResponse(statusCode: 200, body: body)
+      }
+      if path.hasSuffix("/v1/moderation/blocks") && method == "GET" {
+        await blockedGate.wait()
+        let body = Data(
+          """
+          {
+            "blockedUserIds": ["\(blockedId.uuidString)"],
+            "blockedPlayers": [
+              {
+                "userId": "\(blockedId.uuidString)",
+                "username": "DukeHeckler",
+                "blockedAt": "2026-12-01T00:00:00Z"
+              }
+            ]
+          }
+          """.utf8
+        )
+        return HTTPResponse(statusCode: 200, body: body)
+      }
+      return HTTPResponse(statusCode: 204, body: Data())
+    }
+
+    let client = AccountHTTPClient(
+      baseURL: URL(string: "https://example.test")!,
+      transport: transport,
+      tokenStore: tokenStore
+    )
+    let account = AccountSessionModel(
+      accountClient: client,
+      tokenStore: tokenStore,
+      appleUserIDStore: InMemoryTokenStore()
+    )
+    await account.refreshSessionOnForeground()
+    #expect(account.isSignedIn == true)
+
+    let loadTask = Task {
+      await account.loadBlockedPlayers()
+    }
+    await Task.yield()
+
+    await account.signOut()
+    #expect(account.isSignedIn == false)
+    #expect(account.blockedPlayers.isEmpty)
+
+    await blockedGate.open()
+    await loadTask.value
+    #expect(account.blockedPlayers.isEmpty)
+  }
+
+  @Test("LeagueViewModel.toggleBlockInspectedPlayer drops stale completion after resetOnSignOut")
+  func leagueToggleBlockDropsStaleCompletionAfterSignOut() async {
+    let profileId = UUID()
+    let blockGate = Track3AsyncGate()
+    let profile = ClientPlayerProfile(
+      userId: profileId,
+      username: "MadameVelvet",
+      currentSeasonElo: 1_492,
+      lifetimeBestElo: 1_518,
+      look: .octopusDiva,
+      stageLook: .midnightGrandOpera,
+      badges: [],
+      reportCard: DebugLeagueFixtures.sampleReportCard,
+      isBlocked: false
+    )
+    let fetcher = Track3GatedLeagueFetcher(profile: profile, blockGate: blockGate)
+    let league = LeagueViewModel(fetcher: fetcher)
+
+    league.openPlayerProfile(userId: profileId)
+    await waitUntil { league.inspectedPlayerProfile?.userId == profileId }
+
+    let toggleTask = Task {
+      await league.toggleBlockInspectedPlayer()
+    }
+    await Task.yield()
+
+    league.resetOnSignOut()
+    #expect(league.inspectedPlayerProfile == nil)
+
+    await blockGate.open()
+    await toggleTask.value
+    #expect(league.inspectedPlayerProfile == nil)
+    #expect(league.profileActionNotice == nil)
+  }
+
+  @Test(
+    "AccountSessionModel reportPlayer, blockPlayer, and unblockPlayer succeed and surface errors")
+  func accountModerationActionsSucceedAndSurfaceErrors() async {
+    let targetId = UUID()
+    let shouldFail = Track3MutableFlag()
+    let tokenStore = InMemoryTokenStore(initialToken: "tok-mod")
+
+    let transport = Track3StubHTTPTransport { request in
+      let path = request.url?.path ?? ""
+      let method = request.httpMethod ?? "GET"
+      if path.hasSuffix("/v1/account") && method == "GET" {
+        let body = Data(
+          """
+          {
+            "userId": "00000000-0000-0000-0000-000000000001",
+            "username": "BaronessVex",
+            "currentSeasonElo": 1280,
+            "lifetimeBestElo": 1350,
+            "consentVersion": \(AccountHTTPClient.currentConsentVersion),
+            "requiredConsentVersion": \(AccountHTTPClient.currentConsentVersion),
+            "activeMatchId": null
+          }
+          """.utf8
+        )
+        return HTTPResponse(statusCode: 200, body: body)
+      }
+      if await shouldFail.value {
+        throw ClientHTTPError.transportFailed("offline")
+      }
+      if path.hasSuffix("/v1/moderation/report") && method == "POST" {
+        let body = Data(
+          """
+          {
+            "reportId": "\(UUID().uuidString)",
+            "status": "submitted"
+          }
+          """.utf8
+        )
+        return HTTPResponse(statusCode: 201, body: body)
+      }
+      return HTTPResponse(statusCode: 204, body: Data())
+    }
+
+    let client = AccountHTTPClient(
+      baseURL: URL(string: "https://example.test")!,
+      transport: transport,
+      tokenStore: tokenStore
+    )
+    let account = AccountSessionModel(
+      accountClient: client,
+      tokenStore: tokenStore,
+      appleUserIDStore: InMemoryTokenStore()
+    )
+    await account.refreshSessionOnForeground()
+
+    await account.blockPlayer(userId: targetId)
+    #expect(account.bannerNotice == "Candidate blocked.")
+
+    await account.unblockPlayer(userId: targetId)
+    #expect(account.bannerNotice == "Candidate unblocked.")
+
+    account.openReportPlayer(userId: targetId, username: "LordOctavius")
+    await account.reportPlayer(userId: targetId, reason: .abusiveBehavior, details: "Rude")
+    #expect(account.activeModal == nil)
+    #expect(account.bannerNotice?.contains("Report submitted") == true)
+
+    await shouldFail.set(true)
+    account.dismissBannerNotice()
+    await account.blockPlayer(userId: targetId)
+    #expect(account.bannerNotice != nil)
+
+    account.openReportPlayer(userId: targetId, username: "LordOctavius")
+    await account.reportPlayer(userId: targetId, reason: .cheating, details: nil)
+    #expect(account.modalErrorMessage != nil)
+  }
+
+  @Test("loseCrimson on vellumElevated meets strict WCAG AAA (>= 7.0:1) across all 3 chromes")
+  func loseCrimsonOnVellumElevatedMeetsAAA() {
+    func relativeLuminance(_ color: SwiftUI.Color) -> Double {
+      var r: CGFloat = 0
+      var g: CGFloat = 0
+      var b: CGFloat = 0
+      var a: CGFloat = 0
+      UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+      func linear(_ c: CGFloat) -> Double {
+        let v = Double(max(0, min(1, c)))
+        return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+      }
+      return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+
+    func contrastRatio(_ fg: SwiftUI.Color, on bg: SwiftUI.Color) -> Double {
+      let l1 = relativeLuminance(fg)
+      let l2 = relativeLuminance(bg)
+      return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+    }
+
+    let palettes: [(String, SurrealpolitikTheme.Palette)] = [
+      ("fineCotton", .lightSurrealTheater),
+      ("parchmentGilded", .parchmentGildedTheater),
+      ("velvetPlaybill", .velvetPlaybillTheater),
+    ]
+    for (name, palette) in palettes {
+      let ratio = contrastRatio(palette.loseCrimson, on: palette.vellumElevated)
+      #expect(
+        ratio >= 7.0,
+        "\(name) loseCrimson on vellumElevated contrast \(ratio) must be >= 7.0"
+      )
+    }
+  }
+
   private func waitUntil(
     timeoutIterations: Int = 200,
     condition: @MainActor () async -> Bool
@@ -236,10 +619,77 @@ struct Track3UIFeaturesTests {
   }
 }
 
+private actor Track3AsyncGate {
+  private var isOpen = false
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+
+  func wait() async {
+    if isOpen { return }
+    await withCheckedContinuation { continuation in
+      waiters.append(continuation)
+    }
+  }
+
+  func open() {
+    isOpen = true
+    let pending = waiters
+    waiters.removeAll()
+    for waiter in pending {
+      waiter.resume()
+    }
+  }
+}
+
+private actor Track3MutableFlag {
+  var value: Bool = false
+  func set(_ newValue: Bool) { value = newValue }
+}
+
+private struct Track3StubHTTPTransport: HTTPTransport {
+  let handler: @Sendable (URLRequest) async throws -> HTTPResponse
+
+  func send(_ request: URLRequest) async throws -> HTTPResponse {
+    try await handler(request)
+  }
+}
+
+private actor Track3GatedLeagueFetcher: LeagueDataFetching {
+  let profile: ClientPlayerProfile
+  let blockGate: Track3AsyncGate
+
+  init(profile: ClientPlayerProfile, blockGate: Track3AsyncGate) {
+    self.profile = profile
+    self.blockGate = blockGate
+  }
+
+  func fetchLeaderboard() async throws(ClientHTTPError) -> ClientLeaderboard {
+    throw .transportFailed("unused")
+  }
+  func fetchHallOfFame(seasonId: String?) async throws(ClientHTTPError) -> ClientHallOfFame {
+    throw .transportFailed("unused")
+  }
+  func fetchMetaReports(seasonId: String?) async throws(ClientHTTPError) -> ClientMetaReports {
+    throw .transportFailed("unused")
+  }
+  func fetchYourStats() async throws(ClientHTTPError) -> ClientYourStats {
+    throw .transportFailed("unused")
+  }
+  func fetchPlayerProfile(userId: UUID) async throws(ClientHTTPError) -> ClientPlayerProfile {
+    profile
+  }
+  func blockPlayer(userId: UUID) async throws(ClientHTTPError) {
+    await blockGate.wait()
+  }
+  func unblockPlayer(userId: UUID) async throws(ClientHTTPError) {
+    await blockGate.wait()
+  }
+}
+
 private actor Track3MockOnlineClient: OnlineMatchClient {
   nonisolated let events: AsyncStream<ClientMatchEvent>
   private let continuation: AsyncStream<ClientMatchEvent>.Continuation
 
+  private(set) var joinQueueCallCount: Int = 0
   private(set) var acceptedComputerDifficulties: [ComputerMatchDifficulty] = []
   private(set) var offeredRematchCount: Int = 0
   private(set) var acceptedRematchCount: Int = 0
@@ -255,7 +705,9 @@ private actor Track3MockOnlineClient: OnlineMatchClient {
     continuation.yield(event)
   }
 
-  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook, stageLook: StageLook?) async {}
+  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook, stageLook: StageLook?) async {
+    joinQueueCallCount += 1
+  }
   func leaveQueue() async {}
   func acceptComputerMatch(difficulty: ComputerMatchDifficulty) async {
     acceptedComputerDifficulties.append(difficulty)

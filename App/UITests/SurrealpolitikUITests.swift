@@ -18,13 +18,11 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(accountBtn.waitForExistence(timeout: 3))
     accountBtn.tap()
     let signInCancel = app.buttons["signin.cancelButton"]
-    let accountClose = app.buttons["account.closeButton"]
-    if signInCancel.waitForExistence(timeout: 3) {
-      signInCancel.tap()
-    } else {
-      XCTAssertTrue(accountClose.waitForExistence(timeout: 3))
-      accountClose.tap()
-    }
+    XCTAssertTrue(
+      signInCancel.waitForExistence(timeout: 3),
+      "Expected Sign In sheet when launching signed-out home stage"
+    )
+    signInCancel.tap()
 
     // 1. Home -> Alignment Quiz -> verify all 5 ideologies including Conservative/Reactionary exist -> Back
     let quizBtn = app.buttons["home.quizButton"]
@@ -148,18 +146,17 @@ final class SurrealpolitikUITests: XCTestCase {
       turn += 1
     }
 
-    // 5. Verify Match Result screen and Rematch / Play Again loop
+    // 5. Verify Match Result screen and explicit Double Down 2x Rematch loop
     XCTAssertTrue(
       resultTitle.waitForExistence(timeout: 4), "Expected Match Result screen after full match")
     let rematchBtn = app.buttons["result.rematchButton"]
-    let playAgainBtn = app.buttons["result.playAgainButton"]
-    if rematchBtn.waitForExistence(timeout: 2) {
-      rematchBtn.tap()
-    } else {
-      XCTAssertTrue(playAgainBtn.waitForExistence(timeout: 3))
-      playAgainBtn.tap()
-    }
+    XCTAssertTrue(
+      rematchBtn.waitForExistence(timeout: 3),
+      "Expected Double Down 2x rematch button on Practice Match Result"
+    )
+    rematchBtn.tap()
     XCTAssertTrue(app.staticTexts["debate.promptHeadline"].waitForExistence(timeout: 4))
+    XCTAssertTrue(app.staticTexts["debate.seriesBadge"].waitForExistence(timeout: 3))
   }
 
   func testPlaytestAllStrategiesFullMatches() throws {

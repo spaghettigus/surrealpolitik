@@ -17,6 +17,7 @@ public struct ReportPlayerSheet: View {
   @Environment(\.surrealpolitikTheme) private var theme
   @State private var selectedReason: ClientReportReason?
   @State private var details: String = ""
+  @State private var isConfirmingDiscard = false
 
   public init(
     reportedUserId: UUID,
@@ -38,6 +39,10 @@ public struct ReportPlayerSheet: View {
     details.unicodeScalars.count
   }
 
+  private var hasUnsavedDetails: Bool {
+    !details.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
   private var isOverHardLimit: Bool {
     scalarCount > Self.detailsHardLimit
   }
@@ -50,6 +55,15 @@ public struct ReportPlayerSheet: View {
     selectedReason != nil && !isOverHardLimit && !isWorking
   }
 
+  private func requestDismiss() {
+    guard !isWorking else { return }
+    if hasUnsavedDetails {
+      isConfirmingDiscard = true
+    } else {
+      onCancel()
+    }
+  }
+
   private static let reasons: [(ClientReportReason, String)] = [
     (.inappropriateUsername, "Inappropriate Name"),
     (.abusiveBehavior, "Abusive Behavior"),
@@ -58,7 +72,7 @@ public struct ReportPlayerSheet: View {
 
   public var body: some View {
     EditorialModalCard(maxWidth: 420, isBarrierDismissDisabled: isWorking) {
-      onCancel()
+      requestDismiss()
     } content: {
       VStack(alignment: .leading, spacing: 12) {
         VStack(alignment: .leading, spacing: 4) {
@@ -75,87 +89,16 @@ public struct ReportPlayerSheet: View {
           .foregroundStyle(theme.palette.inkSecondary)
         }
 
-        VStack(spacing: 8) {
-          ForEach(Self.reasons, id: \.0) { reason, title in
-            let isSelected = selectedReason == reason
-            Button {
-              selectedReason = reason
-            } label: {
-              HStack {
-                Text(title)
-                  .font(theme.typography.sectionHeader)
-                  .foregroundStyle(theme.palette.inkPrimary)
-                Spacer()
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                  .font(.subheadline.weight(.bold))
-                  .foregroundStyle(
-                    isSelected ? theme.palette.youGold : theme.palette.inkMuted
-                  )
-              }
-              .padding(.horizontal, 14)
-              .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-              .background(
-                isSelected
-                  ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
-                in: RoundedRectangle(cornerRadius: 12)
-              )
-              .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                  .stroke(
-                    isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-                    lineWidth: isSelected ? 1.5 : 1
-                  )
-              )
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier(
-              "report.reason.\(title.lowercased().replacingOccurrences(of: " ", with: "_"))"
-            )
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-          }
-        }
+        ViewThatFits(in: .vertical) {
+          reportFormBody
+            .fixedSize(horizontal: false, vertical: true)
 
-        VStack(alignment: .leading, spacing: 4) {
-          HStack {
-            Text("DETAILS (OPTIONAL)")
-              .font(theme.typography.jewelBadge)
-              .foregroundStyle(theme.palette.inkSecondary)
-            Spacer()
-            Text("\(scalarCount)/\(Self.detailsHardLimit)")
-              .font(theme.typography.jewelBadge)
-              .monospacedDigit()
-              .foregroundStyle(
-                isOverHardLimit
-                  ? theme.palette.loseCrimson
-                  : (isOverSoftLimit ? theme.palette.youGoldDeep : theme.palette.inkMuted)
-              )
-              .accessibilityIdentifier("report.detailsCounter")
+          ScrollView {
+            reportFormBody
+              .padding(.bottom, 4)
           }
-
-          TextField("Optional context…", text: $details, axis: .vertical)
-            .lineLimit(3...5)
-            .font(theme.typography.body)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .padding(10)
-            .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(
-              RoundedRectangle(cornerRadius: 10)
-                .stroke(
-                  isOverHardLimit ? theme.palette.loseCrimson : theme.palette.hairline,
-                  lineWidth: 1.2
-                )
-            )
-            .accessibilityIdentifier("report.detailsField")
-
-          if isOverHardLimit {
-            Text("Shorten details to \(Self.detailsHardLimit) characters or fewer to submit.")
-              .font(theme.typography.caption)
-              .foregroundStyle(theme.palette.loseCrimson)
-          } else if isOverSoftLimit {
-            Text("Approaching the \(Self.detailsHardLimit)-character limit.")
-              .font(theme.typography.caption)
-              .foregroundStyle(theme.palette.youGoldDeep)
-          }
+          .scrollIndicators(.visible)
+          .scrollBounceBehavior(.basedOnSize)
         }
 
         if let errorMessage {
@@ -164,11 +107,17 @@ public struct ReportPlayerSheet: View {
             .foregroundStyle(theme.palette.loseCrimson)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("report.errorMessage")
+        } else if selectedReason == nil {
+          Text("Select a reason above to submit.")
+            .font(theme.typography.caption)
+            .foregroundStyle(theme.palette.inkSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("report.selectReasonHint")
         }
 
         // Strict two-control action row: Cancel | Submit
         HStack(spacing: 10) {
-          Button(action: onCancel) {
+          Button(action: requestDismiss) {
             Text("Cancel")
               .font(theme.typography.actionButton)
               .foregroundStyle(theme.palette.inkPrimary)
@@ -207,6 +156,105 @@ public struct ReportPlayerSheet: View {
       }
       .padding(20)
     }
+    .confirmationDialog(
+      "Discard Report?",
+      isPresented: $isConfirmingDiscard,
+      titleVisibility: .visible
+    ) {
+      Button("Discard", role: .destructive) {
+        onCancel()
+      }
+      Button("Keep Editing", role: .cancel) {}
+    } message: {
+      Text("Your written report details will be lost.")
+    }
     .accessibilityIdentifier("online.reportPlayerSheet")
+  }
+
+  private var reportFormBody: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      VStack(spacing: 8) {
+        ForEach(Self.reasons, id: \.0) { reason, title in
+          let isSelected = selectedReason == reason
+          Button {
+            selectedReason = reason
+          } label: {
+            HStack {
+              Text(title)
+                .font(theme.typography.sectionHeader)
+                .foregroundStyle(theme.palette.inkPrimary)
+              Spacer()
+              Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(
+                  isSelected ? theme.palette.youGold : theme.palette.inkMuted
+                )
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+            .background(
+              isSelected
+                ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
+              in: RoundedRectangle(cornerRadius: 12)
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: 12)
+                .stroke(
+                  isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+                  lineWidth: isSelected ? 1.5 : 1
+                )
+            )
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier(
+            "report.reason.\(title.lowercased().replacingOccurrences(of: " ", with: "_"))"
+          )
+          .accessibilityAddTraits(isSelected ? .isSelected : [])
+        }
+      }
+
+      VStack(alignment: .leading, spacing: 4) {
+        HStack {
+          Text("DETAILS (OPTIONAL)")
+            .font(theme.typography.jewelBadge)
+            .foregroundStyle(theme.palette.inkSecondary)
+          Spacer()
+          Text("\(scalarCount)/\(Self.detailsHardLimit)")
+            .font(theme.typography.jewelBadge)
+            .monospacedDigit()
+            .foregroundStyle(
+              isOverHardLimit
+                ? theme.palette.loseCrimson
+                : (isOverSoftLimit ? theme.palette.youGoldDeep : theme.palette.inkMuted)
+            )
+            .accessibilityIdentifier("report.detailsCounter")
+        }
+
+        TextField("Optional context…", text: $details, axis: .vertical)
+          .lineLimit(3...5)
+          .font(theme.typography.body)
+          .foregroundStyle(theme.palette.inkPrimary)
+          .padding(10)
+          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
+          .overlay(
+            RoundedRectangle(cornerRadius: 10)
+              .stroke(
+                isOverHardLimit ? theme.palette.loseCrimson : theme.palette.hairline,
+                lineWidth: 1.2
+              )
+          )
+          .accessibilityIdentifier("report.detailsField")
+
+        if isOverHardLimit {
+          Text("Shorten details to \(Self.detailsHardLimit) characters or fewer to submit.")
+            .font(theme.typography.caption)
+            .foregroundStyle(theme.palette.loseCrimson)
+        } else if isOverSoftLimit {
+          Text("Approaching the \(Self.detailsHardLimit)-character limit.")
+            .font(theme.typography.caption)
+            .foregroundStyle(theme.palette.youGoldDeep)
+        }
+      }
+    }
   }
 }

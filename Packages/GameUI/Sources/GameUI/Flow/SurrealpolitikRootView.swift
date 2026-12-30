@@ -62,15 +62,18 @@ public struct SurrealpolitikRootView: View {
         case .debate:
           DebateView(
             model: model,
+            accountModel: accountModel,
             isActive: !hasActiveOverlay,
-            onReportRival: reportActiveRivalAction
+            onReportRival: reportActiveRivalAction,
+            onBlockRival: blockActiveRivalAction
           )
         case .result:
           MatchResultView(
             model: model,
             accountModel: accountModel,
             isActive: !hasActiveOverlay,
-            onReportRival: reportActiveRivalAction
+            onReportRival: reportActiveRivalAction,
+            onBlockRival: blockActiveRivalAction
           )
         case .league:
           LeagueView(
@@ -154,6 +157,21 @@ public struct SurrealpolitikRootView: View {
     let rivalName = model.board?.opponentUsername ?? model.board?.opponentName
     return {
       accountModel.openReportPlayer(userId: rivalId, username: rivalName)
+    }
+  }
+
+  private var blockActiveRivalAction: (() -> Void)? {
+    guard let accountModel,
+      accountModel.isSignedIn,
+      let rivalId = model.board?.opponentUserId,
+      !model.isOpponentComputer
+    else {
+      return nil
+    }
+    return {
+      Task {
+        await accountModel.blockPlayer(userId: rivalId)
+      }
     }
   }
 

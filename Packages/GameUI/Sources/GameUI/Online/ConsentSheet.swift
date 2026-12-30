@@ -130,7 +130,7 @@ public struct ConsentSheet: View {
       disclosureCard(
         title: "Rival report cards",
         detail:
-          "After 10 completed human debates, high-level play habits (strongest topic, loyalty, hold rate, pace, and recent form — excluding computer matches and auto-picks) appear on your rival report card. Raw past stances are never shown."
+          "After 10 completed human debates, high-level play habits (strongest topic, loyalty, hold rate, pace, and recent form, excluding computer matches and auto-picks) appear on your rival report card. Raw past stances are never shown."
       )
 
       disclosureCard(

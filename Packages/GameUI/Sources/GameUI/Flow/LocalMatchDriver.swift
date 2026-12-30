@@ -96,7 +96,7 @@ public final class LocalMatchDriver: MatchDriving {
     else {
       return nil
     }
-    let playedPromptIds = state.schedule.blocks.flatMap { $0.prompts.map(\.id) }
+    let playedPromptIds = state.history.compactMap { $0.prompt?.id }
     return series.advancing(
       after: outcome,
       endReason: endReason,

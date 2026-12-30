@@ -9,20 +9,24 @@ public struct MatchResultView: View {
   public let accountModel: AccountSessionModel?
   public let isActive: Bool
   public let onReportRival: (() -> Void)?
+  public let onBlockRival: (() -> Void)?
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @State private var isConfirmingBlockRival = false
 
   public init(
     model: MatchFlowModel,
     accountModel: AccountSessionModel? = nil,
     isActive: Bool = true,
-    onReportRival: (() -> Void)? = nil
+    onReportRival: (() -> Void)? = nil,
+    onBlockRival: (() -> Void)? = nil
   ) {
     self.model = model
     self.accountModel = accountModel
     self.isActive = isActive
     self.onReportRival = onReportRival
+    self.onBlockRival = onBlockRival
   }
 
   public var body: some View {
@@ -39,10 +43,23 @@ public struct MatchResultView: View {
       VStack(spacing: 0) {
         PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
           if model.board?.opponentUserId != nil && !model.isOpponentComputer,
-            let onReportRival
+            onReportRival != nil || onBlockRival != nil
           {
-            Button {
-              onReportRival()
+            Menu {
+              if let onReportRival {
+                Button {
+                  onReportRival()
+                } label: {
+                  Label("Report Rival", systemImage: "flag")
+                }
+              }
+              if onBlockRival != nil {
+                Button(role: .destructive) {
+                  isConfirmingBlockRival = true
+                } label: {
+                  Label("Block Rival", systemImage: "hand.raised.slash")
+                }
+              }
             } label: {
               Image(systemName: "flag")
                 .font(.footnote.weight(.bold))
@@ -53,7 +70,6 @@ public struct MatchResultView: View {
                   Circle().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
                 )
             }
-            .buttonStyle(.plain)
             .accessibilityIdentifier("result.reportRivalButton")
             .accessibilityLabel("Report or block rival")
           } else {
@@ -180,16 +196,39 @@ public struct MatchResultView: View {
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-          if let errorMessage = model.errorMessage {
-            SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+          VStack(spacing: 6) {
+            if let errorMessage = model.errorMessage {
+              SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+                .frame(maxWidth: contentMaxW)
+                .padding(.horizontal, 16)
+            }
+            if let notice = accountModel?.bannerNotice {
+              SurrealErrorBanner(
+                message: notice,
+                onDismiss: { accountModel?.dismissBannerNotice() }
+              )
               .frame(maxWidth: contentMaxW)
               .padding(.horizontal, 16)
-              .padding(.top, 8)
+              .accessibilityIdentifier("result.accountNoticeBanner")
+            }
           }
+          .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
       .frame(width: w, height: h)
+    }
+    .confirmationDialog(
+      "Block \(model.board?.opponentUsername ?? model.board?.opponentName ?? "this rival")?",
+      isPresented: $isConfirmingBlockRival,
+      titleVisibility: .visible
+    ) {
+      Button("Block Candidate", role: .destructive) {
+        onBlockRival?()
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("Blocked candidates will not be paired with you in future online debates.")
     }
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
   }

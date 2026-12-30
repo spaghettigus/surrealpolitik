@@ -21,6 +21,8 @@ public struct PlayerProfileSheet: View {
   public let profile: ClientPlayerProfile
   public let isSelf: Bool
   public let isBusy: Bool
+  public let errorMessage: String?
+  public let noticeMessage: String?
   public let onReport: () -> Void
   public let onToggleBlock: () -> Void
   public let onDismiss: () -> Void
@@ -33,6 +35,8 @@ public struct PlayerProfileSheet: View {
     profile: ClientPlayerProfile,
     isSelf: Bool,
     isBusy: Bool = false,
+    errorMessage: String? = nil,
+    noticeMessage: String? = nil,
     onReport: @escaping () -> Void,
     onToggleBlock: @escaping () -> Void,
     onDismiss: @escaping () -> Void
@@ -40,6 +44,8 @@ public struct PlayerProfileSheet: View {
     self.profile = profile
     self.isSelf = isSelf
     self.isBusy = isBusy
+    self.errorMessage = errorMessage
+    self.noticeMessage = noticeMessage
     self.onReport = onReport
     self.onToggleBlock = onToggleBlock
     self.onDismiss = onDismiss
@@ -86,8 +92,8 @@ public struct PlayerProfileSheet: View {
                   profile.isBlocked ? theme.palette.inkPrimary : theme.palette.loseCrimson
                 )
                 .padding(.horizontal, 12)
-                .frame(minHeight: 36)
-                .background(theme.palette.controlInactiveFill, in: Capsule())
+                .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+                .background(theme.palette.vellumElevated, in: Capsule())
                 .overlay(
                   Capsule().stroke(
                     profile.isBlocked
@@ -141,7 +147,7 @@ public struct PlayerProfileSheet: View {
             VStack(alignment: .leading, spacing: 10) {
               RivalReportCardView(
                 card: profile.reportCard,
-                rivalName: displayName,
+                rivalName: nil,
                 compact: false
               )
 
@@ -152,6 +158,20 @@ public struct PlayerProfileSheet: View {
             .padding(.bottom, 8)
           }
           .frame(maxHeight: 340)
+        }
+
+        if let errorMessage {
+          Text(errorMessage)
+            .font(theme.typography.caption)
+            .foregroundStyle(theme.palette.loseCrimson)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("playerProfile.errorMessage")
+        } else if let noticeMessage {
+          Text(noticeMessage)
+            .font(theme.typography.caption)
+            .foregroundStyle(theme.palette.winEmerald)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("playerProfile.noticeMessage")
         }
 
         // Strict two-control bottom action row: Close | Pose (Stage) or Report (Report Card)

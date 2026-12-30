@@ -245,15 +245,47 @@ public struct LeagueView: View {
         .disabled(model.inspectedShowcase != nil || model.inspectedPlayerProfile != nil)
         .accessibilityHidden(model.inspectedShowcase != nil || model.inspectedPlayerProfile != nil)
 
-        if let error = model.errorMessage {
-          VStack(spacing: 0) {
+        if model.errorMessage != nil || accountModel?.bannerNotice != nil {
+          VStack(spacing: 6) {
             Spacer(minLength: 0)
-            SurrealErrorBanner(message: error, onDismiss: { model.dismissError() })
+            if let error = model.errorMessage {
+              SurrealErrorBanner(message: error, onDismiss: { model.dismissError() })
+                .frame(maxWidth: contentMaxW)
+                .padding(.horizontal, 16)
+            }
+            if let notice = accountModel?.bannerNotice {
+              SurrealErrorBanner(
+                message: notice,
+                onDismiss: { accountModel?.dismissBannerNotice() }
+              )
               .frame(maxWidth: contentMaxW)
               .padding(.horizontal, 16)
-              .padding(.bottom, 16)
+              .accessibilityIdentifier("league.accountNoticeBanner")
+            }
+          }
+          .padding(.bottom, 16)
+          .frame(width: w, height: h)
+        }
+
+        if model.isLoadingPlayerProfile && model.inspectedPlayerProfile == nil {
+          VStack {
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+              ProgressView()
+                .controlSize(.small)
+                .tint(theme.palette.inkPrimary)
+              Text("Loading profile…")
+                .font(theme.typography.caption)
+                .foregroundStyle(theme.palette.inkPrimary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .editorialFloatingPill()
+            Spacer(minLength: 0)
           }
           .frame(width: w, height: h)
+          .allowsHitTesting(false)
+          .zIndex(24)
         }
 
         if let showcase = model.inspectedShowcase {
@@ -271,6 +303,8 @@ public struct LeagueView: View {
             profile: profile,
             isSelf: isSelf,
             isBusy: model.isLoadingProfile,
+            errorMessage: model.profileActionError,
+            noticeMessage: model.profileActionNotice,
             onReport: {
               let userId = profile.userId
               let username = profile.username

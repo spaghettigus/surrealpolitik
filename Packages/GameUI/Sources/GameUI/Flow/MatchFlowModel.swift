@@ -161,6 +161,18 @@ public nonisolated enum HalfPointFormatter {
     }
     return "\(whole).5×"
   }
+
+  /// Exact integer-rounded average points per turn from integer half-points and turn count.
+  public static func formatAveragePoints(halfPoints: Int, turns: Int) -> String {
+    guard turns > 0 else { return "0.00" }
+    let isNegative = halfPoints < 0
+    let mag = abs(halfPoints)
+    let hundredths = (mag * 100 + turns) / (2 * turns)
+    let whole = hundredths / 100
+    let frac = hundredths % 100
+    let formatted = "\(whole).\(frac < 10 ? "0" : "")\(frac)"
+    return isNegative ? "-\(formatted)" : formatted
+  }
 }
 
 /// Screen state for the whole Surrealpolitik experience. A `MatchDriving` runs the match itself and
@@ -1536,11 +1548,6 @@ public final class MatchFlowModel {
 
   public func playAgain() {
     if isOnlineSession || isOnlineMatch {
-      if rematchWindowDeadline != nil && !isRematchUnavailable,
-        let online = onlineDriver as? OnlineMatchDriver
-      {
-        online.declineRematch()
-      }
       clearRematchState()
       startOnlineMatch()
       return
@@ -1755,10 +1762,16 @@ public final class MatchFlowModel {
           gameplayErrorMessage = "Left the online debate."
           screen = .home
         }
+        if screen == .result {
+          closeRematchWindowOnDisconnect()
+        }
       }
       if case .stopped(let reason) = status {
         isSearchingOnline = false
         queueProgress = nil
+        if screen == .result {
+          closeRematchWindowOnDisconnect()
+        }
         if isOnlineMatch && screen == .debate {
           let canRetry = reason != OnlineMatchDriver.matchAbandonedMessage
           connectionStoppedNotice = ConnectionStoppedNotice(message: reason, canRetry: canRetry)
@@ -1807,6 +1820,18 @@ public final class MatchFlowModel {
     didSendRematchOffer = false
     rematchStatusNotice = nil
     isRematchUnavailable = false
+  }
+
+  private func closeRematchWindowOnDisconnect() {
+    let hadOpenWindow =
+      rematchWindowDeadline != nil || incomingRematchOffer != nil || didSendRematchOffer
+    rematchWindowDeadline = nil
+    incomingRematchOffer = nil
+    didSendRematchOffer = false
+    isRematchUnavailable = true
+    if hadOpenWindow {
+      rematchStatusNotice = "Rematch window closed."
+    }
   }
 
   private func reveal(_ resolution: VisibleTurnResolution) {

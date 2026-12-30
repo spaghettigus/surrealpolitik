@@ -265,12 +265,10 @@ public struct YourStatsTabView: View {
     sectionCard(title: "BY TOPIC") {
       VStack(spacing: 6) {
         ForEach(lines, id: \.category) { line in
-          let avg =
-            line.turnsPlayed > 0
-            ? String(
-              format: "%.2f",
-              Double(line.halfPointsScored) / (2.0 * Double(line.turnsPlayed)))
-            : "0.00"
+          let avg = HalfPointFormatter.formatAveragePoints(
+            halfPoints: line.halfPointsScored,
+            turns: line.turnsPlayed
+          )
           HStack(spacing: 8) {
             Text(line.category.shortName)
               .font(theme.typography.caption)

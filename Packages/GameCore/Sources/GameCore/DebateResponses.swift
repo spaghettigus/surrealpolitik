@@ -1577,31 +1577,35 @@ public enum DebateResponses {
     ],
     "confetti-street-sweeping": [
       .radical: ResponseTiers(
-        trueBeliever: ["Load the cannons with unpaid rent bills and shower the square in joy!"],
-        pivot: ["Turn civic cannons into free neighborhood festivals instead of dull drains!"],
-        betrayal: ["My sanitation captains are sobbing as I cheer for confetti cannons!"]
+        trueBeliever: [
+          "Load parade cannons with unpaid rent bills and shower every tenement block!"
+        ],
+        pivot: ["Spend parade money on street bands and free block suppers, not loud brass!"],
+        betrayal: ["My budget hawks are furious as I fund brass confetti cannons for every ward!"]
       ),
       .liberal: ResponseTiers(
-        trueBeliever: ["Brass confetti cannons lift spirits and turn gray drizzles into galas!"],
-        pivot: ["Use rain-melting paper confetti so gutters stay clear after the cheer."],
-        betrayal: ["I promised practical drains, yet now I am ordering brass confetti guns!"]
+        trueBeliever: ["Civic confetti cannons lift spirits and bring every ward into the square!"],
+        pivot: ["Use quick-sweeping paper ribbons so sanitation crews finish before dusk."],
+        betrayal: ["I preached strict curb austerity, yet tonight I am ordering brass cannons!"]
       ),
       .moderate: ResponseTiers(
-        trueBeliever: ["Keep proper rain gutters and fire confetti cannons only on holidays."],
-        pivot: ["Mount one festive cannon per plaza while leaving storm drains intact."],
-        betrayal: ["My base wanted total spectacle, and I saved the storm drains first!"]
+        trueBeliever: ["Fund one parade cannon for Republic Day and spare taxpayers the rest."],
+        pivot: ["Cap parade paper budgets so festival boards and street sweepers both win."],
+        betrayal: ["My base wanted total spectacle, and I rationed parade paper by holiday!"]
       ),
       .conservative: ResponseTiers(
-        trueBeliever: ["Gutters carry rainwater, not party scraps! Keep brass cannons off roofs!"],
-        pivot: ["Spend drainage funds on clean pipes rather than soggy ticker tape."],
-        betrayal: ["I cheered rooftop confetti all week, yet tonight I am defending gutters!"]
+        trueBeliever: [
+          "Taxpayers sweep up the mess! Let private clubs pay for their own confetti!"
+        ],
+        pivot: ["Keep municipal coffers focused on clean avenues instead of gilded glitter."],
+        betrayal: ["I cheered civic cannons all week, yet tonight I am auditing parade sweepers!"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: [
           "Ban frivolous confetti cannons! Public streets are for order, not revelry!"
         ],
         pivot: ["Reserve ceremonial salutes for marshals and sweep every scrap at dawn."],
-        betrayal: ["My carnival voters are stunned as I ban every plaza confetti cannon!"]
+        betrayal: ["My carnival voters are stunned as I ban every civic parade confetti cannon!"]
       ),
     ],
     "echo-licensing": [
@@ -1663,32 +1667,32 @@ public enum DebateResponses {
     "wax-seal-weight-limit": [
       .radical: ResponseTiers(
         trueBeliever: [
-          "Melt every ministerial wax brick! Burn the red tape and free the couriers!"
+          "Melt every judicial wax brick! Burn the red tape and free court couriers!"
         ],
-        pivot: ["Cap heavy seals so messengers stop hauling twenty pounds of pomp!"],
-        betrayal: ["My grand chancellors are weeping as I melt their prized wax bricks!"]
+        pivot: ["Cap heavy ministerial stamps so messengers stop hauling twenty pounds of pomp!"],
+        betrayal: ["My grand chancellors are weeping as I melt their prized judicial bricks!"]
       ),
       .liberal: ResponseTiers(
         trueBeliever: [
-          "A teacup weight limit saves courier wrists and modernizes city dispatches!"
+          "Slimmer court stamps save courier wrists and speed justice past red-tape bloat!"
         ],
-        pivot: ["Use neat embossed stamps daily and save heavy wax for state treaties."],
-        betrayal: ["I adored grand wax bricks, yet now I am backing teacup-sized seals!"]
+        pivot: ["Use crisp embossed ink daily and save heavy wax for state charters."],
+        betrayal: ["I adored grand wax bricks, yet tonight I am slashing judicial red tape!"]
       ),
       .moderate: ResponseTiers(
-        trueBeliever: ["Cap routine seals at one teacup and allow double weight for charters."],
-        pivot: ["Weigh seals only on express pouches so ceremonial scrolls stay grand."],
-        betrayal: ["My purists demanded a sweep, and I invented a two-tier wax scale!"]
+        trueBeliever: ["Use lightweight ink on routine writs and reserve grand wax for rulings."],
+        pivot: ["Weigh seals only on express dockets so high-court charters keep their pomp."],
+        betrayal: ["My purists demanded a sweep, and I invented a two-tier court stamp rule!"]
       ),
       .conservative: ResponseTiers(
-        trueBeliever: ["Weighty laws deserve weighty wax! Trim courier bags, not state seals!"],
-        pivot: ["Keep traditional brass-rimmed seals so official edicts command awe."],
-        betrayal: ["I pitied sore couriers yesterday, yet tonight I defend heavy wax seals!"]
+        trueBeliever: ["Weighty courts deserve weighty wax! Trim red tape, not solemn seals!"],
+        pivot: ["Keep traditional brass-rimmed stamps so judicial edicts command respect."],
+        betrayal: ["I pitied sore couriers yesterday, yet tonight I defend heavy court seals!"]
       ),
       .reactionary: ResponseTiers(
         trueBeliever: ["Pile on the wax! A decree lighter than a paving stone commands no fear!"],
-        pivot: ["Hire sturdier liverymen rather than shrinking ancestral ministerial seals."],
-        betrayal: ["My couriers are gasping as I demand paving-stone wax seals!"]
+        pivot: ["Hire sturdier liverymen rather than shrinking ancestral judicial seals."],
+        betrayal: ["My couriers are gasping as I demand paving-stone judicial wax seals!"]
       ),
     ],
     "teacup-quorum": [
@@ -1778,29 +1782,33 @@ public enum DebateResponses {
     ],
     "rainbow-right-of-way": [
       .radical: ResponseTiers(
-        trueBeliever: ["Keep tycoon billboards off the sky! Rainbows belong to every worker!"],
-        pivot: ["Ban soap slogans from harbor arches and fund street muralists instead!"],
-        betrayal: ["My ad-agency backers are choking as I ban every rainbow billboard!"]
+        trueBeliever: [
+          "Tear down imperial sky flags! Open harbor rainbows to every merchant ship!"
+        ],
+        pivot: ["Ban syndicate charter tolls across the bay and keep sea lanes neutral!"],
+        betrayal: ["My admirals are fuming as I outlaw imperial charter flags in the sky!"]
       ),
       .liberal: ResponseTiers(
-        trueBeliever: ["Auction one tasteful violet arch to fund free ferry passes all summer!"],
-        pivot: ["Reserve rainbow edges for civic notices and keep bright ads modest."],
-        betrayal: ["I swore skies were sacred, yet now I am auctioning violet arches!"]
+        trueBeliever: ["Keep harbor rainbows neutral international waters under a port treaty!"],
+        pivot: ["Let any vessel pass beneath the violet arch without paying syndicate fees."],
+        betrayal: ["I backed port charters yesterday, yet tonight I am declaring free skies!"]
       ),
       .moderate: ResponseTiers(
-        trueBeliever: ["Allow tiny harbor-schedule signs at rainbow bases and leave arches clear."],
-        pivot: ["Trial one municipal notice per rainbow while banning loud tonic ads."],
-        betrayal: ["My base demanded a crusade, and I zoned the base of the rainbow!"]
+        trueBeliever: [
+          "Fly one civic beacon at the rainbow's edge and leave shipping lanes neutral."
+        ],
+        pivot: ["Split harbor arch rights by maritime arbitration so neutral ships stay calm."],
+        betrayal: ["My hawks wanted empire, and I convened a polite rainbow treaty panel!"]
       ),
       .conservative: ResponseTiers(
-        trueBeliever: ["Auction every sky arch to the highest bidder and slash harbor debt!"],
-        pivot: ["Enterprise belongs wherever sunlight bends, with neat brass rate cards."],
-        betrayal: ["I defended pure skies yesterday, yet tonight I am selling sky ads!"]
+        trueBeliever: ["Auction charter rights to domestic syndicates and fund the harbor fleet!"],
+        pivot: ["Reward our trade houses with clear sky lanes and orderly port customs."],
+        betrayal: ["I preached open seas yesterday, yet tonight I am selling sky charters!"]
       ),
       .reactionary: ResponseTiers(
-        trueBeliever: ["Mercantile slogans defile the heavens! Fly only imperial banners there!"],
-        pivot: ["Outlaw sky peddlers and reserve atmospheric arches for state crests."],
-        betrayal: ["My merchants are howling as I ban ads and hang state crests on rainbows!"]
+        trueBeliever: ["Fly sovereign imperial banners across every arch! Neutral ships salute!"],
+        pivot: ["Claim harbor skies by crown charter and charge foreign vessels passage!"],
+        betrayal: ["My free-trade friends are howling as I hoist imperial crests on rainbows!"]
       ),
     ],
     "fog-bottling-monopoly": [
@@ -1882,7 +1890,9 @@ public enum DebateResponses {
         betrayal: ["Nothing cools a mining riot quite like a twelve-month soil subcommittee!"]
       ),
       .conservative: ResponseTiers(
-        trueBeliever: ["Allow deep copper shafts on one park edge if magnates replant the trees!"],
+        trueBeliever: [
+          "Permit a narrow copper adit beside the stone gate if syndicates replant elms!"
+        ],
         pivot: ["Lease the subsoil for treasury revenue while keeping the promenade open."],
         betrayal: ["Trees grow back, copper coins do not! Sign the promenade subsoil lease!"]
       ),
@@ -1901,7 +1911,9 @@ public enum DebateResponses {
         betrayal: ["Hide the ledger, haberdashers! I just sent marshals into your steam presses!"]
       ),
       .liberal: ResponseTiers(
-        trueBeliever: ["Ban youth mill shifts under sixteen and send surprise city inspectors!"],
+        trueBeliever: [
+          "Pass strict youth labor limits and send inspectors straight into felt mills!"
+        ],
         pivot: ["Move children from roaring steam presses straight into funded classrooms."],
         betrayal: ["So much for cheap felt derbies! I am padlocking every youth night shift!"]
       ),
@@ -2154,7 +2166,9 @@ public enum DebateResponses {
         betrayal: ["Forget my stern thrift sermon! Tonight I am wiping out guild-school notes!"]
       ),
       .moderate: ResponseTiers(
-        trueBeliever: ["Cap monthly loan bills to actual wages and expand need-based grants."],
+        trueBeliever: [
+          "Tie monthly academy payments to real paychecks and expand trade scholarships."
+        ],
         pivot: ["Refinance high-interest academy notes without a blanket debt wipe."],
         betrayal: ["Why burn the ledgers when a calm wage-capped payment chart wins votes?"]
       ),
@@ -2164,7 +2178,7 @@ public enum DebateResponses {
         betrayal: ["Sorry, young draftsmen! A signed promissory note beats campaign sympathy!"]
       ),
       .reactionary: ResponseTiers(
-        trueBeliever: ["Garnish overdue wages and reserve grand academies for paying houses!"],
+        trueBeliever: ["Collect every penny owed by payroll levy and keep grand halls exclusive!"],
         pivot: ["End public scholarships; higher letters belong to houses of means."],
         betrayal: ["Send the collectors to the drafting room! I just backed full wage garnishing!"]
       ),

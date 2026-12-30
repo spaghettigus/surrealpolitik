@@ -69,7 +69,7 @@ public enum ComputerOpponent {
     }
 
     let scale = 1_000
-    let iterations = 32
+    let iterations = 64
     var p1Regret = Array(repeating: 0, count: m)
     var p2Regret = Array(repeating: 0, count: n)
     var p1StrategySum = Array(repeating: 0, count: m)
@@ -93,6 +93,14 @@ public enum ComputerOpponent {
       }
       p1Expected /= p1Sum
 
+      for i in 0..<m {
+        p1Regret[i] = max(0, p1Regret[i] + (p1ActionValues[i] - p1Expected))
+        p1StrategySum[i] += p1Prob[i] * iter
+      }
+
+      // Alternating CFR+: recompute player 1's strategy from updated regrets before player 2 updates.
+      _ = fillNormalizedRegretStrategy(from: p1Regret, into: &p1Prob, scale: scale)
+
       var p2Expected = 0
       for j in 0..<n {
         var val = 0
@@ -104,10 +112,6 @@ public enum ComputerOpponent {
       }
       p2Expected /= p2Sum
 
-      for i in 0..<m {
-        p1Regret[i] = max(0, p1Regret[i] + (p1ActionValues[i] - p1Expected))
-        p1StrategySum[i] += p1Prob[i] * iter
-      }
       for j in 0..<n {
         p2Regret[j] = max(0, p2Regret[j] + (p2ActionValues[j] - p2Expected))
       }

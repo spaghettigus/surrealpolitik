@@ -679,17 +679,31 @@ struct Track3DPartiesAndV5ScoringTests {
       ],
       defaultBase: .moderate
     )
-    // Passing p1PartyId = brass_ledger_union without p1PartyBases MUST preserve Brass Ledger's fixed platform!
+    // Passing p1PartyId + explicit p1PartyBases (server/rebuilder path) MUST preserve Brass Ledger on pruned bases!
     let ledgerMatch = MatchState(
       p1Bases: prunedLedgerBases,
       p2Bases: .uniform(.radical),
       rules: .v5Online,
       schedule: schedule,
       p1PartyId: PoliticalPartyCatalog.brassLedgerUnionID,
-      p2PartyId: PoliticalPartyCatalog.breadAndBarricadesID
+      p2PartyId: PoliticalPartyCatalog.breadAndBarricadesID,
+      p1PartyBases: PoliticalPartyCatalog.brassLedgerUnion.fixedPlatform,
+      p2PartyBases: PoliticalPartyCatalog.breadAndBarricades.fixedPlatform
     )
     #expect(ledgerMatch.p1PartyId == PoliticalPartyCatalog.brassLedgerUnionID)
     #expect(ledgerMatch.p1PartyBases == PoliticalPartyCatalog.brassLedgerUnion.fixedPlatform)
+
+    // Unqualified party passed WITHOUT pre-validated partyBases MUST NOT be granted!
+    let rejectedMatch = MatchState(
+      p1Bases: .uniform(.radical),
+      p2Bases: .uniform(.radical),
+      rules: .v5Online,
+      schedule: schedule,
+      p1PartyId: PoliticalPartyCatalog.ironMonocleOrderID,
+      p2PartyId: PoliticalPartyCatalog.breadAndBarricadesID
+    )
+    #expect(rejectedMatch.p1PartyId != PoliticalPartyCatalog.ironMonocleOrderID)
+    #expect(rejectedMatch.p1PartyId == PoliticalPartyCatalog.breadAndBarricadesID)
 
     // Maverick player with explicit p1PartyBases = .uniform(.radical) on pruned bases where overallAlignment would shift to .moderate
     let prunedMaverickBases = CategoryBaseProfile(
@@ -940,6 +954,69 @@ struct Track3DPartiesAndV5ScoringTests {
       rules: .v5Offline
     )
     #expect(stackedWeights != splitWeights)
+
+    // Worst-case exploitability check across all 125 (myBase, oppBase, myPartyBase) combinations!
+    // Alternating 64-round CFR+ must keep exploitability well below 0.25 half-points/turn.
+    var worstLeakBps = 0
+    for myBase in Ideology.allCases {
+      for oppBase in Ideology.allCases {
+        for myParty in Ideology.allCases {
+          let oppParty = oppBase
+          let weights = ComputerOpponent.optimalDualWeights(
+            myBase: myBase,
+            opponentBase: oppBase,
+            myPartyBase: myParty,
+            opponentPartyBase: oppParty,
+            rules: .v5Offline
+          )
+          let oppWeights = ComputerOpponent.optimalDualWeights(
+            myBase: oppBase,
+            opponentBase: myBase,
+            myPartyBase: oppParty,
+            opponentPartyBase: myParty,
+            rules: .v5Offline
+          )
+          let wSum = max(1, weights.reduce(0, +))
+          let owSum = max(1, oppWeights.reduce(0, +))
+
+          // Value of p1's strategy against opponent's best response (scaled x1000)
+          var worstAgainstBR = Int.max
+          for oppMove in Ideology.allCases {
+            var ev = 0
+            for myMove in Ideology.allCases {
+              let s = Scoring.scoreTurn(
+                p1Move: myMove, p2Move: oppMove,
+                p1Base: myBase, p2Base: oppBase,
+                p1PartyBase: myParty, p2PartyBase: oppParty,
+                rules: .v5Offline
+              )
+              ev += weights[myMove.rawValue] * (s.p1HalfPoints - s.p2HalfPoints)
+            }
+            worstAgainstBR = min(worstAgainstBR, (ev * 1_000) / wSum)
+          }
+
+          // Value of p1's best response against opponent's strategy (upper bound on game value)
+          var bestResponseVal = Int.min
+          for myMove in Ideology.allCases {
+            var ev = 0
+            for oppMove in Ideology.allCases {
+              let s = Scoring.scoreTurn(
+                p1Move: myMove, p2Move: oppMove,
+                p1Base: myBase, p2Base: oppBase,
+                p1PartyBase: myParty, p2PartyBase: oppParty,
+                rules: .v5Offline
+              )
+              ev += oppWeights[oppMove.rawValue] * (s.p1HalfPoints - s.p2HalfPoints)
+            }
+            bestResponseVal = max(bestResponseVal, (ev * 1_000) / owSum)
+          }
+          let dualGap = max(0, bestResponseVal - worstAgainstBR)
+          worstLeakBps = max(worstLeakBps, dualGap)
+        }
+      }
+    }
+    // Dual exploitability sum (p1 leak + p2 leak) stays under 0.25 half-points (250 milli-half-pts)!
+    #expect(worstLeakBps <= 250)
 
     // Party-aware .optimal beats naive .random decisively in v5 matches
     var rng = SeededRandomNumberGenerator(seed: 777)

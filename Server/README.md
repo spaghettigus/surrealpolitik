@@ -17,8 +17,8 @@ Vapor 4 + Postgres 17 backend for online matches. `ServerRuntime` owns and order
 | `GET /v1/account` | Authenticated. Returns `AccountProfile` (stage name, cooldown, Elo, consent version, `activeMatchId`, `lastMatch`, `badges`). |
 | `PUT /v1/account/username` | Authenticated. Claims or updates the player's stage name (`409` on case-insensitive clash, `429` during 30-day cooldown). |
 | `PUT /v1/account/consent` | Authenticated. Records acceptance of the current `bases_consent_version`. |
-| `DELETE /v1/account/consent` | Authenticated. Withdraws consent, evicts any queued ticket, clears finished match bases, and clears active match bases when the match finishes. |
-| `DELETE /v1/account` | Authenticated. Evicts any queued ticket, forfeits any active match (`forfeitQuit`), atomically scrubs match seats, turn latency and Hall of Fame places, deletes the user, sessions and badges, closes live sockets (`4004`), and revokes the Apple refresh token via the `apple_revocations` outbox (`204`, or `409 activeMatchInProgress` on race). |
+| `DELETE /v1/account/consent` | Authenticated. Withdraws consent, evicts any queued ticket, clears `party_id` and finished match bases/party data, and clears active match bases/party data when the match finishes. |
+| `DELETE /v1/account` | Authenticated. Evicts any queued ticket, forfeits any active match (`forfeitQuit`), atomically scrubs match seats (including `party_id`/`party_bases`), turn latency and Hall of Fame places, deletes the user, sessions and badges, closes live sockets (`4004`), and revokes the Apple refresh token via the `apple_revocations` outbox (`204`, or `409 activeMatchInProgress` on race). |
 | `GET /v1/leaderboard` | Authenticated. Returns current season top-100 ranked players and the caller's standing (cached 60 s via `LeagueCache` over the dedicated `.reports` pool). |
 | `GET /v1/hall-of-fame` | Authenticated. Returns the latest finalized (or currently closing) season's Hall of Fame and available seasons (cached 60 s). |
 | `GET /v1/seasons/:seasonId/hall-of-fame` | Authenticated. Returns the requested `YYYY-QN` season's Hall of Fame (`400 invalidSeasonId`, `404 seasonNotFound`; cached 1 h when final, 60 s while closing). |
@@ -164,10 +164,11 @@ Three things run it:
 - A refused pairing on the serving instance.
 - Every serving boot, in case the schedule was missed.
 
-A Hall of Fame row has no stored name. Rollover snapshots each placed candidate's `look` and
-5-slot `stage_look` (`M15AddHallOfFameStageLook`) so League showcases display their debate stage.
-Deleting an account empties its row's player, rating, `look`, and `stage_look` and keeps the rank.
-The foreign key has no `ON DELETE`, so a deletion that forgets this fails.
+A Hall of Fame row has no stored name. Rollover snapshots each placed candidate's `look`,
+5-slot `stage_look` (`M15AddHallOfFameStageLook`), and `party_id` (`M18AddPoliticalParties`) so League
+showcases display their debate stage and party crest. Deleting an account empties its row's player,
+rating, `look`, `stage_look`, and `party_id` and keeps the rank. The foreign key has no `ON DELETE`,
+so a deletion that forgets this fails.
 
 ## Lock order
 

@@ -4,7 +4,7 @@ import GameCore
 public struct NewMatchPlayer: Sendable {
   public var userId: UUID?
   public var computerDifficulty: ComputerMatchDifficulty?
-  /// May hold all five categories; only the scheduled ones are stored.
+  /// May hold all seven categories; only the scheduled ones are stored.
   public var bases: CategoryBaseProfile
   public var look: CandidateLook?
   public var stageLook: StageLook?
@@ -12,11 +12,16 @@ public struct NewMatchPlayer: Sendable {
   public var eloBefore: Int?
   /// Stage name shown to both players on `WireMatchSetup`.
   public var username: String?
+  public var partyId: String?
+  /// May hold all seven categories; only the scheduled ones are stored.
+  public var partyBases: CategoryBaseProfile?
 
   public init(
     userId: UUID?, bases: CategoryBaseProfile, look: CandidateLook?, eloBefore: Int?,
     username: String? = nil, stageLook: StageLook? = nil,
-    computerDifficulty: ComputerMatchDifficulty? = nil
+    computerDifficulty: ComputerMatchDifficulty? = nil,
+    partyId: String? = nil,
+    partyBases: CategoryBaseProfile? = nil
   ) {
     self.userId = userId
     self.computerDifficulty = computerDifficulty
@@ -25,6 +30,8 @@ public struct NewMatchPlayer: Sendable {
     self.stageLook = stageLook
     self.eloBefore = eloBefore
     self.username = username
+    self.partyId = partyId
+    self.partyBases = partyBases
   }
 }
 
@@ -84,6 +91,30 @@ public struct CreatedMatchRecord: Sendable {
   /// The pruned profiles. A room must build its `MatchState` from these to match a rebuild.
   public let p1Bases: CategoryBaseProfile
   public let p2Bases: CategoryBaseProfile
+  public let p1PartyId: String?
+  public let p2PartyId: String?
+  public let p1PartyBases: CategoryBaseProfile?
+  public let p2PartyBases: CategoryBaseProfile?
+
+  public init(
+    matchId: UUID, seasonId: String, roomEpoch: Int, txnNow: Date, openedAt: Date,
+    deadlineAt: Date, p1Bases: CategoryBaseProfile, p2Bases: CategoryBaseProfile,
+    p1PartyId: String? = nil, p2PartyId: String? = nil,
+    p1PartyBases: CategoryBaseProfile? = nil, p2PartyBases: CategoryBaseProfile? = nil
+  ) {
+    self.matchId = matchId
+    self.seasonId = seasonId
+    self.roomEpoch = roomEpoch
+    self.txnNow = txnNow
+    self.openedAt = openedAt
+    self.deadlineAt = deadlineAt
+    self.p1Bases = p1Bases
+    self.p2Bases = p2Bases
+    self.p1PartyId = p1PartyId
+    self.p2PartyId = p2PartyId
+    self.p1PartyBases = p1PartyBases
+    self.p2PartyBases = p2PartyBases
+  }
 }
 
 public enum PersistedMatchStatus: Sendable {
@@ -106,12 +137,16 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
   public var eloBefore: Int?
   public var eloAfter: Int?
   public var username: String?
+  public var partyId: String?
+  public var partyBases: CategoryBaseProfile?
 
   public init(
     seat: PlayerSeat, userId: UUID?, isActive: Bool, bases: CategoryBaseProfile?,
     look: CandidateLook?, halfPoints: Int, eloBefore: Int?, eloAfter: Int? = nil,
     username: String? = nil, stageLook: StageLook? = nil,
-    computerDifficulty: ComputerMatchDifficulty? = nil
+    computerDifficulty: ComputerMatchDifficulty? = nil,
+    partyId: String? = nil,
+    partyBases: CategoryBaseProfile? = nil
   ) {
     self.seat = seat
     self.userId = userId
@@ -124,6 +159,8 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
     self.eloBefore = eloBefore
     self.eloAfter = eloAfter
     self.username = username
+    self.partyId = partyId
+    self.partyBases = partyBases
   }
 }
 

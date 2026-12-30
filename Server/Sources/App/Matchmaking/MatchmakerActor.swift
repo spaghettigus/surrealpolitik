@@ -15,6 +15,8 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     let username: String?
     let channel: any OutboundChannel
     let bases: CategoryBaseProfile
+    let partyId: String
+    let partyBases: CategoryBaseProfile
     let look: CandidateLook
     let stageLook: StageLook
     var rating: Int
@@ -28,7 +30,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     var player: NewMatchPlayer {
       NewMatchPlayer(
         userId: userId, bases: bases, look: look, eloBefore: rating, username: username,
-        stageLook: stageLook)
+        stageLook: stageLook, partyId: partyId, partyBases: partyBases)
     }
   }
 
@@ -64,7 +66,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
   public init(
     store: any MatchStore, registry: RoomRegistry<C>, clock: C, logger: Logger,
-    matchRules: RuleSet = .v4Online,
+    matchRules: RuleSet = .v5Online,
     computerOfferDelay: Duration = .seconds(30),
     wallNow: @escaping @Sendable () -> Date = { Date() },
     drawSchedule: (@Sendable () -> TopicSchedule)? = nil,
@@ -108,15 +110,21 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     let bases: CategoryBaseProfile
     let look: CandidateLook
     let stageLook: StageLook
+    let party: PoliticalParty
     switch JoinQueueValidator.validate(join) {
-    case .valid(let validBases, let validLook, let validStageLook):
-      (bases, look, stageLook) = (validBases, validLook.sanitizedToKnownSlots(), validStageLook)
+    case .valid(let validBases, let validLook, let validStageLook, let validParty):
+      (bases, look, stageLook, party) = (
+        validBases, validLook.sanitizedToKnownSlots(), validStageLook, validParty
+      )
     case .incompleteBases:
       return await fail(channel, .incompleteBases, clientSeq)
     case .invalidLook(let unknownParts):
       return await channel.send(
         .error(WireError(code: .invalidLook, clientSeq: clientSeq, unknownParts: unknownParts)))
+    case .invalidParty:
+      return await fail(channel, .invalidParty, clientSeq)
     }
+    let partyBases = party.platformProfile(for: bases)
 
     let queueInfo: UserQueueInfo?
     let passLibrary: UserPassLibrary
@@ -165,7 +173,8 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
     ticketsIssued += 1
     let ticket = Ticket(
-      userId: userId, username: username, channel: channel, bases: bases, look: look,
+      userId: userId, username: username, channel: channel, bases: bases,
+      partyId: party.id, partyBases: partyBases, look: look,
       stageLook: stageLook, rating: rating, seasonComputerNetGain: seasonComputerNetGain,
       blockedUserIds: blockedUserIds, joinedAt: clock.now, order: ticketsIssued,
       clientSeq: clientSeq)
@@ -693,21 +702,30 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 }
 
 public enum MatchmakerSchedule {
-  /// Draws topics for one match with system randomness, excluding previously played prompts.
+  /// Draws topics for one match with system randomness, excluding previously played prompts
+  /// and prioritizing categories that sat out the previous game of a Best-of-3 series.
   public static func random(
-    rules: RuleSet = .v4Online,
-    excludedPromptIds: Set<String> = []
+    rules: RuleSet = .v5Online,
+    excludedPromptIds: Set<String> = [],
+    priorCategories: Set<TopicCategory> = [],
+    allowedCategories: [TopicCategory]? = nil
   ) -> TopicSchedule {
     var generator = SystemRandomNumberGenerator()
+    if let allowedCategories {
+      return DebatePrompts.drawSchedule(
+        categoriesCount: rules.categoriesPerMatch, questionsPerCategory: rules.questionsPerCategory,
+        totalStandardTurns: rules.standardTurns, suddenDeathTurns: rules.maxSuddenDeathTurns,
+        using: &generator, excludedPromptIds: excludedPromptIds,
+        priorCategories: priorCategories, allowedCategories: allowedCategories)
+    }
     return DebatePrompts.drawSchedule(
-      categoriesCount: rules.categoriesPerMatch, questionsPerCategory: rules.questionsPerCategory,
-      totalStandardTurns: rules.standardTurns, suddenDeathTurns: rules.maxSuddenDeathTurns,
-      using: &generator, excludedPromptIds: excludedPromptIds)
+      rules: rules, using: &generator, excludedPromptIds: excludedPromptIds,
+      priorCategories: priorCategories)
   }
 
-  /// Draws topics for one v4 online match with system randomness.
+  /// Draws topics for one v5 online match with system randomness.
   public static let random: @Sendable () -> TopicSchedule = {
-    random(rules: .v4Online, excludedPromptIds: [])
+    random(rules: .v5Online, excludedPromptIds: [])
   }
 }
 

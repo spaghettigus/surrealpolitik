@@ -36,6 +36,10 @@ public enum WireProjector {
   ) -> WireMatchSetup {
     let yourProfile = seat == .playerOne ? state.p1Bases : state.p2Bases
     let opponentProfile = seat == .playerOne ? state.p2Bases : state.p1Bases
+    let yourPartyId = seat == .playerOne ? state.p1PartyId : state.p2PartyId
+    let opponentPartyId = seat == .playerOne ? state.p2PartyId : state.p1PartyId
+    let yourPartyProfile = seat == .playerOne ? state.p1PartyBases : state.p2PartyBases
+    let opponentPartyProfile = seat == .playerOne ? state.p2PartyBases : state.p1PartyBases
     let sanitizedReportCard: WirePlayerReportCard? =
       if opponentIsComputer == true {
         nil
@@ -59,7 +63,11 @@ public enum WireProjector {
       opponentComputerDifficulty: opponentComputerDifficulty,
       series: series,
       opponentReportCard: sanitizedReportCard,
-      opponentStageLook: opponentStageLook
+      opponentStageLook: opponentStageLook,
+      yourPartyId: yourPartyId,
+      opponentPartyId: opponentPartyId,
+      yourPartyBases: yourPartyProfile.map { prunedBases($0, for: state.schedule) },
+      opponentPartyBases: opponentPartyProfile.map { prunedBases($0, for: state.schedule) }
     )
   }
 
@@ -151,6 +159,8 @@ public enum WireProjector {
       promptId: visible.prompt?.id,
       yourBase: visible.yourBase,
       opponentBase: visible.opponentBase,
+      yourPartyBase: visible.yourPartyBase,
+      opponentPartyBase: visible.opponentPartyBase,
       yourMove: visible.yourMove,
       opponentMove: visible.opponentMove,
       yourAnchorAfter: visible.yourAnchorAfter,
@@ -222,9 +232,10 @@ public enum WireProjector {
 }
 
 public enum JoinQueueValidationResult: Equatable, Hashable, Sendable {
-  case valid(CategoryBaseProfile, CandidateLook, StageLook)
+  case valid(CategoryBaseProfile, CandidateLook, StageLook, PoliticalParty)
   case incompleteBases
   case invalidLook(unknownParts: [String: String])
+  case invalidParty
 }
 
 public enum JoinQueueValidator {
@@ -239,9 +250,21 @@ public enum JoinQueueValidator {
       return .invalidLook(unknownParts: issues)
     }
 
+    let profile = CategoryBaseProfile(bases: join.bases)
+    let party: PoliticalParty
+    if let requestedId = join.partyId {
+      guard let resolved = PoliticalPartyCatalog.strictResolve(partyId: requestedId, for: profile)
+      else {
+        return .invalidParty
+      }
+      party = resolved
+    } else {
+      party = PoliticalPartyCatalog.bestMatch(for: profile)
+    }
+
     // Substitute free defaults for any unknown future stage IDs so newer clients are never
     // blocked from queuing on an older server, while preserving known Pass IDs for ownership checks.
     let stageLook = (join.stageLook ?? .standardBroadsheet).sanitizedForUnknownParts()
-    return .valid(CategoryBaseProfile(bases: join.bases), join.look, stageLook)
+    return .valid(profile, join.look, stageLook, party)
   }
 }

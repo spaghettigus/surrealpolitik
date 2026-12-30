@@ -60,6 +60,7 @@ public struct SeasonStandingEntry: Codable, Hashable, Sendable {
   public let matchesPlayed: Int
   public let look: CandidateLook?
   public let stageLook: StageLook?
+  public let partyId: String?
 
   public init(
     rank: Int,
@@ -69,7 +70,8 @@ public struct SeasonStandingEntry: Codable, Hashable, Sendable {
     lifetimeBestElo: Int,
     matchesPlayed: Int,
     look: CandidateLook? = nil,
-    stageLook: StageLook? = nil
+    stageLook: StageLook? = nil,
+    partyId: String? = nil
   ) {
     self.rank = rank
     self.userId = userId
@@ -79,6 +81,7 @@ public struct SeasonStandingEntry: Codable, Hashable, Sendable {
     self.matchesPlayed = matchesPlayed
     self.look = look
     self.stageLook = stageLook
+    self.partyId = partyId
   }
 }
 
@@ -174,6 +177,7 @@ public struct HallOfFameEntry: Codable, Hashable, Sendable {
   public let look: CandidateLook?
   public let stageLook: StageLook?
   public let badge: WireBadgeTier?
+  public let partyId: String?
 
   public init(
     rank: Int,
@@ -183,7 +187,8 @@ public struct HallOfFameEntry: Codable, Hashable, Sendable {
     finalElo: Int? = nil,
     look: CandidateLook? = nil,
     stageLook: StageLook? = nil,
-    badge: WireBadgeTier? = nil
+    badge: WireBadgeTier? = nil,
+    partyId: String? = nil
   ) {
     self.rank = rank
     self.userId = userId
@@ -193,6 +198,7 @@ public struct HallOfFameEntry: Codable, Hashable, Sendable {
     self.look = look
     self.stageLook = stageLook
     self.badge = badge
+    self.partyId = partyId
   }
 }
 

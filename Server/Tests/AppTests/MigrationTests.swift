@@ -844,7 +844,7 @@ extension PostgresSuite {
         #expect(!columnsAfterRevert.contains("stage_look"))
         #expect(
           Set(columnsAfterRevert)
-            == Set(["season_id", "rank", "user_id", "final_elo", "look"])
+            == Set(["season_id", "rank", "user_id", "final_elo", "look", "party_id"])
         )
 
         try await m15.prepare(on: app.db(.psql))

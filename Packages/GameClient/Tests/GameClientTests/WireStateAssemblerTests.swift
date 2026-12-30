@@ -447,6 +447,106 @@ struct WireStateAssemblerTests {
     }
     return state
   }
+
+  @Test(
+    "v5 party fields assemble and persist across moveAccepted, opponentLocked, turnResolved, and matchFinished"
+  )
+  func v5PartyFieldsAssembleAndPersist() throws {
+    var rng = DeterministicRNG(seed: 1927)
+    let p1Bases = CategoryBaseProfile.uniform(.liberal)
+    let p2Bases = CategoryBaseProfile.uniform(.conservative)
+    let p1Party = PoliticalPartyCatalog.civicLanternLeague
+    let p2Party = PoliticalPartyCatalog.brassLedgerUnion
+
+    var state = MatchState.start(
+      p1Bases: p1Bases,
+      p2Bases: p2Bases,
+      rules: .v5Online,
+      using: &rng,
+      p1PartyId: p1Party.id,
+      p2PartyId: p2Party.id,
+      p1PartyBases: p1Party.platformProfile(for: p1Bases),
+      p2PartyBases: p2Party.platformProfile(for: p2Bases)
+    )
+    let setup = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let now = ContinuousClock.now
+    var assembler = WireStateAssembler()
+    let initial = assembler.assemble(
+      setup: setup,
+      progress: WireProjector.progress(state: state, seat: .playerOne),
+      history: [],
+      receivedAt: now
+    )
+    #expect(initial.visibleState.myPartyId == p1Party.id)
+    #expect(initial.visibleState.opponentPartyId == p2Party.id)
+    #expect(initial.visibleState.myPartyBase == state.currentP1PartyBase)
+    #expect(initial.visibleState.opponentPartyBase == state.currentP2PartyBase)
+    #expect(initial.visibleState.myPartyBases?.bases.count == 5)
+    #expect(initial.visibleState.opponentPartyBases?.bases.count == 5)
+
+    let afterAckOpt = assembler.applyMoveAccepted(ideology: .liberal)
+    let afterAck = try #require(afterAckOpt)
+    #expect(afterAck.visibleState.myPartyId == p1Party.id)
+    #expect(afterAck.visibleState.opponentPartyId == p2Party.id)
+    #expect(afterAck.visibleState.myPartyBase == state.currentP1PartyBase)
+    #expect(afterAck.visibleState.opponentPartyBase == state.currentP2PartyBase)
+
+    let afterOppLockedOpt = assembler.applyOpponentLocked()
+    let afterOppLocked = try #require(afterOppLockedOpt)
+    #expect(afterOppLocked.visibleState.myPartyId == p1Party.id)
+    #expect(afterOppLocked.visibleState.opponentPartyId == p2Party.id)
+    #expect(afterOppLocked.visibleState.myPartyBases == initial.visibleState.myPartyBases)
+    #expect(
+      afterOppLocked.visibleState.opponentPartyBases == initial.visibleState.opponentPartyBases
+    )
+
+    (state, _) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .liberal)
+    )
+    let resolved0: TurnResolution?
+    (state, resolved0) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerTwo, turnIndex: 0, ideology: .conservative)
+    )
+    let turnResult = WireProjector.turnResult(try #require(resolved0), for: .playerOne)
+    let afterTurnOpt = assembler.apply(
+      turnResolved: TurnResolved(
+        result: turnResult,
+        progress: WireProjector.progress(state: state, seat: .playerOne)
+      ),
+      receivedAt: now
+    )
+    let (visibleTurn, afterTurn) = try #require(afterTurnOpt)
+    #expect(visibleTurn.yourPartyBase == resolved0?.p1PartyBase)
+    #expect(visibleTurn.opponentPartyBase == resolved0?.p2PartyBase)
+    #expect(afterTurn.visibleState.myPartyId == p1Party.id)
+    #expect(afterTurn.visibleState.opponentPartyId == p2Party.id)
+
+    let afterFinishedOpt = assembler.apply(
+      matchFinished: MatchFinished(
+        outcome: .youWon,
+        reason: .completed,
+        forfeitedBy: nil,
+        yourTotalHalfPoints: 30,
+        opponentTotalHalfPoints: 12
+      )
+    )
+    let afterFinished = try #require(afterFinishedOpt)
+    #expect(afterFinished.visibleState.myPartyId == p1Party.id)
+    #expect(afterFinished.visibleState.opponentPartyId == p2Party.id)
+    #expect(afterFinished.visibleState.myPartyBase != nil)
+    #expect(afterFinished.visibleState.opponentPartyBase != nil)
+    #expect(afterFinished.visibleState.myPartyBases == initial.visibleState.myPartyBases)
+    #expect(
+      afterFinished.visibleState.opponentPartyBases == initial.visibleState.opponentPartyBases
+    )
+  }
 }
 
 private enum AssemblerTestError: Error {

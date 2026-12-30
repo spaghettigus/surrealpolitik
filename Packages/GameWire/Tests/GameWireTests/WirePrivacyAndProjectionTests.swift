@@ -148,8 +148,8 @@ struct WirePrivacyAndProjectionTests {
       "emotes", "parts", "silkColor",
     ]
     let expectedBasesKeys: Set<String> = [
-      "celestialCustoms", "impossibleTransit", "monetarySurrealism", "parlorBureaucracy",
-      "publicSpectacle",
+      "celestialCustoms", "healthAndWelfare", "impossibleTransit", "landAndIndustry",
+      "monetarySurrealism", "parlorBureaucracy", "publicSpectacle",
     ]
 
     let join = JoinQueue(
@@ -159,6 +159,8 @@ struct WirePrivacyAndProjectionTests {
         .publicSpectacle: .moderate,
         .parlorBureaucracy: .conservative,
         .celestialCustoms: .reactionary,
+        .landAndIndustry: .liberal,
+        .healthAndWelfare: .moderate,
       ],
       look: .boarMagnate
     )
@@ -809,7 +811,7 @@ struct WirePrivacyAndProjectionTests {
     #expect(doubleP2.forfeitedBy == nil)
   }
 
-  @Test("JoinQueueValidator validates complete bases and rejects incomplete bases or unknown looks")
+  @Test("JoinQueueValidator validates complete 7-category bases, party qualification, and looks")
   func joinQueueValidation() {
     let fullBases: [TopicCategory: Ideology] = [
       .monetarySurrealism: .radical,
@@ -817,21 +819,56 @@ struct WirePrivacyAndProjectionTests {
       .publicSpectacle: .moderate,
       .parlorBureaucracy: .conservative,
       .celestialCustoms: .reactionary,
+      .landAndIndustry: .liberal,
+      .healthAndWelfare: .moderate,
     ]
+    let fullProfile = CategoryBaseProfile(bases: fullBases)
+    let defaultParty = PoliticalPartyCatalog.bestMatch(for: fullProfile)
 
-    // Valid (omitted stageLook defaults to standardBroadsheet)
+    // Valid (omitted stageLook defaults to standardBroadsheet, omitted partyId resolves bestMatch)
     let validResult = JoinQueueValidator.validate(JoinQueue(bases: fullBases, look: .boarMagnate))
     #expect(
       validResult
-        == .valid(CategoryBaseProfile(bases: fullBases), .boarMagnate, .standardBroadsheet)
+        == .valid(fullProfile, .boarMagnate, .standardBroadsheet, defaultParty)
     )
+
+    // Explicit qualified partyId succeeds
+    let maverickResult = JoinQueueValidator.validate(
+      JoinQueue(
+        bases: fullBases,
+        look: .boarMagnate,
+        partyId: PoliticalPartyCatalog.grandMaverickCoalitionID
+      ))
+    #expect(
+      maverickResult
+        == .valid(
+          fullProfile,
+          .boarMagnate,
+          .standardBroadsheet,
+          PoliticalPartyCatalog.grandMaverickCoalition
+        )
+    )
+
+    // Explicit unqualified partyId is rejected (anti-cheat: never silently downgraded)
+    let unqualifiedResult = JoinQueueValidator.validate(
+      JoinQueue(
+        bases: fullBases,
+        look: .boarMagnate,
+        partyId: PoliticalPartyCatalog.breadAndBarricadesID
+      ))
+    #expect(unqualifiedResult == .invalidParty)
+
+    // Unknown partyId is rejected
+    let unknownPartyResult = JoinQueueValidator.validate(
+      JoinQueue(bases: fullBases, look: .boarMagnate, partyId: "shadow_cabal"))
+    #expect(unknownPartyResult == .invalidParty)
 
     // Known Pass stage IDs are preserved intact so server ownership checks catch unowned gear
     let passStageResult = JoinQueueValidator.validate(
       JoinQueue(bases: fullBases, look: .boarMagnate, stageLook: .midnightGrandOpera))
     #expect(
       passStageResult
-        == .valid(CategoryBaseProfile(bases: fullBases), .boarMagnate, .midnightGrandOpera)
+        == .valid(fullProfile, .boarMagnate, .midnightGrandOpera, defaultParty)
     )
 
     // Unknown future stage IDs fall back to free defaults rather than blocking online play
@@ -845,21 +882,22 @@ struct WirePrivacyAndProjectionTests {
     #expect(
       sanitizedResult
         == .valid(
-          CategoryBaseProfile(bases: fullBases),
+          fullProfile,
           .boarMagnate,
           StageLook(
             themeId: StageCatalog.standardBroadsheetId,
             podiumId: StageCatalog.grandOperaPodiumId,
             lightingId: StageCatalog.parlorDaylightId
-          )
+          ),
+          defaultParty
         )
     )
 
-    // Incomplete bases (4 of 5)
-    var fourBases = fullBases
-    fourBases.removeValue(forKey: .celestialCustoms)
+    // Incomplete bases (6 of 7)
+    var sixBases = fullBases
+    sixBases.removeValue(forKey: .healthAndWelfare)
     let incompleteResult = JoinQueueValidator.validate(
-      JoinQueue(bases: fourBases, look: .boarMagnate))
+      JoinQueue(bases: sixBases, look: .boarMagnate))
     #expect(incompleteResult == .incompleteBases)
 
     // Unknown look parts, unknown emotes, and out-of-gamut colors (never sanitized)
@@ -878,6 +916,65 @@ struct WirePrivacyAndProjectionTests {
           "outfit.color": "#00FF00",
         ])
     )
+  }
+
+  @Test("WireProjector prunes party bases to scheduled categories and forwards turn party bases")
+  func v5PartyProjectionPrunesSittingOutCategories() throws {
+    var rng = SeededRandomNumberGenerator(seed: 1926)
+    let p1Profile = CategoryBaseProfile.uniform(.liberal)
+    let p2Profile = CategoryBaseProfile.uniform(.conservative)
+    let p1Party = PoliticalPartyCatalog.civicLanternLeague
+    let p2Party = PoliticalPartyCatalog.brassLedgerUnion
+
+    let schedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &rng)
+    let scheduled = WireProjector.scheduledCategories(in: schedule)
+    #expect(scheduled.count == 5)
+    let sittingOut = Set(TopicCategory.allCases).subtracting(scheduled)
+    #expect(sittingOut.count == 2)
+
+    let state = MatchState(
+      p1Bases: p1Profile,
+      p2Bases: p2Profile,
+      rules: .v5Online,
+      schedule: schedule,
+      p1PartyId: p1Party.id,
+      p2PartyId: p2Party.id,
+      p1PartyBases: p1Party.platformProfile(for: p1Profile),
+      p2PartyBases: p2Party.platformProfile(for: p2Profile)
+    )
+
+    let p1Setup = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    #expect(p1Setup.yourPartyId == p1Party.id)
+    #expect(p1Setup.opponentPartyId == p2Party.id)
+    #expect(Set(try #require(p1Setup.yourPartyBases).keys) == scheduled)
+    #expect(Set(try #require(p1Setup.opponentPartyBases).keys) == scheduled)
+    for excluded in sittingOut {
+      #expect(p1Setup.yourBases[excluded] == nil)
+      #expect(p1Setup.opponentBases[excluded] == nil)
+      #expect(p1Setup.yourPartyBases?[excluded] == nil)
+      #expect(p1Setup.opponentPartyBases?[excluded] == nil)
+    }
+
+    let (s1, _) = try MatchReducer.reduce(
+      state: state,
+      event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: state.currentP1Base)
+    )
+    let (_, resolution) = try MatchReducer.reduce(
+      state: s1,
+      event: .submitMove(seat: .playerTwo, turnIndex: 0, ideology: state.currentP2Base)
+    )
+    let resolved = try #require(resolution)
+    let p1Turn = WireProjector.turnResult(resolved, for: .playerOne)
+    let p2Turn = WireProjector.turnResult(resolved, for: .playerTwo)
+    #expect(p1Turn.yourPartyBase == resolved.p1PartyBase)
+    #expect(p1Turn.opponentPartyBase == resolved.p2PartyBase)
+    #expect(p2Turn.yourPartyBase == resolved.p2PartyBase)
+    #expect(p2Turn.opponentPartyBase == resolved.p1PartyBase)
   }
 
   @Test("WireProjector.stage projects each viewer's own 5-slot stage & UI plus opponent's podium")

@@ -27,7 +27,7 @@ struct WireV4GoldenAndCompatTests {
       message: ClientMessage.acceptComputerMatch(AcceptComputerMatch(difficulty: .hard))
     )
     let acceptComputerJSON =
-      #"{"matchId":null,"payload":{"difficulty":"hard"},"protocolVersion":2,"seq":3,"type":"acceptComputerMatch"}"#
+      #"{"matchId":null,"payload":{"difficulty":"hard"},"protocolVersion":3,"seq":3,"type":"acceptComputerMatch"}"#
     #expect(try Self.encodeJSON(acceptComputer) == acceptComputerJSON)
     #expect(
       try Self.decodeJSON(acceptComputerJSON, as: WireEnvelope<ClientMessage>.self)
@@ -40,7 +40,7 @@ struct WireV4GoldenAndCompatTests {
       message: ClientMessage.offerRematch
     )
     let offerRematchJSON =
-      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{},"protocolVersion":2,"seq":4,"type":"offerRematch"}"#
+      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{},"protocolVersion":3,"seq":4,"type":"offerRematch"}"#
     #expect(try Self.encodeJSON(offerRematch) == offerRematchJSON)
     #expect(
       try Self.decodeJSON(offerRematchJSON, as: WireEnvelope<ClientMessage>.self) == offerRematch
@@ -52,7 +52,7 @@ struct WireV4GoldenAndCompatTests {
       message: ClientMessage.acceptRematch
     )
     let acceptRematchJSON =
-      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{},"protocolVersion":2,"seq":5,"type":"acceptRematch"}"#
+      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{},"protocolVersion":3,"seq":5,"type":"acceptRematch"}"#
     #expect(try Self.encodeJSON(acceptRematch) == acceptRematchJSON)
     #expect(
       try Self.decodeJSON(acceptRematchJSON, as: WireEnvelope<ClientMessage>.self) == acceptRematch
@@ -64,7 +64,7 @@ struct WireV4GoldenAndCompatTests {
       message: ClientMessage.declineRematch
     )
     let declineRematchJSON =
-      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{},"protocolVersion":2,"seq":6,"type":"declineRematch"}"#
+      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{},"protocolVersion":3,"seq":6,"type":"declineRematch"}"#
     #expect(try Self.encodeJSON(declineRematch) == declineRematchJSON)
     #expect(
       try Self.decodeJSON(declineRematchJSON, as: WireEnvelope<ClientMessage>.self)
@@ -85,7 +85,7 @@ struct WireV4GoldenAndCompatTests {
       )
     )
     let rematchOfferJSON =
-      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"expiresInMs":12000,"nextStage":"doubleDown","offeredByOpponent":true,"seriesId":"ser-1","stakesMultiplier":2},"protocolVersion":2,"seq":11,"type":"rematchOffer"}"#
+      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"expiresInMs":12000,"nextStage":"doubleDown","offeredByOpponent":true,"seriesId":"ser-1","stakesMultiplier":2},"protocolVersion":3,"seq":11,"type":"rematchOffer"}"#
     #expect(try Self.encodeJSON(rematchOffer) == rematchOfferJSON)
     #expect(
       try Self.decodeJSON(rematchOfferJSON, as: WireEnvelope<ServerMessage>.self) == rematchOffer
@@ -97,7 +97,7 @@ struct WireV4GoldenAndCompatTests {
       message: ServerMessage.rematchUnavailable(RematchUnavailable(reason: .opponentDeclined))
     )
     let rematchUnavailableJSON =
-      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"reason":"opponentDeclined"},"protocolVersion":2,"seq":12,"type":"rematchUnavailable"}"#
+      #"{"matchId":"11111111-2222-3333-4444-555555555555","payload":{"reason":"opponentDeclined"},"protocolVersion":3,"seq":12,"type":"rematchUnavailable"}"#
     #expect(try Self.encodeJSON(rematchUnavailable) == rematchUnavailableJSON)
     #expect(
       try Self.decodeJSON(rematchUnavailableJSON, as: WireEnvelope<ServerMessage>.self)
@@ -114,6 +114,12 @@ struct WireV4GoldenAndCompatTests {
       #"{"adjacentWinHalfPoints":2,"autoPickOnTimeout":true,"baseWinHalfPoints":4,"categoriesPerMatch":5,"enforceDialWindow":true,"farWinHalfPoints":1,"fastForwardAutoPickThreshold":2,"maxSuddenDeathTurns":3,"missedTurnOpponentHalfPoints":2,"questionsPerCategory":3,"samePickHalfPoints":0,"standardTurns":15,"targetHalfPoints":24,"turnTimeLimitMs":20000,"version":4}"#
     #expect(try Self.encodeJSON(v4Rules) == v4RulesJSON)
     #expect(try Self.decodeJSON(v4RulesJSON, as: WireRules.self).ruleSet == RuleSet.v4Online)
+
+    let v5Rules = WireRules(from: .v5Online)
+    let v5RulesJSON =
+      #"{"adjacentWinHalfPoints":2,"autoPickOnTimeout":true,"baseWinHalfPoints":4,"categoriesPerMatch":5,"enforceDialWindow":true,"farWinHalfPoints":1,"fastForwardAutoPickThreshold":2,"maxSuddenDeathTurns":3,"missedTurnOpponentHalfPoints":2,"partyMatchBonusHalfPoints":2,"personalMatchBonusHalfPoints":2,"questionsPerCategory":3,"samePickHalfPoints":0,"standardTurns":15,"targetHalfPoints":30,"turnTimeLimitMs":20000,"unalignedWinHalfPoints":2,"useDualPartyScoring":true,"version":5}"#
+    #expect(try Self.encodeJSON(v5Rules) == v5RulesJSON)
+    #expect(try Self.decodeJSON(v5RulesJSON, as: WireRules.self).ruleSet == RuleSet.v5Online)
 
     let queueWithOffer = QueueStatus(
       waitedMs: 30_000,

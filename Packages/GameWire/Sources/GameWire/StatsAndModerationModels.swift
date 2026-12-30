@@ -219,6 +219,7 @@ public struct WirePlayerProfileResponse: Codable, Hashable, Sendable {
   public let badges: [WireSeasonBadge]
   public let reportCard: WirePlayerReportCard
   public let isBlocked: Bool
+  public let partyId: String?
 
   public init(
     userId: UUID,
@@ -229,7 +230,8 @@ public struct WirePlayerProfileResponse: Codable, Hashable, Sendable {
     stageLook: StageLook,
     badges: [WireSeasonBadge],
     reportCard: WirePlayerReportCard,
-    isBlocked: Bool
+    isBlocked: Bool,
+    partyId: String? = nil
   ) {
     self.userId = userId
     self.username = username
@@ -240,6 +242,7 @@ public struct WirePlayerProfileResponse: Codable, Hashable, Sendable {
     self.badges = badges
     self.reportCard = reportCard
     self.isBlocked = isBlocked
+    self.partyId = partyId
   }
 }
 

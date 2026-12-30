@@ -16,6 +16,7 @@ public actor GameClient {
     let bases: CategoryBaseProfile
     let look: CandidateLook
     let stageLook: StageLook?
+    let partyId: String?
   }
 
   private struct PendingPick: Sendable {
@@ -124,7 +125,8 @@ public actor GameClient {
   public func joinQueue(
     bases: CategoryBaseProfile,
     look: CandidateLook,
-    stageLook: StageLook? = nil
+    stageLook: StageLook? = nil,
+    partyId: String? = nil
   ) async {
     let previousRematchMatchId: UUID? =
       machine.desired == .rematchWindow ? rematchMatchId : nil
@@ -138,7 +140,7 @@ public actor GameClient {
     let existingConnection = shouldDeclineLiveRematch ? connection : nil
 
     // Mutate state and reduce `.requestQueue` synchronously BEFORE any await (concurrency.md §2).
-    queuedIntent = QueuedIntent(bases: bases, look: look, stageLook: stageLook)
+    queuedIntent = QueuedIntent(bases: bases, look: look, stageLook: stageLook, partyId: partyId)
     pendingPick = nil
     isQuittingMatch = false
     quitTimeoutTask?.cancel()
@@ -344,7 +346,8 @@ public actor GameClient {
           let payload = JoinQueue(
             bases: intent.bases.bases,
             look: intent.look,
-            stageLook: intent.stageLook
+            stageLook: intent.stageLook,
+            partyId: intent.partyId
           )
           _ = await sendEnvelope(.joinQueue(payload))
         }

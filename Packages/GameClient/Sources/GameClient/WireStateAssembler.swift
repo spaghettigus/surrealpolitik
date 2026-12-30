@@ -161,7 +161,14 @@ internal struct WireStateAssembler: Sendable {
       myFastForwardActive: state.myFastForwardActive,
       opponentFastForwardActive: state.opponentFastForwardActive,
       targetHalfPoints: state.targetHalfPoints,
-      endReason: MatchEndReason(wire: matchFinished.reason)
+      endReason: MatchEndReason(wire: matchFinished.reason),
+      myPartyId: state.myPartyId,
+      opponentPartyId: state.opponentPartyId,
+      myPartyBase: state.myPartyBases?.base(for: finishedCategory) ?? state.myPartyBase,
+      opponentPartyBase: state.opponentPartyBases?.base(for: finishedCategory)
+        ?? state.opponentPartyBase,
+      myPartyBases: state.myPartyBases,
+      opponentPartyBases: state.opponentPartyBases
     )
     let board = ClientMatchBoard(
       visibleState: visible,
@@ -212,7 +219,13 @@ internal struct WireStateAssembler: Sendable {
       myFastForwardActive: state.myFastForwardActive,
       opponentFastForwardActive: state.opponentFastForwardActive,
       targetHalfPoints: state.targetHalfPoints,
-      endReason: state.endReason
+      endReason: state.endReason,
+      myPartyId: state.myPartyId,
+      opponentPartyId: state.opponentPartyId,
+      myPartyBase: state.myPartyBase,
+      opponentPartyBase: state.opponentPartyBase,
+      myPartyBases: state.myPartyBases,
+      opponentPartyBases: state.opponentPartyBases
     )
     let board = ClientMatchBoard(
       visibleState: visible,
@@ -263,7 +276,13 @@ internal struct WireStateAssembler: Sendable {
       myFastForwardActive: state.myFastForwardActive,
       opponentFastForwardActive: state.opponentFastForwardActive,
       targetHalfPoints: state.targetHalfPoints,
-      endReason: state.endReason
+      endReason: state.endReason,
+      myPartyId: state.myPartyId,
+      opponentPartyId: state.opponentPartyId,
+      myPartyBase: state.myPartyBase,
+      opponentPartyBase: state.opponentPartyBase,
+      myPartyBases: state.myPartyBases,
+      opponentPartyBases: state.opponentPartyBases
     )
     let board = ClientMatchBoard(
       visibleState: visible,
@@ -319,6 +338,8 @@ internal struct WireStateAssembler: Sendable {
   ) -> PlayerVisibleMatchState {
     let myBases = CategoryBaseProfile(bases: setup.yourBases)
     let opponentBases = CategoryBaseProfile(bases: setup.opponentBases)
+    let myPartyBases = setup.yourPartyBases.map { CategoryBaseProfile(bases: $0) }
+    let opponentPartyBases = setup.opponentPartyBases.map { CategoryBaseProfile(bases: $0) }
     let phase: VisibleMatchPhase
     let endReason: MatchEndReason?
 
@@ -365,7 +386,13 @@ internal struct WireStateAssembler: Sendable {
       myFastForwardActive: progress.yourFastForwardActive ?? false,
       opponentFastForwardActive: progress.opponentFastForwardActive ?? false,
       targetHalfPoints: setup.rules.targetHalfPoints,
-      endReason: endReason
+      endReason: endReason,
+      myPartyId: setup.yourPartyId,
+      opponentPartyId: setup.opponentPartyId,
+      myPartyBase: myPartyBases?.base(for: progress.currentCategory),
+      opponentPartyBase: opponentPartyBases?.base(for: progress.currentCategory),
+      myPartyBases: myPartyBases,
+      opponentPartyBases: opponentPartyBases
     )
   }
 
@@ -380,6 +407,8 @@ internal struct WireStateAssembler: Sendable {
       prompt: resolvePrompt(id: wire.promptId, in: schedule),
       yourBase: wire.yourBase,
       opponentBase: wire.opponentBase,
+      yourPartyBase: wire.yourPartyBase,
+      opponentPartyBase: wire.opponentPartyBase,
       yourMove: wire.yourMove,
       opponentMove: wire.opponentMove,
       yourAnchorAfter: wire.yourAnchorAfter,

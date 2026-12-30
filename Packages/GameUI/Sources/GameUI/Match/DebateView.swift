@@ -182,8 +182,10 @@ public struct DebateView: View {
                   if model.isRevealingTurn, let resolution = model.lastResolution {
                     let deltaVal =
                       resolution.winner == .you
-                      ? HalfPointFormatter.formatDelta(resolution.yourDeltaHalfPoints)
-                      : HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints)
+                      ? HalfPointFormatter.formatDelta(
+                        resolution.yourDeltaHalfPoints, rules: model.rules)
+                      : HalfPointFormatter.formatDelta(
+                        resolution.opponentDeltaHalfPoints, rules: model.rules)
                     let burstShiftX: CGFloat =
                       switch resolution.winner {
                       case .you: isRegular ? 84 : (isCompactSE ? 68 : 74)
@@ -300,8 +302,11 @@ public struct DebateView: View {
                         .minimumScaleFactor(0.78)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(theme.palette.youGold, in: Capsule())
-                        .overlay(Capsule().stroke(theme.palette.brassGoldBright, lineWidth: 1))
+                        .background(theme.palette.youOxblood, in: RoundedRectangle(cornerRadius: 2))
+                        .overlay(
+                          RoundedRectangle(cornerRadius: 2)
+                            .stroke(theme.palette.brassGoldBright, lineWidth: 1)
+                        )
                         .shadow(color: .black.opacity(0.16), radius: 4, y: 2)
                         .accessibilityIdentifier("debate.seriesBadge")
                     }
@@ -310,16 +315,22 @@ public struct DebateView: View {
                       HStack(spacing: 5) {
                         Image(systemName: "forward.fill")
                           .font(.caption2.weight(.bold))
-                        Text("Fast-forwarding rival")
-                          .font(theme.typography.jewelBadge)
+                        Text("FAST-FORWARDING RIVAL")
+                          .font(.system(.caption2, design: .serif, weight: .bold))
+                          .tracking(0.4)
                           .lineLimit(1)
                           .minimumScaleFactor(0.78)
                       }
                       .foregroundStyle(theme.palette.inkPrimary)
                       .padding(.horizontal, 10)
                       .padding(.vertical, 4)
-                      .background(theme.palette.vellumElevated, in: Capsule())
-                      .overlay(Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 1))
+                      .background(
+                        theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2)
+                      )
+                      .overlay(
+                        RoundedRectangle(cornerRadius: 2)
+                          .stroke(theme.palette.partyBrass.opacity(0.75), lineWidth: 1)
+                      )
                       .accessibilityIdentifier("debate.fastForwardCue")
                     }
                   }
@@ -510,15 +521,12 @@ public struct DebateView: View {
         Button {
           model.openForfeitConfirmation()
         } label: {
-          Text("Quit")
-            .font(theme.typography.hudPill)
+          Text("QUIT")
+            .font(.system(.caption, design: .serif, weight: .bold))
+            .tracking(0.5)
             .foregroundStyle(theme.palette.inkPrimary)
             .padding(.horizontal, isCompactSE ? 7 : 9)
-            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.vellumElevated, in: Capsule())
-            .overlay(
-              Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-            )
+            .gazetteFloatingBadge(isSquare: true)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("debate.quitButton")
@@ -529,8 +537,9 @@ public struct DebateView: View {
         model.openRoadmap()
       } label: {
         HStack(spacing: 3) {
-          Text(roadmapLabel)
-            .font(theme.typography.hudPill)
+          Text(roadmapLabel.uppercased())
+            .font(.system(.caption, design: .serif, weight: .bold))
+            .tracking(0.4)
             .monospacedDigit()
             .foregroundStyle(theme.palette.inkPrimary)
             .lineLimit(1)
@@ -538,14 +547,10 @@ public struct DebateView: View {
 
           Image(systemName: "chevron.down")
             .font(.caption2.weight(.bold))
-            .foregroundStyle(theme.palette.youGold)
+            .foregroundStyle(theme.palette.partyBrass)
         }
-        .padding(.horizontal, isCompactSE ? 7 : (model.isOnlineMatch ? 9 : 12))
-        .frame(minHeight: theme.metrics.minTapTarget)
-        .background(theme.palette.vellumElevated, in: Capsule())
-        .overlay(
-          Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-        )
+        .padding(.horizontal, isCompactSE ? 7 : (model.isOnlineMatch ? 9 : 11))
+        .gazetteFloatingBadge()
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("debate.roadmapButton")
@@ -559,10 +564,10 @@ public struct DebateView: View {
       HStack(spacing: isCompactSE ? 5 : (model.isOnlineMatch ? 7 : 10)) {
         HStack(spacing: 3) {
           Circle()
-            .fill(theme.palette.youGold)
+            .fill(theme.palette.youOxblood)
             .frame(width: 7, height: 7)
           Text("YOU \(model.playerScoreText)")
-            .font(theme.typography.hudPill)
+            .font(.system(.caption, design: .serif, weight: .bold))
             .monospacedDigit()
             .foregroundStyle(theme.palette.inkPrimary)
             .lineLimit(1)
@@ -574,7 +579,7 @@ public struct DebateView: View {
             .fill(theme.palette.oppCobalt)
             .frame(width: 7, height: 7)
           Text("OPP \(model.opponentScoreText)")
-            .font(theme.typography.hudPill)
+            .font(.system(.caption, design: .serif, weight: .bold))
             .monospacedDigit()
             .foregroundStyle(theme.palette.inkPrimary)
             .lineLimit(1)
@@ -585,22 +590,18 @@ public struct DebateView: View {
       HStack(spacing: 4) {
         crowdSwingBar
         if let targetLabel = model.targetScoreLabel {
-          Text(targetLabel)
+          Text(targetLabel.uppercased())
             .font(.caption2.weight(.bold))
             .monospacedDigit()
-            .foregroundStyle(theme.palette.youGoldDeep)
+            .foregroundStyle(theme.palette.partyBrass)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .accessibilityIdentifier("debate.targetScoreLabel")
         }
       }
     }
-    .padding(.horizontal, isCompactSE ? 7 : (model.isOnlineMatch ? 9 : 12))
-    .frame(minHeight: theme.metrics.minTapTarget)
-    .background(theme.palette.vellumElevated, in: Capsule())
-    .overlay(
-      Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-    )
+    .padding(.horizontal, isCompactSE ? 7 : (model.isOnlineMatch ? 9 : 11))
+    .gazetteFloatingBadge()
     .accessibilityIdentifier("debate.scoreLabel")
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(
@@ -624,19 +625,19 @@ public struct DebateView: View {
           let barW = barProxy.size.width
           VStack(spacing: 1.5) {
             ZStack(alignment: .leading) {
-              Capsule().fill(theme.palette.chartTrack)
+              Rectangle().fill(theme.palette.chartTrack)
               if youPts > 0 {
-                Capsule()
-                  .fill(theme.palette.youGold)
+                Rectangle()
+                  .fill(theme.palette.youOxblood)
                   .frame(width: max(4, barW * youFrac))
               }
             }
             .frame(height: 2.5)
 
             ZStack(alignment: .leading) {
-              Capsule().fill(theme.palette.chartTrack)
+              Rectangle().fill(theme.palette.chartTrack)
               if oppPts > 0 {
-                Capsule()
+                Rectangle()
                   .fill(theme.palette.oppCobalt)
                   .frame(width: max(4, barW * oppFrac))
               }
@@ -651,10 +652,10 @@ public struct DebateView: View {
         GeometryReader { barProxy in
           let barW = barProxy.size.width
           HStack(spacing: 1) {
-            Capsule()
-              .fill(theme.palette.youGold)
+            Rectangle()
+              .fill(theme.palette.youOxblood)
               .frame(width: max(4, barW * youShare - 0.5))
-            Capsule()
+            Rectangle()
               .fill(theme.palette.oppCobalt)
               .frame(maxWidth: .infinity)
           }
@@ -684,7 +685,7 @@ public struct DebateView: View {
     return HStack(spacing: 6) {
       stageNameplate(
         name: model.board?.yourUsername ?? "You",
-        accent: theme.palette.youGold,
+        accent: theme.palette.youOxblood,
         isConnected: !model.isReconnectingOnline,
         showPresenceDot: false,
         isComputer: false,
@@ -705,13 +706,14 @@ public struct DebateView: View {
           HStack(spacing: 3) {
             Image(systemName: "lock.fill")
               .font(.caption2.weight(.bold))
-            Text("Locked")
-              .font(theme.typography.jewelBadge)
+            Text("LOCKED")
+              .font(.system(.caption2, design: .serif, weight: .bold))
+              .tracking(0.4)
           }
           .foregroundStyle(theme.palette.inkOnDark)
           .padding(.horizontal, 7)
           .padding(.vertical, 4)
-          .background(theme.palette.oppCobalt, in: Capsule())
+          .background(theme.palette.oppCobalt, in: RoundedRectangle(cornerRadius: 2))
           .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
           .accessibilityIdentifier("debate.opponentLockedBadge")
         }
@@ -787,14 +789,14 @@ public struct DebateView: View {
         if model.isReconnectingOnline
           || (model.board?.deadline != nil && !model.isRevealingTurn)
         {
-          Capsule()
+          RoundedRectangle(cornerRadius: 2)
             .fill(theme.palette.vellumElevated)
             .overlay(
-              Capsule().stroke(
+              RoundedRectangle(cornerRadius: 2).stroke(
                 model.isReconnectingOnline || isUrgent
-                  ? theme.palette.urgentCrimson.opacity(0.65)
-                  : theme.palette.hairline,
-                lineWidth: 1
+                  ? theme.palette.urgentCrimson.opacity(0.75)
+                  : theme.palette.inkPrimary.opacity(0.55),
+                lineWidth: 1.1
               )
             )
             .shadow(color: .black.opacity(0.08), radius: 4, y: 1.5)
@@ -835,8 +837,8 @@ public struct DebateView: View {
     }
     .padding(.horizontal, 9)
     .padding(.vertical, 4.5)
-    .background(theme.palette.vellumElevated.opacity(0.95), in: Capsule())
-    .overlay(Capsule().stroke(accent.opacity(0.65), lineWidth: 1))
+    .background(theme.palette.vellumElevated.opacity(0.95), in: RoundedRectangle(cornerRadius: 2))
+    .overlay(RoundedRectangle(cornerRadius: 2).stroke(accent.opacity(0.75), lineWidth: 1.1))
     .overlay(alignment: .topTrailing) {
       if showPresenceDot {
         Circle()
@@ -868,12 +870,12 @@ public struct DebateView: View {
     arena: DebateArenaMetrics,
     bottomSafeInset: CGFloat
   ) -> some View {
-    let maxWheelByWidth = containerWidth - (isCompactSE ? 76 : 82)
+    let maxWheelByWidth = containerWidth - (isCompactSE ? 82 : 88)
     let maxWheelByHeight =
-      containerHeight * (isCompactSE ? 0.30 : (isRegular ? 0.30 : 0.315))
+      containerHeight * (isCompactSE ? 0.285 : (isRegular ? 0.295 : 0.30))
     let maxCap: CGFloat =
       isRegular ? arena.wheelMaxDiameterRegular : arena.wheelMaxDiameterPhone
-    let minDiameter: CGFloat = isCompactSE ? 196 : 238
+    let minDiameter: CGFloat = isCompactSE ? 188 : 226
     let wheelDiameter = min(max(minDiameter, min(maxWheelByWidth, maxWheelByHeight)), maxCap)
 
     return TimelineView(
@@ -911,10 +913,18 @@ public struct DebateView: View {
         Group {
           if let rebuttal {
             let tint = loyaltyTint(for: rebuttal.loyaltyTier, palette: palette)
+            let stampLabel =
+              model.rules.useDualPartyScoring
+              ? (rebuttal.dualAlignment?.badgeLabel ?? rebuttal.loyaltyTier.badgeLabel)
+              : rebuttal.loyaltyTier.badgeLabel
+            let crowdLabel =
+              model.rules.useDualPartyScoring
+              ? (rebuttal.dualAlignment?.crowdCue ?? rebuttal.loyaltyTier.crowdCue)
+              : rebuttal.loyaltyTier.crowdCue
             EditorialOrnamentHeader(
-              stamp: rebuttal.loyaltyTier.badgeLabel,
+              stamp: stampLabel,
               stampIdentifier: "debate.loyaltyBadge",
-              crowdCue: rebuttal.loyaltyTier.crowdCue,
+              crowdCue: crowdLabel,
               crowdCueIdentifier: "debate.crowdCue",
               accentColor: tint,
               ruleColor: tint.opacity(0.75),
@@ -1007,11 +1017,15 @@ public struct DebateView: View {
         .padding(.horizontal, 16)
         .accessibilityIdentifier("debate.pinwheelCaption")
 
-        // 5. Heirloom Brass Pinwheel lowered tightly against the bottom safe area (stays AAA even when paused!)
+        // 5. Fixed 5-Slice Compass Dial with Rotating Brass Shutter (clears home bar cleanly on SE & Phone)
         BrassPinwheelView(
           anchor: model.currentAnchor,
           playerBase: model.currentPlayerBase,
           opponentBase: model.currentOpponentBase,
+          opponentAnchor: model.visibleState?.opponentAnchor,
+          opponentOptions: model.visibleState?.opponentAvailableOptions ?? [],
+          playerPartyBase: model.currentPlayerPartyBase,
+          opponentPartyBase: model.currentOpponentPartyBase,
           focused: model.focusedIdeology,
           lockedInPick: model.isMyPickLockedCurrentTurn ? model.visibleState?.myPendingMove : nil,
           rules: model.rules,
@@ -1020,10 +1034,10 @@ public struct DebateView: View {
           onTapSlice: { model.tapPinwheelSlice($0) },
           onTapCast: { model.castFocusedIdeology() }
         )
-        .padding(.bottom, isCompactSE ? 6 : 2)
+        .padding(.bottom, isCompactSE ? 14 : 16)
       }
       .frame(maxWidth: contentMaxW)
-      .padding(.top, isCompactSE ? 18 : 22)
+      .padding(.top, isCompactSE ? 12 : 16)
       .dynamicTypeSize(...typeScale.dynamicTypeCap)
     }
     .frame(maxWidth: .infinity)
@@ -1166,7 +1180,10 @@ public struct DebateView: View {
             .font(.caption2.weight(.heavy))
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
-            .background(theme.palette.vellumElevated.opacity(0.28), in: Capsule())
+            .background(
+              theme.palette.vellumElevated.opacity(0.28),
+              in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+            )
             .accessibilityIdentifier("debate.revealYourAutoTag")
         }
       }
@@ -1175,12 +1192,13 @@ public struct DebateView: View {
       .padding(.horizontal, 12)
       .padding(.vertical, 6)
       .background(
-        oppWon ? theme.palette.lockedStone : theme.palette.youGold,
-        in: Capsule()
+        oppWon ? theme.palette.lockedStone : theme.palette.youOxblood,
+        in: RoundedRectangle(cornerRadius: 2)
       )
       .overlay {
         if youWon {
-          Capsule().stroke(theme.palette.inkPrimary.opacity(0.45), lineWidth: 1.5)
+          RoundedRectangle(cornerRadius: 2)
+            .stroke(theme.palette.inkPrimary.opacity(0.45), lineWidth: 1.5)
         }
       }
 
@@ -1205,7 +1223,9 @@ public struct DebateView: View {
             .font(.caption2.weight(.heavy))
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
-            .background(theme.palette.vellumElevated.opacity(0.28), in: Capsule())
+            .background(
+              theme.palette.vellumElevated.opacity(0.28), in: RoundedRectangle(cornerRadius: 2)
+            )
             .accessibilityIdentifier("debate.revealOppAutoTag")
         }
       }
@@ -1215,17 +1235,17 @@ public struct DebateView: View {
       .padding(.vertical, 6)
       .background(
         youWon ? theme.palette.oppCobaltSurface : theme.palette.oppCobalt,
-        in: Capsule()
+        in: RoundedRectangle(cornerRadius: 2)
       )
       .overlay {
         if oppWon {
-          Capsule().stroke(theme.palette.winEmerald, lineWidth: 1.5)
+          RoundedRectangle(cornerRadius: 2).stroke(theme.palette.winEmerald, lineWidth: 1.5)
         }
       }
     }
     .padding(.horizontal, 10)
     .padding(.vertical, 6)
-    .editorialFloatingPill()
+    .gazetteFloatingBadge()
     .dynamicTypeSize(...DynamicTypeSize.large)
     .accessibilityIdentifier("debate.revealMatchup")
   }
@@ -1274,22 +1294,28 @@ public struct DebateView: View {
         model.advanceAfterReveal()
       } label: {
         HStack(spacing: 6) {
-          Text(model.advanceButtonTitle)
+          Text(model.advanceButtonTitle.uppercased())
           Image(systemName: "arrow.right")
             .font(.footnote.weight(.bold))
         }
-        .font(theme.typography.actionButton)
+        .font(.system(.subheadline, design: .serif, weight: .bold))
+        .tracking(0.6)
         .foregroundStyle(palette.ctaInk)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 13)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
         .background {
-          Capsule().fill(
-            LinearGradient(
-              colors: [palette.ctaStart, palette.ctaEnd],
-              startPoint: .topLeading,
-              endPoint: .bottomTrailing
+          let shape = RoundedRectangle(cornerRadius: 2)
+          ZStack {
+            shape.fill(
+              LinearGradient(
+                colors: [palette.ctaStart, palette.ctaEnd],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+              )
             )
-          )
+            shape.stroke(palette.trimMid, lineWidth: 1.4)
+            shape.inset(by: 2.5).stroke(palette.ctaInk.opacity(0.32), lineWidth: 0.75)
+          }
         }
       }
       .buttonStyle(.plain)

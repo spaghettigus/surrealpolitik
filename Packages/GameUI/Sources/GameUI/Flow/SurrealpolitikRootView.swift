@@ -35,16 +35,9 @@ public struct SurrealpolitikRootView: View {
     themeOverride ?? SurrealpolitikTheme.resolve(for: model.currentStageLook)
   }
 
-  /// Matches the iOS status bar ink to whichever surface sits behind the top safe area:
-  /// `PlaybillMarqueeHeader` (UI chrome) on Home/Wardrobe/Debate/Result/PassHub, or
-  /// `TheaterStageBackdrop` on League and Alignment Quiz.
+  /// Matches the iOS status bar ink to `PlaybillMarqueeHeader` (active UI chrome) across all screens.
   private var isStatusBarDarkSurface: Bool {
-    switch model.screen {
-    case .league, .quiz:
-      return model.currentStageLook.resolvedThemeForRendering.isDarkBackdrop
-    case .home, .customizer, .debate, .result, .passHub:
-      return activeTheme.isDarkChrome
-    }
+    activeTheme.isDarkChrome
   }
 
   public var body: some View {
@@ -57,6 +50,8 @@ public struct SurrealpolitikRootView: View {
           HomeView(model: model, accountModel: accountModel, isActive: !hasActiveOverlay)
         case .quiz:
           AlignmentQuizView(model: model, isActive: !hasActiveOverlay)
+        case .quizResult:
+          PartyRevealView(model: model, isActive: !hasActiveOverlay)
         case .customizer:
           CustomizerView(model: model, isActive: !hasActiveOverlay)
         case .debate:
@@ -188,7 +183,7 @@ public struct SurrealpolitikRootView: View {
     case .consent:
       ConsentSheet(model: accountModel)
     case .account:
-      AccountSheet(model: accountModel)
+      AccountSheet(model: accountModel, activeParty: model.activeParty)
     case .blockedPlayers:
       BlockedPlayersSheet(model: accountModel)
     case .reportPlayer(let userId, let username):

@@ -7,6 +7,7 @@ import Observation
 public nonisolated enum MatchFlowScreen: Equatable, Sendable {
   case home
   case quiz
+  case quizResult
   case customizer
   case debate
   case result
@@ -31,17 +32,33 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
   public let initialStage: String?
   public let arenaPreset: String?
   public let curtainTint: String?
+  public let chromeOverride: String?
 
   public init(
     initialSeed: UInt64? = nil,
     initialStage: String? = nil,
     arenaPreset: String? = nil,
-    curtainTint: String? = nil
+    curtainTint: String? = nil,
+    chromeOverride: String? = nil
   ) {
     self.initialSeed = initialSeed
     self.initialStage = initialStage
     self.arenaPreset = arenaPreset
     self.curtainTint = curtainTint
+    self.chromeOverride = chromeOverride
+  }
+
+  public var resolvedChromeIdOverride: String? {
+    #if DEBUG
+      switch chromeOverride {
+      case "fineCotton": StageCatalog.fineCottonChromeId
+      case "gildedParchment": StageCatalog.parchmentGildedChromeId
+      case "velvetPlaybill": StageCatalog.velvetPlaybillChromeId
+      default: nil
+      }
+    #else
+      return nil
+    #endif
   }
 
   public var resolvedArenaMetrics: DebateArenaMetrics {
@@ -91,6 +108,7 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
     var stage: String?
     var preset: String?
     var tint: String?
+    var chromeOverride: String?
 
     var index = 0
     while index < arguments.count {
@@ -98,29 +116,36 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
       if arg == "--surrealpolitik-seed", index + 1 < arguments.count {
         seed = UInt64(arguments[index + 1])
         index += 2
+        continue
       } else if arg == "--surrealpolitik-stage", index + 1 < arguments.count {
         stage = arguments[index + 1]
         index += 2
-      } else if arg == "--surrealpolitik-arena-preset", index + 1 < arguments.count {
-        #if DEBUG
-          preset = arguments[index + 1]
-        #endif
-        index += 2
-      } else if arg == "--surrealpolitik-curtain-tint", index + 1 < arguments.count {
-        #if DEBUG
-          tint = arguments[index + 1]
-        #endif
-        index += 2
-      } else {
-        index += 1
+        continue
       }
+      #if DEBUG
+        if arg == "--surrealpolitik-arena-preset", index + 1 < arguments.count {
+          preset = arguments[index + 1]
+          index += 2
+          continue
+        } else if arg == "--surrealpolitik-curtain-tint", index + 1 < arguments.count {
+          tint = arguments[index + 1]
+          index += 2
+          continue
+        } else if arg == "--surrealpolitik-chrome", index + 1 < arguments.count {
+          chromeOverride = arguments[index + 1]
+          index += 2
+          continue
+        }
+      #endif
+      index += 1
     }
 
     return MatchLaunchConfiguration(
       initialSeed: seed,
       initialStage: stage,
       arenaPreset: preset,
-      curtainTint: tint
+      curtainTint: tint,
+      chromeOverride: chromeOverride
     )
   }
 }
@@ -135,12 +160,28 @@ public nonisolated enum HalfPointFormatter {
     return isNegative ? "-\(whole).\(decimal)" : "\(whole).\(decimal)"
   }
 
+  public static func formatScore(_ halfPoints: Int, rules: RuleSet) -> String {
+    if rules.useDualPartyScoring && halfPoints.isMultiple(of: 2) {
+      return "\(halfPoints / 2)"
+    }
+    return formatScore(halfPoints)
+  }
+
   public static func formatDelta(_ halfPoints: Int) -> String {
     if halfPoints == 0 {
       return "0.0"
     }
     let formatted = formatScore(abs(halfPoints))
     return halfPoints > 0 ? "+\(formatted)" : "-\(formatted)"
+  }
+
+  public static func formatDelta(_ halfPoints: Int, rules: RuleSet) -> String {
+    if rules.useDualPartyScoring && halfPoints.isMultiple(of: 2) {
+      let whole = halfPoints / 2
+      if whole == 0 { return "0" }
+      return whole > 0 ? "+\(whole)" : "\(whole)"
+    }
+    return formatDelta(halfPoints)
   }
 
   /// Compact win-payoff format used on pinwheel slices (`+2`, `+1`, `+0.5`).
@@ -195,7 +236,16 @@ public final class MatchFlowModel {
   public private(set) var customizerPreviewStageLook: StageLook?
   public private(set) var opponentLook: CandidateLook = .vultureSenator
   public private(set) var playerBases: CategoryBaseProfile = .defaultSurrealProfile
+  public private(set) var playerPartyId: String = PoliticalPartyCatalog.hornedUpID
   public private(set) var selectedStrategy: ComputerStrategy = .strategist
+
+  public var activeParty: PoliticalParty {
+    PoliticalPartyCatalog.resolve(partyId: playerPartyId, for: playerBases)
+  }
+
+  public var opponentParty: PoliticalParty? {
+    visibleState?.opponentPartyId.flatMap { PoliticalPartyCatalog.party(id: $0) }
+  }
   public private(set) var customizerPreviewPose: CandidatePose = .idle
   /// When the player wins a match, toggling Encore dances their equipped `dance` emote on Final Tally.
   public private(set) var isPerformingVictoryEncore: Bool = false
@@ -299,10 +349,12 @@ public final class MatchFlowModel {
   public private(set) var accessibilityAnnouncementCount: Int = 0
   public private(set) var accessibilityAnnouncementText: String = ""
 
-  // Alignment Quiz state (3 questions for the active category or full 3-topic onboarding)
+  // Alignment Quiz state (21 questions across 7 arenas + post-quiz party reveal)
   public private(set) var quizQuestions: [AlignmentQuizQuestion] = []
   public private(set) var quizIndex: Int = 0
   public private(set) var quizAnswers: [String: Ideology] = [:]
+  public private(set) var latestQuizEvaluation: QuizEvaluation?
+  public private(set) var selectedPartyIdInReveal: String?
 
   // Audio state
   public private(set) var isMuted: Bool = false
@@ -348,7 +400,7 @@ public final class MatchFlowModel {
   /// An injected `driver` should share `seed`: rematches are seeded from it, so a `LocalMatchDriver`
   /// built with another seed replays its first match but not its rematches.
   public init(
-    rules: RuleSet = .v4Offline,
+    rules: RuleSet = .v5Offline,
     seed: UInt64? = nil,
     accountKey: String = ProfileAccountKey.guest,
     profileStore: any CandidateProfileStoring = UserDefaultsCandidateProfileStore(),
@@ -388,6 +440,9 @@ public final class MatchFlowModel {
       if let stage = launchConfiguration?.initialStage {
         applyInitialStage(stage)
       }
+      if let chromeId = launchConfiguration?.resolvedChromeIdOverride {
+        playerStageLook.chromeId = chromeId
+      }
     #endif
   }
 
@@ -425,7 +480,7 @@ public final class MatchFlowModel {
     }
     switch screen {
     case .home: return .home
-    case .quiz: return .quiz
+    case .quiz, .quizResult: return .quiz
     case .customizer: return .customizer
     case .debate: return isRevealingTurn ? .reveal : .debate
     case .result: return .result
@@ -453,6 +508,25 @@ public final class MatchFlowModel {
       return resolution.opponentBase
     }
     return visibleState?.opponentBase ?? .conservative
+  }
+
+  public var currentPlayerPartyBase: Ideology? {
+    if let resolution = lastResolution {
+      return resolution.yourPartyBase
+    }
+    if let partyBase = visibleState?.myPartyBase {
+      return partyBase
+    }
+    return rules.useDualPartyScoring
+      ? activeParty.platformBase(for: currentCategory, playerProfile: playerBases)
+      : nil
+  }
+
+  public var currentOpponentPartyBase: Ideology? {
+    if let resolution = lastResolution {
+      return resolution.opponentPartyBase
+    }
+    return visibleState?.opponentPartyBase
   }
 
   public var currentAnchor: Ideology {
@@ -521,7 +595,7 @@ public final class MatchFlowModel {
 
   public var targetScoreLabel: String? {
     guard let target = rules.targetHalfPoints else { return nil }
-    return "TO \(HalfPointFormatter.formatScore(target))"
+    return "TO \(HalfPointFormatter.formatScore(target, rules: rules))"
   }
 
   public var activeSeriesBadge: String? {
@@ -593,12 +667,16 @@ public final class MatchFlowModel {
 
   public var playerScoreText: String {
     HalfPointFormatter.formatScore(
-      matchEnding?.yourTotalHalfPoints ?? visibleState?.myHalfPoints ?? 0)
+      matchEnding?.yourTotalHalfPoints ?? visibleState?.myHalfPoints ?? 0,
+      rules: rules
+    )
   }
 
   public var opponentScoreText: String {
     HalfPointFormatter.formatScore(
-      matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0)
+      matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0,
+      rules: rules
+    )
   }
 
   /// Dynamic live pose for the player's Rive avatar across Debate, Focus, Reveal, Quiz, and Result.
@@ -613,6 +691,8 @@ public final class MatchFlowModel {
         return .speaking
       }
       return .idle
+    case .quizResult:
+      return .smug
     case .result:
       switch matchOutcome {
       case .youWon: return isPerformingVictoryEncore ? .dancing : .victorious
@@ -684,7 +764,9 @@ public final class MatchFlowModel {
       yourOverallAlignment: DebateResponses.overallAlignment(for: profile),
       opponentPublicCategoryBase: currentOpponentBase,
       lastRevealedTurn: visibleState?.history.last,
-      turnIndex: currentTurnIndex ?? 0
+      turnIndex: currentTurnIndex ?? 0,
+      yourPartyBase: currentPlayerPartyBase,
+      useDualPartyScoring: rules.useDualPartyScoring
     )
   }
 
@@ -700,7 +782,10 @@ public final class MatchFlowModel {
       prompt: resolution.prompt ?? currentPrompt,
       resolution: resolution,
       yourOverallAlignment: DebateResponses.overallAlignment(for: yourProfile),
-      opponentOverallAlignment: DebateResponses.overallAlignment(for: oppProfile)
+      opponentOverallAlignment: DebateResponses.overallAlignment(for: oppProfile),
+      yourPartyBase: resolution.yourPartyBase ?? visibleState?.myPartyBase,
+      opponentPartyBase: resolution.opponentPartyBase ?? visibleState?.opponentPartyBase,
+      useDualPartyScoring: rules.useDualPartyScoring
     )
   }
 
@@ -711,12 +796,12 @@ public final class MatchFlowModel {
     if isOnlineMatch && isMyPickLockedCurrentTurn {
       return "Stance locked · Waiting for rival"
     }
-    guard let focused = focusedIdeology, let transition = focusedTransition else {
-      return "Tap an upper slice to preview · tap again to cast"
+    guard let transition = focusedTransition else {
+      return "Tap an open slice to preview · tap again to cast"
     }
     switch transition.direction {
     case .hold:
-      return "Holds \(focused.displayName) at 12:00 next turn"
+      return "Keeps your current 3 open slices next turn"
     case .left, .right:
       let unlocked = transition.unlocked?.displayName ?? ""
       let locked = transition.locked?.displayName ?? ""
@@ -728,17 +813,63 @@ public final class MatchFlowModel {
     guard let res = lastResolution else { return "" }
     switch res.winner {
     case .you:
-      return "You Win the Floor! (\(HalfPointFormatter.formatDelta(res.yourDeltaHalfPoints)))"
+      return
+        "You Win the Floor! (\(HalfPointFormatter.formatDelta(res.yourDeltaHalfPoints, rules: rules)))"
     case .opponent:
       return
-        "Opposition Carries It (\(HalfPointFormatter.formatDelta(res.opponentDeltaHalfPoints)))"
+        "Opposition Carries It (\(HalfPointFormatter.formatDelta(res.opponentDeltaHalfPoints, rules: rules)))"
     case .none:
-      return "Tie: Deadlock (0.0)"
+      return rules.useDualPartyScoring ? "Tie: Deadlock (0)" : "Tie: Deadlock (0.0)"
     }
   }
 
   public var revealSubtitle: String {
     guard let res = lastResolution else { return "" }
+    if rules.useDualPartyScoring {
+      let unalignedWin = HalfPointFormatter.formatCompactWin(rules.unalignedWinHalfPoints)
+      let personalWin = HalfPointFormatter.formatCompactWin(
+        rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
+      )
+      let partyWin = HalfPointFormatter.formatCompactWin(
+        rules.unalignedWinHalfPoints + rules.partyMatchBonusHalfPoints
+      )
+      let stackedWin = HalfPointFormatter.formatCompactWin(
+        rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
+          + rules.partyMatchBonusHalfPoints
+      )
+      switch res.winner {
+      case .you:
+        if let move = res.yourMove {
+          switch DebateResponses.dualAlignment(
+            pick: move, categoryBase: res.yourBase, partyBase: res.yourPartyBase)
+          {
+          case .alignedBoth: return "Personal base and party line stacked for \(stackedWin)!"
+          case .personalOnly: return "Your personal stance carried the floor for \(personalWin)."
+          case .partyOnly: return "Holding the party line earned \(partyWin)."
+          case .crossedBoth:
+            return "Outmaneuvered the opposition across the aisle for \(unalignedWin)."
+          }
+        }
+        return "Outmaneuvered the opposition on the floor."
+      case .opponent:
+        if let move = res.opponentMove {
+          switch DebateResponses.dualAlignment(
+            pick: move, categoryBase: res.opponentBase, partyBase: res.opponentPartyBase)
+          {
+          case .alignedBoth: return "Their personal base and party line stacked for \(stackedWin)."
+          case .personalOnly: return "Their personal stance carried the floor for \(personalWin)."
+          case .partyOnly: return "Their party line earned \(partyWin)."
+          case .crossedBoth: return "Regroup on the next rotation."
+          }
+        }
+        return "Regroup on the next rotation."
+      case .none:
+        if res.yourMove == nil && res.opponentMove == nil {
+          return "Both lecterns missed the bell."
+        }
+        return "Same stance. Neither candidate scores."
+      }
+    }
     switch res.winner {
     case .you:
       if res.yourMove == res.yourBase {
@@ -871,7 +1002,12 @@ public final class MatchFlowModel {
   }
 
   public func winHalfPoints(for ideology: Ideology) -> Int {
-    Scoring.halfPointsForWin(pick: ideology, base: currentPlayerBase, rules: rules)
+    Scoring.halfPointsForWin(
+      pick: ideology,
+      base: currentPlayerBase,
+      partyBase: currentPlayerPartyBase,
+      rules: rules
+    )
   }
 
   public func strategyDisplayName(_ strategy: ComputerStrategy) -> String {
@@ -1193,8 +1329,7 @@ public final class MatchFlowModel {
   }
 
   public func openAlignmentQuiz(questionsPerCategory: Int = 3) {
-    // Settled D5: 3 questions per topic category across all 5 categories (15 total),
-    // exposing all 5 ideologies per dilemma so every base is reachable.
+    // 21 satirical dilemmas (3 per political arena across all 7 categories) with blind shuffled choices.
     var questions: [AlignmentQuizQuestion] = []
     for category in TopicCategory.allCases {
       questions.append(
@@ -1203,6 +1338,8 @@ public final class MatchFlowModel {
     quizQuestions = questions
     quizIndex = 0
     quizAnswers = [:]
+    latestQuizEvaluation = nil
+    selectedPartyIdInReveal = nil
     soundPlayer.play(.paperRustle)
     screen = .quiz
   }
@@ -1224,14 +1361,50 @@ public final class MatchFlowModel {
           grouped[q.category, default: []].append(ans)
         }
       }
-      playerBases = AlignmentQuiz.computeProfile(answersByCategory: grouped, defaultBase: .liberal)
-      persistBaseProfile()
-      soundPlayer.play(.victoryFanfare)
-      startMatch(playSound: false)
+      let evaluation = PoliticalPartyCatalog.evaluateQuiz(
+        answersByCategory: grouped,
+        defaultBase: .moderate
+      )
+      latestQuizEvaluation = evaluation
+      selectedPartyIdInReveal = evaluation.recommendedParty.id
+      soundPlayer.play(.confirmChime)
+      screen = .quizResult
     } else {
       quizIndex += 1
       soundPlayer.play(.paperRustle)
     }
+  }
+
+  public func selectPartyInReveal(_ partyId: String) {
+    guard let eval = latestQuizEvaluation,
+      eval.qualifiedParties.contains(where: { $0.id == partyId })
+    else {
+      return
+    }
+    selectedPartyIdInReveal = partyId
+    wheelTickHapticCount += 1
+    soundPlayer.play(.wheelClick)
+  }
+
+  public func confirmPartySelectionAndFinishQuiz() {
+    guard let eval = latestQuizEvaluation else {
+      screen = .home
+      return
+    }
+    let chosenId = PoliticalPartyCatalog.resolve(
+      partyId: selectedPartyIdInReveal,
+      for: eval.profile
+    ).id
+    playerBases = eval.profile
+    playerPartyId = chosenId
+    persistBaseProfile()
+    profileStore.savePartyId(chosenId, accountKey: accountKey)
+    soundPlayer.play(.victoryFanfare)
+    screen = .home
+  }
+
+  public func retakeQuizFromReveal() {
+    openAlignmentQuiz()
   }
 
   public func previousQuizQuestion() {
@@ -1283,7 +1456,7 @@ public final class MatchFlowModel {
     clearRematchState()
     let matchRules: RuleSet =
       (assistiveTimer && defaultRules.targetHalfPoints != nil)
-      ? .v4PracticeAccessible
+      ? (defaultRules.useDualPartyScoring ? .v5PracticeAccessible : .v4PracticeAccessible)
       : defaultRules
     beginMatch(seed: nil, rulesOverride: matchRules)
     if playSound {
@@ -1321,6 +1494,7 @@ public final class MatchFlowModel {
     localDriver.begin(
       MatchRequest(
         playerBases: playerBases,
+        playerPartyId: activeParty.id,
         playerLook: playerLook,
         playerStageLook: playerStageLook,
         opponentStrategy: selectedStrategy,
@@ -1348,6 +1522,7 @@ public final class MatchFlowModel {
     onlineDriver.begin(
       MatchRequest(
         playerBases: playerBases,
+        playerPartyId: activeParty.id,
         playerLook: playerLook,
         playerStageLook: playerStageLook,
         opponentStrategy: selectedStrategy,
@@ -1456,6 +1631,7 @@ public final class MatchFlowModel {
     driver.begin(
       MatchRequest(
         playerBases: playerBases,
+        playerPartyId: activeParty.id,
         playerLook: playerLook,
         playerStageLook: playerStageLook,
         opponentStrategy: selectedStrategy,
@@ -1882,6 +2058,8 @@ public final class MatchFlowModel {
     } catch {
       profilePersistenceError = "Saved alignment profile could not be read; using defaults."
     }
+    let savedPartyId = profileStore.loadPartyId(accountKey: accountKey)
+    playerPartyId = PoliticalPartyCatalog.resolve(partyId: savedPartyId, for: playerBases).id
     do {
       if let savedStage = try profileStore.loadStageLook(accountKey: accountKey) {
         playerStageLook = savedStage
@@ -2177,6 +2355,9 @@ public final class MatchFlowModel {
         "online-result-forfeit", "online-result-elo", "debate-v4-stakes",
         "debate-rival-card", "online-result-rematch":
         stageDebugOnlineDebate(stage)
+      case "stage3d-quiz-blind", "stage3d-party-reveal", "stage3d-wheel-turn",
+        "stage3d-wheel-focused", "stage3d-wheel-bottom", "stage3d-home-party":
+        stageDebugTrack3D(stage)
     #endif
     default:
       break
@@ -2350,6 +2531,25 @@ public final class MatchFlowModel {
         isShowingRivalReportCard = (stage == "debate-rival-card")
 
       case "online-result-rematch":
+        var v5Rng = SeededRandomNumberGenerator(seed: 1929)
+        let v5State = MatchState.start(
+          p1Bases: playerBases,
+          p2Bases: .uniform(.conservative),
+          rules: .v5Online,
+          using: &v5Rng
+        )
+        replaceBoard(
+          with: MatchBoard(
+            visibleState: v5State.visibleState(for: .playerOne),
+            rules: .v5Online,
+            opponentLook: .vultureSenator,
+            opponentName: "LordOctavius",
+            yourUsername: "BaronessVex",
+            opponentUsername: "LordOctavius",
+            deadline: deadline,
+            isOnline: true
+          )
+        )
         let seriesTied = VisibleRematchSeries(
           seriesId: "debug-series-tied",
           stage: .doubleDown,
@@ -2375,8 +2575,8 @@ public final class MatchFlowModel {
         matchEnding = MatchEnding(
           outcome: .youWon,
           endReason: .completed,
-          yourTotalHalfPoints: 24,
-          opponentTotalHalfPoints: 21,
+          yourTotalHalfPoints: 30,
+          opponentTotalHalfPoints: 28,
           summaryMessage: nil,
           yourRating: ClientRatingChange(before: 1_284, after: 1_316),
           previousLifetimeBestElo: 1_512,
@@ -2384,6 +2584,109 @@ public final class MatchFlowModel {
           rematchWindowMs: 30_000,
           opponentIsComputer: false
         )
+
+      default:
+        break
+      }
+    }
+
+    private func stageDebugTrack3D(_ stage: String) {
+      let splitTicketProfile = CategoryBaseProfile(
+        bases: [
+          .monetarySurrealism: .conservative,
+          .impossibleTransit: .conservative,
+          .publicSpectacle: .liberal,
+          .parlorBureaucracy: .radical,
+          .celestialCustoms: .liberal,
+          .landAndIndustry: .liberal,
+          .healthAndWelfare: .moderate,
+        ],
+        defaultBase: .liberal
+      )
+
+      switch stage {
+      case "stage3d-quiz-blind":
+        openAlignmentQuiz()
+        for idx in 0..<min(3, quizQuestions.count) {
+          quizAnswers[quizQuestions[idx].id] = .liberal
+        }
+        if quizQuestions.count > 3 {
+          quizIndex = 3
+          quizAnswers[quizQuestions[3].id] = .radical
+        }
+
+      case "stage3d-party-reveal":
+        var answers: [TopicCategory: [Ideology]] = [:]
+        for category in TopicCategory.allCases {
+          let base = splitTicketProfile.base(for: category)
+          answers[category] = [base, base, base]
+        }
+        let eval = PoliticalPartyCatalog.evaluateQuiz(answersByCategory: answers)
+        playerBases = eval.profile
+        playerPartyId = eval.recommendedParty.id
+        latestQuizEvaluation = eval
+        selectedPartyIdInReveal = eval.recommendedParty.id
+        screen = .quizResult
+
+      case "stage3d-wheel-turn", "stage3d-wheel-focused", "stage3d-wheel-bottom":
+        let isBottomStage = stage == "stage3d-wheel-bottom"
+        let yourBases = CategoryBaseProfile.uniform(isBottomStage ? .moderate : .radical)
+        let yourPartyBases = CategoryBaseProfile.uniform(.liberal)
+        let oppBases = CategoryBaseProfile.uniform(.conservative)
+        let oppPartyBases = CategoryBaseProfile.uniform(.conservative)
+        var v5Rng = SeededRandomNumberGenerator(seed: 1926)
+        let schedule = DebatePrompts.drawSchedule(rules: .v5Offline, using: &v5Rng)
+        var v5State = MatchState(
+          p1Bases: yourBases,
+          p2Bases: oppBases,
+          rules: .v5Offline,
+          schedule: schedule,
+          p1StartingAnchor: isBottomStage ? .moderate : .radical,
+          p2StartingAnchor: .conservative,
+          p1PartyId: PoliticalPartyCatalog.taurineThicknecksID,
+          p2PartyId: PoliticalPartyCatalog.bleachedBrassID,
+          p1PartyBases: yourPartyBases,
+          p2PartyBases: oppPartyBases
+        )
+        if isBottomStage {
+          let driftTurns: [(Ideology, Ideology)] = [
+            (.moderate, .reactionary),
+            (.moderate, .radical),
+          ]
+          for (turnIdx, pair) in driftTurns.enumerated() {
+            do {
+              let s1 = try MatchReducer.reduce(
+                state: v5State,
+                event: .submitMove(seat: .playerOne, turnIndex: turnIdx, ideology: pair.0)
+              )
+              let s2 = try MatchReducer.reduce(
+                state: s1.state,
+                event: .submitMove(seat: .playerTwo, turnIndex: turnIdx, ideology: pair.1)
+              )
+              v5State = s2.state
+            } catch {
+              assertionFailure("Debug stage3d-wheel-bottom drift turn failed: \(error)")
+            }
+          }
+        }
+        let v5Board = MatchBoard(
+          visibleState: v5State.visibleState(for: .playerOne),
+          rules: .v5Offline,
+          opponentLook: .vultureSenator,
+          opponentName: "Vulture Senator",
+          stage: activeMatchStage
+        )
+        playerBases = yourBases
+        playerPartyId = PoliticalPartyCatalog.taurineThicknecksID
+        isOnlineSession = false
+        replaceBoard(with: v5Board)
+        screen = .debate
+        focusedIdeology = stage == "stage3d-wheel-focused" ? .liberal : nil
+
+      case "stage3d-home-party":
+        playerBases = splitTicketProfile
+        playerPartyId = PoliticalPartyCatalog.taurineThicknecksID
+        screen = .home
 
       default:
         break

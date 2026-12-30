@@ -31,6 +31,7 @@ public struct StageNameSheet: View {
   public var body: some View {
     EditorialModalCard(
       maxWidth: 400,
+      kicker: "OFFICIAL FILING",
       isBarrierDismissDisabled: model.isBarrierDismissDisabled
     ) {
       requestCancel()
@@ -46,6 +47,9 @@ public struct StageNameSheet: View {
             .font(theme.typography.body)
             .foregroundStyle(theme.palette.inkSecondary)
             .fixedSize(horizontal: false, vertical: true)
+
+          BroadsheetDoubleRule()
+            .padding(.top, 4)
         }
 
         VStack(alignment: .leading, spacing: 6) {
@@ -78,11 +82,7 @@ public struct StageNameSheet: View {
             .foregroundStyle(theme.palette.inkPrimary)
             .padding(.horizontal, 12)
             .frame(minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(
-              RoundedRectangle(cornerRadius: 10)
-                .stroke(fieldBorderColor, lineWidth: 1.2)
-            )
+            .broadsheetInputFrame(borderColor: fieldBorderColor)
             .accessibilityIdentifier("stagename.textField")
 
           // Explicit in-place guidance or server error
@@ -111,12 +111,7 @@ public struct StageNameSheet: View {
           Button {
             requestCancel()
           } label: {
-            Text("Cancel")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumSheet, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel("Cancel", role: .secondary, isEnabled: !model.isWorking)
           }
           .buttonStyle(.plain)
           .disabled(model.isWorking)
@@ -125,21 +120,11 @@ public struct StageNameSheet: View {
           Button {
             submitIfValid()
           } label: {
-            HStack(spacing: 6) {
-              if model.isWorking {
-                ProgressView()
-                  .tint(theme.palette.inkOnDark)
-              }
-              Text(model.hasUsername ? "Save" : "Claim")
-            }
-            .font(theme.typography.actionButton)
-            .foregroundStyle(
-              canSubmit ? theme.palette.inkOnDark : theme.palette.inkMuted
-            )
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(
-              canSubmit ? theme.palette.hudEspresso : theme.palette.lockedStone,
-              in: Capsule()
+            BroadsheetButtonLabel(
+              model.hasUsername ? "Save" : "Claim",
+              role: .primary,
+              isEnabled: canSubmit,
+              isWorking: model.isWorking
             )
           }
           .buttonStyle(.plain)

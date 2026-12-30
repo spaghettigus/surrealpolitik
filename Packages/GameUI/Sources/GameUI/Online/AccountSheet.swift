@@ -1,25 +1,37 @@
+import GameCore
 import SwiftUI
 
 /// Account management sheet reachable immediately after Sign in with Apple (even before claiming
 /// a stage name, per Apple Guideline 5.1.1(v)).
 public struct AccountSheet: View {
   public let model: AccountSessionModel
+  public let activeParty: PoliticalParty?
 
   @Environment(\.surrealpolitikTheme) private var theme
   @State private var isConfirmingWithdrawConsent: Bool = false
 
-  public init(model: AccountSessionModel) {
+  public init(model: AccountSessionModel, activeParty: PoliticalParty? = nil) {
     self.model = model
+    self.activeParty = activeParty
+  }
+
+  private var resolvedParty: PoliticalParty? {
+    if let activeParty { return activeParty }
+    if let partyId = model.account?.partyId {
+      return PoliticalPartyCatalog.party(id: partyId)
+    }
+    return nil
   }
 
   public var body: some View {
     EditorialModalCard(
       maxWidth: 420,
+      kicker: "CANDIDATE LEDGER",
       isBarrierDismissDisabled: model.isBarrierDismissDisabled
     ) {
       model.dismissModal()
     } content: {
-      VStack(alignment: .leading, spacing: 14) {
+      VStack(alignment: .leading, spacing: 8) {
         VStack(alignment: .leading, spacing: 4) {
           Text("Account")
             .font(theme.typography.stageTitle)
@@ -38,6 +50,9 @@ public struct AccountSheet: View {
               .font(theme.typography.questionDetail)
               .foregroundStyle(theme.palette.loseCrimson)
           }
+
+          BroadsheetDoubleRule()
+            .padding(.top, 4)
         }
 
         if let error = model.modalErrorMessage {
@@ -57,7 +72,7 @@ public struct AccountSheet: View {
           }
           .scrollIndicators(.visible)
           .scrollBounceBehavior(.basedOnSize)
-          .frame(maxHeight: 352)
+          .frame(maxHeight: 480)
           .overlay(alignment: .bottom) {
             LinearGradient(
               stops: [
@@ -68,7 +83,8 @@ public struct AccountSheet: View {
               startPoint: .top,
               endPoint: .bottom
             )
-            .frame(height: 28)
+            .frame(height: 16)
+            .padding(.horizontal, 4)
             .allowsHitTesting(false)
           }
         }
@@ -77,18 +93,14 @@ public struct AccountSheet: View {
         Button {
           model.dismissModal()
         } label: {
-          Text("Close")
-            .font(theme.typography.actionButton)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.vellumSheet, in: Capsule())
-            .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+          BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !model.isWorking)
         }
         .buttonStyle(.plain)
         .disabled(model.isWorking)
         .accessibilityIdentifier("account.closeButton")
       }
-      .padding(20)
+      .padding(.horizontal, 20)
+      .padding(.vertical, 10)
     }
     .confirmationDialog(
       "Withdraw Online Consent?",
@@ -110,29 +122,65 @@ public struct AccountSheet: View {
 
   @ViewBuilder
   private var accountRowsContent: some View {
-    VStack(spacing: 8) {
+    VStack(spacing: 0) {
+      if let party = resolvedParty {
+        VStack(spacing: 0) {
+          VStack(alignment: .leading, spacing: 4) {
+            Text("Political Party")
+              .font(theme.typography.sectionHeader)
+              .foregroundStyle(theme.palette.inkPrimary)
+
+            HStack(spacing: 6) {
+              Text(party.name)
+                .font(theme.typography.questionDetail)
+                .foregroundStyle(theme.palette.inkSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
+              HStack(spacing: 3) {
+                Image(systemName: party.crestSymbol)
+                  .font(.caption2.weight(.bold))
+                  .foregroundStyle(theme.palette.youGoldDeep)
+                Text(party.shortName.uppercased())
+                  .font(.caption2.weight(.bold))
+                  .foregroundStyle(theme.palette.youGoldDeep)
+              }
+              .padding(.horizontal, 6)
+              .padding(.vertical, 2)
+              .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 3))
+              .overlay(
+                RoundedRectangle(cornerRadius: 3)
+                  .stroke(theme.palette.youGold.opacity(0.45), lineWidth: 0.75)
+              )
+              .accessibilityIdentifier("account.politicalPartyBadge")
+
+              Spacer(minLength: 0)
+            }
+          }
+          .padding(.horizontal, 10)
+          .padding(.vertical, 5)
+          .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading)
+
+          Rectangle()
+            .fill(theme.palette.hairline)
+            .frame(height: theme.metrics.hairlineWidth)
+        }
+      }
+
       if model.isSignedIn {
         // Stage Name row
-        accountRow(
+        BroadsheetLedgerRow(
           title: "Stage Name",
           subtitle: stageNameSubtitle
         ) {
           Button {
             model.openStageNameEditor()
           } label: {
-            Text(model.hasUsername ? "Edit" : "Claim")
-              .font(theme.typography.sliceMeta)
-              .foregroundStyle(
-                model.canEditUsername ? theme.palette.inkPrimary : theme.palette.inkMuted
-              )
-              .padding(.horizontal, 14)
-              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-              .background(
-                model.canEditUsername
-                  ? theme.palette.vellumElevated : theme.palette.lockedStone,
-                in: Capsule()
-              )
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel(
+              model.hasUsername ? "Edit" : "Claim",
+              role: .compact,
+              isEnabled: model.canEditUsername && !model.isWorking
+            )
           }
           .buttonStyle(.plain)
           .disabled(!model.canEditUsername || model.isWorking)
@@ -142,11 +190,14 @@ public struct AccountSheet: View {
         // Season Badges shelf (when earned)
         if let badges = model.account?.badges, !badges.isEmpty {
           SeasonBadgesShelfView(badges: badges)
-            .padding(.top, 2)
+            .padding(.vertical, 8)
+          Rectangle()
+            .fill(theme.palette.hairline)
+            .frame(height: theme.metrics.hairlineWidth)
         }
 
         // Online Consent row
-        accountRow(
+        BroadsheetLedgerRow(
           title: "Online Consent",
           subtitle: model.hasCurrentConsent ? "Agreed for online debates" : "Not agreed"
         ) {
@@ -154,13 +205,7 @@ public struct AccountSheet: View {
             Button {
               isConfirmingWithdrawConsent = true
             } label: {
-              Text("Withdraw")
-                .font(theme.typography.sliceMeta)
-                .foregroundStyle(theme.palette.inkPrimary)
-                .padding(.horizontal, 14)
-                .frame(minHeight: theme.metrics.minTapTarget)
-                .background(theme.palette.vellumElevated, in: Capsule())
-                .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+              BroadsheetButtonLabel("Withdraw", role: .compact, isEnabled: !model.isWorking)
             }
             .buttonStyle(.plain)
             .disabled(model.isWorking)
@@ -169,20 +214,14 @@ public struct AccountSheet: View {
         }
 
         // Blocked Players row (Apple Guideline 1.2)
-        accountRow(
+        BroadsheetLedgerRow(
           title: "Blocked Players",
           subtitle: "Manage candidates you have blocked"
         ) {
           Button {
             model.openBlockedPlayers()
           } label: {
-            Text("Manage")
-              .font(theme.typography.sliceMeta)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .padding(.horizontal, 14)
-              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumElevated, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel("Manage", role: .compact, isEnabled: !model.isWorking)
           }
           .buttonStyle(.plain)
           .disabled(model.isWorking)
@@ -190,7 +229,7 @@ public struct AccountSheet: View {
         }
       } else {
         // Offline retry row
-        accountRow(
+        BroadsheetLedgerRow(
           title: "Connection",
           subtitle: "Reconnect to manage stage name and deletion"
         ) {
@@ -199,13 +238,7 @@ public struct AccountSheet: View {
               await model.refreshSessionOnForeground()
             }
           } label: {
-            Text("Retry")
-              .font(theme.typography.sliceMeta)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .padding(.horizontal, 14)
-              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumElevated, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel("Retry", role: .compact, isEnabled: !model.isWorking)
           }
           .buttonStyle(.plain)
           .disabled(model.isWorking)
@@ -214,7 +247,7 @@ public struct AccountSheet: View {
       }
 
       // Session row
-      accountRow(
+      BroadsheetLedgerRow(
         title: "Session",
         subtitle: "Signed in with Apple"
       ) {
@@ -223,13 +256,7 @@ public struct AccountSheet: View {
             await model.signOut()
           }
         } label: {
-          Text("Sign Out")
-            .font(theme.typography.sliceMeta)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .padding(.horizontal, 14)
-            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.vellumElevated, in: Capsule())
-            .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+          BroadsheetButtonLabel("Sign Out", role: .compact, isEnabled: !model.isWorking)
         }
         .buttonStyle(.plain)
         .disabled(model.isWorking)
@@ -237,18 +264,13 @@ public struct AccountSheet: View {
       }
 
       // Privacy Policy row (Apple Guideline 5.1.1(i))
-      accountRow(
+      BroadsheetLedgerRow(
         title: "Privacy Policy",
-        subtitle: "How online debate data is handled"
+        subtitle: "How online debate data is handled",
+        showBottomRule: model.isSignedIn
       ) {
         Link(destination: AccountSessionModel.privacyPolicyURL) {
-          Text("Read")
-            .font(theme.typography.sliceMeta)
-            .foregroundStyle(theme.palette.youGoldDeep)
-            .padding(.horizontal, 14)
-            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.vellumElevated, in: Capsule())
-            .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+          BroadsheetButtonLabel("Read", role: .compact)
         }
         .accessibilityIdentifier("account.privacyPolicyLink")
       }
@@ -267,16 +289,20 @@ public struct AccountSheet: View {
               .font(.footnote.weight(.bold))
               .foregroundStyle(theme.palette.loseCrimson)
           }
-          .padding(.horizontal, 14)
+          .padding(.horizontal, 12)
           .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
+          .background(
+            theme.palette.vellumSheet,
+            in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+          )
           .overlay(
-            RoundedRectangle(cornerRadius: 12)
-              .stroke(theme.palette.loseCrimson.opacity(0.45), lineWidth: 1)
+            RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+              .stroke(theme.palette.loseCrimson.opacity(0.65), lineWidth: 1.2)
           )
         }
         .buttonStyle(.plain)
         .disabled(model.isWorking)
+        .padding(.top, 10)
         .accessibilityIdentifier("account.deleteAccountButton")
       }
     }
@@ -289,32 +315,5 @@ public struct AccountSheet: View {
       return "\(name) · Next change \(formatted)"
     }
     return model.account?.username ?? "Not claimed yet"
-  }
-
-  private func accountRow<Trailing: View>(
-    title: String,
-    subtitle: String,
-    @ViewBuilder trailing: () -> Trailing
-  ) -> some View {
-    HStack(spacing: 10) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(title)
-          .font(theme.typography.sectionHeader)
-          .foregroundStyle(theme.palette.inkPrimary)
-        Text(subtitle)
-          .font(theme.typography.questionDetail)
-          .foregroundStyle(theme.palette.inkSecondary)
-          .lineLimit(2)
-      }
-      Spacer(minLength: 8)
-      trailing()
-    }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
-    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
-    .overlay(
-      RoundedRectangle(cornerRadius: 12)
-        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-    )
   }
 }

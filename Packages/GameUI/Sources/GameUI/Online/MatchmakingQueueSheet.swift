@@ -28,6 +28,7 @@ public struct MatchmakingQueueSheet: View {
   public var body: some View {
     EditorialModalCard(
       maxWidth: 380,
+      kicker: "CHAMBERS DISPATCH",
       isBarrierDismissDisabled: true
     ) {
       VStack(spacing: 16) {
@@ -50,6 +51,9 @@ public struct MatchmakingQueueSheet: View {
           .foregroundStyle(theme.palette.inkSecondary)
           .multilineTextAlignment(.center)
           .fixedSize(horizontal: false, vertical: true)
+
+          BroadsheetDoubleRule()
+            .padding(.top, 4)
         }
 
         // Flat non-button telemetry readout
@@ -76,9 +80,9 @@ public struct MatchmakingQueueSheet: View {
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
-        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
+        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
         .overlay(
-          RoundedRectangle(cornerRadius: 12)
+          RoundedRectangle(cornerRadius: 2)
             .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
         )
         .accessibilityElement(children: .combine)
@@ -92,14 +96,7 @@ public struct MatchmakingQueueSheet: View {
         Button {
           onCancel()
         } label: {
-          Text(isSeasonClosing ? "Leave Queue" : "Cancel")
-            .font(theme.typography.actionButton)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.vellumSheet, in: Capsule())
-            .overlay(
-              Capsule().stroke(theme.palette.inkPrimary.opacity(0.32), lineWidth: 1)
-            )
+          BroadsheetButtonLabel(isSeasonClosing ? "Leave Queue" : "Cancel", role: .secondary)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("online.queueCancelButton")
@@ -163,9 +160,9 @@ public struct MatchmakingQueueSheet: View {
             }
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget + 4)
-            .background(theme.palette.controlSelectedFill, in: RoundedRectangle(cornerRadius: 12))
+            .background(theme.palette.controlSelectedFill, in: RoundedRectangle(cornerRadius: 2))
             .overlay(
-              RoundedRectangle(cornerRadius: 12)
+              RoundedRectangle(cornerRadius: 2)
                 .stroke(theme.palette.doubleRule, lineWidth: 1.2)
             )
           }
@@ -179,9 +176,9 @@ public struct MatchmakingQueueSheet: View {
     }
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
+    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 12)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.doubleRule, lineWidth: 1)
     )
     .accessibilityIdentifier("online.queueComputerOffer")

@@ -92,9 +92,9 @@ public struct StandingsTabView: View {
           }
           .padding(18)
           .frame(maxWidth: .infinity)
-          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
           .overlay(
-            RoundedRectangle(cornerRadius: 14)
+            RoundedRectangle(cornerRadius: 2)
               .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
           )
         }
@@ -132,6 +132,7 @@ public struct StandingsTabView: View {
     let tier = LeagueViewModel.standingTierLabel(for: entry.rank)
     let eloText = LeagueViewModel.formatElo(entry.currentSeasonElo)
     let peakText = LeagueViewModel.formatElo(entry.lifetimeBestElo)
+    let party = entry.partyId.flatMap { PoliticalPartyCatalog.party(id: $0) }
     let stageName = entry.stageLook?.resolvedThemeForRendering.shortLabel
     return Button {
       model.inspectStanding(entry, seasonId: seasonId)
@@ -140,11 +141,31 @@ public struct StandingsTabView: View {
         RankSealBadge(rank: entry.rank)
 
         VStack(alignment: .leading, spacing: 2) {
-          Text(entry.username)
-            .font(theme.typography.sectionHeader)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+          HStack(spacing: 5) {
+            Text(entry.username)
+              .font(theme.typography.sectionHeader)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
+
+            if let party {
+              HStack(spacing: 2.5) {
+                Image(systemName: party.crestSymbol)
+                  .font(.caption2.weight(.bold))
+                Text(party.shortName)
+                  .font(.caption2.weight(.bold))
+              }
+              .foregroundStyle(theme.palette.partyBrass)
+              .padding(.horizontal, 5)
+              .padding(.vertical, 2)
+              .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 2))
+              .overlay(
+                RoundedRectangle(cornerRadius: 2)
+                  .stroke(theme.palette.partyBrass.opacity(0.45), lineWidth: 0.75)
+              )
+              .lineLimit(1)
+            }
+          }
 
           Text(
             stageName.map { "Peak \(peakText) · \($0)" }
@@ -178,9 +199,9 @@ public struct StandingsTabView: View {
       .padding(.horizontal, 12)
       .padding(.vertical, isCompactSE ? 8 : 10)
       .frame(minHeight: theme.metrics.minTapTarget)
-      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
+      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
       .overlay(
-        RoundedRectangle(cornerRadius: 12)
+        RoundedRectangle(cornerRadius: 2)
           .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
       )
     }
@@ -188,7 +209,7 @@ public struct StandingsTabView: View {
     .accessibilityIdentifier("league.standingRow.\(entry.rank)")
     .accessibilityElement(children: .combine)
     .accessibilityLabel(
-      "Rank \(entry.rank), \(entry.username), rating \(eloText), peak \(peakText), \(tier), tap to view stage showcase"
+      "Rank \(entry.rank), \(entry.username)\(party.map { ", \($0.name)" } ?? ""), rating \(eloText), peak \(peakText), \(tier), tap to view stage showcase"
     )
   }
 
@@ -219,7 +240,7 @@ public struct StandingsTabView: View {
               .foregroundStyle(theme.palette.inkOnDark)
               .padding(.horizontal, 8)
               .padding(.vertical, 3)
-              .background(theme.palette.youGold, in: Capsule())
+              .background(theme.palette.youOxblood, in: RoundedRectangle(cornerRadius: 2))
           }
 
           HStack(alignment: .firstTextBaseline) {
@@ -244,15 +265,15 @@ public struct StandingsTabView: View {
             Text(eloText)
               .font(.system(.title3, design: .serif, weight: .bold))
               .monospacedDigit()
-              .foregroundStyle(theme.palette.youGoldDeep)
+              .foregroundStyle(theme.palette.youOxblood)
           }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, isCompactSE ? 10 : 12)
-        .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 14))
+        .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 2))
         .overlay(
-          RoundedRectangle(cornerRadius: 14)
-            .stroke(theme.palette.youGold.opacity(0.65), lineWidth: 1.2)
+          RoundedRectangle(cornerRadius: 2)
+            .stroke(theme.palette.youOxblood.opacity(0.65), lineWidth: 1.2)
         )
       }
       .buttonStyle(.plain)
@@ -278,8 +299,8 @@ public struct StandingsTabView: View {
 
         HStack(spacing: 6) {
           ForEach(0..<totalPips, id: \.self) { index in
-            Capsule()
-              .fill(index < filledPips ? theme.palette.youGold : theme.palette.hairline)
+            RoundedRectangle(cornerRadius: 1)
+              .fill(index < filledPips ? theme.palette.youOxblood : theme.palette.hairline)
               .frame(height: 8)
           }
         }
@@ -297,10 +318,10 @@ public struct StandingsTabView: View {
       }
       .padding(.horizontal, 14)
       .padding(.vertical, isCompactSE ? 10 : 12)
-      .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 14))
+      .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 2))
       .overlay(
-        RoundedRectangle(cornerRadius: 14)
-          .stroke(theme.palette.youGold.opacity(0.55), lineWidth: 1)
+        RoundedRectangle(cornerRadius: 2)
+          .stroke(theme.palette.partyBrass.opacity(0.55), lineWidth: 1.1)
       )
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("league.qualificationCard")
@@ -331,9 +352,9 @@ public struct StandingsTabView: View {
     }
     .padding(14)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 14)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
     )
     .accessibilityElement(children: .combine)
@@ -374,12 +395,7 @@ public struct StandingsTabView: View {
       Button {
         Task { await model.retryActiveTab() }
       } label: {
-        Text("Retry")
-          .font(theme.typography.actionButton)
-          .foregroundStyle(theme.palette.inkOnDark)
-          .padding(.horizontal, 24)
-          .frame(minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.hudEspresso, in: Capsule())
+        BroadsheetButtonLabel("Retry", role: .primary, expandsHorizontally: false)
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("league.retryButton")

@@ -10,18 +10,18 @@ import UIKit
 @MainActor
 @Suite("Stage 3C Track 3 UI — v4 Rules, Rematch Ladder, Queue Fallback, Stats & Moderation")
 struct Track3UIFeaturesTests {
-  @Test("MatchFlowModel defaults to v4Offline, supports assistiveTimer, and formats 15-turn HUD")
-  func v4DefaultsAndAssistiveTimer() {
+  @Test("MatchFlowModel defaults to v5Offline, supports assistiveTimer, and formats 15-turn HUD")
+  func v5DefaultsAndAssistiveTimer() {
     let model = MatchFlowModel(
       seed: 42,
       profileStore: InMemoryCandidateProfileStore(),
       soundPlayer: SilentSoundPlayer()
     )
-    #expect(model.rules == .v4Offline)
-    #expect(model.targetScoreLabel == "TO 12.0")
+    #expect(model.rules == .v5Offline)
+    #expect(model.targetScoreLabel == "TO 15")
 
     model.startMatch(playSound: false, assistiveTimer: true)
-    #expect(model.rules == .v4PracticeAccessible)
+    #expect(model.rules == .v5PracticeAccessible)
     #expect(model.compactCategoryProgressLabel.hasSuffix("1/15"))
     #expect(model.activeSeriesBadge == nil)
   }

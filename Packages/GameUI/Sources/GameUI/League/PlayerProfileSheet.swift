@@ -59,8 +59,16 @@ public struct PlayerProfileSheet: View {
     SurrealpolitikTheme.resolve(for: profile.stageLook)
   }
 
+  private var party: PoliticalParty? {
+    profile.partyId.flatMap { PoliticalPartyCatalog.party(id: $0) }
+  }
+
   public var body: some View {
-    EditorialModalCard(maxWidth: 440, isBarrierDismissDisabled: isBusy) {
+    EditorialModalCard(
+      maxWidth: 440,
+      kicker: "PLAYER DOSSIER",
+      isBarrierDismissDisabled: isBusy
+    ) {
       onDismiss()
     } content: {
       VStack(alignment: .leading, spacing: 12) {
@@ -74,6 +82,20 @@ public struct PlayerProfileSheet: View {
               .minimumScaleFactor(0.78)
               .accessibilityAddTraits(.isHeader)
 
+            if let party {
+              HStack(spacing: 4) {
+                Image(systemName: party.crestSymbol)
+                  .font(.caption2.weight(.bold))
+                  .foregroundStyle(theme.palette.partyBrass)
+                Text(party.name)
+                  .font(theme.typography.jewelBadge)
+                  .foregroundStyle(theme.palette.partyBrass)
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.78)
+              }
+              .accessibilityIdentifier("playerProfile.partyBadge")
+            }
+
             Text(
               "Season \(LeagueViewModel.formatElo(profile.currentSeasonElo)) · Peak \(LeagueViewModel.formatElo(profile.lifetimeBestElo))"
             )
@@ -86,27 +108,20 @@ public struct PlayerProfileSheet: View {
 
           if !isSelf {
             Button(action: onToggleBlock) {
-              Text(profile.isBlocked ? "Unblock" : "Block")
-                .font(theme.typography.jewelBadge)
-                .foregroundStyle(
-                  profile.isBlocked ? theme.palette.inkPrimary : theme.palette.loseCrimson
-                )
-                .padding(.horizontal, 12)
-                .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-                .background(theme.palette.vellumElevated, in: Capsule())
-                .overlay(
-                  Capsule().stroke(
-                    profile.isBlocked
-                      ? theme.palette.hairline : theme.palette.loseCrimson.opacity(0.45),
-                    lineWidth: 1
-                  )
-                )
+              BroadsheetButtonLabel(
+                profile.isBlocked ? "Unblock" : "Block",
+                role: profile.isBlocked ? .compact : .destructive,
+                isEnabled: !isBusy,
+                expandsHorizontally: false
+              )
             }
             .buttonStyle(.plain)
             .disabled(isBusy)
             .accessibilityIdentifier("playerProfile.blockToggleButton")
           }
         }
+
+        BroadsheetDoubleRule()
 
         // 2-segment switcher: Stage | Report Card
         HStack(spacing: 6) {
@@ -115,23 +130,31 @@ public struct PlayerProfileSheet: View {
             Button {
               segment = tab
             } label: {
-              Text(tab.title)
-                .font(theme.typography.sliceMeta)
+              Text(tab.title.uppercased())
+                .font(.system(.caption, design: .serif, weight: isSelected ? .bold : .semibold))
+                .tracking(0.45)
                 .foregroundStyle(
-                  isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkPrimary
+                  isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
                 )
                 .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
                 .background(
                   isSelected
                     ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
-                  in: Capsule()
+                  in: RoundedRectangle(cornerRadius: 2)
                 )
                 .overlay(
-                  Capsule().stroke(
-                    isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-                    lineWidth: isSelected ? 1.4 : theme.metrics.hairlineWidth
+                  RoundedRectangle(cornerRadius: 2).stroke(
+                    isSelected ? theme.palette.inkPrimary.opacity(0.75) : theme.palette.hairline,
+                    lineWidth: isSelected ? 1.2 : theme.metrics.hairlineWidth
                   )
                 )
+                .overlay(alignment: .bottom) {
+                  if isSelected {
+                    Rectangle()
+                      .fill(theme.palette.inkPrimary)
+                      .frame(height: 2.5)
+                  }
+                }
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("playerProfile.segment.\(tab.rawValue)")
@@ -180,12 +203,7 @@ public struct PlayerProfileSheet: View {
         // Strict two-control bottom action row: Close | Pose (Stage) or Report (Report Card)
         HStack(spacing: 10) {
           Button(action: onDismiss) {
-            Text("Close")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumSheet, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !isBusy)
           }
           .buttonStyle(.plain)
           .disabled(isBusy)
@@ -195,21 +213,13 @@ public struct PlayerProfileSheet: View {
             Button {
               cyclePose()
             } label: {
-              Text(poseButtonTitle)
-                .font(theme.typography.actionButton)
-                .foregroundStyle(theme.palette.inkOnDark)
-                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background(theme.palette.hudEspresso, in: Capsule())
+              BroadsheetButtonLabel(poseButtonTitle, role: .primary)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("playerProfile.poseButton")
           } else if !isSelf {
             Button(action: onReport) {
-              Text("Report")
-                .font(theme.typography.actionButton)
-                .foregroundStyle(theme.palette.inkOnDark)
-                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background(theme.palette.loseCrimson, in: Capsule())
+              BroadsheetButtonLabel("Report", role: .destructive, isEnabled: !isBusy)
             }
             .buttonStyle(.plain)
             .disabled(isBusy)
@@ -261,9 +271,9 @@ public struct PlayerProfileSheet: View {
     }
     .frame(maxWidth: .infinity)
     .frame(height: 280)
-    .clipShape(RoundedRectangle(cornerRadius: 16))
+    .clipShape(RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 16)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.doubleRule, lineWidth: 1.2)
     )
     .environment(\.surrealpolitikTheme, previewTheme)

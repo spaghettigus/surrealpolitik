@@ -16,7 +16,7 @@ public struct TopicRoadmapSheet: View {
   public init(
     state: PlayerVisibleMatchState,
     currentAnchor: Ideology,
-    rules: RuleSet = .v4Offline,
+    rules: RuleSet = .v5Offline,
     onDismiss: @escaping () -> Void
   ) {
     self.state = state
@@ -45,7 +45,7 @@ public struct TopicRoadmapSheet: View {
 
           if let target = rules.targetHalfPoints {
             Text(
-              "FIRST TO \(HalfPointFormatter.formatScore(target)) · \(rules.standardTurns) TURNS"
+              "FIRST TO \(HalfPointFormatter.formatScore(target, rules: rules)) · \(rules.standardTurns) TURNS"
             )
             .font(theme.typography.jewelBadge)
             .monospacedDigit()
@@ -61,13 +61,7 @@ public struct TopicRoadmapSheet: View {
           Button {
             onDismiss()
           } label: {
-            Text("Dismiss")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .padding(.horizontal, 14)
-              .padding(.vertical, 8)
-              .frame(minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.lockedStone.opacity(0.65), in: Capsule())
+            BroadsheetButtonLabel("Dismiss", role: .compact)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("roadmap.doneButton")
@@ -77,7 +71,11 @@ public struct TopicRoadmapSheet: View {
       }
       .padding(.horizontal, 18)
       .padding(.top, 16)
-      .padding(.bottom, 12)
+      .padding(.bottom, 10)
+
+      BroadsheetDoubleRule()
+        .padding(.horizontal, 18)
+        .padding(.bottom, 8)
 
       ScrollView {
         VStack(spacing: 14) {
@@ -92,7 +90,7 @@ public struct TopicRoadmapSheet: View {
     }
     .frame(maxWidth: .infinity)
     .frame(maxHeight: 580)
-    .editorialPaperSheet(shadowOpacity: 0.16, shadowRadius: 22)
+    .gazettePaperSheet(shadowOpacity: 0.16, shadowRadius: 22)
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isModal)
     .accessibilityAction(.escape) {
@@ -108,6 +106,8 @@ public struct TopicRoadmapSheet: View {
 
     let yourBase = state.myBases.base(for: block.category)
     let oppBase = state.opponentBases.base(for: block.category)
+    let yourPartyBase = state.myPartyBases?.base(for: block.category)
+    let oppPartyBase = state.opponentPartyBases?.base(for: block.category)
     let steps = currentAnchor.circularDistance(to: yourBase)
     let stepWord = steps == 1 ? "1 STEP" : "\(steps) STEPS"
 
@@ -134,27 +134,84 @@ public struct TopicRoadmapSheet: View {
 
         Text(statusPillText)
           .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.youGoldDeep)
+          .foregroundStyle(theme.palette.partyBrass)
           .padding(.horizontal, 10)
           .padding(.vertical, 4)
-          .background(theme.palette.brassSoft, in: Capsule())
+          .background(
+            theme.palette.brassSoft,
+            in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+              .stroke(theme.palette.doubleRule, lineWidth: 0.8)
+          )
           .accessibilityLabel("\(statusPillText.lowercased()), \(stepWord.lowercased()) from wheel")
       }
 
-      HStack(spacing: 8) {
-        Text("★ YOU 2× \(yourBase.displayName.uppercased())")
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkOnDark)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 5)
-          .background(theme.palette.youGold, in: Capsule())
+      if rules.useDualPartyScoring {
+        VStack(alignment: .leading, spacing: 5) {
+          HStack(spacing: 6) {
+            if yourBase == yourPartyBase {
+              HStack(spacing: 0) {
+                baseChipText("YOU ★⚑ \(yourBase.shortAbbreviation.uppercased())")
+                  .background(theme.palette.youOxblood)
+                baseChipText(stackedWinText)
+                  .background(theme.palette.partyBrass)
+              }
+              .clipShape(RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius))
+              .accessibilityElement(children: .combine)
+            } else {
+              baseChipText(
+                "YOU ★ \(yourBase.shortAbbreviation.uppercased()) \(personalWinText)"
+              )
+              .background(
+                theme.palette.youOxblood,
+                in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+              )
 
-        Text("★ OPP 2× \(oppBase.displayName.uppercased())")
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkOnDark)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 5)
-          .background(theme.palette.oppCobalt, in: Capsule())
+              if let yourPartyBase {
+                baseChipText(
+                  "PARTY ⚑ \(yourPartyBase.shortAbbreviation.uppercased()) \(partyWinText)"
+                )
+                .background(
+                  theme.palette.partyBrass,
+                  in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+                )
+              }
+            }
+
+            Text(dualBaseLabel(prefix: "OPP", personal: oppBase, party: oppPartyBase))
+              .font(theme.typography.jewelBadge)
+              .foregroundStyle(theme.palette.inkOnDark)
+              .lineLimit(1)
+              .minimumScaleFactor(0.75)
+              .padding(.horizontal, 8)
+              .padding(.vertical, 4)
+              .background(
+                theme.palette.oppCobalt,
+                in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius))
+          }
+        }
+      } else {
+        HStack(spacing: 8) {
+          Text("★ YOU 2× \(yourBase.displayName.uppercased())")
+            .font(theme.typography.jewelBadge)
+            .foregroundStyle(theme.palette.inkOnDark)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+              theme.palette.youOxblood,
+              in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius))
+
+          Text("★ OPP 2× \(oppBase.displayName.uppercased())")
+            .font(theme.typography.jewelBadge)
+            .foregroundStyle(theme.palette.inkOnDark)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+              theme.palette.oppCobalt,
+              in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius))
+        }
       }
 
       VStack(alignment: .leading, spacing: 6) {
@@ -183,15 +240,59 @@ public struct TopicRoadmapSheet: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(
       theme.palette.vellumElevated,
-      in: RoundedRectangle(cornerRadius: theme.metrics.cardCornerRadius)
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
     )
     .overlay {
-      RoundedRectangle(cornerRadius: theme.metrics.cardCornerRadius)
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
         .stroke(
-          isCurrentBlock ? theme.palette.youGold : theme.palette.hairline,
-          lineWidth: isCurrentBlock ? 2 : 1
+          isCurrentBlock ? theme.palette.youOxblood : theme.palette.hairline,
+          lineWidth: isCurrentBlock ? 1.8 : 1
         )
     }
     .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
+  }
+
+  private var personalWinText: String {
+    HalfPointFormatter.formatCompactWin(
+      rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
+    )
+  }
+
+  private var partyWinText: String {
+    HalfPointFormatter.formatCompactWin(
+      rules.unalignedWinHalfPoints + rules.partyMatchBonusHalfPoints
+    )
+  }
+
+  private var stackedWinText: String {
+    HalfPointFormatter.formatCompactWin(
+      rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
+        + rules.partyMatchBonusHalfPoints
+    )
+  }
+
+  private func baseChipText(_ label: String) -> some View {
+    Text(label)
+      .font(theme.typography.jewelBadge)
+      .foregroundStyle(theme.palette.inkOnDark)
+      .lineLimit(1)
+      .minimumScaleFactor(0.75)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 4)
+  }
+
+  private func dualBaseLabel(
+    prefix: String,
+    personal: Ideology,
+    party: Ideology?
+  ) -> String {
+    guard let party else {
+      return "\(prefix) ★ \(personal.shortAbbreviation.uppercased())"
+    }
+    if personal == party {
+      return "\(prefix) ★⚑ \(personal.shortAbbreviation.uppercased()) \(stackedWinText)"
+    }
+    return
+      "\(prefix) ★ \(personal.shortAbbreviation.uppercased()) · ⚑ \(party.shortAbbreviation.uppercased())"
   }
 }

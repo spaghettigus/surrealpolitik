@@ -14,6 +14,7 @@ public struct BlockedPlayersSheet: View {
   public var body: some View {
     EditorialModalCard(
       maxWidth: 420,
+      kicker: "CHAMBERS RECORD",
       isBarrierDismissDisabled: model.isBarrierDismissDisabled
     ) {
       model.dismissModal()
@@ -28,6 +29,9 @@ public struct BlockedPlayersSheet: View {
           Text("Blocked candidates will not be paired with you in online debates.")
             .font(theme.typography.questionDetail)
             .foregroundStyle(theme.palette.inkSecondary)
+
+          BroadsheetDoubleRule()
+            .padding(.top, 4)
         }
 
         if let error = model.modalErrorMessage {
@@ -51,9 +55,9 @@ public struct BlockedPlayersSheet: View {
             .foregroundStyle(theme.palette.inkSecondary)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, 20)
-            .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
+            .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
             .overlay(
-              RoundedRectangle(cornerRadius: 12)
+              RoundedRectangle(cornerRadius: 2)
                 .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
             )
             .accessibilityIdentifier("blockedPlayers.emptyState")
@@ -75,12 +79,7 @@ public struct BlockedPlayersSheet: View {
         Button {
           model.dismissModal()
         } label: {
-          Text("Close")
-            .font(theme.typography.actionButton)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.vellumSheet, in: Capsule())
-            .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+          BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !model.isWorking)
         }
         .buttonStyle(.plain)
         .disabled(model.isWorking)
@@ -92,48 +91,25 @@ public struct BlockedPlayersSheet: View {
   }
 
   private var blockedPlayersList: some View {
-    VStack(spacing: 8) {
-      ForEach(model.blockedPlayers, id: \.userId) { player in
-        HStack(spacing: 10) {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(player.username ?? "Candidate")
-              .font(theme.typography.sectionHeader)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-            Text(
-              "Blocked \(player.blockedAt.formatted(date: .abbreviated, time: .omitted))"
-            )
-            .font(theme.typography.questionDetail)
-            .foregroundStyle(theme.palette.inkSecondary)
-          }
-          Spacer(minLength: 6)
+    VStack(spacing: 0) {
+      ForEach(Array(model.blockedPlayers.enumerated()), id: \.element.userId) { idx, player in
+        BroadsheetLedgerRow(
+          title: player.username ?? "Candidate",
+          subtitle:
+            "Blocked \(player.blockedAt.formatted(date: .abbreviated, time: .omitted))",
+          showBottomRule: idx < model.blockedPlayers.count - 1
+        ) {
           Button {
             Task {
               await model.unblockPlayer(userId: player.userId)
             }
           } label: {
-            Text("Unblock")
-              .font(theme.typography.sliceMeta)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .padding(.horizontal, 14)
-              .frame(
-                minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget
-              )
-              .background(theme.palette.vellumElevated, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel("Unblock", role: .compact, isEnabled: !model.isWorking)
           }
           .buttonStyle(.plain)
           .disabled(model.isWorking)
           .accessibilityIdentifier("blockedPlayers.unblock.\(player.userId.uuidString)")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(
-          RoundedRectangle(cornerRadius: 12)
-            .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-        )
       }
     }
   }

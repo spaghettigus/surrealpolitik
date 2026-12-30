@@ -584,12 +584,12 @@ struct WireV4GoldenAndCompatTests {
         JoinQueue(
           bases: [.monetarySurrealism: .radical],
           look: .boarMagnate,
-          partyId: PoliticalPartyCatalog.breadAndBarricadesID
+          partyId: PoliticalPartyCatalog.witchesAndStitchesID
         )
       )
     )
     let joinQueueJSON = try Self.encodeJSON(joinQueue)
-    #expect(joinQueueJSON.contains(#""partyId":"bread_and_barricades""#))
+    #expect(joinQueueJSON.contains(#""partyId":"witches_and_stitches""#))
     #expect(
       try Self.decodeJSON(joinQueueJSON, as: WireEnvelope<ClientMessage>.self) == joinQueue
     )
@@ -623,8 +623,8 @@ struct WireV4GoldenAndCompatTests {
     var rng = SeededWireRNG(seed: 55)
     let p1Bases = CategoryBaseProfile.uniform(.liberal)
     let p2Bases = CategoryBaseProfile.uniform(.conservative)
-    let p1Party = PoliticalPartyCatalog.civicLanternLeague
-    let p2Party = PoliticalPartyCatalog.brassLedgerUnion
+    let p1Party = PoliticalPartyCatalog.taurineThicknecks
+    let p2Party = PoliticalPartyCatalog.bleachedBrass
     let v5State = MatchState.start(
       p1Bases: p1Bases,
       p2Bases: p2Bases,
@@ -642,8 +642,8 @@ struct WireV4GoldenAndCompatTests {
       opponentLook: .vultureSenator
     )
     let setupJSON = try Self.encodeJSON(setup)
-    #expect(setupJSON.contains(#""yourPartyId":"civic_lantern_league""#))
-    #expect(setupJSON.contains(#""opponentPartyId":"brass_ledger_union""#))
+    #expect(setupJSON.contains(#""yourPartyId":"taurine_thicknecks""#))
+    #expect(setupJSON.contains(#""opponentPartyId":"bleached_brass""#))
     #expect(setupJSON.contains(#""yourPartyBases":{"#))
     #expect(setupJSON.contains(#""opponentPartyBases":{"#))
     #expect(try Self.decodeJSON(setupJSON, as: WireMatchSetup.self) == setup)
@@ -659,10 +659,10 @@ struct WireV4GoldenAndCompatTests {
       requiredConsentVersion: 3,
       activeMatchId: nil,
       lastMatch: nil,
-      partyId: PoliticalPartyCatalog.civicLanternLeagueID
+      partyId: PoliticalPartyCatalog.taurineThicknecksID
     )
     let accountJSON =
-      #"{"badges":[],"consentVersion":3,"currentSeasonElo":1250,"lifetimeBestElo":1300,"partyId":"civic_lantern_league","requiredConsentVersion":3,"userId":"22222222-3333-4444-5555-666666666666","username":"Senator_X"}"#
+      #"{"badges":[],"consentVersion":3,"currentSeasonElo":1250,"lifetimeBestElo":1300,"partyId":"taurine_thicknecks","requiredConsentVersion":3,"userId":"22222222-3333-4444-5555-666666666666","username":"Senator_X"}"#
     #expect(try Self.encodeJSON(accountProfile) == accountJSON)
     #expect(try Self.decodeJSON(accountJSON, as: AccountProfile.self) == accountProfile)
 
@@ -673,10 +673,10 @@ struct WireV4GoldenAndCompatTests {
       currentSeasonElo: 1400,
       lifetimeBestElo: 1450,
       matchesPlayed: 12,
-      partyId: PoliticalPartyCatalog.brassLedgerUnionID
+      partyId: PoliticalPartyCatalog.bleachedBrassID
     )
     let standingJSON =
-      #"{"currentSeasonElo":1400,"lifetimeBestElo":1450,"matchesPlayed":12,"partyId":"brass_ledger_union","rank":1,"userId":"22222222-3333-4444-5555-666666666666","username":"Senator_X"}"#
+      #"{"currentSeasonElo":1400,"lifetimeBestElo":1450,"matchesPlayed":12,"partyId":"bleached_brass","rank":1,"userId":"22222222-3333-4444-5555-666666666666","username":"Senator_X"}"#
     #expect(try Self.encodeJSON(standing) == standingJSON)
     #expect(try Self.decodeJSON(standingJSON, as: SeasonStandingEntry.self) == standing)
 
@@ -687,10 +687,10 @@ struct WireV4GoldenAndCompatTests {
       isFormerCandidate: false,
       finalElo: 1500,
       badge: .seasonChampion,
-      partyId: PoliticalPartyCatalog.ironMonocleOrderID
+      partyId: PoliticalPartyCatalog.eyesWideShutID
     )
     let hofJSON =
-      #"{"badge":"season_champion","displayName":"Senator_X","finalElo":1500,"isFormerCandidate":false,"partyId":"iron_monocle_order","rank":1,"userId":"22222222-3333-4444-5555-666666666666"}"#
+      #"{"badge":"season_champion","displayName":"Senator_X","finalElo":1500,"isFormerCandidate":false,"partyId":"eyes_wide_shut","rank":1,"userId":"22222222-3333-4444-5555-666666666666"}"#
     #expect(try Self.encodeJSON(hofEntry) == hofJSON)
     #expect(try Self.decodeJSON(hofJSON, as: HallOfFameEntry.self) == hofEntry)
 
@@ -704,10 +704,10 @@ struct WireV4GoldenAndCompatTests {
       badges: [],
       reportCard: WirePlayerReportCard(from: PlayerStatsAccumulator().reportCard()),
       isBlocked: false,
-      partyId: PoliticalPartyCatalog.velvetTechnocratCaucusID
+      partyId: PoliticalPartyCatalog.honestHairplugsID
     )
     let profileJSON = try Self.encodeJSON(playerProfile)
-    #expect(profileJSON.contains(#""partyId":"velvet_technocrat_caucus""#))
+    #expect(profileJSON.contains(#""partyId":"honest_hairplugs""#))
     #expect(
       try Self.decodeJSON(profileJSON, as: WirePlayerProfileResponse.self) == playerProfile
     )

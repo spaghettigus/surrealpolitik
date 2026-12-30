@@ -90,12 +90,7 @@ public struct HallOfFameTabView: View {
         Button {
           Task { await model.retryActiveTab() }
         } label: {
-          Text("Retry")
-            .font(theme.typography.actionButton)
-            .foregroundStyle(theme.palette.inkOnDark)
-            .padding(.horizontal, 24)
-            .frame(minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.hudEspresso, in: Capsule())
+          BroadsheetButtonLabel("Retry", role: .primary, expandsHorizontally: false)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("league.hallRetryButton")
@@ -131,8 +126,8 @@ public struct HallOfFameTabView: View {
           .foregroundStyle(theme.palette.inkPrimary)
           .padding(.horizontal, 14)
           .frame(minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.doubleRule, lineWidth: 1))
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(RoundedRectangle(cornerRadius: 2).stroke(theme.palette.doubleRule, lineWidth: 1))
         }
         .accessibilityIdentifier("league.hallSeasonMenu")
         .accessibilityLabel("Select Hall of Fame season, currently \(hall.seasonId)")
@@ -143,8 +138,8 @@ public struct HallOfFameTabView: View {
           .foregroundStyle(theme.palette.inkPrimary)
           .padding(.horizontal, 14)
           .frame(minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(RoundedRectangle(cornerRadius: 2).stroke(theme.palette.hairline, lineWidth: 1))
       }
 
       Spacer(minLength: 4)
@@ -166,8 +161,8 @@ public struct HallOfFameTabView: View {
       .foregroundStyle(tint)
       .padding(.horizontal, 10)
       .padding(.vertical, 6)
-      .background(fill, in: Capsule())
-      .overlay(Capsule().stroke(border, lineWidth: 1))
+      .background(fill, in: RoundedRectangle(cornerRadius: 2))
+      .overlay(RoundedRectangle(cornerRadius: 2).stroke(border, lineWidth: 1))
       .accessibilityIdentifier("league.hallStatusStamp")
   }
 
@@ -196,9 +191,9 @@ public struct HallOfFameTabView: View {
     }
     .padding(20)
     .frame(maxWidth: .infinity)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 16))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 16)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.doubleRule, lineWidth: 1)
     )
     .accessibilityIdentifier("league.hallClosingCard")
@@ -216,9 +211,9 @@ public struct HallOfFameTabView: View {
     }
     .padding(20)
     .frame(maxWidth: .infinity)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 16))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 16)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.hairline, lineWidth: 1)
     )
   }
@@ -285,10 +280,10 @@ public struct HallOfFameTabView: View {
       .padding(.horizontal, isCompactSE ? 6 : 8)
       .padding(.vertical, isChampion ? (isCompactSE ? 10 : 12) : (isCompactSE ? 8 : 10))
       .frame(maxWidth: .infinity)
-      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
       .overlay(
-        RoundedRectangle(cornerRadius: 14)
-          .stroke(ringColor.opacity(isChampion ? 0.7 : 0.45), lineWidth: isChampion ? 1.5 : 1)
+        RoundedRectangle(cornerRadius: 2)
+          .stroke(ringColor.opacity(isChampion ? 0.75 : 0.48), lineWidth: isChampion ? 1.5 : 1)
       )
     }
     .buttonStyle(.plain)
@@ -379,9 +374,9 @@ public struct HallOfFameTabView: View {
       .padding(.horizontal, 12)
       .padding(.vertical, isCompactSE ? 8 : 10)
       .frame(minHeight: theme.metrics.minTapTarget)
-      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
+      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
       .overlay(
-        RoundedRectangle(cornerRadius: 12)
+        RoundedRectangle(cornerRadius: 2)
           .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
       )
     }

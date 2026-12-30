@@ -1,8 +1,8 @@
 import GameCore
 import SwiftUI
 
-/// Light Surreal Theater Alignment Quiz — answers 15 surreal 1920s dilemmas (3 per topic)
-/// across all 5 ideologies to calibrate the player's per-category 2× bases through `GameCore`.
+/// Light Surreal Theater Blind Alignment Quiz: answers 21 satirical 1920s dilemmas (3 per topic
+/// across all 7 arenas) with non-cyclic shuffled choices and zero live ideology spoilers.
 public struct AlignmentQuizView: View {
   public let model: MatchFlowModel
   public let isActive: Bool
@@ -25,63 +25,82 @@ public struct AlignmentQuizView: View {
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
       let activeStageLook = model.playerStageLook
 
-      ZStack(alignment: .top) {
-        TheaterStageBackdrop(
-          route: .quiz,
-          showBoardFloor: false,
-          dimmed: false,
-          spotlightSide: .centerSolo,
-          stageLook: activeStageLook,
-          isActive: isActive
-        )
+      VStack(spacing: 0) {
+        PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
+          quizBackButton
+        } center: {
+          EmptyView()
+        } trailing: {
+          quizProgressBar(isCompactSE: isCompactSE)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .zIndex(2)
 
-        VStack(spacing: 0) {
-          topQuizHeader(isCompactSE: isCompactSE)
-            .frame(maxWidth: contentMaxW)
-            .padding(.horizontal, 16)
-            .padding(.top, isCompactSE ? 4 : 8)
+        ZStack(alignment: .top) {
+          TheaterStageBackdrop(
+            route: .quiz,
+            showBoardFloor: false,
+            dimmed: false,
+            spotlightSide: .centerSolo,
+            ignoresTopSafeArea: false,
+            stageLook: activeStageLook,
+            isActive: isActive
+          )
 
-          // Stage viewport above the quiz sheet: full-body candidate stands cleanly on the floor!
-          GeometryReader { stageProxy in
-            let stageH = stageProxy.size.height
-            let avatarH = min(max(118, stageH - 16), isRegular ? 420 : 190)
+          VStack(spacing: 0) {
+            // Stage viewport above the quiz sheet: tightly capped on compact phones so all 5 answers fit!
+            GeometryReader { stageProxy in
+              let stageH = stageProxy.size.height
+              let avatarH: CGFloat =
+                if isRegular {
+                  min(max(118, stageH - 16), 420)
+                } else {
+                  min(max(62, stageH - 6), isCompactSE ? 76 : 104)
+                }
 
-            ZStack(alignment: .bottom) {
-              StageFloorBand(
-                height: isRegular ? 52 : 30,
-                horizontalInset: theme.curtainWidth(for: .quiz, containerWidth: w),
-                stageThemeId: activeStageLook.resolvedThemeForRendering.id,
-                isFootlightsEnabled: activeStageLook.resolvedLightingForRendering.id
-                  == StageCatalog.gildedFootlightsId
-              )
+              ZStack(alignment: .bottom) {
+                StageFloorBand(
+                  height: isRegular ? 52 : (isCompactSE ? 18 : 24),
+                  horizontalInset: theme.curtainWidth(for: .quiz, containerWidth: w),
+                  stageThemeId: activeStageLook.resolvedThemeForRendering.id,
+                  isFootlightsEnabled: activeStageLook.resolvedLightingForRendering.id
+                    == StageCatalog.gildedFootlightsId
+                )
 
-              AvatarView(
-                look: model.playerLook,
-                pose: model.playerPose,
-                mirrored: true,
-                gaze: .pinwheel,
-                shoutTriggerCount: model.playerShoutCount,
-                isActive: isActive
-              )
-              .frame(height: avatarH)
-              .padding(.bottom, isRegular ? 10 : 2)
+                AvatarView(
+                  look: model.playerLook,
+                  pose: model.playerPose,
+                  mirrored: true,
+                  gaze: .pinwheel,
+                  shoutTriggerCount: model.playerShoutCount,
+                  isActive: isActive
+                )
+                .frame(height: avatarH)
+                .padding(.bottom, isRegular ? 10 : 2)
+              }
+              .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
             }
-            .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+            .frame(
+              maxWidth: .infinity,
+              minHeight: isRegular ? 155 : (isCompactSE ? 68 : 92),
+              maxHeight: isRegular ? .infinity : (isCompactSE ? 82 : 112)
+            )
+
+            quizSheet(isCompactSE: isCompactSE, isRegular: isRegular)
+              .frame(maxWidth: contentMaxW)
           }
-          .frame(maxWidth: .infinity, minHeight: isCompactSE ? 120 : 155, maxHeight: .infinity)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-          quizSheet(isCompactSE: isCompactSE)
-            .frame(maxWidth: contentMaxW)
+          if let errorMessage = model.errorMessage {
+            SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+              .frame(maxWidth: contentMaxW)
+              .padding(.horizontal, 16)
+              .padding(.top, 8)
+          }
         }
-        .frame(width: w, height: h)
-
-        if let errorMessage = model.errorMessage {
-          SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
-            .frame(maxWidth: contentMaxW)
-            .padding(.horizontal, 16)
-            .padding(.top, isCompactSE ? 58 : 70)
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
+      .frame(width: w, height: h)
     }
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .sensoryFeedback(.selection, trigger: model.wheelTickHapticCount) { _, _ in
@@ -89,71 +108,67 @@ public struct AlignmentQuizView: View {
     }
   }
 
-  private func topQuizHeader(isCompactSE: Bool) -> some View {
+  private var quizBackButton: some View {
     let total = max(1, model.quizQuestions.count)
     let current = min(model.quizIndex + 1, total)
-    let categories = TopicCategory.allCases
-    let activeCategoryIdx =
-      model.currentQuizQuestion.flatMap { categories.firstIndex(of: $0.category) } ?? 0
     let backTitle =
       model.quizIndex > 0 ? "BACK · \(current)/\(total)" : "HOME · \(current)/\(total)"
 
-    return HStack(spacing: 10) {
-      Button {
-        model.previousQuizQuestion()
-      } label: {
-        HStack(spacing: 5) {
-          Image(systemName: "chevron.left")
-            .font(.caption.weight(.bold))
-          Text(backTitle)
-            .font(theme.typography.hudPill)
-            .monospacedDigit()
-        }
-        .foregroundStyle(theme.palette.inkPrimary)
-        .padding(.horizontal, 12)
-        .frame(minHeight: theme.metrics.minTapTarget)
-        .editorialFloatingPill()
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("quiz.backButton")
-      .accessibilityLabel(
-        model.quizIndex > 0
-          ? "Previous question, currently \(current) of \(total)"
-          : "Return home, question \(current) of \(total)"
-      )
-
-      Spacer(minLength: 4)
-
-      // 5-category progress bar (one clean segment per topic category)
+    return Button {
+      model.previousQuizQuestion()
+    } label: {
       HStack(spacing: 5) {
-        ForEach(0..<categories.count, id: \.self) { idx in
-          Capsule()
-            .fill(
-              idx < activeCategoryIdx
-                ? theme.palette.youGold
-                : (idx == activeCategoryIdx
-                  ? theme.palette.inkPrimary
-                  : theme.palette.inkMuted.opacity(0.45))
-            )
-            .frame(width: isCompactSE ? 16 : 22, height: 5)
-        }
+        Image(systemName: "chevron.left")
+          .font(.caption.weight(.bold))
+        Text(backTitle)
+          .font(theme.typography.hudPill)
+          .monospacedDigit()
       }
+      .foregroundStyle(theme.palette.inkPrimary)
       .padding(.horizontal, 12)
-      .frame(minHeight: theme.metrics.minTapTarget)
-      .editorialFloatingPill()
-      .accessibilityHidden(true)
+      .gazetteFloatingBadge()
     }
-    .dynamicTypeSize(...DynamicTypeSize.large)
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("quiz.backButton")
+    .accessibilityLabel(
+      model.quizIndex > 0
+        ? "Previous question, currently \(current) of \(total)"
+        : "Return home, question \(current) of \(total)"
+    )
   }
 
-  private func quizSheet(isCompactSE: Bool) -> some View {
+  private func quizProgressBar(isCompactSE: Bool) -> some View {
+    let categories = TopicCategory.allCases
+    let activeCategoryIdx =
+      model.currentQuizQuestion.flatMap { categories.firstIndex(of: $0.category) } ?? 0
+
+    // 7-category squared Gazette progress bar (one clean segment per political arena; fits cleanly on 375pt SE)
+    return HStack(spacing: 4) {
+      ForEach(0..<categories.count, id: \.self) { idx in
+        RoundedRectangle(cornerRadius: 1)
+          .fill(
+            idx < activeCategoryIdx
+              ? theme.palette.youOxblood
+              : (idx == activeCategoryIdx
+                ? theme.palette.inkPrimary
+                : theme.palette.inkMuted.opacity(0.45))
+          )
+          .frame(width: isCompactSE ? 11 : 15, height: 5)
+      }
+    }
+    .padding(.horizontal, isCompactSE ? 10 : 12)
+    .gazetteFloatingBadge()
+    .accessibilityHidden(true)
+  }
+
+  private func quizSheet(isCompactSE: Bool, isRegular: Bool) -> some View {
     let question = model.currentQuizQuestion
     let selectedIdeology = question.flatMap { model.quizAnswers[$0.id] }
-    let displayedChoices = question?.choices ?? []
+    let displayedChoices = question.map { AlignmentQuiz.shuffledChoices(for: $0) } ?? []
 
-    return VStack(alignment: .leading, spacing: isCompactSE ? 8 : 10) {
+    return VStack(alignment: .leading, spacing: isCompactSE ? 6 : 8) {
       if let question {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 3) {
           Text(question.category.displayName.uppercased())
             .font(theme.typography.jewelBadge)
             .tracking(0.8)
@@ -168,91 +183,69 @@ public struct AlignmentQuizView: View {
             .foregroundStyle(theme.palette.inkPrimary)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("quiz.prompt")
+
+          BroadsheetDoubleRule()
+            .padding(.top, 2)
         }
 
         ScrollView {
-          VStack(spacing: 7) {
+          VStack(spacing: 5) {
             ForEach(displayedChoices) { choice in
               let isSelected = selectedIdeology == choice.ideology
               Button {
                 model.selectQuizAnswer(choice.ideology)
               } label: {
-                HStack(spacing: 8) {
-                  Text("\"\(choice.text)\"")
-                    .font(theme.typography.caption.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(theme.palette.inkPrimary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                  Spacer(minLength: 6)
-
-                  if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                      .font(.subheadline)
-                      .foregroundStyle(theme.palette.hudEspresso)
-                  }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, isCompactSE ? 6 : 9)
-                .frame(
-                  maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading
+                BroadsheetBallotRow(
+                  text: "\u{201C}\(choice.text)\u{201D}",
+                  isSelected: isSelected,
+                  isCompact: isCompactSE,
+                  selectionStyle: .radio,
+                  verticalPadding: isCompactSE ? 5 : 7
                 )
-                .background(
-                  isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
-                  in: RoundedRectangle(cornerRadius: 12)
-                )
-                .overlay {
-                  RoundedRectangle(cornerRadius: 12)
-                    .stroke(
-                      isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-                      lineWidth: isSelected ? 1.8 : 1
-                    )
-                }
               }
               .buttonStyle(.plain)
               .accessibilityIdentifier("quiz.choice.\(choice.ideology.displayName.lowercased())")
               .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
           }
-          .padding(.top, 3)
-          .padding(.bottom, 16)
+          .padding(.top, 2)
+          .padding(.bottom, 10)
           .padding(.horizontal, 2)
         }
         .id(question.id)
         .scrollIndicators(.visible)
-        .frame(minHeight: isCompactSE ? 230 : 285, maxHeight: isCompactSE ? 275 : 350)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(
+          minHeight: isCompactSE ? 240 : 300,
+          maxHeight: isRegular ? 440 : (isCompactSE ? 360 : 460)
+        )
         .overlay(alignment: .bottom) {
           LinearGradient(
             colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
             startPoint: .top,
             endPoint: .bottom
           )
-          .frame(height: 20)
+          .frame(height: 16)
           .allowsHitTesting(false)
         }
       }
 
-      // Bottom leaning status + trailing primary Next/Start button
+      // Blind progress status (zero ideology spoilers) + trailing primary Next / Tally Results button
       HStack(spacing: 10) {
-        if let leaning = model.currentQuizLeaning {
-          HStack(spacing: 6) {
-            Text("Leaning")
-              .font(theme.typography.caption)
-              .foregroundStyle(theme.palette.inkSecondary)
-
-            Text("★ YOU 2× \(leaning.displayName.uppercased())")
-              .font(theme.typography.jewelBadge)
-              .foregroundStyle(theme.palette.inkOnDark)
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-              .padding(.horizontal, 10)
-              .padding(.vertical, 5)
-              .background(theme.palette.youGold, in: Capsule())
-          }
+        if selectedIdeology != nil {
+          Text("Tally sealed until complete")
+            .font(theme.typography.caption)
+            .foregroundStyle(theme.palette.inkSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityIdentifier("quiz.sealedStatus")
         } else {
-          Text("Pick a stance to continue")
+          Text("Pick an answer to continue")
             .font(theme.typography.caption)
             .foregroundStyle(theme.palette.inkMuted)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityIdentifier("quiz.unselectedStatus")
         }
 
         Spacer(minLength: 4)
@@ -260,31 +253,24 @@ public struct AlignmentQuizView: View {
         Button {
           model.advanceQuiz()
         } label: {
-          HStack(spacing: 6) {
-            Text(model.isLastQuizQuestion ? "Debate" : "Next")
-            Image(systemName: "arrow.right")
-              .font(.footnote.weight(.bold))
-          }
-          .font(theme.typography.actionButton)
-          .foregroundStyle(theme.palette.inkOnDark)
-          .padding(.horizontal, 20)
-          .padding(.vertical, 12)
-          .background(
-            model.canAdvanceQuiz ? theme.palette.hudEspresso : theme.palette.inkMuted,
-            in: Capsule()
+          BroadsheetButtonLabel(
+            model.isLastQuizQuestion ? "Tally Results" : "Next",
+            role: .primary,
+            isEnabled: model.canAdvanceQuiz,
+            trailingIcon: "arrow.right",
+            expandsHorizontally: false
           )
         }
         .buttonStyle(.plain)
         .disabled(!model.canAdvanceQuiz)
-        .frame(minHeight: theme.metrics.minTapTarget)
         .accessibilityIdentifier("quiz.nextButton")
       }
       .padding(.top, 2)
     }
-    .padding(.horizontal, 18)
-    .padding(.top, isCompactSE ? 14 : 18)
-    .padding(.bottom, isCompactSE ? 10 : 16)
+    .padding(.horizontal, isCompactSE ? 14 : 18)
+    .padding(.top, isCompactSE ? 10 : 14)
+    .padding(.bottom, isCompactSE ? 8 : 14)
     .frame(maxWidth: .infinity)
-    .editorialPaperSheet()
+    .gazettePaperSheet()
   }
 }

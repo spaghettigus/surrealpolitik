@@ -55,20 +55,18 @@ public struct HomeView: View {
                   )
                   .font(.caption.weight(.bold))
                   .foregroundStyle(
-                    accountModel.isSignedIn ? theme.palette.youGold : theme.palette.inkSecondary
+                    accountModel.isSignedIn ? theme.palette.youOxblood : theme.palette.inkSecondary
                   )
-                  Text(accountModel.homeAccountPillTitle)
-                    .font(theme.typography.hudPill)
+                  Text(accountModel.homeAccountPillTitle.uppercased())
+                    .font(.system(.caption, design: .serif, weight: .bold))
+                    .tracking(0.2)
                     .foregroundStyle(theme.palette.inkPrimary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.76)
+                    .minimumScaleFactor(0.68)
                 }
-                .padding(.horizontal, isCompactSE ? 10 : 12)
-                .frame(minHeight: theme.metrics.minTapTarget)
-                .background(theme.palette.vellumElevated, in: Capsule())
-                .overlay(
-                  Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-                )
+                .padding(.horizontal, isCompactSE ? 8 : 10)
+                .gazetteFloatingBadge()
+                .layoutPriority(1)
               }
               .buttonStyle(.plain)
               .accessibilityIdentifier("home.accountButton")
@@ -85,11 +83,7 @@ public struct HomeView: View {
               Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 .font(.footnote.weight(.bold))
                 .foregroundStyle(theme.palette.inkPrimary)
-                .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-                .background(theme.palette.vellumElevated, in: Circle())
-                .overlay(
-                  Circle().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-                )
+                .gazetteFloatingBadge(isSquare: true)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("home.muteButton")
@@ -183,15 +177,53 @@ public struct HomeView: View {
           )
           .foregroundStyle(theme.palette.inkPrimary)
 
-        Text("5 surreal topics · 15 turns · first to 12.0 wins")
+        Text("5 of 7 political arenas · 15 turns · first to 15 wins")
           .font(theme.typography.questionDetail)
           .foregroundStyle(theme.palette.inkSecondary)
           .multilineTextAlignment(.center)
           .lineLimit(1)
-          .minimumScaleFactor(0.8)
+          .minimumScaleFactor(0.78)
+
+        Button {
+          model.openAlignmentQuiz()
+        } label: {
+          HStack(spacing: 6) {
+            Image(systemName: model.activeParty.crestSymbol)
+              .font(.caption2.weight(.bold))
+              .foregroundStyle(theme.palette.partyBrass)
+            Text(model.activeParty.name.uppercased())
+              .font(.system(.caption2, design: .serif, weight: .bold))
+              .tracking(0.6)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.78)
+            Image(systemName: "chevron.right")
+              .font(.caption2.weight(.bold))
+              .foregroundStyle(theme.palette.inkSecondary)
+          }
+          .padding(.horizontal, 14)
+          .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(
+            RoundedRectangle(cornerRadius: 2)
+              .stroke(
+                theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.65),
+                lineWidth: 1.2
+              )
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: 1)
+              .stroke(theme.palette.doubleRule.opacity(0.70), lineWidth: 0.6)
+              .padding(2.5)
+          )
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home.partyBadge")
+        .accessibilityLabel("Political party \(model.activeParty.name), tap to retake quiz")
       }
 
-      // Primary full-width Editorial Ink Black CTA: Play Online
+      // Primary full-width Front-Page Gazette CTA: PLAY ONLINE ->
       Button {
         if let accountModel {
           accountModel.requestPlayOnline()
@@ -199,20 +231,16 @@ public struct HomeView: View {
           model.startOnlineMatch()
         }
       } label: {
-        HStack(spacing: 8) {
-          Text("Play Online")
-          Image(systemName: "arrow.right")
-            .font(.subheadline.weight(.bold))
-        }
-        .font(theme.typography.actionButton)
-        .foregroundStyle(theme.palette.inkOnDark)
-        .frame(maxWidth: .infinity, minHeight: 48)
-        .background(theme.palette.hudEspresso, in: Capsule())
+        BroadsheetButtonLabel(
+          "Play Online",
+          role: .primary,
+          trailingIcon: "arrow.right"
+        )
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("home.playOnlineButton")
 
-      // Secondary row: Practice + Strategy menu pill
+      // Secondary row: PRACTICE + Strategy menu ticket
       HStack(spacing: 10) {
         Button {
           model.startMatch(
@@ -220,14 +248,7 @@ public struct HomeView: View {
               || UIAccessibility.isSwitchControlRunning
           )
         } label: {
-          Text("Practice")
-            .font(theme.typography.actionButton)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .background(theme.palette.vellumElevated, in: Capsule())
-            .overlay(
-              Capsule().stroke(theme.palette.inkPrimary.opacity(0.65), lineWidth: 1.2)
-            )
+          BroadsheetButtonLabel("Practice", role: .secondary)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("home.startDebateButton")
@@ -249,19 +270,24 @@ public struct HomeView: View {
           }
         } label: {
           HStack(spacing: 5) {
-            Text(model.strategyDisplayName(model.selectedStrategy))
-              .font(theme.typography.actionButton)
+            Text(model.strategyDisplayName(model.selectedStrategy).uppercased())
+              .font(.system(.caption, design: .serif, weight: .bold))
+              .tracking(0.5)
               .lineLimit(1)
               .minimumScaleFactor(0.76)
             Image(systemName: "chevron.down")
               .font(.caption2.weight(.bold))
           }
           .foregroundStyle(theme.palette.inkPrimary)
-          .padding(.horizontal, 14)
-          .frame(minWidth: 124, minHeight: 46)
-          .background(theme.palette.lockedStone, in: Capsule())
+          .padding(.horizontal, 12)
+          .frame(minWidth: 124, minHeight: theme.metrics.minTapTarget)
+          .background(theme.palette.lockedStone, in: RoundedRectangle(cornerRadius: 2))
           .overlay(
-            Capsule().stroke(theme.palette.doubleRule, lineWidth: 1.2)
+            RoundedRectangle(cornerRadius: 2)
+              .stroke(
+                theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.42 : 0.55),
+                lineWidth: 1.2
+              )
           )
         }
         .accessibilityIdentifier("home.strategyMenu")
@@ -332,7 +358,7 @@ public struct HomeView: View {
     .padding(.top, isCompactSE ? 14 : 18)
     .padding(.bottom, isCompactSE ? 10 : 16)
     .frame(maxWidth: .infinity)
-    .editorialPaperSheet()
+    .gazettePaperSheet()
   }
 
   private func homeUtilityPill(
@@ -348,8 +374,9 @@ public struct HomeView: View {
         Image(systemName: icon)
           .font(.caption.weight(.bold))
           .foregroundStyle(theme.palette.inkPrimary)
-        Text(title)
-          .font(theme.typography.jewelBadge)
+        Text(title.uppercased())
+          .font(.system(.caption2, design: .serif, weight: .bold))
+          .tracking(0.45)
           .foregroundStyle(theme.palette.inkPrimary)
           .lineLimit(1)
           .minimumScaleFactor(0.75)
@@ -360,9 +387,13 @@ public struct HomeView: View {
         maxWidth: .infinity,
         minHeight: isCompactSE ? 44 : 48
       )
-      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
       .overlay(
-        RoundedRectangle(cornerRadius: 14).stroke(theme.palette.hairline, lineWidth: 1)
+        RoundedRectangle(cornerRadius: 2)
+          .stroke(
+            theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.40 : 0.58),
+            lineWidth: 1.1
+          )
       )
     }
     .buttonStyle(.plain)

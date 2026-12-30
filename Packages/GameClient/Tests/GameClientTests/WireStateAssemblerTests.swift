@@ -471,8 +471,8 @@ struct WireStateAssemblerTests {
       .landAndIndustry: .moderate,
       .healthAndWelfare: .liberal,
     ])
-    let p1Party = PoliticalPartyCatalog.wildcardLibertineFront
-    let p2Party = PoliticalPartyCatalog.fortressGuildPopulists
+    let p1Party = PoliticalPartyCatalog.cryptoKeepers
+    let p2Party = PoliticalPartyCatalog.prairiePansies
     let p1Platform = p1Party.platformProfile(for: p1Bases)
     let p2Platform = p2Party.platformProfile(for: p2Bases)
 

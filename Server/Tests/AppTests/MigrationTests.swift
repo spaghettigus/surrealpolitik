@@ -536,7 +536,7 @@ private let violations: [Violation] = [
   // M18 political party constraints
   check(
     "match_players_party_bases_check",
-    "INSERT INTO match_players (match_id, seat, user_id, is_active, bases, party_id, party_bases, half_points) VALUES (\(match1), 2, \(user2), true, '{}'::jsonb, 'civic_lantern_league', '[]'::jsonb, 0)"
+    "INSERT INTO match_players (match_id, seat, user_id, is_active, bases, party_id, party_bases, half_points) VALUES (\(match1), 2, \(user2), true, '{}'::jsonb, 'taurine_thicknecks', '[]'::jsonb, 0)"
   ),
 ]
 
@@ -978,7 +978,7 @@ extension PostgresSuite {
           try await sql.raw(
             """
             INSERT INTO match_players (match_id, seat, user_id, is_active, bases, party_id, party_bases, half_points)
-            VALUES (\(unsafeRaw: match1), 2, \(unsafeRaw: user2), true, '{}'::jsonb, 'civic_lantern_league', '[]'::jsonb, 0)
+            VALUES (\(unsafeRaw: match1), 2, \(unsafeRaw: user2), true, '{}'::jsonb, 'taurine_thicknecks', '[]'::jsonb, 0)
             """
           ).run()
         }
@@ -990,7 +990,7 @@ extension PostgresSuite {
         try await sql.raw(
           """
           INSERT INTO match_players (match_id, seat, user_id, is_active, bases, party_id, party_bases, half_points)
-          VALUES (\(unsafeRaw: match1), 2, \(unsafeRaw: user2), true, '{}'::jsonb, 'civic_lantern_league', '{"bases":{}}'::jsonb, 0)
+          VALUES (\(unsafeRaw: match1), 2, \(unsafeRaw: user2), true, '{}'::jsonb, 'taurine_thicknecks', '{"bases":{}}'::jsonb, 0)
           """
         ).run()
 
@@ -999,7 +999,7 @@ extension PostgresSuite {
         try await sql.raw(
           """
           INSERT INTO seasonal_hall_of_fame (season_id, rank, user_id, final_elo, look, stage_look, party_id)
-          VALUES ('2026-Q4', 3, NULL, NULL, NULL, NULL, 'civic_lantern_league')
+          VALUES ('2026-Q4', 3, NULL, NULL, NULL, NULL, 'taurine_thicknecks')
           """
         ).run()
         try await sql.raw(

@@ -51,12 +51,7 @@ public struct YourStatsTabView: View {
         Button {
           Task { await model.retryActiveTab() }
         } label: {
-          Text("Retry")
-            .font(theme.typography.actionButton)
-            .foregroundStyle(theme.palette.inkOnDark)
-            .padding(.horizontal, 24)
-            .frame(minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.hudEspresso, in: Capsule())
+          BroadsheetButtonLabel("Retry", role: .primary, expandsHorizontally: false)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("league.statsRetryButton")
@@ -114,9 +109,9 @@ public struct YourStatsTabView: View {
           }
           GeometryReader { proxy in
             ZStack(alignment: .leading) {
-              Capsule().fill(theme.palette.chartTrack)
-              Capsule()
-                .fill(theme.palette.youGold)
+              Rectangle().fill(theme.palette.chartTrack)
+              Rectangle()
+                .fill(theme.palette.youOxblood)
                 .frame(width: max(4, proxy.size.width * capFraction))
             }
           }
@@ -154,14 +149,16 @@ public struct YourStatsTabView: View {
 
           Canvas { ctx, size in
             let span = max(1, maxElo - minElo)
+            let padX: CGFloat = 6
             let padY: CGFloat = 8
+            let usableW = max(1, size.width - padX * 2)
             let usableH = max(1, size.height - padY * 2)
-            let stepX = size.width / CGFloat(max(1, history.count - 1))
+            let stepX = usableW / CGFloat(max(1, history.count - 1))
 
             var line = Path()
             var points: [CGPoint] = []
             for (idx, pt) in history.enumerated() {
-              let x = CGFloat(idx) * stepX
+              let x = padX + CGFloat(idx) * stepX
               let norm = CGFloat(pt.rating - minElo) / CGFloat(span)
               let y = size.height - padY - norm * usableH
               let cg = CGPoint(x: x, y: y)
@@ -230,11 +227,11 @@ public struct YourStatsTabView: View {
       HStack(spacing: 8) {
         compactStatPill(
           label: "ACTUAL PTS",
-          value: HalfPointFormatter.formatScore(summary.actualHalfPointsScored)
+          value: HalfPointFormatter.formatScore(summary.actualHalfPointsScored, rules: .v5Offline)
         )
         compactStatPill(
           label: "EXPECTED",
-          value: HalfPointFormatter.formatScore(summary.expectedHalfPointsScored)
+          value: HalfPointFormatter.formatScore(summary.expectedHalfPointsScored, rules: .v5Offline)
         )
         VStack(alignment: .leading, spacing: 2) {
           Text("DIFFERENTIAL")
@@ -242,7 +239,7 @@ public struct YourStatsTabView: View {
             .foregroundStyle(theme.palette.inkSecondary)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-          Text(HalfPointFormatter.formatDelta(diff))
+          Text(HalfPointFormatter.formatDelta(diff, rules: .v5Offline))
             .font(theme.typography.sectionHeader)
             .monospacedDigit()
             .foregroundStyle(diffColor)
@@ -251,9 +248,9 @@ public struct YourStatsTabView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
+        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
         .overlay(
-          RoundedRectangle(cornerRadius: 10)
+          RoundedRectangle(cornerRadius: 2)
             .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
         )
       }
@@ -269,13 +266,13 @@ public struct YourStatsTabView: View {
             halfPoints: line.halfPointsScored,
             turns: line.turnsPlayed
           )
-          HStack(spacing: 8) {
+          HStack(spacing: 6) {
             Text(line.category.shortName)
               .font(theme.typography.caption)
               .foregroundStyle(theme.palette.inkPrimary)
               .lineLimit(1)
               .minimumScaleFactor(0.78)
-            Spacer(minLength: 4)
+            GazetteDottedLeader()
             Text("\(line.turnsWon)W-\(line.turnsLost)L")
               .font(theme.typography.jewelBadge)
               .monospacedDigit()
@@ -283,12 +280,16 @@ public struct YourStatsTabView: View {
             Text("avg \(avg)")
               .font(theme.typography.jewelBadge)
               .monospacedDigit()
-              .foregroundStyle(theme.palette.youGoldDeep)
+              .foregroundStyle(theme.palette.partyBrass)
               .frame(width: 62, alignment: .trailing)
           }
           .padding(.horizontal, 10)
           .padding(.vertical, 6)
-          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
+          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(
+            RoundedRectangle(cornerRadius: 2)
+              .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+          )
         }
       }
     }
@@ -312,7 +313,7 @@ public struct YourStatsTabView: View {
               .foregroundStyle(theme.palette.inkPrimary)
               .lineLimit(1)
               .minimumScaleFactor(0.78)
-            Spacer(minLength: 4)
+            GazetteDottedLeader()
             Text("\(line.turnsPlayed) turns")
               .font(.caption2)
               .monospacedDigit()
@@ -325,7 +326,11 @@ public struct YourStatsTabView: View {
           }
           .padding(.horizontal, 10)
           .padding(.vertical, 6)
-          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
+          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(
+            RoundedRectangle(cornerRadius: 2)
+              .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+          )
         }
       }
     }
@@ -372,17 +377,20 @@ public struct YourStatsTabView: View {
     @ViewBuilder content: () -> Content
   ) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text(title)
-        .font(theme.typography.jewelBadge)
-        .tracking(0.6)
-        .foregroundStyle(theme.palette.inkSecondary)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title)
+          .font(theme.typography.jewelBadge)
+          .tracking(0.8)
+          .foregroundStyle(theme.palette.youGoldDeep)
+        BroadsheetDoubleRule()
+      }
       content()
     }
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 14)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
     )
   }
@@ -404,15 +412,15 @@ public struct YourStatsTabView: View {
     .padding(.horizontal, 8)
     .padding(.vertical, 6)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
+    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 10)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
     )
   }
 
   private func formatBps(_ bps: Int?) -> String {
-    guard let bps else { return "—" }
+    guard let bps else { return "-" }
     return "\((bps + 50) / 100)%"
   }
 }

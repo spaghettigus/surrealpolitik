@@ -9,6 +9,7 @@ private actor FakeOnlineMatchClient: OnlineMatchClient {
   private let continuation: AsyncStream<ClientMatchEvent>.Continuation
 
   private(set) var joinedCount = 0
+  private(set) var joinedPartyIds: [String?] = []
   private(set) var leftQueueCount = 0
   private(set) var quitCount = 0
   private(set) var closedCount = 0
@@ -29,7 +30,17 @@ private actor FakeOnlineMatchClient: OnlineMatchClient {
   }
 
   func joinQueue(bases: CategoryBaseProfile, look: CandidateLook, stageLook: StageLook?) async {
+    await joinQueue(bases: bases, look: look, stageLook: stageLook, partyId: nil)
+  }
+
+  func joinQueue(
+    bases: CategoryBaseProfile,
+    look: CandidateLook,
+    stageLook: StageLook?,
+    partyId: String?
+  ) async {
     joinedCount += 1
+    joinedPartyIds.append(partyId)
   }
 
   func leaveQueue() async {
@@ -99,11 +110,15 @@ struct OnlineMatchDriverTests {
     driver.begin(
       MatchRequest(
         playerBases: .defaultSurrealProfile,
+        playerPartyId: PoliticalPartyCatalog.cryptoKeepersID,
         playerLook: .boarMagnate,
         opponentStrategy: .strategist,
         rules: .standardOnline
       )
     )
+
+    await waitUntil { await client.joinedCount == 1 }
+    #expect(await client.joinedPartyIds == [PoliticalPartyCatalog.cryptoKeepersID])
 
     let now = ContinuousClock.now
     let deadline = ClientTurnDeadline(
@@ -179,11 +194,15 @@ struct OnlineMatchDriverTests {
     driver.begin(
       MatchRequest(
         playerBases: .defaultSurrealProfile,
+        playerPartyId: PoliticalPartyCatalog.cryptoKeepersID,
         playerLook: .boarMagnate,
         opponentStrategy: .strategist,
         rules: .standardOnline
       )
     )
+
+    await waitUntil { await client.joinedCount == 1 }
+    #expect(await client.joinedPartyIds == [PoliticalPartyCatalog.cryptoKeepersID])
 
     await client.emit(.linkChanged(.stopped(reason: .sessionReplaced)))
     await client.emit(.linkChanged(.stopped(reason: .unauthorized)))

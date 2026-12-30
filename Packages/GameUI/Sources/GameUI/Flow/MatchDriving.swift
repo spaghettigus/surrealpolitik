@@ -25,6 +25,7 @@ public nonisolated struct TurnDeadline: Sendable, Equatable {
 /// Everything a driver needs to set up one match.
 public nonisolated struct MatchRequest: Sendable, Equatable {
   public let playerBases: CategoryBaseProfile
+  public let playerPartyId: String?
   public let playerLook: CandidateLook
   public let playerStageLook: StageLook
   public let opponentStrategy: ComputerStrategy
@@ -36,6 +37,7 @@ public nonisolated struct MatchRequest: Sendable, Equatable {
 
   public init(
     playerBases: CategoryBaseProfile,
+    playerPartyId: String? = nil,
     playerLook: CandidateLook,
     playerStageLook: StageLook = .standardBroadsheet,
     opponentStrategy: ComputerStrategy,
@@ -44,6 +46,7 @@ public nonisolated struct MatchRequest: Sendable, Equatable {
     series: RematchSeriesState? = nil
   ) {
     self.playerBases = playerBases
+    self.playerPartyId = playerPartyId
     self.playerLook = playerLook
     self.playerStageLook = playerStageLook
     self.opponentStrategy = opponentStrategy

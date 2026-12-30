@@ -27,6 +27,8 @@ public protocol CandidateProfileStoring: AnyObject {
   ) throws(CandidateProfileError)
   func loadStageLook(accountKey: String) throws(CandidateProfileError) -> StageLook?
   func saveStageLook(_ stageLook: StageLook, accountKey: String) throws(CandidateProfileError)
+  func loadPartyId(accountKey: String) -> String?
+  func savePartyId(_ partyId: String, accountKey: String)
   func clear(accountKey: String)
 }
 
@@ -117,11 +119,24 @@ public final class UserDefaultsCandidateProfileStore: CandidateProfileStoring {
     defaults.set(data, forKey: Self.stageLookKey(for: accountKey))
   }
 
+  public func loadPartyId(accountKey: String) -> String? {
+    defaults.string(forKey: Self.partyIdKey(for: accountKey))
+  }
+
+  public func savePartyId(_ partyId: String, accountKey: String) {
+    defaults.set(partyId, forKey: Self.partyIdKey(for: accountKey))
+  }
+
   public func clear(accountKey: String) {
     defaults.removeObject(forKey: Self.lookKey(for: accountKey))
     defaults.removeObject(forKey: "surrealpolitik.v2.profile.\(accountKey).look")
     defaults.removeObject(forKey: Self.profileKey(for: accountKey))
     defaults.removeObject(forKey: Self.stageLookKey(for: accountKey))
+    defaults.removeObject(forKey: Self.partyIdKey(for: accountKey))
+  }
+
+  public static func partyIdKey(for accountKey: String) -> String {
+    "surrealpolitik.v1.profile.\(accountKey).partyId"
   }
 
   public static func stageLookKey(for accountKey: String) -> String {
@@ -145,6 +160,7 @@ public final class InMemoryCandidateProfileStore: CandidateProfileStoring {
   private var looks: [String: CandidateLook] = [:]
   private var profiles: [String: CategoryBaseProfile] = [:]
   private var stageLooks: [String: StageLook] = [:]
+  private var partyIds: [String: String] = [:]
 
   public init() {}
 
@@ -180,9 +196,18 @@ public final class InMemoryCandidateProfileStore: CandidateProfileStoring {
     stageLooks[accountKey] = stageLook
   }
 
+  public func loadPartyId(accountKey: String) -> String? {
+    partyIds[accountKey]
+  }
+
+  public func savePartyId(_ partyId: String, accountKey: String) {
+    partyIds[accountKey] = partyId
+  }
+
   public func clear(accountKey: String) {
     looks.removeValue(forKey: accountKey)
     profiles.removeValue(forKey: accountKey)
     stageLooks.removeValue(forKey: accountKey)
+    partyIds.removeValue(forKey: accountKey)
   }
 }

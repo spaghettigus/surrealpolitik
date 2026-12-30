@@ -5,6 +5,12 @@ import GameCore
 public nonisolated protocol OnlineMatchClient: Sendable {
   nonisolated var events: AsyncStream<ClientMatchEvent> { get }
   func joinQueue(bases: CategoryBaseProfile, look: CandidateLook, stageLook: StageLook?) async
+  func joinQueue(
+    bases: CategoryBaseProfile,
+    look: CandidateLook,
+    stageLook: StageLook?,
+    partyId: String?
+  ) async
   func leaveQueue() async
   func acceptComputerMatch(difficulty: ComputerMatchDifficulty) async
   func offerRematch() async
@@ -19,6 +25,14 @@ public nonisolated protocol OnlineMatchClient: Sendable {
 }
 
 extension OnlineMatchClient {
+  public func joinQueue(
+    bases: CategoryBaseProfile,
+    look: CandidateLook,
+    stageLook: StageLook?,
+    partyId: String?
+  ) async {
+    await joinQueue(bases: bases, look: look, stageLook: stageLook)
+  }
   public func acceptComputerMatch(difficulty: ComputerMatchDifficulty) async {}
   public func offerRematch() async {}
   public func acceptRematch() async {}
@@ -69,7 +83,8 @@ public final class OnlineMatchDriver: MatchDriving {
       await client.joinQueue(
         bases: request.playerBases,
         look: request.playerLook,
-        stageLook: request.playerStageLook
+        stageLook: request.playerStageLook,
+        partyId: request.playerPartyId
       )
     }
   }

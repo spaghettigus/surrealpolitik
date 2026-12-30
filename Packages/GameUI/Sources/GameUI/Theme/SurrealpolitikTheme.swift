@@ -338,7 +338,7 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     avatarHeightFractionSE: CGFloat = 0.42,
     avatarHeightFractionPhone: CGFloat = 0.45,
     avatarHeightFractionRegular: CGFloat = 0.46,
-    avatarStandBottomFractionSE: CGFloat = 0.34,
+    avatarStandBottomFractionSE: CGFloat = 0.41,
     avatarStandBottomFractionPhone: CGFloat = 0.33,
     avatarStandBottomFractionRegular: CGFloat = 0.26,
     avatarOverlapFraction: CGFloat = 0.30,
@@ -462,10 +462,12 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
 /// Driven cleanly via SwiftUI `EnvironmentValues` from the active player's `StageLook`.
 public struct SurrealpolitikTheme: Equatable, Sendable {
   public struct Palette: Equatable, Sendable {
-    // Global semantic color law (consistent on every screen, calibrated for WCAG AA/AAA per chrome)
+    // Global semantic color law (consistent on every screen, calibrated for WCAG AAA per chrome)
     public let youGold: Color
     public let youGoldDeep: Color
     public let youGoldSurface: Color
+    public let youOxblood: Color
+    public let partyBrass: Color
     public let oppCobalt: Color
     public let oppCobaltDeep: Color
     public let oppCobaltSurface: Color
@@ -557,9 +559,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       youGold: Color(red: 0.541, green: 0.200, blue: 0.031),
       youGoldDeep: Color(red: 0.451, green: 0.161, blue: 0.024),
       youGoldSurface: Color(red: 0.996, green: 0.953, blue: 0.918),
-      oppCobalt: Color(red: 0.082, green: 0.247, blue: 0.722),
-      oppCobaltDeep: Color(red: 0.063, green: 0.180, blue: 0.541),
-      oppCobaltSurface: Color(red: 0.933, green: 0.957, blue: 1.0),
+      youOxblood: Color(red: 0.125, green: 0.114, blue: 0.106),
+      partyBrass: Color(red: 0.345, green: 0.216, blue: 0.012),
+      oppCobalt: Color(red: 0.043, green: 0.255, blue: 0.294),
+      oppCobaltDeep: Color(red: 0.027, green: 0.200, blue: 0.235),
+      oppCobaltSurface: Color(red: 0.914, green: 0.961, blue: 0.965),
       winEmerald: Color(red: 0.035, green: 0.335, blue: 0.145),
       loseCrimson: Color(red: 0.580, green: 0.067, blue: 0.067),
       urgentCrimson: Color(red: 0.569, green: 0.063, blue: 0.063),
@@ -635,9 +639,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       youGold: Color(red: 0.502, green: 0.196, blue: 0.024),
       youGoldDeep: Color(red: 0.420, green: 0.161, blue: 0.020),
       youGoldSurface: Color(red: 0.984, green: 0.929, blue: 0.824),
-      oppCobalt: Color(red: 0.078, green: 0.224, blue: 0.631),
-      oppCobaltDeep: Color(red: 0.055, green: 0.165, blue: 0.490),
-      oppCobaltSurface: Color(red: 0.918, green: 0.941, blue: 0.984),
+      youOxblood: Color(red: 0.125, green: 0.114, blue: 0.106),
+      partyBrass: Color(red: 0.345, green: 0.216, blue: 0.012),
+      oppCobalt: Color(red: 0.035, green: 0.235, blue: 0.275),
+      oppCobaltDeep: Color(red: 0.024, green: 0.184, blue: 0.216),
+      oppCobaltSurface: Color(red: 0.902, green: 0.945, blue: 0.937),
       winEmerald: Color(red: 0.031, green: 0.310, blue: 0.135),
       loseCrimson: Color(red: 0.561, green: 0.063, blue: 0.063),
       urgentCrimson: Color(red: 0.549, green: 0.059, blue: 0.059),
@@ -713,9 +719,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       youGold: Color(red: 0.961, green: 0.765, blue: 0.373),
       youGoldDeep: Color(red: 0.988, green: 0.863, blue: 0.580),
       youGoldSurface: Color(red: 0.145, green: 0.118, blue: 0.078),
-      oppCobalt: Color(red: 0.565, green: 0.753, blue: 1.000),
-      oppCobaltDeep: Color(red: 0.690, green: 0.831, blue: 1.000),
-      oppCobaltSurface: Color(red: 0.086, green: 0.133, blue: 0.247),
+      youOxblood: Color(red: 0.945, green: 0.914, blue: 0.843),
+      partyBrass: Color(red: 0.945, green: 0.788, blue: 0.384),
+      oppCobalt: Color(red: 0.502, green: 0.859, blue: 0.902),
+      oppCobaltDeep: Color(red: 0.659, green: 0.925, blue: 0.953),
+      oppCobaltSurface: Color(red: 0.059, green: 0.149, blue: 0.173),
       winEmerald: Color(red: 0.478, green: 0.914, blue: 0.659),
       loseCrimson: Color(red: 1.000, green: 0.635, blue: 0.635),
       urgentCrimson: Color(red: 1.000, green: 0.600, blue: 0.600),
@@ -818,148 +826,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       let rgb = AccessoryPalette(rawValue: name)?.rgb ?? AccessoryPalette.vermilion.rgb
       return 0xFF00_0000 | UInt32(rgb & 0xFF_FFFF)
     }
-
-    /// 5-shade lithograph wash for each ideology slice across active, focused, locked, and inactive states.
-    /// Supports both archival daylight newsprint dials AND nocturnal dark-velvet opera dials while
-    /// maintaining strict WCAG AAA (`>= 7.0:1`) foreground ink contrast.
-    public nonisolated enum PinwheelSliceTintState: Equatable, Sendable {
-      case active
-      case focused
-      case locked
-      case inactive
-    }
-
-    public func ideologySliceFill(
-      for ideology: Ideology,
-      state: PinwheelSliceTintState,
-      isDarkDial: Bool = false
-    ) -> Color {
-      if isDarkDial {
-        return switch (ideology, state) {
-        // Radical: deep nocturnal slate-indigo velvet
-        case (.radical, .active):
-          Color(red: 0.078, green: 0.133, blue: 0.251)
-        case (.radical, .focused):
-          Color(red: 0.106, green: 0.180, blue: 0.329)
-        case (.radical, .locked):
-          Color(red: 0.067, green: 0.086, blue: 0.145)
-        case (.radical, .inactive):
-          Color(red: 0.075, green: 0.098, blue: 0.165)
-
-        // Liberal: rich twilight sapphire
-        case (.liberal, .active):
-          Color(red: 0.098, green: 0.180, blue: 0.278)
-        case (.liberal, .focused):
-          Color(red: 0.125, green: 0.227, blue: 0.341)
-        case (.liberal, .locked):
-          Color(red: 0.078, green: 0.102, blue: 0.149)
-        case (.liberal, .inactive):
-          Color(red: 0.086, green: 0.118, blue: 0.173)
-
-        // Moderate: royal evening plum-lavender
-        case (.moderate, .active):
-          Color(red: 0.169, green: 0.118, blue: 0.263)
-        case (.moderate, .focused):
-          Color(red: 0.216, green: 0.149, blue: 0.329)
-        case (.moderate, .locked):
-          Color(red: 0.102, green: 0.082, blue: 0.153)
-        case (.moderate, .inactive):
-          Color(red: 0.118, green: 0.094, blue: 0.176)
-
-        // Conservative: warm opera garnet-burgundy
-        case (.conservative, .active):
-          Color(red: 0.247, green: 0.106, blue: 0.129)
-        case (.conservative, .focused):
-          Color(red: 0.314, green: 0.133, blue: 0.161)
-        case (.conservative, .locked):
-          Color(red: 0.137, green: 0.078, blue: 0.094)
-        case (.conservative, .inactive):
-          Color(red: 0.157, green: 0.090, blue: 0.106)
-
-        // Reactionary: deep antique oxblood crimson
-        case (.reactionary, .active):
-          Color(red: 0.282, green: 0.078, blue: 0.106)
-        case (.reactionary, .focused):
-          Color(red: 0.349, green: 0.102, blue: 0.133)
-        case (.reactionary, .locked):
-          Color(red: 0.149, green: 0.067, blue: 0.082)
-        case (.reactionary, .inactive):
-          Color(red: 0.169, green: 0.078, blue: 0.094)
-        }
-      }
-
-      return switch (ideology, state) {
-      // Radical: deeper slate-indigo newsprint blue wash (L >= 0.56 -> >= 9:1 ink contrast)
-      case (.radical, .active):
-        Color(red: 0.761, green: 0.847, blue: 0.949)
-      case (.radical, .focused):
-        Color(red: 0.678, green: 0.788, blue: 0.925)
-      case (.radical, .locked):
-        Color(red: 0.855, green: 0.890, blue: 0.929)
-      case (.radical, .inactive):
-        Color(red: 0.875, green: 0.906, blue: 0.937)
-
-      // Liberal: airy powder sky-blue newsprint wash
-      case (.liberal, .active):
-        Color(red: 0.882, green: 0.937, blue: 0.984)
-      case (.liberal, .focused):
-        Color(red: 0.808, green: 0.894, blue: 0.973)
-      case (.liberal, .locked):
-        Color(red: 0.902, green: 0.929, blue: 0.953)
-      case (.liberal, .inactive):
-        Color(red: 0.918, green: 0.937, blue: 0.957)
-
-      // Moderate: crisp soft lavender-purple newsprint wash
-      case (.moderate, .active):
-        Color(red: 0.902, green: 0.859, blue: 0.969)
-      case (.moderate, .focused):
-        Color(red: 0.835, green: 0.776, blue: 0.945)
-      case (.moderate, .locked):
-        Color(red: 0.910, green: 0.890, blue: 0.937)
-      case (.moderate, .inactive):
-        Color(red: 0.922, green: 0.906, blue: 0.945)
-
-      // Conservative: warm light terracotta-coral red newsprint wash
-      case (.conservative, .active):
-        Color(red: 0.976, green: 0.878, blue: 0.871)
-      case (.conservative, .focused):
-        Color(red: 0.957, green: 0.808, blue: 0.796)
-      case (.conservative, .locked):
-        Color(red: 0.941, green: 0.902, blue: 0.898)
-      case (.conservative, .inactive):
-        Color(red: 0.953, green: 0.918, blue: 0.914)
-
-      // Reactionary: deeper antique rose-crimson newsprint wash (L >= 0.56 -> >= 7.1:1 with AAA meta inks)
-      case (.reactionary, .active):
-        Color(red: 0.933, green: 0.788, blue: 0.796)
-      case (.reactionary, .focused):
-        Color(red: 0.898, green: 0.714, blue: 0.725)
-      case (.reactionary, .locked):
-        Color(red: 0.914, green: 0.855, blue: 0.859)
-      case (.reactionary, .inactive):
-        Color(red: 0.925, green: 0.878, blue: 0.882)
-      }
-    }
-
-    public func ideologySliceAccent(for ideology: Ideology, isDarkDial: Bool = false) -> Color {
-      if isDarkDial {
-        return switch ideology {
-        case .radical: Color(red: 0.565, green: 0.765, blue: 0.992)
-        case .liberal: Color(red: 0.541, green: 0.824, blue: 0.980)
-        case .moderate: Color(red: 0.804, green: 0.678, blue: 0.984)
-        case .conservative: Color(red: 0.980, green: 0.678, blue: 0.643)
-        case .reactionary: Color(red: 0.984, green: 0.588, blue: 0.616)
-        }
-      } else {
-        return switch ideology {
-        case .radical: Color(red: 0.145, green: 0.310, blue: 0.518)
-        case .liberal: Color(red: 0.184, green: 0.388, blue: 0.620)
-        case .moderate: Color(red: 0.365, green: 0.251, blue: 0.545)
-        case .conservative: Color(red: 0.643, green: 0.220, blue: 0.227)
-        case .reactionary: Color(red: 0.537, green: 0.133, blue: 0.161)
-        }
-      }
-    }
   }
 
   /// Independent visual finish for the Brass Pinwheel dial so players can mix & match any
@@ -971,6 +837,8 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let baseWedgeFill: Color
     public let focusedWedgeFill: Color
     public let lockedWedgeFill: Color
+    public let shutterFill: Color
+    public let shutterHatchInk: Color
     public let spokeStroke: Color
     public let focusedStroke: Color
     public let outerRimStroke: Color
@@ -980,6 +848,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let lockedTitleInk: Color
     public let metaInk: Color
     public let baseMetaInk: Color
+    public let partyMetaInk: Color
     public let winInk: Color
     public let loseInk: Color
     public let castPillBackground: Color
@@ -992,28 +861,104 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let hubHoldInk: Color
     public let hubSparkleInk: Color
     public let jewelYouFill: Color
+    public let jewelPartyFill: Color
     public let jewelOppFill: Color
     public let jewelInk: Color
     public let jewelBorder: Color
 
+    public init(
+      id: String,
+      isDarkDial: Bool,
+      activeWedgeFill: Color,
+      baseWedgeFill: Color,
+      focusedWedgeFill: Color,
+      lockedWedgeFill: Color,
+      shutterFill: Color? = nil,
+      shutterHatchInk: Color? = nil,
+      spokeStroke: Color,
+      focusedStroke: Color,
+      outerRimStroke: Color,
+      innerFiligreeStroke: Color,
+      activeArcStroke: Color,
+      activeTitleInk: Color,
+      lockedTitleInk: Color,
+      metaInk: Color,
+      baseMetaInk: Color,
+      partyMetaInk: Color? = nil,
+      winInk: Color,
+      loseInk: Color,
+      castPillBackground: Color,
+      castPillInk: Color,
+      hubOuterFill: Color,
+      hubOuterStroke: Color,
+      hubInnerFill: Color,
+      hubInnerStroke: Color,
+      hubIconInk: Color,
+      hubHoldInk: Color,
+      hubSparkleInk: Color,
+      jewelYouFill: Color,
+      jewelPartyFill: Color? = nil,
+      jewelOppFill: Color,
+      jewelInk: Color,
+      jewelBorder: Color
+    ) {
+      self.id = id
+      self.isDarkDial = isDarkDial
+      self.activeWedgeFill = activeWedgeFill
+      self.baseWedgeFill = baseWedgeFill
+      self.focusedWedgeFill = focusedWedgeFill
+      self.lockedWedgeFill = lockedWedgeFill
+      self.shutterFill = shutterFill ?? lockedWedgeFill
+      self.shutterHatchInk = shutterHatchInk ?? lockedTitleInk
+      self.spokeStroke = spokeStroke
+      self.focusedStroke = focusedStroke
+      self.outerRimStroke = outerRimStroke
+      self.innerFiligreeStroke = innerFiligreeStroke
+      self.activeArcStroke = activeArcStroke
+      self.activeTitleInk = activeTitleInk
+      self.lockedTitleInk = lockedTitleInk
+      self.metaInk = metaInk
+      self.baseMetaInk = baseMetaInk
+      self.partyMetaInk = partyMetaInk ?? baseMetaInk
+      self.winInk = winInk
+      self.loseInk = loseInk
+      self.castPillBackground = castPillBackground
+      self.castPillInk = castPillInk
+      self.hubOuterFill = hubOuterFill
+      self.hubOuterStroke = hubOuterStroke
+      self.hubInnerFill = hubInnerFill
+      self.hubInnerStroke = hubInnerStroke
+      self.hubIconInk = hubIconInk
+      self.hubHoldInk = hubHoldInk
+      self.hubSparkleInk = hubSparkleInk
+      self.jewelYouFill = jewelYouFill
+      self.jewelPartyFill = jewelPartyFill ?? jewelYouFill
+      self.jewelOppFill = jewelOppFill
+      self.jewelInk = jewelInk
+      self.jewelBorder = jewelBorder
+    }
+
     public static let classicVellum = PinwheelStyle(
       id: StageCatalog.classicVellumPinwheelId,
       isDarkDial: false,
-      activeWedgeFill: Color(red: 1.0, green: 1.0, blue: 1.0),
-      baseWedgeFill: Color(red: 0.996, green: 0.965, blue: 0.933),
-      focusedWedgeFill: Color(red: 0.996, green: 0.953, blue: 0.918),
-      lockedWedgeFill: Color(red: 0.945, green: 0.941, blue: 0.925),
-      spokeStroke: Color(red: 0.267, green: 0.282, blue: 0.314).opacity(0.5),
-      focusedStroke: Color(red: 0.420, green: 0.145, blue: 0.020),
-      outerRimStroke: Color(red: 0.267, green: 0.282, blue: 0.314).opacity(0.55),
+      activeWedgeFill: Color(red: 0.998, green: 0.994, blue: 0.984),
+      baseWedgeFill: Color(red: 0.996, green: 0.984, blue: 0.965),
+      focusedWedgeFill: Color(red: 0.988, green: 0.961, blue: 0.902),
+      lockedWedgeFill: Color(red: 0.875, green: 0.867, blue: 0.843),
+      shutterFill: Color(red: 0.875, green: 0.867, blue: 0.843),
+      shutterHatchInk: Color(red: 0.212, green: 0.220, blue: 0.243),
+      spokeStroke: Color(red: 0.267, green: 0.282, blue: 0.314).opacity(0.55),
+      focusedStroke: Color(red: 0.078, green: 0.082, blue: 0.094),
+      outerRimStroke: Color(red: 0.267, green: 0.282, blue: 0.314).opacity(0.60),
       innerFiligreeStroke: Color(red: 0.729, green: 0.714, blue: 0.682).opacity(0.75),
       activeArcStroke: Color(red: 0.078, green: 0.082, blue: 0.094),
       activeTitleInk: Color(red: 0.067, green: 0.071, blue: 0.082),
-      lockedTitleInk: Color(red: 0.184, green: 0.196, blue: 0.224),
+      lockedTitleInk: Color(red: 0.110, green: 0.118, blue: 0.137),
       metaInk: Color(red: 0.157, green: 0.169, blue: 0.196),
-      baseMetaInk: Color(red: 0.384, green: 0.125, blue: 0.016),
-      winInk: Color(red: 0.020, green: 0.275, blue: 0.110),
-      loseInk: Color(red: 0.486, green: 0.039, blue: 0.039),
+      baseMetaInk: Color(red: 0.125, green: 0.114, blue: 0.106),
+      partyMetaInk: Color(red: 0.345, green: 0.216, blue: 0.012),
+      winInk: Color(red: 0.012, green: 0.192, blue: 0.082),
+      loseInk: Color(red: 0.145, green: 0.118, blue: 0.098),
       castPillBackground: Color(red: 0.067, green: 0.071, blue: 0.082),
       castPillInk: Color(red: 1.0, green: 1.0, blue: 1.0),
       hubOuterFill: Color(red: 1.0, green: 1.0, blue: 1.0),
@@ -1021,10 +966,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubInnerFill: Color(red: 0.988, green: 0.984, blue: 0.973),
       hubInnerStroke: Color(red: 0.353, green: 0.231, blue: 0.039),
       hubIconInk: Color(red: 0.067, green: 0.071, blue: 0.082),
-      hubHoldInk: Color(red: 0.384, green: 0.125, blue: 0.016),
+      hubHoldInk: Color(red: 0.125, green: 0.114, blue: 0.106),
       hubSparkleInk: Color(red: 0.353, green: 0.231, blue: 0.039),
-      jewelYouFill: Color(red: 0.541, green: 0.196, blue: 0.027),
-      jewelOppFill: Color(red: 0.071, green: 0.220, blue: 0.659),
+      jewelYouFill: Color(red: 0.125, green: 0.114, blue: 0.106),
+      jewelPartyFill: Color(red: 0.345, green: 0.216, blue: 0.012),
+      jewelOppFill: Color(red: 0.043, green: 0.255, blue: 0.294),
       jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
       jewelBorder: Color(red: 1.0, green: 1.0, blue: 1.0)
     )
@@ -1033,20 +979,23 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       id: StageCatalog.brassFiligreePinwheelId,
       isDarkDial: false,
       activeWedgeFill: Color(red: 0.992, green: 0.969, blue: 0.910),
-      baseWedgeFill: Color(red: 0.980, green: 0.922, blue: 0.788),
-      focusedWedgeFill: Color(red: 0.969, green: 0.890, blue: 0.714),
-      lockedWedgeFill: Color(red: 0.910, green: 0.867, blue: 0.776),
+      baseWedgeFill: Color(red: 0.984, green: 0.945, blue: 0.859),
+      focusedWedgeFill: Color(red: 0.973, green: 0.918, blue: 0.788),
+      lockedWedgeFill: Color(red: 0.875, green: 0.843, blue: 0.776),
+      shutterFill: Color(red: 0.875, green: 0.843, blue: 0.776),
+      shutterHatchInk: Color(red: 0.235, green: 0.184, blue: 0.118),
       spokeStroke: Color(red: 0.569, green: 0.424, blue: 0.165).opacity(0.70),
-      focusedStroke: Color(red: 0.404, green: 0.141, blue: 0.016),
+      focusedStroke: Color(red: 0.157, green: 0.114, blue: 0.075),
       outerRimStroke: Color(red: 0.569, green: 0.424, blue: 0.165),
       innerFiligreeStroke: Color(red: 0.745, green: 0.576, blue: 0.243),
       activeArcStroke: Color(red: 0.420, green: 0.282, blue: 0.047),
       activeTitleInk: Color(red: 0.086, green: 0.063, blue: 0.039),
-      lockedTitleInk: Color(red: 0.208, green: 0.165, blue: 0.106),
+      lockedTitleInk: Color(red: 0.114, green: 0.086, blue: 0.055),
       metaInk: Color(red: 0.176, green: 0.137, blue: 0.086),
-      baseMetaInk: Color(red: 0.376, green: 0.125, blue: 0.016),
-      winInk: Color(red: 0.020, green: 0.275, blue: 0.110),
-      loseInk: Color(red: 0.486, green: 0.039, blue: 0.039),
+      baseMetaInk: Color(red: 0.125, green: 0.114, blue: 0.106),
+      partyMetaInk: Color(red: 0.345, green: 0.216, blue: 0.012),
+      winInk: Color(red: 0.012, green: 0.192, blue: 0.082),
+      loseInk: Color(red: 0.145, green: 0.118, blue: 0.098),
       castPillBackground: Color(red: 0.141, green: 0.098, blue: 0.051),
       castPillInk: Color(red: 0.996, green: 0.976, blue: 0.918),
       hubOuterFill: Color(red: 0.980, green: 0.941, blue: 0.843),
@@ -1054,10 +1003,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubInnerFill: Color(red: 0.965, green: 0.922, blue: 0.816),
       hubInnerStroke: Color(red: 0.451, green: 0.306, blue: 0.055),
       hubIconInk: Color(red: 0.118, green: 0.082, blue: 0.039),
-      hubHoldInk: Color(red: 0.376, green: 0.125, blue: 0.016),
+      hubHoldInk: Color(red: 0.125, green: 0.114, blue: 0.106),
       hubSparkleInk: Color(red: 0.420, green: 0.282, blue: 0.047),
-      jewelYouFill: Color(red: 0.525, green: 0.192, blue: 0.024),
-      jewelOppFill: Color(red: 0.071, green: 0.212, blue: 0.620),
+      jewelYouFill: Color(red: 0.125, green: 0.114, blue: 0.106),
+      jewelPartyFill: Color(red: 0.345, green: 0.216, blue: 0.012),
+      jewelOppFill: Color(red: 0.035, green: 0.235, blue: 0.275),
       jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
       jewelBorder: Color(red: 0.992, green: 0.969, blue: 0.910)
     )
@@ -1065,21 +1015,24 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public static let gildedOpera = PinwheelStyle(
       id: StageCatalog.gildedOperaPinwheelId,
       isDarkDial: true,
-      activeWedgeFill: Color(red: 0.106, green: 0.125, blue: 0.224),
-      baseWedgeFill: Color(red: 0.161, green: 0.141, blue: 0.114),
-      focusedWedgeFill: Color(red: 0.208, green: 0.165, blue: 0.098),
-      lockedWedgeFill: Color(red: 0.071, green: 0.082, blue: 0.153),
+      activeWedgeFill: Color(red: 0.145, green: 0.173, blue: 0.294),
+      baseWedgeFill: Color(red: 0.165, green: 0.184, blue: 0.302),
+      focusedWedgeFill: Color(red: 0.180, green: 0.196, blue: 0.310),
+      lockedWedgeFill: Color(red: 0.051, green: 0.059, blue: 0.110),
+      shutterFill: Color(red: 0.051, green: 0.059, blue: 0.110),
+      shutterHatchInk: Color(red: 0.722, green: 0.624, blue: 0.388),
       spokeStroke: Color(red: 0.784, green: 0.624, blue: 0.298).opacity(0.65),
       focusedStroke: Color(red: 0.969, green: 0.808, blue: 0.427),
       outerRimStroke: Color(red: 0.847, green: 0.678, blue: 0.322),
       innerFiligreeStroke: Color(red: 0.941, green: 0.788, blue: 0.443).opacity(0.75),
       activeArcStroke: Color(red: 0.957, green: 0.788, blue: 0.400),
       activeTitleInk: Color(red: 0.984, green: 0.965, blue: 0.918),
-      lockedTitleInk: Color(red: 0.824, green: 0.816, blue: 0.859),
+      lockedTitleInk: Color(red: 0.863, green: 0.855, blue: 0.894),
       metaInk: Color(red: 0.922, green: 0.886, blue: 0.816),
-      baseMetaInk: Color(red: 0.984, green: 0.875, blue: 0.588),
+      baseMetaInk: Color(red: 0.965, green: 0.941, blue: 0.886),
+      partyMetaInk: Color(red: 0.961, green: 0.824, blue: 0.451),
       winInk: Color(red: 0.643, green: 0.965, blue: 0.773),
-      loseInk: Color(red: 1.000, green: 0.796, blue: 0.784),
+      loseInk: Color(red: 0.875, green: 0.847, blue: 0.804),
       castPillBackground: Color(red: 0.941, green: 0.792, blue: 0.435),
       castPillInk: Color(red: 0.055, green: 0.063, blue: 0.106),
       hubOuterFill: Color(red: 0.094, green: 0.110, blue: 0.196),
@@ -1087,13 +1040,47 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubInnerFill: Color(red: 0.157, green: 0.133, blue: 0.106),
       hubInnerStroke: Color(red: 0.941, green: 0.784, blue: 0.412),
       hubIconInk: Color(red: 0.984, green: 0.965, blue: 0.918),
-      hubHoldInk: Color(red: 0.984, green: 0.875, blue: 0.588),
+      hubHoldInk: Color(red: 0.945, green: 0.914, blue: 0.843),
       hubSparkleInk: Color(red: 0.969, green: 0.835, blue: 0.494),
-      jewelYouFill: Color(red: 0.922, green: 0.737, blue: 0.337),
-      jewelOppFill: Color(red: 0.541, green: 0.745, blue: 1.000),
+      jewelYouFill: Color(red: 0.945, green: 0.914, blue: 0.843),
+      jewelPartyFill: Color(red: 0.945, green: 0.788, blue: 0.384),
+      jewelOppFill: Color(red: 0.502, green: 0.859, blue: 0.902),
       jewelInk: Color(red: 0.055, green: 0.063, blue: 0.106),
-      jewelBorder: Color(red: 0.106, green: 0.125, blue: 0.224)
+      jewelBorder: Color(red: 0.145, green: 0.173, blue: 0.294)
     )
+
+    /// Newsprint ideology wash for lit (open) and selected (focused/locked-in) wedges.
+    /// Liberal/Radical = light blue -> deeper blue; Moderate = light purple;
+    /// Conservative/Reactionary = light red -> deeper red (dark opera uses nocturnal equivalents).
+    /// Every shade maintains strict WCAG AAA (>= 7.0:1) against all active wedge inks.
+    public func wedgeFill(for ideology: Ideology, isSelected: Bool) -> Color {
+      if isDarkDial {
+        return switch (ideology, isSelected) {
+        case (.radical, false): Color(red: 0.082, green: 0.137, blue: 0.259)
+        case (.radical, true): Color(red: 0.114, green: 0.188, blue: 0.341)
+        case (.liberal, false): Color(red: 0.098, green: 0.176, blue: 0.275)
+        case (.liberal, true): Color(red: 0.129, green: 0.227, blue: 0.345)
+        case (.moderate, false): Color(red: 0.165, green: 0.114, blue: 0.255)
+        case (.moderate, true): Color(red: 0.216, green: 0.149, blue: 0.325)
+        case (.conservative, false): Color(red: 0.243, green: 0.106, blue: 0.129)
+        case (.conservative, true): Color(red: 0.306, green: 0.133, blue: 0.161)
+        case (.reactionary, false): Color(red: 0.278, green: 0.082, blue: 0.106)
+        case (.reactionary, true): Color(red: 0.341, green: 0.102, blue: 0.133)
+        }
+      }
+      return switch (ideology, isSelected) {
+      case (.radical, false): Color(red: 0.835, green: 0.894, blue: 0.969)
+      case (.radical, true): Color(red: 0.757, green: 0.843, blue: 0.949)
+      case (.liberal, false): Color(red: 0.906, green: 0.949, blue: 0.988)
+      case (.liberal, true): Color(red: 0.831, green: 0.906, blue: 0.973)
+      case (.moderate, false): Color(red: 0.918, green: 0.886, blue: 0.973)
+      case (.moderate, true): Color(red: 0.859, green: 0.812, blue: 0.945)
+      case (.conservative, false): Color(red: 0.980, green: 0.902, blue: 0.898)
+      case (.conservative, true): Color(red: 0.957, green: 0.839, blue: 0.831)
+      case (.reactionary, false): Color(red: 0.953, green: 0.851, blue: 0.855)
+      case (.reactionary, true): Color(red: 0.929, green: 0.796, blue: 0.804)
+      }
+    }
   }
 
   public struct Typography: Equatable, Sendable {
@@ -1131,6 +1118,8 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let regularMaxWidth: CGFloat
     public let hairlineWidth: CGFloat
     public let minTapTarget: CGFloat
+    /// Near-square corner of Front-Page Gazette badges, chips and placards.
+    public let gazetteCornerRadius: CGFloat
 
     public static let standard = Metrics(
       sheetCornerRadius: 28,
@@ -1138,7 +1127,8 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       pillCornerRadius: 999,
       regularMaxWidth: 660,
       hairlineWidth: 1,
-      minTapTarget: 44
+      minTapTarget: 44,
+      gazetteCornerRadius: 2
     )
   }
 

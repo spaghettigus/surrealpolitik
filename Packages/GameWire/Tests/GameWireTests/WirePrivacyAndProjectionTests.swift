@@ -833,19 +833,19 @@ struct WirePrivacyAndProjectionTests {
     )
 
     // Explicit qualified partyId succeeds
-    let maverickResult = JoinQueueValidator.validate(
+    let hornedResult = JoinQueueValidator.validate(
       JoinQueue(
         bases: fullBases,
         look: .boarMagnate,
-        partyId: PoliticalPartyCatalog.grandMaverickCoalitionID
+        partyId: PoliticalPartyCatalog.hornedUpID
       ))
     #expect(
-      maverickResult
+      hornedResult
         == .valid(
           fullProfile,
           .boarMagnate,
           .standardBroadsheet,
-          PoliticalPartyCatalog.grandMaverickCoalition
+          PoliticalPartyCatalog.hornedUp
         )
     )
 
@@ -854,7 +854,7 @@ struct WirePrivacyAndProjectionTests {
       JoinQueue(
         bases: fullBases,
         look: .boarMagnate,
-        partyId: PoliticalPartyCatalog.breadAndBarricadesID
+        partyId: PoliticalPartyCatalog.witchesAndStitchesID
       ))
     #expect(unqualifiedResult == .invalidParty)
 
@@ -923,8 +923,8 @@ struct WirePrivacyAndProjectionTests {
     var rng = SeededRandomNumberGenerator(seed: 1926)
     let p1Profile = CategoryBaseProfile.uniform(.liberal)
     let p2Profile = CategoryBaseProfile.uniform(.conservative)
-    let p1Party = PoliticalPartyCatalog.civicLanternLeague
-    let p2Party = PoliticalPartyCatalog.brassLedgerUnion
+    let p1Party = PoliticalPartyCatalog.taurineThicknecks
+    let p2Party = PoliticalPartyCatalog.bleachedBrass
 
     let schedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &rng)
     let scheduled = WireProjector.scheduledCategories(in: schedule)

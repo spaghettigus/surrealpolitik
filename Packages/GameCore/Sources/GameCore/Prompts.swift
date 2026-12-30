@@ -56,6 +56,24 @@ public enum DebatePrompts {
       headline: "Will you mint sharp triangular coins for clumsy pockets?",
       detail: "Tailors warn sharp change shreds waistcoats faster than inflation."
     ),
+    DebatePrompt(
+      id: "accordion-interest-rates",
+      category: .monetarySurrealism,
+      headline: "Should central bank rates expand and shrink by brass accordion?",
+      detail: "Treasury soloists want monetary policy squeezed to a brisk waltz."
+    ),
+    DebatePrompt(
+      id: "velvet-tax-receipts",
+      category: .monetarySurrealism,
+      headline: "Will you print tax receipts on edible licorice parchment?",
+      detail: "Auditors complain taxpayers keep chewing through their deductions."
+    ),
+    DebatePrompt(
+      id: "monogrammed-nickel",
+      category: .monetarySurrealism,
+      headline: "Should every nickel carry the mayor's winking portrait?",
+      detail: "Mint engravers claim blinking coins deter frugal hoarding."
+    ),
 
     // MARK: - Impossible Transit
     DebatePrompt(
@@ -93,6 +111,24 @@ public enum DebatePrompts {
       category: .impossibleTransit,
       headline: "Will you pave Grand Boulevard in velvet trampolines?",
       detail: "Commuters bounce to work while hatmakers report record wind damage."
+    ),
+    DebatePrompt(
+      id: "swan-boat-subway",
+      category: .impossibleTransit,
+      headline: "Should flooded subway tunnels run pedal-powered brass swans?",
+      detail: "Transit commissioners promise scenic commutes and damp spats."
+    ),
+    DebatePrompt(
+      id: "stilt-express-lane",
+      category: .impossibleTransit,
+      headline: "Will you reserve the center lane for commuters on oak stilts?",
+      detail: "Stilt guilds argue elevated strides cut rush-hour bottlenecks."
+    ),
+    DebatePrompt(
+      id: "accordion-drawbridge",
+      category: .impossibleTransit,
+      headline: "Should the harbor bridge fold like a concertina for tugboats?",
+      detail: "Engineers vow musical crossings whenever tall barges pass."
     ),
 
     // MARK: - Public Spectacle
@@ -132,6 +168,24 @@ public enum DebatePrompts {
       headline: "Should theatergoers blow a kazoo fanfare before sneezing?",
       detail: "Etiquette guilds insist brass warning trills protect theater acoustics."
     ),
+    DebatePrompt(
+      id: "confetti-street-sweeping",
+      category: .publicSpectacle,
+      headline: "Will you replace rain gutters with brass confetti cannons?",
+      detail: "Festival boards insist wet parades deserve dry ticker tape."
+    ),
+    DebatePrompt(
+      id: "echo-licensing",
+      category: .publicSpectacle,
+      headline: "Should grand plazas license every dramatic opera echo?",
+      detail: "Acoustic wardens want unpaid reverberations capped at two."
+    ),
+    DebatePrompt(
+      id: "megaphone-quiet-hour",
+      category: .publicSpectacle,
+      headline: "Will you enforce afternoon naps by brass megaphone chorus?",
+      detail: "Civic heralds plan to shout lullabies from every clocktower."
+    ),
 
     // MARK: - Parlor Bureaucracy
     DebatePrompt(
@@ -169,6 +223,24 @@ public enum DebatePrompts {
       category: .parlorBureaucracy,
       headline: "Should clerks fine floor sighs louder than a brass tuba?",
       detail: "Clerks carry acoustic horns to bill melodramatic floor speeches."
+    ),
+    DebatePrompt(
+      id: "wax-seal-weight-limit",
+      category: .parlorBureaucracy,
+      headline: "Should ministerial wax seals weigh no more than a teacup?",
+      detail: "Couriers report sprained wrists from ceremonial brick-sized seals."
+    ),
+    DebatePrompt(
+      id: "teacup-quorum",
+      category: .parlorBureaucracy,
+      headline: "Will you count empty porcelain teacups toward chamber quorum?",
+      detail: "Whips argue warm saucers prove a deputy was just in the room."
+    ),
+    DebatePrompt(
+      id: "stovepipe-filing-cabinet",
+      category: .parlorBureaucracy,
+      headline: "Should clerks store city charters inside tall stovepipe hats?",
+      detail: "Archivists claim wearable ledgers speed up floor amendments."
     ),
 
     // MARK: - Celestial Customs
@@ -208,6 +280,24 @@ public enum DebatePrompts {
       headline: "Should rooftop wishers pay a deposit on falling stars?",
       detail: "Wishing committees demand brass receipts before granting rooftop wishes."
     ),
+    DebatePrompt(
+      id: "thunder-import-duty",
+      category: .celestialCustoms,
+      headline: "Should foreign thunderclaps pay an acoustic border tariff?",
+      detail: "Border wardens want rolling storms weighed by brass barometer."
+    ),
+    DebatePrompt(
+      id: "rainbow-right-of-way",
+      category: .celestialCustoms,
+      headline: "Will you auction municipal billboards across harbor rainbows?",
+      detail: "Advertisers bid for violet arches while painters threaten strikes."
+    ),
+    DebatePrompt(
+      id: "fog-bottling-monopoly",
+      category: .celestialCustoms,
+      headline: "Should the customs house monopolize bottled midnight fog?",
+      detail: "Smugglers already peddle unlicensed harbor mist to inland salons."
+    ),
   ]
 
   public static func prompts(
@@ -240,7 +330,8 @@ public enum DebatePrompts {
     totalStandardTurns: Int? = nil,
     suddenDeathTurns: Int = 3,
     using rng: inout some RandomNumberGenerator,
-    from pool: [DebatePrompt] = all
+    from pool: [DebatePrompt] = all,
+    excludedPromptIds: Set<String> = []
   ) -> TopicSchedule {
     let availableCategories = TopicCategory.allCases.filter { category in
       pool.contains { $0.category == category }
@@ -270,9 +361,14 @@ public enum DebatePrompts {
 
         let countForBlock = min(perBlockLimit, remainingTurns)
         let categoryPool = prompts(for: category, from: pool)
+        let unseenInCategory = categoryPool.filter {
+          !usedPromptIDs.contains($0.id) && !excludedPromptIds.contains($0.id)
+        }
         let unusedInCategory = categoryPool.filter { !usedPromptIDs.contains($0.id) }
         let sourcePool =
-          if !unusedInCategory.isEmpty {
+          if !unseenInCategory.isEmpty {
+            unseenInCategory
+          } else if !unusedInCategory.isEmpty {
             unusedInCategory
           } else if !categoryPool.isEmpty {
             categoryPool
@@ -301,9 +397,14 @@ public enum DebatePrompts {
       blocks.last?.category ?? shuffledCategories.first ?? .monetarySurrealism
 
     let sdCategoryPool = prompts(for: suddenDeathCategory, from: pool)
+    let unseenSDPool = sdCategoryPool.filter {
+      !usedPromptIDs.contains($0.id) && !excludedPromptIds.contains($0.id)
+    }
     let unusedSDPool = sdCategoryPool.filter { !usedPromptIDs.contains($0.id) }
     let sdSourcePool =
-      if !unusedSDPool.isEmpty {
+      if !unseenSDPool.isEmpty {
+        unseenSDPool
+      } else if !unusedSDPool.isEmpty {
         unusedSDPool
       } else if !sdCategoryPool.isEmpty {
         sdCategoryPool

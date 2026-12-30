@@ -49,14 +49,29 @@ public enum MatchReducer {
         next.pendingP2Move = ideology
       }
 
-      guard next.pendingP1Move != nil, next.pendingP2Move != nil else {
-        return (next, nil)
+      if next.pendingP1Move != nil, next.pendingP2Move != nil {
+        return resolveCurrentTurn(
+          state: next,
+          turnIndex: turnIndex,
+          isSuddenDeath: isSuddenDeath,
+          p1AutoPick: false,
+          p2AutoPick: false
+        )
       }
-      return resolveCurrentTurn(
-        state: next,
-        turnIndex: turnIndex,
-        isSuddenDeath: isSuddenDeath
-      )
+
+      if next.rules.autoPickOnTimeout && next.isFastForwardAutoPick(for: seat.opponent) {
+        let p1Auto = next.pendingP1Move == nil
+        let p2Auto = next.pendingP2Move == nil
+        return resolveCurrentTurn(
+          state: next,
+          turnIndex: turnIndex,
+          isSuddenDeath: isSuddenDeath,
+          p1AutoPick: p1Auto,
+          p2AutoPick: p2Auto
+        )
+      }
+
+      return (next, nil)
 
     case .forfeit(let seat, _):
       next.pendingP1Move = nil
@@ -67,10 +82,14 @@ public enum MatchReducer {
       return (next, nil)
 
     case .turnTimedOut:
+      let p1Auto = next.rules.autoPickOnTimeout && next.pendingP1Move == nil
+      let p2Auto = next.rules.autoPickOnTimeout && next.pendingP2Move == nil
       return resolveCurrentTurn(
         state: next,
         turnIndex: turnIndex,
-        isSuddenDeath: isSuddenDeath
+        isSuddenDeath: isSuddenDeath,
+        p1AutoPick: p1Auto,
+        p2AutoPick: p2Auto
       )
     }
   }
@@ -78,11 +97,13 @@ public enum MatchReducer {
   private static func resolveCurrentTurn(
     state: MatchState,
     turnIndex: Int,
-    isSuddenDeath: Bool
+    isSuddenDeath: Bool,
+    p1AutoPick: Bool,
+    p2AutoPick: Bool
   ) -> (state: MatchState, resolution: TurnResolution?) {
     var next = state
-    let p1Move = next.pendingP1Move
-    let p2Move = next.pendingP2Move
+    let p1Move: Ideology? = p1AutoPick ? next.p1Anchor : next.pendingP1Move
+    let p2Move: Ideology? = p2AutoPick ? next.p2Anchor : next.pendingP2Move
     let category = next.currentCategory
     let p1Base = next.currentP1Base
     let p2Base = next.currentP2Base
@@ -116,17 +137,28 @@ public enum MatchReducer {
       p1DeltaHalfPoints: score.p1HalfPoints,
       p2DeltaHalfPoints: score.p2HalfPoints,
       p1TotalHalfPoints: next.p1HalfPoints,
-      p2TotalHalfPoints: next.p2HalfPoints
+      p2TotalHalfPoints: next.p2HalfPoints,
+      p1IsAutoPick: p1AutoPick,
+      p2IsAutoPick: p2AutoPick
     )
 
     next.history.append(resolution)
     next.pendingP1Move = nil
     next.pendingP2Move = nil
 
-    next.p1ConsecutiveMisses = p1Move == nil ? next.p1ConsecutiveMisses + 1 : 0
-    next.p2ConsecutiveMisses = p2Move == nil ? next.p2ConsecutiveMisses + 1 : 0
+    if next.rules.autoPickOnTimeout {
+      next.p1ConsecutiveAutoPicks = p1AutoPick ? next.p1ConsecutiveAutoPicks + 1 : 0
+      next.p2ConsecutiveAutoPicks = p2AutoPick ? next.p2ConsecutiveAutoPicks + 1 : 0
+      next.p1ConsecutiveMisses = next.p1ConsecutiveAutoPicks
+      next.p2ConsecutiveMisses = next.p2ConsecutiveAutoPicks
+    } else {
+      next.p1ConsecutiveMisses = p1Move == nil ? next.p1ConsecutiveMisses + 1 : 0
+      next.p2ConsecutiveMisses = p2Move == nil ? next.p2ConsecutiveMisses + 1 : 0
+      next.p1ConsecutiveAutoPicks = 0
+      next.p2ConsecutiveAutoPicks = 0
+    }
 
-    // A forfeit for missed turns outranks the score, even on the final turn.
+    // Legacy v3 missed-turn forfeit outranks the score, even on the final turn.
     if let limit = next.rules.forfeitAfterConsecutiveMisses, limit > 0 {
       let p1Forfeited = next.p1ConsecutiveMisses >= limit
       let p2Forfeited = next.p2ConsecutiveMisses >= limit
@@ -148,32 +180,86 @@ public enum MatchReducer {
       }
     }
 
+    // v4: if both players are simultaneously in fast-forward absent state, end immediately as double forfeit.
+    if next.rules.autoPickOnTimeout
+      && next.isFastForwardAutoPick(for: .playerOne)
+      && next.isFastForwardAutoPick(for: .playerTwo)
+    {
+      next.phase = .finished(.draw)
+      next.endReason = .doubleForfeit
+      next.forfeitedBy = nil
+      return (next, resolution)
+    }
+
+    let reachedTarget =
+      if let target = next.rules.targetHalfPoints, target > 0 {
+        (next.p1HalfPoints >= target || next.p2HalfPoints >= target)
+          && next.p1HalfPoints != next.p2HalfPoints
+      } else {
+        false
+      }
+
     let nextTurnIndex = turnIndex + 1
-    if !isSuddenDeath {
+    var reachedTerminalFinish = false
+
+    if reachedTarget {
+      reachedTerminalFinish = true
+    } else if !isSuddenDeath {
       if nextTurnIndex < next.rules.standardTurns {
         next.phase = .awaitingMoves(turnIndex: nextTurnIndex, isSuddenDeath: false)
       } else if next.p1HalfPoints != next.p2HalfPoints {
-        let winner: PlayerSeat = next.p1HalfPoints > next.p2HalfPoints ? .playerOne : .playerTwo
-        next.phase = .finished(.winner(winner))
+        reachedTerminalFinish = true
       } else if next.rules.maxSuddenDeathTurns > 0 {
         next.phase = .awaitingMoves(turnIndex: nextTurnIndex, isSuddenDeath: true)
       } else {
-        next.phase = .finished(.draw)
+        reachedTerminalFinish = true
       }
     } else {
       if next.p1HalfPoints != next.p2HalfPoints {
-        let winner: PlayerSeat = next.p1HalfPoints > next.p2HalfPoints ? .playerOne : .playerTwo
-        next.phase = .finished(.winner(winner))
+        reachedTerminalFinish = true
       } else if nextTurnIndex < next.rules.maxTotalTurns {
         next.phase = .awaitingMoves(turnIndex: nextTurnIndex, isSuddenDeath: true)
       } else {
-        next.phase = .finished(.draw)
+        reachedTerminalFinish = true
       }
     }
 
-    if next.isFinished {
-      next.endReason = .completed
-      next.forfeitedBy = nil
+    if reachedTerminalFinish {
+      if next.rules.autoPickOnTimeout {
+        let p1Absent = next.isFastForwardAutoPick(for: .playerOne)
+        let p2Absent = next.isFastForwardAutoPick(for: .playerTwo)
+        if p1Absent && p2Absent {
+          next.phase = .finished(.draw)
+          next.endReason = .doubleForfeit
+          next.forfeitedBy = nil
+        } else if p1Absent {
+          next.phase = .finished(.winner(.playerTwo))
+          next.endReason = .forfeitMissedTurns
+          next.forfeitedBy = .playerOne
+        } else if p2Absent {
+          next.phase = .finished(.winner(.playerOne))
+          next.endReason = .forfeitMissedTurns
+          next.forfeitedBy = .playerTwo
+        } else if next.p1HalfPoints != next.p2HalfPoints {
+          let winner: PlayerSeat = next.p1HalfPoints > next.p2HalfPoints ? .playerOne : .playerTwo
+          next.phase = .finished(.winner(winner))
+          next.endReason = .completed
+          next.forfeitedBy = nil
+        } else {
+          next.phase = .finished(.draw)
+          next.endReason = .completed
+          next.forfeitedBy = nil
+        }
+      } else {
+        if next.p1HalfPoints != next.p2HalfPoints {
+          let winner: PlayerSeat = next.p1HalfPoints > next.p2HalfPoints ? .playerOne : .playerTwo
+          next.phase = .finished(.winner(winner))
+        } else {
+          next.phase = .finished(.draw)
+        }
+        next.endReason = .completed
+        next.forfeitedBy = nil
+      }
     }
 
     return (next, resolution)

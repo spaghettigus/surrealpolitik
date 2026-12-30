@@ -64,6 +64,7 @@ public struct ClientLastMatch: Equatable, Hashable, Sendable {
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
   public let finishedAt: Date
+  public let electionResult: ClientMatchElectionResult?
 
   public init(
     matchId: UUID,
@@ -74,7 +75,8 @@ public struct ClientLastMatch: Equatable, Hashable, Sendable {
     opponentLook: CandidateLook? = nil,
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int,
-    finishedAt: Date
+    finishedAt: Date,
+    electionResult: ClientMatchElectionResult? = nil
   ) {
     self.matchId = matchId
     self.outcome = outcome
@@ -85,6 +87,7 @@ public struct ClientLastMatch: Equatable, Hashable, Sendable {
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
     self.finishedAt = finishedAt
+    self.electionResult = electionResult
   }
 }
 
@@ -274,6 +277,7 @@ public struct ClientMatchBoard: Equatable, Sendable {
   public let series: ClientRematchSeries?
   public let opponentReportCard: PlayerReportCard?
   public let opponentStageLook: StageLook?
+  public let electionBanner: ClientMatchElectionBanner?
 
   public init(
     visibleState: PlayerVisibleMatchState,
@@ -290,7 +294,8 @@ public struct ClientMatchBoard: Equatable, Sendable {
     opponentComputerDifficulty: ComputerMatchDifficulty? = nil,
     series: ClientRematchSeries? = nil,
     opponentReportCard: PlayerReportCard? = nil,
-    opponentStageLook: StageLook? = nil
+    opponentStageLook: StageLook? = nil,
+    electionBanner: ClientMatchElectionBanner? = nil
   ) {
     self.visibleState = visibleState
     self.rules = rules
@@ -307,6 +312,7 @@ public struct ClientMatchBoard: Equatable, Sendable {
     self.series = series
     self.opponentReportCard = opponentReportCard
     self.opponentStageLook = opponentStageLook
+    self.electionBanner = electionBanner
   }
 }
 
@@ -331,6 +337,7 @@ public struct ClientMatchFinished: Equatable, Hashable, Sendable {
   public let series: ClientRematchSeries?
   public let rematchWindowMs: Int?
   public let opponentIsComputer: Bool
+  public let electionResult: ClientMatchElectionResult?
 
   public init(
     outcome: ClientMatchOutcome,
@@ -341,7 +348,8 @@ public struct ClientMatchFinished: Equatable, Hashable, Sendable {
     yourRating: ClientRatingChange? = nil,
     series: ClientRematchSeries? = nil,
     rematchWindowMs: Int? = nil,
-    opponentIsComputer: Bool = false
+    opponentIsComputer: Bool = false,
+    electionResult: ClientMatchElectionResult? = nil
   ) {
     self.outcome = outcome
     self.reason = reason
@@ -352,6 +360,7 @@ public struct ClientMatchFinished: Equatable, Hashable, Sendable {
     self.series = series
     self.rematchWindowMs = rematchWindowMs
     self.opponentIsComputer = opponentIsComputer
+    self.electionResult = electionResult
   }
 }
 
@@ -591,7 +600,8 @@ extension ClientLastMatch {
       opponentLook: wire.opponentLook,
       yourTotalHalfPoints: wire.yourTotalHalfPoints,
       opponentTotalHalfPoints: wire.opponentTotalHalfPoints,
-      finishedAt: wire.finishedAt
+      finishedAt: wire.finishedAt,
+      electionResult: wire.electionResult.map(ClientMatchElectionResult.init(wire:))
     )
   }
 }
@@ -693,6 +703,12 @@ extension ClientHTTPErrorCode {
     case .reportAlreadySubmitted: self = .reportAlreadySubmitted
     case .userBlocked: self = .userBlocked
     case .internalError: self = .internalError
+    case .challengeNotFound: self = .challengeNotFound
+    case .challengeExpired: self = .challengeExpired
+    case .cannotChallengeSelf: self = .cannotChallengeSelf
+    case .partySwitchDenied: self = .partySwitchDenied
+    case .filingFreezeActive: self = .filingFreezeActive
+    case .frontrunnerEmbargo: self = .frontrunnerEmbargo
     case .unknown(let raw): self = .unknown(raw)
     }
   }

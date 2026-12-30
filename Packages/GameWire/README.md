@@ -12,7 +12,8 @@ ends encode and decode with the same code.
 | `ClientMessage`, `ServerMessage` | Every WebSocket message each side may send, by `type`. |
 | `WirePayloads` | What the WebSocket messages carry, including optional stage names on `WireMatchSetup`. |
 | `WireEnums` | Reasons, error codes, outcomes and the match phase. |
-| `WireProjector` | Turns a `MatchState` into what one seat may see. `JoinQueueValidator` checks a request to queue. |
+| `WireProjector` | Turns a `MatchState` into what one seat may see. `JoinQueueValidator` checks a request to queue, and `FriendChallengeRequestValidator` holds challenge create and accept to the same checks. |
+| `ElectionAndFriendModels` | Party election standings, party switching and six-character friend challenge HTTP DTOs, plus the optional `electionBanner` (`WireMatchSetup`) and `electionResult` (`MatchFinished`). |
 | `HTTPModels` | Typed HTTP request and response DTOs for auth, account, consent, Content Passes (`PassStatusResponse`, `SetActivePassRequest`, `VerifyPurchaseRequest`), `LastMatchSummary`, `HTTPErrorResponse`, and `WireJSON`. |
 | `LeagueModels` | Typed HTTP response DTOs for seasonal badges, leaderboard, Hall of Fame, and the 4 meta reports. |
 | `StatsAndModerationModels` | Typed HTTP and scouting DTOs for `WirePlayerReportCard` (10-match privacy guard), `WireRatingHistoryPoint`, `WireYourStatsResponse`, `WirePlayerProfileResponse`, and Apple Guideline 1.2 UGC report/block payloads. |
@@ -45,7 +46,7 @@ ends encode and decode with the same code.
 - Always encode and decode HTTP payloads with `WireJSON.makeEncoder()` and
   `WireJSON.makeDecoder()`, which configure `.iso8601` dates and `.withoutEscapingSlashes` so Vapor
   and iOS `URLSession` never disagree on date encoding.
-- `HTTPErrorCode` decodes unknown codes to `.unknown(String)` just like socket enums.
+- `HTTPErrorCode` decodes unknown codes to `.unknown(String)` just like socket enums, and uses camelCase raw values across all shipped codes.
 
 ## Old and new versions together
 

@@ -315,6 +315,51 @@ final class FlakyStore: MatchStore {
     try await base.countPriorRatedSeriesLast24h(
       between: a, and: b, excludingSeriesId: excludingSeriesId)
   }
+  func loadLatestPartyMultiplierRanks() async throws -> (snapshotId: Int64?, ranks: [String: Int]) {
+    try await base.loadLatestPartyMultiplierRanks()
+  }
+  func loadElectionStandings(seasonId: String?, viewerUserId: UUID) async throws
+    -> ElectionStandingsResponse
+  {
+    try await base.loadElectionStandings(seasonId: seasonId, viewerUserId: viewerUserId)
+  }
+  func switchParty(userId: UUID, partyId: String, bases: CategoryBaseProfile) async throws
+    -> SwitchPartyResponse
+  {
+    try await base.switchParty(userId: userId, partyId: partyId, bases: bases)
+  }
+  func createFriendChallenge(
+    challengerId: UUID, bases: CategoryBaseProfile, partyId: String, look: CandidateLook,
+    stageLook: StageLook?
+  ) async throws -> CreateFriendChallengeResponse {
+    try await base.createFriendChallenge(
+      challengerId: challengerId, bases: bases, partyId: partyId, look: look, stageLook: stageLook)
+  }
+  func loadFriendChallengeStatus(code: String, viewerUserId: UUID) async throws
+    -> (response: FriendChallengeStatusResponse, etag: String)
+  {
+    try await base.loadFriendChallengeStatus(code: code, viewerUserId: viewerUserId)
+  }
+  func acceptFriendChallenge(
+    code: String, redeemerId: UUID, bases: CategoryBaseProfile, partyId: String,
+    look: CandidateLook, stageLook: StageLook?, ownerInstance: UUID, rules: RuleSet,
+    schedule: TopicSchedule, stageHostSeat: PlayerSeat?, introMs: Int, revealMs: Int, graceMs: Int
+  ) async throws -> AcceptFriendChallengeResponse {
+    try await base.acceptFriendChallenge(
+      code: code, redeemerId: redeemerId, bases: bases, partyId: partyId, look: look,
+      stageLook: stageLook, ownerInstance: ownerInstance, rules: rules, schedule: schedule,
+      stageHostSeat: stageHostSeat, introMs: introMs, revealMs: revealMs, graceMs: graceMs)
+  }
+  func cancelFriendChallenge(code: String, challengerId: UUID) async throws {
+    try await base.cancelFriendChallenge(code: code, challengerId: challengerId)
+  }
+  func markSeatJoined(matchId: UUID, roomEpoch: Int, seat: PlayerSeat) async throws {
+    try await base.markSeatJoined(matchId: matchId, roomEpoch: roomEpoch, seat: seat)
+  }
+  @discardableResult
+  func purgeExpiredFriendChallenges() async throws -> Int {
+    try await base.purgeExpiredFriendChallenges()
+  }
   #if DEBUG
     func createDebugTestSession(
       handle: String, withConsent: Bool, sessionTokenHash: Data, sessionLifetimeDays: Int
@@ -324,6 +369,10 @@ final class FlakyStore: MatchStore {
         sessionLifetimeDays: sessionLifetimeDays)
     }
   #endif
+}
+
+private final class JoinPartyAlternator: Sendable {
+  let state = Mutex<[UUID: JoinQueue]>([:])
 }
 
 /// The whole engine on a test clock and the in-memory store.
@@ -337,6 +386,7 @@ struct Engine {
   let config = ConnectionConfig()
   let logger = Logger(label: "engine-tests")
   let rules: RuleSet
+  private let joinParties = JoinPartyAlternator()
 
   init(
     rules: RuleSet = .legacyV3Online,
@@ -378,8 +428,21 @@ struct Engine {
     return gate
   }
 
-  func join(_ user: UUID, on channel: FakeOutboundChannel, seq: Int = 1) async {
-    await matchmaker.joinQueue(userId: user, channel: channel, join: .valid, clientSeq: seq)
+  func join(
+    _ user: UUID, on channel: FakeOutboundChannel, seq: Int = 1, join: JoinQueue? = nil
+  ) async {
+    let resolved: JoinQueue
+    if let join {
+      resolved = join
+    } else {
+      resolved = joinParties.state.withLock { map in
+        if let existing = map[user] { return existing }
+        let pick: JoinQueue = map.count.isMultiple(of: 2) ? .valid : .validAlternate
+        map[user] = pick
+        return pick
+      }
+    }
+    await matchmaker.joinQueue(userId: user, channel: channel, join: resolved, clientSeq: seq)
   }
 
   /// A running room whose players have both read `matchFound`. Every base is Moderate.
@@ -422,6 +485,8 @@ struct LiveMatch {
 extension JoinQueue {
   static let valid = JoinQueue(
     bases: CategoryBaseProfile.uniform(.moderate).bases, look: .boarMagnate)
+  static let validAlternate = JoinQueue(
+    bases: CategoryBaseProfile.uniform(.conservative).bases, look: .vultureSenator)
 }
 
 extension ServerMessage {

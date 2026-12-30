@@ -41,8 +41,13 @@ public actor OrphanSweep<C: Clock> where C.Duration == Duration {
     loop = nil
   }
 
-  /// One pass over the matches that are past their deadline.
+  /// One pass over the matches that are past their deadline, plus scrubbing lapsed friend invites.
   public func sweepOnce() async {
+    do {
+      _ = try await store.purgeExpiredFriendChallenges()
+    } catch {
+      logger.error("Expired friend challenge purge failed: \(String(reflecting: error))")
+    }
     do {
       let orphans = try await store.findOrphanedMatches(
         slackSeconds: config.orphanSlackSeconds, limit: 50)

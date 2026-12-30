@@ -256,7 +256,7 @@ extension PostgresSuite {
         let tokens = [try await server.addPlayer(), try await server.addPlayer()]
         let (a, b) = (try await server.connect(tokens[0]), try await server.connect(tokens[1]))
         try await a.send(.joinQueue(.valid), seq: 1)
-        try await b.send(.joinQueue(.valid), seq: 1)
+        try await b.send(.joinQueue(.validAlternate), seq: 1)
         _ = try await b.next("matchFound")
         _ = try await a.next("matchFound")
         try await a.send(.submitMove(SubmitMove(turnIndex: 0, ideology: .liberal)), seq: 2)

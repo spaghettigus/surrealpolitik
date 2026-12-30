@@ -33,6 +33,13 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case playerNotFound
   case cannotReportSelf
   case reportAlreadySubmitted
+  case invalidParty
+  case challengeNotFound
+  case challengeExpired
+  case cannotChallengeSelf
+  case partySwitchDenied(PartySwitchDecision)
+  case queueCooldown(remainingSeconds: Int)
+  case unownedItem([String: String])
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -136,6 +143,40 @@ public protocol MatchStore: Sendable {
   func areUsersBlocked(_ a: UUID, _ b: UUID) async throws -> Bool
   func countPriorRatedSeriesLast24h(between a: UUID, and b: UUID, excludingSeriesId: UUID?)
     async throws -> Int
+
+  func loadLatestPartyMultiplierRanks() async throws -> (snapshotId: Int64?, ranks: [String: Int])
+  func loadElectionStandings(seasonId: String?, viewerUserId: UUID) async throws
+    -> ElectionStandingsResponse
+  func switchParty(userId: UUID, partyId: String, bases: CategoryBaseProfile) async throws
+    -> SwitchPartyResponse
+  func createFriendChallenge(
+    challengerId: UUID,
+    bases: CategoryBaseProfile,
+    partyId: String,
+    look: CandidateLook,
+    stageLook: StageLook?
+  ) async throws -> CreateFriendChallengeResponse
+  func loadFriendChallengeStatus(code: String, viewerUserId: UUID) async throws
+    -> (response: FriendChallengeStatusResponse, etag: String)
+  func acceptFriendChallenge(
+    code: String,
+    redeemerId: UUID,
+    bases: CategoryBaseProfile,
+    partyId: String,
+    look: CandidateLook,
+    stageLook: StageLook?,
+    ownerInstance: UUID,
+    rules: RuleSet,
+    schedule: TopicSchedule,
+    stageHostSeat: PlayerSeat?,
+    introMs: Int,
+    revealMs: Int,
+    graceMs: Int
+  ) async throws -> AcceptFriendChallengeResponse
+  func cancelFriendChallenge(code: String, challengerId: UUID) async throws
+  func markSeatJoined(matchId: UUID, roomEpoch: Int, seat: PlayerSeat) async throws
+  @discardableResult
+  func purgeExpiredFriendChallenges() async throws -> Int
 
   #if DEBUG
     func createDebugTestSession(

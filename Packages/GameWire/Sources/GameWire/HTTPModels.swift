@@ -148,6 +148,7 @@ public struct LastMatchSummary: Codable, Hashable, Sendable {
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
   public let finishedAt: Date
+  public let electionResult: WireMatchElectionResult?
 
   public init(
     matchId: UUID,
@@ -158,7 +159,8 @@ public struct LastMatchSummary: Codable, Hashable, Sendable {
     opponentLook: CandidateLook? = nil,
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int,
-    finishedAt: Date
+    finishedAt: Date,
+    electionResult: WireMatchElectionResult? = nil
   ) {
     self.matchId = matchId
     self.outcome = outcome
@@ -169,6 +171,7 @@ public struct LastMatchSummary: Codable, Hashable, Sendable {
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
     self.finishedAt = WireJSON.truncateToWholeSecond(finishedAt)
+    self.electionResult = electionResult
   }
 }
 
@@ -217,6 +220,12 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
   case reportAlreadySubmitted
   case userBlocked
   case internalError
+  case challengeNotFound
+  case challengeExpired
+  case cannotChallengeSelf
+  case partySwitchDenied
+  case filingFreezeActive
+  case frontrunnerEmbargo
   case unknown(String)
 
   public var rawValue: String {
@@ -246,6 +255,12 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case .reportAlreadySubmitted: "reportAlreadySubmitted"
     case .userBlocked: "userBlocked"
     case .internalError: "internalError"
+    case .challengeNotFound: "challengeNotFound"
+    case .challengeExpired: "challengeExpired"
+    case .cannotChallengeSelf: "cannotChallengeSelf"
+    case .partySwitchDenied: "partySwitchDenied"
+    case .filingFreezeActive: "filingFreezeActive"
+    case .frontrunnerEmbargo: "frontrunnerEmbargo"
     case .unknown(let value): value
     }
   }
@@ -277,6 +292,12 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case "reportAlreadySubmitted": self = .reportAlreadySubmitted
     case "userBlocked": self = .userBlocked
     case "internalError": self = .internalError
+    case "challengeNotFound": self = .challengeNotFound
+    case "challengeExpired": self = .challengeExpired
+    case "cannotChallengeSelf": self = .cannotChallengeSelf
+    case "partySwitchDenied": self = .partySwitchDenied
+    case "filingFreezeActive": self = .filingFreezeActive
+    case "frontrunnerEmbargo": self = .frontrunnerEmbargo
     default: self = .unknown(rawValue)
     }
   }

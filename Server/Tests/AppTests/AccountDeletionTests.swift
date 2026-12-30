@@ -760,10 +760,10 @@ extension PostgresSuite {
 
           #expect(try await ch1.next("queueLeft") == .queueLeft(QueueLeft(reason: .requested)))
 
-          // A second player joining must NOT pair with the deleted user.
+          // A second player (opposing party) joining must NOT pair with the deleted user.
           let ch2 = FakeOutboundChannel()
           await runtime.matchmaker.joinQueue(
-            userId: user2, channel: ch2, join: .valid, clientSeq: 1)
+            userId: user2, channel: ch2, join: .validAlternate, clientSeq: 1)
           #expect(try await ch2.next("queueStatus").type == "queueStatus")
           #expect(try await runtime.store.findActiveMatch(for: user2) == nil)
           await runtime.matchmaker.leaveQueue(userId: user2, connectionId: ch2.id)

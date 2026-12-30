@@ -75,7 +75,8 @@ internal struct WireStateAssembler: Sendable {
       opponentComputerDifficulty: setup.opponentComputerDifficulty?.coreDifficulty,
       series: setup.series.map(ClientRematchSeries.init(wire:)),
       opponentReportCard: setup.opponentReportCard?.coreReportCard,
-      opponentStageLook: setup.opponentStageLook
+      opponentStageLook: setup.opponentStageLook,
+      electionBanner: setup.electionBanner.map(ClientMatchElectionBanner.init(wire:))
     )
     self.currentBoard = board
     return board
@@ -120,7 +121,8 @@ internal struct WireStateAssembler: Sendable {
       opponentComputerDifficulty: existing.opponentComputerDifficulty,
       series: existing.series,
       opponentReportCard: existing.opponentReportCard,
-      opponentStageLook: existing.opponentStageLook
+      opponentStageLook: existing.opponentStageLook,
+      electionBanner: existing.electionBanner
     )
     self.currentBoard = board
     return (resolution, board)
@@ -185,7 +187,8 @@ internal struct WireStateAssembler: Sendable {
       opponentComputerDifficulty: existing.opponentComputerDifficulty,
       series: matchFinished.series.map(ClientRematchSeries.init(wire:)) ?? existing.series,
       opponentReportCard: existing.opponentReportCard,
-      opponentStageLook: existing.opponentStageLook
+      opponentStageLook: existing.opponentStageLook,
+      electionBanner: existing.electionBanner
     )
     self.currentBoard = board
     return board
@@ -242,7 +245,8 @@ internal struct WireStateAssembler: Sendable {
       opponentComputerDifficulty: existing.opponentComputerDifficulty,
       series: existing.series,
       opponentReportCard: existing.opponentReportCard,
-      opponentStageLook: existing.opponentStageLook
+      opponentStageLook: existing.opponentStageLook,
+      electionBanner: existing.electionBanner
     )
     self.currentBoard = board
     return board
@@ -299,7 +303,8 @@ internal struct WireStateAssembler: Sendable {
       opponentComputerDifficulty: existing.opponentComputerDifficulty,
       series: existing.series,
       opponentReportCard: existing.opponentReportCard,
-      opponentStageLook: existing.opponentStageLook
+      opponentStageLook: existing.opponentStageLook,
+      electionBanner: existing.electionBanner
     )
     self.currentBoard = board
     return board
@@ -323,7 +328,8 @@ internal struct WireStateAssembler: Sendable {
       opponentComputerDifficulty: existing.opponentComputerDifficulty,
       series: existing.series,
       opponentReportCard: existing.opponentReportCard,
-      opponentStageLook: existing.opponentStageLook
+      opponentStageLook: existing.opponentStageLook,
+      electionBanner: existing.electionBanner
     )
     self.currentBoard = board
     return board

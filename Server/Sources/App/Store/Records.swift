@@ -1,5 +1,49 @@
 import Foundation
 import GameCore
+import GameWire
+
+/// Persisted origin of a match (`matches.match_origin`).
+public enum MatchOrigin: Int, Codable, Hashable, Sendable {
+  case publicQueue = 0
+  case friendMatch = 1
+  case computerFallback = 2
+}
+
+/// Persisted election context of a match (`matches.election_context`).
+public enum PersistedElectionContext: Int, Codable, Hashable, Sendable {
+  case computerFallback = 0
+  case generalElection = 1
+  case partyPrimary = 2
+  case friendSalonExhibition = 3
+
+  public func wireContext(origin: MatchOrigin) -> WireMatchElectionContext {
+    switch self {
+    case .computerFallback:
+      return .computerFallback
+    case .friendSalonExhibition:
+      return .friendSalonExhibition
+    case .partyPrimary:
+      return origin == .friendMatch ? .friendMatch : .partyPrimary
+    case .generalElection:
+      return origin == .friendMatch ? .friendMatch : .generalElection
+    }
+  }
+
+  public func coreKind(origin: MatchOrigin) -> MatchElectionKind {
+    switch origin {
+    case .computerFallback:
+      return .computerFallback
+    case .friendMatch:
+      return .friendMatch
+    case .publicQueue:
+      switch self {
+      case .generalElection: return .generalElection
+      case .partyPrimary: return .partyPrimary
+      case .computerFallback, .friendSalonExhibition: return .computerFallback
+      }
+    }
+  }
+}
 
 public struct NewMatchPlayer: Sendable {
   public var userId: UUID?
@@ -48,6 +92,12 @@ public struct NewMatchInput: Sendable {
   public var seriesGame: Int
   public var stakesMultiplier: Int
   public var isComputerMatch: Bool
+  public var matchOrigin: MatchOrigin
+  public var electionContext: PersistedElectionContext
+  public var friendEfficiencyBps: Int
+  public var standingsSnapshotId: Int64?
+  public var p1PartyMultRank: Int?
+  public var p2PartyMultRank: Int?
   /// Delay before turn 0 opens.
   public var introMs: Int
   /// Delay before every later turn opens.
@@ -62,6 +112,12 @@ public struct NewMatchInput: Sendable {
     seriesGame: Int = 1,
     stakesMultiplier: Int = 1,
     isComputerMatch: Bool = false,
+    matchOrigin: MatchOrigin? = nil,
+    electionContext: PersistedElectionContext? = nil,
+    friendEfficiencyBps: Int = 10_000,
+    standingsSnapshotId: Int64? = nil,
+    p1PartyMultRank: Int? = nil,
+    p2PartyMultRank: Int? = nil,
     introMs: Int = 6_000, revealMs: Int = 4_000, graceMs: Int = 750
   ) {
     self.matchId = matchId
@@ -75,6 +131,23 @@ public struct NewMatchInput: Sendable {
     self.seriesGame = seriesGame
     self.stakesMultiplier = stakesMultiplier
     self.isComputerMatch = isComputerMatch
+    let resolvedOrigin = matchOrigin ?? (isComputerMatch ? .computerFallback : .publicQueue)
+    self.matchOrigin = resolvedOrigin
+    if let electionContext {
+      self.electionContext = electionContext
+    } else if isComputerMatch || resolvedOrigin == .computerFallback {
+      self.electionContext = .computerFallback
+    } else if resolvedOrigin == .friendMatch && friendEfficiencyBps <= 0 {
+      self.electionContext = .friendSalonExhibition
+    } else if let p1Party = playerOne.partyId, let p2Party = playerTwo.partyId, p1Party == p2Party {
+      self.electionContext = .partyPrimary
+    } else {
+      self.electionContext = .generalElection
+    }
+    self.friendEfficiencyBps = friendEfficiencyBps
+    self.standingsSnapshotId = standingsSnapshotId
+    self.p1PartyMultRank = p1PartyMultRank
+    self.p2PartyMultRank = p2PartyMultRank
     self.introMs = introMs
     self.revealMs = revealMs
     self.graceMs = graceMs
@@ -95,12 +168,16 @@ public struct CreatedMatchRecord: Sendable {
   public let p2PartyId: String?
   public let p1PartyBases: CategoryBaseProfile?
   public let p2PartyBases: CategoryBaseProfile?
+  public let p1ElectionBanner: WireMatchElectionBanner?
+  public let p2ElectionBanner: WireMatchElectionBanner?
 
   public init(
     matchId: UUID, seasonId: String, roomEpoch: Int, txnNow: Date, openedAt: Date,
     deadlineAt: Date, p1Bases: CategoryBaseProfile, p2Bases: CategoryBaseProfile,
     p1PartyId: String? = nil, p2PartyId: String? = nil,
-    p1PartyBases: CategoryBaseProfile? = nil, p2PartyBases: CategoryBaseProfile? = nil
+    p1PartyBases: CategoryBaseProfile? = nil, p2PartyBases: CategoryBaseProfile? = nil,
+    p1ElectionBanner: WireMatchElectionBanner? = nil,
+    p2ElectionBanner: WireMatchElectionBanner? = nil
   ) {
     self.matchId = matchId
     self.seasonId = seasonId
@@ -114,6 +191,8 @@ public struct CreatedMatchRecord: Sendable {
     self.p2PartyId = p2PartyId
     self.p1PartyBases = p1PartyBases
     self.p2PartyBases = p2PartyBases
+    self.p1ElectionBanner = p1ElectionBanner
+    self.p2ElectionBanner = p2ElectionBanner
   }
 }
 
@@ -230,6 +309,11 @@ public struct PersistedMatchBundle: Sendable, Equatable {
   public var seriesGame: Int
   public var stakesMultiplier: Int
   public var isComputerMatch: Bool
+  public var matchOrigin: MatchOrigin
+  public var electionContext: PersistedElectionContext
+  public var friendEfficiencyBps: Int
+  public var p1ElectionBanner: WireMatchElectionBanner?
+  public var p2ElectionBanner: WireMatchElectionBanner?
   public var seriesState: RematchSeriesState?
   public var outcome: MatchOutcome?
   public var endReason: MatchEndReason?
@@ -243,6 +327,11 @@ public struct PersistedMatchBundle: Sendable, Equatable {
     stageHostSeat: PlayerSeat?,
     seriesId: UUID? = nil, seriesGame: Int = 1, stakesMultiplier: Int = 1,
     isComputerMatch: Bool = false,
+    matchOrigin: MatchOrigin = .publicQueue,
+    electionContext: PersistedElectionContext = .generalElection,
+    friendEfficiencyBps: Int = 10_000,
+    p1ElectionBanner: WireMatchElectionBanner? = nil,
+    p2ElectionBanner: WireMatchElectionBanner? = nil,
     seriesState: RematchSeriesState? = nil,
     outcome: MatchOutcome?, endReason: MatchEndReason?,
     players: [PersistedMatchPlayer], turns: [PersistedMatchTurn],
@@ -262,6 +351,11 @@ public struct PersistedMatchBundle: Sendable, Equatable {
     self.seriesGame = seriesGame
     self.stakesMultiplier = stakesMultiplier
     self.isComputerMatch = isComputerMatch
+    self.matchOrigin = matchOrigin
+    self.electionContext = electionContext
+    self.friendEfficiencyBps = friendEfficiencyBps
+    self.p1ElectionBanner = p1ElectionBanner
+    self.p2ElectionBanner = p2ElectionBanner
     self.seriesState = seriesState
     self.outcome = outcome
     self.endReason = endReason
@@ -413,6 +507,8 @@ public struct UserQueueInfo: Sendable, Equatable {
   public let seasonComputerNetGain: Int
   public let cooldownRemainingSeconds: Int?
   public let blockedUserIds: Set<UUID>
+  public let activeSeasonPartyId: String?
+  public let requiresExplicitPartySelection: Bool
 
   public init(
     username: String?,
@@ -421,7 +517,9 @@ public struct UserQueueInfo: Sendable, Equatable {
     rating: Int,
     seasonComputerNetGain: Int = 0,
     cooldownRemainingSeconds: Int? = nil,
-    blockedUserIds: Set<UUID> = []
+    blockedUserIds: Set<UUID> = [],
+    activeSeasonPartyId: String? = nil,
+    requiresExplicitPartySelection: Bool = false
   ) {
     self.username = username
     self.consentVersion = consentVersion
@@ -430,6 +528,8 @@ public struct UserQueueInfo: Sendable, Equatable {
     self.seasonComputerNetGain = seasonComputerNetGain
     self.cooldownRemainingSeconds = cooldownRemainingSeconds
     self.blockedUserIds = blockedUserIds
+    self.activeSeasonPartyId = activeSeasonPartyId
+    self.requiresExplicitPartySelection = requiresExplicitPartySelection
   }
 }
 

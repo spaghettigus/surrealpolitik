@@ -173,7 +173,8 @@ struct PassAndStageUnitTests {
       join: JoinQueue(
         bases: Fixtures.profile(.moderate).bases,
         look: .vultureSenator,
-        stageLook: .midnightGrandOpera),
+        stageLook: .midnightGrandOpera,
+        partyId: PoliticalPartyCatalog.hornedUpID),
       clientSeq: 1)
 
     try await eventually {

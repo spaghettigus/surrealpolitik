@@ -156,6 +156,39 @@ struct VisibilityBoundaryTests {
     )
     let link = ClientLinkState.stopped(reason: .sessionReplaced)
 
+    let standings = ClientElectionStandings(
+      seasonId: "2026-Q1",
+      seasonEndsAt: Date(timeIntervalSince1970: 1_800_000_000),
+      k2SlateSize: 10,
+      k3SlateSize: 3,
+      totalActiveVoters: 0,
+      computedAt: Date(timeIntervalSince1970: 1_800_000_000),
+      standings: [],
+      yourPublicNetVotes: 0,
+      yourFriendNetVotes: 0,
+      yourEffectiveVotes: 0,
+      yourPublicGEMatches: 0,
+      partySwitchStatus: ClientPartySwitchStatus(
+        canSwitch: true,
+        graceSwitchUsed: false,
+        midSeasonSwitchCount: 0,
+        filingFreezeActive: false,
+        daysUntilRollover: 30
+      )
+    )
+    let challenge = ClientCreatedFriendChallenge(
+      code: "BCDFGH",
+      shareUrl: "https://surrealpolitik.app/c/BCDFGH",
+      expiresAt: Date(timeIntervalSince1970: 1_800_000_000),
+      starterEfficiencyBps: 10_000,
+      starterEfficiencyTier: .full,
+      weeklyFriendMatchesUsed: 0,
+      weeklyFullCap: 10,
+      weeklyHardCap: 22
+    )
+
+    #expect(standings.partySwitchStatus.canSwitch)
+    #expect(challenge.starterEfficiencyTier == .full)
     #expect(account.lastMatch?.outcome.visibleOutcome == VisibleMatchOutcome.youWon)
     #expect(queueProgress.waitedMs == 30_000)
     #expect(queueProgress.computerOffer?.options.count == 2)

@@ -59,13 +59,14 @@ public struct HomeView: View {
                   )
                   Text(accountModel.homeAccountPillTitle.uppercased())
                     .font(.system(.caption, design: .serif, weight: .bold))
-                    .tracking(0.5)
+                    .tracking(0.2)
                     .foregroundStyle(theme.palette.inkPrimary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.76)
+                    .minimumScaleFactor(0.68)
                 }
-                .padding(.horizontal, isCompactSE ? 10 : 12)
+                .padding(.horizontal, isCompactSE ? 8 : 10)
                 .gazetteFloatingBadge()
+                .layoutPriority(1)
               }
               .buttonStyle(.plain)
               .accessibilityIdentifier("home.accountButton")

@@ -338,7 +338,7 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     avatarHeightFractionSE: CGFloat = 0.42,
     avatarHeightFractionPhone: CGFloat = 0.45,
     avatarHeightFractionRegular: CGFloat = 0.46,
-    avatarStandBottomFractionSE: CGFloat = 0.34,
+    avatarStandBottomFractionSE: CGFloat = 0.41,
     avatarStandBottomFractionPhone: CGFloat = 0.33,
     avatarStandBottomFractionRegular: CGFloat = 0.26,
     avatarOverlapFraction: CGFloat = 0.30,

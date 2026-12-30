@@ -2636,18 +2636,39 @@ public final class MatchFlowModel {
         let oppPartyBases = CategoryBaseProfile.uniform(.conservative)
         var v5Rng = SeededRandomNumberGenerator(seed: 1926)
         let schedule = DebatePrompts.drawSchedule(rules: .v5Offline, using: &v5Rng)
-        let v5State = MatchState(
+        var v5State = MatchState(
           p1Bases: yourBases,
           p2Bases: oppBases,
           rules: .v5Offline,
           schedule: schedule,
           p1StartingAnchor: isBottomStage ? .moderate : .radical,
-          p2StartingAnchor: isBottomStage ? .radical : .conservative,
+          p2StartingAnchor: .conservative,
           p1PartyId: PoliticalPartyCatalog.taurineThicknecksID,
           p2PartyId: PoliticalPartyCatalog.bleachedBrassID,
           p1PartyBases: yourPartyBases,
           p2PartyBases: oppPartyBases
         )
+        if isBottomStage {
+          let driftTurns: [(Ideology, Ideology)] = [
+            (.moderate, .reactionary),
+            (.moderate, .radical),
+          ]
+          for (turnIdx, pair) in driftTurns.enumerated() {
+            do {
+              let s1 = try MatchReducer.reduce(
+                state: v5State,
+                event: .submitMove(seat: .playerOne, turnIndex: turnIdx, ideology: pair.0)
+              )
+              let s2 = try MatchReducer.reduce(
+                state: s1.state,
+                event: .submitMove(seat: .playerTwo, turnIndex: turnIdx, ideology: pair.1)
+              )
+              v5State = s2.state
+            } catch {
+              assertionFailure("Debug stage3d-wheel-bottom drift turn failed: \(error)")
+            }
+          }
+        }
         let v5Board = MatchBoard(
           visibleState: v5State.visibleState(for: .playerOne),
           rules: .v5Offline,

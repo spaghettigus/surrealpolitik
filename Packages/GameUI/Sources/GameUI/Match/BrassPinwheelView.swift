@@ -187,19 +187,10 @@ public struct BrassPinwheelView: View {
     let hubDiameter = diameter * 0.24
     let isDarkDial = theme.pinwheel.isDarkDial
 
-    let hasTopBadge =
-      bonusBadge(for: .radical) != nil
-      || bonusBadge(for: .reactionary) != nil
-      || opponentAnchor == .radical
-      || opponentAnchor == .reactionary
-    let hasStackedTopBadge =
-      (opponentAnchor == .radical && bonusBadge(for: .radical) != nil)
-      || (opponentAnchor == .reactionary && bonusBadge(for: .reactionary) != nil)
-    let hasBottomBadge = bonusBadge(for: .moderate) != nil || opponentAnchor == .moderate
-    let hasStackedBottomBadge = opponentAnchor == .moderate && bonusBadge(for: .moderate) != nil
-
-    let topPad: CGFloat = hasStackedTopBadge ? 40 : (hasTopBadge ? 28 : 18)
-    let bottomPad: CGFloat = hasStackedBottomBadge ? 42 : (hasBottomBadge ? 28 : 16)
+    // Reserve invariant vertical rim padding so moving anchors or bonus seals never shift
+    // the debate curtain or surrounding HUD between turns (`visual-rules.md` steady rule).
+    let topPad: CGFloat = 32
+    let bottomPad: CGFloat = 34
     let sidePad: CGFloat = diameter < 220 ? 34 : 38
     let centerYOffset = (topPad - bottomPad) * 0.5
 

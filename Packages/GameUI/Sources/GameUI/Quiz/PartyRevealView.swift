@@ -42,7 +42,7 @@ public struct PartyRevealView: View {
           showBoardFloor: false,
           dimmed: false,
           spotlightSide: .centerSolo,
-          ignoresTopSafeArea: true,
+          ignoresTopSafeArea: false,
           stageLook: model.playerStageLook,
           isActive: isActive
         )
@@ -65,6 +65,7 @@ public struct PartyRevealView: View {
       }
       .frame(width: w, height: h)
     }
+    .background(theme.palette.vellumSheet.ignoresSafeArea())
     .confirmationDialog(
       "Retake Alignment Quiz?",
       isPresented: $isConfirmingRetake,
@@ -152,6 +153,7 @@ public struct PartyRevealView: View {
               eligiblePartyCard(
                 status: status,
                 eval: eval,
+                partyWinText: partyWinText,
                 stackedWinText: stackedWinText,
                 isSelected: status.party.id == selectedPartyId,
                 isRecommended: status.party.id == eval.recommendedParty.id,
@@ -358,6 +360,7 @@ public struct PartyRevealView: View {
   private func eligiblePartyCard(
     status: PartyRequirementStatus,
     eval: QuizEvaluation,
+    partyWinText: String,
     stackedWinText: String,
     isSelected: Bool,
     isRecommended: Bool,
@@ -438,10 +441,14 @@ public struct PartyRevealView: View {
             .monospacedDigit()
             .foregroundStyle(theme.palette.youGoldDeep)
 
-          Text("Highlighted chips match your personal stance (\(stackedWinText))")
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(theme.palette.inkSecondary)
-            .fixedSize(horizontal: false, vertical: true)
+          Text(
+            status.exactMatchCount > 0
+              ? "Highlighted chips match your personal stance (\(stackedWinText))"
+              : "No overlap with your personal stances · party wins pay \(partyWinText)"
+          )
+          .font(.caption2.weight(.medium))
+          .foregroundStyle(theme.palette.inkSecondary)
+          .fixedSize(horizontal: false, vertical: true)
         }
 
         // Compact row of the party's 7 arena stances

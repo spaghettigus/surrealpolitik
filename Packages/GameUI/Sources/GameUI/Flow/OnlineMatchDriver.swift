@@ -395,6 +395,8 @@ public final class OnlineMatchDriver: MatchDriving {
       return "Complete your candidate's stances before debating online."
     case .invalidLook:
       return "Your candidate's wardrobe contains an unrecognized part."
+    case .invalidParty:
+      return "Pick a political party that matches your quiz stances before joining."
     case .unownedItem:
       return "Unequip locked Pass items or complete your Pass before debating online."
     case .computerOfferNotReady:

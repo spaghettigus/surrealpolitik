@@ -7,6 +7,8 @@ enum MatchValidation {
     let turn: NextTurnInput
     let p1Bases: CategoryBaseProfile
     let p2Bases: CategoryBaseProfile
+    let p1PartyId: String?
+    let p2PartyId: String?
     let p1PartyBases: CategoryBaseProfile?
     let p2PartyBases: CategoryBaseProfile?
   }
@@ -15,18 +17,16 @@ enum MatchValidation {
     guard let limitMs = input.rules.turnTimeLimitMilliseconds, limitMs > 0 else {
       throw MatchStoreError.invalidRules("an online match needs a positive turn time limit")
     }
+    let p1Party = try resolveParty(
+      for: input.playerOne, rules: input.rules, schedule: input.schedule)
+    let p2Party = try resolveParty(
+      for: input.playerTwo, rules: input.rules, schedule: input.schedule)
     let p1Bases = try pruned(input.playerOne.bases, to: input.schedule)
     let p2Bases = try pruned(input.playerTwo.bases, to: input.schedule)
-    let p1PartyBases = try input.playerOne.partyBases.map {
-      try pruned($0, to: input.schedule, label: "party base")
-    }
-    let p2PartyBases = try input.playerTwo.partyBases.map {
-      try pruned($0, to: input.schedule, label: "party base")
-    }
     let state = MatchState(
       p1Bases: p1Bases, p2Bases: p2Bases, rules: input.rules, schedule: input.schedule,
-      p1PartyId: input.playerOne.partyId, p2PartyId: input.playerTwo.partyId,
-      p1PartyBases: p1PartyBases, p2PartyBases: p2PartyBases)
+      p1PartyId: p1Party.partyId, p2PartyId: p2Party.partyId,
+      p1PartyBases: p1Party.partyBases, p2PartyBases: p2Party.partyBases)
     guard
       let turn = NextTurnInput(
         state: state, revealMs: input.introMs, graceMs: input.graceMs, turnTimeLimitMs: limitMs)
@@ -35,7 +35,30 @@ enum MatchValidation {
     }
     return OpeningPlan(
       turn: turn, p1Bases: p1Bases, p2Bases: p2Bases,
-      p1PartyBases: p1PartyBases, p2PartyBases: p2PartyBases)
+      p1PartyId: p1Party.partyId, p2PartyId: p2Party.partyId,
+      p1PartyBases: p1Party.partyBases, p2PartyBases: p2Party.partyBases)
+  }
+
+  private static func resolveParty(
+    for player: NewMatchPlayer,
+    rules: RuleSet,
+    schedule: TopicSchedule
+  ) throws -> (partyId: String?, partyBases: CategoryBaseProfile?) {
+    if let explicitPartyBases = player.partyBases {
+      return (
+        player.partyId,
+        try pruned(explicitPartyBases, to: schedule, label: "party base")
+      )
+    }
+    if rules.useDualPartyScoring {
+      let party = PoliticalPartyCatalog.resolve(partyId: player.partyId, for: player.bases)
+      let fullPartyBases = party.platformProfile(for: player.bases)
+      return (
+        party.id,
+        try pruned(fullPartyBases, to: schedule, label: "party base")
+      )
+    }
+    return (player.partyId, nil)
   }
 
   /// Keeps only the scheduled categories; the others are never stored.

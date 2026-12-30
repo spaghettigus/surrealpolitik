@@ -85,7 +85,8 @@ public struct WireRules: Codable, Hashable, Sendable {
       targetHalfPoints: rules.targetHalfPoints,
       autoPickOnTimeout: rules.autoPickOnTimeout ? true : nil,
       fastForwardAutoPickThreshold: rules.fastForwardAutoPickThreshold,
-      useDualPartyScoring: rules.useDualPartyScoring ? true : nil,
+      useDualPartyScoring: rules.version >= 5
+        ? rules.useDualPartyScoring : (rules.useDualPartyScoring ? true : nil),
       unalignedWinHalfPoints: rules.useDualPartyScoring ? rules.unalignedWinHalfPoints : nil,
       personalMatchBonusHalfPoints: rules.useDualPartyScoring
         ? rules.personalMatchBonusHalfPoints : nil,

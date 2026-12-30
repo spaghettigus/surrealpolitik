@@ -492,6 +492,9 @@ public enum DebatePrompts {
     for (index, category) in remainingCandidates.enumerated() {
       tieBreakRank[category] = index
     }
+    let targetTurns = max(
+      0, totalStandardTurns ?? (max(0, categoriesCount) * max(0, questionsPerCategory)))
+    let perBlockLimit = max(1, questionsPerCategory)
     var unseenCounts: [TopicCategory: Int] = [:]
     for category in remainingCandidates {
       unseenCounts[category] = pool.count {
@@ -501,21 +504,23 @@ public enum DebatePrompts {
     remainingCandidates.sort { lhs, rhs in
       let lhsUnseen = unseenCounts[lhs] ?? 0
       let rhsUnseen = unseenCounts[rhs] ?? 0
-      if lhsUnseen != rhsUnseen {
-        return lhsUnseen > rhsUnseen
+      let lhsHasFullBlock = lhsUnseen >= perBlockLimit
+      let rhsHasFullBlock = rhsUnseen >= perBlockLimit
+      if lhsHasFullBlock != rhsHasFullBlock {
+        return lhsHasFullBlock
       }
       let lhsSatOut = !priorCategories.contains(lhs)
       let rhsSatOut = !priorCategories.contains(rhs)
       if lhsSatOut != rhsSatOut {
         return lhsSatOut
       }
+      if lhsUnseen != rhsUnseen {
+        return lhsUnseen > rhsUnseen
+      }
       return (tieBreakRank[lhs] ?? 0) < (tieBreakRank[rhs] ?? 0)
     }
     orderedCategories.append(contentsOf: remainingCandidates)
 
-    let targetTurns = max(
-      0, totalStandardTurns ?? (max(0, categoriesCount) * max(0, questionsPerCategory)))
-    let perBlockLimit = max(1, questionsPerCategory)
     let distinctBlockTarget = min(max(0, categoriesCount), orderedCategories.count)
     var selectedCategories =
       distinctBlockTarget > 0

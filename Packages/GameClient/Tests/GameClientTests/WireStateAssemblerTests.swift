@@ -449,14 +449,32 @@ struct WireStateAssemblerTests {
   }
 
   @Test(
-    "v5 party fields assemble and persist across moveAccepted, opponentLocked, turnResolved, and matchFinished"
+    "v5 non-uniform party fields assemble and persist across snapshot, presence, moves, turns, and matchFinished"
   )
   func v5PartyFieldsAssembleAndPersist() throws {
     var rng = DeterministicRNG(seed: 1927)
-    let p1Bases = CategoryBaseProfile.uniform(.liberal)
-    let p2Bases = CategoryBaseProfile.uniform(.conservative)
-    let p1Party = PoliticalPartyCatalog.civicLanternLeague
-    let p2Party = PoliticalPartyCatalog.brassLedgerUnion
+    let p1Bases = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .conservative,
+      .impossibleTransit: .conservative,
+      .publicSpectacle: .radical,
+      .parlorBureaucracy: .radical,
+      .celestialCustoms: .liberal,
+      .landAndIndustry: .conservative,
+      .healthAndWelfare: .moderate,
+    ])
+    let p2Bases = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .radical,
+      .impossibleTransit: .liberal,
+      .publicSpectacle: .conservative,
+      .parlorBureaucracy: .conservative,
+      .celestialCustoms: .reactionary,
+      .landAndIndustry: .moderate,
+      .healthAndWelfare: .liberal,
+    ])
+    let p1Party = PoliticalPartyCatalog.wildcardLibertineFront
+    let p2Party = PoliticalPartyCatalog.fortressGuildPopulists
+    let p1Platform = p1Party.platformProfile(for: p1Bases)
+    let p2Platform = p2Party.platformProfile(for: p2Bases)
 
     var state = MatchState.start(
       p1Bases: p1Bases,
@@ -465,8 +483,8 @@ struct WireStateAssemblerTests {
       using: &rng,
       p1PartyId: p1Party.id,
       p2PartyId: p2Party.id,
-      p1PartyBases: p1Party.platformProfile(for: p1Bases),
-      p2PartyBases: p2Party.platformProfile(for: p2Bases)
+      p1PartyBases: p1Platform,
+      p2PartyBases: p2Platform
     )
     let setup = WireProjector.setup(
       state: state,
@@ -488,6 +506,18 @@ struct WireStateAssemblerTests {
     #expect(initial.visibleState.opponentPartyBase == state.currentP2PartyBase)
     #expect(initial.visibleState.myPartyBases?.bases.count == 5)
     #expect(initial.visibleState.opponentPartyBases?.bases.count == 5)
+    // Verify non-uniformity so category indexing is genuinely exercised.
+    #expect(Set(initial.visibleState.myPartyBases?.bases.values.map(\.self) ?? []).count > 1)
+
+    let afterPresenceOpt = assembler.applyOpponentPresence(isConnected: false)
+    let afterPresence = try #require(afterPresenceOpt)
+    #expect(afterPresence.visibleState.myPartyId == p1Party.id)
+    #expect(afterPresence.visibleState.opponentPartyId == p2Party.id)
+    #expect(afterPresence.visibleState.myPartyBase == state.currentP1PartyBase)
+    #expect(afterPresence.visibleState.opponentPartyBase == state.currentP2PartyBase)
+    #expect(afterPresence.visibleState.myPartyBases == initial.visibleState.myPartyBases)
+    #expect(
+      afterPresence.visibleState.opponentPartyBases == initial.visibleState.opponentPartyBases)
 
     let afterAckOpt = assembler.applyMoveAccepted(ideology: .liberal)
     let afterAck = try #require(afterAckOpt)
@@ -505,29 +535,51 @@ struct WireStateAssemblerTests {
       afterOppLocked.visibleState.opponentPartyBases == initial.visibleState.opponentPartyBases
     )
 
-    (state, _) = try MatchReducer.reduce(
-      state: state,
-      event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .liberal)
-    )
-    let resolved0: TurnResolution?
-    (state, resolved0) = try MatchReducer.reduce(
-      state: state,
-      event: .submitMove(seat: .playerTwo, turnIndex: 0, ideology: .conservative)
-    )
-    let turnResult = WireProjector.turnResult(try #require(resolved0), for: .playerOne)
-    let afterTurnOpt = assembler.apply(
-      turnResolved: TurnResolved(
-        result: turnResult,
-        progress: WireProjector.progress(state: state, seat: .playerOne)
-      ),
+    // Advance across block boundary (turns 0..3) so finishedCategory differs from turn 0's category.
+    var wireHistory: [WireTurnResult] = []
+    for turn in 0..<4 {
+      let m1 = try #require(state.availableOptions(for: .playerOne).first)
+      let m2 = try #require(state.availableOptions(for: .playerTwo).last)
+      (state, _) = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerOne, turnIndex: turn, ideology: m1)
+      )
+      let resolved: TurnResolution?
+      (state, resolved) = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerTwo, turnIndex: turn, ideology: m2)
+      )
+      let turnResult = WireProjector.turnResult(try #require(resolved), for: .playerOne)
+      wireHistory.append(turnResult)
+      let afterTurnOpt = assembler.apply(
+        turnResolved: TurnResolved(
+          result: turnResult,
+          progress: WireProjector.progress(state: state, seat: .playerOne)
+        ),
+        receivedAt: now
+      )
+      let (visibleTurn, afterTurn) = try #require(afterTurnOpt)
+      #expect(visibleTurn.yourPartyBase == resolved?.p1PartyBase)
+      #expect(visibleTurn.opponentPartyBase == resolved?.p2PartyBase)
+      #expect(afterTurn.visibleState.myPartyId == p1Party.id)
+      #expect(afterTurn.visibleState.opponentPartyId == p2Party.id)
+      #expect(afterTurn.visibleState.myPartyBase == state.currentP1PartyBase)
+      #expect(afterTurn.visibleState.opponentPartyBase == state.currentP2PartyBase)
+    }
+
+    // Re-assemble from an active mid-match snapshot (turn 4)
+    let activeSnapshotBoard = assembler.assemble(
+      setup: setup,
+      progress: WireProjector.progress(state: state, seat: .playerOne),
+      history: wireHistory,
       receivedAt: now
     )
-    let (visibleTurn, afterTurn) = try #require(afterTurnOpt)
-    #expect(visibleTurn.yourPartyBase == resolved0?.p1PartyBase)
-    #expect(visibleTurn.opponentPartyBase == resolved0?.p2PartyBase)
-    #expect(afterTurn.visibleState.myPartyId == p1Party.id)
-    #expect(afterTurn.visibleState.opponentPartyId == p2Party.id)
+    #expect(activeSnapshotBoard.visibleState.myPartyId == p1Party.id)
+    #expect(activeSnapshotBoard.visibleState.opponentPartyId == p2Party.id)
+    #expect(activeSnapshotBoard.visibleState.myPartyBase == state.currentP1PartyBase)
+    #expect(activeSnapshotBoard.visibleState.opponentPartyBase == state.currentP2PartyBase)
 
+    let finishedCategory = try #require(wireHistory.last?.category)
     let afterFinishedOpt = assembler.apply(
       matchFinished: MatchFinished(
         outcome: .youWon,
@@ -540,11 +592,31 @@ struct WireStateAssemblerTests {
     let afterFinished = try #require(afterFinishedOpt)
     #expect(afterFinished.visibleState.myPartyId == p1Party.id)
     #expect(afterFinished.visibleState.opponentPartyId == p2Party.id)
-    #expect(afterFinished.visibleState.myPartyBase != nil)
-    #expect(afterFinished.visibleState.opponentPartyBase != nil)
+    #expect(afterFinished.visibleState.myPartyBase == p1Platform.base(for: finishedCategory))
+    #expect(afterFinished.visibleState.opponentPartyBase == p2Platform.base(for: finishedCategory))
     #expect(afterFinished.visibleState.myPartyBases == initial.visibleState.myPartyBases)
     #expect(
       afterFinished.visibleState.opponentPartyBases == initial.visibleState.opponentPartyBases
+    )
+
+    // Re-assemble from a finished snapshot
+    let (finishedState, _) = try MatchReducer.reduce(
+      state: state,
+      event: .forfeit(seat: .playerTwo, turnIndex: 4)
+    )
+    let finishedProgress = WireProjector.progress(state: finishedState, seat: .playerOne)
+    let finishedSnapshotBoard = assembler.assemble(
+      setup: setup,
+      progress: finishedProgress,
+      history: wireHistory,
+      receivedAt: now
+    )
+    #expect(finishedSnapshotBoard.visibleState.myPartyId == p1Party.id)
+    #expect(finishedSnapshotBoard.visibleState.opponentPartyId == p2Party.id)
+    #expect(
+      finishedSnapshotBoard.visibleState.myPartyBase == p1Platform.base(for: finishedCategory))
+    #expect(
+      finishedSnapshotBoard.visibleState.opponentPartyBase == p2Platform.base(for: finishedCategory)
     )
   }
 }

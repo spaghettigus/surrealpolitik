@@ -555,6 +555,163 @@ struct WireV4GoldenAndCompatTests {
     #expect(v3Progress.yourFastForwardActive == nil)
     #expect(v3Progress.opponentFastForwardActive == nil)
   }
+
+  @Test("v5 WireRules dual-scoring false round-trip and golden JSON for party wire & HTTP payloads")
+  func v5PartyAndRulesGoldenFixtures() throws {
+    // v5 with useDualPartyScoring == false must encode explicit false and round-trip faithfully.
+    let v5NoDual = RuleSet(
+      version: 5,
+      categoriesPerMatch: 5,
+      questionsPerCategory: 3,
+      turnTimeLimitMilliseconds: 20_000,
+      targetHalfPoints: 24,
+      autoPickOnTimeout: true,
+      fastForwardAutoPickThreshold: 2,
+      useDualPartyScoring: false
+    )
+    let wireV5NoDual = WireRules(from: v5NoDual)
+    let v5NoDualJSON = try Self.encodeJSON(wireV5NoDual)
+    #expect(v5NoDualJSON.contains(#""useDualPartyScoring":false"#))
+    let decodedV5NoDual = try Self.decodeJSON(v5NoDualJSON, as: WireRules.self).ruleSet
+    #expect(decodedV5NoDual.version == 5)
+    #expect(decodedV5NoDual.useDualPartyScoring == false)
+
+    // JoinQueue golden JSON with partyId
+    let joinQueue = WireEnvelope(
+      matchId: nil,
+      seq: 1,
+      message: ClientMessage.joinQueue(
+        JoinQueue(
+          bases: [.monetarySurrealism: .radical],
+          look: .boarMagnate,
+          partyId: PoliticalPartyCatalog.breadAndBarricadesID
+        )
+      )
+    )
+    let joinQueueJSON = try Self.encodeJSON(joinQueue)
+    #expect(joinQueueJSON.contains(#""partyId":"bread_and_barricades""#))
+    #expect(
+      try Self.decodeJSON(joinQueueJSON, as: WireEnvelope<ClientMessage>.self) == joinQueue
+    )
+
+    // WireTurnResult golden JSON with party bases
+    let turnResult = WireTurnResult(
+      turnIndex: 0,
+      isSuddenDeath: false,
+      category: .monetarySurrealism,
+      promptId: "ms-1",
+      yourBase: .radical,
+      opponentBase: .conservative,
+      yourPartyBase: .radical,
+      opponentPartyBase: .conservative,
+      yourMove: .radical,
+      opponentMove: .conservative,
+      yourAnchorAfter: .radical,
+      opponentAnchorAfter: .conservative,
+      yourDeltaHalfPoints: 6,
+      opponentDeltaHalfPoints: 0,
+      yourTotalHalfPoints: 6,
+      opponentTotalHalfPoints: 0,
+      winner: .you
+    )
+    let turnResultJSON =
+      #"{"category":"monetarySurrealism","isSuddenDeath":false,"opponentAnchorAfter":3,"opponentBase":3,"opponentDeltaHalfPoints":0,"opponentMove":3,"opponentPartyBase":3,"opponentTotalHalfPoints":0,"promptId":"ms-1","turnIndex":0,"winner":"you","yourAnchorAfter":0,"yourBase":0,"yourDeltaHalfPoints":6,"yourMove":0,"yourPartyBase":0,"yourTotalHalfPoints":6}"#
+    #expect(try Self.encodeJSON(turnResult) == turnResultJSON)
+    #expect(try Self.decodeJSON(turnResultJSON, as: WireTurnResult.self) == turnResult)
+
+    // WireMatchSetup golden JSON carries party IDs and pruned party bases
+    var rng = SeededWireRNG(seed: 55)
+    let p1Bases = CategoryBaseProfile.uniform(.liberal)
+    let p2Bases = CategoryBaseProfile.uniform(.conservative)
+    let p1Party = PoliticalPartyCatalog.civicLanternLeague
+    let p2Party = PoliticalPartyCatalog.brassLedgerUnion
+    let v5State = MatchState.start(
+      p1Bases: p1Bases,
+      p2Bases: p2Bases,
+      rules: .v5Online,
+      using: &rng,
+      p1PartyId: p1Party.id,
+      p2PartyId: p2Party.id,
+      p1PartyBases: p1Party.platformProfile(for: p1Bases),
+      p2PartyBases: p2Party.platformProfile(for: p2Bases)
+    )
+    let setup = WireProjector.setup(
+      state: v5State,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let setupJSON = try Self.encodeJSON(setup)
+    #expect(setupJSON.contains(#""yourPartyId":"civic_lantern_league""#))
+    #expect(setupJSON.contains(#""opponentPartyId":"brass_ledger_union""#))
+    #expect(setupJSON.contains(#""yourPartyBases":{"#))
+    #expect(setupJSON.contains(#""opponentPartyBases":{"#))
+    #expect(try Self.decodeJSON(setupJSON, as: WireMatchSetup.self) == setup)
+
+    // HTTP AccountProfile, SeasonStandingEntry, HallOfFameEntry, and WirePlayerProfileResponse golden JSON
+    let accountProfile = AccountProfile(
+      userId: Self.fixedUserId,
+      username: "Senator_X",
+      usernameNextChangeAt: nil,
+      currentSeasonElo: 1250,
+      lifetimeBestElo: 1300,
+      consentVersion: 3,
+      requiredConsentVersion: 3,
+      activeMatchId: nil,
+      lastMatch: nil,
+      partyId: PoliticalPartyCatalog.civicLanternLeagueID
+    )
+    let accountJSON =
+      #"{"badges":[],"consentVersion":3,"currentSeasonElo":1250,"lifetimeBestElo":1300,"partyId":"civic_lantern_league","requiredConsentVersion":3,"userId":"22222222-3333-4444-5555-666666666666","username":"Senator_X"}"#
+    #expect(try Self.encodeJSON(accountProfile) == accountJSON)
+    #expect(try Self.decodeJSON(accountJSON, as: AccountProfile.self) == accountProfile)
+
+    let standing = SeasonStandingEntry(
+      rank: 1,
+      userId: Self.fixedUserId,
+      username: "Senator_X",
+      currentSeasonElo: 1400,
+      lifetimeBestElo: 1450,
+      matchesPlayed: 12,
+      partyId: PoliticalPartyCatalog.brassLedgerUnionID
+    )
+    let standingJSON =
+      #"{"currentSeasonElo":1400,"lifetimeBestElo":1450,"matchesPlayed":12,"partyId":"brass_ledger_union","rank":1,"userId":"22222222-3333-4444-5555-666666666666","username":"Senator_X"}"#
+    #expect(try Self.encodeJSON(standing) == standingJSON)
+    #expect(try Self.decodeJSON(standingJSON, as: SeasonStandingEntry.self) == standing)
+
+    let hofEntry = HallOfFameEntry(
+      rank: 1,
+      userId: Self.fixedUserId,
+      displayName: "Senator_X",
+      isFormerCandidate: false,
+      finalElo: 1500,
+      badge: .seasonChampion,
+      partyId: PoliticalPartyCatalog.ironMonocleOrderID
+    )
+    let hofJSON =
+      #"{"badge":"season_champion","displayName":"Senator_X","finalElo":1500,"isFormerCandidate":false,"partyId":"iron_monocle_order","rank":1,"userId":"22222222-3333-4444-5555-666666666666"}"#
+    #expect(try Self.encodeJSON(hofEntry) == hofJSON)
+    #expect(try Self.decodeJSON(hofJSON, as: HallOfFameEntry.self) == hofEntry)
+
+    let playerProfile = WirePlayerProfileResponse(
+      userId: Self.fixedUserId,
+      username: "Senator_X",
+      currentSeasonElo: 1250,
+      lifetimeBestElo: 1300,
+      look: .boarMagnate,
+      stageLook: .standardBroadsheet,
+      badges: [],
+      reportCard: WirePlayerReportCard(from: PlayerStatsAccumulator().reportCard()),
+      isBlocked: false,
+      partyId: PoliticalPartyCatalog.velvetTechnocratCaucusID
+    )
+    let profileJSON = try Self.encodeJSON(playerProfile)
+    #expect(profileJSON.contains(#""partyId":"velvet_technocrat_caucus""#))
+    #expect(
+      try Self.decodeJSON(profileJSON, as: WirePlayerProfileResponse.self) == playerProfile
+    )
+  }
 }
 
 private struct SeededWireRNG: RandomNumberGenerator {

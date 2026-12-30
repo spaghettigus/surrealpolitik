@@ -1417,4 +1417,98 @@ struct Track3DPartiesAndV5ScoringTests {
     #expect(decodedLegacyMatch.p1PartyBases == nil)
     #expect(decodedLegacyMatch.p2PartyBases == nil)
   }
+
+  @Test("RatingSystem.choosePublicComputerMove forwards v5 party bases into ComputerOpponent")
+  func choosePublicComputerMoveForwardsPartyBases() {
+    var scheduleRng = SeededRandomNumberGenerator(seed: 1929)
+    let p1Bases = CategoryBaseProfile.uniform(.moderate)
+    let p2Bases = CategoryBaseProfile.uniform(.liberal)
+    let p1Party = PoliticalPartyCatalog.velvetTechnocratCaucus
+    let p2Party = PoliticalPartyCatalog.breadAndBarricades
+    let state = MatchState.start(
+      p1Bases: p1Bases,
+      p2Bases: p2Bases,
+      rules: .v5Online,
+      using: &scheduleRng,
+      p1PartyId: p1Party.id,
+      p2PartyId: p2Party.id,
+      p1PartyBases: p1Party.platformProfile(for: p1Bases),
+      p2PartyBases: p2Party.platformProfile(for: p2Bases)
+    )
+    let visible = state.visibleState(for: .playerTwo)
+    #expect(visible.myPartyBase != nil)
+    #expect(visible.opponentPartyBase != nil)
+
+    for difficulty in ComputerMatchDifficulty.allCases {
+      var rngPublic = SeededRandomNumberGenerator(seed: 4242)
+      let publicPick = RatingSystem.choosePublicComputerMove(
+        difficulty: difficulty,
+        visibleState: visible,
+        rules: .v5Online,
+        using: &rngPublic
+      )
+
+      let upcoming = visible.schedule.upcomingCategory(afterTurn: 0)
+      let nextBase = upcoming.map { visible.myBases.base(for: $0.category) }
+      let turnsRemaining = visible.schedule.turnsRemainingInCurrentCategory(atTurn: 0)
+      var rngDirect = SeededRandomNumberGenerator(seed: 4242)
+      let directPick = ComputerOpponent.chooseMove(
+        strategy: difficulty.strategy,
+        myAnchor: visible.myAnchor,
+        myBase: visible.myBase,
+        opponentBase: visible.opponentBase,
+        opponentAnchor: visible.opponentAnchor,
+        nextCategoryBase: nextBase,
+        turnsRemainingInCategory: turnsRemaining,
+        enforceDialWindow: RuleSet.v5Online.enforceDialWindow,
+        rules: .v5Online,
+        myPartyBase: visible.myPartyBase,
+        opponentPartyBase: visible.opponentPartyBase,
+        using: &rngDirect
+      )
+      #expect(publicPick == directPick)
+    }
+  }
+
+  @Test(
+    "Sitting-out categories with >= 3 unseen prompts still rotate into Game 3 after a fast Game 2 knockout"
+  )
+  func sittingOutCategoriesRotateInAfterFastKnockout() {
+    let all = TopicCategory.allCases
+    let c1 = all[0]
+    let c2 = all[1]
+    let c3 = all[2]
+    let c4 = all[3]
+    let c5 = all[4]
+    let s1 = all[5]
+    let s2 = all[6]
+
+    // Simulate Game 1 ending on turn 8: c1 used 3 prompts (6 unseen), c2 used 3 (6 unseen), c3 used 2 (7 unseen).
+    // Game 2 scheduled [c3, s1, s2, c4, c5] ({c1, c2} sat out Game 2 with 6 unseen each) and ended on turn 5:
+    // c3 used 3 more (4 unseen), s1 used 2 (7 unseen), while s2/c4/c5 still have 9 unseen each.
+    let c1Prompts = DebatePrompts.prompts(for: c1).prefix(3).map(\.id)
+    let c2Prompts = DebatePrompts.prompts(for: c2).prefix(3).map(\.id)
+    let c3Prompts = DebatePrompts.prompts(for: c3).prefix(5).map(\.id)
+    let s1Prompts = DebatePrompts.prompts(for: s1).prefix(2).map(\.id)
+    let excluded = Set(c1Prompts + c2Prompts + c3Prompts + s1Prompts)
+
+    let game2Categories: Set<TopicCategory> = [c3, s1, s2, c4, c5]
+    for seed in UInt64(1)...UInt64(25) {
+      var rng = SeededRandomNumberGenerator(seed: seed)
+      let game3 = DebatePrompts.drawSchedule(
+        rules: .v5Online,
+        using: &rng,
+        excludedPromptIds: excluded,
+        priorCategories: game2Categories
+      )
+      let game3Categories = Set(game3.blocks.map(\.category))
+      #expect(game3Categories.count == 5)
+      // Both sitting-out categories from Game 2 have 6 unseen prompts (>= 3) so both MUST rotate into Game 3.
+      #expect(game3Categories.contains(c1))
+      #expect(game3Categories.contains(c2))
+      // Zero repeated prompts across all 3 games.
+      let game3Prompts = Set(game3.allStandardPrompts.map(\.id))
+      #expect(game3Prompts.isDisjoint(with: excluded))
+    }
+  }
 }

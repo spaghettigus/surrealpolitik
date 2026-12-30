@@ -234,17 +234,20 @@ public actor InMemoryMatchStore: MatchStore {
         throw MatchStoreError.userAlreadyInActiveMatch(userId: second)
       }
     }
-    for player in [input.playerOne, input.playerTwo] {
-      if let userId = player.userId, let partyId = player.partyId {
+    for (player, partyId) in [
+      (input.playerOne, plan.p1PartyId),
+      (input.playerTwo, plan.p2PartyId),
+    ] {
+      if let userId = player.userId, let partyId {
         users[userId]?.partyId = partyId
       }
     }
     let openedAt = txnNow.addingMilliseconds(input.introMs)
     let deadlineAt = openedAt.addingMilliseconds(plan.turn.windowMs)
     let players = [
-      (PlayerSeat.playerOne, input.playerOne, plan.p1Bases, plan.p1PartyBases),
-      (.playerTwo, input.playerTwo, plan.p2Bases, plan.p2PartyBases),
-    ].map { seat, player, bases, partyBases in
+      (PlayerSeat.playerOne, input.playerOne, plan.p1Bases, plan.p1PartyId, plan.p1PartyBases),
+      (.playerTwo, input.playerTwo, plan.p2Bases, plan.p2PartyId, plan.p2PartyBases),
+    ].map { seat, player, bases, partyId, partyBases in
       let resolvedName: String? =
         if let diff = player.computerDifficulty {
           MatchStatsHelper.computerStageName(for: diff)
@@ -256,7 +259,7 @@ public actor InMemoryMatchStore: MatchStore {
         halfPoints: 0, eloBefore: player.userId.flatMap { users[$0]?.currentSeasonElo },
         username: resolvedName, stageLook: player.stageLook,
         computerDifficulty: player.computerDifficulty,
-        partyId: player.partyId, partyBases: partyBases)
+        partyId: partyId, partyBases: partyBases)
     }
     matches[input.matchId] = PersistedMatchBundle(
       matchId: input.matchId, seasonId: seasonId, status: .inProgress, roomEpoch: 1,
@@ -269,7 +272,7 @@ public actor InMemoryMatchStore: MatchStore {
     return CreatedMatchRecord(
       matchId: input.matchId, seasonId: seasonId, roomEpoch: 1, txnNow: txnNow,
       openedAt: openedAt, deadlineAt: deadlineAt, p1Bases: plan.p1Bases, p2Bases: plan.p2Bases,
-      p1PartyId: input.playerOne.partyId, p2PartyId: input.playerTwo.partyId,
+      p1PartyId: plan.p1PartyId, p2PartyId: plan.p2PartyId,
       p1PartyBases: plan.p1PartyBases, p2PartyBases: plan.p2PartyBases)
   }
 
@@ -406,7 +409,12 @@ public actor InMemoryMatchStore: MatchStore {
       played
       .filter { $0.value.matches >= minimumMatches }
       .compactMap { userId, record in
-        users[userId].map { ($0, record.look, record.stageLook, $0.partyId ?? record.partyId) }
+        users[userId].map {
+          (
+            $0, record.look, record.stageLook,
+            $0.consentVersion != nil ? ($0.partyId ?? record.partyId) : nil
+          )
+        }
       }
       .sorted { first, second in
         let (a, b) = (first.0, second.0)
@@ -745,7 +753,7 @@ public actor InMemoryMatchStore: MatchStore {
       activeMatchId: activeMatch(for: userId),
       lastMatch: lastMatch,
       badges: userBadges,
-      partyId: user.partyId)
+      partyId: user.consentVersion != nil ? user.partyId : nil)
   }
 
   public func updateUsername(userId: UUID, username: String) async throws -> AccountProfile {
@@ -792,7 +800,7 @@ public actor InMemoryMatchStore: MatchStore {
     user.consentAt = nil
     user.partyId = nil
     users[userId] = user
-    for (matchId, var match) in matches where match.status == .finished {
+    for (matchId, var match) in matches where match.status == .finished || match.status == .voided {
       var changed = false
       for index in match.players.indices
       where match.players[index].userId == userId && !match.players[index].isActive {
@@ -802,6 +810,9 @@ public actor InMemoryMatchStore: MatchStore {
         changed = true
       }
       if changed { matches[matchId] = match }
+    }
+    for index in hallOfFame.indices where hallOfFame[index].userId == userId {
+      hallOfFame[index].partyId = nil
     }
     reportCards.removeValue(forKey: userId)
     guard let profile = try await loadAccountProfile(userId: userId) else {
@@ -1583,7 +1594,7 @@ public actor InMemoryMatchStore: MatchStore {
       badges: userBadges,
       reportCard: WirePlayerReportCard(from: acc.reportCard()),
       isBlocked: isBlocked,
-      partyId: user.partyId)
+      partyId: user.consentVersion != nil ? user.partyId : nil)
   }
 
   public func submitPlayerReport(

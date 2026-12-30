@@ -319,28 +319,10 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
     else { return }
 
     let visible = state.visibleState(for: .playerTwo)
-    let nextBase: Ideology?
-    let turnsRemaining: Int
-    if case .awaitingMoves(let activeTurn, let isSuddenDeath) = visible.phase, !isSuddenDeath {
-      let upcoming = visible.schedule.upcomingCategory(afterTurn: activeTurn)
-      nextBase = upcoming.map { visible.myBases.base(for: $0.category) }
-      turnsRemaining = visible.schedule.turnsRemainingInCurrentCategory(atTurn: activeTurn)
-    } else {
-      nextBase = nil
-      turnsRemaining = 1
-    }
-    let move = ComputerOpponent.chooseMove(
-      strategy: difficulty.strategy,
-      myAnchor: visible.myAnchor,
-      myBase: visible.myBase,
-      opponentBase: visible.opponentBase,
-      opponentAnchor: visible.opponentAnchor,
-      nextCategoryBase: nextBase,
-      turnsRemainingInCategory: turnsRemaining,
-      enforceDialWindow: state.rules.enforceDialWindow,
+    let move = RatingSystem.choosePublicComputerMove(
+      difficulty: difficulty,
+      visibleState: visible,
       rules: state.rules,
-      myPartyBase: state.currentP2PartyBase,
-      opponentPartyBase: state.currentP1PartyBase,
       using: &computerRNG
     )
     do {
@@ -605,7 +587,12 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
             (try? await store.countPriorRatedSeriesLast24h(
               between: p1Id, and: p2Id,
               excludingSeriesId: UUID(uuidString: currentSeries.seriesId))) ?? 1
-          if !blocked && priorSeries == 0 {
+          let p1QueueInfo = try? await store.loadUserQueueInfo(userId: p1Id)
+          let p2QueueInfo = try? await store.loadUserQueueInfo(userId: p2Id)
+          let bothConsented =
+            p1QueueInfo?.consentVersion == GameWire.currentConsentVersion
+            && p2QueueInfo?.consentVersion == GameWire.currentConsentVersion
+          if !blocked && priorSeries == 0 && bothConsented {
             let p1FullBases = seats.rematchP1Bases
             let p2FullBases = seats.rematchP2Bases
             let p1HasFullSeven =

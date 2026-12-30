@@ -125,8 +125,16 @@ public actor GameClient {
   public func joinQueue(
     bases: CategoryBaseProfile,
     look: CandidateLook,
+    stageLook: StageLook? = nil
+  ) async {
+    await joinQueue(bases: bases, look: look, stageLook: stageLook, partyId: nil)
+  }
+
+  public func joinQueue(
+    bases: CategoryBaseProfile,
+    look: CandidateLook,
     stageLook: StageLook? = nil,
-    partyId: String? = nil
+    partyId: String?
   ) async {
     let previousRematchMatchId: UUID? =
       machine.desired == .rematchWindow ? rematchMatchId : nil

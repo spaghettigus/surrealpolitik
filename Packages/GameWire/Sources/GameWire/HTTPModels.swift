@@ -207,6 +207,11 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
   case invalidPurchaseReceipt
   case purchaseBoundToAnotherAccount
   case purchaseRevoked
+  case inappropriateUsername
+  case playerNotFound
+  case cannotReportSelf
+  case reportAlreadySubmitted
+  case userBlocked
   case internalError
   case unknown(String)
 
@@ -231,6 +236,11 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case .invalidPurchaseReceipt: "invalidPurchaseReceipt"
     case .purchaseBoundToAnotherAccount: "purchaseBoundToAnotherAccount"
     case .purchaseRevoked: "purchaseRevoked"
+    case .inappropriateUsername: "inappropriateUsername"
+    case .playerNotFound: "playerNotFound"
+    case .cannotReportSelf: "cannotReportSelf"
+    case .reportAlreadySubmitted: "reportAlreadySubmitted"
+    case .userBlocked: "userBlocked"
     case .internalError: "internalError"
     case .unknown(let value): value
     }
@@ -257,6 +267,11 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case "invalidPurchaseReceipt": self = .invalidPurchaseReceipt
     case "purchaseBoundToAnotherAccount": self = .purchaseBoundToAnotherAccount
     case "purchaseRevoked": self = .purchaseRevoked
+    case "inappropriateUsername": self = .inappropriateUsername
+    case "playerNotFound": self = .playerNotFound
+    case "cannotReportSelf": self = .cannotReportSelf
+    case "reportAlreadySubmitted": self = .reportAlreadySubmitted
+    case "userBlocked": self = .userBlocked
     case "internalError": self = .internalError
     default: self = .unknown(rawValue)
     }

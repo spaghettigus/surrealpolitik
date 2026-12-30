@@ -172,19 +172,22 @@ public struct ClientQueueProgress: Equatable, Hashable, Sendable {
   public let ratingWindow: Int
   public let queueSize: Int?
   public let hold: ClientQueueHoldReason?
+  public let computerOffer: ClientComputerOffer?
 
   public init(
     waitSeconds: Int,
     waitedMs: Int? = nil,
     ratingWindow: Int,
     queueSize: Int? = nil,
-    hold: ClientQueueHoldReason? = nil
+    hold: ClientQueueHoldReason? = nil,
+    computerOffer: ClientComputerOffer? = nil
   ) {
     self.waitSeconds = waitSeconds
     self.waitedMs = waitedMs ?? (waitSeconds * 1_000)
     self.ratingWindow = ratingWindow
     self.queueSize = queueSize
     self.hold = hold
+    self.computerOffer = computerOffer
   }
 }
 
@@ -262,6 +265,11 @@ public struct ClientMatchBoard: Equatable, Sendable {
   public let opponentConnected: Bool
   public let opponentHasLocked: Bool
   public let stage: ClientMatchStage
+  public let opponentIsComputer: Bool
+  public let opponentComputerDifficulty: ComputerMatchDifficulty?
+  public let series: ClientRematchSeries?
+  public let opponentReportCard: PlayerReportCard?
+  public let opponentStageLook: StageLook?
 
   public init(
     visibleState: PlayerVisibleMatchState,
@@ -272,7 +280,12 @@ public struct ClientMatchBoard: Equatable, Sendable {
     deadline: ClientTurnDeadline? = nil,
     opponentConnected: Bool = true,
     opponentHasLocked: Bool = false,
-    stage: ClientMatchStage = ClientMatchStage()
+    stage: ClientMatchStage = ClientMatchStage(),
+    opponentIsComputer: Bool = false,
+    opponentComputerDifficulty: ComputerMatchDifficulty? = nil,
+    series: ClientRematchSeries? = nil,
+    opponentReportCard: PlayerReportCard? = nil,
+    opponentStageLook: StageLook? = nil
   ) {
     self.visibleState = visibleState
     self.rules = rules
@@ -283,6 +296,11 @@ public struct ClientMatchBoard: Equatable, Sendable {
     self.opponentConnected = opponentConnected
     self.opponentHasLocked = opponentHasLocked
     self.stage = stage
+    self.opponentIsComputer = opponentIsComputer
+    self.opponentComputerDifficulty = opponentComputerDifficulty
+    self.series = series
+    self.opponentReportCard = opponentReportCard
+    self.opponentStageLook = opponentStageLook
   }
 }
 
@@ -304,6 +322,9 @@ public struct ClientMatchFinished: Equatable, Hashable, Sendable {
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
   public let yourRating: ClientRatingChange?
+  public let series: ClientRematchSeries?
+  public let rematchWindowMs: Int?
+  public let opponentIsComputer: Bool
 
   public init(
     outcome: ClientMatchOutcome,
@@ -311,7 +332,10 @@ public struct ClientMatchFinished: Equatable, Hashable, Sendable {
     forfeitedBy: ClientForfeitSide? = nil,
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int,
-    yourRating: ClientRatingChange? = nil
+    yourRating: ClientRatingChange? = nil,
+    series: ClientRematchSeries? = nil,
+    rematchWindowMs: Int? = nil,
+    opponentIsComputer: Bool = false
   ) {
     self.outcome = outcome
     self.reason = reason
@@ -319,6 +343,9 @@ public struct ClientMatchFinished: Equatable, Hashable, Sendable {
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
     self.yourRating = yourRating
+    self.series = series
+    self.rematchWindowMs = rematchWindowMs
+    self.opponentIsComputer = opponentIsComputer
   }
 }
 
@@ -358,16 +385,25 @@ public enum ClientServerErrorCode: Equatable, Hashable, Sendable {
   case usernameRequired
   case consentRequired
   case unownedItem
+  case computerOfferNotReady
+  case queueCooldown
+  case rematchUnavailable
   case unknown(String)
 }
 
 public struct ClientServerError: Equatable, Hashable, Sendable {
   public let code: ClientServerErrorCode
   public let unknownParts: [String: String]?
+  public let retryAfterSeconds: Int?
 
-  public init(code: ClientServerErrorCode, unknownParts: [String: String]? = nil) {
+  public init(
+    code: ClientServerErrorCode,
+    unknownParts: [String: String]? = nil,
+    retryAfterSeconds: Int? = nil
+  ) {
     self.code = code
     self.unknownParts = unknownParts
+    self.retryAfterSeconds = retryAfterSeconds
   }
 }
 
@@ -400,6 +436,8 @@ public enum ClientMatchEvent: Equatable, Sendable {
   case opponentPresence(isConnected: Bool)
   case resolved(VisibleTurnResolution, ClientMatchBoard)
   case finished(ClientMatchFinished)
+  case rematchOffer(ClientRematchOffer)
+  case rematchUnavailable(ClientRematchUnavailableReason)
   case rejected(ClientMoveRejection)
   case quitFailed(message: String)
   case linkChanged(ClientLinkState)
@@ -429,6 +467,11 @@ public enum ClientHTTPErrorCode: Equatable, Hashable, Sendable {
   case invalidPurchaseReceipt
   case purchaseBoundToAnotherAccount
   case purchaseRevoked
+  case inappropriateUsername
+  case playerNotFound
+  case cannotReportSelf
+  case reportAlreadySubmitted
+  case userBlocked
   case internalError
   case unknown(String)
 }
@@ -605,6 +648,9 @@ extension ClientServerErrorCode {
     case .usernameRequired: self = .usernameRequired
     case .consentRequired: self = .consentRequired
     case .unownedItem: self = .unownedItem
+    case .computerOfferNotReady: self = .computerOfferNotReady
+    case .queueCooldown: self = .queueCooldown
+    case .rematchUnavailable: self = .rematchUnavailable
     case .unknown(let raw): self = .unknown(raw)
     }
   }
@@ -632,6 +678,11 @@ extension ClientHTTPErrorCode {
     case .invalidPurchaseReceipt: self = .invalidPurchaseReceipt
     case .purchaseBoundToAnotherAccount: self = .purchaseBoundToAnotherAccount
     case .purchaseRevoked: self = .purchaseRevoked
+    case .inappropriateUsername: self = .inappropriateUsername
+    case .playerNotFound: self = .playerNotFound
+    case .cannotReportSelf: self = .cannotReportSelf
+    case .reportAlreadySubmitted: self = .reportAlreadySubmitted
+    case .userBlocked: self = .userBlocked
     case .internalError: self = .internalError
     case .unknown(let raw): self = .unknown(raw)
     }

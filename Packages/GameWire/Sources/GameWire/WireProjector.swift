@@ -26,10 +26,23 @@ public enum WireProjector {
     opponentLook: CandidateLook,
     yourUsername: String? = nil,
     opponentUsername: String? = nil,
-    stage: WireMatchStage? = nil
+    stage: WireMatchStage? = nil,
+    opponentIsComputer: Bool? = nil,
+    opponentComputerDifficulty: WireComputerDifficulty? = nil,
+    series: WireRematchSeries? = nil,
+    opponentReportCard: WirePlayerReportCard? = nil,
+    opponentStageLook: StageLook? = nil
   ) -> WireMatchSetup {
     let yourProfile = seat == .playerOne ? state.p1Bases : state.p2Bases
     let opponentProfile = seat == .playerOne ? state.p2Bases : state.p1Bases
+    let sanitizedReportCard: WirePlayerReportCard? =
+      if opponentIsComputer == true {
+        nil
+      } else if let card = opponentReportCard {
+        WirePlayerReportCard(from: card.coreReportCard)
+      } else {
+        nil
+      }
     return WireMatchSetup(
       rules: WireRules(from: state.rules),
       schedule: state.schedule,
@@ -39,7 +52,12 @@ public enum WireProjector {
       opponentBases: prunedBases(opponentProfile, for: state.schedule),
       yourUsername: yourUsername,
       opponentUsername: opponentUsername,
-      stage: stage
+      stage: stage,
+      opponentIsComputer: opponentIsComputer,
+      opponentComputerDifficulty: opponentComputerDifficulty,
+      series: series,
+      opponentReportCard: sanitizedReportCard,
+      opponentStageLook: opponentStageLook
     )
   }
 
@@ -92,6 +110,7 @@ public enum WireProjector {
         )
       }
 
+    let includeAutoPickTelemetry = state.rules.autoPickOnTimeout
     return WireMatchProgress(
       phase: phase,
       currentCategory: state.currentCategory,
@@ -106,7 +125,15 @@ public enum WireProjector {
       opponentHasLocked: (isPlayerOne ? state.pendingP2Move : state.pendingP1Move) != nil,
       yourConsecutiveMisses: state.consecutiveMisses(for: seat),
       opponentConsecutiveMisses: state.consecutiveMisses(for: seat.opponent),
-      timer: timer
+      timer: timer,
+      yourConsecutiveAutoPicks: includeAutoPickTelemetry
+        ? state.consecutiveAutoPicks(for: seat) : nil,
+      opponentConsecutiveAutoPicks: includeAutoPickTelemetry
+        ? state.consecutiveAutoPicks(for: seat.opponent) : nil,
+      yourFastForwardActive: includeAutoPickTelemetry
+        ? state.isFastForwardAutoPick(for: seat) : nil,
+      opponentFastForwardActive: includeAutoPickTelemetry
+        ? state.isFastForwardAutoPick(for: seat.opponent) : nil
     )
   }
 
@@ -130,14 +157,19 @@ public enum WireProjector {
       opponentDeltaHalfPoints: visible.opponentDeltaHalfPoints,
       yourTotalHalfPoints: visible.yourTotalHalfPoints,
       opponentTotalHalfPoints: visible.opponentTotalHalfPoints,
-      winner: wireRelativeWinner(visible.winner)
+      winner: wireRelativeWinner(visible.winner),
+      yourMoveWasAutoPick: visible.yourMoveWasAutoPick ? true : nil,
+      opponentMoveWasAutoPick: visible.opponentMoveWasAutoPick ? true : nil
     )
   }
 
   public static func matchFinished(
     state: MatchState,
     seat: PlayerSeat,
-    yourRating: WireRatingChange? = nil
+    yourRating: WireRatingChange? = nil,
+    series: WireRematchSeries? = nil,
+    rematchWindowMs: Int? = nil,
+    opponentIsComputer: Bool? = nil
   ) -> MatchFinished? {
     guard case .finished(let outcome) = state.phase else {
       return nil
@@ -152,7 +184,10 @@ public enum WireProjector {
       forfeitedBy: forfeitedBy,
       yourTotalHalfPoints: isPlayerOne ? state.p1HalfPoints : state.p2HalfPoints,
       opponentTotalHalfPoints: isPlayerOne ? state.p2HalfPoints : state.p1HalfPoints,
-      yourRating: yourRating
+      yourRating: yourRating,
+      series: series,
+      rematchWindowMs: rematchWindowMs,
+      opponentIsComputer: opponentIsComputer
     )
   }
 

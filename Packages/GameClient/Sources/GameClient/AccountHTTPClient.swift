@@ -6,6 +6,8 @@ internal import GameWire
 /// Decodes via `WireJSON`, attaches `Authorization: Bearer <token>`, wipes stored tokens
 /// on `401`, and maps every wire error into `ClientHTTPError`.
 public struct AccountHTTPClient: Sendable {
+  public static let currentConsentVersion: Int = GameWire.currentConsentVersion
+
   public let baseURL: URL
   private let transport: any HTTPTransport
   private let tokenStore: any TokenStoring
@@ -92,7 +94,9 @@ public struct AccountHTTPClient: Sendable {
     return ClientAccount(wire: wire)
   }
 
-  public func acceptConsent(version: Int = 1) async throws(ClientHTTPError) -> ClientAccount {
+  public func acceptConsent(
+    version: Int = AccountHTTPClient.currentConsentVersion
+  ) async throws(ClientHTTPError) -> ClientAccount {
     let body = try encode(UpdateConsentRequest(version: version))
     let response = try await perform(
       method: "PUT",
@@ -212,6 +216,77 @@ public struct AccountHTTPClient: Sendable {
     )
     let wire: PassStatusResponse = try decode(response.body)
     return ClientPassStatus(wire: wire)
+  }
+
+  public func fetchYourStats() async throws(ClientHTTPError) -> ClientYourStats {
+    let response = try await perform(
+      method: "GET",
+      path: "/v1/stats/me",
+      requiresAuth: true
+    )
+    let wire: WireYourStatsResponse = try decode(response.body)
+    return ClientYourStats(wire: wire)
+  }
+
+  public func fetchPlayerProfile(userId: UUID) async throws(ClientHTTPError) -> ClientPlayerProfile
+  {
+    let response = try await perform(
+      method: "GET",
+      path: "/v1/players/\(userId.uuidString)/profile",
+      requiresAuth: true
+    )
+    let wire: WirePlayerProfileResponse = try decode(response.body)
+    return ClientPlayerProfile(wire: wire)
+  }
+
+  public func reportPlayer(
+    userId: UUID,
+    reason: ClientReportReason,
+    details: String? = nil
+  ) async throws(ClientHTTPError) -> UUID {
+    let body = try encode(
+      ReportPlayerRequest(
+        reportedUserId: userId,
+        reason: reason.wireReason,
+        details: details
+      )
+    )
+    let response = try await perform(
+      method: "POST",
+      path: "/v1/moderation/report",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: ReportPlayerResponse = try decode(response.body)
+    return wire.reportId
+  }
+
+  public func blockPlayer(userId: UUID) async throws(ClientHTTPError) {
+    let body = try encode(BlockPlayerRequest(blockedUserId: userId))
+    _ = try await perform(
+      method: "POST",
+      path: "/v1/moderation/blocks",
+      body: body,
+      requiresAuth: true
+    )
+  }
+
+  public func unblockPlayer(userId: UUID) async throws(ClientHTTPError) {
+    _ = try await perform(
+      method: "DELETE",
+      path: "/v1/moderation/blocks/\(userId.uuidString)",
+      requiresAuth: true
+    )
+  }
+
+  public func fetchBlockedPlayers() async throws(ClientHTTPError) -> [UUID] {
+    let response = try await perform(
+      method: "GET",
+      path: "/v1/moderation/blocks",
+      requiresAuth: true
+    )
+    let wire: BlockedPlayersResponse = try decode(response.body)
+    return wire.blockedUserIds
   }
 
   // MARK: - Internal Helpers

@@ -42,6 +42,7 @@ public actor GameClient {
   private var assembler = WireStateAssembler()
   private var queuedIntent: QueuedIntent?
   private var activeMatchId: UUID?
+  private var rematchMatchId: UUID?
   private var awaitingResultForMatchId: UUID?
   private var awaitingUnknownMatchResult: Bool = false
   private var lastEmittedFinishedMatchId: UUID?
@@ -129,6 +130,7 @@ public actor GameClient {
     quitTimeoutTask?.cancel()
     quitTimeoutTask = nil
     activeMatchId = nil
+    rematchMatchId = nil
     awaitingResultForMatchId = nil
     awaitingUnknownMatchResult = false
     assembler.reset()
@@ -141,6 +143,29 @@ public actor GameClient {
     queuedIntent = nil
     let effects = machine.reduce(event: .userLeft)
     await execute(effects)
+  }
+
+  public func acceptComputerMatch(difficulty: ComputerMatchDifficulty) async {
+    guard machine.desired == .queue else { return }
+    let payload = AcceptComputerMatch(difficulty: WireComputerDifficulty(core: difficulty))
+    _ = await sendEnvelope(.acceptComputerMatch(payload))
+  }
+
+  public func offerRematch() async {
+    guard machine.desired == .rematchWindow else { return }
+    _ = await sendEnvelope(.offerRematch, matchIdOverride: rematchMatchId)
+  }
+
+  public func acceptRematch() async {
+    guard machine.desired == .rematchWindow else { return }
+    _ = await sendEnvelope(.acceptRematch, matchIdOverride: rematchMatchId)
+  }
+
+  public func declineRematch() async {
+    guard machine.desired == .rematchWindow else { return }
+    let effects = machine.reduce(event: .userLeft)
+    await execute(effects)
+    rematchMatchId = nil
   }
 
   public func submitMove(turnIndex: Int, ideology: Ideology) async {
@@ -222,6 +247,7 @@ public actor GameClient {
     quitTimeoutTask = nil
     let effects = machine.reduce(event: .appBackgrounded)
     await execute(effects)
+    rematchMatchId = nil
   }
 
   public func handleAppForeground() async {
@@ -246,6 +272,7 @@ public actor GameClient {
     awaitingUnknownMatchResult = false
     let effects = machine.reduce(event: .userLeft)
     await execute(effects)
+    rematchMatchId = nil
   }
 
   // MARK: - Effect Execution
@@ -285,6 +312,12 @@ public actor GameClient {
           )
           _ = await sendEnvelope(.joinQueue(payload))
         }
+
+      case .sendDeclineRematch:
+        if connection != nil {
+          _ = await sendEnvelope(.declineRematch, matchIdOverride: rematchMatchId)
+        }
+        rematchMatchId = nil
 
       case .fetchAccount:
         startAccountCheck()
@@ -595,6 +628,7 @@ public actor GameClient {
         quitTimeoutTask?.cancel()
         quitTimeoutTask = nil
         activeMatchId = nil
+        rematchMatchId = nil
         awaitingResultForMatchId = nil
         awaitingUnknownMatchResult = false
         let effects = machine.reduce(event: .userLeft)
@@ -604,6 +638,9 @@ public actor GameClient {
       let effects = machine.reduce(
         event: .closed(code: code, now: elapsedSinceStart(), jitterUnit: jitterProvider())
       )
+      if machine.desired != .rematchWindow {
+        rematchMatchId = nil
+      }
       await execute(effects)
 
     case .failed:
@@ -613,6 +650,7 @@ public actor GameClient {
         quitTimeoutTask?.cancel()
         quitTimeoutTask = nil
         activeMatchId = nil
+        rematchMatchId = nil
         awaitingResultForMatchId = nil
         awaitingUnknownMatchResult = false
         let effects = machine.reduce(event: .userLeft)
@@ -622,6 +660,9 @@ public actor GameClient {
       let effects = machine.reduce(
         event: .networkDrop(now: elapsedSinceStart(), jitterUnit: jitterProvider())
       )
+      if machine.desired != .rematchWindow {
+        rematchMatchId = nil
+      }
       await execute(effects)
     }
   }
@@ -677,7 +718,8 @@ public actor GameClient {
         waitedMs: status.waitedMs,
         ratingWindow: status.ratingBracket,
         queueSize: nil,
-        hold: status.hold.map(ClientQueueHoldReason.init(wire:))
+        hold: status.hold.map(ClientQueueHoldReason.init(wire:)),
+        computerOffer: status.computerOffer.map(ClientComputerOffer.init(wire:))
       )
       continuation.yield(.searching(progress))
 
@@ -688,6 +730,7 @@ public actor GameClient {
     case .matchFound(let found):
       queuedIntent = nil
       pendingPick = nil
+      rematchMatchId = nil
       _ = machine.reduce(event: .matchFound)
       let confirmEffects = machine.reduce(event: .sessionConfirmed)
       await execute(confirmEffects)
@@ -701,6 +744,7 @@ public actor GameClient {
 
     case .matchSnapshot(let snapshot):
       queuedIntent = nil
+      rematchMatchId = nil
       _ = machine.reduce(event: .matchFound)
       let confirmEffects = machine.reduce(event: .sessionConfirmed)
       await execute(confirmEffects)
@@ -779,12 +823,33 @@ public actor GameClient {
               forfeitedBy: finished.forfeitedBy.map(ClientForfeitSide.init(wire:)),
               yourTotalHalfPoints: finished.yourTotalHalfPoints,
               opponentTotalHalfPoints: finished.opponentTotalHalfPoints,
-              yourRating: finished.yourRating.map(ClientRatingChange.init(wire:))
+              yourRating: finished.yourRating.map(ClientRatingChange.init(wire:)),
+              series: finished.series.map(ClientRematchSeries.init(wire:)),
+              rematchWindowMs: finished.rematchWindowMs,
+              opponentIsComputer: finished.opponentIsComputer ?? false
             )
           )
         )
       }
-      let effects = machine.reduce(event: .matchFinished)
+      if (finished.rematchWindowMs ?? 0) > 0, finished.series?.nextAvailableStage != nil {
+        rematchMatchId = finishedMatchId
+        let effects = machine.reduce(event: .matchFinishedWithRematchWindow)
+        await execute(effects)
+      } else {
+        rematchMatchId = nil
+        let effects = machine.reduce(event: .matchFinished)
+        await execute(effects)
+      }
+
+    case .rematchOffer(let offer):
+      continuation.yield(.rematchOffer(ClientRematchOffer(wire: offer)))
+
+    case .rematchUnavailable(let unavailable):
+      rematchMatchId = nil
+      continuation.yield(
+        .rematchUnavailable(ClientRematchUnavailableReason(wire: unavailable.reason))
+      )
+      let effects = machine.reduce(event: .rematchUnavailable)
       await execute(effects)
 
     case .error(let wireError):
@@ -792,7 +857,8 @@ public actor GameClient {
         .serverError(
           ClientServerError(
             code: ClientServerErrorCode(wire: wireError.code),
-            unknownParts: wireError.unknownParts
+            unknownParts: wireError.unknownParts,
+            retryAfterSeconds: wireError.retryAfterSeconds
           )
         )
       )
@@ -829,14 +895,16 @@ public actor GameClient {
       } else if currentTurn > pending.turnIndex {
         let recorded = snapshot.history.first(where: { $0.turnIndex == pending.turnIndex })
         pendingPick = nil
-        return recorded?.yourMove == nil ? pending.turnIndex : nil
+        let wasMissed = recorded?.yourMove == nil || recorded?.yourMoveWasAutoPick == true
+        return wasMissed ? pending.turnIndex : nil
       }
       return nil
 
     case .finished:
       let recorded = snapshot.history.first(where: { $0.turnIndex == pending.turnIndex })
       pendingPick = nil
-      return recorded?.yourMove == nil ? pending.turnIndex : nil
+      let wasMissed = recorded?.yourMove == nil || recorded?.yourMoveWasAutoPick == true
+      return wasMissed ? pending.turnIndex : nil
 
     case .unknown:
       return nil
@@ -852,11 +920,15 @@ public actor GameClient {
   }
 
   @discardableResult
-  private func sendEnvelope(_ message: ClientMessage, seq: Int? = nil) async -> Bool {
+  private func sendEnvelope(
+    _ message: ClientMessage,
+    matchIdOverride: UUID? = nil,
+    seq: Int? = nil
+  ) async -> Bool {
     let sendID = self.connectionID
     guard let connection else { return false }
     let envelope = WireEnvelope(
-      matchId: activeMatchId,
+      matchId: matchIdOverride ?? activeMatchId,
       seq: seq ?? allocateClientSeq(),
       message: message
     )

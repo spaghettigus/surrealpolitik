@@ -276,6 +276,9 @@ public struct PickSpeedBucket: Codable, Hashable, Sendable {
   }
 }
 
+/// Disambiguated alias for `PickSpeedBucket` when both `GameCore` and `GameWire` are imported.
+public typealias WirePickSpeedBucket = PickSpeedBucket
+
 /// Whole-count popularity row for one avatar part slot and value.
 public struct PopularPartCount: Codable, Hashable, Sendable {
   public let slot: String

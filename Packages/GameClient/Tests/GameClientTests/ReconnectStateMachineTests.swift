@@ -263,6 +263,70 @@ struct ReconnectStateMachineTests {
     #expect(effects.contains(.fetchAccount))
   }
 
+  @Test(
+    "Rematch window keeps socket open, transitions to matchFound, and closes cleanly on leave/background/drop"
+  )
+  func rematchWindowLifecycle() {
+    // 1. matchFinishedWithRematchWindow -> matchFound on SAME live socket
+    var sm = ReconnectStateMachine()
+    _ = sm.reduce(event: .requestQueue)
+    _ = sm.reduce(event: .transportConnected)
+    _ = sm.reduce(event: .matchFound)
+    _ = sm.reduce(event: .sessionConfirmed)
+    #expect(sm.openSocketCount == 1)
+
+    let windowEffects = sm.reduce(event: .matchFinishedWithRematchWindow)
+    #expect(sm.desired == .rematchWindow)
+    #expect(sm.openSocketCount == 1)
+    #expect(sm.state == .live)
+    #expect(!windowEffects.contains(.closeSocket(sendLeaveQueue: false)))
+
+    let rematchFoundEffects = sm.reduce(event: .matchFound)
+    #expect(sm.desired == .match)
+    #expect(sm.openSocketCount == 1)
+    #expect(!rematchFoundEffects.contains(.openSocket))
+
+    // 2. rematchUnavailable closes socket immediately
+    _ = sm.reduce(event: .matchFinishedWithRematchWindow)
+    let unavailableEffects = sm.reduce(event: .rematchUnavailable)
+    #expect(sm.desired == .none)
+    #expect(sm.openSocketCount == 0)
+    #expect(sm.state == .idle)
+    #expect(unavailableEffects.contains(.closeSocket(sendLeaveQueue: false)))
+
+    // 3. userLeft in rematchWindow sends declineRematch and closes socket
+    _ = sm.reduce(event: .requestMatch)
+    _ = sm.reduce(event: .sessionConfirmed)
+    _ = sm.reduce(event: .matchFinishedWithRematchWindow)
+    let leaveEffects = sm.reduce(event: .userLeft)
+    #expect(sm.desired == .none)
+    #expect(sm.openSocketCount == 0)
+    #expect(sm.state == .idle)
+    #expect(leaveEffects.contains(.sendDeclineRematch))
+    #expect(leaveEffects.contains(.closeSocket(sendLeaveQueue: false)))
+
+    // 4. appBackgrounded in rematchWindow does NOT suspend; sends declineRematch and closes
+    _ = sm.reduce(event: .requestMatch)
+    _ = sm.reduce(event: .sessionConfirmed)
+    _ = sm.reduce(event: .matchFinishedWithRematchWindow)
+    let bgEffects = sm.reduce(event: .appBackgrounded)
+    #expect(sm.desired == .none)
+    #expect(sm.openSocketCount == 0)
+    #expect(sm.state == .idle)
+    #expect(bgEffects.contains(.sendDeclineRematch))
+    #expect(bgEffects.contains(.closeSocket(sendLeaveQueue: false)))
+
+    // 5. networkDrop or 4001/4002 in rematchWindow does NOT retry-loop
+    _ = sm.reduce(event: .requestMatch)
+    _ = sm.reduce(event: .sessionConfirmed)
+    _ = sm.reduce(event: .matchFinishedWithRematchWindow)
+    let dropEffects = sm.reduce(event: .networkDrop(now: .seconds(5), jitterUnit: 0.5))
+    #expect(sm.desired == .none)
+    #expect(sm.openSocketCount == 0)
+    #expect(sm.state == .idle)
+    #expect(!dropEffects.contains(.openSocket))
+  }
+
   @Test("Idle zero-socket invariant holds across 600 randomized event sequences")
   func randomizedZeroSocketInvariant() {
     var rng = SeededTestRNG(seed: 0x5EED_65_01)
@@ -316,7 +380,7 @@ struct ReconnectStateMachineTests {
     now: Duration,
     jitter: Double
   ) -> ReconnectEvent {
-    switch rng.next() % 21 {
+    switch rng.next() % 23 {
     case 0: return .requestQueue
     case 1: return .requestMatch
     case 2: return .transportConnected
@@ -327,16 +391,18 @@ struct ReconnectStateMachineTests {
     case 7: return .queueLeft(requested: true)
     case 8: return .queueLeft(requested: false)
     case 9: return .matchFinished
-    case 10: return .closed(code: 4001, now: now, jitterUnit: jitter)
-    case 11: return .closed(code: 4002, now: now, jitterUnit: jitter)
-    case 12: return .closed(code: 4003, now: now, jitterUnit: jitter)
-    case 13: return .closed(code: 4004, now: now, jitterUnit: jitter)
-    case 14: return .closed(code: 4005, now: now, jitterUnit: jitter)
-    case 15: return .networkDrop(now: now, jitterUnit: jitter)
-    case 16: return .backoffElapsed
-    case 17: return .reconnectBudgetElapsed
-    case 18: return .appBackgrounded
-    case 19: return .accountCheckFailed(now: now, jitterUnit: jitter)
+    case 10: return .matchFinishedWithRematchWindow
+    case 11: return .rematchUnavailable
+    case 12: return .closed(code: 4001, now: now, jitterUnit: jitter)
+    case 13: return .closed(code: 4002, now: now, jitterUnit: jitter)
+    case 14: return .closed(code: 4003, now: now, jitterUnit: jitter)
+    case 15: return .closed(code: 4004, now: now, jitterUnit: jitter)
+    case 16: return .closed(code: 4005, now: now, jitterUnit: jitter)
+    case 17: return .networkDrop(now: now, jitterUnit: jitter)
+    case 18: return .backoffElapsed
+    case 19: return .reconnectBudgetElapsed
+    case 20: return .appBackgrounded
+    case 21: return .accountCheckFailed(now: now, jitterUnit: jitter)
     default:
       switch rng.next() % 8 {
       case 0: return .appForegrounded

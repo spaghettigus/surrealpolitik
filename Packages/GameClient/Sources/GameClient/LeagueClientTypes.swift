@@ -387,7 +387,7 @@ extension ClientBaseLoyaltyBucket {
 }
 
 extension ClientPickSpeedBucket {
-  internal init(wire: PickSpeedBucket) {
+  internal init(wire: WirePickSpeedBucket) {
     self.init(secondBucket: wire.secondBucket, picks: wire.picks)
   }
 }

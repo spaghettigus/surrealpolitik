@@ -61,17 +61,93 @@ struct VisibilityBoundaryTests {
       activeMatchId: nil,
       lastMatch: lastMatch
     )
-    let queueProgress = ClientQueueProgress(waitSeconds: 5, ratingWindow: 150, queueSize: nil)
+    let computerOffer = ClientComputerOffer(
+      options: [
+        ClientComputerStakeOption(difficulty: .easy, winDelta: 1, lossDelta: -4),
+        ClientComputerStakeOption(difficulty: .hard, winDelta: 6, lossDelta: -6),
+      ],
+      isCapped: false,
+      seasonNetGain: 6,
+      seasonCap: 30
+    )
+    let queueProgress = ClientQueueProgress(
+      waitSeconds: 30,
+      ratingWindow: 250,
+      queueSize: nil,
+      computerOffer: computerOffer
+    )
+    let series = ClientRematchSeries(
+      seriesId: "ser-1",
+      stage: .opening,
+      gameNumber: 1,
+      stakesMultiplier: 1,
+      yourWins: 1,
+      opponentWins: 0,
+      draws: 0,
+      nextAvailableStage: .doubleDown
+    )
+    let rematchOffer = ClientRematchOffer(
+      seriesId: "ser-1",
+      nextStage: .doubleDown,
+      stakesMultiplier: 2,
+      offeredByOpponent: true,
+      expiresInMs: 12_000
+    )
+    let finished = ClientMatchFinished(
+      outcome: .youWon,
+      reason: .completed,
+      yourTotalHalfPoints: 24,
+      opponentTotalHalfPoints: 16,
+      series: series,
+      rematchWindowMs: 15_000,
+      opponentIsComputer: false
+    )
+    let historyPoint = ClientRatingHistoryPoint(
+      recordedAt: Date(timeIntervalSince1970: 1_800_000_000),
+      rating: 1240,
+      delta: 20,
+      stakesMultiplier: 2
+    )
+    let stats = ClientYourStats(
+      summary: PlayerStatsAggregator.buildSummary(from: []),
+      ratingHistory: [historyPoint],
+      seasonComputerNetGain: 6,
+      seasonComputerNetGainCap: 30,
+      stageLook: .standardBroadsheet
+    )
+    let profile = ClientPlayerProfile(
+      userId: UUID(),
+      username: "Babbage",
+      currentSeasonElo: 1250,
+      lifetimeBestElo: 1300,
+      look: .vultureSenator,
+      stageLook: .midnightGrandOpera,
+      badges: [],
+      reportCard: stats.summary.reportCard,
+      isBlocked: false
+    )
+    let reportReason = ClientReportReason.inappropriateUsername
+    let serverError = ClientServerError(code: .queueCooldown, retryAfterSeconds: 30)
+    let rematchEvent = ClientMatchEvent.rematchOffer(rematchOffer)
+    let unavailableEvent = ClientMatchEvent.rematchUnavailable(.expired)
     let error = ClientHTTPError.server(
       statusCode: 409,
-      code: .usernameTaken,
+      code: .reportAlreadySubmitted,
       retryAfter: nil,
-      message: "Taken"
+      message: "Already reported"
     )
     let link = ClientLinkState.stopped(reason: .sessionReplaced)
 
     #expect(account.lastMatch?.outcome.visibleOutcome == VisibleMatchOutcome.youWon)
-    #expect(queueProgress.waitedMs == 5_000)
+    #expect(queueProgress.waitedMs == 30_000)
+    #expect(queueProgress.computerOffer?.options.count == 2)
+    #expect(series.visibleSeries?.stage == .opening)
+    #expect(finished.rematchWindowMs == 15_000)
+    #expect(stats.seasonComputerNetGainCap == 30)
+    #expect(profile.username == "Babbage")
+    #expect(reportReason == .inappropriateUsername)
+    #expect(serverError.retryAfterSeconds == 30)
+    #expect(rematchEvent != unavailableEvent)
     #expect(error != .invalidResponse)
     #expect(link == .stopped(reason: .sessionReplaced))
   }

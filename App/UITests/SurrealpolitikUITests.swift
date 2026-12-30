@@ -48,21 +48,13 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(octopusBtn.waitForExistence(timeout: 3))
     octopusBtn.tap()
 
-    let armsSlot = app.buttons["customizer.slot.arms"]
-    XCTAssertTrue(armsSlot.waitForExistence(timeout: 3))
-    armsSlot.tap()
+    selectWardrobeSlot(app, id: "arms", label: "Arms")
 
     let tentaclesBtn = app.buttons["customizer.arms.tentacles"]
     XCTAssertTrue(tentaclesBtn.waitForExistence(timeout: 3))
     tentaclesBtn.tap()
 
-    let hatSlot = app.buttons["customizer.slot.hat"]
-    if !hatSlot.isHittable {
-      let outfitSlot = app.buttons["customizer.slot.outfit"]
-      if outfitSlot.exists { outfitSlot.swipeLeft() }
-    }
-    XCTAssertTrue(hatSlot.waitForExistence(timeout: 3))
-    hatSlot.tap()
+    selectWardrobeSlot(app, id: "hat", label: "Hat")
 
     let fezBtn = app.buttons["customizer.hat.gilded_fez"]
     XCTAssertTrue(fezBtn.waitForExistence(timeout: 3))
@@ -221,12 +213,7 @@ final class SurrealpolitikUITests: XCTestCase {
       assertNoFallbacksOrErrors(app)
     }
 
-    let hatSlot = app.buttons["customizer.slot.hat"]
-    if !hatSlot.isHittable {
-      let outfitSlot = app.buttons["customizer.slot.outfit"]
-      if outfitSlot.exists { outfitSlot.swipeLeft() }
-    }
-    tapSelecting(hatSlot)
+    selectWardrobeSlot(app, id: "hat", label: "Hat")
     for hat in ["top_hat", "bowler", "homburg"] {
       tapSelecting(app.buttons["customizer.hat.\(hat)"])
       assertNoFallbacksOrErrors(app)
@@ -395,6 +382,26 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(button.waitForExistence(timeout: 3), "Missing \(button)")
     button.tap()
     XCTAssertTrue(button.isSelected, "Not selected after tap: \(button)")
+  }
+
+  /// Selects a Wardrobe Candidate slot via the iPad 9-tab row when present, or the compact
+  /// iPhone Gazette dropdown picker (`customizer.slotPicker`).
+  private func selectWardrobeSlot(_ app: XCUIApplication, id: String, label: String) {
+    let direct = app.buttons["customizer.slot.\(id)"]
+    if direct.exists && direct.isHittable {
+      direct.tap()
+      return
+    }
+    let picker = app.buttons["customizer.slotPicker"]
+    XCTAssertTrue(picker.waitForExistence(timeout: 3), "Missing customizer.slotPicker")
+    picker.tap()
+    let labeledItem = app.buttons[label]
+    if labeledItem.waitForExistence(timeout: 3) {
+      labeledItem.tap()
+    } else {
+      XCTAssertTrue(direct.waitForExistence(timeout: 3), "Missing slot menu item \(label)")
+      direct.tap()
+    }
   }
 
   @discardableResult

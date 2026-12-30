@@ -39,16 +39,22 @@ struct RiveAvatarAndStoreTests {
     }
 
     let broadsheetBytes = try totalBytes(StageArtAsset.broadsheetThemeAssets)
+    let speakeasyBytes = try totalBytes(StageArtAsset.speakeasyThemeAssets)
     let operaBytes = try totalBytes(StageArtAsset.operaThemeAssets)
     #expect(
       broadsheetBytes <= StageArtAsset.maxThemeBytes,
       "Standard Broadsheet exceeds 1.2 MB cap (\(broadsheetBytes) bytes)"
     )
     #expect(
+      speakeasyBytes <= StageArtAsset.maxThemeBytes,
+      "Parlor Emerald Speakeasy exceeds 1.2 MB cap (\(speakeasyBytes) bytes)"
+    )
+    #expect(
       operaBytes <= StageArtAsset.maxThemeBytes,
       "Midnight Grand Opera exceeds 1.2 MB cap (\(operaBytes) bytes)"
     )
 
+    #expect(StageArtAsset.podiumAssets.count == 3)
     for podium in StageArtAsset.podiumAssets {
       let bytes = try totalBytes([podium])
       #expect(
@@ -317,6 +323,18 @@ struct RiveAvatarAndStoreTests {
       try await controller.currentBoundColorValue(path: "outfitTint")
         == RiveRuntime.Color(0x00FF_FFFF)
     )
+
+    // Verify newly added Speakeasy / Opera wearables and dance emote bind cleanly with 0 rebuilds
+    var speakeasyLook = CandidateLook.boarMagnate
+    speakeasyLook.hat = "opera_crown"
+    speakeasyLook.glasses = "brass_pince_nez"
+    speakeasyLook.lapel = "brass_key"
+    speakeasyLook.dance = "speakeasy_shimmy"
+    controller.apply(look: speakeasyLook, pose: .dancing, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "opera_crown")
+    #expect(try await controller.currentBoundEnumValue(path: "glasses") == "brass_pince_nez")
+    #expect(try await controller.currentBoundEnumValue(path: "lapel") == "brass_key")
+    #expect(try await controller.currentBoundEnumValue(path: "dance") == "speakeasy_shimmy")
 
     // One unknown future item falls back per-slot without blanking valid slots
     var futureLook = CandidateLook.octopusDiva

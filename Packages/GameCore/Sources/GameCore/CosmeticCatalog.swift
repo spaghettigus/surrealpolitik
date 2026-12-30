@@ -262,6 +262,11 @@ public enum CosmeticCatalog {
       shortLabel: "Fascinator",
       unlock: .passLevel(seasonId: pass1Id, level: 9)
     ),
+    CosmeticItem(
+      id: "opera_crown", slot: .hat, displayName: "Velvet Opera Crown",
+      shortLabel: "Crown",
+      unlock: .passLevel(seasonId: pass1Id, level: 10)
+    ),
 
     // MARK: 8. Glasses (Free: None; Season 1: Instant Cat-Eye + Levels 3, 7)
     CosmeticItem(
@@ -274,6 +279,11 @@ public enum CosmeticCatalog {
     ),
     CosmeticItem(
       id: "round_shades", slot: .glasses, displayName: "Round Dark Shades", shortLabel: "Shades",
+      unlock: .passLevel(seasonId: pass1Id, level: 3)
+    ),
+    CosmeticItem(
+      id: "brass_pince_nez", slot: .glasses, displayName: "Brass Pince-Nez",
+      shortLabel: "Pince-Nez",
       unlock: .passLevel(seasonId: pass1Id, level: 3)
     ),
     CosmeticItem(
@@ -298,6 +308,11 @@ public enum CosmeticCatalog {
     CosmeticItem(
       id: "gilded_gavel", slot: .lapel, displayName: "Gilded Gavel Brooch", shortLabel: "Gavel",
       unlock: .passLevel(seasonId: pass1Id, level: 8)
+    ),
+    CosmeticItem(
+      id: "brass_key", slot: .lapel, displayName: "Speakeasy Skeleton Key",
+      shortLabel: "Jazz Key",
+      unlock: .passLevel(seasonId: pass1Id, level: 9)
     ),
     CosmeticItem(
       id: "campaign_rosette", slot: .lapel, displayName: "Grand Campaign Rosette",
@@ -351,6 +366,11 @@ public enum CosmeticCatalog {
     EmoteItem(
       id: "ragtime_strut", slot: .dance, displayName: "Ragtime High-Strut",
       shortLabel: "Ragtime",
+      unlock: .passLevel(seasonId: pass1Id, level: 5)
+    ),
+    EmoteItem(
+      id: "speakeasy_shimmy", slot: .dance, displayName: "Speakeasy Shimmy",
+      shortLabel: "Shimmy",
       unlock: .passLevel(seasonId: pass1Id, level: 5)
     ),
     EmoteItem(

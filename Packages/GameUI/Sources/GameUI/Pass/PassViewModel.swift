@@ -726,6 +726,15 @@ public final class PassViewModel {
           isCapstone: isCapstone
         ))
     }
+    for signStyle in StageCatalog.allSignStyles where signStyle.unlock == target {
+      rewards.append(
+        PassRewardSummary(
+          id: "stage.signStyle.\(signStyle.id)",
+          title: signStyle.displayName,
+          category: "Debate Sign",
+          isCapstone: isCapstone
+        ))
+    }
     for item in CosmeticCatalog.allItems where item.unlock == target {
       rewards.append(
         PassRewardSummary(

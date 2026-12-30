@@ -12,6 +12,7 @@ public struct PassPurchaseSheet: View {
   public let onDismiss: () -> Void
 
   @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init(
     model: PassViewModel,
@@ -151,6 +152,15 @@ public struct PassPurchaseSheet: View {
               .buttonStyle(.plain)
               .disabled(!canBuyPass)
               .accessibilityIdentifier("passPurchase.buyPassButton")
+              .accessibilityHint(
+                isBusy
+                  ? "Purchase or restore in progress."
+                  : (!model.status.purchasesEnabled
+                    ? "Purchases open on Election Day 1."
+                    : (passPrice == nil
+                      ? "Waiting for App Store pricing."
+                      : "One-time non-consumable purchase that never expires."))
+              )
             }
           }
           .padding(12)
@@ -205,6 +215,15 @@ public struct PassPurchaseSheet: View {
               .buttonStyle(.plain)
               .disabled(!canBuyCompletion)
               .accessibilityIdentifier("passPurchase.buyCompletionButton")
+              .accessibilityHint(
+                isBusy
+                  ? "Purchase or restore in progress."
+                  : (!model.status.purchasesEnabled
+                    ? "Purchases open on Election Day 1."
+                    : (completionPrice == nil
+                      ? "Waiting for App Store pricing."
+                      : "Optional one-time purchase to unlock all 11 levels immediately."))
+              )
             }
             .padding(12)
             .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 14))
@@ -237,6 +256,7 @@ public struct PassPurchaseSheet: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("passPurchase.sheet")
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: model.purchaseNotice)
     .task {
       await model.loadStoreProducts()
     }

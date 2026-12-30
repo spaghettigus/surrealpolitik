@@ -10,9 +10,9 @@ private let tables = [
   "auth_nonces", "apple_revocations", "seasonal_hall_of_fame", "user_badges",
   "user_passes", "user_active_pass", "pass_match_credits", "purchase_transactions",
   "player_report_cards", "player_rating_history", "player_reports", "player_blocks",
-  "season_party_affiliations", "party_vote_events", "player_season_party_totals",
-  "party_season_anon_rollups", "party_election_snapshots", "friend_challenges",
-  "friend_pair_weekly_usage",
+  "season_party_affiliations", "season_party_switch_ledger", "party_vote_events",
+  "player_season_party_totals", "party_season_anon_rollups", "party_election_snapshots",
+  "seasonal_cabinet", "friend_challenges", "friend_pair_weekly_usage", "friend_user_weekly_usage",
 ]
 
 private let user1 = "'00000000-0000-0000-0000-000000000001'"
@@ -51,12 +51,15 @@ private let seed = [
   "INSERT INTO player_reports (id, reporter_user_id, reported_user_id, reason, details, created_at) VALUES (\(report1), \(user1), \(user2), 'cheating', 'test', now())",
   "INSERT INTO player_blocks (blocker_user_id, blocked_user_id, created_at) VALUES (\(user1), \(user2), now())",
   "INSERT INTO season_party_affiliations (season_id, user_id, current_party_id) VALUES ('2026-Q4', \(user1), 'horned_up')",
-  "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:seed:user:1', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 122, true)",
+  "INSERT INTO season_party_switch_ledger (season_id, user_id, had_prior_affiliation) VALUES ('2026-Q4', \(user1), true)",
+  "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:seed:seat:1', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 122, true)",
   "INSERT INTO player_season_party_totals (season_id, user_id, party_id, public_net_votes, friend_net_votes, public_ge_matches, public_ge_wins, cross_party_wins_total, personal_elo_snapshot) VALUES ('2026-Q4', \(user1), 'horned_up', 200, 600, 10, 6, 8, 1350)",
   "INSERT INTO party_season_anon_rollups (season_id, party_id, anon_votes_total, anon_voter_units, anon_cross_party_wins) VALUES ('2026-Q4', 'horned_up', 100, 4, 2)",
   "INSERT INTO party_election_snapshots (season_id, k2_slate_size, k3_slate_size, standings_json) VALUES ('2026-Q4', 10, 3, '[]'::jsonb)",
+  "INSERT INTO seasonal_cabinet (season_id, cabinet_role, user_id, party_id, cabinet_score, final_elo) VALUES ('2026-Q4', 1, \(user2), 'horned_up', 1350, 1200)",
   "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c1', 'BCDFGH', \(user1), '{}'::jsonb, 'horned_up', '{}'::jsonb, 'open', now() + interval '15 minutes')",
   "INSERT INTO friend_pair_weekly_usage (iso_week_start, user_low_id, user_high_id, completed_matches) VALUES ('2026-12-28', \(user1), \(user2), 1)",
+  "INSERT INTO friend_user_weekly_usage (iso_week_start, user_id, completed_matches) VALUES ('2026-12-28', \(user1), 1)",
 ]
 
 private func place(
@@ -589,7 +592,7 @@ private let violations: [Violation] = [
   ),
   unique(
     "pve_idempotency_key_uq",
-    "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:seed:user:1', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 100, true)"
+    "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:seed:seat:1', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 100, true)"
   ),
   foreignKey(
     "party_vote_events_season_id_fkey",
@@ -616,8 +619,28 @@ private let violations: [Violation] = [
     "INSERT INTO party_vote_events (idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id, is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win) VALUES ('match:bad:delta', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 451, true)"
   ),
   unique(
+    "season_party_switch_ledger_pkey",
+    "INSERT INTO season_party_switch_ledger (season_id, user_id) VALUES ('2026-Q4', \(user1))"
+  ),
+  foreignKey(
+    "season_party_switch_ledger_season_id_fkey",
+    "INSERT INTO season_party_switch_ledger (season_id, user_id) VALUES ('1999-Q1', \(user2))"
+  ),
+  foreignKey(
+    "season_party_switch_ledger_user_id_fkey",
+    "INSERT INTO season_party_switch_ledger (season_id, user_id) VALUES ('2026-Q4', \(nobody))"
+  ),
+  check(
+    "spsl_midseason_switches_ck",
+    "INSERT INTO season_party_switch_ledger (season_id, user_id, midseason_switch_count) VALUES ('2026-Q4', \(user2), 2)"
+  ),
+  unique(
     "player_season_party_totals_pkey",
     "INSERT INTO player_season_party_totals (season_id, user_id, party_id) VALUES ('2026-Q4', \(user1), 'horned_up')"
+  ),
+  unique(
+    "pspt_one_active_party_uq",
+    "INSERT INTO player_season_party_totals (season_id, user_id, party_id, is_active_affiliation) VALUES ('2026-Q4', \(user1), 'bleached_brass', true)"
   ),
   foreignKey(
     "player_season_party_totals_season_id_fkey",
@@ -688,6 +711,42 @@ private let violations: [Violation] = [
     "INSERT INTO party_election_snapshots (season_id, k2_slate_size, k3_slate_size, standings_json) VALUES ('2026-Q4', 10, 11, '[]'::jsonb)"
   ),
   unique(
+    "seasonal_cabinet_pkey",
+    "INSERT INTO seasonal_cabinet (season_id, cabinet_role, user_id, party_id, cabinet_score, final_elo) VALUES ('2026-Q4', 1, \(user1), 'horned_up', 1300, 1200)"
+  ),
+  foreignKey(
+    "seasonal_cabinet_season_id_fkey",
+    "INSERT INTO seasonal_cabinet (season_id, cabinet_role, user_id, party_id, cabinet_score, final_elo) VALUES ('1999-Q1', 1, \(user1), 'horned_up', 1300, 1200)"
+  ),
+  foreignKey(
+    "seasonal_cabinet_user_id_fkey",
+    "INSERT INTO seasonal_cabinet (season_id, cabinet_role, user_id, party_id, cabinet_score, final_elo) VALUES ('2026-Q4', 2, \(nobody), 'horned_up', 1300, 1200)"
+  ),
+  check(
+    "sc_role_ck",
+    "INSERT INTO seasonal_cabinet (season_id, cabinet_role, user_id, party_id, cabinet_score, final_elo) VALUES ('2026-Q4', 3, \(user1), 'horned_up', 1300, 1200)"
+  ),
+  check(
+    "sc_score_ck",
+    "INSERT INTO seasonal_cabinet (season_id, cabinet_role, user_id, party_id, cabinet_score, final_elo) VALUES ('2026-Q4', 2, \(user1), 'horned_up', -1, 1200)"
+  ),
+  check(
+    "sc_elo_ck",
+    "INSERT INTO seasonal_cabinet (season_id, cabinet_role, user_id, party_id, cabinet_score, final_elo) VALUES ('2026-Q4', 2, \(user1), 'horned_up', 1300, -1)"
+  ),
+  check(
+    "sc_look_ck",
+    "INSERT INTO seasonal_cabinet (season_id, cabinet_role, user_id, party_id, cabinet_score, final_elo, look) VALUES ('2026-Q4', 2, \(user1), 'horned_up', 1300, 1200, '[]'::jsonb)"
+  ),
+  check(
+    "sc_stage_look_ck",
+    "INSERT INTO seasonal_cabinet (season_id, cabinet_role, user_id, party_id, cabinet_score, final_elo, stage_look) VALUES ('2026-Q4', 2, \(user1), 'horned_up', 1300, 1200, '[]'::jsonb)"
+  ),
+  check(
+    "sc_scrubbed_shape",
+    "INSERT INTO seasonal_cabinet (season_id, cabinet_role, user_id, party_id, cabinet_score, final_elo) VALUES ('2026-Q4', 2, NULL, 'horned_up', 1300, NULL)"
+  ),
+  unique(
     "friend_challenges_pkey",
     "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c1', 'CDFGHJ', \(user2), '{}'::jsonb, 'horned_up', '{}'::jsonb, 'open', now() + interval '15 minutes')"
   ),
@@ -715,6 +774,10 @@ private let violations: [Violation] = [
     "fc_status_ck",
     "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c2', 'CDFGHJ', \(user2), '{}'::jsonb, 'horned_up', '{}'::jsonb, 'bogus', now() + interval '15 minutes')"
   ),
+  check(
+    "fc_open_bases_ck",
+    "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c2', 'CDFGHJ', \(user2), NULL, 'horned_up', '{}'::jsonb, 'open', now() + interval '15 minutes')"
+  ),
   unique(
     "friend_pair_weekly_usage_pkey",
     "INSERT INTO friend_pair_weekly_usage (iso_week_start, user_low_id, user_high_id, completed_matches) VALUES ('2026-12-28', \(user1), \(user2), 2)"
@@ -734,6 +797,18 @@ private let violations: [Violation] = [
   check(
     "fpwu_user_order_ck",
     "INSERT INTO friend_pair_weekly_usage (iso_week_start, user_low_id, user_high_id, completed_matches) VALUES ('2026-12-28', \(user2), \(user1), 1)"
+  ),
+  unique(
+    "friend_user_weekly_usage_pkey",
+    "INSERT INTO friend_user_weekly_usage (iso_week_start, user_id, completed_matches) VALUES ('2026-12-28', \(user1), 2)"
+  ),
+  foreignKey(
+    "friend_user_weekly_usage_user_id_fkey",
+    "INSERT INTO friend_user_weekly_usage (iso_week_start, user_id, completed_matches) VALUES ('2026-12-28', \(nobody), 1)"
+  ),
+  check(
+    "fuwu_completed_ck",
+    "INSERT INTO friend_user_weekly_usage (iso_week_start, user_id, completed_matches) VALUES ('2026-12-28', \(user2), -1)"
   ),
 ]
 
@@ -1302,7 +1377,7 @@ extension PostgresSuite {
               idempotency_key, season_id, match_id, user_id, party_id, opponent_party_id,
               is_friend_match, winner_mult_rank, loser_mult_rank, applied_vote_delta, is_cross_party_win
             )
-            VALUES ('match:seed:user:1', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 100, true)
+            VALUES ('match:seed:seat:1', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 100, true)
             """),
           check(
             "pve_winner_rank_ck",
@@ -1331,6 +1406,10 @@ extension PostgresSuite {
             )
             VALUES ('match:bad:delta', '2026-Q4', \(match1), \(user1), 'horned_up', 'bleached_brass', false, 5, 2, 451, true)
             """),
+          unique(
+            "pspt_one_active_party_uq",
+            "INSERT INTO player_season_party_totals (season_id, user_id, party_id, is_active_affiliation) VALUES ('2026-Q4', \(user1), 'bleached_brass', true)"
+          ),
           check(
             "pspt_public_votes_ck",
             "INSERT INTO player_season_party_totals (season_id, user_id, party_id, public_net_votes) VALUES ('2026-Q4', \(user2), 'horned_up', -1)"
@@ -1427,9 +1506,10 @@ extension PostgresSuite {
         try await m19.revert(on: app.db(.psql))
 
         for dropped in [
-          "season_party_affiliations", "party_vote_events", "player_season_party_totals",
-          "party_season_anon_rollups", "party_election_snapshots", "friend_challenges",
-          "friend_pair_weekly_usage",
+          "season_party_affiliations", "season_party_switch_ledger", "party_vote_events",
+          "player_season_party_totals", "party_season_anon_rollups", "party_election_snapshots",
+          "seasonal_cabinet", "friend_challenges", "friend_pair_weekly_usage",
+          "friend_user_weekly_usage",
         ] {
           let row = try await sql.raw(
             "SELECT to_regclass(\(bind: dropped)) IS NOT NULL AS found"
@@ -1444,9 +1524,10 @@ extension PostgresSuite {
         // Re-apply cleanly
         try await m19.prepare(on: app.db(.psql))
         for restored in [
-          "season_party_affiliations", "party_vote_events", "player_season_party_totals",
-          "party_season_anon_rollups", "party_election_snapshots", "friend_challenges",
-          "friend_pair_weekly_usage",
+          "season_party_affiliations", "season_party_switch_ledger", "party_vote_events",
+          "player_season_party_totals", "party_season_anon_rollups", "party_election_snapshots",
+          "seasonal_cabinet", "friend_challenges", "friend_pair_weekly_usage",
+          "friend_user_weekly_usage",
         ] {
           let row = try await sql.raw(
             "SELECT to_regclass(\(bind: restored)) IS NOT NULL AS found"

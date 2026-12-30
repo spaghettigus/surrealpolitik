@@ -487,6 +487,15 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
       delivery(to: seat, .opponentPresence(Presence(isConnected: opponentIsConnected))),
       delivery(to: seat.opponent, .opponentPresence(Presence(isConnected: true))),
     ])
+    if seats.matchOrigin == .friendMatch {
+      do {
+        try await store.markSeatJoined(matchId: matchId, seat: seat)
+      } catch {
+        logger.error(
+          "Could not mark seat \(seat) joined for friend match \(matchId): \(String(reflecting: error))"
+        )
+      }
+    }
     if let previous, previous.id != channel.id {
       await previous.close(code: .sessionReplaced)
     }

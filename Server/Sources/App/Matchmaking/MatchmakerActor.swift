@@ -157,6 +157,12 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
             code: .queueCooldown, clientSeq: clientSeq,
             retryAfterSeconds: remainingSeconds)))
     }
+    if queueInfo?.requiresExplicitPartySelection == true {
+      return await fail(channel, .invalidParty, clientSeq)
+    }
+    if let activeParty = queueInfo?.activeSeasonPartyId, activeParty != party.id {
+      return await fail(channel, .invalidParty, clientSeq)
+    }
     let entitlements = passLibrary.entitlementsBySeason
     var unowned = look.unownedPartReasons(entitlements: entitlements)
     for (slot, itemId) in stageLook.unownedStageReasons(entitlements: entitlements) {
@@ -408,7 +414,17 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
     do {
       let hostSeat = pickStageHost()
-      let (snapshotId, ranks) = (try? await store.loadLatestPartyMultiplierRanks()) ?? (nil, [:])
+      let snapshotId: Int64?
+      let ranks: [String: Int]
+      do {
+        let latest = try await store.loadLatestPartyMultiplierRanks()
+        snapshotId = latest.snapshotId
+        ranks = latest.ranks
+      } catch {
+        logger.error("Could not load party multiplier ranks: \(String(reflecting: error))")
+        snapshotId = nil
+        ranks = [:]
+      }
       let electionContext: PersistedElectionContext =
         matchKind == .partyPrimary ? .partyPrimary : .generalElection
       _ = try await registry.createRoom(
@@ -453,6 +469,13 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
           }
         } else {
           await restore(ticket, telling: nil)
+        }
+      }
+    } catch MatchStoreError.invalidParty {
+      for ticket in [first, second] {
+        let departure = pairing.removeValue(forKey: ticket.userId)?.departure
+        if departure != .disconnected {
+          await fail(ticket.channel, .invalidParty, ticket.clientSeq)
         }
       }
     } catch MatchStoreError.accountNotFound {
@@ -523,6 +546,11 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
       let departure = pairing.removeValue(forKey: ticket.userId)?.departure
       if departure != .disconnected {
         await fail(ticket.channel, .usernameRequired, ticket.clientSeq)
+      }
+    } catch MatchStoreError.invalidParty {
+      let departure = pairing.removeValue(forKey: ticket.userId)?.departure
+      if departure != .disconnected {
+        await fail(ticket.channel, .invalidParty, ticket.clientSeq)
       }
     } catch MatchStoreError.accountNotFound {
       pairing.removeValue(forKey: ticket.userId)

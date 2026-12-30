@@ -507,6 +507,8 @@ public struct UserQueueInfo: Sendable, Equatable {
   public let seasonComputerNetGain: Int
   public let cooldownRemainingSeconds: Int?
   public let blockedUserIds: Set<UUID>
+  public let activeSeasonPartyId: String?
+  public let requiresExplicitPartySelection: Bool
 
   public init(
     username: String?,
@@ -515,7 +517,9 @@ public struct UserQueueInfo: Sendable, Equatable {
     rating: Int,
     seasonComputerNetGain: Int = 0,
     cooldownRemainingSeconds: Int? = nil,
-    blockedUserIds: Set<UUID> = []
+    blockedUserIds: Set<UUID> = [],
+    activeSeasonPartyId: String? = nil,
+    requiresExplicitPartySelection: Bool = false
   ) {
     self.username = username
     self.consentVersion = consentVersion
@@ -524,6 +528,8 @@ public struct UserQueueInfo: Sendable, Equatable {
     self.seasonComputerNetGain = seasonComputerNetGain
     self.cooldownRemainingSeconds = cooldownRemainingSeconds
     self.blockedUserIds = blockedUserIds
+    self.activeSeasonPartyId = activeSeasonPartyId
+    self.requiresExplicitPartySelection = requiresExplicitPartySelection
   }
 }
 

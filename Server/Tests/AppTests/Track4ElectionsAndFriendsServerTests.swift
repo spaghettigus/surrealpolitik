@@ -20,14 +20,14 @@ struct Track4MatchmakerTests {
     await engine.join(u2, on: b, join: .valid)
     await engine.matchmaker.start()
 
-    // Held through 9 seconds because both belong to the same party.
+    // Held through 9 seconds because both belong to the same party (wait for sleeper at 10s so sweep at 9s ran).
     try await engine.clock.waitForSleeper(at: .seconds(1))
     engine.clock.advance(by: .seconds(9))
+    try await engine.clock.waitForSleeper(at: .seconds(10))
     #expect(try await engine.store.findActiveMatch(for: u1) == nil)
     #expect(try await engine.store.findActiveMatch(for: u2) == nil)
 
     // At 10s, Phase 2 penalty is 196 <= tol 325, so equal-Elo same-party pairs as Party Primary.
-    try await engine.clock.waitForSleeper(at: .seconds(10))
     engine.clock.advance(by: .seconds(1))
     var foundId: UUID?
     while foundId == nil {
@@ -51,13 +51,13 @@ struct Track4MatchmakerTests {
     await engine.join(u2, on: b, join: .validAlternate)
     await engine.matchmaker.start()
 
-    // Gap is 900; at 25s tol is 700, so still waiting.
+    // Gap is 900; at 25s tol is 700, so still waiting (wait for sleeper at 26s so sweep at 25s ran).
     try await engine.clock.waitForSleeper(at: .seconds(1))
     engine.clock.advance(by: .seconds(25))
+    try await engine.clock.waitForSleeper(at: .seconds(26))
     #expect(try await engine.store.findActiveMatch(for: u1) == nil)
 
     // At 26s, Phase 4 rescue tolerance jumps to 1,000 >= 900.
-    try await engine.clock.waitForSleeper(at: .seconds(26))
     engine.clock.advance(by: .seconds(1))
     #expect(try await a.next("matchFound").type == "matchFound")
     #expect(try await b.next("matchFound").type == "matchFound")
@@ -76,6 +76,7 @@ struct Track4MatchmakerTests {
 
     try await engine.clock.waitForSleeper(at: .seconds(1))
     engine.clock.advance(by: .seconds(28))
+    try await engine.clock.waitForSleeper(at: .seconds(29))
     #expect(try await engine.store.findActiveMatch(for: u1) == nil)
     #expect(try await engine.store.findActiveMatch(for: u2) == nil)
     await engine.matchmaker.drain()
@@ -139,6 +140,7 @@ extension PostgresSuite {
       seriesGame: Int = 1,
       stakesMultiplier: Int = 1,
       friendEfficiencyBps: Int = 10_000,
+      markBothJoined: Bool = true,
       winner: PlayerSeat = .playerOne
     ) async throws -> (matchId: UUID, changes: MatchRatingChanges?) {
       let matchId = UUID()
@@ -165,6 +167,10 @@ extension PostgresSuite {
         p2PartyMultRank: p2Rank
       )
       _ = try await store.createMatch(input)
+      if origin == .friendMatch && markBothJoined {
+        try await store.markSeatJoined(matchId: matchId, seat: .playerOne)
+        try await store.markSeatJoined(matchId: matchId, seat: .playerTwo)
+      }
       let quitter: PlayerSeat = (winner == .playerOne) ? .playerTwo : .playerOne
       let changes = try await store.recordQuitForfeit(
         QuitForfeitWrite(matchId: matchId, roomEpoch: 1, quitter: quitter))
@@ -257,7 +263,7 @@ extension PostgresSuite {
         let (_, g2) = try await Self.playQuickMatch(
           store: store, p1: b1, p2: b2, p1Rank: 8, p2Rank: 1,
           seriesId: seriesId, seriesGame: 2, stakesMultiplier: 2, winner: .playerOne)
-        let (_, g3) = try await Self.playQuickMatch(
+        let (g3Id, g3) = try await Self.playQuickMatch(
           store: store, p1: b1, p2: b2, p1Rank: 8, p2Rank: 1,
           seriesId: seriesId, seriesGame: 3, stakesMultiplier: 3, winner: .playerOne)
         #expect(g1?.p1ElectionResult?.yourPartyVotesDelta == 150)
@@ -265,13 +271,44 @@ extension PostgresSuite {
         #expect(g3?.p1ElectionResult?.yourPartyVotesDelta == 75)
         #expect(g3?.p1ElectionResult?.yourPartyVotesTotal == 450)
 
-        // 6. Idempotent double settlement via ON CONFLICT (idempotency_key) DO NOTHING
-        let countBefore = try #require(
+        // 6. Real idempotent double settlement: invoking settleMatchElection a 2nd time for g3Id
+        // must hit ON CONFLICT (idempotency_key) DO NOTHING and leave totals & event count unchanged.
+        let seasonIdRow = try #require(
+          try await sql.raw("SELECT season_id FROM matches WHERE id = \(bind: g3Id)").first())
+        let g3SeasonId = try seasonIdRow.decode(column: "season_id", as: String.self)
+        let dupRes = try await store.settleMatchElection(
+          matchId: g3Id, seasonId: g3SeasonId, seriesId: seriesId, seriesGame: 3,
+          matchOrigin: .publicQueue, electionContext: .generalElection,
+          effectiveFriendEfficiencyBps: 10_000, isRatedHumanMatch: true,
+          outcome: .winner(.playerOne), endReason: .forfeitQuit,
+          p1Id: b1, p2Id: b2, p1PartyId: Self.partyA.id, p2PartyId: Self.partyB.id,
+          p1HasConsent: true, p2HasConsent: true,
+          p1MultRank: 8, p2MultRank: 1, p1EloAfter: 1_250, p2EloAfter: 1_150, on: sql)
+        #expect(dupRes.p1?.yourPartyVotesDelta == 0)
+        #expect(dupRes.p1?.yourPartyVotesTotal == 450)
+        let countAfter = try #require(
           try await sql.raw(
             "SELECT count(*) AS n FROM party_vote_events WHERE user_id = \(bind: b1)"
           ).first()
         ).decode(column: "n", as: Int.self)
-        #expect(countBefore == 3)
+        #expect(countAfter == 3)
+
+        // 7. Unrated 24h rematch (2nd series between b1 and b2) awards 0 Elo, 0 Party Votes, 0 GE tenure!
+        let geBefore = try #require(
+          try await sql.raw(
+            "SELECT public_ge_matches, public_net_votes FROM player_season_party_totals WHERE user_id = \(bind: b1) AND party_id = \(bind: Self.partyA.id)"
+          ).first())
+        let geMatchesBefore = try geBefore.decode(column: "public_ge_matches", as: Int.self)
+        let (_, unratedRematch) = try await Self.playQuickMatch(
+          store: store, p1: b1, p2: b2, p1Rank: 8, p2Rank: 1,
+          seriesId: UUID(), seriesGame: 1, stakesMultiplier: 1, winner: .playerOne)
+        #expect(unratedRematch?.p1ElectionResult?.yourPartyVotesDelta == 0)
+        #expect(unratedRematch?.p1ElectionResult?.yourPartyVotesTotal == 450)
+        let geAfter = try #require(
+          try await sql.raw(
+            "SELECT public_ge_matches FROM player_season_party_totals WHERE user_id = \(bind: b1) AND party_id = \(bind: Self.partyA.id)"
+          ).first())
+        #expect(try geAfter.decode(column: "public_ge_matches", as: Int.self) == geMatchesBefore)
       }
     }
 
@@ -495,16 +532,27 @@ extension PostgresSuite {
           acceptedMatchId = accepted.matchId
         }
         let matchId = try #require(acceptedMatchId)
+        // Accepting immediately scrubs challenger_bases to NULL (never retains unscheduled bases).
+        let basesAfterAccept = try #require(
+          try await sql.raw(
+            "SELECT challenger_bases IS NULL AS cleared FROM friend_challenges WHERE code = \(bind: lastCode)"
+          ).first()
+        ).decode(column: "cleared", as: Bool.self)
+        #expect(basesAfterAccept == true)
+
+        // Both seats connect before playing so match is rated (away-challenger guard tested separately).
+        try await store.markSeatJoined(matchId: matchId, seat: .playerOne)
+        try await store.markSeatJoined(matchId: matchId, seat: .playerTwo)
         let friendFinish = try await store.recordQuitForfeit(
           QuitForfeitWrite(matchId: matchId, roomEpoch: 1, quitter: .playerTwo))
         #expect(friendFinish?.p1ElectionResult?.yourPartyVotesDelta == 100)
 
-        // Play 5 more friend matches to verify weekly pair stepping 1.0x (1..3) -> 0.33x (4..6) -> 0x (7+)
+        // Play 6 more friend matches ALWAYS passing 10_000 so the SERVER computes 1.0x (1..3) -> 0.33x (4..6) -> 0x (7+)
+        // purely from `friend_pair_weekly_usage` and `friend_user_weekly_usage`.
         for i in 2...7 {
-          let eff = i <= 3 ? 10_000 : (i <= 6 ? 3_333 : 0)
           let (_, ch) = try await Self.playQuickMatch(
             store: store, p1: alice, p2: bob, origin: .friendMatch,
-            friendEfficiencyBps: eff, winner: .playerOne)
+            friendEfficiencyBps: 10_000, winner: .playerOne)
           if i <= 3 {
             #expect(ch?.p1ElectionResult?.yourPartyVotesDelta == 100)
           } else if i <= 6 {
@@ -567,13 +615,37 @@ extension PostgresSuite {
         ).tier1Bps
         #expect(tier1AfterDelete == tier1Before)
 
-        // All party_vote_events for deleted star have user_id = NULL & anonymized_at IS NOT NULL
+        // All party_vote_events for deleted star have user_id = NULL, no UUID in idempotency_key,
+        // and opponent's event has opponent_party_id scrubbed to NULL.
         let unanonCount = try #require(
           try await sql.raw(
             "SELECT count(*) AS n FROM party_vote_events WHERE user_id = \(bind: star)"
           ).first()
         ).decode(column: "n", as: Int.self)
         #expect(unanonCount == 0)
+        let leakedKeyCount = try #require(
+          try await sql.raw(
+            "SELECT count(*) AS n FROM party_vote_events WHERE idempotency_key LIKE \(bind: "%\(star.uuidString.lowercased())%")"
+          ).first()
+        ).decode(column: "n", as: Int.self)
+        #expect(leakedKeyCount == 0)
+        let leakedOppPartyCount = try #require(
+          try await sql.raw(
+            """
+            SELECT count(*) AS n
+            FROM party_vote_events pve
+            JOIN match_players mp ON mp.match_id = pve.match_id
+            WHERE mp.user_id = \(bind: rival)
+              AND pve.user_id = \(bind: rival)
+              AND pve.opponent_party_id IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM match_players mp2
+                WHERE mp2.match_id = pve.match_id AND mp2.user_id IS NULL
+              )
+            """
+          ).first()
+        ).decode(column: "n", as: Int.self)
+        #expect(leakedOppPartyCount == 0)
 
         // Consent v3 withdrawal on mate preserves 0 bps Tier 1 EV drift and keeps account/Elo intact
         let mateEloBefore = try #require(try await store.loadUserRating(userId: mate))
@@ -629,6 +701,314 @@ extension PostgresSuite {
         #expect(presEntry.cabinetRole == .president)
         #expect(vpEntry.cabinetRole == .vicePresident)
         #expect((presEntry.cabinetScore ?? 0) > (vpEntry.cabinetScore ?? 0))
+      }
+    }
+
+    @Test(
+      "Audit regressions: C1 anti-carpetbagger match lock, C2 mid-match consent withdrawal, H1 away-challenger & mid-match switch 409, H4 alt-delete weekly cap, H5 re-consent switch ledger, C3 Cabinet outside Top 100, M3 favorite taper, M4 privacy total & frozen historical season, concurrent snapshots"
+    )
+    func dualFamilyAuditRegressions() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(
+          database: { app.db(.psql) }, reportsDatabase: { app.db(.reports) })
+        let clock = TestClock()
+        _ = try configure(app, store: store, clock: clock, startsBackgroundWork: false)
+
+        // 1. C1: Affiliated player cannot switch party via match creation or friend challenge
+        let (locked, lockedToken) = try await Self.seedUser(
+          sql, name: "LockedA", elo: 1_200, partyId: Self.partyA.id)
+        let (opp, oppToken) = try await Self.seedUser(
+          sql, name: "OppB", elo: 1_200, partyId: Self.partyB.id)
+        _ = try await Self.playQuickMatch(store: store, p1: locked, p2: opp, winner: .playerOne)
+        // Attempting to start a match or create a friend challenge as Party B must throw invalidParty!
+        await #expect(throws: MatchStoreError.invalidParty) {
+          _ = try await Self.playQuickMatch(
+            store: store, p1: locked, p2: opp,
+            p1Profile: Self.partyBProfile, p2Profile: Self.partyAProfile,
+            p1Party: Self.partyB, p2Party: Self.partyA)
+        }
+        await #expect(throws: MatchStoreError.invalidParty) {
+          _ = try await store.createFriendChallenge(
+            challengerId: locked, bases: Self.partyBProfile, partyId: Self.partyB.id,
+            look: .boarMagnate, stageLook: nil)
+        }
+
+        // 2. Mid-match PUT /v1/account/party returns 409 activeMatchInProgress (Gemini H1 / Claude M1)
+        try await sql.raw(
+          "UPDATE seasons SET starts_at = now() - interval '2 days', ends_at = now() + interval '60 days'"
+        ).run()
+        let activeMatchId = UUID()
+        _ = try await store.createMatch(
+          NewMatchInput(
+            matchId: activeMatchId, ownerInstance: UUID(), rules: .v5Online,
+            schedule: MatchmakerSchedule.random(rules: .v5Online, excludedPromptIds: []),
+            playerOne: NewMatchPlayer(
+              userId: locked, bases: Self.partyAProfile, look: .vultureSenator, eloBefore: 1_200,
+              partyId: Self.partyA.id,
+              partyBases: Self.partyA.platformProfile(for: Self.partyAProfile)),
+            playerTwo: NewMatchPlayer(
+              userId: opp, bases: Self.partyBProfile, look: .boarMagnate, eloBefore: 1_200,
+              partyId: Self.partyB.id,
+              partyBases: Self.partyB.platformProfile(for: Self.partyBProfile))
+          ))
+        let midMatchSwitch = try WireJSON.makeEncoder().encode(
+          SwitchPartyRequest(partyId: Self.partyB.id, bases: Self.partyBProfile.bases))
+        try await app.testing().test(
+          .PUT, "v1/account/party",
+          headers: [
+            "Authorization": "Bearer \(lockedToken)",
+            "Content-Type": "application/json",
+          ],
+          body: ByteBuffer(data: midMatchSwitch)
+        ) { res async throws in
+          #expect(res.status == .conflict)
+          let err = try WireJSON.makeDecoder().decode(
+            HTTPErrorResponse.self, from: Data(buffer: res.body))
+          #expect(err.code == .activeMatchInProgress)
+        }
+
+        // 3. C2: Mid-match consent withdrawal never recreates affiliation/totals/vote events on finish!
+        _ = try await store.withdrawConsent(userId: locked)
+        let finishAfterWithdraw = try await store.recordQuitForfeit(
+          QuitForfeitWrite(matchId: activeMatchId, roomEpoch: 1, quitter: .playerTwo))
+        #expect(finishAfterWithdraw?.p1ElectionResult == nil)
+        let recreatedTotals = try #require(
+          try await sql.raw(
+            "SELECT count(*) AS n FROM player_season_party_totals WHERE user_id = \(bind: locked)"
+          ).first()
+        ).decode(column: "n", as: Int.self)
+        #expect(recreatedTotals == 0)
+        let recreatedAff = try #require(
+          try await sql.raw(
+            "SELECT count(*) AS n FROM season_party_affiliations WHERE user_id = \(bind: locked)"
+          ).first()
+        ).decode(column: "n", as: Int.self)
+        #expect(recreatedAff == 0)
+
+        // 4. H5: Re-consenting after withdrawal preserves season_party_switch_ledger & enforces filing freeze!
+        _ = try await store.updateConsent(userId: locked, version: GameWire.currentConsentVersion)
+        try await sql.raw("UPDATE seasons SET ends_at = now() + interval '5 days'").run()
+        try await app.testing().test(
+          .PUT, "v1/account/party",
+          headers: [
+            "Authorization": "Bearer \(lockedToken)",
+            "Content-Type": "application/json",
+          ],
+          body: ByteBuffer(data: midMatchSwitch)
+        ) { res async throws in
+          #expect(res.status == .conflict)
+          let err = try WireJSON.makeDecoder().decode(
+            HTTPErrorResponse.self, from: Data(buffer: res.body))
+          #expect(err.code == .filingFreezeActive)
+        }
+        try await sql.raw("UPDATE seasons SET ends_at = now() + interval '60 days'").run()
+
+        // 5. H1 (away challenger no-show), M3 (favorite-lead taper 0 bps does not burn weekly cap),
+        //    H4 (deleting alt preserves survivor weekly count), & DELETE /v1/challenges/:code + 410 expiry!
+        let (mainUser, mainToken) = try await Self.seedUser(
+          sql, name: "MainStar", elo: 1_600, partyId: Self.partyA.id)
+        let (altUser, _) = try await Self.seedUser(
+          sql, name: "AltFeeder", elo: 1_200, partyId: Self.partyB.id)
+        let (peerUser, _) = try await Self.seedUser(
+          sql, name: "PeerRival", elo: 1_600, partyId: Self.partyB.id)
+
+        // Away challenger no-show (markBothJoined: false) -> 0 Elo, 0 votes, 0 weekly cap burned!
+        let (_, noShow) = try await Self.playQuickMatch(
+          store: store, p1: mainUser, p2: peerUser, origin: .friendMatch,
+          friendEfficiencyBps: 10_000, markBothJoined: false, winner: .playerTwo)
+        #expect(noShow?.playerOne.after == noShow?.playerOne.before)
+        #expect(noShow?.p2ElectionResult?.yourPartyVotesDelta == 0)
+
+        // Favorite-lead taper (+400 Elo favorite wins) -> 0 Elo, 0 votes, 0 weekly cap burned!
+        let (_, tapered) = try await Self.playQuickMatch(
+          store: store, p1: mainUser, p2: altUser, origin: .friendMatch,
+          friendEfficiencyBps: 10_000, markBothJoined: true, winner: .playerOne)
+        #expect(tapered?.playerOne.after == tapered?.playerOne.before)
+        #expect(tapered?.p1ElectionResult?.yourPartyVotesDelta == 0)
+        let countAfterZeroStakes = try await store.loadWeeklyGlobalFriendCount(
+          userId: mainUser, on: sql)
+        #expect(countAfterZeroStakes == 0)
+
+        // Rated friend match vs equal-Elo peer increments both; deleting peer keeps mainUser's count = 1!
+        _ = try await Self.playQuickMatch(
+          store: store, p1: mainUser, p2: peerUser, origin: .friendMatch,
+          friendEfficiencyBps: 10_000, markBothJoined: true, winner: .playerOne)
+        _ = try await store.deleteAccount(userId: peerUser, enqueueRevocation: false)
+        let countAfterAltDelete = try await store.loadWeeklyGlobalFriendCount(
+          userId: mainUser, on: sql)
+        #expect(countAfterAltDelete == 1)
+
+        // DELETE /v1/challenges/:code cancels & scrubs challenger_bases; expired challenge returns 410 & commits scrub
+        let createdCancel = try await store.createFriendChallenge(
+          challengerId: mainUser, bases: Self.partyAProfile, partyId: Self.partyA.id,
+          look: .vultureSenator, stageLook: nil)
+        try await app.testing().test(
+          .DELETE, "v1/challenges/\(createdCancel.code)",
+          headers: ["Authorization": "Bearer \(mainToken)"]
+        ) { res async in
+          #expect(res.status == .noContent)
+        }
+        let cancelledRow = try #require(
+          try await sql.raw(
+            "SELECT status, challenger_bases IS NULL AS cleared FROM friend_challenges WHERE code = \(bind: createdCancel.code)"
+          ).first())
+        #expect(try cancelledRow.decode(column: "status", as: String.self) == "cancelled")
+        #expect(try cancelledRow.decode(column: "cleared", as: Bool.self) == true)
+
+        let createdExpire = try await store.createFriendChallenge(
+          challengerId: mainUser, bases: Self.partyAProfile, partyId: Self.partyA.id,
+          look: .vultureSenator, stageLook: nil)
+        try await sql.raw(
+          "UPDATE friend_challenges SET expires_at = now() - interval '1 minute' WHERE code = \(bind: createdExpire.code)"
+        ).run()
+        let acceptReq = try WireJSON.makeEncoder().encode(
+          AcceptFriendChallengeRequest(
+            bases: Self.partyBProfile.bases, partyId: Self.partyB.id, look: .boarMagnate))
+        try await app.testing().test(
+          .POST, "v1/challenges/\(createdExpire.code)/accept",
+          headers: [
+            "Authorization": "Bearer \(oppToken)",
+            "Content-Type": "application/json",
+          ],
+          body: ByteBuffer(data: acceptReq)
+        ) { res async throws in
+          #expect(res.status == .gone)
+          let err = try WireJSON.makeDecoder().decode(
+            HTTPErrorResponse.self, from: Data(buffer: res.body))
+          #expect(err.code == .challengeExpired)
+        }
+        let expiredRow = try #require(
+          try await sql.raw(
+            "SELECT status, challenger_bases IS NULL AS cleared FROM friend_challenges WHERE code = \(bind: createdExpire.code)"
+          ).first())
+        #expect(try expiredRow.decode(column: "status", as: String.self) == "expired")
+        #expect(try expiredRow.decode(column: "cleared", as: Bool.self) == true)
+
+        // 6. M4 privacy leak check (`totalActiveVoters` excludes <10 parties) + concurrent advisory-lock snapshots
+        try await sql.raw(
+          "UPDATE party_election_snapshots SET computed_at = now() - interval '60 seconds'"
+        ).run()
+        let snap1 = try await store.loadElectionStandings(seasonId: nil, viewerUserId: mainUser)
+        #expect(snap1.totalActiveVoters == snap1.standings.reduce(0) { $0 + $1.activeMembers })
+
+        try await sql.raw(
+          "UPDATE party_election_snapshots SET computed_at = now() - interval '60 seconds'"
+        ).run()
+        let concurrentResults = try await withThrowingTaskGroup(of: ElectionStandingsResponse.self)
+        { group in
+          for _ in 0..<4 {
+            group.addTask {
+              try await store.loadElectionStandings(seasonId: nil, viewerUserId: mainUser)
+            }
+          }
+          var collected: [ElectionStandingsResponse] = []
+          for try await item in group { collected.append(item) }
+          return collected
+        }
+        #expect(concurrentResults.count == 4)
+      }
+    }
+
+    @Test("C3/H6: President & VP outside overall Elo Top 100 are preserved via seasonal_cabinet")
+    func cabinetOutsideTop100PreservedOnRollover() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(
+          database: { app.db(.psql) }, reportsDatabase: { app.db(.reports) })
+
+        // Seed winning party's President & VP at modest Elo (1250 & 1220) with 5 GE wins each.
+        let (pres, _) = try await Self.seedUser(
+          sql, name: "GrassrootsPres", elo: 1_250, partyId: Self.partyA.id)
+        let (vp, _) = try await Self.seedUser(
+          sql, name: "GrassrootsVP", elo: 1_220, partyId: Self.partyA.id)
+        for i in 0..<5 {
+          let (r, _) = try await Self.seedUser(
+            sql, name: "OppLoss\(i)", elo: 1_200, partyId: Self.partyB.id)
+          _ = try await Self.playQuickMatch(store: store, p1: pres, p2: r, winner: .playerOne)
+          _ = try await Self.playQuickMatch(store: store, p1: vp, p2: r, winner: .playerOne)
+        }
+
+        // Seed 100 higher-Elo players (1700+) with 5 Party Primary matches (so they fill Top 100 Elo
+        // Hall of Fame while adding 0 Party Votes to partyB, leaving partyA the election winner!).
+        let seasonId = try #require(
+          try await sql.raw("SELECT id FROM seasons LIMIT 1").first()
+        ).decode(column: "id", as: String.self)
+        for i in 0..<100 {
+          let uid = UUID()
+          let elo = 1_800 + i
+          try await sql.raw(
+            """
+            INSERT INTO users (
+              id, username, current_season_elo, lifetime_best_elo,
+              bases_consent_version, bases_consent_at, party_id, created_at, updated_at
+            )
+            VALUES (
+              \(bind: uid), \(bind: "TopElo\(i)"), \(bind: elo), \(bind: elo),
+              \(bind: Int16(GameWire.currentConsentVersion)), now(), \(bind: Self.partyB.id), now(), now()
+            )
+            """
+          ).run()
+          for mIdx in 0..<5 {
+            let mid = UUID()
+            try await sql.raw(
+              """
+              INSERT INTO matches (
+                id, season_id, status, room_epoch, owner_instance, rules_version, rules, schedule,
+                reveal_ms, grace_ms, outcome, end_reason, is_computer_match,
+                match_origin, election_context, started_at, finished_at
+              )
+              VALUES (
+                \(bind: mid), \(bind: seasonId), 'finished', 1, \(bind: uid), 5, '{}'::jsonb, '{}'::jsonb,
+                0, 0, 'p1_win', 'completed', false, 0, 2, now() - interval '1 hour', now() - interval '50 minutes'
+              )
+              """
+            ).run()
+            try await sql.raw(
+              """
+              INSERT INTO match_players (
+                match_id, seat, user_id, is_active, bases, party_id, elo_before, elo_after
+              )
+              VALUES (\(bind: mid), 1, \(bind: uid), false, '{}'::jsonb, \(bind: Self.partyB.id), \(bind: elo), \(bind: elo))
+              """
+            ).run()
+            _ = mIdx
+          }
+        }
+
+        try await sql.raw("UPDATE seasons SET ends_at = now() - interval '15 minutes'").run()
+        let outcome = try await store.runSeasonRollover(minimumMatches: 5)
+        guard case .completed(let closedSeason, let rankedCount) = outcome else {
+          Issue.record("Expected rollover to complete, got \(outcome)")
+          return
+        }
+        #expect(rankedCount == 100)
+
+        let reportStore = PostgresLeagueReportStore(database: { app.db(.reports) })
+        let hof = try await reportStore.loadHallOfFame(seasonId: closedSeason)
+        #expect(hof.winningPartyId == Self.partyA.id)
+        let presEntry = try #require(hof.entries.first { $0.userId == pres })
+        let vpEntry = try #require(hof.entries.first { $0.userId == vp })
+        #expect(presEntry.cabinetRole == .president)
+        #expect(vpEntry.cabinetRole == .vicePresident)
+
+        // Finalized historical season standings remain frozen (no new snapshots inserted on read).
+        let snapCountBefore = try #require(
+          try await sql.raw(
+            "SELECT count(*) AS n FROM party_election_snapshots WHERE season_id = \(bind: closedSeason)"
+          ).first()
+        ).decode(column: "n", as: Int.self)
+        try await sql.raw(
+          "UPDATE party_election_snapshots SET computed_at = now() - interval '1 hour' WHERE season_id = \(bind: closedSeason)"
+        ).run()
+        let historical = try await store.loadElectionStandings(
+          seasonId: closedSeason, viewerUserId: pres)
+        #expect(historical.winningPartyId == Self.partyA.id)
+        #expect(historical.partySwitchStatus.canSwitch == false)
+        let snapCountAfter = try #require(
+          try await sql.raw(
+            "SELECT count(*) AS n FROM party_election_snapshots WHERE season_id = \(bind: closedSeason)"
+          ).first()
+        ).decode(column: "n", as: Int.self)
+        #expect(snapCountAfter == snapCountBefore)
       }
     }
   }

@@ -11,6 +11,7 @@ public struct M19AddPartyElectionsAndFriendChallenges: SQLMigration {
     "LOCK TABLE seasons IN ACCESS EXCLUSIVE MODE",
     "LOCK TABLE matches IN ACCESS EXCLUSIVE MODE",
     "LOCK TABLE match_players IN ACCESS EXCLUSIVE MODE",
+    "LOCK TABLE users IN ACCESS EXCLUSIVE MODE",
     "LOCK TABLE seasonal_hall_of_fame IN ACCESS EXCLUSIVE MODE",
     """
     ALTER TABLE seasons
@@ -20,13 +21,22 @@ public struct M19AddPartyElectionsAndFriendChallenges: SQLMigration {
     ALTER TABLE matches
       ADD COLUMN match_origin smallint NOT NULL DEFAULT 0
         CONSTRAINT matches_origin_ck CHECK (match_origin IN (0, 1, 2)),
-      ADD COLUMN election_context smallint NOT NULL DEFAULT 0
+      ADD COLUMN election_context smallint NOT NULL DEFAULT 1
         CONSTRAINT matches_election_context_ck CHECK (election_context IN (0, 1, 2, 3)),
       ADD COLUMN series_vote_mult_bps integer NOT NULL DEFAULT 10000
         CONSTRAINT matches_series_vote_mult_bps_ck CHECK (series_vote_mult_bps IN (0, 10000, 15000, 20000)),
       ADD COLUMN friend_efficiency_bps integer NOT NULL DEFAULT 10000
         CONSTRAINT matches_friend_efficiency_bps_ck CHECK (friend_efficiency_bps BETWEEN 0 AND 10000),
-      ADD COLUMN standings_snapshot_id bigint
+      ADD COLUMN standings_snapshot_id bigint,
+      ADD COLUMN p1_joined_at timestamptz,
+      ADD COLUMN p2_joined_at timestamptz
+    """,
+    """
+    UPDATE matches
+    SET match_origin = 2,
+        election_context = 0,
+        series_vote_mult_bps = 0
+    WHERE is_computer_match = true
     """,
     """
     ALTER TABLE match_players
@@ -55,6 +65,18 @@ public struct M19AddPartyElectionsAndFriendChallenges: SQLMigration {
     )
     """,
     """
+    CREATE TABLE season_party_switch_ledger (
+      season_id text NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      had_prior_affiliation boolean NOT NULL DEFAULT false,
+      grace_switch_used boolean NOT NULL DEFAULT false,
+      midseason_switch_count smallint NOT NULL DEFAULT 0
+        CONSTRAINT spsl_midseason_switches_ck CHECK (midseason_switch_count BETWEEN 0 AND 1),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (season_id, user_id)
+    )
+    """,
+    """
     CREATE TABLE party_vote_events (
       event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
       idempotency_key text NOT NULL CONSTRAINT pve_idempotency_key_uq UNIQUE,
@@ -62,7 +84,7 @@ public struct M19AddPartyElectionsAndFriendChallenges: SQLMigration {
       match_id uuid NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
       user_id uuid REFERENCES users(id) ON DELETE SET NULL,
       party_id text NOT NULL,
-      opponent_party_id text NOT NULL,
+      opponent_party_id text,
       is_friend_match boolean NOT NULL DEFAULT false,
       winner_mult_rank smallint NOT NULL
         CONSTRAINT pve_winner_rank_ck CHECK (winner_mult_rank BETWEEN 1 AND 8),
@@ -110,6 +132,11 @@ public struct M19AddPartyElectionsAndFriendChallenges: SQLMigration {
     )
     """,
     """
+    CREATE UNIQUE INDEX pspt_one_active_party_uq
+      ON player_season_party_totals (season_id, user_id)
+      WHERE is_active_affiliation = true
+    """,
+    """
     CREATE INDEX pspt_active_slates_idx
       ON player_season_party_totals (
         season_id, party_id, effective_votes DESC, cross_party_wins_total DESC, user_id ASC
@@ -155,11 +182,39 @@ public struct M19AddPartyElectionsAndFriendChallenges: SQLMigration {
       ON party_election_snapshots (season_id, snapshot_id DESC)
     """,
     """
+    CREATE TABLE seasonal_cabinet (
+      season_id text NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+      cabinet_role smallint NOT NULL
+        CONSTRAINT sc_role_ck CHECK (cabinet_role IN (1, 2)),
+      user_id uuid REFERENCES users(id),
+      party_id text,
+      cabinet_score integer
+        CONSTRAINT sc_score_ck CHECK (cabinet_score IS NULL OR cabinet_score >= 0),
+      final_elo integer
+        CONSTRAINT sc_elo_ck CHECK (final_elo IS NULL OR final_elo >= 0),
+      look jsonb
+        CONSTRAINT sc_look_ck CHECK (look IS NULL OR jsonb_typeof(look) = 'object'),
+      stage_look jsonb
+        CONSTRAINT sc_stage_look_ck CHECK (stage_look IS NULL OR jsonb_typeof(stage_look) = 'object'),
+      PRIMARY KEY (season_id, cabinet_role),
+      CONSTRAINT sc_scrubbed_shape CHECK (
+        (user_id IS NOT NULL AND final_elo IS NOT NULL) OR
+        (user_id IS NULL AND final_elo IS NULL AND look IS NULL AND stage_look IS NULL
+         AND party_id IS NULL AND cabinet_score IS NULL)
+      )
+    )
+    """,
+    """
+    CREATE INDEX sc_user_idx
+      ON seasonal_cabinet (user_id)
+      WHERE user_id IS NOT NULL
+    """,
+    """
     CREATE TABLE friend_challenges (
       challenge_id uuid PRIMARY KEY,
       code char(6) NOT NULL,
       challenger_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      challenger_bases jsonb NOT NULL,
+      challenger_bases jsonb,
       challenger_party_id text NOT NULL,
       challenger_look jsonb NOT NULL,
       challenger_stage_look jsonb,
@@ -171,7 +226,8 @@ public struct M19AddPartyElectionsAndFriendChallenges: SQLMigration {
         CONSTRAINT fc_status_ck CHECK (status IN ('open', 'accepted', 'cancelled', 'expired')),
       expires_at timestamptz NOT NULL,
       created_at timestamptz NOT NULL DEFAULT now(),
-      accepted_at timestamptz
+      accepted_at timestamptz,
+      CONSTRAINT fc_open_bases_ck CHECK (status <> 'open' OR challenger_bases IS NOT NULL)
     )
     """,
     """
@@ -199,6 +255,16 @@ public struct M19AddPartyElectionsAndFriendChallenges: SQLMigration {
     CREATE INDEX fpwu_user_high_idx
       ON friend_pair_weekly_usage (iso_week_start, user_high_id)
     """,
+    """
+    CREATE TABLE friend_user_weekly_usage (
+      iso_week_start date NOT NULL,
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      completed_matches integer NOT NULL DEFAULT 0
+        CONSTRAINT fuwu_completed_ck CHECK (completed_matches >= 0),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (iso_week_start, user_id)
+    )
+    """,
   ]
 
   let revertStatements = [
@@ -206,13 +272,17 @@ public struct M19AddPartyElectionsAndFriendChallenges: SQLMigration {
     "LOCK TABLE seasons IN ACCESS EXCLUSIVE MODE",
     "LOCK TABLE matches IN ACCESS EXCLUSIVE MODE",
     "LOCK TABLE match_players IN ACCESS EXCLUSIVE MODE",
+    "LOCK TABLE users IN ACCESS EXCLUSIVE MODE",
     "LOCK TABLE seasonal_hall_of_fame IN ACCESS EXCLUSIVE MODE",
+    "DROP TABLE IF EXISTS friend_user_weekly_usage",
     "DROP TABLE IF EXISTS friend_pair_weekly_usage",
     "DROP TABLE IF EXISTS friend_challenges",
+    "DROP TABLE IF EXISTS seasonal_cabinet",
     "DROP TABLE IF EXISTS party_election_snapshots",
     "DROP TABLE IF EXISTS party_season_anon_rollups",
     "DROP TABLE IF EXISTS player_season_party_totals",
     "DROP TABLE IF EXISTS party_vote_events",
+    "DROP TABLE IF EXISTS season_party_switch_ledger",
     "DROP TABLE IF EXISTS season_party_affiliations",
     """
     ALTER TABLE seasonal_hall_of_fame
@@ -226,6 +296,8 @@ public struct M19AddPartyElectionsAndFriendChallenges: SQLMigration {
     """,
     """
     ALTER TABLE matches
+      DROP COLUMN IF EXISTS p2_joined_at,
+      DROP COLUMN IF EXISTS p1_joined_at,
       DROP COLUMN IF EXISTS standings_snapshot_id,
       DROP COLUMN IF EXISTS friend_efficiency_bps,
       DROP COLUMN IF EXISTS series_vote_mult_bps,

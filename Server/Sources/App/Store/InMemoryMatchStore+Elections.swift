@@ -467,4 +467,8 @@ extension InMemoryMatchStore {
     row.status = "cancelled"
     friendChallenges[normalized] = row
   }
+
+  public func markSeatJoined(matchId: UUID, seat: PlayerSeat) async throws {
+    _ = (matchId, seat)
+  }
 }

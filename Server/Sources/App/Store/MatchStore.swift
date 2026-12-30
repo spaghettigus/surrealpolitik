@@ -38,6 +38,8 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case challengeExpired
   case cannotChallengeSelf
   case partySwitchDenied(PartySwitchDecision)
+  case queueCooldown(remainingSeconds: Int)
+  case unownedItem([String: String])
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -172,6 +174,7 @@ public protocol MatchStore: Sendable {
     graceMs: Int
   ) async throws -> AcceptFriendChallengeResponse
   func cancelFriendChallenge(code: String, challengerId: UUID) async throws
+  func markSeatJoined(matchId: UUID, seat: PlayerSeat) async throws
 
   #if DEBUG
     func createDebugTestSession(

@@ -211,7 +211,7 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         """
       ).all()
 
-      let entries = try rows.map { row -> HallOfFameEntry in
+      var entries = try rows.map { row -> HallOfFameEntry in
         let rank = try row.decode(column: "rank", as: Int.self)
         let isFormerCandidate = try row.decode(column: "is_former_candidate", as: Bool.self)
         let lookText = try row.decode(column: "look", as: String?.self)
@@ -265,6 +265,82 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
           partyId: partyId,
           cabinetRole: cabinetRole,
           cabinetScore: cabinetScore
+        )
+      }
+
+      // Merge independent `seasonal_cabinet` winners so President (#1) and Vice President (#2)
+      // outside the overall Elo Top 100 are preserved in Hall of Fame history.
+      let cabinetRows = try await sql.raw(
+        """
+        SELECT c.cabinet_role,
+               c.user_id,
+               COALESCE(u.username, 'Former Candidate') AS display_name,
+               (c.user_id IS NULL) AS is_former_candidate,
+               c.final_elo,
+               c.look::text AS look,
+               c.stage_look::text AS stage_look,
+               CASE WHEN u.bases_consent_version >= \(bind: Int16(GameWire.currentConsentVersion)) THEN c.party_id END AS party_id,
+               CASE WHEN u.bases_consent_version >= \(bind: Int16(GameWire.currentConsentVersion)) THEN c.cabinet_score END AS cabinet_score
+        FROM seasonal_cabinet c
+        LEFT JOIN users u ON u.id = c.user_id
+        WHERE c.season_id = \(bind: resolvedId)
+        ORDER BY c.cabinet_role ASC
+        """
+      ).all()
+
+      for cRow in cabinetRows {
+        let rawRole = try cRow.decode(column: "cabinet_role", as: Int.self)
+        let role: WireCabinetRole = rawRole == 1 ? .president : .vicePresident
+        let isFormer = try cRow.decode(column: "is_former_candidate", as: Bool.self)
+        let uid = isFormer ? nil : try cRow.decode(column: "user_id", as: UUID?.self)
+        let partyId = isFormer ? nil : try cRow.decode(column: "party_id", as: String?.self)
+        let cabinetScore =
+          isFormer ? nil : try cRow.decode(column: "cabinet_score", as: Int?.self)
+        if let uid, let existingIdx = entries.firstIndex(where: { $0.userId == uid }) {
+          let existing = entries[existingIdx]
+          if existing.cabinetRole == nil && partyId != nil {
+            entries[existingIdx] = HallOfFameEntry(
+              rank: existing.rank,
+              userId: existing.userId,
+              displayName: existing.displayName,
+              isFormerCandidate: existing.isFormerCandidate,
+              finalElo: existing.finalElo,
+              look: existing.look,
+              stageLook: existing.stageLook,
+              badge: existing.badge,
+              partyId: existing.partyId ?? partyId,
+              cabinetRole: role,
+              cabinetScore: cabinetScore
+            )
+          }
+          continue
+        }
+        // Outside Top 100 overall Elo: append as a Cabinet-only honoree (scrubbed cleanly if deleted/withdrawn).
+        if !isFormer && partyId == nil {
+          continue
+        }
+        let lookText = try cRow.decode(column: "look", as: String?.self)
+        let stageLookText = try cRow.decode(column: "stage_look", as: String?.self)
+        let look: CandidateLook? =
+          isFormer
+          ? nil : lookText.flatMap { try? StoredValues.decode(CandidateLook.self, from: $0) }
+        let stageLook: StageLook? =
+          isFormer
+          ? nil : stageLookText.flatMap { try? StoredValues.decode(StageLook.self, from: $0) }
+        entries.append(
+          HallOfFameEntry(
+            rank: 100 + rawRole,
+            userId: uid,
+            displayName: try cRow.decode(column: "display_name", as: String.self),
+            isFormerCandidate: isFormer,
+            finalElo: isFormer ? nil : try cRow.decode(column: "final_elo", as: Int?.self),
+            look: look,
+            stageLook: stageLook,
+            badge: nil,
+            partyId: partyId,
+            cabinetRole: isFormer ? nil : role,
+            cabinetScore: cabinetScore
+          )
         )
       }
 

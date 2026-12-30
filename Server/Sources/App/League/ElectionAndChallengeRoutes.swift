@@ -9,6 +9,7 @@ enum ElectionAndChallengeRoutes {
     sessions: BearerSessionAuthenticator,
     runtime: ServerRuntime<C>,
     challengeRateLimiter: AuthRateLimiter<C>,
+    challengeLookupRateLimiter: AuthRateLimiter<C>,
     onLeagueDataChanged: @escaping @Sendable () async -> Void
   ) where C.Duration == Duration {
     let store = runtime.store
@@ -73,6 +74,10 @@ enum ElectionAndChallengeRoutes {
       } catch MatchStoreError.accountNotFound {
         return try AuthRoutes.errorResponse(
           .notFound, code: .accountNotFound, message: "Account not found.")
+      } catch MatchStoreError.activeMatchInProgress {
+        return try AuthRoutes.errorResponse(
+          .conflict, code: .activeMatchInProgress,
+          message: "Finish your active debate before switching political parties.")
       } catch MatchStoreError.partySwitchDenied(let decision) {
         switch decision {
         case .deniedFilingFreeze:
@@ -175,6 +180,11 @@ enum ElectionAndChallengeRoutes {
 
     protected.get("challenges", ":code") { request async throws -> Response in
       let user = try request.auth.require(AuthenticatedUser.self)
+      guard await challengeLookupRateLimiter.allow(key: user.userId.uuidString) else {
+        return try AuthRoutes.errorResponse(
+          .tooManyRequests, code: .unknown("rateLimited"),
+          message: "Too many challenge lookups. Please wait a minute.")
+      }
       guard let rawCode = request.parameters.get("code") else {
         return try AuthRoutes.errorResponse(
           .notFound, code: .challengeNotFound, message: "Challenge not found.")
@@ -203,6 +213,16 @@ enum ElectionAndChallengeRoutes {
     protected.on(.POST, "challenges", ":code", "accept", body: .collect(maxSize: "16kb")) {
       request async throws -> Response in
       let user = try request.auth.require(AuthenticatedUser.self)
+      guard !runtime.isDraining else {
+        return try AuthRoutes.errorResponse(
+          .serviceUnavailable, code: .unknown("serverDraining"),
+          message: "Server is restarting. Please try again in a moment.")
+      }
+      guard await challengeLookupRateLimiter.allow(key: user.userId.uuidString) else {
+        return try AuthRoutes.errorResponse(
+          .tooManyRequests, code: .unknown("rateLimited"),
+          message: "Too many challenge attempts. Please wait a minute.")
+      }
       guard let rawCode = request.parameters.get("code") else {
         return try AuthRoutes.errorResponse(
           .notFound, code: .challengeNotFound, message: "Challenge not found.")
@@ -301,6 +321,15 @@ enum ElectionAndChallengeRoutes {
         return try AuthRoutes.errorResponse(
           .badRequest, code: .unknown("invalidParty"),
           message: "Invalid political party.")
+      } catch MatchStoreError.queueCooldown(let remainingSeconds) {
+        return try AuthRoutes.errorResponse(
+          .tooManyRequests, code: .unknown("queueCooldown"),
+          retryAfter: Date().addingTimeInterval(TimeInterval(remainingSeconds)),
+          message: "Queue cooldown is active. Please wait \(remainingSeconds) seconds.")
+      } catch MatchStoreError.unownedItem {
+        return try AuthRoutes.errorResponse(
+          .forbidden, code: .unknown("unownedItem"),
+          message: "Candidate look or stage contains an unowned item.")
       }
     }
 

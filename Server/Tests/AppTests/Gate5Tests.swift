@@ -1108,6 +1108,9 @@ private final class SlowTakeoverStore: MatchStore {
   func cancelFriendChallenge(code: String, challengerId: UUID) async throws {
     try await base.cancelFriendChallenge(code: code, challengerId: challengerId)
   }
+  func markSeatJoined(matchId: UUID, seat: PlayerSeat) async throws {
+    try await base.markSeatJoined(matchId: matchId, seat: seat)
+  }
   #if DEBUG
     func createDebugTestSession(
       handle: String, withConsent: Bool, sessionTokenHash: Data, sessionLifetimeDays: Int

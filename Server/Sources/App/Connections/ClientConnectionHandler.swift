@@ -151,6 +151,10 @@ public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Du
       await inMatch(envelope) { room, seat in await room.quitMatch(seat: seat) }
     case .requestSnapshot:
       await inMatch(envelope) { room, seat in await room.requestSnapshot(seat: seat) }
+    case .acceptComputerMatch:
+      await reply(.computerOfferNotReady, to: seq)
+    case .offerRematch, .acceptRematch, .declineRematch:
+      await reply(.rematchUnavailable, to: seq)
     case .unknown:
       await reply(.unknownMessageType, to: seq)
     }

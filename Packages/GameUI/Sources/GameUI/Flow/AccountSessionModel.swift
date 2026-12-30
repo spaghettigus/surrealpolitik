@@ -916,6 +916,16 @@ public final class AccountSessionModel {
         return "That App Store purchase is already linked to another Surrealpolitik account."
       case .purchaseRevoked:
         return "That App Store purchase was refunded or revoked."
+      case .inappropriateUsername:
+        return "That stage name isn't allowed. Please choose another."
+      case .playerNotFound:
+        return "That candidate profile could not be found."
+      case .cannotReportSelf:
+        return "You cannot report your own account."
+      case .reportAlreadySubmitted:
+        return "You have already reported this candidate."
+      case .userBlocked:
+        return "You have blocked that candidate."
       case .internalError, .unknown:
         return message ?? "Something went wrong. Please try again."
       }

@@ -191,6 +191,9 @@ public final class OnlineMatchDriver: MatchDriving {
     case .finished(let finished):
       sink?(.finished(Self.mapEnding(finished)))
 
+    case .rematchOffer, .rematchUnavailable:
+      break
+
     case .rejected(let rejection):
       sink?(.rejected(Self.mapRejection(rejection)))
 
@@ -339,6 +342,15 @@ public final class OnlineMatchDriver: MatchDriving {
       return "Your candidate's wardrobe contains an unrecognized part."
     case .unownedItem:
       return "Unequip locked Pass items or complete your Pass before debating online."
+    case .computerOfferNotReady:
+      return "Still searching for a human rival. Computer fallback opens after 30 seconds."
+    case .queueCooldown:
+      if let seconds = serverError.retryAfterSeconds, seconds > 0 {
+        return "Queue cooldown active after repeated leaves. Try again in \(seconds)s."
+      }
+      return "Queue cooldown active after repeated leaves. Please wait a moment."
+    case .rematchUnavailable:
+      return "That rematch offer is no longer available."
     case .unknownMessageType, .invalidPayload, .unknown:
       return "Could not complete that request. Try again."
     }

@@ -36,54 +36,32 @@ public struct PartyRevealView: View {
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
-      VStack(spacing: 0) {
-        PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
-          Text("THE GAZETTE")
-            .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
-            .tracking(1.1)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.82)
-        } center: {
-          EmptyView()
-        } trailing: {
-          Text("ELECTION EXTRA")
-            .font(.system(.caption2, design: .serif, weight: .bold))
-            .tracking(0.9)
-            .foregroundStyle(theme.palette.partyBrass)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-        }
-        .zIndex(2)
+      ZStack(alignment: .top) {
+        TheaterStageBackdrop(
+          route: .quiz,
+          showBoardFloor: false,
+          dimmed: false,
+          spotlightSide: .centerSolo,
+          ignoresTopSafeArea: true,
+          stageLook: model.playerStageLook,
+          isActive: isActive
+        )
 
-        ZStack(alignment: .top) {
-          TheaterStageBackdrop(
-            route: .quiz,
-            showBoardFloor: false,
-            dimmed: false,
-            spotlightSide: .centerSolo,
-            ignoresTopSafeArea: false,
-            stageLook: model.playerStageLook,
-            isActive: isActive
-          )
-
-          VStack(spacing: 0) {
-            dossierCard(isCompactSE: isCompactSE, isRegular: isRegular)
-              .frame(maxWidth: contentMaxW, maxHeight: .infinity)
-              .padding(.horizontal, isCompactSE ? 10 : 14)
-              .padding(.top, isCompactSE ? 6 : 10)
-              .padding(.bottom, isCompactSE ? 6 : 10)
-          }
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-          if let errorMessage = model.errorMessage {
-            SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
-              .frame(maxWidth: contentMaxW)
-              .padding(.horizontal, 16)
-              .padding(.top, 12)
-          }
+        VStack(spacing: 0) {
+          dossierCard(isCompactSE: isCompactSE, isRegular: isRegular)
+            .frame(maxWidth: contentMaxW, maxHeight: .infinity)
+            .padding(.horizontal, isCompactSE ? 10 : 14)
+            .padding(.top, isCompactSE ? 6 : 10)
+            .padding(.bottom, isCompactSE ? 6 : 10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+        if let errorMessage = model.errorMessage {
+          SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+            .frame(maxWidth: contentMaxW)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+        }
       }
       .frame(width: w, height: h)
     }
@@ -198,9 +176,12 @@ public struct PartyRevealView: View {
                   )
                 }
               }
-              .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+              .background(
+                theme.palette.vellumSheet,
+                in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+              )
               .overlay(
-                RoundedRectangle(cornerRadius: 2)
+                RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                   .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
               )
             }
@@ -267,7 +248,7 @@ public struct PartyRevealView: View {
       HStack(spacing: 12) {
         // Compact candidate portrait
         ZStack(alignment: .bottom) {
-          RoundedRectangle(cornerRadius: 2)
+          RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
             .fill(theme.palette.vellumSheet)
           AvatarView(
             look: model.playerLook,
@@ -279,9 +260,9 @@ public struct PartyRevealView: View {
           .padding(.bottom, 2)
         }
         .frame(width: isCompactSE ? 58 : 66, height: isCompactSE ? 72 : 82)
-        .clipShape(RoundedRectangle(cornerRadius: 2))
+        .clipShape(RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius))
         .overlay(
-          RoundedRectangle(cornerRadius: 2)
+          RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
             .stroke(theme.palette.doubleRule, lineWidth: 1)
         )
         .accessibilityHidden(true)
@@ -308,10 +289,10 @@ public struct PartyRevealView: View {
           GeometryReader { barProxy in
             let barW = barProxy.size.width
             ZStack(alignment: .leading) {
-              RoundedRectangle(cornerRadius: 2)
+              RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                 .fill(theme.palette.chartTrack)
                 .frame(height: 7)
-              RoundedRectangle(cornerRadius: 2)
+              RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                 .fill(theme.palette.youGold)
                 .frame(width: max(8, barW * compassFraction), height: 7)
             }
@@ -351,9 +332,12 @@ public struct PartyRevealView: View {
           .padding(.horizontal, 4)
           .padding(.vertical, 5)
           .frame(maxWidth: .infinity)
-          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+          .background(
+            theme.palette.vellumSheet,
+            in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+          )
           .overlay(
-            RoundedRectangle(cornerRadius: 2)
+            RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
               .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
           )
         }
@@ -361,9 +345,12 @@ public struct PartyRevealView: View {
       .accessibilityIdentifier("quizResult.categoryGrid")
     }
     .padding(10)
-    .background(theme.palette.vellumSheet.opacity(0.6), in: RoundedRectangle(cornerRadius: 2))
+    .background(
+      theme.palette.vellumSheet.opacity(0.6),
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    )
     .overlay(
-      RoundedRectangle(cornerRadius: 2)
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
         .stroke(theme.palette.doubleRule, lineWidth: 1)
     )
   }
@@ -390,10 +377,10 @@ public struct PartyRevealView: View {
             .frame(width: 28, height: 28)
             .background(
               isSelected ? theme.palette.youGoldSurface : theme.palette.vellumSheet,
-              in: RoundedRectangle(cornerRadius: 2)
+              in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
             )
             .overlay(
-              RoundedRectangle(cornerRadius: 2)
+              RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                 .stroke(
                   isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
                   lineWidth: 1
@@ -423,7 +410,10 @@ public struct PartyRevealView: View {
                 .foregroundStyle(theme.palette.inkOnDark)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2)
-                .background(theme.palette.youOxblood, in: RoundedRectangle(cornerRadius: 2))
+                .background(
+                  theme.palette.youOxblood,
+                  in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+                )
                 .opacity(isSelected ? 1 : 0)
                 .accessibilityHidden(!isSelected)
             }
@@ -477,10 +467,10 @@ public struct PartyRevealView: View {
             .frame(maxWidth: .infinity)
             .background(
               matchesPersonal ? theme.palette.youGoldSurface : theme.palette.vellumSheet,
-              in: RoundedRectangle(cornerRadius: 2)
+              in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
             )
             .overlay(
-              RoundedRectangle(cornerRadius: 2)
+              RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                 .stroke(
                   matchesPersonal ? theme.palette.partyBrass.opacity(0.65) : theme.palette.hairline,
                   lineWidth: 0.75
@@ -493,10 +483,10 @@ public struct PartyRevealView: View {
       .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading)
       .background(
         isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
-        in: RoundedRectangle(cornerRadius: 2)
+        in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
       )
       .overlay(
-        RoundedRectangle(cornerRadius: 2)
+        RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
           .stroke(
             isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
             lineWidth: isSelected ? 1.8 : 1.0

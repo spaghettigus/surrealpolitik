@@ -796,12 +796,12 @@ public final class MatchFlowModel {
     if isOnlineMatch && isMyPickLockedCurrentTurn {
       return "Stance locked · Waiting for rival"
     }
-    guard let focused = focusedIdeology, let transition = focusedTransition else {
-      return "Tap an upper slice to preview · tap again to cast"
+    guard let transition = focusedTransition else {
+      return "Tap an open slice to preview · tap again to cast"
     }
     switch transition.direction {
     case .hold:
-      return "Holds \(focused.displayName) at 12:00 next turn"
+      return "Keeps your current 3 open slices next turn"
     case .left, .right:
       let unlocked = transition.unlocked?.displayName ?? ""
       let locked = transition.locked?.displayName ?? ""
@@ -2531,6 +2531,25 @@ public final class MatchFlowModel {
         isShowingRivalReportCard = (stage == "debate-rival-card")
 
       case "online-result-rematch":
+        var v5Rng = SeededRandomNumberGenerator(seed: 1929)
+        let v5State = MatchState.start(
+          p1Bases: playerBases,
+          p2Bases: .uniform(.conservative),
+          rules: .v5Online,
+          using: &v5Rng
+        )
+        replaceBoard(
+          with: MatchBoard(
+            visibleState: v5State.visibleState(for: .playerOne),
+            rules: .v5Online,
+            opponentLook: .vultureSenator,
+            opponentName: "LordOctavius",
+            yourUsername: "BaronessVex",
+            opponentUsername: "LordOctavius",
+            deadline: deadline,
+            isOnline: true
+          )
+        )
         let seriesTied = VisibleRematchSeries(
           seriesId: "debug-series-tied",
           stage: .doubleDown,
@@ -2556,8 +2575,8 @@ public final class MatchFlowModel {
         matchEnding = MatchEnding(
           outcome: .youWon,
           endReason: .completed,
-          yourTotalHalfPoints: 24,
-          opponentTotalHalfPoints: 21,
+          yourTotalHalfPoints: 30,
+          opponentTotalHalfPoints: 28,
           summaryMessage: nil,
           yourRating: ClientRatingChange(before: 1_284, after: 1_316),
           previousLifetimeBestElo: 1_512,

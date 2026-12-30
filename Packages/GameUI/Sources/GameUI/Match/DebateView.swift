@@ -1180,7 +1180,10 @@ public struct DebateView: View {
             .font(.caption2.weight(.heavy))
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
-            .background(theme.palette.vellumElevated.opacity(0.28), in: Capsule())
+            .background(
+              theme.palette.vellumElevated.opacity(0.28),
+              in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+            )
             .accessibilityIdentifier("debate.revealYourAutoTag")
         }
       }

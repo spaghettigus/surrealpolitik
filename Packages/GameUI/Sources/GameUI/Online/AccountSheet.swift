@@ -31,7 +31,7 @@ public struct AccountSheet: View {
     ) {
       model.dismissModal()
     } content: {
-      VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: 8) {
         VStack(alignment: .leading, spacing: 4) {
           Text("Account")
             .font(theme.typography.stageTitle)
@@ -83,7 +83,7 @@ public struct AccountSheet: View {
               startPoint: .top,
               endPoint: .bottom
             )
-            .frame(height: 28)
+            .frame(height: 16)
             .padding(.horizontal, 4)
             .allowsHitTesting(false)
           }
@@ -100,7 +100,7 @@ public struct AccountSheet: View {
         .accessibilityIdentifier("account.closeButton")
       }
       .padding(.horizontal, 20)
-      .padding(.vertical, 14)
+      .padding(.vertical, 10)
     }
     .confirmationDialog(
       "Withdraw Online Consent?",
@@ -158,7 +158,7 @@ public struct AccountSheet: View {
             }
           }
           .padding(.horizontal, 10)
-          .padding(.vertical, 8)
+          .padding(.vertical, 5)
           .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading)
 
           Rectangle()
@@ -291,9 +291,12 @@ public struct AccountSheet: View {
           }
           .padding(.horizontal, 12)
           .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+          .background(
+            theme.palette.vellumSheet,
+            in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+          )
           .overlay(
-            RoundedRectangle(cornerRadius: 2)
+            RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
               .stroke(theme.palette.loseCrimson.opacity(0.65), lineWidth: 1.2)
           )
         }

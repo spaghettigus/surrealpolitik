@@ -23,7 +23,7 @@ public struct BroadsheetCardBackground: View {
   public init() {}
 
   public var body: some View {
-    let outerShape = RoundedRectangle(cornerRadius: 2)
+    let outerShape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
     let innerShape = RoundedRectangle(cornerRadius: 1)
     ZStack {
       outerShape
@@ -321,7 +321,7 @@ public struct BroadsheetButtonLabel: View {
     )
     .background {
       let showsInnerRule = role == .primary || role == .destructive
-      let shape = RoundedRectangle(cornerRadius: 2)
+      let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
       ZStack {
         shape.fill(fillColor)
         shape.stroke(outerBorderColor, lineWidth: showsInnerRule ? 1.5 : 1.2)
@@ -417,7 +417,7 @@ public struct BroadsheetBallotRow: View {
       let fill = isSelected ? theme.palette.controlSelectedFill : theme.palette.vellumElevated
       let stroke = isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline
       let lineWidth: CGFloat = isSelected ? 1.6 : 1.0
-      let shape = RoundedRectangle(cornerRadius: 2)
+      let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
       shape
         .fill(fill)
         .overlay(shape.stroke(stroke, lineWidth: lineWidth))
@@ -471,7 +471,7 @@ public struct BroadsheetLedgerRow<Trailing: View>: View {
         trailing()
       }
       .padding(.horizontal, 10)
-      .padding(.vertical, 8)
+      .padding(.vertical, 5)
       .frame(minHeight: theme.metrics.minTapTarget)
 
       if showBottomRule {
@@ -519,9 +519,11 @@ public struct BroadsheetInputFrame: ViewModifier {
   public func body(content: Content) -> some View {
     content
       .background {
-        RoundedRectangle(cornerRadius: 2)
+        RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
           .fill(theme.palette.vellumSheet)
-          .overlay(RoundedRectangle(cornerRadius: 2).stroke(borderColor, lineWidth: 1.35))
+          .overlay(
+            RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius).stroke(
+              borderColor, lineWidth: 1.35))
       }
   }
 }
@@ -596,7 +598,7 @@ public struct GazetteFloatingBadgeModifier: ViewModifier {
   }
 
   public func body(content: Content) -> some View {
-    let outer = RoundedRectangle(cornerRadius: 2)
+    let outer = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
     let inner = RoundedRectangle(cornerRadius: 1)
     content
       .frame(

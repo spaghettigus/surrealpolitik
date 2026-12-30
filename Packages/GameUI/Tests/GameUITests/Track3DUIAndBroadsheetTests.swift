@@ -338,7 +338,140 @@ struct Track3DUIAndBroadsheetTests {
     #expect(scannedFileCount > 20)
   }
 
+  @Test("Mixed chrome and wheel looks keep WCAG AAA across all 9 combinations")
+  func mixedChromeAndWheelLooksMeetWCAGAAA() {
+    let chromes = [
+      StageCatalog.fineCottonChromeId,
+      StageCatalog.parchmentGildedChromeId,
+      StageCatalog.velvetPlaybillChromeId,
+    ]
+    let wheels = [
+      StageCatalog.classicVellumPinwheelId,
+      StageCatalog.brassFiligreePinwheelId,
+      StageCatalog.gildedOperaPinwheelId,
+    ]
+
+    for chrome in chromes {
+      for wheel in wheels {
+        let theme = SurrealpolitikTheme.resolve(
+          for: StageLook(chromeId: chrome, pinwheelId: wheel))
+        let p = theme.palette
+        let w = theme.pinwheel
+        let look: Comment = "\(chrome) + \(wheel)"
+
+        // Rival anchor chip
+        #expect(contrastRatio(w.jewelInk, w.jewelOppFill) >= 7.0, look)
+
+        // Shuttered wedges, on the plain hood and where both hatch strokes cross
+        let opacity = BrassPinwheelView.shutterHatchOpacities(isDarkDial: w.isDarkDial)
+        let hatched = blend(w.shutterHatchInk, opacity: opacity.primary, over: w.shutterFill)
+        let crossed = blend(w.shutterHatchInk, opacity: opacity.cross, over: hatched)
+        for ink in [w.winInk, w.loseInk, w.lockedTitleInk] {
+          #expect(contrastRatio(ink, w.shutterFill) >= 7.0, look)
+          #expect(contrastRatio(ink, crossed) >= 7.0, look)
+        }
+
+        // Party brass surfaces
+        for surface in [p.brassSoft, p.youGoldSurface, p.vellumElevated, p.inkOnDark] {
+          #expect(contrastRatio(p.partyBrass, surface) >= 7.0, look)
+        }
+      }
+    }
+  }
+
+  @Test("Shutter rotation takes the short way across the 0°/360° seam")
+  func shutterRotationIsSeamSafe() {
+    func delta(_ from: Ideology, _ to: Ideology) -> Double {
+      BrassPinwheelView.shortestSignedDelta(
+        from: BrassPinwheelView.fixedCompassDegrees(for: from),
+        to: BrassPinwheelView.fixedCompassDegrees(for: to)
+      )
+    }
+    #expect(abs(delta(.radical, .reactionary) - 72.0) < 0.001)
+    #expect(abs(delta(.conservative, .reactionary) + 72.0) < 0.001)
+    #expect(abs(delta(.reactionary, .conservative) - 72.0) < 0.001)
+  }
+
+  @Test("Polar taps map to the wedge under the finger, never the hub or outside the rim")
+  func polarTapHitTesting() {
+    let radius: CGFloat = 100
+    let hubRadius: CGFloat = 24
+    func hit(_ degrees: Double, distance: CGFloat) -> Ideology? {
+      let rad = degrees * .pi / 180.0
+      return BrassPinwheelView.polarIdeology(
+        at: CGPoint(x: radius + cos(rad) * distance, y: radius + sin(rad) * distance),
+        radius: radius,
+        hubRadius: hubRadius
+      )
+    }
+
+    let centroids: [(Double, Ideology)] = [
+      (90, .moderate), (162, .liberal), (234, .radical), (306, .reactionary), (18, .conservative),
+    ]
+    for (degrees, ideology) in centroids {
+      #expect(hit(degrees, distance: 62) == ideology)
+      #expect(hit(degrees, distance: hubRadius - 2) == nil)
+      #expect(hit(degrees, distance: radius + 2) == nil)
+    }
+    #expect(hit(350, distance: 62) == .conservative)
+    #expect(hit(10, distance: 62) == .conservative)
+  }
+
+  @Test("Shutter hood covers exactly the two unplayable wedges for every anchor")
+  func shutterCoversTheTwoLockedWedges() {
+    for anchor in Ideology.allCases {
+      let covered = BrassPinwheelView.shutterCoveredIdeologies(for: anchor)
+      #expect(covered == [anchor.shifted(by: 2), anchor.shifted(by: 3)])
+      #expect(covered.isDisjoint(with: anchor.availableDialOptions))
+    }
+  }
+
+  @Test("Wheel caption never describes the retired rotating dial")
+  func pinwheelCaptionMatchesFixedDial() {
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer()
+    )
+    model.startMatch(playSound: false)
+
+    var anchors: Set<Ideology> = []
+    func checkCaption() {
+      let caption = model.pinwheelCaption
+      #expect(!caption.contains("upper slice"), "\(caption)")
+      #expect(!caption.contains("at 12:00"), "\(caption)")
+    }
+
+    // Moving one step right each turn visits every anchor.
+    for _ in Ideology.allCases {
+      let anchor = model.currentAnchor
+      anchors.insert(anchor)
+      model.clearFocus()
+      checkCaption()
+      for option in model.availableOptions {
+        model.clearFocus()
+        model.tapPinwheelSlice(option)
+        #expect(model.focusedIdeology == option)
+        checkCaption()
+      }
+      model.castBallot(anchor.shifted(by: 1))
+      model.advanceAfterReveal()
+    }
+    #expect(anchors == Set(Ideology.allCases))
+  }
+
   // MARK: - Contrast Helper
+
+  private func blend(_ fg: Color, opacity: Double, over bg: Color) -> Color {
+    var top: (r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat) = (0, 0, 0, 0)
+    var base = top
+    UIColor(fg).getRed(&top.r, green: &top.g, blue: &top.b, alpha: &top.a)
+    UIColor(bg).getRed(&base.r, green: &base.g, blue: &base.b, alpha: &base.a)
+    func mix(_ f: CGFloat, _ b: CGFloat) -> Double {
+      Double(f) * opacity + Double(b) * (1 - opacity)
+    }
+    return Color(red: mix(top.r, base.r), green: mix(top.g, base.g), blue: mix(top.b, base.b))
+  }
 
   private func contrastRatio(_ fg: Color, _ bg: Color) -> Double {
     let l1 = relativeLuminance(of: fg)

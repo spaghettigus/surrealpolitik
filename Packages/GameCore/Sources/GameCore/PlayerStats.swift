@@ -6,12 +6,12 @@ public enum PlayerStatsConstants {
   public static let comebackMinDeficitHalfPoints: Int = 4
 }
 
-public enum PickSpeedBucket: String, CaseIterable, Codable, Hashable, Sendable {
+public enum PickSpeedTier: String, CaseIterable, Codable, Hashable, Sendable {
   case lightning
   case measured
   case deliberate
 
-  public static func bucket(forMilliseconds ms: Int) -> PickSpeedBucket {
+  public static func bucket(forMilliseconds ms: Int) -> PickSpeedTier {
     if ms < 4_000 {
       return .lightning
     } else if ms <= 10_000 {
@@ -230,14 +230,14 @@ public struct BaseMatchupStatLine: Codable, Hashable, Sendable {
 }
 
 public struct SpeedBucketStatLine: Codable, Hashable, Sendable {
-  public let bucket: PickSpeedBucket
+  public let bucket: PickSpeedTier
   public let turnsPlayed: Int
   public let turnsWon: Int
   public let halfPointsScored: Int
   public let winRateBps: Int
 
   public init(
-    bucket: PickSpeedBucket,
+    bucket: PickSpeedTier,
     turnsPlayed: Int,
     turnsWon: Int,
     halfPointsScored: Int,
@@ -384,7 +384,7 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
 
   private var categories: [TopicCategory: CategoryBucket] = [:]
   private var gaps: [GapBucket] = Array(repeating: GapBucket(), count: 5)
-  private var speedBuckets: [PickSpeedBucket: SpeedBucket] = [:]
+  private var speedBuckets: [PickSpeedTier: SpeedBucket] = [:]
 
   public init() {}
 
@@ -510,7 +510,7 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
       if let ms = turn.latencyMilliseconds, ms >= 0 {
         latencyTurns += 1
         totalLatencyMilliseconds += ms
-        let bucket = PickSpeedBucket.bucket(forMilliseconds: ms)
+        let bucket = PickSpeedTier.bucket(forMilliseconds: ms)
         var sb = speedBuckets[bucket] ?? SpeedBucket()
         sb.turnsPlayed += 1
         if turnWinner == .you { sb.turnsWon += 1 }
@@ -663,7 +663,7 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
   }
 
   private func buildSpeedBucketStatLines() -> [SpeedBucketStatLine] {
-    PickSpeedBucket.allCases.map { bucket in
+    PickSpeedTier.allCases.map { bucket in
       let b = speedBuckets[bucket] ?? SpeedBucket()
       return SpeedBucketStatLine(
         bucket: bucket,

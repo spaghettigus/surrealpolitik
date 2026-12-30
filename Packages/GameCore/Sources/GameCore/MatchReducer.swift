@@ -105,11 +105,15 @@ public enum MatchReducer {
     let category = next.currentCategory
     let p1Base = next.currentP1Base
     let p2Base = next.currentP2Base
+    let p1PartyBase = next.currentP1PartyBase
+    let p2PartyBase = next.currentP2PartyBase
     let score = Scoring.scoreTurn(
       p1Move: p1Move,
       p2Move: p2Move,
       p1Base: p1Base,
       p2Base: p2Base,
+      p1PartyBase: p1PartyBase,
+      p2PartyBase: p2PartyBase,
       rules: next.rules
     )
 
@@ -128,6 +132,8 @@ public enum MatchReducer {
       prompt: next.currentPrompt,
       p1Base: p1Base,
       p2Base: p2Base,
+      p1PartyBase: p1PartyBase,
+      p2PartyBase: p2PartyBase,
       p1Move: p1Move,
       p2Move: p2Move,
       p1AnchorAfter: p1AnchorAfter,

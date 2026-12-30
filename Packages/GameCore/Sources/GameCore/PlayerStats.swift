@@ -26,6 +26,9 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
   public let category: TopicCategory
   public let yourBase: Ideology
   public let opponentBase: Ideology
+  public let yourPartyBase: Ideology?
+  public let opponentPartyBase: Ideology?
+  public let useDualPartyScoring: Bool
   public let yourMove: Ideology?
   public let opponentMove: Ideology?
   public let yourAnchorBefore: Ideology
@@ -39,6 +42,9 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
     category: TopicCategory,
     yourBase: Ideology,
     opponentBase: Ideology,
+    yourPartyBase: Ideology? = nil,
+    opponentPartyBase: Ideology? = nil,
+    useDualPartyScoring: Bool = false,
     yourMove: Ideology?,
     opponentMove: Ideology?,
     yourAnchorBefore: Ideology,
@@ -51,6 +57,9 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
     self.category = category
     self.yourBase = yourBase
     self.opponentBase = opponentBase
+    self.yourPartyBase = yourPartyBase
+    self.opponentPartyBase = opponentPartyBase
+    self.useDualPartyScoring = useDualPartyScoring
     self.yourMove = yourMove
     self.opponentMove = opponentMove
     self.yourAnchorBefore = yourAnchorBefore
@@ -65,6 +74,9 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
     case category
     case yourBase
     case opponentBase
+    case yourPartyBase
+    case opponentPartyBase
+    case useDualPartyScoring
     case yourMove
     case opponentMove
     case yourAnchorBefore
@@ -80,6 +92,11 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
     self.category = try container.decode(TopicCategory.self, forKey: .category)
     self.yourBase = try container.decode(Ideology.self, forKey: .yourBase)
     self.opponentBase = try container.decode(Ideology.self, forKey: .opponentBase)
+    self.yourPartyBase = try container.decodeIfPresent(Ideology.self, forKey: .yourPartyBase)
+    self.opponentPartyBase = try container.decodeIfPresent(
+      Ideology.self, forKey: .opponentPartyBase)
+    self.useDualPartyScoring =
+      try container.decodeIfPresent(Bool.self, forKey: .useDualPartyScoring) ?? false
     self.yourMove = try container.decodeIfPresent(Ideology.self, forKey: .yourMove)
     self.opponentMove = try container.decodeIfPresent(Ideology.self, forKey: .opponentMove)
     self.yourAnchorBefore = try container.decode(Ideology.self, forKey: .yourAnchorBefore)
@@ -500,7 +517,16 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
 
       // Base matchup stats & exact Nash expected half-points
       let gap = (turn.opponentBase.rawValue - turn.yourBase.rawValue + 5) % 5
-      expectedHalfPointsBps += Self.nashExpectedHalfPointsBps(forGap: gap)
+      if turn.useDualPartyScoring || turn.yourPartyBase != nil || turn.opponentPartyBase != nil {
+        expectedHalfPointsBps += Self.v5ExpectedHalfPointsBps(
+          yourBase: turn.yourBase,
+          yourPartyBase: turn.yourPartyBase,
+          opponentBase: turn.opponentBase,
+          opponentPartyBase: turn.opponentPartyBase
+        )
+      } else {
+        expectedHalfPointsBps += Self.nashExpectedHalfPointsBps(forGap: gap)
+      }
       gaps[gap].turnsPlayed += 1
       if turnWinner == .you { gaps[gap].turnsWon += 1 }
       gaps[gap].halfPointsScored += turn.yourDeltaHalfPoints
@@ -680,7 +706,7 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
     return (numerator * 10_000 + denominator / 2) / denominator
   }
 
-  /// Exact Nash equilibrium expected half-points scored per turn in 1/10,000ths of a half-point.
+  /// Exact Nash equilibrium expected half-points scored per turn in 1/10,000ths of a half-point (v3/v4).
   private static func nashExpectedHalfPointsBps(forGap gap: Int) -> Int {
     switch gap {
     case 0: 7_500  // 12 / 16
@@ -689,6 +715,48 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
     case 3: 8_762  // 1684 / 1922
     default: 5_976  // 202 / 338
     }
+  }
+
+  /// Pure-integer v5 dual-scoring expected half-points per turn in 1/10,000ths of a half-point.
+  private static func v5ExpectedHalfPointsBps(
+    yourBase: Ideology,
+    yourPartyBase: Ideology?,
+    opponentBase: Ideology,
+    opponentPartyBase: Ideology?
+  ) -> Int {
+    let p1Weights = ComputerOpponent.optimalDualWeights(
+      myBase: yourBase,
+      opponentBase: opponentBase,
+      myPartyBase: yourPartyBase,
+      opponentPartyBase: opponentPartyBase,
+      rules: .v5Offline
+    )
+    let p2Weights = ComputerOpponent.optimalDualWeights(
+      myBase: opponentBase,
+      opponentBase: yourBase,
+      myPartyBase: opponentPartyBase,
+      opponentPartyBase: yourPartyBase,
+      rules: .v5Offline
+    )
+    var weightedHalfPoints = 0
+    var totalWeight = 0
+    for m1 in Ideology.allCases {
+      let w1 = p1Weights[m1.rawValue]
+      guard w1 > 0 else { continue }
+      for m2 in Ideology.allCases {
+        let w2 = p2Weights[m2.rawValue]
+        guard w2 > 0 else { continue }
+        let weight = w1 * w2
+        totalWeight += weight
+        if m1.defeats(m2) {
+          let hp = Scoring.halfPointsForWin(
+            pick: m1, base: yourBase, partyBase: yourPartyBase, rules: .v5Offline)
+          weightedHalfPoints += weight * hp
+        }
+      }
+    }
+    guard totalWeight > 0 else { return 11_200 }
+    return (weightedHalfPoints * 10_000 + totalWeight / 2) / totalWeight
   }
 }
 

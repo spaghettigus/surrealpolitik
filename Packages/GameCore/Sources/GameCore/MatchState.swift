@@ -34,6 +34,8 @@ public struct TurnResolution: Codable, Hashable, Sendable {
   public let prompt: DebatePrompt?
   public let p1Base: Ideology
   public let p2Base: Ideology
+  public let p1PartyBase: Ideology?
+  public let p2PartyBase: Ideology?
   public let p1Move: Ideology?
   public let p2Move: Ideology?
   public let p1AnchorAfter: Ideology
@@ -52,6 +54,8 @@ public struct TurnResolution: Codable, Hashable, Sendable {
     prompt: DebatePrompt?,
     p1Base: Ideology,
     p2Base: Ideology,
+    p1PartyBase: Ideology? = nil,
+    p2PartyBase: Ideology? = nil,
     p1Move: Ideology?,
     p2Move: Ideology?,
     p1AnchorAfter: Ideology,
@@ -69,6 +73,8 @@ public struct TurnResolution: Codable, Hashable, Sendable {
     self.prompt = prompt
     self.p1Base = p1Base
     self.p2Base = p2Base
+    self.p1PartyBase = p1PartyBase
+    self.p2PartyBase = p2PartyBase
     self.p1Move = p1Move
     self.p2Move = p2Move
     self.p1AnchorAfter = p1AnchorAfter
@@ -88,6 +94,8 @@ public struct TurnResolution: Codable, Hashable, Sendable {
     case prompt
     case p1Base
     case p2Base
+    case p1PartyBase
+    case p2PartyBase
     case p1Move
     case p2Move
     case p1AnchorAfter
@@ -108,6 +116,8 @@ public struct TurnResolution: Codable, Hashable, Sendable {
     self.prompt = try container.decodeIfPresent(DebatePrompt.self, forKey: .prompt)
     self.p1Base = try container.decode(Ideology.self, forKey: .p1Base)
     self.p2Base = try container.decode(Ideology.self, forKey: .p2Base)
+    self.p1PartyBase = try container.decodeIfPresent(Ideology.self, forKey: .p1PartyBase)
+    self.p2PartyBase = try container.decodeIfPresent(Ideology.self, forKey: .p2PartyBase)
     self.p1Move = try container.decodeIfPresent(Ideology.self, forKey: .p1Move)
     self.p2Move = try container.decodeIfPresent(Ideology.self, forKey: .p2Move)
     self.p1AnchorAfter = try container.decode(Ideology.self, forKey: .p1AnchorAfter)
@@ -148,6 +158,8 @@ public struct VisibleTurnResolution: Codable, Hashable, Sendable {
   public let prompt: DebatePrompt?
   public let yourBase: Ideology
   public let opponentBase: Ideology
+  public let yourPartyBase: Ideology?
+  public let opponentPartyBase: Ideology?
   public let yourMove: Ideology?
   public let opponentMove: Ideology?
   public let yourAnchorAfter: Ideology
@@ -167,6 +179,8 @@ public struct VisibleTurnResolution: Codable, Hashable, Sendable {
     prompt: DebatePrompt?,
     yourBase: Ideology,
     opponentBase: Ideology,
+    yourPartyBase: Ideology? = nil,
+    opponentPartyBase: Ideology? = nil,
     yourMove: Ideology?,
     opponentMove: Ideology?,
     yourAnchorAfter: Ideology,
@@ -184,6 +198,8 @@ public struct VisibleTurnResolution: Codable, Hashable, Sendable {
     self.prompt = prompt
     self.yourBase = yourBase
     self.opponentBase = opponentBase
+    self.yourPartyBase = yourPartyBase
+    self.opponentPartyBase = opponentPartyBase
     self.yourMove = yourMove
     self.opponentMove = opponentMove
     self.yourAnchorAfter = yourAnchorAfter
@@ -211,6 +227,8 @@ public struct VisibleTurnResolution: Codable, Hashable, Sendable {
     case prompt
     case yourBase
     case opponentBase
+    case yourPartyBase
+    case opponentPartyBase
     case yourMove
     case opponentMove
     case yourAnchorAfter
@@ -232,6 +250,9 @@ public struct VisibleTurnResolution: Codable, Hashable, Sendable {
     self.prompt = try container.decodeIfPresent(DebatePrompt.self, forKey: .prompt)
     self.yourBase = try container.decode(Ideology.self, forKey: .yourBase)
     self.opponentBase = try container.decode(Ideology.self, forKey: .opponentBase)
+    self.yourPartyBase = try container.decodeIfPresent(Ideology.self, forKey: .yourPartyBase)
+    self.opponentPartyBase = try container.decodeIfPresent(
+      Ideology.self, forKey: .opponentPartyBase)
     self.yourMove = try container.decodeIfPresent(Ideology.self, forKey: .yourMove)
     self.opponentMove = try container.decodeIfPresent(Ideology.self, forKey: .opponentMove)
     self.yourAnchorAfter = try container.decode(Ideology.self, forKey: .yourAnchorAfter)
@@ -258,6 +279,8 @@ extension TurnResolution {
       prompt: prompt,
       yourBase: isPlayerOne ? p1Base : p2Base,
       opponentBase: isPlayerOne ? p2Base : p1Base,
+      yourPartyBase: isPlayerOne ? p1PartyBase : p2PartyBase,
+      opponentPartyBase: isPlayerOne ? p2PartyBase : p1PartyBase,
       yourMove: isPlayerOne ? p1Move : p2Move,
       opponentMove: isPlayerOne ? p2Move : p1Move,
       yourAnchorAfter: isPlayerOne ? p1AnchorAfter : p2AnchorAfter,
@@ -311,6 +334,12 @@ public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
   public let opponentFastForwardActive: Bool
   public let targetHalfPoints: Int?
   public let endReason: MatchEndReason?
+  public let myPartyId: String?
+  public let opponentPartyId: String?
+  public let myPartyBase: Ideology?
+  public let opponentPartyBase: Ideology?
+  public let myPartyBases: CategoryBaseProfile?
+  public let opponentPartyBases: CategoryBaseProfile?
 
   public var isFinished: Bool {
     if case .finished = phase {
@@ -344,7 +373,13 @@ public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
     myFastForwardActive: Bool = false,
     opponentFastForwardActive: Bool = false,
     targetHalfPoints: Int? = nil,
-    endReason: MatchEndReason? = nil
+    endReason: MatchEndReason? = nil,
+    myPartyId: String? = nil,
+    opponentPartyId: String? = nil,
+    myPartyBase: Ideology? = nil,
+    opponentPartyBase: Ideology? = nil,
+    myPartyBases: CategoryBaseProfile? = nil,
+    opponentPartyBases: CategoryBaseProfile? = nil
   ) {
     self.myBase = myBase
     self.opponentBase = opponentBase
@@ -371,6 +406,12 @@ public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
     self.opponentFastForwardActive = opponentFastForwardActive
     self.targetHalfPoints = targetHalfPoints
     self.endReason = endReason
+    self.myPartyId = myPartyId
+    self.opponentPartyId = opponentPartyId
+    self.myPartyBase = myPartyBase
+    self.opponentPartyBase = opponentPartyBase
+    self.myPartyBases = myPartyBases
+    self.opponentPartyBases = opponentPartyBases
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -399,6 +440,12 @@ public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
     case opponentFastForwardActive
     case targetHalfPoints
     case endReason
+    case myPartyId
+    case opponentPartyId
+    case myPartyBase
+    case opponentPartyBase
+    case myPartyBases
+    case opponentPartyBases
   }
 
   public init(from decoder: Decoder) throws {
@@ -435,12 +482,25 @@ public struct PlayerVisibleMatchState: Codable, Hashable, Sendable {
       try container.decodeIfPresent(Bool.self, forKey: .opponentFastForwardActive) ?? false
     self.targetHalfPoints = try container.decodeIfPresent(Int.self, forKey: .targetHalfPoints)
     self.endReason = try container.decodeIfPresent(MatchEndReason.self, forKey: .endReason)
+    self.myPartyId = try container.decodeIfPresent(String.self, forKey: .myPartyId)
+    self.opponentPartyId = try container.decodeIfPresent(String.self, forKey: .opponentPartyId)
+    self.myPartyBase = try container.decodeIfPresent(Ideology.self, forKey: .myPartyBase)
+    self.opponentPartyBase = try container.decodeIfPresent(
+      Ideology.self, forKey: .opponentPartyBase)
+    self.myPartyBases = try container.decodeIfPresent(
+      CategoryBaseProfile.self, forKey: .myPartyBases)
+    self.opponentPartyBases = try container.decodeIfPresent(
+      CategoryBaseProfile.self, forKey: .opponentPartyBases)
   }
 }
 
 public struct MatchState: Codable, Hashable, Sendable {
   public let p1Bases: CategoryBaseProfile
   public let p2Bases: CategoryBaseProfile
+  public let p1PartyId: String?
+  public let p2PartyId: String?
+  public let p1PartyBases: CategoryBaseProfile?
+  public let p2PartyBases: CategoryBaseProfile?
   public let rules: RuleSet
   public let schedule: TopicSchedule
   public internal(set) var p1Anchor: Ideology
@@ -466,11 +526,39 @@ public struct MatchState: Codable, Hashable, Sendable {
     rules: RuleSet = RuleSet(),
     schedule: TopicSchedule,
     p1StartingAnchor: Ideology? = nil,
-    p2StartingAnchor: Ideology? = nil
+    p2StartingAnchor: Ideology? = nil,
+    p1PartyId: String? = nil,
+    p2PartyId: String? = nil,
+    p1PartyBases: CategoryBaseProfile? = nil,
+    p2PartyBases: CategoryBaseProfile? = nil
   ) {
     let firstCategory = schedule.category(forTurn: 0)
     self.p1Bases = p1Bases
     self.p2Bases = p2Bases
+    if rules.useDualPartyScoring {
+      if let p1PartyBases {
+        self.p1PartyId = p1PartyId
+        self.p1PartyBases = p1PartyBases
+      } else {
+        let resolvedP1 = PoliticalPartyCatalog.resolve(partyId: p1PartyId, for: p1Bases)
+        self.p1PartyId = resolvedP1.id
+        self.p1PartyBases = resolvedP1.platformProfile(for: p1Bases)
+      }
+
+      if let p2PartyBases {
+        self.p2PartyId = p2PartyId
+        self.p2PartyBases = p2PartyBases
+      } else {
+        let resolvedP2 = PoliticalPartyCatalog.resolve(partyId: p2PartyId, for: p2Bases)
+        self.p2PartyId = resolvedP2.id
+        self.p2PartyBases = resolvedP2.platformProfile(for: p2Bases)
+      }
+    } else {
+      self.p1PartyId = p1PartyId
+      self.p1PartyBases = p1PartyBases
+      self.p2PartyId = p2PartyId
+      self.p2PartyBases = p2PartyBases
+    }
     self.rules = rules
     self.schedule = schedule
     self.p1Anchor = p1StartingAnchor ?? p1Bases.base(for: firstCategory)
@@ -494,6 +582,10 @@ public struct MatchState: Codable, Hashable, Sendable {
   private enum CodingKeys: String, CodingKey {
     case p1Bases
     case p2Bases
+    case p1PartyId
+    case p2PartyId
+    case p1PartyBases
+    case p2PartyBases
     case rules
     case schedule
     case p1Anchor
@@ -518,6 +610,12 @@ public struct MatchState: Codable, Hashable, Sendable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     self.p1Bases = try container.decode(CategoryBaseProfile.self, forKey: .p1Bases)
     self.p2Bases = try container.decode(CategoryBaseProfile.self, forKey: .p2Bases)
+    self.p1PartyId = try container.decodeIfPresent(String.self, forKey: .p1PartyId)
+    self.p2PartyId = try container.decodeIfPresent(String.self, forKey: .p2PartyId)
+    self.p1PartyBases = try container.decodeIfPresent(
+      CategoryBaseProfile.self, forKey: .p1PartyBases)
+    self.p2PartyBases = try container.decodeIfPresent(
+      CategoryBaseProfile.self, forKey: .p2PartyBases)
     self.rules = try container.decode(RuleSet.self, forKey: .rules)
     self.schedule = try container.decode(TopicSchedule.self, forKey: .schedule)
     self.p1Anchor = try container.decode(Ideology.self, forKey: .p1Anchor)
@@ -548,7 +646,11 @@ public struct MatchState: Codable, Hashable, Sendable {
     p1Base: Ideology,
     p2Base: Ideology,
     rules: RuleSet = RuleSet(),
-    prompts: [DebatePrompt] = []
+    prompts: [DebatePrompt] = [],
+    p1PartyId: String? = nil,
+    p2PartyId: String? = nil,
+    p1PartyBases: CategoryBaseProfile? = nil,
+    p2PartyBases: CategoryBaseProfile? = nil
   ) {
     let category = prompts.first?.category ?? .monetarySurrealism
     let standardCount = max(0, rules.standardTurns)
@@ -566,7 +668,11 @@ public struct MatchState: Codable, Hashable, Sendable {
       rules: rules,
       schedule: schedule,
       p1StartingAnchor: p1Base,
-      p2StartingAnchor: p2Base
+      p2StartingAnchor: p2Base,
+      p1PartyId: p1PartyId,
+      p2PartyId: p2PartyId,
+      p1PartyBases: p1PartyBases,
+      p2PartyBases: p2PartyBases
     )
   }
 
@@ -600,6 +706,14 @@ public struct MatchState: Codable, Hashable, Sendable {
 
   public var currentP2Base: Ideology {
     p2Bases.base(for: currentCategory)
+  }
+
+  public var currentP1PartyBase: Ideology? {
+    p1PartyBases?.base(for: currentCategory)
+  }
+
+  public var currentP2PartyBase: Ideology? {
+    p2PartyBases?.base(for: currentCategory)
   }
 
   public var p1Base: Ideology {
@@ -704,7 +818,13 @@ public struct MatchState: Codable, Hashable, Sendable {
         myFastForwardActive: isFastForwardAutoPick(for: .playerOne),
         opponentFastForwardActive: isFastForwardAutoPick(for: .playerTwo),
         targetHalfPoints: rules.targetHalfPoints,
-        endReason: endReason
+        endReason: endReason,
+        myPartyId: p1PartyId,
+        opponentPartyId: p2PartyId,
+        myPartyBase: currentP1PartyBase,
+        opponentPartyBase: currentP2PartyBase,
+        myPartyBases: p1PartyBases,
+        opponentPartyBases: p2PartyBases
       )
     case .playerTwo:
       PlayerVisibleMatchState(
@@ -732,7 +852,13 @@ public struct MatchState: Codable, Hashable, Sendable {
         myFastForwardActive: isFastForwardAutoPick(for: .playerTwo),
         opponentFastForwardActive: isFastForwardAutoPick(for: .playerOne),
         targetHalfPoints: rules.targetHalfPoints,
-        endReason: endReason
+        endReason: endReason,
+        myPartyId: p2PartyId,
+        opponentPartyId: p1PartyId,
+        myPartyBase: currentP2PartyBase,
+        opponentPartyBase: currentP1PartyBase,
+        myPartyBases: p2PartyBases,
+        opponentPartyBases: p1PartyBases
       )
     }
   }
@@ -743,22 +869,31 @@ public struct MatchState: Codable, Hashable, Sendable {
     rules: RuleSet = RuleSet(),
     using rng: inout some RandomNumberGenerator,
     promptPool: [DebatePrompt] = DebatePrompts.all,
-    excludedPromptIds: Set<String> = []
+    excludedPromptIds: Set<String> = [],
+    p1PartyId: String? = nil,
+    p2PartyId: String? = nil,
+    p1PartyBases: CategoryBaseProfile? = nil,
+    p2PartyBases: CategoryBaseProfile? = nil,
+    preferredCategories: [TopicCategory] = [],
+    priorCategories: Set<TopicCategory> = []
   ) -> MatchState {
     let schedule = DebatePrompts.drawSchedule(
-      categoriesCount: rules.categoriesPerMatch,
-      questionsPerCategory: rules.questionsPerCategory,
-      totalStandardTurns: rules.standardTurns,
-      suddenDeathTurns: rules.maxSuddenDeathTurns,
+      rules: rules,
       using: &rng,
       from: promptPool,
-      excludedPromptIds: excludedPromptIds
+      excludedPromptIds: excludedPromptIds,
+      preferredCategories: preferredCategories,
+      priorCategories: priorCategories
     )
     return MatchState(
       p1Bases: p1Bases,
       p2Bases: p2Bases,
       rules: rules,
-      schedule: schedule
+      schedule: schedule,
+      p1PartyId: p1PartyId,
+      p2PartyId: p2PartyId,
+      p1PartyBases: p1PartyBases,
+      p2PartyBases: p2PartyBases
     )
   }
 
@@ -768,7 +903,13 @@ public struct MatchState: Codable, Hashable, Sendable {
     rules: RuleSet = RuleSet(),
     using rng: inout some RandomNumberGenerator,
     promptPool: [DebatePrompt] = DebatePrompts.all,
-    excludedPromptIds: Set<String> = []
+    excludedPromptIds: Set<String> = [],
+    p1PartyId: String? = nil,
+    p2PartyId: String? = nil,
+    p1PartyBases: CategoryBaseProfile? = nil,
+    p2PartyBases: CategoryBaseProfile? = nil,
+    preferredCategories: [TopicCategory] = [],
+    priorCategories: Set<TopicCategory> = []
   ) -> MatchState {
     start(
       p1Bases: .uniform(p1Base),
@@ -776,7 +917,13 @@ public struct MatchState: Codable, Hashable, Sendable {
       rules: rules,
       using: &rng,
       promptPool: promptPool,
-      excludedPromptIds: excludedPromptIds
+      excludedPromptIds: excludedPromptIds,
+      p1PartyId: p1PartyId,
+      p2PartyId: p2PartyId,
+      p1PartyBases: p1PartyBases,
+      p2PartyBases: p2PartyBases,
+      preferredCategories: preferredCategories,
+      priorCategories: priorCategories
     )
   }
 }

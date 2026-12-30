@@ -23,9 +23,20 @@ public enum Scoring {
   public static func halfPointsForWin(
     pick: Ideology,
     base: Ideology,
+    partyBase: Ideology? = nil,
     rules: RuleSet = RuleSet()
   ) -> Int {
-    halfPointsForWin(distance: pick.circularDistance(to: base), rules: rules)
+    if rules.useDualPartyScoring {
+      var total = rules.unalignedWinHalfPoints
+      if pick == base {
+        total += rules.personalMatchBonusHalfPoints
+      }
+      if let partyBase, pick == partyBase {
+        total += rules.partyMatchBonusHalfPoints
+      }
+      return total
+    }
+    return halfPointsForWin(distance: pick.circularDistance(to: base), rules: rules)
   }
 
   public static func scoreTurn(
@@ -33,6 +44,8 @@ public enum Scoring {
     p2Move: Ideology?,
     p1Base: Ideology,
     p2Base: Ideology,
+    p1PartyBase: Ideology? = nil,
+    p2PartyBase: Ideology? = nil,
     rules: RuleSet = RuleSet()
   ) -> TurnScore {
     switch (p1Move, p2Move) {
@@ -45,13 +58,15 @@ public enum Scoring {
       }
       if m1.defeats(m2) {
         return TurnScore(
-          p1HalfPoints: halfPointsForWin(pick: m1, base: p1Base, rules: rules),
+          p1HalfPoints: halfPointsForWin(
+            pick: m1, base: p1Base, partyBase: p1PartyBase, rules: rules),
           p2HalfPoints: 0
         )
       }
       return TurnScore(
         p1HalfPoints: 0,
-        p2HalfPoints: halfPointsForWin(pick: m2, base: p2Base, rules: rules)
+        p2HalfPoints: halfPointsForWin(
+          pick: m2, base: p2Base, partyBase: p2PartyBase, rules: rules)
       )
     case (.some, nil):
       return TurnScore(

@@ -17,10 +17,13 @@ enum MatchValidation {
     guard let limitMs = input.rules.turnTimeLimitMilliseconds, limitMs > 0 else {
       throw MatchStoreError.invalidRules("an online match needs a positive turn time limit")
     }
+    let allowAnyParty = input.matchOrigin == .friendMatch
     let p1Party = try resolveParty(
-      for: input.playerOne, rules: input.rules, schedule: input.schedule)
+      for: input.playerOne, rules: input.rules, schedule: input.schedule,
+      allowAnyParty: allowAnyParty)
     let p2Party = try resolveParty(
-      for: input.playerTwo, rules: input.rules, schedule: input.schedule)
+      for: input.playerTwo, rules: input.rules, schedule: input.schedule,
+      allowAnyParty: allowAnyParty)
     let p1Bases = try pruned(input.playerOne.bases, to: input.schedule)
     let p2Bases = try pruned(input.playerTwo.bases, to: input.schedule)
     let state = MatchState(
@@ -42,7 +45,8 @@ enum MatchValidation {
   private static func resolveParty(
     for player: NewMatchPlayer,
     rules: RuleSet,
-    schedule: TopicSchedule
+    schedule: TopicSchedule,
+    allowAnyParty: Bool
   ) throws -> (partyId: String?, partyBases: CategoryBaseProfile?) {
     if let explicitPartyBases = player.partyBases {
       return (
@@ -51,7 +55,15 @@ enum MatchValidation {
       )
     }
     if rules.useDualPartyScoring {
-      let party = PoliticalPartyCatalog.resolve(partyId: player.partyId, for: player.bases)
+      let party: PoliticalParty
+      if allowAnyParty, let requestedId = player.partyId {
+        guard let matched = PoliticalPartyCatalog.party(id: requestedId) else {
+          throw MatchStoreError.invalidParty
+        }
+        party = matched
+      } else {
+        party = PoliticalPartyCatalog.resolve(partyId: player.partyId, for: player.bases)
+      }
       let fullPartyBases = party.platformProfile(for: player.bases)
       return (
         party.id,

@@ -66,7 +66,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
   public init(
     store: any MatchStore, registry: RoomRegistry<C>, clock: C, logger: Logger,
-    matchRules: RuleSet = .v5Online,
+    matchRules: RuleSet = .v6Online,
     computerOfferDelay: Duration = .seconds(30),
     wallNow: @escaping @Sendable () -> Date = { Date() },
     drawSchedule: (@Sendable () -> TopicSchedule)? = nil,
@@ -756,7 +756,7 @@ public enum MatchmakerSchedule {
   /// Draws topics for one match with system randomness, excluding previously played prompts
   /// and prioritizing categories that sat out the previous game of a Best-of-3 series.
   public static func random(
-    rules: RuleSet = .v5Online,
+    rules: RuleSet = .v6Online,
     excludedPromptIds: Set<String> = [],
     priorCategories: Set<TopicCategory> = [],
     allowedCategories: [TopicCategory]? = nil
@@ -774,9 +774,9 @@ public enum MatchmakerSchedule {
       priorCategories: priorCategories)
   }
 
-  /// Draws topics for one v5 online match with system randomness.
+  /// Draws topics for one v6 online match with system randomness.
   public static let random: @Sendable () -> TopicSchedule = {
-    random(rules: .v5Online, excludedPromptIds: [])
+    random(rules: .v6Online, excludedPromptIds: [])
   }
 }
 

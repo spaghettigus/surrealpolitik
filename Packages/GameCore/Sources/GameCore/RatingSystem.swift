@@ -201,7 +201,8 @@ public enum RatingSystem {
     p2Bases: CategoryBaseProfile? = nil,
     categories: [TopicCategory] = [],
     stakesMultiplier: Int = 1,
-    priorRatedSeriesWithOpponentLast24h: Int = 0
+    priorRatedSeriesWithOpponentLast24h: Int = 0,
+    rules: RuleSet? = nil
   ) -> MatchRatingOutcome {
     let p1Rating = max(minimumRating, p1.rating)
     let p2Rating = max(minimumRating, p2.rating)
@@ -215,7 +216,10 @@ public enum RatingSystem {
     }
 
     let topicAdv: Int =
-      if let p1Bases, let p2Bases, !categories.isEmpty {
+      if rules?.useHorseshoeRules == true {
+        // Legacy v3/v4 cyclic gap handicap does not apply to v6 Horseshoe's 3-tier symmetry.
+        0
+      } else if let p1Bases, let p2Bases, !categories.isEmpty {
         topicMatchupAdvantageBps(p1Bases: p1Bases, p2Bases: p2Bases, categories: categories)
       } else {
         0
@@ -246,8 +250,15 @@ public enum RatingSystem {
 
     if endReason == .completed {
       let (rawMargin, marginOverflow) = p1HalfPoints.subtractingReportingOverflow(p2HalfPoints)
-      let margin = marginOverflow ? 12 : abs(rawMargin)
-      let nudge = margin >= 12 ? 3 : (margin >= 6 ? 1 : 0)
+      let margin = marginOverflow ? 100 : abs(rawMargin)
+      let nudge: Int
+      if rules?.usePollTugOfWar == true {
+        // Poll share totals sit in 0...200 (0%...100%): 72 hp = 68%-32% landslide (+18% lead),
+        // 32 hp = 58%-42% decisive win (+8% lead).
+        nudge = margin >= 72 ? 3 : (margin >= 32 ? 1 : 0)
+      } else {
+        nudge = margin >= 12 ? 3 : (margin >= 6 ? 1 : 0)
+      }
       switch outcome {
       case .winner(.playerOne):
         p1Delta += nudge

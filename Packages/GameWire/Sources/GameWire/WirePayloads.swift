@@ -22,6 +22,15 @@ public struct WireRules: Codable, Hashable, Sendable {
   public let unalignedWinHalfPoints: Int?
   public let personalMatchBonusHalfPoints: Int?
   public let partyMatchBonusHalfPoints: Int?
+  public let useHorseshoeRules: Bool?
+  public let usePollTugOfWar: Bool?
+  public let startingPollHalfPoints: Int?
+  public let personalBetrayalPenaltyHalfPoints: Int?
+  public let partyBetrayalPenaltyHalfPoints: Int?
+  public let allowFlipFlop: Bool?
+  public let flipFlopPenaltyHalfPoints: Int?
+  public let minWinHalfPoints: Int?
+  public let mirrorAuthenticWinHalfPoints: Int?
 
   public init(
     version: Int,
@@ -43,7 +52,16 @@ public struct WireRules: Codable, Hashable, Sendable {
     useDualPartyScoring: Bool? = nil,
     unalignedWinHalfPoints: Int? = nil,
     personalMatchBonusHalfPoints: Int? = nil,
-    partyMatchBonusHalfPoints: Int? = nil
+    partyMatchBonusHalfPoints: Int? = nil,
+    useHorseshoeRules: Bool? = nil,
+    usePollTugOfWar: Bool? = nil,
+    startingPollHalfPoints: Int? = nil,
+    personalBetrayalPenaltyHalfPoints: Int? = nil,
+    partyBetrayalPenaltyHalfPoints: Int? = nil,
+    allowFlipFlop: Bool? = nil,
+    flipFlopPenaltyHalfPoints: Int? = nil,
+    minWinHalfPoints: Int? = nil,
+    mirrorAuthenticWinHalfPoints: Int? = nil
   ) {
     self.version = version
     self.categoriesPerMatch = categoriesPerMatch
@@ -65,9 +83,19 @@ public struct WireRules: Codable, Hashable, Sendable {
     self.unalignedWinHalfPoints = unalignedWinHalfPoints
     self.personalMatchBonusHalfPoints = personalMatchBonusHalfPoints
     self.partyMatchBonusHalfPoints = partyMatchBonusHalfPoints
+    self.useHorseshoeRules = useHorseshoeRules
+    self.usePollTugOfWar = usePollTugOfWar
+    self.startingPollHalfPoints = startingPollHalfPoints
+    self.personalBetrayalPenaltyHalfPoints = personalBetrayalPenaltyHalfPoints
+    self.partyBetrayalPenaltyHalfPoints = partyBetrayalPenaltyHalfPoints
+    self.allowFlipFlop = allowFlipFlop
+    self.flipFlopPenaltyHalfPoints = flipFlopPenaltyHalfPoints
+    self.minWinHalfPoints = minWinHalfPoints
+    self.mirrorAuthenticWinHalfPoints = mirrorAuthenticWinHalfPoints
   }
 
   public init(from rules: RuleSet) {
+    let includeV6Fields = rules.version >= 6 || rules.useHorseshoeRules || rules.usePollTugOfWar
     self.init(
       version: rules.version,
       categoriesPerMatch: rules.categoriesPerMatch,
@@ -90,7 +118,18 @@ public struct WireRules: Codable, Hashable, Sendable {
       unalignedWinHalfPoints: rules.useDualPartyScoring ? rules.unalignedWinHalfPoints : nil,
       personalMatchBonusHalfPoints: rules.useDualPartyScoring
         ? rules.personalMatchBonusHalfPoints : nil,
-      partyMatchBonusHalfPoints: rules.useDualPartyScoring ? rules.partyMatchBonusHalfPoints : nil
+      partyMatchBonusHalfPoints: rules.useDualPartyScoring ? rules.partyMatchBonusHalfPoints : nil,
+      useHorseshoeRules: includeV6Fields ? rules.useHorseshoeRules : nil,
+      usePollTugOfWar: includeV6Fields ? rules.usePollTugOfWar : nil,
+      startingPollHalfPoints: includeV6Fields ? rules.startingPollHalfPoints : nil,
+      personalBetrayalPenaltyHalfPoints: includeV6Fields
+        ? rules.personalBetrayalPenaltyHalfPoints : nil,
+      partyBetrayalPenaltyHalfPoints: includeV6Fields
+        ? rules.partyBetrayalPenaltyHalfPoints : nil,
+      allowFlipFlop: includeV6Fields ? rules.allowFlipFlop : nil,
+      flipFlopPenaltyHalfPoints: includeV6Fields ? rules.flipFlopPenaltyHalfPoints : nil,
+      minWinHalfPoints: includeV6Fields ? rules.minWinHalfPoints : nil,
+      mirrorAuthenticWinHalfPoints: includeV6Fields ? rules.mirrorAuthenticWinHalfPoints : nil
     )
   }
 
@@ -115,7 +154,16 @@ public struct WireRules: Codable, Hashable, Sendable {
       useDualPartyScoring: useDualPartyScoring ?? (version >= 5),
       unalignedWinHalfPoints: unalignedWinHalfPoints ?? 2,
       personalMatchBonusHalfPoints: personalMatchBonusHalfPoints ?? 2,
-      partyMatchBonusHalfPoints: partyMatchBonusHalfPoints ?? 2
+      partyMatchBonusHalfPoints: partyMatchBonusHalfPoints ?? 2,
+      useHorseshoeRules: useHorseshoeRules,
+      usePollTugOfWar: usePollTugOfWar,
+      startingPollHalfPoints: startingPollHalfPoints,
+      personalBetrayalPenaltyHalfPoints: personalBetrayalPenaltyHalfPoints,
+      partyBetrayalPenaltyHalfPoints: partyBetrayalPenaltyHalfPoints,
+      allowFlipFlop: allowFlipFlop,
+      flipFlopPenaltyHalfPoints: flipFlopPenaltyHalfPoints,
+      minWinHalfPoints: minWinHalfPoints ?? 2,
+      mirrorAuthenticWinHalfPoints: mirrorAuthenticWinHalfPoints
     )
   }
 }
@@ -399,6 +447,9 @@ public struct WireTurnResult: Codable, Hashable, Sendable {
   public let winner: WireRelativeWinner
   public let yourMoveWasAutoPick: Bool?
   public let opponentMoveWasAutoPick: Bool?
+  public let yourMoveWasFlipFlop: Bool?
+  public let opponentMoveWasFlipFlop: Bool?
+  public let resolutionKind: TurnResolutionKind?
 
   public init(
     turnIndex: Int,
@@ -419,7 +470,10 @@ public struct WireTurnResult: Codable, Hashable, Sendable {
     opponentTotalHalfPoints: Int,
     winner: WireRelativeWinner,
     yourMoveWasAutoPick: Bool? = nil,
-    opponentMoveWasAutoPick: Bool? = nil
+    opponentMoveWasAutoPick: Bool? = nil,
+    yourMoveWasFlipFlop: Bool? = nil,
+    opponentMoveWasFlipFlop: Bool? = nil,
+    resolutionKind: TurnResolutionKind? = nil
   ) {
     self.turnIndex = turnIndex
     self.isSuddenDeath = isSuddenDeath
@@ -440,6 +494,9 @@ public struct WireTurnResult: Codable, Hashable, Sendable {
     self.winner = winner
     self.yourMoveWasAutoPick = yourMoveWasAutoPick
     self.opponentMoveWasAutoPick = opponentMoveWasAutoPick
+    self.yourMoveWasFlipFlop = yourMoveWasFlipFlop
+    self.opponentMoveWasFlipFlop = opponentMoveWasFlipFlop
+    self.resolutionKind = resolutionKind
   }
 }
 

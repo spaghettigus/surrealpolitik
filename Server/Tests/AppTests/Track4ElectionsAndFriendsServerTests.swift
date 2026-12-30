@@ -574,25 +574,36 @@ extension PostgresSuite {
         #expect(basesAfterAccept == true)
 
         // Both seats connect before playing so match is rated (away-challenger guard tested separately).
+        // Friend matches settle Personal Elo (1.0x -> 0.33x -> 0x weekly curve) and NEVER award Campaign Votes.
         try await store.markSeatJoined(matchId: matchId, roomEpoch: 1, seat: .playerOne)
         try await store.markSeatJoined(matchId: matchId, roomEpoch: 1, seat: .playerTwo)
         let friendFinish = try await store.recordQuitForfeit(
           QuitForfeitWrite(matchId: matchId, roomEpoch: 1, quitter: .playerTwo))
-        #expect(friendFinish?.p1ElectionResult?.yourPartyVotesDelta == 100)
+        #expect(friendFinish?.p1ElectionResult?.yourPartyVotesDelta == 0)
+        #expect(
+          ((friendFinish?.playerOne.after ?? 0) - (friendFinish?.playerOne.before ?? 0)) > 0)
 
         // Play 6 more friend matches ALWAYS passing 10_000 so the SERVER computes 1.0x (1..3) -> 0.33x (4..6) -> 0x (7+)
         // purely from `friend_pair_weekly_usage` and `friend_user_weekly_usage`.
         for i in 2...7 {
-          let (_, ch) = try await Self.playQuickMatch(
+          let (mid, ch) = try await Self.playQuickMatch(
             store: store, p1: alice, p2: bob, origin: .friendMatch,
             friendEfficiencyBps: 10_000, winner: .playerOne)
-          if i <= 3 {
-            #expect(ch?.p1ElectionResult?.yourPartyVotesDelta == 100)
-          } else if i <= 6 {
-            #expect(ch?.p1ElectionResult?.yourPartyVotesDelta == 33)
+          #expect(ch?.p1ElectionResult?.yourPartyVotesDelta == 0)
+          let expectedBps =
+            i <= 3 ? 10_000 : (i <= 6 ? FriendMatchConfig.v1.reducedEfficiencyBps : 0)
+          #expect(ch?.p1ElectionResult?.friendEfficiencyBps == expectedBps)
+          let storedBps = try #require(
+            try await sql.raw(
+              "SELECT friend_efficiency_bps FROM matches WHERE id = \(bind: mid)"
+            ).first()
+          ).decode(column: "friend_efficiency_bps", as: Int.self)
+          #expect(storedBps == expectedBps)
+          let delta = (ch?.playerOne.after ?? 0) - (ch?.playerOne.before ?? 0)
+          if i <= 6 {
+            #expect(delta > 0)
           } else {
-            #expect(ch?.p1ElectionResult?.yourPartyVotesDelta == 0)
-            #expect(ch?.playerOne.after == ch?.playerOne.before)
+            #expect(delta == 0)
           }
         }
 
@@ -753,18 +764,25 @@ extension PostgresSuite {
         let (opp, oppToken) = try await Self.seedUser(
           sql, name: "OppB", elo: 1_200, partyId: Self.partyB.id)
         _ = try await Self.playQuickMatch(store: store, p1: locked, p2: opp, winner: .playerOne)
-        // Attempting to start a match or create a friend challenge as Party B must throw invalidParty!
+        // Attempting to start a public-queue match as Party B must still throw invalidParty!
         await #expect(throws: MatchStoreError.invalidParty) {
           _ = try await Self.playQuickMatch(
             store: store, p1: locked, p2: opp,
             p1Profile: Self.partyBProfile, p2Profile: Self.partyAProfile,
             p1Party: Self.partyB, p2Party: Self.partyA)
         }
-        await #expect(throws: MatchStoreError.invalidParty) {
-          _ = try await store.createFriendChallenge(
-            challengerId: locked, bases: Self.partyBProfile, partyId: Self.partyB.id,
-            look: .boarMagnate, stageLook: nil)
-        }
+        // Custom friend challenges ALLOW trying any known guest party (e.g. Party B) for that round
+        // only without modifying the player's seasonal campaign affiliation (Party A).
+        let guestInvite = try await store.createFriendChallenge(
+          challengerId: locked, bases: Self.partyBProfile, partyId: Self.partyB.id,
+          look: .boarMagnate, stageLook: nil)
+        try await store.cancelFriendChallenge(code: guestInvite.code, challengerId: locked)
+        let stillPartyA = try #require(
+          try await sql.raw(
+            "SELECT current_party_id FROM season_party_affiliations WHERE user_id = \(bind: locked)"
+          ).first()
+        ).decode(column: "current_party_id", as: String.self)
+        #expect(stillPartyA == Self.partyA.id)
 
         // 2. Mid-match PUT /v1/account/party returns 409 activeMatchInProgress (Gemini H1 / Claude M1)
         try await sql.raw(
@@ -1269,8 +1287,10 @@ extension PostgresSuite {
           QuitForfeitWrite(
             matchId: acceptedInvite.matchId, roomEpoch: friendBundle.roomEpoch, quitter: .playerTwo)
         )
-        // Because #7B refreshed ranks before acceptFriendChallenge, partyA (#1) vs partyB (#2) awards 97 votes!
-        #expect(friendFinish?.p1ElectionResult?.yourPartyVotesDelta == 97)
+        // Custom friend matches settle Personal Elo (never Party Campaign Votes).
+        #expect(friendFinish?.p1ElectionResult?.yourPartyVotesDelta == 0)
+        #expect(
+          ((friendFinish?.playerOne.after ?? 0) - (friendFinish?.playerOne.before ?? 0)) > 0)
 
         // 4. Lapsed invite sweeper scrubs bases without lookup; challenger cooldown masks error as 404!
         let (coolHost, _) = try await Self.seedUser(
@@ -1324,6 +1344,179 @@ extension PostgresSuite {
         #expect(partyARow.meetsPrivacyThreshold == true)
         #expect(partyARow.activeMembers >= 10)
         #expect(standings10.totalActiveVoters >= 10)
+      }
+    }
+
+    @Test(
+      "RuleSet v6 on Postgres: 50/50 poll init, Flip-Flop + Conviction Clash rebuild, Mathematical Knockout, and Custom Friend Match guest-party isolation"
+    )
+    func ruleSetV6PollAndCustomFriendIsolation() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(
+          database: { app.db(.psql) }, reportsDatabase: { app.db(.reports) })
+        let (alice, _) = try await Self.seedUser(
+          sql, name: "V6Alice", elo: 1_200, partyId: Self.partyA.id)
+        let (bob, _) = try await Self.seedUser(
+          sql, name: "V6Bob", elo: 1_200, partyId: Self.partyB.id)
+
+        // 1. Establish Alice's seasonal campaign affiliation in Party A via a public match.
+        _ = try await Self.playQuickMatch(store: store, p1: alice, p2: bob, winner: .playerOne)
+
+        // 2. Create a custom v6 friend match where Alice tries guest Party B (which her Party A
+        //    bases don't even qualify for!) and Bob tries guest Party A.
+        let invite = try await store.createFriendChallenge(
+          challengerId: alice, bases: Self.partyAProfile, partyId: Self.partyB.id,
+          look: .vultureSenator, stageLook: nil)
+        let prompts = DebatePrompts.prompts(for: .monetarySurrealism)
+        let v6ShortRules = RuleSet(
+          version: 6,
+          categoriesPerMatch: 1,
+          questionsPerCategory: 3,
+          standardTurns: 3,
+          maxSuddenDeathTurns: 1,
+          turnTimeLimitMilliseconds: 20_000,
+          enforceDialWindow: true,
+          forfeitAfterConsecutiveMisses: nil,
+          targetHalfPoints: 200,
+          autoPickOnTimeout: true,
+          fastForwardAutoPickThreshold: 2,
+          useDualPartyScoring: true,
+          unalignedWinHalfPoints: 10,
+          personalMatchBonusHalfPoints: 2,
+          partyMatchBonusHalfPoints: 2,
+          useHorseshoeRules: true,
+          usePollTugOfWar: true,
+          startingPollHalfPoints: 100,
+          personalBetrayalPenaltyHalfPoints: 2,
+          partyBetrayalPenaltyHalfPoints: 2,
+          allowFlipFlop: true,
+          flipFlopPenaltyHalfPoints: 2,
+          minWinHalfPoints: 2,
+          mirrorAuthenticWinHalfPoints: 2
+        )
+        let schedule = TopicSchedule(
+          blocks: [TopicBlock(category: .monetarySurrealism, prompts: Array(prompts.prefix(3)))],
+          suddenDeathCategory: .monetarySurrealism,
+          suddenDeathPrompts: [prompts[3]]
+        )
+        let accepted = try await store.acceptFriendChallenge(
+          code: invite.code, redeemerId: bob, bases: Self.partyBProfile,
+          partyId: Self.partyA.id, look: .boarMagnate, stageLook: nil,
+          ownerInstance: UUID(), rules: v6ShortRules, schedule: schedule,
+          stageHostSeat: .playerOne, introMs: 0, revealMs: 0, graceMs: 0)
+        #expect(accepted.electionBanner?.winPartyVotes == 0)
+        #expect(accepted.electionBanner?.lossPartyVotes == 0)
+
+        let matchId = accepted.matchId
+        // Verify match_players.half_points initialized directly to 100 (50% / 50%).
+        let initialHalfPoints = try await sql.raw(
+          "SELECT seat, half_points FROM match_players WHERE match_id = \(bind: matchId) ORDER BY seat"
+        ).all().map { try $0.decode(column: "half_points", as: Int.self) }
+        #expect(initialHalfPoints == [100, 100])
+
+        try await store.markSeatJoined(matchId: matchId, roomEpoch: 1, seat: .playerOne)
+        try await store.markSeatJoined(matchId: matchId, roomEpoch: 1, seat: .playerTwo)
+
+        // Play through via MatchRebuilder + MatchReducer: Turn 0 Flip-Flop, Turn 1 & Turn 2 -> finish.
+        var bundle = try await store.loadMatch(matchId: matchId)
+        var state = try MatchRebuilder.rebuild(from: bundle)
+        #expect(state.p1HalfPoints == 100 && state.p2HalfPoints == 100)
+
+        // Turn 0: Alice (anchor Radical) Flip-Flops to Conservative (-1%) vs Bob (anchor Conservative) plays Moderate -> Mainstream beats Moderate!
+        // Alice base=Radical, partyB(Bleached Brass) on Taxes=Conservative, Flip-Flop -> 10 + 0 + 2 - 2 = 10 hp -> 110 / 90.
+        (state, _) = try MatchReducer.reduce(
+          state: state, event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .conservative))
+        let res0: TurnResolution?
+        (state, res0) = try MatchReducer.reduce(
+          state: state, event: .submitMove(seat: .playerTwo, turnIndex: 0, ideology: .moderate))
+        let turn0 = try #require(res0)
+        #expect(turn0.p1WasFlipFlop == true)
+        #expect(turn0.p1DeltaHalfPoints == 10 && turn0.p2DeltaHalfPoints == -10)
+        #expect(turn0.p1TotalHalfPoints == 110 && turn0.p2TotalHalfPoints == 90)
+        let next1 = try #require(
+          NextTurnInput(state: state, revealMs: 0, graceMs: 0, turnTimeLimitMs: 20_000))
+        _ = try await store.resolveTurn(
+          TurnResolutionWrite(
+            matchId: matchId, roomEpoch: 1, resolution: turn0, p1LatencyMs: 900, p2LatencyMs: 800,
+            continuation: .nextTurn(next1)))
+
+        // Rebuild mid-match from Postgres to prove signed poll deltas & Flip-Flop replay bit-for-bit.
+        bundle = try await store.loadMatch(matchId: matchId)
+        let rebuiltMid = try MatchRebuilder.rebuild(from: bundle)
+        #expect(rebuiltMid.p1HalfPoints == 110 && rebuiltMid.p2HalfPoints == 90)
+        #expect(rebuiltMid.history.first?.p1WasFlipFlop == true)
+
+        // Turn 1: Alice (anchor Conservative) plays Conservative (+12 hp: base=Rad 0, partyB=Con +2)
+        // vs Bob (anchor Moderate) plays Moderate -> 122 / 78 (lead 22 > 1 * 14 = 14) -> MUST fire
+        // Mathematical Knockout strictly on Turn 1!
+        (state, _) = try MatchReducer.reduce(
+          state: state, event: .submitMove(seat: .playerOne, turnIndex: 1, ideology: .conservative))
+        let res1: TurnResolution?
+        (state, res1) = try MatchReducer.reduce(
+          state: state, event: .submitMove(seat: .playerTwo, turnIndex: 1, ideology: .moderate))
+        let turn1 = try #require(res1)
+        #expect(state.history.count == 2)
+        #expect(state.p1HalfPoints == 122 && state.p2HalfPoints == 78)
+        #expect(state.phase == .finished(.winner(.playerOne)))
+        #expect(state.endReason == .completed)
+        let receipt1 = try await store.resolveTurn(
+          TurnResolutionWrite(
+            matchId: matchId, roomEpoch: 1, resolution: turn1, p1LatencyMs: 500, p2LatencyMs: 500,
+            continuation: .finish(
+              MatchFinishInput(outcome: .winner(.playerOne), endReason: .completed))))
+        #expect(receipt1.ratingChanges?.p1ElectionResult?.yourPartyVotesDelta == 0)
+        let p1Delta1 =
+          (receipt1.ratingChanges?.playerOne.after ?? 0)
+          - (receipt1.ratingChanges?.playerOne.before ?? 0)
+        #expect(p1Delta1 > 0)
+
+        // L1 check: Alice's lastMatch recap reports her REAL Party A campaign totals (100 from step 1),
+        // NOT 0 from looking up guest Party B!
+        let lastMatchRecap = try #require(
+          try await store.loadAccountProfile(userId: alice)?.lastMatch)
+        #expect(lastMatchRecap.electionResult?.yourPartyVotesDelta == 0)
+        #expect((lastMatchRecap.electionResult?.yourPartyVotesTotal ?? 0) > 0)
+
+        // Verify Alice's seasonal campaign party is STILL Party A, zero party_vote_events for this
+        // friend match exist, and her Party A personal_elo_snapshot reflects her updated Elo!
+        let voteEvents = try #require(
+          try await sql.raw(
+            "SELECT count(*)::integer AS c FROM party_vote_events WHERE match_id = \(bind: matchId)"
+          ).first()
+        ).decode(column: "c", as: Int.self)
+        #expect(voteEvents == 0)
+
+        let aliceAff = try #require(
+          try await sql.raw(
+            "SELECT current_party_id FROM season_party_affiliations WHERE user_id = \(bind: alice)"
+          ).first()
+        ).decode(column: "current_party_id", as: String.self)
+        #expect(aliceAff == Self.partyA.id)
+
+        let aliceUserRow = try #require(
+          try await sql.raw(
+            "SELECT party_id, current_season_elo FROM users WHERE id = \(bind: alice)"
+          ).first())
+        #expect(try aliceUserRow.decode(column: "party_id", as: String?.self) == Self.partyA.id)
+        let aliceElo = try aliceUserRow.decode(column: "current_season_elo", as: Int.self)
+
+        let aliceSnapElo = try #require(
+          try await sql.raw(
+            """
+            SELECT personal_elo_snapshot
+            FROM player_season_party_totals
+            WHERE user_id = \(bind: alice) AND party_id = \(bind: Self.partyA.id)
+              AND is_active_affiliation = true
+            """
+          ).first()
+        ).decode(column: "personal_elo_snapshot", as: Int.self)
+        #expect(aliceSnapElo == aliceElo)
+
+        // Verify MatchRebuilder rebuilds the finished v6 match cleanly from Postgres!
+        let finishedBundle = try await store.loadMatch(matchId: matchId)
+        let rebuiltDone = try MatchRebuilder.rebuild(from: finishedBundle)
+        #expect(rebuiltDone.phase == state.phase)
+        #expect(rebuiltDone.p1HalfPoints + rebuiltDone.p2HalfPoints == 200)
       }
     }
   }

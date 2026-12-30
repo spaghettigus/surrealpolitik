@@ -6,7 +6,7 @@ import Testing
 struct RuleSetV4AndAutoPickTests {
   @Test("v4 presets have expected values while standardOffline/standardOnline remain legacy v3")
   func presetsAndLegacyCompatibility() {
-    #expect(RuleSet.currentVersion == 5)
+    #expect(RuleSet.currentVersion == 6)
 
     #expect(RuleSet.standardOffline == RuleSet.legacyV3Offline)
     #expect(RuleSet.standardOnline == RuleSet.legacyV3Online)

@@ -4,6 +4,8 @@ public enum PlayerStatsConstants {
   public static let recentFormLimit: Int = 5
   public static let closeMatchMaxMarginHalfPoints: Int = 4
   public static let comebackMinDeficitHalfPoints: Int = 4
+  public static let v6CloseMatchMaxMarginHalfPoints: Int = 12
+  public static let v6ComebackMinDeficitHalfPoints: Int = 16
 }
 
 public enum PickSpeedTier: String, CaseIterable, Codable, Hashable, Sendable {
@@ -29,6 +31,7 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
   public let yourPartyBase: Ideology?
   public let opponentPartyBase: Ideology?
   public let useDualPartyScoring: Bool
+  public let useHorseshoeRules: Bool
   public let yourMove: Ideology?
   public let opponentMove: Ideology?
   public let yourAnchorBefore: Ideology
@@ -45,6 +48,7 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
     yourPartyBase: Ideology? = nil,
     opponentPartyBase: Ideology? = nil,
     useDualPartyScoring: Bool = false,
+    useHorseshoeRules: Bool = false,
     yourMove: Ideology?,
     opponentMove: Ideology?,
     yourAnchorBefore: Ideology,
@@ -60,6 +64,7 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
     self.yourPartyBase = yourPartyBase
     self.opponentPartyBase = opponentPartyBase
     self.useDualPartyScoring = useDualPartyScoring
+    self.useHorseshoeRules = useHorseshoeRules
     self.yourMove = yourMove
     self.opponentMove = opponentMove
     self.yourAnchorBefore = yourAnchorBefore
@@ -77,6 +82,7 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
     case yourPartyBase
     case opponentPartyBase
     case useDualPartyScoring
+    case useHorseshoeRules
     case yourMove
     case opponentMove
     case yourAnchorBefore
@@ -97,6 +103,8 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
       Ideology.self, forKey: .opponentPartyBase)
     self.useDualPartyScoring =
       try container.decodeIfPresent(Bool.self, forKey: .useDualPartyScoring) ?? false
+    self.useHorseshoeRules =
+      try container.decodeIfPresent(Bool.self, forKey: .useHorseshoeRules) ?? false
     self.yourMove = try container.decodeIfPresent(Ideology.self, forKey: .yourMove)
     self.opponentMove = try container.decodeIfPresent(Ideology.self, forKey: .opponentMove)
     self.yourAnchorBefore = try container.decode(Ideology.self, forKey: .yourAnchorBefore)
@@ -428,9 +436,19 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
       recentForm.removeFirst(recentForm.count - PlayerStatsConstants.recentFormLimit)
     }
 
+    let isV6PollMatch = match.turns.contains(where: \.useHorseshoeRules)
+    let closeMarginCap =
+      isV6PollMatch
+      ? PlayerStatsConstants.v6CloseMatchMaxMarginHalfPoints
+      : PlayerStatsConstants.closeMatchMaxMarginHalfPoints
+    let comebackThreshold =
+      isV6PollMatch
+      ? PlayerStatsConstants.v6ComebackMinDeficitHalfPoints
+      : PlayerStatsConstants.comebackMinDeficitHalfPoints
+
     if match.endReason == .completed {
       let margin = abs(match.yourTotalHalfPoints - match.opponentTotalHalfPoints)
-      if margin <= PlayerStatsConstants.closeMatchMaxMarginHalfPoints {
+      if margin <= closeMarginCap {
         closeMatches += 1
         if match.outcome == .youWon {
           closeMatchWins += 1
@@ -459,8 +477,11 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
         continue
       }
 
+      let scoredHalfPoints = max(0, turn.yourDeltaHalfPoints)
+      let concededHalfPoints = max(0, turn.opponentDeltaHalfPoints)
+
       totalManualTurns += 1
-      actualHalfPointsScored += turn.yourDeltaHalfPoints
+      actualHalfPointsScored += scoredHalfPoints
       pickCounts[yourMove.rawValue] += 1
 
       if yourMove == turn.yourBase {
@@ -477,7 +498,18 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
       case .right:
         shiftRightTurns += 1
       case nil:
-        if isHold { holdTurns += 1 }
+        if isHold {
+          holdTurns += 1
+        } else {
+          // 2-step Flip-Flop teleport across the 5-slice ring: +2 mod 5 is clockwise (right),
+          // +3 mod 5 (-2) is counter-clockwise (left).
+          let ringDelta = (yourMove.rawValue - turn.yourAnchorBefore.rawValue + 5) % 5
+          if ringDelta <= 2 {
+            shiftRightTurns += 1
+          } else {
+            shiftLeftTurns += 1
+          }
+        }
       }
 
       if let prev = previousManualOutcome {
@@ -511,13 +543,23 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
       case .opponent: cat.turnsLost += 1
       case .none: cat.turnsTied += 1
       }
-      cat.halfPointsScored += turn.yourDeltaHalfPoints
-      cat.halfPointsConceded += turn.opponentDeltaHalfPoints
+      cat.halfPointsScored += scoredHalfPoints
+      cat.halfPointsConceded += concededHalfPoints
       categories[turn.category] = cat
 
-      // Base matchup stats & exact Nash expected half-points
+      // Base matchup stats & exact equilibrium expected half-points
       let gap = (turn.opponentBase.rawValue - turn.yourBase.rawValue + 5) % 5
-      if turn.useDualPartyScoring || turn.yourPartyBase != nil || turn.opponentPartyBase != nil {
+      if turn.useHorseshoeRules {
+        expectedHalfPointsBps += Self.v6ExpectedHalfPointsBps(
+          yourBase: turn.yourBase,
+          yourPartyBase: turn.yourPartyBase,
+          yourAnchor: turn.yourAnchorBefore,
+          opponentBase: turn.opponentBase,
+          opponentPartyBase: turn.opponentPartyBase
+        )
+      } else if turn.useDualPartyScoring || turn.yourPartyBase != nil
+        || turn.opponentPartyBase != nil
+      {
         expectedHalfPointsBps += Self.v5ExpectedHalfPointsBps(
           yourBase: turn.yourBase,
           yourPartyBase: turn.yourPartyBase,
@@ -529,8 +571,8 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
       }
       gaps[gap].turnsPlayed += 1
       if turnWinner == .you { gaps[gap].turnsWon += 1 }
-      gaps[gap].halfPointsScored += turn.yourDeltaHalfPoints
-      gaps[gap].halfPointsConceded += turn.opponentDeltaHalfPoints
+      gaps[gap].halfPointsScored += scoredHalfPoints
+      gaps[gap].halfPointsConceded += concededHalfPoints
 
       // Speed bucket stats
       if let ms = turn.latencyMilliseconds, ms >= 0 {
@@ -540,12 +582,12 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
         var sb = speedBuckets[bucket] ?? SpeedBucket()
         sb.turnsPlayed += 1
         if turnWinner == .you { sb.turnsWon += 1 }
-        sb.halfPointsScored += turn.yourDeltaHalfPoints
+        sb.halfPointsScored += scoredHalfPoints
         speedBuckets[bucket] = sb
       }
     }
 
-    if match.outcome == .youWon && maxDeficit >= PlayerStatsConstants.comebackMinDeficitHalfPoints {
+    if match.outcome == .youWon && maxDeficit >= comebackThreshold {
       comebackWins += 1
     }
   }
@@ -756,6 +798,61 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
       }
     }
     guard totalWeight > 0 else { return 11_200 }
+    return (weightedHalfPoints * 10_000 + totalWeight / 2) / totalWeight
+  }
+
+  /// Pure-integer v6 Horseshoe expected positive half-points per turn in 1/10,000ths of a half-point.
+  private static func v6ExpectedHalfPointsBps(
+    yourBase: Ideology,
+    yourPartyBase: Ideology?,
+    yourAnchor: Ideology,
+    opponentBase: Ideology,
+    opponentPartyBase: Ideology?
+  ) -> Int {
+    let rules = RuleSet.v6Offline
+    let p1Weights = ComputerOpponent.optimalDualWeights(
+      myBase: yourBase,
+      opponentBase: opponentBase,
+      myPartyBase: yourPartyBase,
+      opponentPartyBase: opponentPartyBase,
+      myAnchor: yourAnchor,
+      opponentAnchor: opponentBase,
+      rules: rules
+    )
+    let p2Weights = ComputerOpponent.optimalDualWeights(
+      myBase: opponentBase,
+      opponentBase: yourBase,
+      myPartyBase: opponentPartyBase,
+      opponentPartyBase: yourPartyBase,
+      myAnchor: opponentBase,
+      opponentAnchor: yourAnchor,
+      rules: rules
+    )
+    var weightedHalfPoints = 0
+    var totalWeight = 0
+    for m1 in Ideology.allCases {
+      let w1 = p1Weights[m1.rawValue]
+      guard w1 > 0 else { continue }
+      for m2 in Ideology.allCases {
+        let w2 = p2Weights[m2.rawValue]
+        guard w2 > 0 else { continue }
+        let weight = w1 * w2
+        totalWeight += weight
+        let score = Scoring.scoreTurn(
+          p1Move: m1,
+          p2Move: m2,
+          p1Base: yourBase,
+          p2Base: opponentBase,
+          p1PartyBase: yourPartyBase,
+          p2PartyBase: opponentPartyBase,
+          p1Anchor: yourAnchor,
+          p2Anchor: opponentBase,
+          rules: rules
+        )
+        weightedHalfPoints += weight * max(0, score.p1HalfPoints)
+      }
+    }
+    guard totalWeight > 0 else { return 43_000 }
     return (weightedHalfPoints * 10_000 + totalWeight / 2) / totalWeight
   }
 }

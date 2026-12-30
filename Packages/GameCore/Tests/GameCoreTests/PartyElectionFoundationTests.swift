@@ -292,7 +292,7 @@ struct AltFarmDefenseTests {
     #expect(underdogWin.efficiencyBps == 10_000)
     #expect(underdogWin.tier == .full)
 
-    // Friend match never escalates Bo3 even if seriesGameNumber == 3.
+    // Custom friend matches award 0 Campaign / Electoral Votes regardless of series game or rank.
     let friendG3 = PartyElectionCalculator.voteAward(
       kind: .friendMatch,
       winnerPartyId: parties[0],
@@ -302,7 +302,8 @@ struct AltFarmDefenseTests {
       seriesGameNumber: 3,
       friendEfficiencyBps: 10_000
     )
-    #expect(friendG3.winnerVotesDelta == 100)
+    #expect(friendG3.winnerVotesDelta == 0)
+    #expect(friendG3.loserVotesDelta == 0)
 
     // Parity gate caps pure-friend alt farm at 400 votes when publicNetVotes == 0.
     #expect(
@@ -910,12 +911,13 @@ struct HardenedElectionTests {
     #expect(award(winner: 3, loser: 5).loserVotesDelta == -7)
   }
 
-  @Test("Friend efficiency above 1.0x is clamped in vote awards")
-  func friendAwardClamp() {
+  @Test("Custom friend matches always award 0 Campaign Votes even with high efficiency")
+  func friendAwardZeroCampaignVotes() {
     let full = award(winner: 8, loser: 1, kind: .friendMatch)
     let amplified = award(winner: 8, loser: 1, kind: .friendMatch, friendBps: 20_000)
     #expect(amplified == full)
-    #expect(amplified.winnerVotesDelta == 150)
+    #expect(amplified.winnerVotesDelta == 0)
+    #expect(amplified.loserVotesDelta == 0)
     #expect(award(winner: 8, loser: 1, kind: .friendMatch, friendBps: -1).winnerVotesDelta == 0)
   }
 

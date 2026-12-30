@@ -424,7 +424,10 @@ internal struct WireStateAssembler: Sendable {
       yourTotalHalfPoints: wire.yourTotalHalfPoints,
       opponentTotalHalfPoints: wire.opponentTotalHalfPoints,
       yourMoveWasAutoPick: wire.yourMoveWasAutoPick ?? false,
-      opponentMoveWasAutoPick: wire.opponentMoveWasAutoPick ?? false
+      opponentMoveWasAutoPick: wire.opponentMoveWasAutoPick ?? false,
+      yourMoveWasFlipFlop: wire.yourMoveWasFlipFlop ?? false,
+      opponentMoveWasFlipFlop: wire.opponentMoveWasFlipFlop ?? false,
+      resolutionKind: wire.resolutionKind
     )
   }
 

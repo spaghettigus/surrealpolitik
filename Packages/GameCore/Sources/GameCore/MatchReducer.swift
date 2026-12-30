@@ -35,7 +35,9 @@ public enum MatchReducer {
         seatAnchor = next.p2Anchor
       }
 
-      if next.rules.enforceDialWindow && !ideology.isAvailable(from: seatAnchor) {
+      if next.rules.enforceDialWindow && !next.rules.allowFlipFlop
+        && !ideology.isAvailable(from: seatAnchor)
+      {
         throw .ideologyOutOfRange(
           ideology: ideology,
           anchor: seatAnchor,
@@ -114,11 +116,30 @@ public enum MatchReducer {
       p2Base: p2Base,
       p1PartyBase: p1PartyBase,
       p2PartyBase: p2PartyBase,
+      p1Anchor: next.p1Anchor,
+      p2Anchor: next.p2Anchor,
       rules: next.rules
     )
 
-    next.p1HalfPoints += score.p1HalfPoints
-    next.p2HalfPoints += score.p2HalfPoints
+    let p1Delta: Int
+    let p2Delta: Int
+    if next.rules.usePollTugOfWar {
+      let pollCap = max(2, next.rules.startingPollHalfPoints * 2)
+      let rawSwing = score.p1HalfPoints - score.p2HalfPoints
+      let prevP1 = next.p1HalfPoints
+      let prevP2 = next.p2HalfPoints
+      let clampedP1 = min(pollCap, max(0, prevP1 + rawSwing))
+      let clampedP2 = pollCap - clampedP1
+      next.p1HalfPoints = clampedP1
+      next.p2HalfPoints = clampedP2
+      p1Delta = clampedP1 - prevP1
+      p2Delta = clampedP2 - prevP2
+    } else {
+      next.p1HalfPoints += score.p1HalfPoints
+      next.p2HalfPoints += score.p2HalfPoints
+      p1Delta = score.p1HalfPoints
+      p2Delta = score.p2HalfPoints
+    }
 
     let p1AnchorAfter = p1Move ?? next.p1Anchor
     let p2AnchorAfter = p2Move ?? next.p2Anchor
@@ -138,12 +159,15 @@ public enum MatchReducer {
       p2Move: p2Move,
       p1AnchorAfter: p1AnchorAfter,
       p2AnchorAfter: p2AnchorAfter,
-      p1DeltaHalfPoints: score.p1HalfPoints,
-      p2DeltaHalfPoints: score.p2HalfPoints,
+      p1DeltaHalfPoints: p1Delta,
+      p2DeltaHalfPoints: p2Delta,
       p1TotalHalfPoints: next.p1HalfPoints,
       p2TotalHalfPoints: next.p2HalfPoints,
       p1IsAutoPick: p1AutoPick,
-      p2IsAutoPick: p2AutoPick
+      p2IsAutoPick: p2AutoPick,
+      p1WasFlipFlop: score.p1WasFlipFlop,
+      p2WasFlipFlop: score.p2WasFlipFlop,
+      resolutionKind: score.kind
     )
 
     next.history.append(resolution)
@@ -198,15 +222,27 @@ public enum MatchReducer {
       return (next, resolution)
     }
 
-    let reachedTarget =
-      if let target = next.rules.targetHalfPoints, target > 0 {
-        (next.p1HalfPoints >= target || next.p2HalfPoints >= target)
-          && next.p1HalfPoints != next.p2HalfPoints
-      } else {
-        false
-      }
-
     let nextTurnIndex = turnIndex + 1
+
+    let reachedTarget: Bool
+    if next.rules.usePollTugOfWar {
+      let pollCap = max(2, next.rules.startingPollHalfPoints * 2)
+      let landslide = next.p1HalfPoints >= pollCap || next.p2HalfPoints >= pollCap
+      let remainingStandardTurns =
+        isSuddenDeath ? 0 : max(0, next.rules.standardTurns - nextTurnIndex)
+      let maxComeback = remainingStandardTurns * next.rules.maxSingleTurnSwingHalfPoints
+      let pollLead = abs(next.p1HalfPoints - next.rules.startingPollHalfPoints)
+      let mathematicalKnockout =
+        !isSuddenDeath && remainingStandardTurns > 0 && pollLead > maxComeback
+      reachedTarget = landslide || mathematicalKnockout
+    } else if let target = next.rules.targetHalfPoints, target > 0 {
+      reachedTarget =
+        (next.p1HalfPoints >= target || next.p2HalfPoints >= target)
+        && next.p1HalfPoints != next.p2HalfPoints
+    } else {
+      reachedTarget = false
+    }
+
     var reachedTerminalFinish = false
 
     if reachedTarget {

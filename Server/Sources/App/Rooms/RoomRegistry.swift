@@ -44,7 +44,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
 
   /// Commits a new human match (W0), then opens its room and sends `matchFound` to both players.
   public func createRoom(
-    rules: RuleSet = .v5Online,
+    rules: RuleSet = .v6Online,
     schedule: TopicSchedule, playerOne: NewMatchPlayer, playerTwo: NewMatchPlayer,
     looks: (CandidateLook, CandidateLook),
     channels: (any OutboundChannel, any OutboundChannel),
@@ -123,7 +123,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
 
   /// Commits a server-hosted computer fallback match (W0) and opens its room for the human player.
   public func createComputerRoom(
-    rules: RuleSet = .v5Online,
+    rules: RuleSet = .v6Online,
     schedule: TopicSchedule,
     human: NewMatchPlayer,
     humanLook: CandidateLook,

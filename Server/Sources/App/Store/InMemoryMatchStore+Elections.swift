@@ -262,7 +262,7 @@ extension InMemoryMatchStore {
     look: CandidateLook,
     stageLook: StageLook?
   ) async throws -> CreateFriendChallengeResponse {
-    guard PoliticalPartyCatalog.strictResolve(partyId: partyId, for: bases) != nil else {
+    guard PoliticalPartyCatalog.party(id: partyId) != nil else {
       throw MatchStoreError.invalidParty
     }
     guard let user = users[challengerId] else { throw MatchStoreError.accountNotFound }
@@ -370,8 +370,7 @@ extension InMemoryMatchStore {
     else {
       throw MatchStoreError.challengeNotFound
     }
-    guard let redeemerParty = PoliticalPartyCatalog.strictResolve(partyId: partyId, for: bases)
-    else {
+    guard let redeemerParty = PoliticalPartyCatalog.party(id: partyId) else {
       throw MatchStoreError.invalidParty
     }
     if row.challengerId == redeemerId {
@@ -394,10 +393,7 @@ extension InMemoryMatchStore {
     guard row.status == "open" else {
       throw MatchStoreError.challengeNotFound
     }
-    guard
-      let challengerParty = PoliticalPartyCatalog.strictResolve(
-        partyId: row.challengerPartyId, for: row.challengerBases)
-    else {
+    guard let challengerParty = PoliticalPartyCatalog.party(id: row.challengerPartyId) else {
       throw MatchStoreError.invalidParty
     }
 

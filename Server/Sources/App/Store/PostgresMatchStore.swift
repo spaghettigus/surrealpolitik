@@ -127,11 +127,13 @@ public struct PostgresMatchStore: MatchStore {
       (lhs.1.userId?.uuidString ?? "") < (rhs.1.userId?.uuidString ?? "")
     }
     var eligibleByUser: [UUID: Bool] = [:]
-    for (_, player, _, partyId, _, _, _) in orderedMatchPlayers {
-      if let userId = player.userId, let partyId {
-        let elo = lockedUsers[userId]?.elo ?? Elo.start
-        eligibleByUser[userId] = try await enforceAndBindMatchPartyAffiliation(
-          seasonId: seasonId, userId: userId, partyId: partyId, elo: elo, on: sql)
+    if resolvedOrigin != .friendMatch {
+      for (_, player, _, partyId, _, _, _) in orderedMatchPlayers {
+        if let userId = player.userId, let partyId {
+          let elo = lockedUsers[userId]?.elo ?? Elo.start
+          eligibleByUser[userId] = try await enforceAndBindMatchPartyAffiliation(
+            seasonId: seasonId, userId: userId, partyId: partyId, elo: elo, on: sql)
+        }
       }
     }
 
@@ -153,6 +155,9 @@ public struct PostgresMatchStore: MatchStore {
       """
     ).run()
 
+    let initialHalfPoints =
+      input.rules.usePollTugOfWar ? input.rules.startingPollHalfPoints : 0
+
     for (seat, player, bases, partyId, partyBases, look, stageLook) in players {
       let eloBefore = player.userId.flatMap { lockedUsers[$0]?.elo }
       let difficultyRaw = player.computerDifficulty?.rawValue
@@ -167,12 +172,13 @@ public struct PostgresMatchStore: MatchStore {
           """
           INSERT INTO match_players (
             match_id, seat, user_id, computer_difficulty, is_active, bases, party_id, party_bases,
-            look, stage_look, elo_before, party_mult_rank_at_match
+            look, stage_look, half_points, elo_before, party_mult_rank_at_match
           )
           VALUES (
             \(bind: input.matchId), \(bind: seat), \(bind: player.userId), \(bind: difficultyRaw), true,
             \(bind: bases)::jsonb, \(bind: partyId), \(bind: partyBases)::jsonb,
-            \(bind: look)::jsonb, \(bind: stageLook)::jsonb, \(bind: eloBefore), \(bind: seatMultRank)
+            \(bind: look)::jsonb, \(bind: stageLook)::jsonb, \(bind: initialHalfPoints),
+            \(bind: eloBefore), \(bind: seatMultRank)
           )
           """
         ).run()
@@ -432,7 +438,8 @@ public struct PostgresMatchStore: MatchStore {
           SELECT mp.user_id,
                  (array_agg(mp.look ORDER BY m.finished_at DESC, m.id))[1] AS look,
                  (array_agg(mp.stage_look ORDER BY m.finished_at DESC, m.id))[1] AS stage_look,
-                 (array_agg(mp.party_id ORDER BY m.finished_at DESC, m.id))[1] AS party_id
+                 (array_agg(mp.party_id ORDER BY m.finished_at DESC, m.id)
+                    FILTER (WHERE m.match_origin <> 1))[1] AS party_id
           FROM matches m
           JOIN match_players mp ON mp.match_id = m.id
           WHERE m.season_id = \(bind: seasonId)
@@ -1516,8 +1523,22 @@ public struct PostgresMatchStore: MatchStore {
       let myPartyId = try row.decode(column: "my_party_id", as: String?.self)
       var totalVotes = 0
       var effVotes = 0
-      if let myPartyId,
-        let totRow = try await sql.raw(
+      let totRow: (any SQLRow)?
+      if origin == .friendMatch {
+        // Custom friend matches may use a guest party for that round; recap shows the caller's
+        // real active seasonal campaign totals rather than looking up the guest party.
+        totRow = try await sql.raw(
+          """
+          SELECT public_net_votes, friend_net_votes, effective_votes
+          FROM player_season_party_totals
+          WHERE season_id = \(bind: matchSeasonId)
+            AND user_id = \(bind: userId)
+            AND is_active_affiliation = true
+          LIMIT 1
+          """
+        ).first()
+      } else if let myPartyId {
+        totRow = try await sql.raw(
           """
           SELECT public_net_votes, friend_net_votes, effective_votes
           FROM player_season_party_totals
@@ -1526,7 +1547,10 @@ public struct PostgresMatchStore: MatchStore {
             AND party_id = \(bind: myPartyId)
           """
         ).first()
-      {
+      } else {
+        totRow = nil
+      }
+      if let totRow {
         totalVotes =
           (try totRow.decode(column: "public_net_votes", as: Int.self))
           + (try totRow.decode(column: "friend_net_votes", as: Int.self))
@@ -1914,7 +1938,8 @@ public struct PostgresMatchStore: MatchStore {
         p2Bases: p2Seat.bases,
         categories: categories,
         stakesMultiplier: 1,
-        priorRatedSeriesWithOpponentLast24h: 0
+        priorRatedSeriesWithOpponentLast24h: 0,
+        rules: rules
       )
       if effectiveFriendBps <= 0 || finish.endReason == .doubleForfeit {
         resolvedP1 = RatingChange(before: p1User.snapshot.rating, after: p1User.snapshot.rating)
@@ -1958,7 +1983,8 @@ public struct PostgresMatchStore: MatchStore {
         p2Bases: p2Seat.bases,
         categories: categories,
         stakesMultiplier: stakesMultiplier,
-        priorRatedSeriesWithOpponentLast24h: priorSeries
+        priorRatedSeriesWithOpponentLast24h: priorSeries,
+        rules: rules
       )
       resolvedP1 = resolved.playerOne
       resolvedP2 = resolved.playerTwo
@@ -2133,6 +2159,7 @@ public struct PostgresMatchStore: MatchStore {
           p1PartyBases: p1Seat.partyBases,
           p2PartyBases: p2Seat.partyBases,
           useDualPartyScoring: rules.useDualPartyScoring,
+          useHorseshoeRules: rules.useHorseshoeRules,
           p1HalfPoints: p1Seat.halfPoints,
           p2HalfPoints: p2Seat.halfPoints,
           schedule: schedule,

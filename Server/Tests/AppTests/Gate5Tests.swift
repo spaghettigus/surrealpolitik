@@ -58,6 +58,13 @@ private func received(_ turn: TurnResolution, by seat: PlayerSeat) -> WireTurnRe
   let theirs = first ? turn.p2DeltaHalfPoints : turn.p1DeltaHalfPoints
   let winner: WireRelativeWinner =
     mine > theirs ? .you : theirs > mine ? .opponent : WireRelativeWinner.none
+  let wireKind: TurnResolutionKind? =
+    switch turn.resolutionKind {
+    case .convictionClash, .authenticMirror:
+      turn.resolutionKind
+    case .standardWin, .deadlock, .timeout:
+      nil
+    }
   return WireTurnResult(
     turnIndex: turn.turnIndex, isSuddenDeath: turn.isSuddenDeath, category: turn.category,
     promptId: turn.prompt?.id,
@@ -72,7 +79,12 @@ private func received(_ turn: TurnResolution, by seat: PlayerSeat) -> WireTurnRe
     yourDeltaHalfPoints: mine, opponentDeltaHalfPoints: theirs,
     yourTotalHalfPoints: first ? turn.p1TotalHalfPoints : turn.p2TotalHalfPoints,
     opponentTotalHalfPoints: first ? turn.p2TotalHalfPoints : turn.p1TotalHalfPoints,
-    winner: winner)
+    winner: winner,
+    yourMoveWasAutoPick: (first ? turn.p1IsAutoPick : turn.p2IsAutoPick) ? true : nil,
+    opponentMoveWasAutoPick: (first ? turn.p2IsAutoPick : turn.p1IsAutoPick) ? true : nil,
+    yourMoveWasFlipFlop: (first ? turn.p1WasFlipFlop : turn.p2WasFlipFlop) ? true : nil,
+    opponentMoveWasFlipFlop: (first ? turn.p2WasFlipFlop : turn.p1WasFlipFlop) ? true : nil,
+    resolutionKind: wireKind)
 }
 
 /// The ending one seat should receive.
@@ -103,7 +115,8 @@ private func ending(
     p2HalfPoints: state.p2HalfPoints,
     p1Bases: state.p1Bases,
     p2Bases: state.p2Bases,
-    categories: state.schedule.blocks.map(\.category)
+    categories: state.schedule.blocks.map(\.category),
+    rules: state.rules
   )
   let change = seat == .playerOne ? resolved.playerOne : resolved.playerTwo
   let first = seat == .playerOne

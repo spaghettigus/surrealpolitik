@@ -243,14 +243,18 @@ public actor InMemoryMatchStore: MatchStore {
         throw MatchStoreError.userAlreadyInActiveMatch(userId: second)
       }
     }
-    for (player, partyId) in [
-      (input.playerOne, plan.p1PartyId),
-      (input.playerTwo, plan.p2PartyId),
-    ] {
-      if let userId = player.userId, let partyId {
-        users[userId]?.partyId = partyId
+    if input.matchOrigin != .friendMatch {
+      for (player, partyId) in [
+        (input.playerOne, plan.p1PartyId),
+        (input.playerTwo, plan.p2PartyId),
+      ] {
+        if let userId = player.userId, let partyId {
+          users[userId]?.partyId = partyId
+        }
       }
     }
+    let initialHalfPoints =
+      input.rules.usePollTugOfWar ? input.rules.startingPollHalfPoints : 0
     let openedAt = txnNow.addingMilliseconds(input.introMs)
     let deadlineAt = openedAt.addingMilliseconds(plan.turn.windowMs)
     let players = [
@@ -265,7 +269,8 @@ public actor InMemoryMatchStore: MatchStore {
         }
       return PersistedMatchPlayer(
         seat: seat, userId: player.userId, isActive: true, bases: bases, look: player.look,
-        halfPoints: 0, eloBefore: player.userId.flatMap { users[$0]?.currentSeasonElo },
+        halfPoints: initialHalfPoints,
+        eloBefore: player.userId.flatMap { users[$0]?.currentSeasonElo },
         username: resolvedName, stageLook: player.stageLook,
         computerDifficulty: player.computerDifficulty,
         partyId: partyId, partyBases: partyBases)
@@ -1515,7 +1520,8 @@ public actor InMemoryMatchStore: MatchStore {
         p2Bases: p2Seat?.bases,
         categories: match.schedule.blocks.map(\.category),
         stakesMultiplier: match.stakesMultiplier,
-        priorRatedSeriesWithOpponentLast24h: priorSeries
+        priorRatedSeriesWithOpponentLast24h: priorSeries,
+        rules: match.rules
       )
 
       let isRatedHumanMatch = (finish.endReason != .doubleForfeit && priorSeries == 0)
@@ -1597,6 +1603,7 @@ public actor InMemoryMatchStore: MatchStore {
             p1PartyBases: p1Seat?.partyBases,
             p2PartyBases: p2Seat?.partyBases,
             useDualPartyScoring: match.rules.useDualPartyScoring,
+            useHorseshoeRules: match.rules.useHorseshoeRules,
             p1HalfPoints: p1Seat?.halfPoints ?? 0,
             p2HalfPoints: p2Seat?.halfPoints ?? 0,
             schedule: match.schedule,

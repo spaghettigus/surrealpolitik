@@ -46,6 +46,9 @@ public struct TurnResolution: Codable, Hashable, Sendable {
   public let p2TotalHalfPoints: Int
   public let p1IsAutoPick: Bool
   public let p2IsAutoPick: Bool
+  public let p1WasFlipFlop: Bool
+  public let p2WasFlipFlop: Bool
+  public let resolutionKind: TurnResolutionKind
 
   public init(
     turnIndex: Int,
@@ -65,7 +68,10 @@ public struct TurnResolution: Codable, Hashable, Sendable {
     p1TotalHalfPoints: Int,
     p2TotalHalfPoints: Int,
     p1IsAutoPick: Bool = false,
-    p2IsAutoPick: Bool = false
+    p2IsAutoPick: Bool = false,
+    p1WasFlipFlop: Bool = false,
+    p2WasFlipFlop: Bool = false,
+    resolutionKind: TurnResolutionKind? = nil
   ) {
     self.turnIndex = turnIndex
     self.isSuddenDeath = isSuddenDeath
@@ -85,6 +91,11 @@ public struct TurnResolution: Codable, Hashable, Sendable {
     self.p2TotalHalfPoints = p2TotalHalfPoints
     self.p1IsAutoPick = p1IsAutoPick
     self.p2IsAutoPick = p2IsAutoPick
+    self.p1WasFlipFlop = p1WasFlipFlop
+    self.p2WasFlipFlop = p2WasFlipFlop
+    self.resolutionKind =
+      resolutionKind
+      ?? (p1DeltaHalfPoints == p2DeltaHalfPoints ? .deadlock : .standardWin)
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -106,6 +117,9 @@ public struct TurnResolution: Codable, Hashable, Sendable {
     case p2TotalHalfPoints
     case p1IsAutoPick
     case p2IsAutoPick
+    case p1WasFlipFlop
+    case p2WasFlipFlop
+    case resolutionKind
   }
 
   public init(from decoder: Decoder) throws {
@@ -128,6 +142,11 @@ public struct TurnResolution: Codable, Hashable, Sendable {
     self.p2TotalHalfPoints = try container.decode(Int.self, forKey: .p2TotalHalfPoints)
     self.p1IsAutoPick = try container.decodeIfPresent(Bool.self, forKey: .p1IsAutoPick) ?? false
     self.p2IsAutoPick = try container.decodeIfPresent(Bool.self, forKey: .p2IsAutoPick) ?? false
+    self.p1WasFlipFlop = try container.decodeIfPresent(Bool.self, forKey: .p1WasFlipFlop) ?? false
+    self.p2WasFlipFlop = try container.decodeIfPresent(Bool.self, forKey: .p2WasFlipFlop) ?? false
+    self.resolutionKind =
+      try container.decodeIfPresent(TurnResolutionKind.self, forKey: .resolutionKind)
+      ?? (self.p1DeltaHalfPoints == self.p2DeltaHalfPoints ? .deadlock : .standardWin)
   }
 }
 
@@ -171,6 +190,9 @@ public struct VisibleTurnResolution: Codable, Hashable, Sendable {
   public let winner: RelativeWinner
   public let yourMoveWasAutoPick: Bool
   public let opponentMoveWasAutoPick: Bool
+  public let yourMoveWasFlipFlop: Bool
+  public let opponentMoveWasFlipFlop: Bool
+  public let resolutionKind: TurnResolutionKind
 
   public init(
     turnIndex: Int,
@@ -190,7 +212,10 @@ public struct VisibleTurnResolution: Codable, Hashable, Sendable {
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int,
     yourMoveWasAutoPick: Bool = false,
-    opponentMoveWasAutoPick: Bool = false
+    opponentMoveWasAutoPick: Bool = false,
+    yourMoveWasFlipFlop: Bool = false,
+    opponentMoveWasFlipFlop: Bool = false,
+    resolutionKind: TurnResolutionKind? = nil
   ) {
     self.turnIndex = turnIndex
     self.isSuddenDeath = isSuddenDeath
@@ -218,6 +243,13 @@ public struct VisibleTurnResolution: Codable, Hashable, Sendable {
       }
     self.yourMoveWasAutoPick = yourMoveWasAutoPick
     self.opponentMoveWasAutoPick = opponentMoveWasAutoPick
+    self.yourMoveWasFlipFlop = yourMoveWasFlipFlop
+    self.opponentMoveWasFlipFlop = opponentMoveWasFlipFlop
+    self.resolutionKind =
+      resolutionKind
+      ?? ((yourMove == nil || opponentMove == nil)
+        ? .timeout
+        : (yourDeltaHalfPoints == opponentDeltaHalfPoints ? .deadlock : .standardWin))
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -240,6 +272,9 @@ public struct VisibleTurnResolution: Codable, Hashable, Sendable {
     case winner
     case yourMoveWasAutoPick
     case opponentMoveWasAutoPick
+    case yourMoveWasFlipFlop
+    case opponentMoveWasFlipFlop
+    case resolutionKind
   }
 
   public init(from decoder: Decoder) throws {
@@ -266,6 +301,15 @@ public struct VisibleTurnResolution: Codable, Hashable, Sendable {
       try container.decodeIfPresent(Bool.self, forKey: .yourMoveWasAutoPick) ?? false
     self.opponentMoveWasAutoPick =
       try container.decodeIfPresent(Bool.self, forKey: .opponentMoveWasAutoPick) ?? false
+    self.yourMoveWasFlipFlop =
+      try container.decodeIfPresent(Bool.self, forKey: .yourMoveWasFlipFlop) ?? false
+    self.opponentMoveWasFlipFlop =
+      try container.decodeIfPresent(Bool.self, forKey: .opponentMoveWasFlipFlop) ?? false
+    self.resolutionKind =
+      try container.decodeIfPresent(TurnResolutionKind.self, forKey: .resolutionKind)
+      ?? ((self.yourMove == nil || self.opponentMove == nil)
+        ? .timeout
+        : (self.yourDeltaHalfPoints == self.opponentDeltaHalfPoints ? .deadlock : .standardWin))
   }
 }
 
@@ -290,7 +334,10 @@ extension TurnResolution {
       yourTotalHalfPoints: isPlayerOne ? p1TotalHalfPoints : p2TotalHalfPoints,
       opponentTotalHalfPoints: isPlayerOne ? p2TotalHalfPoints : p1TotalHalfPoints,
       yourMoveWasAutoPick: isPlayerOne ? p1IsAutoPick : p2IsAutoPick,
-      opponentMoveWasAutoPick: isPlayerOne ? p2IsAutoPick : p1IsAutoPick
+      opponentMoveWasAutoPick: isPlayerOne ? p2IsAutoPick : p1IsAutoPick,
+      yourMoveWasFlipFlop: isPlayerOne ? p1WasFlipFlop : p2WasFlipFlop,
+      opponentMoveWasFlipFlop: isPlayerOne ? p2WasFlipFlop : p1WasFlipFlop,
+      resolutionKind: resolutionKind
     )
   }
 }
@@ -563,8 +610,8 @@ public struct MatchState: Codable, Hashable, Sendable {
     self.schedule = schedule
     self.p1Anchor = p1StartingAnchor ?? p1Bases.base(for: firstCategory)
     self.p2Anchor = p2StartingAnchor ?? p2Bases.base(for: firstCategory)
-    self.p1HalfPoints = 0
-    self.p2HalfPoints = 0
+    self.p1HalfPoints = rules.usePollTugOfWar ? rules.startingPollHalfPoints : 0
+    self.p2HalfPoints = rules.usePollTugOfWar ? rules.startingPollHalfPoints : 0
     self.phase = .awaitingMoves(turnIndex: 0, isSuddenDeath: false)
     self.pendingP1Move = nil
     self.pendingP2Move = nil
@@ -783,11 +830,20 @@ public struct MatchState: Codable, Hashable, Sendable {
     isAbsentForEndRule(for: seat) && !hasReturnedFromAbsence(for: seat)
   }
 
+  /// The 3 open (zero-tax) slices inside the current aperture window (or all 5 when `enforceDialWindow` is false).
   public func availableOptions(for seat: PlayerSeat) -> [Ideology] {
     if rules.enforceDialWindow {
       return anchor(for: seat).availableDialOptions
     }
     return Ideology.allCases
+  }
+
+  /// All moves legally accepted by `MatchReducer` for `seat` (all 5 when `allowFlipFlop` is enabled).
+  public func legalMoves(for seat: PlayerSeat) -> [Ideology] {
+    if rules.allowFlipFlop || !rules.enforceDialWindow {
+      return Ideology.allCases
+    }
+    return anchor(for: seat).availableDialOptions
   }
 
   public func visibleState(for seat: PlayerSeat) -> PlayerVisibleMatchState {

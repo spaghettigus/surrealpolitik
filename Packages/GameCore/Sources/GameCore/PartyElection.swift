@@ -540,7 +540,9 @@ public enum PartyElectionCalculator {
     friendEfficiencyBps: Int = 10_000,
     config: PartyElectionConfig = .v1
   ) -> PartyVoteAward {
-    if kind == .computerFallback || kind == .partyPrimary || winnerPartyId == loserPartyId {
+    if kind == .computerFallback || kind == .partyPrimary || kind == .friendMatch
+      || winnerPartyId == loserPartyId
+    {
       return PartyVoteAward(
         winnerVotesDelta: 0, loserVotesDelta: 0, multiplierBps: 0, isUnderdogUpset: false)
     }
@@ -561,11 +563,8 @@ public enum PartyElectionCalculator {
       uBps = 10_000
     }
 
-    // Friend matches never escalate Bo3.
     let seriesBps: Int
-    if kind == .friendMatch {
-      seriesBps = 10_000
-    } else if seriesGameNumber >= 3 {
+    if seriesGameNumber >= 3 {
       seriesBps = max(0, config.seriesVoteBpsG3)
     } else if seriesGameNumber == 2 {
       seriesBps = max(0, config.seriesVoteBpsG2)
@@ -589,16 +588,10 @@ public enum PartyElectionCalculator {
       lRaw = 0
     }
     let rawLoss = clampedMulDiv(lRaw, seriesBps, by: 10_000)
-    let clampedFriendBps = min(10_000, max(0, friendEfficiencyBps))
-
-    func scaleForKind(_ delta: Int) -> Int {
-      guard kind == .friendMatch else { return delta }
-      return FriendMatchPolicy.applyEfficiency(delta: delta, efficiencyBps: clampedFriendBps)
-    }
 
     return PartyVoteAward(
-      winnerVotesDelta: scaleForKind(rawWin),
-      loserVotesDelta: rawLoss > 0 ? scaleForKind(-rawLoss) : 0,
+      winnerVotesDelta: rawWin,
+      loserVotesDelta: rawLoss > 0 ? -rawLoss : 0,
       multiplierBps: uBps,
       isUnderdogUpset: d > 0
     )

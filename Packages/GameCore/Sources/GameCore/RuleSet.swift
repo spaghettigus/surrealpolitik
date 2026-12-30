@@ -1,5 +1,5 @@
 public struct RuleSet: Codable, Hashable, Sendable {
-  public static let currentVersion: Int = 5
+  public static let currentVersion: Int = 6
 
   public let version: Int
   public let categoriesPerMatch: Int
@@ -21,9 +21,32 @@ public struct RuleSet: Codable, Hashable, Sendable {
   public let unalignedWinHalfPoints: Int
   public let personalMatchBonusHalfPoints: Int
   public let partyMatchBonusHalfPoints: Int
+  public let useHorseshoeRules: Bool
+  public let usePollTugOfWar: Bool
+  public let startingPollHalfPoints: Int
+  public let personalBetrayalPenaltyHalfPoints: Int
+  public let partyBetrayalPenaltyHalfPoints: Int
+  public let allowFlipFlop: Bool
+  public let flipFlopPenaltyHalfPoints: Int
+  public let minWinHalfPoints: Int
+  public let mirrorAuthenticWinHalfPoints: Int
 
   public var turnTimeLimit: Duration? {
     turnTimeLimitMilliseconds.map { .milliseconds($0) }
+  }
+
+  /// Maximum poll swing possible on a single turn under v6 (`Base 5% + 1% Personal + 1% Party = 7% = 14 hp`).
+  public var maxSingleTurnSwingHalfPoints: Int {
+    if useHorseshoeRules {
+      return max(
+        minWinHalfPoints,
+        unalignedWinHalfPoints + personalMatchBonusHalfPoints + partyMatchBonusHalfPoints
+      )
+    }
+    if useDualPartyScoring {
+      return unalignedWinHalfPoints + personalMatchBonusHalfPoints + partyMatchBonusHalfPoints
+    }
+    return baseWinHalfPoints
   }
 
   public init(
@@ -46,7 +69,16 @@ public struct RuleSet: Codable, Hashable, Sendable {
     useDualPartyScoring: Bool? = nil,
     unalignedWinHalfPoints: Int = 2,
     personalMatchBonusHalfPoints: Int = 2,
-    partyMatchBonusHalfPoints: Int = 2
+    partyMatchBonusHalfPoints: Int = 2,
+    useHorseshoeRules: Bool? = nil,
+    usePollTugOfWar: Bool? = nil,
+    startingPollHalfPoints: Int? = nil,
+    personalBetrayalPenaltyHalfPoints: Int? = nil,
+    partyBetrayalPenaltyHalfPoints: Int? = nil,
+    allowFlipFlop: Bool? = nil,
+    flipFlopPenaltyHalfPoints: Int? = nil,
+    minWinHalfPoints: Int = 2,
+    mirrorAuthenticWinHalfPoints: Int? = nil
   ) {
     self.version = version
     self.categoriesPerMatch = categoriesPerMatch
@@ -68,6 +100,16 @@ public struct RuleSet: Codable, Hashable, Sendable {
     self.unalignedWinHalfPoints = unalignedWinHalfPoints
     self.personalMatchBonusHalfPoints = personalMatchBonusHalfPoints
     self.partyMatchBonusHalfPoints = partyMatchBonusHalfPoints
+    let isV6 = version >= 6
+    self.useHorseshoeRules = useHorseshoeRules ?? isV6
+    self.usePollTugOfWar = usePollTugOfWar ?? isV6
+    self.startingPollHalfPoints = startingPollHalfPoints ?? ((usePollTugOfWar ?? isV6) ? 100 : 0)
+    self.personalBetrayalPenaltyHalfPoints = personalBetrayalPenaltyHalfPoints ?? (isV6 ? 2 : 0)
+    self.partyBetrayalPenaltyHalfPoints = partyBetrayalPenaltyHalfPoints ?? (isV6 ? 2 : 0)
+    self.allowFlipFlop = allowFlipFlop ?? isV6
+    self.flipFlopPenaltyHalfPoints = flipFlopPenaltyHalfPoints ?? (isV6 ? 2 : 0)
+    self.minWinHalfPoints = minWinHalfPoints
+    self.mirrorAuthenticWinHalfPoints = mirrorAuthenticWinHalfPoints ?? (isV6 ? 2 : 0)
   }
 
   public init(
@@ -90,7 +132,16 @@ public struct RuleSet: Codable, Hashable, Sendable {
     useDualPartyScoring: Bool? = nil,
     unalignedWinHalfPoints: Int = 2,
     personalMatchBonusHalfPoints: Int = 2,
-    partyMatchBonusHalfPoints: Int = 2
+    partyMatchBonusHalfPoints: Int = 2,
+    useHorseshoeRules: Bool? = nil,
+    usePollTugOfWar: Bool? = nil,
+    startingPollHalfPoints: Int? = nil,
+    personalBetrayalPenaltyHalfPoints: Int? = nil,
+    partyBetrayalPenaltyHalfPoints: Int? = nil,
+    allowFlipFlop: Bool? = nil,
+    flipFlopPenaltyHalfPoints: Int? = nil,
+    minWinHalfPoints: Int = 2,
+    mirrorAuthenticWinHalfPoints: Int? = nil
   ) {
     let millis: Int? = turnTimeLimit.map { duration in
       let (seconds, attoseconds) = duration.components
@@ -116,7 +167,16 @@ public struct RuleSet: Codable, Hashable, Sendable {
       useDualPartyScoring: useDualPartyScoring,
       unalignedWinHalfPoints: unalignedWinHalfPoints,
       personalMatchBonusHalfPoints: personalMatchBonusHalfPoints,
-      partyMatchBonusHalfPoints: partyMatchBonusHalfPoints
+      partyMatchBonusHalfPoints: partyMatchBonusHalfPoints,
+      useHorseshoeRules: useHorseshoeRules,
+      usePollTugOfWar: usePollTugOfWar,
+      startingPollHalfPoints: startingPollHalfPoints,
+      personalBetrayalPenaltyHalfPoints: personalBetrayalPenaltyHalfPoints,
+      partyBetrayalPenaltyHalfPoints: partyBetrayalPenaltyHalfPoints,
+      allowFlipFlop: allowFlipFlop,
+      flipFlopPenaltyHalfPoints: flipFlopPenaltyHalfPoints,
+      minWinHalfPoints: minWinHalfPoints,
+      mirrorAuthenticWinHalfPoints: mirrorAuthenticWinHalfPoints
     )
   }
 
@@ -141,6 +201,15 @@ public struct RuleSet: Codable, Hashable, Sendable {
     case unalignedWinHalfPoints
     case personalMatchBonusHalfPoints
     case partyMatchBonusHalfPoints
+    case useHorseshoeRules
+    case usePollTugOfWar
+    case startingPollHalfPoints
+    case personalBetrayalPenaltyHalfPoints
+    case partyBetrayalPenaltyHalfPoints
+    case allowFlipFlop
+    case flipFlopPenaltyHalfPoints
+    case minWinHalfPoints
+    case mirrorAuthenticWinHalfPoints
   }
 
   public init(from decoder: Decoder) throws {
@@ -175,6 +244,32 @@ public struct RuleSet: Codable, Hashable, Sendable {
       try container.decodeIfPresent(Int.self, forKey: .personalMatchBonusHalfPoints) ?? 2
     self.partyMatchBonusHalfPoints =
       try container.decodeIfPresent(Int.self, forKey: .partyMatchBonusHalfPoints) ?? 2
+    let isV6 = self.version >= 6
+    let decodedHorseshoe =
+      try container.decodeIfPresent(Bool.self, forKey: .useHorseshoeRules) ?? isV6
+    let decodedPoll =
+      try container.decodeIfPresent(Bool.self, forKey: .usePollTugOfWar) ?? isV6
+    self.useHorseshoeRules = decodedHorseshoe
+    self.usePollTugOfWar = decodedPoll
+    self.startingPollHalfPoints =
+      try container.decodeIfPresent(Int.self, forKey: .startingPollHalfPoints)
+      ?? (decodedPoll ? 100 : 0)
+    self.personalBetrayalPenaltyHalfPoints =
+      try container.decodeIfPresent(Int.self, forKey: .personalBetrayalPenaltyHalfPoints)
+      ?? (isV6 ? 2 : 0)
+    self.partyBetrayalPenaltyHalfPoints =
+      try container.decodeIfPresent(Int.self, forKey: .partyBetrayalPenaltyHalfPoints)
+      ?? (isV6 ? 2 : 0)
+    self.allowFlipFlop =
+      try container.decodeIfPresent(Bool.self, forKey: .allowFlipFlop) ?? isV6
+    self.flipFlopPenaltyHalfPoints =
+      try container.decodeIfPresent(Int.self, forKey: .flipFlopPenaltyHalfPoints)
+      ?? (isV6 ? 2 : 0)
+    self.minWinHalfPoints =
+      try container.decodeIfPresent(Int.self, forKey: .minWinHalfPoints) ?? 2
+    self.mirrorAuthenticWinHalfPoints =
+      try container.decodeIfPresent(Int.self, forKey: .mirrorAuthenticWinHalfPoints)
+      ?? (isV6 ? 2 : 0)
   }
 
   public static let legacyV3Offline = RuleSet(
@@ -317,6 +412,118 @@ public struct RuleSet: Codable, Hashable, Sendable {
     unalignedWinHalfPoints: 2,
     personalMatchBonusHalfPoints: 2,
     partyMatchBonusHalfPoints: 2
+  )
+
+  public static let v6Offline = RuleSet(
+    version: 6,
+    categoriesPerMatch: 5,
+    questionsPerCategory: 3,
+    standardTurns: 15,
+    maxSuddenDeathTurns: 3,
+    missedTurnOpponentHalfPoints: 10,
+    samePickHalfPoints: 0,
+    turnTimeLimitMilliseconds: nil,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: 200,
+    autoPickOnTimeout: true,
+    fastForwardAutoPickThreshold: 2,
+    useDualPartyScoring: true,
+    unalignedWinHalfPoints: 10,
+    personalMatchBonusHalfPoints: 2,
+    partyMatchBonusHalfPoints: 2,
+    useHorseshoeRules: true,
+    usePollTugOfWar: true,
+    startingPollHalfPoints: 100,
+    personalBetrayalPenaltyHalfPoints: 2,
+    partyBetrayalPenaltyHalfPoints: 2,
+    allowFlipFlop: true,
+    flipFlopPenaltyHalfPoints: 2,
+    minWinHalfPoints: 2,
+    mirrorAuthenticWinHalfPoints: 2
+  )
+
+  public static let v6Online = RuleSet(
+    version: 6,
+    categoriesPerMatch: 5,
+    questionsPerCategory: 3,
+    standardTurns: 15,
+    maxSuddenDeathTurns: 3,
+    missedTurnOpponentHalfPoints: 10,
+    samePickHalfPoints: 0,
+    turnTimeLimitMilliseconds: 20_000,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: 200,
+    autoPickOnTimeout: true,
+    fastForwardAutoPickThreshold: 2,
+    useDualPartyScoring: true,
+    unalignedWinHalfPoints: 10,
+    personalMatchBonusHalfPoints: 2,
+    partyMatchBonusHalfPoints: 2,
+    useHorseshoeRules: true,
+    usePollTugOfWar: true,
+    startingPollHalfPoints: 100,
+    personalBetrayalPenaltyHalfPoints: 2,
+    partyBetrayalPenaltyHalfPoints: 2,
+    allowFlipFlop: true,
+    flipFlopPenaltyHalfPoints: 2,
+    minWinHalfPoints: 2,
+    mirrorAuthenticWinHalfPoints: 2
+  )
+
+  public static let v6PracticeTimed = RuleSet(
+    version: 6,
+    categoriesPerMatch: 5,
+    questionsPerCategory: 3,
+    standardTurns: 15,
+    maxSuddenDeathTurns: 3,
+    missedTurnOpponentHalfPoints: 10,
+    samePickHalfPoints: 0,
+    turnTimeLimitMilliseconds: 20_000,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: 200,
+    autoPickOnTimeout: true,
+    fastForwardAutoPickThreshold: 2,
+    useDualPartyScoring: true,
+    unalignedWinHalfPoints: 10,
+    personalMatchBonusHalfPoints: 2,
+    partyMatchBonusHalfPoints: 2,
+    useHorseshoeRules: true,
+    usePollTugOfWar: true,
+    startingPollHalfPoints: 100,
+    personalBetrayalPenaltyHalfPoints: 2,
+    partyBetrayalPenaltyHalfPoints: 2,
+    allowFlipFlop: true,
+    flipFlopPenaltyHalfPoints: 2,
+    minWinHalfPoints: 2,
+    mirrorAuthenticWinHalfPoints: 2
+  )
+
+  public static let v6PracticeAccessible = RuleSet(
+    version: 6,
+    categoriesPerMatch: 5,
+    questionsPerCategory: 3,
+    standardTurns: 15,
+    maxSuddenDeathTurns: 3,
+    missedTurnOpponentHalfPoints: 10,
+    samePickHalfPoints: 0,
+    turnTimeLimitMilliseconds: 45_000,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: 200,
+    autoPickOnTimeout: true,
+    fastForwardAutoPickThreshold: 2,
+    useDualPartyScoring: true,
+    unalignedWinHalfPoints: 10,
+    personalMatchBonusHalfPoints: 2,
+    partyMatchBonusHalfPoints: 2,
+    useHorseshoeRules: true,
+    usePollTugOfWar: true,
+    startingPollHalfPoints: 100,
+    personalBetrayalPenaltyHalfPoints: 2,
+    partyBetrayalPenaltyHalfPoints: 2,
+    allowFlipFlop: true,
+    flipFlopPenaltyHalfPoints: 2,
+    minWinHalfPoints: 2,
+    mirrorAuthenticWinHalfPoints: 2
   )
 
   public static let standardOffline = legacyV3Offline

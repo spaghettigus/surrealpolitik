@@ -421,7 +421,7 @@ struct Track3DPartiesAndV5ScoringTests {
 
   @Test("RuleSet v5 presets and exact 1/2/3 (2/4/6 half-pt) dual personal + party scoring")
   func v5PresetsAndDualScoring() throws {
-    #expect(RuleSet.currentVersion == 5)
+    #expect(RuleSet.currentVersion == 6)
     for preset in [
       RuleSet.v5Offline, RuleSet.v5Online, RuleSet.v5PracticeTimed, RuleSet.v5PracticeAccessible,
     ] {

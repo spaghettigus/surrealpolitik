@@ -237,7 +237,9 @@ struct Track4ElectionAndFriendWireTests {
       #"{"efficiencyBps":10000,"efficiencyTier":"full","matchId":"\#(m)"}"#)
   }
 
-  @Test("Friend challenge validation refuses what joinQueue refuses, for create and accept")
+  @Test(
+    "Friend challenge validation allows any known party while refusing missing bases, bad looks, and unknown party IDs"
+  )
   func challengeValidator() throws {
     let profile = CategoryBaseProfile.uniform(.radical)
     let qualified = try #require(PoliticalPartyCatalog.qualifiedParties(for: profile).first)
@@ -266,14 +268,81 @@ struct Track4ElectionAndFriendWireTests {
             CategoryBaseProfile(bases: profile.bases), .vultureSenator, .standardBroadsheet,
             qualified))
     }
+    // Custom friend matches let players try any known party for that round only.
+    for verdict in verdicts(profile.bases, unqualified.id, .vultureSenator) {
+      #expect(
+        verdict
+          == .valid(
+            CategoryBaseProfile(bases: profile.bases), .vultureSenator, .standardBroadsheet,
+            unqualified))
+    }
     #expect(
       verdicts(missingOne, qualified.id, .vultureSenator) == [.incompleteBases, .incompleteBases])
-    for partyId in [unqualified.id, "no_such_party", ""] {
+    for partyId in ["no_such_party", ""] {
       #expect(
         verdicts(profile.bases, partyId, .vultureSenator) == [.invalidParty, .invalidParty])
     }
     for verdict in verdicts(profile.bases, qualified.id, badLook) {
       #expect(verdict == .invalidLook(unknownParts: badLook.validationIssues))
     }
+  }
+
+  @Test(
+    "RuleSet v6 WireRules and WireTurnResult round-trip Horseshoe, Flip-Flop, and 50/50 Poll fields"
+  )
+  func v6WireRulesAndTurnResultRoundTrip() throws {
+    let encoder = JSONEncoder()
+    let decoder = JSONDecoder()
+    let wireRules = WireRules(from: .v6Online)
+    let encodedRules = try encoder.encode(wireRules)
+    let decodedRules = try decoder.decode(WireRules.self, from: encodedRules)
+    #expect(decodedRules.ruleSet == RuleSet.v6Online)
+    #expect(decodedRules.useHorseshoeRules == true)
+    #expect(decodedRules.usePollTugOfWar == true)
+    #expect(decodedRules.startingPollHalfPoints == 100)
+    #expect(decodedRules.allowFlipFlop == true)
+    #expect(decodedRules.mirrorAuthenticWinHalfPoints == 2)
+
+    let prompts = DebatePrompts.prompts(for: .monetarySurrealism)
+    let schedule = TopicSchedule(
+      blocks: [TopicBlock(category: .monetarySurrealism, prompts: Array(prompts.prefix(3)))],
+      suddenDeathCategory: .monetarySurrealism,
+      suddenDeathPrompts: [prompts[3]]
+    )
+    var state = MatchState(
+      p1Bases: .uniform(.liberal),
+      p2Bases: .uniform(.conservative),
+      rules: .v6Online,
+      schedule: schedule,
+      p1PartyId: PoliticalPartyCatalog.witchesAndStitchesID,
+      p2PartyId: PoliticalPartyCatalog.bleachedBrassID,
+      p1PartyBases: .uniform(.liberal),
+      p2PartyBases: .uniform(.conservative)
+    )
+    (state, _) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .liberal))
+    let resolved: TurnResolution?
+    (state, resolved) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerTwo, turnIndex: 0, ideology: .radical))
+    let turn0 = try #require(resolved)
+    #expect(turn0.p2WasFlipFlop == true)
+    let p2Wire = WireProjector.turnResult(turn0, for: .playerTwo)
+    #expect(p2Wire.yourMoveWasFlipFlop == true)
+    #expect(p2Wire.opponentMoveWasFlipFlop == nil)
+    let encodedTurn = try encoder.encode(p2Wire)
+    let decodedTurn = try decoder.decode(WireTurnResult.self, from: encodedTurn)
+    #expect(decodedTurn == p2Wire)
+
+    (state, _) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerOne, turnIndex: 1, ideology: .liberal))
+    let resolved1: TurnResolution?
+    (state, resolved1) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerTwo, turnIndex: 1, ideology: .conservative))
+    let turn1 = try #require(resolved1)
+    #expect(turn1.resolutionKind == .convictionClash)
+    let p1Wire1 = WireProjector.turnResult(turn1, for: .playerOne)
+    #expect(p1Wire1.resolutionKind == .convictionClash)
+    #expect(p1Wire1.opponentMoveWasFlipFlop == true)
+    #expect(p1Wire1.yourTotalHalfPoints + p1Wire1.opponentTotalHalfPoints == 200)
   }
 }

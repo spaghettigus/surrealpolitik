@@ -154,6 +154,13 @@ public enum WireProjector {
     for seat: PlayerSeat
   ) -> WireTurnResult {
     let visible = resolution.visible(for: seat)
+    let wireResolutionKind: TurnResolutionKind? =
+      switch visible.resolutionKind {
+      case .convictionClash, .authenticMirror:
+        visible.resolutionKind
+      case .standardWin, .deadlock, .timeout:
+        nil
+      }
     return WireTurnResult(
       turnIndex: visible.turnIndex,
       isSuddenDeath: visible.isSuddenDeath,
@@ -173,7 +180,10 @@ public enum WireProjector {
       opponentTotalHalfPoints: visible.opponentTotalHalfPoints,
       winner: wireRelativeWinner(visible.winner),
       yourMoveWasAutoPick: visible.yourMoveWasAutoPick ? true : nil,
-      opponentMoveWasAutoPick: visible.opponentMoveWasAutoPick ? true : nil
+      opponentMoveWasAutoPick: visible.opponentMoveWasAutoPick ? true : nil,
+      yourMoveWasFlipFlop: visible.yourMoveWasFlipFlop ? true : nil,
+      opponentMoveWasFlipFlop: visible.opponentMoveWasFlipFlop ? true : nil,
+      resolutionKind: wireResolutionKind
     )
   }
 
@@ -273,22 +283,52 @@ public enum JoinQueueValidator {
   }
 }
 
-/// Holds a friend challenge to exactly the `joinQueue` checks: all seven categories, a valid look,
-/// and a party the bases qualify for.
+/// Validates custom friend challenges: all seven categories, a valid look, and ANY known
+/// political party (friend matches allow trying any of the 8 parties for that round only without
+/// changing the player's seasonal campaign affiliation).
 public enum FriendChallengeRequestValidator {
   public static func validate(_ request: CreateFriendChallengeRequest) -> JoinQueueValidationResult
   {
-    JoinQueueValidator.validate(
-      JoinQueue(
-        bases: request.bases, look: request.look, stageLook: request.stageLook,
-        partyId: request.partyId))
+    validateCustomMatch(
+      bases: request.bases, look: request.look, stageLook: request.stageLook,
+      partyId: request.partyId)
   }
 
   public static func validate(_ request: AcceptFriendChallengeRequest) -> JoinQueueValidationResult
   {
-    JoinQueueValidator.validate(
-      JoinQueue(
-        bases: request.bases, look: request.look, stageLook: request.stageLook,
-        partyId: request.partyId))
+    validateCustomMatch(
+      bases: request.bases, look: request.look, stageLook: request.stageLook,
+      partyId: request.partyId)
+  }
+
+  private static func validateCustomMatch(
+    bases: [TopicCategory: Ideology],
+    look: CandidateLook,
+    stageLook: StageLook?,
+    partyId: String?
+  ) -> JoinQueueValidationResult {
+    let hasAllCategories = TopicCategory.allCases.allSatisfy { bases[$0] != nil }
+    guard hasAllCategories else {
+      return .incompleteBases
+    }
+
+    let issues = look.validationIssues
+    if !issues.isEmpty {
+      return .invalidLook(unknownParts: issues)
+    }
+
+    let profile = CategoryBaseProfile(bases: bases)
+    let party: PoliticalParty
+    if let requestedId = partyId {
+      guard let resolved = PoliticalPartyCatalog.party(id: requestedId) else {
+        return .invalidParty
+      }
+      party = resolved
+    } else {
+      party = PoliticalPartyCatalog.bestMatch(for: profile)
+    }
+
+    let sanitizedStage = (stageLook ?? .standardBroadsheet).sanitizedForUnknownParts()
+    return .valid(profile, look, sanitizedStage, party)
   }
 }

@@ -12,7 +12,7 @@ ends encode and decode with the same code.
 | `ClientMessage`, `ServerMessage` | Every WebSocket message each side may send, by `type`. |
 | `WirePayloads` | What the WebSocket messages carry, including optional stage names on `WireMatchSetup`. |
 | `WireEnums` | Reasons, error codes, outcomes and the match phase. |
-| `WireProjector` | Turns a `MatchState` into what one seat may see. `JoinQueueValidator` checks a request to queue, and `FriendChallengeRequestValidator` holds challenge create and accept to the same checks. |
+| `WireProjector` | Turns a `MatchState` into what one seat may see. `JoinQueueValidator` enforces strict quiz qualification for public queue, while `FriendChallengeRequestValidator` allows any known party for custom friend rounds. |
 | `ElectionAndFriendModels` | Party election standings, party switching and six-character friend challenge HTTP DTOs, plus the optional `electionBanner` (`WireMatchSetup`) and `electionResult` (`MatchFinished`). |
 | `HTTPModels` | Typed HTTP request and response DTOs for auth, account, consent, Content Passes (`PassStatusResponse`, `SetActivePassRequest`, `VerifyPurchaseRequest`), `LastMatchSummary`, `HTTPErrorResponse`, and `WireJSON`. |
 | `LeagueModels` | Typed HTTP response DTOs for seasonal badges, leaderboard, Hall of Fame, and the 4 meta reports. |

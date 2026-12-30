@@ -39,7 +39,7 @@ Why the rules are fair, with the exact balance table, is in
 
 - Every type is `Codable`, `Hashable` and `Sendable`. They are saved on devices and sent to the
   server as they are.
-- Scores are whole half-points: `6` (+3.0), `4` (+2.0), `2` (+1.0), `1` (+0.5), `0` (v5 dual personal + party scoring uses `2 / 4 / 6` half-points with First to 15 = `30` half-points; legacy v3/v4 distance scoring uses `4 / 2 / 1`). No `Double` appears anywhere in the package.
+- Scores are whole half-points (`Int`). RuleSet v6 uses the 3-tier Horseshoe (`Extremes > Mainstream > Moderate > Extremes`), Conviction Clashes (`Lib vs Con`, `Rad vs Rea`), `+1%` Authentic Mirror tie-breakers, Mirror-Nemesis betrayal, `-1%` Flip-Flop on shuttered slices, and a `50% / 50%` poll tug-of-war (`100 / 100` half-points, `200 = 100%`, base `5%` = `10` hp, personal `+-1%` = `+-2` hp, party `+-1%` = `+-2` hp, `100%` sweep or mathematical knockout). Legacy v5 dual scoring (`2 / 4 / 6` hp, First to 15) and v3/v4 distance scoring (`4 / 2 / 1`) remain supported for replays. No `Double` appears anywhere in the package.
 - Tunable numbers live in `RuleSet`, never as literals in the reducer. `RuleSet` carries a
   `version`; raise `currentVersion` when a rule or default changes, so saved and sent rule sets
   can be told apart.

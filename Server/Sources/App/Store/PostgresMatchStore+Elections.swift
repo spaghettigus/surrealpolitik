@@ -564,7 +564,7 @@ extension PostgresMatchStore {
     look: CandidateLook,
     stageLook: StageLook?
   ) async throws -> CreateFriendChallengeResponse {
-    guard PoliticalPartyCatalog.strictResolve(partyId: partyId, for: bases) != nil else {
+    guard PoliticalPartyCatalog.party(id: partyId) != nil else {
       throw MatchStoreError.invalidParty
     }
     let basesJSON = try StoredValues.json(bases)
@@ -572,7 +572,7 @@ extension PostgresMatchStore {
     let stageLookJSON = try stageLook.map { try StoredValues.json($0) }
 
     return try await transaction { sql in
-      let season = try await resolveOrCreateCurrentSeason(on: sql)
+      _ = try await resolveOrCreateCurrentSeason(on: sql)
       guard
         let userRow = try await sql.raw(
           """
@@ -594,8 +594,8 @@ extension PostgresMatchStore {
         throw MatchStoreError.consentRequired(userId: challengerId)
       }
 
-      try await verifyPartyMatchesActiveAffiliation(
-        seasonId: season.id, userId: challengerId, requestedPartyId: partyId, on: sql)
+      // Friend challenges allow any of the 8 parties for that round only without requiring or
+      // mutating the player's seasonal campaign party affiliation.
 
       // Cancel any prior open challenge by this user and scrub challenger_bases.
       // Scrub globally lapsed open invites and cancel any existing open invite from this challenger.
@@ -780,8 +780,7 @@ extension PostgresMatchStore {
     guard let normalized = FriendInviteCode(normalizing: rawCode)?.value else {
       throw MatchStoreError.challengeNotFound
     }
-    guard let redeemerParty = PoliticalPartyCatalog.strictResolve(partyId: partyId, for: bases)
-    else {
+    guard let redeemerParty = PoliticalPartyCatalog.party(id: partyId) else {
       throw MatchStoreError.invalidParty
     }
 
@@ -910,8 +909,6 @@ extension PostgresMatchStore {
       if let redeemerCooldown = cooldownById[redeemerId], redeemerCooldown > 0 {
         throw MatchStoreError.queueCooldown(remainingSeconds: redeemerCooldown)
       }
-      try await verifyPartyMatchesActiveAffiliation(
-        seasonId: season.id, userId: redeemerId, requestedPartyId: redeemerParty.id, on: sql)
 
       let challengerBases = try StoredValues.decode(
         CategoryBaseProfile.self, from: challengerBasesText)
@@ -927,10 +924,10 @@ extension PostgresMatchStore {
           try StoredValues.decode(StageLook.self, from: $0)
         } ?? .standardBroadsheet
 
-      // Verify challenger eligibility without leaking challenger's cooldown, consent, switch, or
-      // pass-refund state as the redeemer's own error.
-      let challengerParty = PoliticalPartyCatalog.strictResolve(
-        partyId: challengerPartyId, for: challengerBases)
+      // Verify challenger eligibility without leaking challenger's cooldown, consent, or
+      // pass-refund state as the redeemer's own error. Custom friend matches allow any party
+      // for that round only without enforcing or mutating seasonal campaign affiliations.
+      let challengerParty = PoliticalPartyCatalog.party(id: challengerPartyId)
       let challengerValidBasic: Bool = {
         guard let cInfo = usersById[challengerId],
           let cName = cInfo.username, !cName.isEmpty,
@@ -942,14 +939,6 @@ extension PostgresMatchStore {
       }()
 
       var challengerEligible = challengerValidBasic
-      if challengerEligible, let cParty = challengerParty {
-        do {
-          try await verifyPartyMatchesActiveAffiliation(
-            seasonId: season.id, userId: challengerId, requestedPartyId: cParty.id, on: sql)
-        } catch {
-          challengerEligible = false
-        }
-      }
       if challengerEligible {
         let challengerPassLib = try await loadUserPassLibrary(userId: challengerId, on: sql)
         let challengerEnt = challengerPassLib.entitlementsBySeason
@@ -1646,23 +1635,25 @@ extension PostgresMatchStore {
     let isFriend = (matchOrigin == .friendMatch)
     let isPublicGE =
       (matchOrigin == .publicQueue && electionContext == .generalElection && isRatedHumanMatch)
-    let isRatedCrossPartyFriend =
-      (isFriend && isRatedHumanMatch && electionContext == .generalElection
-        && effectiveFriendEfficiencyBps > 0
-        && p1PartyId != nil && p2PartyId != nil && p1PartyId != p2PartyId)
-    let isElectoralMatch = (isPublicGE || isRatedCrossPartyFriend) && endReason != .doubleForfeit
+    // Custom friend matches settle Personal Elo (with weekly efficiency caps) but NEVER award
+    // or deduct Party Campaign Votes, and NEVER alter either player's seasonal party affiliation.
+    let isElectoralMatch = isPublicGE && endReason != .doubleForfeit
 
-    // Ensure consented players have active totals rows and lock them in canonical `user_id ASC` order.
+    // Ensure consented public-queue players have active totals rows and lock them in canonical
+    // `user_id ASC` order. Friend matches skip creating/binding an affiliation for the round's
+    // guest party and only refresh `personal_elo_snapshot` on any existing seasonal affiliation.
     let orderedSeats:
       [(seat: PlayerSeat, uid: UUID, partyId: String?, hasConsent: Bool, eloAfter: Int)] = [
         (.playerOne, p1Id, p1PartyId, p1HasConsent, p1EloAfter),
         (.playerTwo, p2Id, p2PartyId, p2HasConsent, p2EloAfter),
       ].sorted { $0.uid.uuidString < $1.uid.uuidString }
 
-    for item in orderedSeats where item.hasConsent {
-      if let partyId = item.partyId {
-        try await ensureAffiliationAndTotalsOnMatchCreate(
-          seasonId: seasonId, userId: item.uid, partyId: partyId, elo: item.eloAfter, on: sql)
+    if !isFriend {
+      for item in orderedSeats where item.hasConsent {
+        if let partyId = item.partyId {
+          try await ensureAffiliationAndTotalsOnMatchCreate(
+            seasonId: seasonId, userId: item.uid, partyId: partyId, elo: item.eloAfter, on: sql)
+        }
       }
     }
 
@@ -1690,11 +1681,10 @@ extension PostgresMatchStore {
     if isElectoralMatch,
       let p1Party = p1PartyId, let p2Party = p2PartyId, p1Party != p2Party
     {
-      let coreKind: MatchElectionKind = isFriend ? .friendMatch : .generalElection
       switch outcome {
       case .winner(.playerOne):
         let award = PartyElectionCalculator.voteAward(
-          kind: coreKind,
+          kind: .generalElection,
           winnerPartyId: p1Party,
           loserPartyId: p2Party,
           winnerMultRank: p1MultRank,
@@ -1703,7 +1693,7 @@ extension PostgresMatchStore {
           friendEfficiencyBps: effectiveFriendEfficiencyBps
         )
         var winDelta = award.winnerVotesDelta
-        if !isFriend, let seriesId {
+        if let seriesId {
           let priorNet = try await loadPriorSeriesNetVotes(
             seriesId: seriesId, userId: p1Id, on: sql)
           winDelta = PartyElectionCalculator.cappedSeriesNetAward(
@@ -1714,7 +1704,7 @@ extension PostgresMatchStore {
         p1WonCrossParty = true
       case .winner(.playerTwo):
         let award = PartyElectionCalculator.voteAward(
-          kind: coreKind,
+          kind: .generalElection,
           winnerPartyId: p2Party,
           loserPartyId: p1Party,
           winnerMultRank: p2MultRank,
@@ -1723,7 +1713,7 @@ extension PostgresMatchStore {
           friendEfficiencyBps: effectiveFriendEfficiencyBps
         )
         var winDelta = award.winnerVotesDelta
-        if !isFriend, let seriesId {
+        if let seriesId {
           let priorNet = try await loadPriorSeriesNetVotes(
             seriesId: seriesId, userId: p2Id, on: sql)
           winDelta = PartyElectionCalculator.cappedSeriesNetAward(
@@ -1762,6 +1752,53 @@ extension PostgresMatchStore {
           """
           UPDATE match_players
           SET party_votes_delta = NULL
+          WHERE match_id = \(bind: matchId) AND seat = \(bind: seatNumber)
+          """
+        ).run()
+        continue
+      }
+
+      if isFriend {
+        // Refresh personal_elo_snapshot on any existing active seasonal affiliation (if present)
+        // without creating or altering an affiliation for the custom round's guest party.
+        try await sql.raw(
+          """
+          UPDATE player_season_party_totals
+          SET personal_elo_snapshot = \(bind: item.eloAfter),
+              updated_at = now()
+          WHERE season_id = \(bind: seasonId)
+            AND user_id = \(bind: item.uid)
+            AND is_active_affiliation = true
+          """
+        ).run()
+
+        let totRow = try await sql.raw(
+          """
+          SELECT party_id, public_net_votes, friend_net_votes, effective_votes
+          FROM player_season_party_totals
+          WHERE season_id = \(bind: seasonId)
+            AND user_id = \(bind: item.uid)
+            AND is_active_affiliation = true
+          LIMIT 1
+          """
+        ).first()
+        let activePartyId = try totRow?.decode(column: "party_id", as: String.self)
+        let pubVotes = try totRow?.decode(column: "public_net_votes", as: Int.self) ?? 0
+        let frVotes = try totRow?.decode(column: "friend_net_votes", as: Int.self) ?? 0
+        let effVotes = try totRow?.decode(column: "effective_votes", as: Int.self) ?? 0
+        resultsBySeat[item.seat] = WireMatchElectionResult(
+          context: wireContext,
+          yourPartyVotesDelta: 0,
+          yourPartyVotesTotal: pubVotes + frVotes,
+          yourEffectiveVotes: effVotes,
+          partyDisplayRankAfter: activePartyId.flatMap { rankMaps.displayRanks[$0] },
+          friendEfficiencyBps: effectiveFriendEfficiencyBps
+        )
+
+        try await sql.raw(
+          """
+          UPDATE match_players
+          SET party_votes_delta = 0
           WHERE match_id = \(bind: matchId) AND seat = \(bind: seatNumber)
           """
         ).run()
@@ -2104,12 +2141,11 @@ extension PostgresMatchStore {
   static func seriesVoteMultBps(
     origin: MatchOrigin, context: PersistedElectionContext, seriesGame: Int
   ) -> Int {
-    guard origin != .computerFallback,
+    guard origin == .publicQueue,
       context != .computerFallback,
       context != .partyPrimary,
       context != .friendSalonExhibition
     else { return 0 }
-    if origin == .friendMatch { return 10_000 }
     switch seriesGame {
     case 3...: return PartyElectionConfig.v1.seriesVoteBpsG3
     case 2: return PartyElectionConfig.v1.seriesVoteBpsG2
@@ -2141,7 +2177,7 @@ extension PostgresMatchStore {
     let seriesMult =
       isRated ? seriesVoteMultBps(origin: origin, context: context, seriesGame: seriesGame) : 0
 
-    guard isRated, let yourPartyId, let opponentPartyId,
+    guard !isFriend, isRated, let yourPartyId, let opponentPartyId,
       context != .computerFallback, context != .partyPrimary, context != .friendSalonExhibition,
       yourPartyId != opponentPartyId
     else {
@@ -2151,17 +2187,16 @@ extension PostgresMatchStore {
         opponentPartyRank: opponentPartyRank,
         winPartyVotes: 0,
         lossPartyVotes: 0,
-        yourCaucusRank: context == .partyPrimary ? yourCaucusRank : nil,
-        opponentCaucusRank: context == .partyPrimary ? opponentCaucusRank : nil,
+        yourCaucusRank: context == .partyPrimary && !isFriend ? yourCaucusRank : nil,
+        opponentCaucusRank: context == .partyPrimary && !isFriend ? opponentCaucusRank : nil,
         friendEfficiencyBps: isFriend ? friendEfficiencyBps : nil,
         friendEfficiencyTier: effTier,
         seriesVoteMultBps: seriesMult > 0 ? seriesMult : nil
       )
     }
 
-    let coreKind: MatchElectionKind = isFriend ? .friendMatch : .generalElection
     let ifWin = PartyElectionCalculator.voteAward(
-      kind: coreKind,
+      kind: .generalElection,
       winnerPartyId: yourPartyId,
       loserPartyId: opponentPartyId,
       winnerMultRank: yourPartyRank,
@@ -2169,13 +2204,10 @@ extension PostgresMatchStore {
       seriesGameNumber: seriesGame,
       friendEfficiencyBps: friendEfficiencyBps
     )
-    let cappedWin =
-      isFriend
-      ? ifWin.winnerVotesDelta
-      : PartyElectionCalculator.cappedSeriesNetAward(
-        rawWinDelta: ifWin.winnerVotesDelta, priorSeriesNetVotes: priorSeriesNetVotes)
+    let cappedWin = PartyElectionCalculator.cappedSeriesNetAward(
+      rawWinDelta: ifWin.winnerVotesDelta, priorSeriesNetVotes: priorSeriesNetVotes)
     let ifLoss = PartyElectionCalculator.voteAward(
-      kind: coreKind,
+      kind: .generalElection,
       winnerPartyId: opponentPartyId,
       loserPartyId: yourPartyId,
       winnerMultRank: opponentPartyRank,
@@ -2191,8 +2223,8 @@ extension PostgresMatchStore {
       lossPartyVotes: ifLoss.loserVotesDelta,
       yourCaucusRank: nil,
       opponentCaucusRank: nil,
-      friendEfficiencyBps: isFriend ? friendEfficiencyBps : nil,
-      friendEfficiencyTier: effTier,
+      friendEfficiencyBps: nil,
+      friendEfficiencyTier: nil,
       seriesVoteMultBps: seriesMult > 0 ? seriesMult : nil
     )
   }

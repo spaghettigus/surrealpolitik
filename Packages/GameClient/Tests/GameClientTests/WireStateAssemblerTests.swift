@@ -619,6 +619,97 @@ struct WireStateAssemblerTests {
       finishedSnapshotBoard.visibleState.opponentPartyBase == p2Platform.base(for: finishedCategory)
     )
   }
+
+  @Test(
+    "WireStateAssembler preserves RuleSet v6 50/50 poll totals, Flip-Flop, and Conviction Clash")
+  func v6PollAndFlipFlopAssembly() throws {
+    let prompts = DebatePrompts.prompts(for: .monetarySurrealism)
+    let schedule = TopicSchedule(
+      blocks: [TopicBlock(category: .monetarySurrealism, prompts: Array(prompts.prefix(3)))],
+      suddenDeathCategory: .monetarySurrealism,
+      suddenDeathPrompts: [prompts[3]]
+    )
+    var state = MatchState(
+      p1Bases: .uniform(.liberal),
+      p2Bases: .uniform(.conservative),
+      rules: .v6Online,
+      schedule: schedule,
+      p1PartyId: PoliticalPartyCatalog.witchesAndStitchesID,
+      p2PartyId: PoliticalPartyCatalog.bleachedBrassID,
+      p1PartyBases: .uniform(.liberal),
+      p2PartyBases: .uniform(.conservative)
+    )
+    let setup = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let now = ContinuousClock.now
+    var assembler = WireStateAssembler()
+    let initial = assembler.assemble(
+      setup: setup,
+      progress: WireProjector.progress(state: state, seat: .playerOne),
+      history: [],
+      receivedAt: now
+    )
+    #expect(initial.rules == RuleSet.v6Online)
+    #expect(initial.visibleState.myHalfPoints == 100)
+    #expect(initial.visibleState.opponentHalfPoints == 100)
+
+    // Turn 0: P1 plays Liberal, P2 Flip-Flops to Radical -> Extreme beats Mainstream.
+    (state, _) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .liberal))
+    let resolved0: TurnResolution?
+    (state, resolved0) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerTwo, turnIndex: 0, ideology: .radical))
+    let turn0Wire = WireProjector.turnResult(try #require(resolved0), for: .playerOne)
+    let applied0 = assembler.apply(
+      turnResolved: TurnResolved(
+        result: turn0Wire,
+        progress: WireProjector.progress(state: state, seat: .playerOne)),
+      receivedAt: now
+    )
+    let (visible0, board0) = try #require(applied0)
+    #expect(visible0.opponentMoveWasFlipFlop == true)
+    #expect(visible0.yourMoveWasFlipFlop == false)
+    #expect(board0.visibleState.myHalfPoints + board0.visibleState.opponentHalfPoints == 200)
+    #expect(board0.visibleState.myHalfPoints < 100)
+    #expect(board0.visibleState.opponentHalfPoints > 100)
+
+    // Turn 1: P1 (anchor Liberal, Lib+Lib=+2) plays Liberal vs P2 (anchor Radical, Con+Con=+2)
+    // Flip-Flops to Conservative (+2 - 1 = +1) -> Conviction Clash won by P1!
+    (state, _) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerOne, turnIndex: 1, ideology: .liberal))
+    let resolved1: TurnResolution?
+    (state, resolved1) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerTwo, turnIndex: 1, ideology: .conservative))
+    let turn1Wire = WireProjector.turnResult(try #require(resolved1), for: .playerOne)
+    let applied1 = assembler.apply(
+      turnResolved: TurnResolved(
+        result: turn1Wire,
+        progress: WireProjector.progress(state: state, seat: .playerOne)),
+      receivedAt: now
+    )
+    let (visible1, board1) = try #require(applied1)
+    #expect(visible1.resolutionKind == .convictionClash)
+    #expect(visible1.opponentMoveWasFlipFlop == true)
+    #expect(board1.visibleState.myHalfPoints + board1.visibleState.opponentHalfPoints == 200)
+
+    // Reconnect snapshot assembly preserves Flip-Flop, Conviction Clash, and exact poll totals.
+    var reconnected = WireStateAssembler()
+    let snapshotBoard = reconnected.assemble(
+      setup: setup,
+      progress: WireProjector.progress(state: state, seat: .playerOne),
+      history: [turn0Wire, turn1Wire],
+      receivedAt: now
+    )
+    #expect(snapshotBoard.visibleState.history.count == 2)
+    #expect(snapshotBoard.visibleState.history[0].opponentMoveWasFlipFlop == true)
+    #expect(snapshotBoard.visibleState.history[1].resolutionKind == .convictionClash)
+    #expect(snapshotBoard.visibleState.myHalfPoints == board1.visibleState.myHalfPoints)
+    #expect(snapshotBoard.visibleState.opponentHalfPoints == board1.visibleState.opponentHalfPoints)
+  }
 }
 
 private enum AssemblerTestError: Error {

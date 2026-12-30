@@ -35,13 +35,15 @@ public enum ComputerOpponent {
     return rotateWeights(offsetWeights, base: myBase)
   }
 
-  /// Pure-integer CFR+ regret matching for v5 dual personal + party scoring.
+  /// Pure-integer CFR+ regret matching for v5 dual scoring and v6 Horseshoe/Flip-Flop scoring.
   /// Returns 5-element weights (normalized around 1_000 total) indexed by `Ideology.rawValue`.
   public static func optimalDualWeights(
     myBase: Ideology,
     opponentBase: Ideology,
     myPartyBase: Ideology?,
     opponentPartyBase: Ideology?,
+    myAnchor: Ideology? = nil,
+    opponentAnchor: Ideology? = nil,
     allowedMoves: [Ideology] = Ideology.allCases,
     opponentAllowedMoves: [Ideology] = Ideology.allCases,
     rules: RuleSet = .v5Offline
@@ -62,6 +64,8 @@ public enum ComputerOpponent {
           p2Base: opponentBase,
           p1PartyBase: myPartyBase,
           p2PartyBase: opponentPartyBase,
+          p1Anchor: myAnchor,
+          p2Anchor: opponentAnchor,
           rules: rules
         )
         payoff[i][j] = score.p1HalfPoints - score.p2HalfPoints
@@ -189,9 +193,16 @@ public enum ComputerOpponent {
     opponentPartyBase: Ideology? = nil,
     using rng: inout some RandomNumberGenerator
   ) -> Ideology {
-    let allowedMoves = enforceDialWindow ? myAnchor.availableDialOptions : Ideology.allCases
+    let allowedMoves: [Ideology] =
+      if rules.allowFlipFlop || !enforceDialWindow {
+        Ideology.allCases
+      } else {
+        myAnchor.availableDialOptions
+      }
     let opponentAllowedMoves: [Ideology] =
-      if enforceDialWindow, let opponentAnchor {
+      if rules.allowFlipFlop || !enforceDialWindow {
+        Ideology.allCases
+      } else if let opponentAnchor {
         opponentAnchor.availableDialOptions
       } else {
         Ideology.allCases
@@ -210,12 +221,14 @@ public enum ComputerOpponent {
       return weightedPick(weights: restricted, using: &rng) ?? allowedMoves.first ?? myAnchor
 
     case .optimal:
-      if rules.useDualPartyScoring {
+      if rules.useDualPartyScoring || rules.useHorseshoeRules {
         let weights = optimalDualWeights(
           myBase: myBase,
           opponentBase: opponentBase,
           myPartyBase: myPartyBase,
           opponentPartyBase: opponentPartyBase,
+          myAnchor: enforceDialWindow ? myAnchor : nil,
+          opponentAnchor: enforceDialWindow ? opponentAnchor : nil,
           allowedMoves: allowedMoves,
           opponentAllowedMoves: opponentAllowedMoves,
           rules: rules
@@ -238,6 +251,8 @@ public enum ComputerOpponent {
           opponentBase: opponentBase,
           myPartyBase: myPartyBase,
           opponentPartyBase: opponentPartyBase,
+          myAnchor: enforceDialWindow ? myAnchor : nil,
+          opponentAnchor: enforceDialWindow ? opponentAnchor : nil,
           opponentMoves: opponentAllowedMoves,
           rules: rules
         )
@@ -280,8 +295,28 @@ public enum ComputerOpponent {
     pick: Ideology,
     base: Ideology,
     partyBase: Ideology?,
+    opponentAnchor: Ideology?,
     rules: RuleSet
   ) -> Int {
+    if rules.useHorseshoeRules {
+      var weight = 2
+      if pick == base {
+        weight += 3
+      } else if base.mirrorOpposite == pick {
+        weight = max(1, weight - 1)
+      }
+      if let partyBase {
+        if pick == partyBase {
+          weight += 3
+        } else if partyBase.mirrorOpposite == pick {
+          weight = max(1, weight - 1)
+        }
+      }
+      if let opponentAnchor, rules.allowFlipFlop, !pick.isAvailable(from: opponentAnchor) {
+        weight = max(1, weight - 1)
+      }
+      return weight
+    }
     if rules.useDualPartyScoring {
       var weight = 1
       if pick == base { weight += 3 }
@@ -301,6 +336,8 @@ public enum ComputerOpponent {
     opponentBase: Ideology,
     myPartyBase: Ideology?,
     opponentPartyBase: Ideology?,
+    myAnchor: Ideology?,
+    opponentAnchor: Ideology?,
     opponentMoves: [Ideology],
     rules: RuleSet
   ) -> Int {
@@ -310,6 +347,7 @@ public enum ComputerOpponent {
         pick: opponentMove,
         base: opponentBase,
         partyBase: opponentPartyBase,
+        opponentAnchor: opponentAnchor,
         rules: rules
       )
       let score = Scoring.scoreTurn(
@@ -319,6 +357,8 @@ public enum ComputerOpponent {
         p2Base: opponentBase,
         p1PartyBase: myPartyBase,
         p2PartyBase: opponentPartyBase,
+        p1Anchor: myAnchor,
+        p2Anchor: opponentAnchor,
         rules: rules
       )
       total += weight * (score.p1HalfPoints - score.p2HalfPoints)

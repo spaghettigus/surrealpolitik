@@ -136,7 +136,7 @@ enum ElectionAndChallengeRoutes {
       case .invalidParty:
         return try AuthRoutes.errorResponse(
           .badRequest, code: .unknown("invalidParty"),
-          message: "Your quiz answers do not qualify for that political party.")
+          message: "Unknown political party.")
       }
 
       let passLibrary = try await store.loadUserPassLibrary(userId: user.userId)
@@ -257,7 +257,7 @@ enum ElectionAndChallengeRoutes {
       case .invalidParty:
         return try AuthRoutes.errorResponse(
           .badRequest, code: .unknown("invalidParty"),
-          message: "Your quiz answers do not qualify for that political party.")
+          message: "Unknown political party.")
       }
 
       let passLibrary = try await store.loadUserPassLibrary(userId: user.userId)
@@ -270,7 +270,7 @@ enum ElectionAndChallengeRoutes {
           message: "Candidate look or stage contains an unowned item.")
       }
 
-      let rules = RuleSet.v5Online
+      let rules = RuleSet.v6Online
       let schedule = MatchmakerSchedule.random(rules: rules, excludedPromptIds: [])
       let hostSeat = MatchmakerStageHost.random()
 

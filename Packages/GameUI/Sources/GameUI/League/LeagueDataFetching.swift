@@ -6,6 +6,8 @@ import GameCore
 /// personal stats, rival profiles, and Apple 1.2 moderation actions.
 public nonisolated protocol LeagueDataFetching: Sendable {
   func fetchLeaderboard() async throws(ClientHTTPError) -> ClientLeaderboard
+  func fetchElectionStandings(seasonId: String?) async throws(ClientHTTPError)
+    -> ClientElectionStandings
   func fetchHallOfFame(seasonId: String?) async throws(ClientHTTPError) -> ClientHallOfFame
   func fetchMetaReports(seasonId: String?) async throws(ClientHTTPError) -> ClientMetaReports
   func fetchYourStats() async throws(ClientHTTPError) -> ClientYourStats
@@ -21,6 +23,11 @@ public nonisolated protocol LeagueDataFetching: Sendable {
 }
 
 extension LeagueDataFetching {
+  public func fetchElectionStandings(seasonId: String?) async throws(ClientHTTPError)
+    -> ClientElectionStandings
+  {
+    throw .missingSessionToken
+  }
   public func fetchYourStats() async throws(ClientHTTPError) -> ClientYourStats {
     throw .missingSessionToken
   }
@@ -51,6 +58,7 @@ extension AccountHTTPClient: LeagueDataFetching {}
 /// Deterministic in-memory stand-in for `LeagueViewModel` unit tests and SwiftUI previews.
 public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
   public var leaderboardResult: Result<ClientLeaderboard, ClientHTTPError>
+  public var electionStandingsResult: Result<ClientElectionStandings, ClientHTTPError>
   public var hallOfFameResults: [String?: Result<ClientHallOfFame, ClientHTTPError>]
   public var defaultHallOfFameResult: Result<ClientHallOfFame, ClientHTTPError>
   public var metaReportsResults: [String?: Result<ClientMetaReports, ClientHTTPError>]
@@ -61,6 +69,7 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
   public var blockedPlayersResult: Result<[ClientBlockedPlayer], ClientHTTPError>
 
   public private(set) var leaderboardCallCount: Int = 0
+  public private(set) var electionStandingsRequests: [String?] = []
   public private(set) var hallOfFameRequests: [String?] = []
   public private(set) var metaReportsRequests: [String?] = []
   public private(set) var yourStatsCallCount: Int = 0
@@ -71,6 +80,8 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
 
   public init(
     leaderboard: Result<ClientLeaderboard, ClientHTTPError> = .failure(.missingSessionToken),
+    electionStandings: Result<ClientElectionStandings, ClientHTTPError> = .failure(
+      .missingSessionToken),
     hallOfFame: Result<ClientHallOfFame, ClientHTTPError> = .failure(.missingSessionToken),
     hallOfFameBySeason: [String?: Result<ClientHallOfFame, ClientHTTPError>] = [:],
     metaReports: Result<ClientMetaReports, ClientHTTPError> = .failure(.missingSessionToken),
@@ -81,6 +92,7 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
     blockedPlayers: Result<[ClientBlockedPlayer], ClientHTTPError> = .success([])
   ) {
     self.leaderboardResult = leaderboard
+    self.electionStandingsResult = electionStandings
     self.defaultHallOfFameResult = hallOfFame
     self.hallOfFameResults = hallOfFameBySeason
     self.defaultMetaReportsResult = metaReports
@@ -110,6 +122,12 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
     leaderboardResult = result
   }
 
+  public func setElectionStandingsResult(
+    _ result: Result<ClientElectionStandings, ClientHTTPError>
+  ) {
+    electionStandingsResult = result
+  }
+
   public func setHallOfFameResult(
     _ result: Result<ClientHallOfFame, ClientHTTPError>,
     for seasonId: String? = nil
@@ -135,6 +153,13 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
   public func fetchLeaderboard() async throws(ClientHTTPError) -> ClientLeaderboard {
     leaderboardCallCount += 1
     return try leaderboardResult.get()
+  }
+
+  public func fetchElectionStandings(seasonId: String?) async throws(ClientHTTPError)
+    -> ClientElectionStandings
+  {
+    electionStandingsRequests.append(seasonId)
+    return try electionStandingsResult.get()
   }
 
   public func fetchHallOfFame(seasonId: String?) async throws(ClientHTTPError) -> ClientHallOfFame {
@@ -362,7 +387,230 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
           look: .vultureSenator,
           badge: .seasonTopTen
         ),
+      ],
+      winningPartyId: PoliticalPartyCatalog.taurineThicknecksID,
+      cabinet: [
+        ClientCabinetLeader(
+          role: .president,
+          userId: UUID(uuidString: "BBBBBBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF"),
+          username: "BaronessVex",
+          cabinetScore: 1_712,
+          seasonalElo: 1_512,
+          publicNetVotes: 5_400,
+          publicGEMatches: 44,
+          look: .boarMagnate,
+          stageLook: .midnightGrandOpera
+        ),
+        ClientCabinetLeader(
+          role: .vicePresident,
+          userId: UUID(uuidString: "CCCCCCCC-DDDD-EEEE-FFFF-111111111111"),
+          username: "LordOctavius",
+          cabinetScore: 1_618,
+          seasonalElo: 1_474,
+          publicNetVotes: 3_600,
+          publicGEMatches: 31,
+          look: .octopusDiva,
+          stageLook: .standardBroadsheet
+        ),
       ]
+    )
+
+    public static let electionStandings = ClientElectionStandings(
+      seasonId: "2026-Q4",
+      seasonEndsAt: seasonEndDate,
+      k2SlateSize: 28,
+      k3SlateSize: 5,
+      totalActiveVoters: 448,
+      computedAt: Date(timeIntervalSince1970: 1_796_000_000),
+      standings: [
+        ClientPartyElectionStanding(
+          partyId: PoliticalPartyCatalog.taurineThicknecksID,
+          displayRank: 1,
+          multiplierRank: 1,
+          activeMembers: 124,
+          effectiveVotes: 148_200,
+          tier1Bps: 560,
+          tier2Bps: 690,
+          tier3Bps: 425,
+          totalBps: 1_675,
+          meetsPrivacyThreshold: true,
+          cabinetLeaders: [
+            ClientCabinetLeader(
+              role: .president,
+              userId: UUID(uuidString: "BBBBBBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF"),
+              username: "MadameVelvet",
+              cabinetScore: 1_692,
+              seasonalElo: 1_492,
+              publicNetVotes: 5_240,
+              publicGEMatches: 38,
+              look: sampleEntries[0].look,
+              stageLook: .midnightGrandOpera
+            ),
+            ClientCabinetLeader(
+              role: .vicePresident,
+              userId: UUID(uuidString: "CCCCCCCC-DDDD-EEEE-FFFF-111111111111"),
+              username: "LordOctavius",
+              cabinetScore: 1_602,
+              seasonalElo: 1_446,
+              publicNetVotes: 3_910,
+              publicGEMatches: 31,
+              look: sampleEntries[1].look,
+              stageLook: .standardBroadsheet
+            ),
+          ]
+        ),
+        ClientPartyElectionStanding(
+          partyId: PoliticalPartyCatalog.witchesAndStitchesID,
+          displayRank: 2,
+          multiplierRank: 2,
+          activeMembers: 96,
+          effectiveVotes: 126_400,
+          tier1Bps: 540,
+          tier2Bps: 615,
+          tier3Bps: 385,
+          totalBps: 1_540,
+          meetsPrivacyThreshold: true,
+          cabinetLeaders: [
+            ClientCabinetLeader(
+              role: .president,
+              userId: nil,
+              username: "CountessMire",
+              cabinetScore: 1_586,
+              seasonalElo: 1_418,
+              publicNetVotes: 4_200,
+              publicGEMatches: 29,
+              look: .vultureSenator
+            ),
+            ClientCabinetLeader(
+              role: .vicePresident,
+              userId: nil,
+              username: "LadyVesper",
+              cabinetScore: 1_464,
+              seasonalElo: 1_336,
+              publicNetVotes: 3_210,
+              publicGEMatches: 25,
+              look: .octopusDiva
+            ),
+          ]
+        ),
+        ClientPartyElectionStanding(
+          partyId: PoliticalPartyCatalog.honestHairplugsID,
+          displayRank: 3,
+          multiplierRank: 3,
+          activeMembers: 82,
+          effectiveVotes: 109_800,
+          tier1Bps: 510,
+          tier2Bps: 560,
+          tier3Bps: 345,
+          totalBps: 1_415,
+          meetsPrivacyThreshold: true,
+          cabinetLeaders: [
+            ClientCabinetLeader(
+              role: .president,
+              userId: nil,
+              username: "SirMonocle",
+              cabinetScore: 1_520,
+              seasonalElo: 1_384,
+              publicNetVotes: 3_410,
+              publicGEMatches: 27,
+              look: .elephantPomp
+            )
+          ]
+        ),
+        ClientPartyElectionStanding(
+          partyId: PoliticalPartyCatalog.bleachedBrassID,
+          displayRank: 4,
+          multiplierRank: 4,
+          activeMembers: 54,
+          effectiveVotes: 78_600,
+          tier1Bps: 470,
+          tier2Bps: 505,
+          tier3Bps: 305,
+          totalBps: 1_280,
+          meetsPrivacyThreshold: true,
+          cabinetLeaders: []
+        ),
+        ClientPartyElectionStanding(
+          partyId: PoliticalPartyCatalog.prairiePansiesID,
+          displayRank: 5,
+          multiplierRank: 5,
+          activeMembers: 42,
+          effectiveVotes: 61_200,
+          tier1Bps: 445,
+          tier2Bps: 465,
+          tier3Bps: 275,
+          totalBps: 1_185,
+          meetsPrivacyThreshold: true,
+          cabinetLeaders: []
+        ),
+        ClientPartyElectionStanding(
+          partyId: PoliticalPartyCatalog.hornedUpID,
+          displayRank: 6,
+          multiplierRank: 6,
+          activeMembers: 34,
+          effectiveVotes: 51_400,
+          tier1Bps: 430,
+          tier2Bps: 430,
+          tier3Bps: 250,
+          totalBps: 1_110,
+          meetsPrivacyThreshold: true,
+          cabinetLeaders: [
+            ClientCabinetLeader(
+              role: .president,
+              userId: nil,
+              username: "BaronessVex",
+              cabinetScore: 1_380,
+              seasonalElo: 1_284,
+              publicNetVotes: 2_410,
+              publicGEMatches: 19,
+              look: .boarMagnate
+            )
+          ]
+        ),
+        ClientPartyElectionStanding(
+          partyId: PoliticalPartyCatalog.cryptoKeepersID,
+          displayRank: 7,
+          multiplierRank: 7,
+          activeMembers: 0,
+          effectiveVotes: 0,
+          tier1Bps: 345,
+          tier2Bps: 390,
+          tier3Bps: 225,
+          totalBps: 960,
+          meetsPrivacyThreshold: false,
+          cabinetLeaders: []
+        ),
+        ClientPartyElectionStanding(
+          partyId: PoliticalPartyCatalog.eyesWideShutID,
+          displayRank: 8,
+          multiplierRank: 8,
+          activeMembers: 0,
+          effectiveVotes: 0,
+          tier1Bps: 300,
+          tier2Bps: 345,
+          tier3Bps: 190,
+          totalBps: 835,
+          meetsPrivacyThreshold: false,
+          cabinetLeaders: []
+        ),
+      ],
+      winningPartyId: PoliticalPartyCatalog.taurineThicknecksID,
+      yourPartyId: PoliticalPartyCatalog.hornedUpID,
+      yourPublicNetVotes: 2_410,
+      yourFriendNetVotes: 340,
+      yourEffectiveVotes: 2_750,
+      yourPublicGEMatches: 19,
+      yourCabinetScore: 1_380,
+      yourCaucusRank: 1,
+      partySwitchStatus: ClientPartySwitchStatus(
+        canSwitch: true,
+        denialReason: nil,
+        graceSwitchUsed: false,
+        midSeasonSwitchCount: 0,
+        filingFreezeActive: false,
+        daysUntilRollover: 38,
+        frontrunnerPartyId: PoliticalPartyCatalog.taurineThicknecksID
+      )
     )
 
     public static let hallOfFameClosing = ClientHallOfFame(

@@ -220,8 +220,8 @@ struct TheaterCurtainSurface: View {
         .fill(
           LinearGradient(
             colors: [
-              palette.fabricBase.opacity(min(0.96, arena.trayBackgroundOpacity + 0.08)),
-              palette.fabricDeep.opacity(min(0.98, arena.trayBackgroundOpacity + 0.12)),
+              palette.fabricBase.opacity(min(0.98, arena.trayBackgroundOpacity + 0.14)),
+              palette.fabricDeep.opacity(min(0.99, arena.trayBackgroundOpacity + 0.17)),
             ],
             startPoint: .top,
             endPoint: .bottom
@@ -229,10 +229,10 @@ struct TheaterCurtainSurface: View {
         )
         .shadow(
           color: .black.opacity(
-            arena.trayUsesMaterialBlur && arena.trayMaterialOpacity > 0 ? 0 : shadowOpacity
+            arena.trayUsesMaterialBlur && arena.trayMaterialOpacity > 0 ? 0.10 : shadowOpacity
           ),
-          radius: 12,
-          y: -3
+          radius: 14,
+          y: -4
         )
 
       if let grain = StageArtAsset.image(for: .cottonPaperGrain) {

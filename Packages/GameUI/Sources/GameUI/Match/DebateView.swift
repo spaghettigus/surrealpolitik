@@ -53,6 +53,9 @@ public struct DebateView: View {
         || model.connectionStoppedNotice != nil
       let matchStage = model.activeMatchStage
       let activeStageLook = matchStage.activeStageLook
+      let isElectionSplashVisible =
+        model.isShowingElectionSplash && model.board?.electionBanner != nil && !hasDebateModal
+      let isStageObscured = hasDebateModal || isElectionSplashVisible
       let stageActive = isActive && !hasDebateModal
       let isDarkBackdrop = activeStageLook.resolvedThemeForRendering.isDarkBackdrop
       let isYouWinner = model.lastResolution?.winner == .you
@@ -68,8 +71,8 @@ public struct DebateView: View {
           } trailing: {
             topHUDScore(isCompactSE: isCompactSE)
           }
-          .disabled(hasDebateModal)
-          .accessibilityHidden(hasDebateModal)
+          .disabled(isStageObscured)
+          .accessibilityHidden(isStageObscured)
           .zIndex(5)
 
           GeometryReader { stageProxy in
@@ -287,12 +290,19 @@ public struct DebateView: View {
                     )
                 }
 
-                // Row 2: High-stakes series badge & fast-forward cue cleanly below Row 1
+                // Row 2: High-stakes series badge, election context tag & fast-forward cue cleanly below Row 1
                 let hasStakesBadge = model.activeSeriesBadge != nil
+                let hasElectionTag =
+                  model.isOnlineMatch && model.board?.electionBanner != nil
+                  && !model.isShowingElectionSplash
                 let hasFastForwardCue =
                   model.visibleState?.opponentFastForwardActive == true && !model.isRevealingTurn
-                if hasStakesBadge || hasFastForwardCue {
+                if hasStakesBadge || hasElectionTag || hasFastForwardCue {
                   HStack(spacing: 6) {
+                    if let banner = model.board?.electionBanner, hasElectionTag {
+                      electionContextBadge(banner: banner)
+                    }
+
                     if let stakesBadge = model.activeSeriesBadge {
                       Text(stakesBadge)
                         .font(theme.typography.jewelBadge)
@@ -388,12 +398,12 @@ public struct DebateView: View {
                 Spacer(minLength: 0)
               }
               .frame(width: stageW, height: stageH, alignment: .top)
-              .disabled(hasDebateModal)
-              .accessibilityHidden(hasDebateModal)
+              .disabled(isStageObscured)
+              .accessibilityHidden(isStageObscured)
               .zIndex(12)
 
               // Layer 4: Floating non-shifting error & account notice banners (motion-presence compliant!)
-              if !hasDebateModal {
+              if !isStageObscured {
                 VStack(spacing: 6) {
                   if let errorMessage = model.errorMessage {
                     SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
@@ -420,6 +430,37 @@ public struct DebateView: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: w, height: h)
+
+        if isElectionSplashVisible, let banner = model.board?.electionBanner {
+          Color.black.opacity(0.32)
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+            .onTapGesture { model.dismissElectionSplash() }
+            .accessibilityHidden(true)
+            .zIndex(17)
+
+          VStack {
+            Spacer(minLength: 0)
+            ElectionContextSplashCard(
+              banner: banner,
+              yourParty: model.activeParty,
+              opponentParty: model.opponentParty,
+              onDismiss: { model.dismissElectionSplash() }
+            )
+            .padding(.horizontal, 16)
+            .accessibilityAddTraits(.isModal)
+            Spacer(minLength: 0)
+          }
+          .frame(width: w, height: h)
+          .transition(.opacity.combined(with: .scale(scale: 0.96)))
+          .task(id: model.isShowingElectionSplash) {
+            guard let autoDismiss = model.electionSplashAutoDismissDuration else { return }
+            try? await Task.sleep(for: autoDismiss)
+            guard !Task.isCancelled, model.isShowingElectionSplash else { return }
+            model.dismissElectionSplash()
+          }
+          .zIndex(18)
+        }
 
         // Outer Modal Overlays dim the ENTIRE screen including PlaybillMarqueeHeader
         if model.isShowingRoadmap, let state = model.visibleState {
@@ -476,6 +517,10 @@ public struct DebateView: View {
         reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86),
         value: model.isShowingRivalReportCard
       )
+      .animation(
+        reduceMotion ? nil : .easeInOut(duration: 0.18),
+        value: model.isShowingElectionSplash
+      )
     }
     .confirmationDialog(
       "Block \(model.board?.opponentUsername ?? model.board?.opponentName ?? "this rival")?",
@@ -497,6 +542,64 @@ public struct DebateView: View {
     .sensoryFeedback(.impact(weight: .medium), trigger: model.ballotCastHapticCount) { _, _ in
       !reduceMotion
     }
+  }
+
+  private func electionContextBadge(banner: ClientMatchElectionBanner) -> some View {
+    let label: String
+    let isPrimary = banner.context == .partyPrimary
+    let fill: Color
+    let ink: Color
+    switch banner.context {
+    case .generalElection:
+      label =
+        banner.winPartyVotes > 0
+        ? "GENERAL ELECTION · +\(banner.winPartyVotes)"
+        : "GENERAL ELECTION"
+      fill = theme.palette.youGoldSurface
+      ink = theme.palette.youGoldDeep
+    case .partyPrimary:
+      label = "PARTY PRIMARY · 0 EV"
+      fill = theme.palette.vellumElevated
+      ink = theme.palette.inkPrimary
+    case .friendMatch:
+      label =
+        banner.friendEfficiencyTier == .reduced
+        ? "FRIEND · 0.33×"
+        : "FRIEND · 1.0×"
+      fill = theme.palette.vellumElevated
+      ink = theme.palette.inkPrimary
+    case .friendSalonExhibition:
+      label = "SALON EXHIBITION · 0×"
+      fill = theme.palette.lockedStone
+      ink = theme.palette.inkSecondary
+    case .computerFallback:
+      label = "AUTOMATON · 0 EV"
+      fill = theme.palette.lockedStone
+      ink = theme.palette.inkSecondary
+    case .unknown:
+      label = "ELECTION"
+      fill = theme.palette.vellumElevated
+      ink = theme.palette.inkPrimary
+    }
+
+    return Text(label)
+      .font(.system(.caption2, design: .serif, weight: .bold))
+      .tracking(0.5)
+      .monospacedDigit()
+      .foregroundStyle(ink)
+      .lineLimit(1)
+      .minimumScaleFactor(0.76)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 4)
+      .background(fill, in: RoundedRectangle(cornerRadius: 2))
+      .overlay(
+        RoundedRectangle(cornerRadius: 2)
+          .stroke(
+            isPrimary ? theme.palette.doubleRule : theme.palette.partyBrass.opacity(0.75),
+            lineWidth: 1
+          )
+      )
+      .accessibilityIdentifier("debate.electionContextBadge")
   }
 
   private var spotlightSide: TheaterStageBackdrop.SpotlightSide {

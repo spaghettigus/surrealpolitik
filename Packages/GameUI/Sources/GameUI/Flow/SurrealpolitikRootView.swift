@@ -51,7 +51,11 @@ public struct SurrealpolitikRootView: View {
         case .quiz:
           AlignmentQuizView(model: model, isActive: !hasActiveOverlay)
         case .quizResult:
-          PartyRevealView(model: model, isActive: !hasActiveOverlay)
+          PartyRevealView(
+            model: model,
+            accountModel: accountModel,
+            isActive: !hasActiveOverlay
+          )
         case .customizer:
           CustomizerView(model: model, isActive: !hasActiveOverlay)
         case .debate:
@@ -184,6 +188,14 @@ public struct SurrealpolitikRootView: View {
       ConsentSheet(model: accountModel)
     case .account:
       AccountSheet(model: accountModel, activeParty: model.activeParty)
+    case .friendChallenge:
+      FriendChallengeSheet(
+        accountModel: accountModel,
+        playerBases: model.playerBases,
+        playerPartyId: model.activeParty.id,
+        playerLook: model.playerLook,
+        playerStageLook: model.playerStageLook
+      )
     case .blockedPlayers:
       BlockedPlayersSheet(model: accountModel)
     case .reportPlayer(let userId, let username):

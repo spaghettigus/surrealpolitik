@@ -23,6 +23,7 @@ struct SurrealpolitikApp: App {
         switch newPhase {
         case .background:
           composition.flowModel.handleAppBackground()
+          composition.accountModel.handleAppBackground()
         case .active:
           #if DEBUG
             if MatchLaunchConfiguration.fromProcessArguments().initialStage != nil {
@@ -30,6 +31,7 @@ struct SurrealpolitikApp: App {
             }
           #endif
           composition.flowModel.handleAppForeground()
+          composition.accountModel.handleAppForeground()
           Task {
             await composition.accountModel.refreshSessionOnForeground()
             await composition.passModel.refresh()
@@ -45,7 +47,8 @@ struct SurrealpolitikApp: App {
     fileprivate static func isStaticDebugVisualStage(_ stage: String) -> Bool {
       stage.hasPrefix("online-") || stage.hasPrefix("league-") || stage.hasPrefix("pass-")
         || stage.hasPrefix("stage3d-") || stage == "debate-v4-stakes"
-        || stage == "debate-rival-card"
+        || stage == "debate-rival-card" || stage == "debate-general-election"
+        || stage == "debate-party-primary" || stage == "result-election"
     }
   #endif
 }
@@ -185,6 +188,27 @@ private final class AppComposition {
       Task {
         await pass?.refresh()
       }
+    }
+    flow.onConfirmPartyRemote = { [weak account] partyId, bases in
+      guard let account else { return .failure(.missingSessionToken) }
+      if account.isSignedIn {
+        return await account.switchPartyRemote(partyId: partyId, bases: bases)
+      }
+      if account.hasOfflineStoredSession {
+        return .failure(
+          .transportFailed(
+            "You are offline with a signed-in account. Reconnect before updating your seasonal party ticket."
+          )
+        )
+      }
+      return .failure(.missingSessionToken)
+    }
+    flow.describePartySwitchError = { [weak account] error in
+      account?.describePartySwitchError(error)
+        ?? "Could not update your political party right now."
+    }
+    account.onPartySwitched = { [weak league] _ in
+      league?.invalidateAfterMatch()
     }
     account.onActiveMatchDetected = { [weak flow] _ in
       flow?.reconnectToActiveOnlineMatch()

@@ -340,7 +340,8 @@ public final class OnlineMatchDriver: MatchDriving {
       opponentComputerDifficulty: board.opponentComputerDifficulty,
       series: board.series?.visibleSeries,
       opponentReportCard: board.opponentReportCard,
-      opponentStageLook: board.opponentStageLook
+      opponentStageLook: board.opponentStageLook,
+      electionBanner: board.electionBanner
     )
   }
 
@@ -378,7 +379,8 @@ public final class OnlineMatchDriver: MatchDriving {
       yourRating: finished.yourRating,
       series: finished.series?.visibleSeries,
       rematchWindowMs: finished.rematchWindowMs,
-      opponentIsComputer: finished.opponentIsComputer
+      opponentIsComputer: finished.opponentIsComputer,
+      electionResult: finished.electionResult
     )
   }
 

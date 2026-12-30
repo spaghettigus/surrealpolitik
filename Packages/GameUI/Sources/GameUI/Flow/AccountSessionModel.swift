@@ -2,6 +2,7 @@ import AuthenticationServices
 import CryptoKit
 import Foundation
 import GameClient
+import GameCore
 import Observation
 
 /// Signed-in account state for online play.
@@ -16,6 +17,7 @@ public nonisolated enum AccountModal: Equatable, Sendable {
   case username
   case consent
   case account
+  case friendChallenge
   case blockedPlayers
   case reportPlayer(userId: UUID, username: String?)
   case deleteConfirm
@@ -113,7 +115,13 @@ public final class AccountSessionModel {
   public private(set) var bannerNotice: String?
   public private(set) var pendingOnlinePlay: Bool = false
   public private(set) var pendingLeagueOpen: Bool = false
+  public private(set) var pendingFriendChallenge: Bool = false
   public private(set) var blockedPlayers: [ClientBlockedPlayer] = []
+  public private(set) var activeFriendChallenge: ClientCreatedFriendChallenge?
+  public private(set) var friendChallengeStatus: ClientFriendChallengeStatusSnapshot?
+  public private(set) var isPollingFriendChallenge: Bool = false
+  public private(set) var friendChallengeNotice: String?
+  public private(set) var partySwitchStatus: ClientPartySwitchStatus?
 
   private let accountClient: AccountHTTPClient
   private let tokenStore: any TokenStoring
@@ -124,12 +132,17 @@ public final class AccountSessionModel {
   private var pendingNonce: String?
   private var challengeGeneration: UInt64 = 0
   private var sessionGeneration: UInt64 = 0
+  private var friendChallengeGeneration: UInt64 = 0
+  private var friendChallengeETag: String?
+  private var isAppInForeground: Bool = true
   private var challengeTask: Task<Void, Never>?
+  private var friendChallengePollTask: Task<Void, Never>?
   private var postMatchRefreshTask: Task<Void, Never>?
 
   public var onReadyToQueueOnline: (@MainActor () -> Void)?
   public var onReadyToOpenLeague: (@MainActor () -> Void)?
   public var onActiveMatchDetected: (@MainActor (UUID) -> Void)?
+  public var onPartySwitched: (@MainActor (String) -> Void)?
   public var onSignedIn: (@MainActor () -> Void)?
   public var onSignedOut: (@MainActor () -> Void)?
 
@@ -250,6 +263,17 @@ public final class AccountSessionModel {
     modalErrorMessage = nil
     pendingOnlinePlay = true
     pendingLeagueOpen = false
+    pendingFriendChallenge = false
+    advanceOnboardingOrQueue()
+  }
+
+  /// Routes `Challenge Friend` through Sign In -> Stage Name -> Consent if missing, then opens the sheet.
+  public func requestFriendChallenge() {
+    modalErrorMessage = nil
+    friendChallengeNotice = nil
+    pendingOnlinePlay = false
+    pendingLeagueOpen = false
+    pendingFriendChallenge = true
     advanceOnboardingOrQueue()
   }
 
@@ -257,6 +281,7 @@ public final class AccountSessionModel {
   public func requestOpenLeague() {
     modalErrorMessage = nil
     pendingOnlinePlay = false
+    pendingFriendChallenge = false
     if isSignedIn {
       pendingLeagueOpen = false
       onReadyToOpenLeague?()
@@ -273,6 +298,7 @@ public final class AccountSessionModel {
     modalErrorMessage = nil
     pendingOnlinePlay = false
     pendingLeagueOpen = false
+    pendingFriendChallenge = false
     if isSignedIn || hasOfflineStoredSession {
       activeModal = .account
     } else {
@@ -400,8 +426,389 @@ public final class AccountSessionModel {
     }
   }
 
+  // MARK: - Friend Challenges (Stateless HTTP + Foreground-Only Conditional Polling)
+
+  public func createFriendChallenge(
+    bases: CategoryBaseProfile,
+    partyId: String,
+    look: CandidateLook,
+    stageLook: StageLook?
+  ) async {
+    guard isSignedIn else { return }
+    let generation = sessionGeneration
+    isWorking = true
+    modalErrorMessage = nil
+    friendChallengeNotice = nil
+    stopFriendChallengePolling()
+    defer {
+      if generation == sessionGeneration {
+        isWorking = false
+      }
+    }
+    do {
+      let created = try await accountClient.createFriendChallenge(
+        bases: bases,
+        partyId: partyId,
+        look: look,
+        stageLook: stageLook
+      )
+      guard generation == sessionGeneration else { return }
+      activeFriendChallenge = created
+      friendChallengeStatus = ClientFriendChallengeStatusSnapshot(
+        code: created.code,
+        status: .open,
+        expiresAt: created.expiresAt,
+        matchId: nil,
+        efficiencyBps: created.starterEfficiencyBps,
+        efficiencyTier: created.starterEfficiencyTier,
+        challengerUsername: account?.username,
+        challengerPartyId: partyId
+      )
+      friendChallengeETag = nil
+      startForegroundChallengePolling()
+    } catch {
+      guard generation == sessionGeneration else { return }
+      await handleAccountMutationError(error)
+    }
+  }
+
+  /// Performs one conditional `GET /v1/challenges/:code` poll (`If-None-Match` -> 304).
+  /// Never runs in the background or when the sheet is closed (preserves Idle Zero-Socket Invariant).
+  public func pollActiveFriendChallengeOnce() async {
+    guard isSignedIn, activeModal == .friendChallenge, let active = activeFriendChallenge else {
+      stopFriendChallengePolling()
+      return
+    }
+    let sessionGen = sessionGeneration
+    let pollGen = friendChallengeGeneration
+    do {
+      let result = try await accountClient.fetchFriendChallengeStatus(
+        code: active.code,
+        ifNoneMatch: friendChallengeETag
+      )
+      guard sessionGen == sessionGeneration, pollGen == friendChallengeGeneration else { return }
+      switch result {
+      case .notModified:
+        return
+      case .updated(let snapshot, let etag):
+        friendChallengeStatus = snapshot
+        if let etag { friendChallengeETag = etag }
+        switch snapshot.status {
+        case .accepted:
+          stopFriendChallengePolling()
+          activeFriendChallenge = nil
+          activeModal = nil
+          if let matchId = snapshot.matchId {
+            onActiveMatchDetected?(matchId)
+          }
+        case .expired:
+          stopFriendChallengePolling()
+          activeFriendChallenge = nil
+          friendChallengeNotice = "Your challenge code expired. Issue a fresh code to play."
+        case .cancelled:
+          stopFriendChallengePolling()
+          activeFriendChallenge = nil
+          friendChallengeNotice = "That challenge was cancelled."
+        case .open, .unknown:
+          break
+        }
+      }
+    } catch {
+      guard sessionGen == sessionGeneration, pollGen == friendChallengeGeneration else { return }
+      if case .server(let statusCode, _, _, _) = error, statusCode == 401 {
+        stopFriendChallengePolling()
+        await clearLocalSession(
+          notice: "Your session expired. Sign in again to play online."
+        )
+      } else if case .server(_, let code, _, _) = error, code == .challengeNotFound {
+        stopFriendChallengePolling()
+        activeFriendChallenge = nil
+        friendChallengeNotice = "That challenge code is no longer active."
+      }
+    }
+  }
+
+  public func startForegroundChallengePolling(immediate: Bool = false) {
+    guard isAppInForeground, activeFriendChallenge != nil, activeModal == .friendChallenge else {
+      return
+    }
+    stopFriendChallengePolling()
+    friendChallengeGeneration &+= 1
+    let pollGen = friendChallengeGeneration
+    isPollingFriendChallenge = true
+    friendChallengePollTask = Task { [weak self] in
+      if immediate, let self, !Task.isCancelled,
+        self.friendChallengeGeneration == pollGen,
+        self.isAppInForeground,
+        self.activeModal == .friendChallenge,
+        self.activeFriendChallenge != nil
+      {
+        await self.pollActiveFriendChallengeOnce()
+      }
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(3))
+        guard !Task.isCancelled, let self else { break }
+        guard self.friendChallengeGeneration == pollGen,
+          self.isAppInForeground,
+          self.activeModal == .friendChallenge,
+          self.activeFriendChallenge != nil
+        else { break }
+        await self.pollActiveFriendChallengeOnce()
+      }
+      if let self, self.friendChallengeGeneration == pollGen {
+        self.isPollingFriendChallenge = false
+      }
+    }
+  }
+
+  public func stopFriendChallengePolling() {
+    friendChallengeGeneration &+= 1
+    friendChallengePollTask?.cancel()
+    friendChallengePollTask = nil
+    isPollingFriendChallenge = false
+  }
+
+  public func cancelActiveFriendChallenge() async {
+    guard let code = activeFriendChallenge?.code else { return }
+    stopFriendChallengePolling()
+    let generation = sessionGeneration
+    isWorking = true
+    modalErrorMessage = nil
+    defer {
+      if generation == sessionGeneration {
+        isWorking = false
+      }
+    }
+    do {
+      try await accountClient.cancelFriendChallenge(code: code)
+      guard generation == sessionGeneration else { return }
+      activeFriendChallenge = nil
+      friendChallengeStatus = nil
+      friendChallengeETag = nil
+      friendChallengeNotice = "Challenge cancelled."
+    } catch {
+      guard generation == sessionGeneration else { return }
+      if case .server(_, let serverCode, _, _) = error, serverCode == .challengeNotFound {
+        if let matchedId = await probeAcceptedMatchAfterCancelMiss(
+          code: code, generation: generation)
+        {
+          guard generation == sessionGeneration else { return }
+          resetFriendChallengeState(closeModalIfOpen: true)
+          onActiveMatchDetected?(matchedId)
+          return
+        }
+        guard generation == sessionGeneration else { return }
+        activeFriendChallenge = nil
+        friendChallengeStatus = nil
+        friendChallengeETag = nil
+        friendChallengeNotice = "Challenge already closed."
+      } else {
+        await handleAccountMutationError(error)
+        if generation == sessionGeneration,
+          activeFriendChallenge != nil,
+          activeModal == .friendChallenge
+        {
+          startForegroundChallengePolling()
+        }
+      }
+    }
+  }
+
+  private func probeAcceptedMatchAfterCancelMiss(code: String, generation: UInt64) async -> UUID? {
+    if let polled = try? await accountClient.fetchFriendChallengeStatus(
+      code: code, ifNoneMatch: nil),
+      generation == sessionGeneration,
+      case .updated(let snapshot, _) = polled,
+      snapshot.status == .accepted,
+      let matchId = snapshot.matchId
+    {
+      return matchId
+    }
+    if let refreshed = try? await accountClient.fetchAccount(),
+      generation == sessionGeneration
+    {
+      sessionState = .signedIn(refreshed)
+      if let activeMatchId = refreshed.activeMatchId {
+        return activeMatchId
+      }
+    }
+    return nil
+  }
+
+  public func acceptFriendChallenge(
+    rawCode: String,
+    bases: CategoryBaseProfile,
+    partyId: String,
+    look: CandidateLook,
+    stageLook: StageLook?
+  ) async {
+    guard isSignedIn else { return }
+    guard let normalized = FriendInviteCode(normalizing: rawCode)?.value else {
+      modalErrorMessage =
+        "Enter a valid 6-character code (letters and digits 2-9, no vowels or 0/1)."
+      return
+    }
+    stopFriendChallengePolling()
+    let generation = sessionGeneration
+    isWorking = true
+    modalErrorMessage = nil
+    friendChallengeNotice = nil
+    defer {
+      if generation == sessionGeneration {
+        isWorking = false
+      }
+    }
+    do {
+      let accepted = try await accountClient.acceptFriendChallenge(
+        code: normalized,
+        bases: bases,
+        partyId: partyId,
+        look: look,
+        stageLook: stageLook
+      )
+      guard generation == sessionGeneration else { return }
+      resetFriendChallengeState(closeModalIfOpen: true)
+      onActiveMatchDetected?(accepted.matchId)
+    } catch {
+      guard generation == sessionGeneration else { return }
+      await handleAccountMutationError(error)
+      if generation == sessionGeneration,
+        activeFriendChallenge != nil,
+        activeModal == .friendChallenge
+      {
+        startForegroundChallengePolling()
+      }
+    }
+  }
+
+  // MARK: - Server-Backed Anti-Carpetbagger Party Switch
+
+  public func refreshPartySwitchStatusIfSignedIn() async {
+    guard isSignedIn else { return }
+    let generation = sessionGeneration
+    do {
+      let standings = try await accountClient.fetchElectionStandings(seasonId: nil)
+      guard generation == sessionGeneration else { return }
+      partySwitchStatus = standings.partySwitchStatus
+    } catch {
+      // Non-fatal preview hint; actual PUT /v1/account/party enforces server authority.
+    }
+  }
+
+  public func switchPartyRemote(
+    partyId: String,
+    bases: CategoryBaseProfile
+  ) async -> Result<ClientSwitchPartyResult, ClientHTTPError> {
+    guard isSignedIn else { return .failure(.missingSessionToken) }
+    let generation = sessionGeneration
+    let priorPartyId = account?.partyId
+    isWorking = true
+    defer {
+      if generation == sessionGeneration {
+        isWorking = false
+      }
+    }
+    do {
+      let result = try await accountClient.switchParty(partyId: partyId, bases: bases)
+      guard generation == sessionGeneration else { return .failure(.missingSessionToken) }
+      partySwitchStatus = result.partySwitchStatus
+      if case .signedIn(let current) = sessionState {
+        sessionState = .signedIn(
+          ClientAccount(
+            userId: current.userId,
+            username: current.username,
+            usernameNextChangeAt: current.usernameNextChangeAt,
+            currentSeasonElo: current.currentSeasonElo,
+            lifetimeBestElo: current.lifetimeBestElo,
+            consentVersion: current.consentVersion,
+            requiredConsentVersion: current.requiredConsentVersion,
+            activeMatchId: current.activeMatchId,
+            lastMatch: current.lastMatch,
+            badges: current.badges,
+            partyId: result.partyId
+          )
+        )
+      }
+      if result.switchKind == "reinstated" {
+        bannerNotice =
+          "Party reinstated for online play. Personal Rating is active; Party Electoral Votes resume next quarter."
+      }
+      onPartySwitched?(result.partyId)
+      return .success(result)
+    } catch {
+      guard generation == sessionGeneration else { return .failure(.missingSessionToken) }
+      if case .server(let statusCode, let code, _, _) = error,
+        statusCode == 401
+          || code == .unauthorized || code == .invalidToken
+      {
+        await clearLocalSession(
+          notice: "Your session expired. Sign in again to switch parties."
+        )
+        return .failure(error)
+      }
+      if case .server(_, let code, _, _) = error, code == .partySwitchDenied {
+        // Server checks `currentPartyId == targetPartyId` first (`.deniedSameParty`), even during
+        // the filing freeze or after the mid-season switch is spent. Keeping the same party lets
+        // players refine their 7 personal category bases without consuming or blocking a switch.
+        let fallbackStatus =
+          partySwitchStatus
+          ?? ClientPartySwitchStatus(
+            canSwitch: false,
+            denialReason: nil,
+            graceSwitchUsed: false,
+            midSeasonSwitchCount: 0,
+            filingFreezeActive: false,
+            daysUntilRollover: 0,
+            frontrunnerPartyId: nil
+          )
+        if priorPartyId == partyId {
+          return .success(
+            ClientSwitchPartyResult(
+              partyId: partyId,
+              switchKind: "retained",
+              partySwitchStatus: fallbackStatus
+            )
+          )
+        }
+        // Cross-device safeguard: if another device already switched to `partyId`, confirm via
+        // account fetch before reporting a switch denial.
+        if let refreshed = try? await accountClient.fetchAccount(),
+          generation == sessionGeneration,
+          refreshed.partyId == partyId
+        {
+          sessionState = .signedIn(refreshed)
+          return .success(
+            ClientSwitchPartyResult(
+              partyId: partyId,
+              switchKind: "retained",
+              partySwitchStatus: fallbackStatus
+            )
+          )
+        }
+      }
+      return .failure(error)
+    }
+  }
+
+  public func describePartySwitchError(_ error: ClientHTTPError) -> String {
+    describe(error)
+  }
+
+  public func handleAppBackground() {
+    isAppInForeground = false
+    stopFriendChallengePolling()
+  }
+
+  public func handleAppForeground() {
+    isAppInForeground = true
+    if activeModal == .friendChallenge, activeFriendChallenge != nil {
+      startForegroundChallengePolling(immediate: true)
+    }
+  }
+
   public func dismissModal() {
     guard !isBarrierDismissDisabled else { return }
+    stopFriendChallengePolling()
     challengeGeneration &+= 1
     challengeTask?.cancel()
     challengeTask = nil
@@ -409,8 +816,10 @@ public final class AccountSessionModel {
     pendingNonce = nil
     signInHashedNonce = nil
     modalErrorMessage = nil
+    friendChallengeNotice = nil
     pendingOnlinePlay = false
     pendingLeagueOpen = false
+    pendingFriendChallenge = false
     activeModal = nil
   }
 
@@ -453,8 +862,7 @@ public final class AccountSessionModel {
     guard let existingToken, !existingToken.isEmpty else {
       hasOfflineStoredSession = false
       if isSignedIn {
-        postMatchRefreshTask?.cancel()
-        postMatchRefreshTask = nil
+        resetSessionScopedState()
         sessionState = .signedOut
         onSignedOut?()
       }
@@ -484,6 +892,7 @@ public final class AccountSessionModel {
       hasOfflineStoredSession = false
       sessionState = .signedIn(fetched)
       if let activeMatchId = fetched.activeMatchId {
+        resetFriendChallengeState(closeModalIfOpen: true)
         onActiveMatchDetected?(activeMatchId)
       }
     } catch let error {
@@ -492,8 +901,7 @@ public final class AccountSessionModel {
           notice: "Your session expired. Sign in again to play online."
         )
       } else if case .missingSessionToken = error {
-        postMatchRefreshTask?.cancel()
-        postMatchRefreshTask = nil
+        resetSessionScopedState()
         hasOfflineStoredSession = false
         sessionState = .signedOut
         onSignedOut?()
@@ -573,7 +981,7 @@ public final class AccountSessionModel {
       sessionState = .signedIn(session.account)
       isWorking = false
       onSignedIn?()
-      if pendingOnlinePlay {
+      if pendingOnlinePlay || pendingFriendChallenge {
         advanceOnboardingOrQueue()
       } else if pendingLeagueOpen {
         pendingLeagueOpen = false
@@ -620,7 +1028,7 @@ public final class AccountSessionModel {
     do {
       let updated = try await accountClient.updateUsername(trimmed)
       sessionState = .signedIn(updated)
-      if pendingOnlinePlay {
+      if pendingOnlinePlay || pendingFriendChallenge {
         advanceOnboardingOrQueue()
       } else {
         activeModal = .account
@@ -641,7 +1049,7 @@ public final class AccountSessionModel {
     do {
       let updated = try await accountClient.acceptConsent(version: account.requiredConsentVersion)
       sessionState = .signedIn(updated)
-      if pendingOnlinePlay {
+      if pendingOnlinePlay || pendingFriendChallenge {
         advanceOnboardingOrQueue()
       } else {
         activeModal = nil
@@ -690,15 +1098,9 @@ public final class AccountSessionModel {
       bannerNotice = "Signed out, but could not clear Apple ID verification state from Keychain."
     }
 
-    postMatchRefreshTask?.cancel()
-    postMatchRefreshTask = nil
-    sessionGeneration &+= 1
-    blockedPlayers = []
+    resetSessionScopedState()
     hasOfflineStoredSession = false
-    pendingOnlinePlay = false
-    pendingLeagueOpen = false
     sessionState = .signedOut
-    activeModal = nil
     onSignedOut?()
   }
 
@@ -747,15 +1149,9 @@ public final class AccountSessionModel {
         "Your account was deleted, but this device's Keychain could not be cleared."
     }
 
-    postMatchRefreshTask?.cancel()
-    postMatchRefreshTask = nil
-    sessionGeneration &+= 1
-    blockedPlayers = []
+    resetSessionScopedState()
     hasOfflineStoredSession = false
-    pendingOnlinePlay = false
-    pendingLeagueOpen = false
     sessionState = .signedOut
-    isWorking = false
     activeModal = .deleteReceipt
     onSignedOut?()
   }
@@ -777,7 +1173,8 @@ public final class AccountSessionModel {
       requiredConsentVersion: current.requiredConsentVersion,
       activeMatchId: nil,
       lastMatch: current.lastMatch,
-      badges: current.badges
+      badges: current.badges,
+      partyId: current.partyId
     )
     sessionState = .signedIn(updated)
 
@@ -890,11 +1287,36 @@ public final class AccountSessionModel {
       case "online-home", "online-queue", "online-queue-closing", "online-queue-computer",
         "online-debate", "online-reconnecting", "online-forfeit-confirm",
         "online-result-forfeit", "online-result-elo", "online-result-rematch",
-        "debate-v4-stakes", "debate-rival-card", "league-standings", "league-unranked",
+        "debate-v4-stakes", "debate-rival-card", "debate-general-election",
+        "debate-party-primary", "result-election", "league-election",
+        "league-standings", "league-unranked",
         "league-hall", "league-hall-closing", "league-matrix", "league-loyalty",
         "league-parts", "league-privacy-gate", "league-stats", "league-player-profile":
         sessionState = .signedIn(sampleSignedIn)
         activeModal = nil
+      case "online-friend-challenge":
+        sessionState = .signedIn(sampleSignedIn)
+        activeFriendChallenge = ClientCreatedFriendChallenge(
+          code: "K7M9PX",
+          shareUrl: "https://surrealpolitik.app/c/K7M9PX",
+          expiresAt: nowProvider().addingTimeInterval(14 * 60),
+          starterEfficiencyBps: 10_000,
+          starterEfficiencyTier: .full,
+          weeklyFriendMatchesUsed: 4,
+          weeklyFullCap: 10,
+          weeklyHardCap: 22
+        )
+        friendChallengeStatus = ClientFriendChallengeStatusSnapshot(
+          code: "K7M9PX",
+          status: .open,
+          expiresAt: nowProvider().addingTimeInterval(14 * 60),
+          matchId: nil,
+          efficiencyBps: 10_000,
+          efficiencyTier: .full,
+          challengerUsername: "BaronessVex",
+          challengerPartyId: PoliticalPartyCatalog.hornedUpID
+        )
+        activeModal = .friendChallenge
       case "online-report-player":
         sessionState = .signedIn(sampleSignedIn)
         activeModal = .reportPlayer(
@@ -962,6 +1384,11 @@ public final class AccountSessionModel {
       activeModal = .consent
       return
     }
+    if pendingFriendChallenge {
+      pendingFriendChallenge = false
+      activeModal = .friendChallenge
+      return
+    }
     activeModal = nil
     pendingOnlinePlay = false
     onReadyToQueueOnline?()
@@ -975,6 +1402,35 @@ public final class AccountSessionModel {
       return
     }
     modalErrorMessage = describe(error)
+  }
+
+  private func resetFriendChallengeState(closeModalIfOpen: Bool) {
+    stopFriendChallengePolling()
+    activeFriendChallenge = nil
+    friendChallengeStatus = nil
+    friendChallengeETag = nil
+    friendChallengeNotice = nil
+    if closeModalIfOpen && activeModal == .friendChallenge {
+      activeModal = nil
+    }
+  }
+
+  private func resetSessionScopedState() {
+    postMatchRefreshTask?.cancel()
+    postMatchRefreshTask = nil
+    stopFriendChallengePolling()
+    sessionGeneration &+= 1
+    isWorking = false
+    blockedPlayers = []
+    activeFriendChallenge = nil
+    friendChallengeStatus = nil
+    friendChallengeETag = nil
+    friendChallengeNotice = nil
+    partySwitchStatus = nil
+    pendingOnlinePlay = false
+    pendingLeagueOpen = false
+    pendingFriendChallenge = false
+    activeModal = nil
   }
 
   private func clearLocalSession(notice: String) async {
@@ -991,13 +1447,7 @@ public final class AccountSessionModel {
       appleClearFailed = true
     }
 
-    postMatchRefreshTask?.cancel()
-    postMatchRefreshTask = nil
-    sessionGeneration &+= 1
-    isWorking = false
-    blockedPlayers = []
-    pendingOnlinePlay = false
-    activeModal = nil
+    resetSessionScopedState()
     if tokenClearFailed {
       hasOfflineStoredSession = true
       bannerNotice = "Could not clear your saved session from Keychain on this device."
@@ -1068,6 +1518,18 @@ public final class AccountSessionModel {
         return "You have already reported this candidate."
       case .userBlocked:
         return "You have blocked that candidate."
+      case .challengeNotFound:
+        return "Challenge code not found or no longer active."
+      case .challengeExpired:
+        return "That friend challenge code has expired."
+      case .cannotChallengeSelf:
+        return "You cannot accept your own challenge code."
+      case .filingFreezeActive:
+        return "Party switching is locked during the final 14 days of the season."
+      case .frontrunnerEmbargo:
+        return "You cannot switch into the leading #1 party after Day 7."
+      case .partySwitchDenied:
+        return "Your seasonal party switch is not available right now."
       case .internalError, .unknown:
         return message ?? "Something went wrong. Please try again."
       }

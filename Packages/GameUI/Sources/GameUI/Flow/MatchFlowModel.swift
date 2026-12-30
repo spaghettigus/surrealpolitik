@@ -317,6 +317,7 @@ public final class MatchFlowModel {
   public var errorMessage: String? {
     let parts = [
       gameplayErrorMessage,
+      partySelectionError,
       lookPersistenceError,
       stagePersistenceError,
       profilePersistenceError,
@@ -344,6 +345,10 @@ public final class MatchFlowModel {
   public private(set) var rematchStatusNotice: String?
   public private(set) var isRematchUnavailable: Bool = false
   public private(set) var isShowingRivalReportCard: Bool = false
+  public private(set) var isShowingElectionSplash: Bool = false
+  public private(set) var electionSplashAutoDismissDuration: Duration? = .seconds(4.5)
+  public private(set) var isSubmittingPartySelection: Bool = false
+  public private(set) var partySelectionError: String?
 
   // Monotonic VoiceOver announcement trigger (posted by SwiftUI views via AccessibilityNotification)
   public private(set) var accessibilityAnnouncementCount: Int = 0
@@ -372,6 +377,13 @@ public final class MatchFlowModel {
 
   public var currentLifetimeBestElo: (@MainActor () -> Int?)?
   public var onOnlineMatchFinished: (@MainActor (ClientRatingChange) -> Void)?
+  public var onConfirmPartyRemote:
+    (
+      @MainActor (String, CategoryBaseProfile) async -> Result<
+        ClientSwitchPartyResult, ClientHTTPError
+      >
+    )?
+  public var describePartySwitchError: (@MainActor (ClientHTTPError) -> String)?
 
   public var rules: RuleSet {
     board?.rules ?? defaultRules
@@ -392,6 +404,9 @@ public final class MatchFlowModel {
   private var isForfeitingOnlineMatch: Bool = false
   private var didEditLookInCustomizer: Bool = false
   private var didEditStageInCustomizer: Bool = false
+  private var hasPresentedElectionSplashForMatch: Bool = false
+  private var partySwitchTask: Task<Void, Never>?
+  private var partySwitchGeneration: UInt64 = 0
 
   private var activeDriver: any MatchDriving {
     isOnlineSession ? (onlineDriver ?? driver) : driver
@@ -1323,12 +1338,14 @@ public final class MatchFlowModel {
 
   public func dismissError() {
     gameplayErrorMessage = nil
+    partySelectionError = nil
     lookPersistenceError = nil
     stagePersistenceError = nil
     profilePersistenceError = nil
   }
 
   public func openAlignmentQuiz(questionsPerCategory: Int = 3) {
+    cancelPendingPartySwitch()
     // 21 satirical dilemmas (3 per political arena across all 7 categories) with blind shuffled choices.
     var questions: [AlignmentQuizQuestion] = []
     for category in TopicCategory.allCases {
@@ -1340,6 +1357,7 @@ public final class MatchFlowModel {
     quizAnswers = [:]
     latestQuizEvaluation = nil
     selectedPartyIdInReveal = nil
+    partySelectionError = nil
     soundPlayer.play(.paperRustle)
     screen = .quiz
   }
@@ -1386,6 +1404,18 @@ public final class MatchFlowModel {
     soundPlayer.play(.wheelClick)
   }
 
+  public func dismissElectionSplash() {
+    isShowingElectionSplash = false
+    soundPlayer.play(.buttonTick)
+  }
+
+  private func cancelPendingPartySwitch() {
+    partySwitchGeneration &+= 1
+    partySwitchTask?.cancel()
+    partySwitchTask = nil
+    isSubmittingPartySelection = false
+  }
+
   public func confirmPartySelectionAndFinishQuiz() {
     guard let eval = latestQuizEvaluation else {
       screen = .home
@@ -1395,6 +1425,47 @@ public final class MatchFlowModel {
       partyId: selectedPartyIdInReveal,
       for: eval.profile
     ).id
+
+    if let onConfirmPartyRemote {
+      guard !isSubmittingPartySelection else { return }
+      partySwitchGeneration &+= 1
+      let generation = partySwitchGeneration
+      partySwitchTask?.cancel()
+      isSubmittingPartySelection = true
+      partySelectionError = nil
+      partySwitchTask = Task { [weak self] in
+        guard let self else { return }
+        let result = await onConfirmPartyRemote(chosenId, eval.profile)
+        guard !Task.isCancelled, self.partySwitchGeneration == generation else { return }
+        self.isSubmittingPartySelection = false
+        guard self.screen == .quizResult else { return }
+        switch result {
+        case .success:
+          self.playerBases = eval.profile
+          self.playerPartyId = chosenId
+          self.persistBaseProfile()
+          self.profileStore.savePartyId(chosenId, accountKey: self.accountKey)
+          self.soundPlayer.play(.victoryFanfare)
+          self.screen = .home
+        case .failure(let error):
+          if case .missingSessionToken = error {
+            self.playerBases = eval.profile
+            self.playerPartyId = chosenId
+            self.persistBaseProfile()
+            self.profileStore.savePartyId(chosenId, accountKey: self.accountKey)
+            self.soundPlayer.play(.victoryFanfare)
+            self.screen = .home
+          } else {
+            self.partySelectionError =
+              self.describePartySwitchError?(error)
+              ?? "Could not update your political party right now."
+            self.soundPlayer.play(.errorNotice)
+          }
+        }
+      }
+      return
+    }
+
     playerBases = eval.profile
     playerPartyId = chosenId
     persistBaseProfile()
@@ -1404,6 +1475,7 @@ public final class MatchFlowModel {
   }
 
   public func retakeQuizFromReveal() {
+    guard !isSubmittingPartySelection else { return }
     openAlignmentQuiz()
   }
 
@@ -1417,6 +1489,7 @@ public final class MatchFlowModel {
   }
 
   public func exitQuizToHome() {
+    cancelPendingPartySwitch()
     soundPlayer.play(.paperRustle)
     screen = .home
   }
@@ -1453,6 +1526,8 @@ public final class MatchFlowModel {
     isShowingForfeitConfirm = false
     isForfeitingOnlineMatch = false
     connectionStoppedNotice = nil
+    hasPresentedElectionSplashForMatch = false
+    isShowingElectionSplash = false
     clearRematchState()
     let matchRules: RuleSet =
       (assistiveTimer && defaultRules.targetHalfPoints != nil)
@@ -1517,6 +1592,8 @@ public final class MatchFlowModel {
     isForfeitingOnlineMatch = false
     connectionStoppedNotice = nil
     gameplayErrorMessage = nil
+    hasPresentedElectionSplashForMatch = false
+    isShowingElectionSplash = false
     queueProgress = QueueProgress(waitedMs: 0, ratingBracket: 100)
     soundPlayer.play(.paperRustle)
     onlineDriver.begin(
@@ -1569,6 +1646,8 @@ public final class MatchFlowModel {
         connectionStoppedNotice = nil
         board = nil
         clearMatchProgress()
+        hasPresentedElectionSplashForMatch = false
+        isShowingElectionSplash = false
         isShowingRoadmap = false
         gameplayErrorMessage = "Left the debate while offline."
         screen = .home
@@ -1599,6 +1678,8 @@ public final class MatchFlowModel {
     isOnlineSession = true
     isSearchingOnline = false
     connectionStoppedNotice = nil
+    hasPresentedElectionSplashForMatch = false
+    isShowingElectionSplash = false
     online.reconnectToActiveMatch()
   }
 
@@ -1615,6 +1696,7 @@ public final class MatchFlowModel {
   }
 
   public func handleOnlineSessionTerminated() {
+    cancelPendingPartySwitch()
     isOnlineSession = false
     onlineDriver?.leave()
     isSearchingOnline = false
@@ -1623,6 +1705,8 @@ public final class MatchFlowModel {
     connectionStoppedNotice = nil
     board = nil
     clearMatchProgress()
+    hasPresentedElectionSplashForMatch = false
+    isShowingElectionSplash = false
     isShowingRoadmap = false
     screen = .home
   }
@@ -1645,6 +1729,9 @@ public final class MatchFlowModel {
   /// - Tapping an unfocused active slice previews its matchups & next-turn rotation (with 250ms guard).
   /// - Tapping the already-focused slice (once the 250ms guard elapses) immediately casts it!
   public func tapPinwheelSlice(_ ideology: Ideology) {
+    if isShowingElectionSplash {
+      isShowingElectionSplash = false
+    }
     guard !isRevealingTurn else { return }
     guard availableOptions.contains(ideology) else {
       soundPlayer.play(.buttonTick)
@@ -1750,6 +1837,8 @@ public final class MatchFlowModel {
     board = nil
     clearMatchProgress()
     clearRematchState()
+    hasPresentedElectionSplashForMatch = false
+    isShowingElectionSplash = false
     isShowingRoadmap = false
     gameplayErrorMessage = nil
     soundPlayer.play(.paperRustle)
@@ -1779,6 +1868,11 @@ public final class MatchFlowModel {
       rematchSeries = newBoard.series
       replaceBoard(with: newBoard)
       isShowingRoadmap = false
+      electionSplashAutoDismissDuration = .seconds(4.5)
+      let shouldShowSplash =
+        newBoard.isOnline && newBoard.electionBanner != nil && newBoard.visibleState.history.isEmpty
+      hasPresentedElectionSplashForMatch = shouldShowSplash
+      isShowingElectionSplash = shouldShowSplash
       screen = .debate
       if (newBoard.series?.gameNumber ?? 1) > 1 {
         soundPlayer.play(.victoryFanfare)
@@ -1793,6 +1887,15 @@ public final class MatchFlowModel {
         rematchSeries = newBoard.series
       }
       replaceBoard(with: newBoard)
+      electionSplashAutoDismissDuration = .seconds(4.5)
+      if newBoard.isOnline && newBoard.electionBanner != nil
+        && !hasPresentedElectionSplashForMatch && newBoard.visibleState.history.isEmpty
+      {
+        hasPresentedElectionSplashForMatch = true
+        isShowingElectionSplash = true
+      } else if !newBoard.visibleState.history.isEmpty || newBoard.electionBanner == nil {
+        isShowingElectionSplash = false
+      }
       screen = .debate
 
     case .moveLocked(let turnIndex):
@@ -1810,6 +1913,7 @@ public final class MatchFlowModel {
       }
 
     case .resolved(let resolution, let newBoard):
+      isShowingElectionSplash = false
       replaceBoard(with: newBoard)
       reveal(resolution)
 
@@ -1817,6 +1921,8 @@ public final class MatchFlowModel {
       isSearchingOnline = false
       isShowingForfeitConfirm = false
       isForfeitingOnlineMatch = false
+      isShowingElectionSplash = false
+      hasPresentedElectionSplashForMatch = false
       connectionStoppedNotice = nil
       let previousBest =
         ending.previousLifetimeBestElo
@@ -1831,7 +1937,8 @@ public final class MatchFlowModel {
         previousLifetimeBestElo: previousBest,
         series: ending.series,
         rematchWindowMs: ending.rematchWindowMs,
-        opponentIsComputer: ending.opponentIsComputer
+        opponentIsComputer: ending.opponentIsComputer,
+        electionResult: ending.electionResult
       )
       rematchSeries = ending.series ?? rematchSeries
       if let windowMs = ending.rematchWindowMs, windowMs > 0 {
@@ -2356,7 +2463,9 @@ public final class MatchFlowModel {
         "debate-rival-card", "online-result-rematch":
         stageDebugOnlineDebate(stage)
       case "stage3d-quiz-blind", "stage3d-party-reveal", "stage3d-wheel-turn",
-        "stage3d-wheel-focused", "stage3d-wheel-bottom", "stage3d-home-party":
+        "stage3d-wheel-focused", "stage3d-wheel-bottom", "stage3d-home-party",
+        "league-election", "online-friend-challenge", "debate-general-election",
+        "debate-party-primary", "result-election":
         stageDebugTrack3D(stage)
     #endif
     default:
@@ -2687,6 +2796,136 @@ public final class MatchFlowModel {
         playerBases = splitTicketProfile
         playerPartyId = PoliticalPartyCatalog.taurineThicknecksID
         screen = .home
+
+      case "league-election":
+        playerBases = splitTicketProfile
+        playerPartyId = PoliticalPartyCatalog.hornedUpID
+        screen = .league
+
+      case "online-friend-challenge":
+        playerBases = splitTicketProfile
+        playerPartyId = PoliticalPartyCatalog.hornedUpID
+        screen = .home
+
+      case "debate-general-election", "debate-party-primary":
+        let isPrimary = stage == "debate-party-primary"
+        let yourPartyId = PoliticalPartyCatalog.hornedUpID
+        let oppPartyId =
+          isPrimary ? PoliticalPartyCatalog.hornedUpID : PoliticalPartyCatalog.taurineThicknecksID
+        let yourParty = PoliticalPartyCatalog.party(id: yourPartyId) ?? PoliticalPartyCatalog.all[0]
+        let oppParty = PoliticalPartyCatalog.party(id: oppPartyId) ?? PoliticalPartyCatalog.all[1]
+        let yourBases = splitTicketProfile
+        let oppBases =
+          isPrimary ? splitTicketProfile : CategoryBaseProfile.uniform(.conservative)
+        var rng = SeededRandomNumberGenerator(seed: 1926)
+        let schedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &rng)
+        let state = MatchState(
+          p1Bases: yourBases,
+          p2Bases: oppBases,
+          rules: .v5Online,
+          schedule: schedule,
+          p1PartyId: yourParty.id,
+          p2PartyId: oppParty.id,
+          p1PartyBases: yourParty.platformProfile(for: yourBases),
+          p2PartyBases: oppParty.platformProfile(for: oppBases)
+        )
+        let now = nowProvider()
+        let banner: ClientMatchElectionBanner =
+          isPrimary
+          ? ClientMatchElectionBanner(
+            context: .partyPrimary,
+            yourPartyRank: 6,
+            opponentPartyRank: 6,
+            winPartyVotes: 0,
+            lossPartyVotes: 0,
+            yourCaucusRank: 14,
+            opponentCaucusRank: 9
+          )
+          : ClientMatchElectionBanner(
+            context: .generalElection,
+            yourPartyRank: 6,
+            opponentPartyRank: 1,
+            winPartyVotes: 137,
+            lossPartyVotes: -14
+          )
+        let board = MatchBoard(
+          visibleState: state.visibleState(for: .playerOne),
+          rules: .v5Online,
+          opponentLook: .octopusDiva,
+          opponentName: "MadameVelvet",
+          yourUsername: "BaronessVex",
+          opponentUsername: "MadameVelvet",
+          deadline: TurnDeadline(
+            turnIndex: 0,
+            opensAt: now,
+            closesAt: now + .seconds(18),
+            limitMs: 20_000
+          ),
+          isOnline: true,
+          stage: activeMatchStage,
+          electionBanner: banner
+        )
+        playerBases = yourBases
+        playerPartyId = yourParty.id
+        isOnlineSession = true
+        linkStatus = .live
+        replaceBoard(with: board)
+        electionSplashAutoDismissDuration = nil
+        hasPresentedElectionSplashForMatch = true
+        isShowingElectionSplash = true
+        screen = .debate
+
+      case "result-election":
+        let yourParty =
+          PoliticalPartyCatalog.party(id: PoliticalPartyCatalog.hornedUpID)
+          ?? PoliticalPartyCatalog.all[0]
+        let oppParty =
+          PoliticalPartyCatalog.party(id: PoliticalPartyCatalog.taurineThicknecksID)
+          ?? PoliticalPartyCatalog.all[1]
+        var rng = SeededRandomNumberGenerator(seed: 1926)
+        let schedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &rng)
+        let state = MatchState(
+          p1Bases: splitTicketProfile,
+          p2Bases: .uniform(.conservative),
+          rules: .v5Online,
+          schedule: schedule,
+          p1PartyId: yourParty.id,
+          p2PartyId: oppParty.id,
+          p1PartyBases: yourParty.platformProfile(for: splitTicketProfile),
+          p2PartyBases: oppParty.platformProfile(for: .uniform(.conservative))
+        )
+        playerBases = splitTicketProfile
+        playerPartyId = yourParty.id
+        isOnlineSession = true
+        linkStatus = .live
+        replaceBoard(
+          with: MatchBoard(
+            visibleState: state.visibleState(for: .playerOne),
+            rules: .v5Online,
+            opponentLook: .octopusDiva,
+            opponentName: "MadameVelvet",
+            yourUsername: "BaronessVex",
+            opponentUsername: "MadameVelvet",
+            isOnline: true,
+            stage: activeMatchStage
+          )
+        )
+        matchEnding = MatchEnding(
+          outcome: .youWon,
+          endReason: .completed,
+          yourTotalHalfPoints: 30,
+          opponentTotalHalfPoints: 22,
+          yourRating: ClientRatingChange(before: 1_284, after: 1_308),
+          previousLifetimeBestElo: 1_512,
+          electionResult: ClientMatchElectionResult(
+            context: .generalElection,
+            yourPartyVotesDelta: 137,
+            yourPartyVotesTotal: 2_547,
+            yourEffectiveVotes: 2_887,
+            partyDisplayRankAfter: 4
+          )
+        )
+        screen = .result
 
       default:
         break

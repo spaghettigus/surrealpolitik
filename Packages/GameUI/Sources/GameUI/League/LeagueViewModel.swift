@@ -6,6 +6,7 @@ import Observation
 /// Top-level tabs inside `LeagueView`.
 public nonisolated enum LeagueTab: String, CaseIterable, Equatable, Hashable, Sendable {
   case standings
+  case election
   case stats
   case hallOfFame
   case reports
@@ -13,6 +14,7 @@ public nonisolated enum LeagueTab: String, CaseIterable, Equatable, Hashable, Se
   public var title: String {
     switch self {
     case .standings: "Standings"
+    case .election: "Election"
     case .stats: "Stats"
     case .hallOfFame: "Hall"
     case .reports: "Reports"
@@ -59,6 +61,7 @@ public nonisolated enum MatchupRelation: Equatable, Hashable, Sendable {
 public final class LeagueViewModel {
   public private(set) var activeTab: LeagueTab = .standings
   public private(set) var activeReportSection: LeagueReportSection = .matrix
+  public private(set) var electionStandings: ClientElectionStandings?
   public private(set) var leaderboard: ClientLeaderboard?
   public private(set) var yourStats: ClientYourStats?
   public private(set) var hallOfFame: ClientHallOfFame?
@@ -71,6 +74,7 @@ public final class LeagueViewModel {
   public private(set) var failedMetaSeasonId: String?
   public private(set) var selectedMatrixPair: MatrixPair?
   public private(set) var selectedPartSlot: CandidatePartSlot = .head
+  public private(set) var isLoadingElection: Bool = false
   public private(set) var isLoadingStandings: Bool = false
   public private(set) var isLoadingStats: Bool = false
   public private(set) var isLoadingHall: Bool = false
@@ -85,6 +89,7 @@ public final class LeagueViewModel {
 
   public var isLoading: Bool {
     switch activeTab {
+    case .election: isLoadingElection
     case .standings: isLoadingStandings
     case .stats: isLoadingStats
     case .hallOfFame: isLoadingHall
@@ -98,18 +103,21 @@ public final class LeagueViewModel {
   private let nowProvider: @MainActor () -> Date
   private let staleInterval: TimeInterval
 
+  private var electionGeneration: UInt64 = 0
   private var standingsGeneration: UInt64 = 0
   private var statsGeneration: UInt64 = 0
   private var hallGeneration: UInt64 = 0
   private var metaGeneration: UInt64 = 0
   private var profileGeneration: UInt64 = 0
 
+  private var electionTask: Task<Void, Never>?
   private var standingsTask: Task<Void, Never>?
   private var statsTask: Task<Void, Never>?
   private var hallTask: Task<Void, Never>?
   private var metaTask: Task<Void, Never>?
   private var profileTask: Task<Void, Never>?
 
+  private var electionLoadedAt: Date?
   private var standingsLoadedAt: Date?
   private var statsLoadedAt: Date?
   private var hallLoadedAt: Date?
@@ -129,12 +137,29 @@ public final class LeagueViewModel {
 
   public var activeSeasonLabel: String {
     switch activeTab {
+    case .election:
+      return electionStandings?.seasonId ?? leaderboard?.seasonId ?? "SEASON"
     case .standings, .stats:
-      return leaderboard?.seasonId ?? hallOfFame?.seasonId ?? metaReports?.seasonId ?? "SEASON"
+      return leaderboard?.seasonId ?? electionStandings?.seasonId ?? hallOfFame?.seasonId
+        ?? metaReports?.seasonId ?? "SEASON"
     case .hallOfFame:
       return hallOfFame?.seasonId ?? selectedHallSeasonId ?? leaderboard?.seasonId ?? "SEASON"
     case .reports:
       return metaReports?.seasonId ?? selectedMetaSeasonId ?? leaderboard?.seasonId ?? "SEASON"
+    }
+  }
+
+  /// Pure-integer formatting for Electoral College basis points (`10 bps = 1.0 EV`, e.g., `1675 -> "167.5"`).
+  public nonisolated static func formatElectoralVotes(bps: Int) -> String {
+    let clamped = max(0, bps)
+    return "\(clamped / 10).\(clamped % 10)"
+  }
+
+  public nonisolated static func cabinetRoleLabel(_ role: ClientCabinetRole) -> String {
+    switch role {
+    case .president: "President"
+    case .vicePresident: "Vice President"
+    case .unknown: "Cabinet"
     }
   }
 
@@ -377,6 +402,7 @@ public final class LeagueViewModel {
 
   /// Marks loaded standings and reports stale so the next League open automatically refetches.
   public func invalidateAfterMatch() {
+    electionLoadedAt = nil
     standingsLoadedAt = nil
     statsLoadedAt = nil
     hallLoadedAt = nil
@@ -385,6 +411,10 @@ public final class LeagueViewModel {
 
   public func loadInitialIfNeeded() async {
     switch activeTab {
+    case .election:
+      if electionStandings == nil || isStale(electionLoadedAt) {
+        await loadElectionStandings()
+      }
     case .standings:
       if leaderboard == nil || isStale(standingsLoadedAt) {
         await loadLeaderboard()
@@ -409,6 +439,10 @@ public final class LeagueViewModel {
     activeTab = tab
     errorMessage = nil
     switch tab {
+    case .election:
+      if electionStandings == nil || isStale(electionLoadedAt) {
+        await loadElectionStandings()
+      }
     case .standings:
       if leaderboard == nil || isStale(standingsLoadedAt) {
         await loadLeaderboard()
@@ -433,6 +467,12 @@ public final class LeagueViewModel {
     activeTab = tab
     errorMessage = nil
     switch tab {
+    case .election:
+      guard electionStandings == nil || isStale(electionLoadedAt) else { return }
+      electionTask?.cancel()
+      electionTask = Task { [weak self] in
+        await self?.loadElectionStandings()
+      }
     case .standings:
       guard leaderboard == nil || isStale(standingsLoadedAt) else { return }
       standingsTask?.cancel()
@@ -519,6 +559,8 @@ public final class LeagueViewModel {
   public func refreshActiveTab() async {
     errorMessage = nil
     switch activeTab {
+    case .election:
+      await loadElectionStandings()
     case .standings:
       await loadLeaderboard()
     case .stats:
@@ -533,6 +575,8 @@ public final class LeagueViewModel {
   public func retryActiveTab() async {
     errorMessage = nil
     switch activeTab {
+    case .election:
+      await loadElectionStandings()
     case .standings:
       await loadLeaderboard()
     case .stats:
@@ -549,6 +593,8 @@ public final class LeagueViewModel {
   }
 
   public func resetOnSignOut() {
+    electionTask?.cancel()
+    electionTask = nil
     standingsTask?.cancel()
     standingsTask = nil
     statsTask?.cancel()
@@ -560,6 +606,7 @@ public final class LeagueViewModel {
     profileTask?.cancel()
     profileTask = nil
 
+    electionGeneration &+= 1
     standingsGeneration &+= 1
     statsGeneration &+= 1
     hallGeneration &+= 1
@@ -568,6 +615,7 @@ public final class LeagueViewModel {
 
     activeTab = .standings
     activeReportSection = .matrix
+    electionStandings = nil
     leaderboard = nil
     yourStats = nil
     hallOfFame = nil
@@ -580,12 +628,14 @@ public final class LeagueViewModel {
     failedMetaSeasonId = nil
     selectedMatrixPair = nil
     selectedPartSlot = .head
+    isLoadingElection = false
     isLoadingStandings = false
     isLoadingStats = false
     isLoadingHall = false
     isLoadingMeta = false
     isLoadingProfile = false
     isLoadingPlayerProfile = false
+    electionLoadedAt = nil
     standingsLoadedAt = nil
     statsLoadedAt = nil
     hallLoadedAt = nil
@@ -595,6 +645,33 @@ public final class LeagueViewModel {
     profileActionNotice = nil
     inspectedShowcase = nil
     inspectedPlayerProfile = nil
+  }
+
+  public func inspectCabinetLeader(_ leader: ClientCabinetLeader, partyId: String, seasonId: String)
+  {
+    guard leader.username != "Former Candidate" else { return }
+    let partyName = PoliticalPartyCatalog.party(id: partyId)?.shortName ?? partyId
+    let roleName = Self.cabinetRoleLabel(leader.role)
+    let fallback = CandidateShowcaseProfile(
+      id: "cabinet.\(seasonId).\(partyId).\(leader.role).\(leader.username)",
+      displayName: leader.username,
+      subtitle: "\(roleName) · \(partyName) · \(seasonId)",
+      rank: leader.role == .president ? 1 : 2,
+      seasonElo: leader.seasonalElo > 0 ? leader.seasonalElo : nil,
+      peakElo: nil,
+      matchesPlayed: leader.publicGEMatches > 0 ? leader.publicGEMatches : nil,
+      look: leader.look ?? .boarMagnate,
+      stageLook: leader.stageLook ?? .standardBroadsheet,
+      badge: leader.role == .president ? .seasonChampion : .seasonPodium
+    )
+    if let userId = leader.userId {
+      openPlayerProfile(
+        userId: userId,
+        fallbackShowcase: (leader.look != nil || leader.stageLook != nil) ? fallback : nil
+      )
+      return
+    }
+    inspectedShowcase = fallback
   }
 
   // MARK: - Candidate Stage Showcases & Rival Profiles (Standings, Hall of Fame & Stats)
@@ -761,6 +838,8 @@ public final class LeagueViewModel {
 
   #if DEBUG
     public func applyDebugVisualStage(_ stage: String) {
+      electionTask?.cancel()
+      electionTask = nil
       standingsTask?.cancel()
       standingsTask = nil
       hallTask?.cancel()
@@ -768,9 +847,11 @@ public final class LeagueViewModel {
       metaTask?.cancel()
       metaTask = nil
 
+      electionGeneration &+= 1
       standingsGeneration &+= 1
       hallGeneration &+= 1
       metaGeneration &+= 1
+      isLoadingElection = false
       isLoadingStandings = false
       isLoadingHall = false
       isLoadingMeta = false
@@ -779,6 +860,12 @@ public final class LeagueViewModel {
       let now = nowProvider()
 
       switch stage {
+      case "league-election":
+        activeTab = .election
+        electionStandings = DebugLeagueFixtures.electionStandings
+        electionLoadedAt = now
+        inspectedShowcase = nil
+        inspectedPlayerProfile = nil
       case "league-standings":
         activeTab = .standings
         leaderboard = DebugLeagueFixtures.standingsQualified
@@ -855,6 +942,29 @@ public final class LeagueViewModel {
   private func isStale(_ loadedAt: Date?) -> Bool {
     guard let loadedAt else { return true }
     return nowProvider().timeIntervalSince(loadedAt) >= staleInterval
+  }
+
+  private func loadElectionStandings() async {
+    guard !Task.isCancelled else { return }
+    electionGeneration &+= 1
+    let generation = electionGeneration
+    isLoadingElection = true
+    errorMessage = nil
+    defer {
+      if generation == electionGeneration {
+        isLoadingElection = false
+      }
+    }
+
+    do {
+      let fetched = try await fetcher.fetchElectionStandings(seasonId: nil)
+      guard !Task.isCancelled, generation == electionGeneration else { return }
+      electionStandings = fetched
+      electionLoadedAt = nowProvider()
+    } catch {
+      guard !Task.isCancelled, generation == electionGeneration else { return }
+      handleFetchError(error)
+    }
   }
 
   private func loadLeaderboard() async {

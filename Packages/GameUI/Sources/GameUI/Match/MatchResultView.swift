@@ -142,10 +142,11 @@ public struct MatchResultView: View {
               ZStack(alignment: .bottom) {
                 StageFloorBand(
                   height: isRegular ? 56 : (isCompactSE ? 32 : 40),
-                  horizontalInset: theme.curtainWidth(for: .result, containerWidth: w),
+                  horizontalInset: 0,
                   stageThemeId: activeStageLook.resolvedThemeForRendering.id,
                   isFootlightsEnabled: activeStageLook.resolvedLightingForRendering.id
-                    == StageCatalog.gildedFootlightsId
+                    == StageCatalog.gildedFootlightsId,
+                  lightingId: activeStageLook.resolvedLightingForRendering.id
                 )
 
                 HStack(alignment: .bottom, spacing: isCompactSE ? -22 : -14) {
@@ -253,6 +254,8 @@ public struct MatchResultView: View {
   private func resultSheet(isCompactSE: Bool) -> some View {
     let history = model.visibleState?.history ?? []
     let hasRating = model.matchEnding?.yourRating != nil
+    let hasElectionResult = model.matchEnding?.electionResult != nil
+    let hasExtraPlaques = hasRating || hasElectionResult
     let yourTotal = model.matchEnding?.yourTotalHalfPoints ?? model.visibleState?.myHalfPoints ?? 0
     let oppTotal =
       model.matchEnding?.opponentTotalHalfPoints ?? model.visibleState?.opponentHalfPoints ?? 0
@@ -306,7 +309,15 @@ public struct MatchResultView: View {
           isDoubleForfeit: model.matchEnding?.endReason == .doubleForfeit,
           previousBest: model.matchEnding?.previousLifetimeBestElo,
           knownCareerBest: accountModel?.account?.lifetimeBestElo,
-          compact: isCompactSE
+          compact: isCompactSE || hasElectionResult
+        )
+      }
+
+      if let electionResult = model.matchEnding?.electionResult {
+        PartyVotesResultPlaque(
+          result: electionResult,
+          party: model.activeParty,
+          compact: isCompactSE || hasRating
         )
       }
 
@@ -372,7 +383,11 @@ public struct MatchResultView: View {
             .padding(.bottom, 12)
           }
           .scrollIndicators(.visible)
-          .frame(maxHeight: isCompactSE ? (hasRating ? 78 : 104) : 138)
+          .frame(
+            maxHeight: isCompactSE
+              ? (hasRating && hasElectionResult ? 62 : (hasExtraPlaques ? 78 : 104))
+              : (hasRating && hasElectionResult ? 102 : 138)
+          )
           .overlay(alignment: .bottom) {
             LinearGradient(
               colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],

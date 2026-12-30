@@ -1,3 +1,4 @@
+import GameClient
 import GameCore
 import SwiftUI
 
@@ -5,6 +6,7 @@ import SwiftUI
 /// selector. Pinned header + scrollable dossier core + pinned 2-control bottom action row (`Retake` | `Claim Ticket`).
 public struct PartyRevealView: View {
   public let model: MatchFlowModel
+  public let accountModel: AccountSessionModel?
   public let isActive: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
@@ -12,8 +14,13 @@ public struct PartyRevealView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isConfirmingRetake = false
 
-  public init(model: MatchFlowModel, isActive: Bool = true) {
+  public init(
+    model: MatchFlowModel,
+    accountModel: AccountSessionModel? = nil,
+    isActive: Bool = true
+  ) {
     self.model = model
+    self.accountModel = accountModel
     self.isActive = isActive
   }
 
@@ -37,15 +44,30 @@ public struct PartyRevealView: View {
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
       ZStack(alignment: .top) {
-        TheaterStageBackdrop(
-          route: .quiz,
-          showBoardFloor: false,
-          dimmed: false,
-          spotlightSide: .centerSolo,
-          ignoresTopSafeArea: false,
-          stageLook: model.playerStageLook,
-          isActive: isActive
-        )
+        if isRegular {
+          TheaterStageBackdrop(
+            route: .quiz,
+            showBoardFloor: false,
+            dimmed: false,
+            spotlightSide: .centerSolo,
+            ignoresTopSafeArea: false,
+            stageLook: model.playerStageLook,
+            isActive: isActive
+          )
+        } else {
+          ZStack {
+            theme.palette.vellumSheet
+            if theme.palette.paperGrainOpacity > 0,
+              let grain = StageArtAsset.image(for: .cottonPaperGrain)
+            {
+              Image(uiImage: grain)
+                .resizable(resizingMode: .tile)
+                .opacity(theme.palette.paperGrainOpacity * 0.55)
+            }
+          }
+          .ignoresSafeArea()
+          .accessibilityHidden(true)
+        }
 
         VStack(spacing: 0) {
           dossierCard(isCompactSE: isCompactSE, isRegular: isRegular)
@@ -81,6 +103,9 @@ public struct PartyRevealView: View {
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .sensoryFeedback(.selection, trigger: model.wheelTickHapticCount) { _, _ in
       !reduceMotion
+    }
+    .task {
+      await accountModel?.refreshPartySwitchStatusIfSignedIn()
     }
   }
 
@@ -136,6 +161,10 @@ public struct PartyRevealView: View {
         VStack(alignment: .leading, spacing: isCompactSE ? 12 : 14) {
           topSummaryBand(eval: eval, isCompactSE: isCompactSE, isRegular: isRegular)
 
+          if let switchStatus = accountModel?.partySwitchStatus, accountModel?.isSignedIn == true {
+            seasonalSwitchNotice(status: switchStatus)
+          }
+
           VStack(alignment: .leading, spacing: 8) {
             Text("CHOOSE YOUR POLITICAL PARTY")
               .font(theme.typography.jewelBadge)
@@ -150,6 +179,9 @@ public struct PartyRevealView: View {
             .fixedSize(horizontal: false, vertical: true)
 
             ForEach(eligibleStatuses) { status in
+              let isFrontrunner =
+                accountModel?.isSignedIn == true
+                && accountModel?.partySwitchStatus?.frontrunnerPartyId == status.party.id
               eligiblePartyCard(
                 status: status,
                 eval: eval,
@@ -157,6 +189,7 @@ public struct PartyRevealView: View {
                 stackedWinText: stackedWinText,
                 isSelected: status.party.id == selectedPartyId,
                 isRecommended: status.party.id == eval.recommendedParty.id,
+                isCurrentFrontrunner: isFrontrunner,
                 isCompactSE: isCompactSE
               )
             }
@@ -213,21 +246,35 @@ public struct PartyRevealView: View {
         .padding(.horizontal, isCompactSE ? 14 : 18)
 
       // Pinned 2-control bottom action row (action-row compliant: Retake | Claim Ticket)
+      let isKeepingCurrentParty =
+        accountModel?.isSignedIn == true && accountModel?.account?.partyId == selectedPartyId
       HStack(spacing: 10) {
         Button {
           isConfirmingRetake = true
         } label: {
-          BroadsheetButtonLabel("Retake", role: .secondary)
+          BroadsheetButtonLabel(
+            "Retake",
+            role: .secondary,
+            isEnabled: !model.isSubmittingPartySelection
+          )
         }
         .buttonStyle(.plain)
+        .disabled(model.isSubmittingPartySelection)
         .accessibilityIdentifier("quizResult.retakeButton")
 
         Button {
           model.confirmPartySelectionAndFinishQuiz()
         } label: {
-          BroadsheetButtonLabel("Claim Ticket", role: .primary, trailingIcon: "checkmark")
+          BroadsheetButtonLabel(
+            isKeepingCurrentParty ? "Keep Ticket" : "Claim Ticket",
+            role: .primary,
+            isEnabled: !model.isSubmittingPartySelection,
+            isWorking: model.isSubmittingPartySelection,
+            trailingIcon: model.isSubmittingPartySelection ? nil : "checkmark"
+          )
         }
         .buttonStyle(.plain)
+        .disabled(model.isSubmittingPartySelection)
         .accessibilityIdentifier("quizResult.confirmButton")
       }
       .padding(.horizontal, isCompactSE ? 14 : 18)
@@ -357,6 +404,62 @@ public struct PartyRevealView: View {
     )
   }
 
+  private func seasonalSwitchNotice(status: ClientPartySwitchStatus) -> some View {
+    let cfg = PartyElectionConfig.v1
+    let headline: String
+    let detail: String
+    let tint: Color
+
+    if status.filingFreezeActive {
+      headline = "\(cfg.filingFreezeDaysBeforeRollover)-DAY FILING FREEZE ACTIVE"
+      detail =
+        "Switching to a new party is locked for the final \(status.daysUntilRollover) days before season rollover. You can still keep your current party to update personal stances."
+      tint = theme.palette.loseCrimson
+    } else if !status.canSwitch {
+      headline = "SEASONAL PARTY TICKET LOCKED"
+      switch status.denialReason {
+      case .alreadyUsedMidSeasonSwitch:
+        detail =
+          "You already used your \(cfg.maxMidSeasonSwitches) mid-season defection this quarter. You can still keep your current party to update personal stances."
+      case .frontrunnerEmbargo:
+        detail =
+          "You cannot switch into the leading #1 party after Day \(cfg.frontrunnerEmbargoStartDay) of the season."
+      default:
+        detail = "Your party ticket is set for this quarter."
+      }
+      tint = theme.palette.loseCrimson
+    } else if status.midSeasonSwitchCount == 0 && !status.graceSwitchUsed {
+      headline = "ANTI-CARPETBAGGER SWITCH RULES"
+      detail =
+        "1 grace switch before \(cfg.graceSwitchMaxHumanMatches) human matches, then \(cfg.maxMidSeasonSwitches) mid-season switch (leading #1 party closed after Day \(cfg.frontrunnerEmbargoStartDay); frozen final \(cfg.filingFreezeDaysBeforeRollover) days)."
+      tint = theme.palette.youGoldDeep
+    } else {
+      headline = "\(cfg.maxMidSeasonSwitches) MID-SEASON SWITCH AVAILABLE"
+      detail =
+        "Prior party votes stay banked for your old party; you restart at 0 votes and 0 Cabinet matches in your new party."
+      tint = theme.palette.youGoldDeep
+    }
+
+    return VStack(alignment: .leading, spacing: 3) {
+      Text(headline)
+        .font(theme.typography.jewelBadge)
+        .tracking(0.6)
+        .foregroundStyle(tint)
+      Text(detail)
+        .font(.caption2)
+        .foregroundStyle(theme.palette.inkSecondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .padding(10)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+    .overlay(
+      RoundedRectangle(cornerRadius: 2)
+        .stroke(tint.opacity(0.55), lineWidth: 1)
+    )
+    .accessibilityIdentifier("quizResult.switchNotice")
+  }
+
   private func eligiblePartyCard(
     status: PartyRequirementStatus,
     eval: QuizEvaluation,
@@ -364,6 +467,7 @@ public struct PartyRevealView: View {
     stackedWinText: String,
     isSelected: Bool,
     isRecommended: Bool,
+    isCurrentFrontrunner: Bool,
     isCompactSE: Bool
   ) -> some View {
     let party = status.party
@@ -398,6 +502,13 @@ public struct PartyRevealView: View {
                   .tracking(0.8)
                   .foregroundStyle(theme.palette.partyBrass)
                   .accessibilityIdentifier("quizResult.bestMatchKicker")
+              } else if isCurrentFrontrunner {
+                Text("#1 LEADING PARTY")
+                  .font(.caption2.weight(.bold))
+                  .tracking(0.5)
+                  .foregroundStyle(theme.palette.youGoldDeep)
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.75)
               } else {
                 Text("ELIGIBLE COALITION")
                   .font(.caption2.weight(.bold))

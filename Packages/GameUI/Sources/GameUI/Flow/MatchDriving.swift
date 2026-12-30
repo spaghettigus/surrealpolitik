@@ -73,6 +73,7 @@ public nonisolated struct MatchBoard: Sendable, Equatable {
   public let series: VisibleRematchSeries?
   public let opponentReportCard: PlayerReportCard?
   public let opponentStageLook: StageLook?
+  public let electionBanner: ClientMatchElectionBanner?
 
   public init(
     visibleState: PlayerVisibleMatchState,
@@ -89,7 +90,8 @@ public nonisolated struct MatchBoard: Sendable, Equatable {
     opponentComputerDifficulty: ComputerMatchDifficulty? = nil,
     series: VisibleRematchSeries? = nil,
     opponentReportCard: PlayerReportCard? = nil,
-    opponentStageLook: StageLook? = nil
+    opponentStageLook: StageLook? = nil,
+    electionBanner: ClientMatchElectionBanner? = nil
   ) {
     self.visibleState = visibleState
     self.rules = rules
@@ -106,6 +108,7 @@ public nonisolated struct MatchBoard: Sendable, Equatable {
     self.series = series
     self.opponentReportCard = opponentReportCard
     self.opponentStageLook = opponentStageLook
+    self.electionBanner = electionBanner
   }
 }
 
@@ -143,6 +146,7 @@ public nonisolated struct MatchEnding: Sendable, Equatable {
   public let series: VisibleRematchSeries?
   public let rematchWindowMs: Int?
   public let opponentIsComputer: Bool
+  public let electionResult: ClientMatchElectionResult?
 
   public init(
     outcome: VisibleMatchOutcome,
@@ -154,7 +158,8 @@ public nonisolated struct MatchEnding: Sendable, Equatable {
     previousLifetimeBestElo: Int? = nil,
     series: VisibleRematchSeries? = nil,
     rematchWindowMs: Int? = nil,
-    opponentIsComputer: Bool = false
+    opponentIsComputer: Bool = false,
+    electionResult: ClientMatchElectionResult? = nil
   ) {
     self.outcome = outcome
     self.endReason = endReason
@@ -166,6 +171,7 @@ public nonisolated struct MatchEnding: Sendable, Equatable {
     self.series = series
     self.rematchWindowMs = rematchWindowMs
     self.opponentIsComputer = opponentIsComputer
+    self.electionResult = electionResult
   }
 }
 

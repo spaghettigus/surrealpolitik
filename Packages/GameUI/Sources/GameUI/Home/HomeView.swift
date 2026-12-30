@@ -112,10 +112,11 @@ public struct HomeView: View {
               ZStack(alignment: .bottom) {
                 StageFloorBand(
                   height: isRegular ? 64 : 44,
-                  horizontalInset: theme.curtainWidth(for: .home, containerWidth: w),
+                  horizontalInset: 0,
                   stageThemeId: model.playerStageLook.resolvedThemeForRendering.id,
                   isFootlightsEnabled: model.playerStageLook.resolvedLightingForRendering.id
-                    == StageCatalog.gildedFootlightsId
+                    == StageCatalog.gildedFootlightsId,
+                  lightingId: model.playerStageLook.resolvedLightingForRendering.id
                 )
 
                 HStack(alignment: .bottom, spacing: isCompactSE ? -18 : -10) {
@@ -223,22 +224,59 @@ public struct HomeView: View {
         .accessibilityLabel("Political party \(model.activeParty.name), tap to retake quiz")
       }
 
-      // Primary full-width Front-Page Gazette CTA: PLAY ONLINE ->
-      Button {
-        if let accountModel {
-          accountModel.requestPlayOnline()
-        } else {
-          model.startOnlineMatch()
+      // Primary Front-Page Gazette CTA row: PLAY ONLINE -> + FRIEND invite button
+      HStack(spacing: 8) {
+        Button {
+          if let accountModel {
+            accountModel.requestPlayOnline()
+          } else {
+            model.startOnlineMatch()
+          }
+        } label: {
+          BroadsheetButtonLabel(
+            "Play Online",
+            role: .primary,
+            trailingIcon: "arrow.right"
+          )
         }
-      } label: {
-        BroadsheetButtonLabel(
-          "Play Online",
-          role: .primary,
-          trailingIcon: "arrow.right"
-        )
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home.playOnlineButton")
+
+        if let accountModel {
+          Button {
+            accountModel.requestFriendChallenge()
+          } label: {
+            HStack(spacing: 5) {
+              Image(systemName: "person.2.fill")
+                .font(.caption.weight(.bold))
+              Text("FRIEND")
+                .font(.system(.caption, design: .serif, weight: .bold))
+                .tracking(0.5)
+                .lineLimit(1)
+                .minimumScaleFactor(0.76)
+            }
+            .foregroundStyle(theme.palette.inkPrimary)
+            .padding(.horizontal, isCompactSE ? 10 : 12)
+            .frame(minWidth: isCompactSE ? 92 : 104, minHeight: theme.metrics.minTapTarget)
+            .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+            .overlay(
+              RoundedRectangle(cornerRadius: 2)
+                .stroke(
+                  theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.50 : 0.68),
+                  lineWidth: 1.3
+                )
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: 1)
+                .stroke(theme.palette.doubleRule.opacity(0.72), lineWidth: 0.6)
+                .padding(2.5)
+            )
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("home.friendChallengeButton")
+          .accessibilityLabel("Challenge a Friend with a private code")
+        }
       }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("home.playOnlineButton")
 
       // Secondary row: PRACTICE + Strategy menu ticket
       HStack(spacing: 10) {

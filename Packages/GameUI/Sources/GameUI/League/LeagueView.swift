@@ -213,20 +213,35 @@ public struct LeagueView: View {
           .zIndex(2)
 
           ZStack(alignment: .top) {
-            TheaterStageBackdrop(
-              route: .league,
-              showBoardFloor: false,
-              dimmed: false,
-              spotlightSide: .balanced,
-              ignoresTopSafeArea: false,
-              stageLook: playerStageLook,
-              isActive: isActive && model.inspectedShowcase == nil
-                && model.inspectedPlayerProfile == nil
-            )
+            if isRegular {
+              TheaterStageBackdrop(
+                route: .league,
+                showBoardFloor: false,
+                dimmed: false,
+                spotlightSide: .balanced,
+                ignoresTopSafeArea: false,
+                stageLook: playerStageLook,
+                isActive: isActive && model.inspectedShowcase == nil
+                  && model.inspectedPlayerProfile == nil
+              )
+            } else {
+              ZStack {
+                theme.palette.vellumSheet
+                if theme.palette.paperGrainOpacity > 0,
+                  let grain = StageArtAsset.image(for: .cottonPaperGrain)
+                {
+                  Image(uiImage: grain)
+                    .resizable(resizingMode: .tile)
+                    .opacity(theme.palette.paperGrainOpacity * 0.55)
+                }
+              }
+              .ignoresSafeArea(edges: .bottom)
+              .accessibilityHidden(true)
+            }
 
             // Main Front-Page Gazette editorial sheet
             VStack(spacing: isCompactSE ? 10 : 12) {
-              tabBar(isCompactSE: isCompactSE)
+              tabBar(isRegular: isRegular)
 
               Group {
                 switch model.activeTab {
@@ -235,6 +250,12 @@ public struct LeagueView: View {
                     model: model,
                     playerLook: playerLook,
                     playerStageLook: playerStageLook,
+                    isCompactSE: isCompactSE,
+                    isRegular: isRegular
+                  )
+                case .election:
+                  ElectionTabView(
+                    model: model,
                     isCompactSE: isCompactSE,
                     isRegular: isRegular
                   )
@@ -263,7 +284,7 @@ public struct LeagueView: View {
             .padding(.bottom, isCompactSE ? 8 : 14)
             .frame(maxWidth: contentMaxW, maxHeight: .infinity, alignment: .top)
             .gazettePaperSheet()
-            .padding(.top, isCompactSE ? 4 : 8)
+            .padding(.top, isRegular ? 8 : 0)
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -357,8 +378,8 @@ public struct LeagueView: View {
     }
   }
 
-  private func tabBar(isCompactSE: Bool) -> some View {
-    HStack(spacing: isCompactSE ? 4 : 6) {
+  private func tabBar(isRegular: Bool) -> some View {
+    HStack(spacing: isRegular ? 5 : 3) {
       ForEach(LeagueTab.allCases, id: \.self) { tab in
         let isSelected = model.activeTab == tab
         Button {
@@ -366,13 +387,14 @@ public struct LeagueView: View {
         } label: {
           Text(tab.title.uppercased())
             .font(.system(.caption, design: .serif, weight: isSelected ? .bold : .semibold))
-            .tracking(0.45)
+            .tracking(isRegular ? 0.4 : 0.05)
             .foregroundStyle(
               isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
             )
             .lineLimit(1)
-            .minimumScaleFactor(0.74)
-            .padding(.horizontal, isCompactSE ? 4 : 6)
+            .minimumScaleFactor(0.65)
+            .allowsTightening(true)
+            .padding(.horizontal, isRegular ? 6 : 2)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
             .background(
               isSelected

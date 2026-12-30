@@ -45,14 +45,14 @@ struct Track3DPartyAndV5ServerTests {
     let user = await engine.addUser()
     let channel = FakeOutboundChannel()
 
-    // Unqualified party: all-moderate profile cannot join Bread & Barricades Syndicate
+    // Unqualified party: all-moderate profile cannot join Witches & Stitches
     await engine.matchmaker.joinQueue(
       userId: user,
       channel: channel,
       join: JoinQueue(
         bases: Self.allModerateBases,
         look: .boarMagnate,
-        partyId: PoliticalPartyCatalog.breadAndBarricadesID
+        partyId: PoliticalPartyCatalog.witchesAndStitchesID
       ),
       clientSeq: 1
     )
@@ -80,7 +80,7 @@ struct Track3DPartyAndV5ServerTests {
       join: JoinQueue(
         bases: Self.allModerateBases,
         look: .boarMagnate,
-        partyId: PoliticalPartyCatalog.velvetTechnocratCaucusID
+        partyId: PoliticalPartyCatalog.honestHairplugsID
       ),
       clientSeq: 3
     )
@@ -111,7 +111,7 @@ struct Track3DPartyAndV5ServerTests {
       join: JoinQueue(
         bases: Self.syndicateBases,
         look: .boarMagnate,
-        partyId: PoliticalPartyCatalog.breadAndBarricadesID
+        partyId: PoliticalPartyCatalog.witchesAndStitchesID
       ),
       clientSeq: 1
     )
@@ -121,7 +121,7 @@ struct Track3DPartyAndV5ServerTests {
       join: JoinQueue(
         bases: Self.maverickBases,
         look: .vultureSenator,
-        partyId: PoliticalPartyCatalog.grandMaverickCoalitionID
+        partyId: PoliticalPartyCatalog.hornedUpID
       ),
       clientSeq: 1
     )
@@ -168,7 +168,7 @@ struct Track3DPartyAndV5ServerTests {
     #expect(sittingOutGame1.isSubset(of: game2Categories))
     // Real bases and party bases for the newly rotated categories are present and accurate
     let maverickProfile = CategoryBaseProfile(bases: Self.maverickBases)
-    let maverickPartyBases = PoliticalPartyCatalog.grandMaverickCoalition.platformProfile(
+    let maverickPartyBases = PoliticalPartyCatalog.hornedUp.platformProfile(
       for: maverickProfile)
     for cat in sittingOutGame1 {
       #expect(found2.setup.yourBases[cat] == Self.syndicateBases[cat])
@@ -249,7 +249,7 @@ struct Track3DPartyAndV5ServerTests {
       join: JoinQueue(
         bases: Self.syndicateBases,
         look: .boarMagnate,
-        partyId: PoliticalPartyCatalog.breadAndBarricadesID
+        partyId: PoliticalPartyCatalog.witchesAndStitchesID
       ),
       clientSeq: 1
     )
@@ -264,7 +264,7 @@ struct Track3DPartyAndV5ServerTests {
 
     #expect(found.setup.opponentIsComputer == true)
     #expect(found.setup.rules.useDualPartyScoring == true)
-    #expect(found.setup.yourPartyId == PoliticalPartyCatalog.breadAndBarricadesID)
+    #expect(found.setup.yourPartyId == PoliticalPartyCatalog.witchesAndStitchesID)
     let computerPartyId = try #require(found.setup.opponentPartyId)
     let computerParty = try #require(PoliticalPartyCatalog.party(id: computerPartyId))
     let oppPartyBases = try #require(found.setup.opponentPartyBases)
@@ -277,8 +277,12 @@ struct Track3DPartyAndV5ServerTests {
         #expect(base == fixed.base(for: cat))
       }
     } else {
-      // Grand Maverick Coalition has uniform platform across all categories.
-      #expect(Set(oppPartyBases.values).count == 1)
+      // Horned Up anchors 5 arenas to overall alignment with 2 shifted wild arenas.
+      let matchesDynamicPlatform = Ideology.allCases.contains { overall in
+        let expected = computerParty.platformProfile(for: .uniform(overall))
+        return oppPartyBases.allSatisfy { $0.value == expected.base(for: $0.key) }
+      }
+      #expect(matchesDynamicPlatform)
     }
     let scheduledCats = Array(found.setup.opponentBases.keys)
     let missingCats = TopicCategory.allCases.filter { !scheduledCats.contains($0) }
@@ -363,7 +367,7 @@ struct Track3DPartyAndV5ServerTests {
       join: JoinQueue(
         bases: Self.syndicateBases,
         look: .boarMagnate,
-        partyId: PoliticalPartyCatalog.breadAndBarricadesID
+        partyId: PoliticalPartyCatalog.witchesAndStitchesID
       ),
       clientSeq: 1
     )
@@ -373,7 +377,7 @@ struct Track3DPartyAndV5ServerTests {
       join: JoinQueue(
         bases: Self.maverickBases,
         look: .vultureSenator,
-        partyId: PoliticalPartyCatalog.grandMaverickCoalitionID
+        partyId: PoliticalPartyCatalog.hornedUpID
       ),
       clientSeq: 1
     )
@@ -427,7 +431,7 @@ struct Track3DPartyAndV5ServerTests {
       join: JoinQueue(
         bases: Self.syndicateBases,
         look: .boarMagnate,
-        partyId: PoliticalPartyCatalog.breadAndBarricadesID
+        partyId: PoliticalPartyCatalog.witchesAndStitchesID
       ),
       clientSeq: 1
     )
@@ -437,7 +441,7 @@ struct Track3DPartyAndV5ServerTests {
       join: JoinQueue(
         bases: Self.maverickBases,
         look: .vultureSenator,
-        partyId: PoliticalPartyCatalog.grandMaverickCoalitionID
+        partyId: PoliticalPartyCatalog.hornedUpID
       ),
       clientSeq: 1
     )
@@ -481,7 +485,7 @@ struct Track3DPartyAndV5ServerTests {
     let schedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &rng)
     let fullP1 = CategoryBaseProfile(bases: Self.maverickBases)
     let fullP2 = CategoryBaseProfile.uniform(.liberal)
-    let expectedP1Platform = PoliticalPartyCatalog.grandMaverickCoalition.platformProfile(
+    let expectedP1Platform = PoliticalPartyCatalog.hornedUp.platformProfile(
       for: fullP1)
 
     let created = try await store.createMatch(
@@ -492,7 +496,7 @@ struct Track3DPartyAndV5ServerTests {
         schedule: schedule,
         playerOne: NewMatchPlayer(
           userId: p1, bases: fullP1, look: .boarMagnate, eloBefore: 1200,
-          partyId: PoliticalPartyCatalog.grandMaverickCoalitionID, partyBases: nil),
+          partyId: PoliticalPartyCatalog.hornedUpID, partyBases: nil),
         playerTwo: NewMatchPlayer(
           userId: p2, bases: fullP2, look: .vultureSenator, eloBefore: 1200,
           partyId: nil, partyBases: nil)
@@ -503,7 +507,7 @@ struct Track3DPartyAndV5ServerTests {
     for (cat, base) in storedP1PartyBases.bases {
       #expect(base == expectedP1Platform.base(for: cat))
     }
-    #expect(created.p1PartyId == PoliticalPartyCatalog.grandMaverickCoalitionID)
+    #expect(created.p1PartyId == PoliticalPartyCatalog.hornedUpID)
     #expect(created.p2PartyId != nil)
     #expect(created.p2PartyBases?.bases.count == 5)
   }
@@ -523,8 +527,8 @@ struct Track3DPartyAndV5ServerTests {
     let schedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &rng)
     let p1Bases = CategoryBaseProfile.uniform(.liberal)
     let p2Bases = CategoryBaseProfile.uniform(.conservative)
-    let p1Party = PoliticalPartyCatalog.civicLanternLeague
-    let p2Party = PoliticalPartyCatalog.brassLedgerUnion
+    let p1Party = PoliticalPartyCatalog.taurineThicknecks
+    let p2Party = PoliticalPartyCatalog.bleachedBrass
 
     // Match 1: finished
     let m1 = UUID()
@@ -702,10 +706,10 @@ struct Track3DPartyAndV5ServerTests {
 }
 
 extension PostgresSuite {
-  @Suite("Track 3D Postgres: Maverick Takeover Replay & Privacy Scrubs")
+  @Suite("Track 3D Postgres: Horned Up Takeover Replay & Privacy Scrubs")
   struct Track3DPostgresTests {
-    @Test("v5 match with grand_maverick_coalition replays bit-for-bit across Postgres takeover")
-    func maverickV5TakeoverReplayParity() async throws {
+    @Test("v5 match with horned_up replays bit-for-bit across Postgres takeover")
+    func hornedUpV5TakeoverReplayParity() async throws {
       try await withPostgres { app, sql in
         let store = PostgresMatchStore(database: { app.db(.psql) })
         let clock = TestClock()
@@ -733,8 +737,8 @@ extension PostgresSuite {
           .healthAndWelfare: .conservative,
         ])
         let p2Profile = CategoryBaseProfile.uniform(.liberal)
-        let p1Party = PoliticalPartyCatalog.grandMaverickCoalition
-        let p2Party = PoliticalPartyCatalog.civicLanternLeague
+        let p1Party = PoliticalPartyCatalog.hornedUp
+        let p2Party = PoliticalPartyCatalog.taurineThicknecks
         let expectedP1Platform = p1Party.platformProfile(for: p1Profile)
 
         let ch1 = FakeOutboundChannel()
@@ -759,8 +763,8 @@ extension PostgresSuite {
         }
 
         // WireMatchSetup carries pruned 5-category party bases and never leaks sitting-out categories
-        #expect(setupMsg1.setup.yourPartyId == PoliticalPartyCatalog.grandMaverickCoalitionID)
-        #expect(setupMsg1.setup.opponentPartyId == PoliticalPartyCatalog.civicLanternLeagueID)
+        #expect(setupMsg1.setup.yourPartyId == PoliticalPartyCatalog.hornedUpID)
+        #expect(setupMsg1.setup.opponentPartyId == PoliticalPartyCatalog.taurineThicknecksID)
         #expect(setupMsg1.setup.yourPartyBases?.count == 5)
         for excluded in sittingOut {
           #expect(setupMsg1.setup.yourBases[excluded] == nil)
@@ -769,10 +773,10 @@ extension PostgresSuite {
 
         // Verify Postgres stored pruned 5-category party_bases and updated users.party_id
         let account1 = try #require(try await store.loadAccountProfile(userId: p1))
-        #expect(account1.partyId == PoliticalPartyCatalog.grandMaverickCoalitionID)
+        #expect(account1.partyId == PoliticalPartyCatalog.hornedUpID)
         let bundleBefore = try await store.loadMatch(matchId: room1.matchId)
         let storedP1 = try #require(bundleBefore.players.first { $0.seat == .playerOne })
-        #expect(storedP1.partyId == PoliticalPartyCatalog.grandMaverickCoalitionID)
+        #expect(storedP1.partyId == PoliticalPartyCatalog.hornedUpID)
         #expect(storedP1.partyBases?.bases.count == 5)
         for excluded in sittingOut {
           #expect(storedP1.partyBases?.bases[excluded] == nil)
@@ -803,7 +807,7 @@ extension PostgresSuite {
         #expect(takeover.rebuiltState.history.count == 3)
         #expect(takeover.rebuiltState.p1HalfPoints == prog1.yourTotalHalfPoints)
         #expect(takeover.rebuiltState.p2HalfPoints == prog1.opponentTotalHalfPoints)
-        #expect(takeover.rebuiltState.p1PartyId == PoliticalPartyCatalog.grandMaverickCoalitionID)
+        #expect(takeover.rebuiltState.p1PartyId == PoliticalPartyCatalog.hornedUpID)
         #expect(takeover.rebuiltState.p1PartyBases == storedP1.partyBases)
         await registry.drain()
       }
@@ -826,7 +830,7 @@ extension PostgresSuite {
 
         let chY = FakeOutboundChannel()
         let yBases = CategoryBaseProfile.uniform(.liberal)
-        let yParty = PoliticalPartyCatalog.civicLanternLeague
+        let yParty = PoliticalPartyCatalog.taurineThicknecks
         var compRng = SeededRandomNumberGenerator(seed: 1930)
         let compSchedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &compRng)
         let roomY = try await registry.createComputerRoom(
@@ -902,8 +906,8 @@ extension PostgresSuite {
         let schedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &rng)
         let p1Bases = CategoryBaseProfile.uniform(.liberal)
         let p2Bases = CategoryBaseProfile.uniform(.conservative)
-        let p1Party = PoliticalPartyCatalog.civicLanternLeague
-        let p2Party = PoliticalPartyCatalog.brassLedgerUnion
+        let p1Party = PoliticalPartyCatalog.taurineThicknecks
+        let p2Party = PoliticalPartyCatalog.bleachedBrass
 
         // Create and finish a match so both players have party_id and party_bases in match_players
         let matchId1 = UUID()
@@ -1023,13 +1027,13 @@ extension PostgresSuite {
         // downgraded to v2 on an older revision that did not know about party_id.
         try await sql.raw(
           """
-          UPDATE users SET bases_consent_version = 2, bases_consent_at = now(), party_id = 'bread_and_barricades'
+          UPDATE users SET bases_consent_version = 2, bases_consent_at = now(), party_id = 'witches_and_stitches'
           WHERE id = \(bind: p1)
           """
         ).run()
         try await sql.raw(
           """
-          UPDATE seasonal_hall_of_fame SET party_id = 'bread_and_barricades'
+          UPDATE seasonal_hall_of_fame SET party_id = 'witches_and_stitches'
           WHERE season_id = '2025-Q4' AND rank = 1
           """
         ).run()

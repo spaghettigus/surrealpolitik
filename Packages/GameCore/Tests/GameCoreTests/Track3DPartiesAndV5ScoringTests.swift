@@ -13,22 +13,8 @@ struct Track3DPartiesAndV5ScoringTests {
     #expect(PoliticalPartyCatalog.all.count == 8)
     #expect(TopicCategory.allCases.count == 7)
 
-    // 1. Bread & Barricades Syndicate: compass <= 8 AND (Taxes == .radical || Labor == .radical)
-    let syndicateQual = CategoryBaseProfile(
-      bases: [
-        .monetarySurrealism: .radical,
-        .impossibleTransit: .liberal,
-        .publicSpectacle: .liberal,
-        .parlorBureaucracy: .liberal,
-        .celestialCustoms: .moderate,
-        .landAndIndustry: .liberal,
-        .healthAndWelfare: .moderate,
-      ]
-    )
-    #expect(PoliticalPartyCatalog.compassTotal(for: syndicateQual) == 8)
-    #expect(PoliticalPartyCatalog.breadAndBarricades.isQualified(by: syndicateQual))
-
-    let syndicateFailCompass = CategoryBaseProfile(
+    // 1. Witches & Stitches: compass <= 9 AND (Taxes == .radical || Power == .radical)
+    let stitchesQual = CategoryBaseProfile(
       bases: [
         .monetarySurrealism: .radical,
         .impossibleTransit: .liberal,
@@ -39,61 +25,60 @@ struct Track3DPartiesAndV5ScoringTests {
         .healthAndWelfare: .moderate,
       ]
     )
-    #expect(PoliticalPartyCatalog.compassTotal(for: syndicateFailCompass) == 9)
-    #expect(!PoliticalPartyCatalog.breadAndBarricades.isQualified(by: syndicateFailCompass))
+    #expect(PoliticalPartyCatalog.compassTotal(for: stitchesQual) == 9)
+    #expect(PoliticalPartyCatalog.witchesAndStitches.isQualified(by: stitchesQual))
 
-    let syndicateFailNoEconRadical = CategoryBaseProfile(
+    let stitchesFailCompass = CategoryBaseProfile(
+      bases: [
+        .monetarySurrealism: .radical,
+        .impossibleTransit: .moderate,
+        .publicSpectacle: .liberal,
+        .parlorBureaucracy: .moderate,
+        .celestialCustoms: .moderate,
+        .landAndIndustry: .liberal,
+        .healthAndWelfare: .moderate,
+      ]
+    )
+    #expect(PoliticalPartyCatalog.compassTotal(for: stitchesFailCompass) == 10)
+    #expect(!PoliticalPartyCatalog.witchesAndStitches.isQualified(by: stitchesFailCompass))
+
+    let stitchesFailNoPillarRadical = CategoryBaseProfile(
       bases: [
         .monetarySurrealism: .liberal,
-        .impossibleTransit: .liberal,
+        .impossibleTransit: .radical,
         .publicSpectacle: .radical,
-        .parlorBureaucracy: .radical,
+        .parlorBureaucracy: .liberal,
         .celestialCustoms: .radical,
         .landAndIndustry: .radical,
         .healthAndWelfare: .radical,
       ]
     )
-    #expect(PoliticalPartyCatalog.compassTotal(for: syndicateFailNoEconRadical) == 2)
-    #expect(!PoliticalPartyCatalog.breadAndBarricades.isQualified(by: syndicateFailNoEconRadical))
+    #expect(PoliticalPartyCatalog.compassTotal(for: stitchesFailNoPillarRadical) == 2)
+    #expect(!PoliticalPartyCatalog.witchesAndStitches.isQualified(by: stitchesFailNoPillarRadical))
 
-    // 2. Civic Lantern League: compass in 5...13 AND >= 4 radical/liberal
-    let lanternQual = CategoryBaseProfile.uniform(.liberal)
-    #expect(PoliticalPartyCatalog.compassTotal(for: lanternQual) == 7)
-    #expect(PoliticalPartyCatalog.civicLanternLeague.isQualified(by: lanternQual))
-    #expect(!PoliticalPartyCatalog.civicLanternLeague.isQualified(by: .uniform(.radical)))
+    // 2. Taurine Thicknecks: compass in 5...14 AND >= 3 radical/liberal
+    let thicknecksQual = CategoryBaseProfile.uniform(.liberal)
+    #expect(PoliticalPartyCatalog.compassTotal(for: thicknecksQual) == 7)
+    #expect(PoliticalPartyCatalog.taurineThicknecks.isQualified(by: thicknecksQual))
+    #expect(!PoliticalPartyCatalog.taurineThicknecks.isQualified(by: .uniform(.radical)))
 
-    // 3. Velvet Technocrat Caucus: compass in 10...18 AND (>= 2 moderate OR >= 5 within dist 1 of moderate)
-    let techQual = CategoryBaseProfile.uniform(.moderate)
-    #expect(PoliticalPartyCatalog.compassTotal(for: techQual) == 14)
-    #expect(PoliticalPartyCatalog.velvetTechnocratCaucus.isQualified(by: techQual))
+    // 3. Honest Hairplugs: compass in 10...18 AND (>= 2 moderate OR >= 5 within dist 1 of moderate)
+    let hairplugsQual = CategoryBaseProfile.uniform(.moderate)
+    #expect(PoliticalPartyCatalog.compassTotal(for: hairplugsQual) == 14)
+    #expect(PoliticalPartyCatalog.honestHairplugs.isQualified(by: hairplugsQual))
 
-    // 4. Brass Ledger Union: compass in 15...23 AND Taxes right AND (Power right || Industry right)
-    let ledgerQual = CategoryBaseProfile.uniform(.conservative)
-    #expect(PoliticalPartyCatalog.compassTotal(for: ledgerQual) == 21)
-    #expect(PoliticalPartyCatalog.brassLedgerUnion.isQualified(by: ledgerQual))
+    // 4. Bleached Brass: compass in 15...23 AND Conservative/Reactionary on Taxes, Power, or Industry
+    let brassQual = CategoryBaseProfile.uniform(.conservative)
+    #expect(PoliticalPartyCatalog.compassTotal(for: brassQual) == 21)
+    #expect(PoliticalPartyCatalog.bleachedBrass.isQualified(by: brassQual))
 
-    // 5. Iron Monocle Order: compass >= 20 AND reactionary on Borders || Power || Speech
-    let monocleQual = CategoryBaseProfile.uniform(.reactionary)
-    #expect(PoliticalPartyCatalog.compassTotal(for: monocleQual) == 28)
-    #expect(PoliticalPartyCatalog.ironMonocleOrder.isQualified(by: monocleQual))
+    // 5. Eyes Wide Shut: compass >= 18 AND Reactionary on Borders || Speech || Power
+    let nightwatchQual = CategoryBaseProfile.uniform(.reactionary)
+    #expect(PoliticalPartyCatalog.compassTotal(for: nightwatchQual) == 28)
+    #expect(PoliticalPartyCatalog.eyesWideShut.isQualified(by: nightwatchQual))
 
-    // 6. Wildcard Libertine Front: >= 2 civil left AND >= 2 economic right
-    let libertineQual = CategoryBaseProfile(
-      bases: [
-        .monetarySurrealism: .conservative,
-        .impossibleTransit: .conservative,
-        .publicSpectacle: .radical,
-        .parlorBureaucracy: .radical,
-        .celestialCustoms: .liberal,
-        .landAndIndustry: .conservative,
-        .healthAndWelfare: .moderate,
-      ]
-    )
-    #expect(PoliticalPartyCatalog.wildcardLibertineFront.isQualified(by: libertineQual))
-    #expect(!PoliticalPartyCatalog.fortressGuildPopulists.isQualified(by: libertineQual))
-
-    // 7. Fortress Guild Populists: >= 2 worker left AND >= 2 order right
-    let fortressQual = CategoryBaseProfile(
+    // 6. Prairie Pansies: >= 2 worker left AND >= 2 order right
+    let pansiesQual = CategoryBaseProfile(
       bases: [
         .monetarySurrealism: .radical,
         .impossibleTransit: .liberal,
@@ -104,16 +89,42 @@ struct Track3DPartiesAndV5ScoringTests {
         .healthAndWelfare: .liberal,
       ]
     )
-    #expect(PoliticalPartyCatalog.fortressGuildPopulists.isQualified(by: fortressQual))
-    #expect(!PoliticalPartyCatalog.wildcardLibertineFront.isQualified(by: fortressQual))
+    #expect(PoliticalPartyCatalog.prairiePansies.isQualified(by: pansiesQual))
+    #expect(!PoliticalPartyCatalog.cryptoKeepers.isQualified(by: pansiesQual))
 
-    // 8. Grand Maverick Coalition always qualifies and dynamically mirrors overallAlignment
+    // 7. Crypto Keepers: >= 2 civil left AND >= 2 economic right
+    let keepersQual = CategoryBaseProfile(
+      bases: [
+        .monetarySurrealism: .conservative,
+        .impossibleTransit: .conservative,
+        .publicSpectacle: .radical,
+        .parlorBureaucracy: .radical,
+        .celestialCustoms: .liberal,
+        .landAndIndustry: .conservative,
+        .healthAndWelfare: .moderate,
+      ]
+    )
+    #expect(PoliticalPartyCatalog.cryptoKeepers.isQualified(by: keepersQual))
+    #expect(!PoliticalPartyCatalog.prairiePansies.isQualified(by: keepersQual))
+
+    // 8. Horned Up always qualifies and dynamically anchors 5 arenas + 2 wild shifts
     for ideology in Ideology.allCases {
       let uniform = CategoryBaseProfile.uniform(ideology)
-      #expect(PoliticalPartyCatalog.grandMaverickCoalition.isQualified(by: uniform))
-      let maverickPlatform = PoliticalPartyCatalog.grandMaverickCoalition.platformProfile(
-        for: uniform)
-      #expect(maverickPlatform == .uniform(ideology))
+      #expect(PoliticalPartyCatalog.hornedUp.isQualified(by: uniform))
+      let hornedPlatform = PoliticalPartyCatalog.hornedUp.platformProfile(for: uniform)
+      let expected = CategoryBaseProfile(
+        bases: [
+          .monetarySurrealism: ideology,
+          .impossibleTransit: ideology,
+          .publicSpectacle: ideology.shifted(by: -1),
+          .parlorBureaucracy: ideology,
+          .celestialCustoms: ideology.shifted(by: 1),
+          .landAndIndustry: ideology,
+          .healthAndWelfare: ideology,
+        ],
+        defaultBase: ideology
+      )
+      #expect(hornedPlatform == expected)
     }
 
     // 600 randomized 7-category profiles (including extreme split-tickets) ALWAYS have >= 1 qualified party
@@ -126,7 +137,7 @@ struct Track3DPartiesAndV5ScoringTests {
       let profile = CategoryBaseProfile(bases: bases)
       let qualified = PoliticalPartyCatalog.qualifiedParties(for: profile)
       #expect(!qualified.isEmpty)
-      #expect(qualified.contains(PoliticalPartyCatalog.grandMaverickCoalition))
+      #expect(qualified.contains(PoliticalPartyCatalog.hornedUp))
 
       let resolved = PoliticalPartyCatalog.resolve(partyId: "unknown_party", for: profile)
       #expect(resolved.isQualified(by: profile))
@@ -137,18 +148,132 @@ struct Track3DPartiesAndV5ScoringTests {
     // evaluateQuiz returns consistent compassTotal, qualifiedParties, statuses, and recommendedParty
     let evaluation = PoliticalPartyCatalog.evaluateQuiz(
       answersByCategory: [
-        .monetarySurrealism: [.conservative, .conservative, .conservative],
-        .impossibleTransit: [.conservative, .conservative, .moderate],
-        .publicSpectacle: [.radical, .radical, .liberal],
-        .parlorBureaucracy: [.radical, .liberal, .radical],
+        .monetarySurrealism: [.reactionary, .reactionary, .conservative],
+        .impossibleTransit: [.reactionary, .conservative, .reactionary],
+        .publicSpectacle: [.liberal, .liberal, .radical],
+        .parlorBureaucracy: [.liberal, .liberal, .radical],
         .celestialCustoms: [.liberal, .liberal, .moderate],
-        .landAndIndustry: [.conservative, .reactionary, .conservative],
-        .healthAndWelfare: [.moderate, .moderate, .conservative],
+        .landAndIndustry: [.conservative, .conservative, .moderate],
+        .healthAndWelfare: [.conservative, .conservative, .moderate],
       ]
     )
-    #expect(evaluation.qualifiedParties.contains(PoliticalPartyCatalog.wildcardLibertineFront))
-    #expect(evaluation.recommendedParty == PoliticalPartyCatalog.wildcardLibertineFront)
+    #expect(evaluation.qualifiedParties.contains(PoliticalPartyCatalog.cryptoKeepers))
+    #expect(evaluation.recommendedParty == PoliticalPartyCatalog.cryptoKeepers)
     #expect(evaluation.partyStatuses.count == 8)
+  }
+
+  @Test(
+    "Every party spans at least 3 distinct ideologies across 7 arenas and every band qualifies")
+  func everyPartyHasMultiIdeologyPlatformDiversity() {
+    let sampleProfiles: [CategoryBaseProfile] =
+      Ideology.allCases.map { CategoryBaseProfile.uniform($0) }
+      + [
+        CategoryBaseProfile(bases: [
+          .monetarySurrealism: .radical,
+          .impossibleTransit: .liberal,
+          .publicSpectacle: .moderate,
+          .parlorBureaucracy: .conservative,
+          .celestialCustoms: .reactionary,
+          .landAndIndustry: .radical,
+          .healthAndWelfare: .conservative,
+        ]),
+        CategoryBaseProfile(bases: [
+          .monetarySurrealism: .reactionary,
+          .impossibleTransit: .conservative,
+          .publicSpectacle: .liberal,
+          .parlorBureaucracy: .liberal,
+          .celestialCustoms: .liberal,
+          .landAndIndustry: .conservative,
+          .healthAndWelfare: .moderate,
+        ]),
+      ]
+
+    for party in PoliticalPartyCatalog.all {
+      for profile in sampleProfiles {
+        let platformA = party.platformProfile(for: profile)
+        let platformB = party.platformProfile(for: profile)
+        #expect(platformA == platformB, "Platform for \(party.id) must be deterministic")
+        let distinctIdeologies = Set(TopicCategory.allCases.map { platformA.base(for: $0) })
+        #expect(
+          distinctIdeologies.count >= 3,
+          "Party \(party.id) must span >= 3 distinct ideologies, got \(distinctIdeologies.count)"
+        )
+      }
+    }
+
+    // Horned Up is always eligible and spans exactly 3 distinct ideologies dynamically
+    for profile in sampleProfiles {
+      #expect(PoliticalPartyCatalog.hornedUp.isQualified(by: profile))
+      let platform = PoliticalPartyCatalog.hornedUp.platformProfile(for: profile)
+      let distinct = Set(TopicCategory.allCases.map { platform.base(for: $0) })
+      #expect(distinct.count == 3)
+    }
+
+    // Every compass band (0...28) and both cross-axis split-tickets qualify for intended party + Horned Up
+    for targetCompass in 0...28 {
+      // Construct a profile with exact compassTotal == targetCompass
+      var values = Array(repeating: 0, count: 7)
+      var remaining = targetCompass
+      // Assign from highest index down so Taxes/Power stay radical when compass <= 9,
+      // and Borders/Speech/Power reach reactionary when compass >= 18.
+      let fillOrder = [4, 2, 3, 5, 6, 1, 0]
+      for idx in fillOrder {
+        let add = min(4, remaining)
+        values[idx] = add
+        remaining -= add
+      }
+      let categories = TopicCategory.allCases
+      var dict: [TopicCategory: Ideology] = [:]
+      for (i, cat) in categories.enumerated() {
+        dict[cat] = Ideology(rawValue: values[i]) ?? .moderate
+      }
+      let profile = CategoryBaseProfile(bases: dict)
+      #expect(PoliticalPartyCatalog.compassTotal(for: profile) == targetCompass)
+      let qualified = PoliticalPartyCatalog.qualifiedParties(for: profile)
+      #expect(qualified.contains(PoliticalPartyCatalog.hornedUp))
+
+      switch targetCompass {
+      case 0...9:
+        #expect(qualified.contains(PoliticalPartyCatalog.witchesAndStitches))
+      case 10...14:
+        #expect(
+          qualified.contains(PoliticalPartyCatalog.taurineThicknecks)
+            || qualified.contains(PoliticalPartyCatalog.honestHairplugs))
+      case 15...17:
+        #expect(qualified.contains(PoliticalPartyCatalog.bleachedBrass))
+      case 18...28:
+        #expect(qualified.contains(PoliticalPartyCatalog.eyesWideShut))
+      default:
+        break
+      }
+    }
+
+    // Cross-axis split-tickets qualify for their specific party + Horned Up
+    let prairieSplit = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .radical,
+      .impossibleTransit: .liberal,
+      .publicSpectacle: .conservative,
+      .parlorBureaucracy: .conservative,
+      .celestialCustoms: .reactionary,
+      .landAndIndustry: .liberal,
+      .healthAndWelfare: .liberal,
+    ])
+    let prairieQual = PoliticalPartyCatalog.qualifiedParties(for: prairieSplit)
+    #expect(prairieQual.contains(PoliticalPartyCatalog.prairiePansies))
+    #expect(prairieQual.contains(PoliticalPartyCatalog.hornedUp))
+
+    let cryptoSplit = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .reactionary,
+      .impossibleTransit: .reactionary,
+      .publicSpectacle: .liberal,
+      .parlorBureaucracy: .liberal,
+      .celestialCustoms: .liberal,
+      .landAndIndustry: .conservative,
+      .healthAndWelfare: .conservative,
+    ])
+    let cryptoQual = PoliticalPartyCatalog.qualifiedParties(for: cryptoSplit)
+    #expect(cryptoQual.contains(PoliticalPartyCatalog.cryptoKeepers))
+    #expect(cryptoQual.contains(PoliticalPartyCatalog.hornedUp))
   }
 
   // MARK: - 2. RuleSet v5 Dual Scoring & First to 15 (30 Half-Points)
@@ -242,8 +367,8 @@ struct Track3DPartiesAndV5ScoringTests {
         fastForwardAutoPickThreshold: 2,
         useDualPartyScoring: true
       ),
-      p1PartyId: PoliticalPartyCatalog.grandMaverickCoalitionID,
-      p2PartyId: PoliticalPartyCatalog.grandMaverickCoalitionID
+      p1PartyId: PoliticalPartyCatalog.hornedUpID,
+      p2PartyId: PoliticalPartyCatalog.hornedUpID
     )
     #expect(state.p1PartyBases != nil)
     #expect(state.p2PartyBases != nil)
@@ -554,8 +679,8 @@ struct Track3DPartiesAndV5ScoringTests {
         p2Bases: splitPersonal,
         rules: rules,
         using: &rng,
-        p1PartyId: PoliticalPartyCatalog.grandMaverickCoalitionID,
-        p2PartyId: PoliticalPartyCatalog.brassLedgerUnionID,
+        p1PartyId: PoliticalPartyCatalog.hornedUpID,
+        p2PartyId: PoliticalPartyCatalog.bleachedBrassID,
         p1PartyBases: stackedParty,
         p2PartyBases: splitParty
       )
@@ -668,8 +793,8 @@ struct Track3DPartiesAndV5ScoringTests {
     var rng = SeededRandomNumberGenerator(seed: 99)
     let schedule = DebatePrompts.drawSchedule(rules: .v5Online, using: &rng)
 
-    // Brass Ledger player whose Taxes category was pruned to .moderate (defaultBase)
-    let prunedLedgerBases = CategoryBaseProfile(
+    // Bleached Brass player whose Taxes category was pruned to .moderate (defaultBase)
+    let prunedBrassBases = CategoryBaseProfile(
       bases: [
         .impossibleTransit: .conservative,
         .publicSpectacle: .conservative,
@@ -679,19 +804,19 @@ struct Track3DPartiesAndV5ScoringTests {
       ],
       defaultBase: .moderate
     )
-    // Passing p1PartyId + explicit p1PartyBases (server/rebuilder path) MUST preserve Brass Ledger on pruned bases!
-    let ledgerMatch = MatchState(
-      p1Bases: prunedLedgerBases,
+    // Passing p1PartyId + explicit p1PartyBases (server/rebuilder path) MUST preserve Bleached Brass on pruned bases!
+    let brassMatch = MatchState(
+      p1Bases: prunedBrassBases,
       p2Bases: .uniform(.radical),
       rules: .v5Online,
       schedule: schedule,
-      p1PartyId: PoliticalPartyCatalog.brassLedgerUnionID,
-      p2PartyId: PoliticalPartyCatalog.breadAndBarricadesID,
-      p1PartyBases: PoliticalPartyCatalog.brassLedgerUnion.fixedPlatform,
-      p2PartyBases: PoliticalPartyCatalog.breadAndBarricades.fixedPlatform
+      p1PartyId: PoliticalPartyCatalog.bleachedBrassID,
+      p2PartyId: PoliticalPartyCatalog.witchesAndStitchesID,
+      p1PartyBases: PoliticalPartyCatalog.bleachedBrass.fixedPlatform,
+      p2PartyBases: PoliticalPartyCatalog.witchesAndStitches.fixedPlatform
     )
-    #expect(ledgerMatch.p1PartyId == PoliticalPartyCatalog.brassLedgerUnionID)
-    #expect(ledgerMatch.p1PartyBases == PoliticalPartyCatalog.brassLedgerUnion.fixedPlatform)
+    #expect(brassMatch.p1PartyId == PoliticalPartyCatalog.bleachedBrassID)
+    #expect(brassMatch.p1PartyBases == PoliticalPartyCatalog.bleachedBrass.fixedPlatform)
 
     // Unqualified party passed WITHOUT pre-validated partyBases MUST NOT be granted!
     let rejectedMatch = MatchState(
@@ -699,14 +824,14 @@ struct Track3DPartiesAndV5ScoringTests {
       p2Bases: .uniform(.radical),
       rules: .v5Online,
       schedule: schedule,
-      p1PartyId: PoliticalPartyCatalog.ironMonocleOrderID,
-      p2PartyId: PoliticalPartyCatalog.breadAndBarricadesID
+      p1PartyId: PoliticalPartyCatalog.eyesWideShutID,
+      p2PartyId: PoliticalPartyCatalog.witchesAndStitchesID
     )
-    #expect(rejectedMatch.p1PartyId != PoliticalPartyCatalog.ironMonocleOrderID)
-    #expect(rejectedMatch.p1PartyId == PoliticalPartyCatalog.breadAndBarricadesID)
+    #expect(rejectedMatch.p1PartyId != PoliticalPartyCatalog.eyesWideShutID)
+    #expect(rejectedMatch.p1PartyId == PoliticalPartyCatalog.witchesAndStitchesID)
 
-    // Maverick player with explicit p1PartyBases = .uniform(.radical) on pruned bases where overallAlignment would shift to .moderate
-    let prunedMaverickBases = CategoryBaseProfile(
+    // Horned Up player with explicit p1PartyBases on pruned bases where overallAlignment would shift to .moderate
+    let prunedHornedBases = CategoryBaseProfile(
       bases: [
         .monetarySurrealism: .radical,
         .impossibleTransit: .radical,
@@ -716,30 +841,31 @@ struct Track3DPartiesAndV5ScoringTests {
       ],
       defaultBase: .moderate
     )
-    let explicitMaverickPlatform = CategoryBaseProfile.uniform(.radical)
-    let maverickMatch = MatchState(
-      p1Bases: prunedMaverickBases,
+    let explicitHornedPlatform = PoliticalPartyCatalog.hornedUp.platformProfile(
+      for: .uniform(.radical))
+    let hornedMatch = MatchState(
+      p1Bases: prunedHornedBases,
       p2Bases: .uniform(.liberal),
       rules: .v5Online,
       schedule: schedule,
-      p1PartyId: PoliticalPartyCatalog.grandMaverickCoalitionID,
-      p2PartyId: PoliticalPartyCatalog.civicLanternLeagueID,
-      p1PartyBases: explicitMaverickPlatform
+      p1PartyId: PoliticalPartyCatalog.hornedUpID,
+      p2PartyId: PoliticalPartyCatalog.taurineThicknecksID,
+      p1PartyBases: explicitHornedPlatform
     )
-    #expect(maverickMatch.p1PartyId == PoliticalPartyCatalog.grandMaverickCoalitionID)
-    #expect(maverickMatch.p1PartyBases == explicitMaverickPlatform)
+    #expect(hornedMatch.p1PartyId == PoliticalPartyCatalog.hornedUpID)
+    #expect(hornedMatch.p1PartyBases == explicitHornedPlatform)
 
-    // strictResolve returns nil for unknown or unqualified parties, never substituting Maverick
+    // strictResolve returns nil for unknown or unqualified parties, never substituting Horned Up
     #expect(
       PoliticalPartyCatalog.strictResolve(partyId: "nonexistent_party", for: .uniform(.radical))
         == nil)
     #expect(
       PoliticalPartyCatalog.strictResolve(
-        partyId: PoliticalPartyCatalog.ironMonocleOrderID, for: .uniform(.radical)) == nil)
+        partyId: PoliticalPartyCatalog.eyesWideShutID, for: .uniform(.radical)) == nil)
     #expect(
       PoliticalPartyCatalog.strictResolve(
-        partyId: PoliticalPartyCatalog.breadAndBarricadesID, for: .uniform(.radical))
-        == PoliticalPartyCatalog.breadAndBarricades)
+        partyId: PoliticalPartyCatalog.witchesAndStitchesID, for: .uniform(.radical))
+        == PoliticalPartyCatalog.witchesAndStitches)
   }
 
   // MARK: - 9. Audit Finding 3: DebateResponses Dual Alignment Voice & Codable Compat
@@ -1204,108 +1330,117 @@ struct Track3DPartiesAndV5ScoringTests {
 
   @Test("All 8 political parties enforce exact compass boundaries and single-pillar requirements")
   func allEightPartiesExactBoundaryAndPillarTests() {
-    // Civic Lantern League: compass 5...13 AND >= 4 rad/lib
-    let lanternAt13 = CategoryBaseProfile(bases: [
+    // Taurine Thicknecks: compass 5...14 AND >= 3 rad/lib
+    let thicknecksAt14 = CategoryBaseProfile(bases: [
       .monetarySurrealism: .liberal, .impossibleTransit: .liberal,
-      .publicSpectacle: .liberal, .parlorBureaucracy: .liberal,
+      .publicSpectacle: .liberal, .parlorBureaucracy: .moderate,
       .celestialCustoms: .conservative, .landAndIndustry: .conservative,
       .healthAndWelfare: .conservative,
     ])
-    #expect(PoliticalPartyCatalog.compassTotal(for: lanternAt13) == 13)
-    #expect(PoliticalPartyCatalog.civicLanternLeague.isQualified(by: lanternAt13))
+    #expect(PoliticalPartyCatalog.compassTotal(for: thicknecksAt14) == 14)
+    #expect(PoliticalPartyCatalog.taurineThicknecks.isQualified(by: thicknecksAt14))
 
-    let lanternAt14 = CategoryBaseProfile(bases: [
+    let thicknecksAt15 = CategoryBaseProfile(bases: [
       .monetarySurrealism: .liberal, .impossibleTransit: .liberal,
-      .publicSpectacle: .liberal, .parlorBureaucracy: .liberal,
+      .publicSpectacle: .liberal, .parlorBureaucracy: .conservative,
       .celestialCustoms: .conservative, .landAndIndustry: .conservative,
-      .healthAndWelfare: .reactionary,
+      .healthAndWelfare: .conservative,
     ])
-    #expect(PoliticalPartyCatalog.compassTotal(for: lanternAt14) == 14)
-    #expect(!PoliticalPartyCatalog.civicLanternLeague.isQualified(by: lanternAt14))
+    #expect(PoliticalPartyCatalog.compassTotal(for: thicknecksAt15) == 15)
+    #expect(!PoliticalPartyCatalog.taurineThicknecks.isQualified(by: thicknecksAt15))
 
-    let lanternOnly3Prog = CategoryBaseProfile(bases: [
+    let thicknecksOnly2Prog = CategoryBaseProfile(bases: [
       .monetarySurrealism: .radical, .impossibleTransit: .radical,
-      .publicSpectacle: .radical, .parlorBureaucracy: .moderate,
+      .publicSpectacle: .moderate, .parlorBureaucracy: .moderate,
       .celestialCustoms: .moderate, .landAndIndustry: .moderate,
       .healthAndWelfare: .moderate,
     ])
-    #expect(PoliticalPartyCatalog.compassTotal(for: lanternOnly3Prog) == 8)
-    #expect(!PoliticalPartyCatalog.civicLanternLeague.isQualified(by: lanternOnly3Prog))
+    #expect(PoliticalPartyCatalog.compassTotal(for: thicknecksOnly2Prog) == 10)
+    #expect(!PoliticalPartyCatalog.taurineThicknecks.isQualified(by: thicknecksOnly2Prog))
 
-    // Velvet Technocrat Caucus: compass 10...18 AND (>= 2 moderate OR >= 5 near-moderate)
-    let techFailHighCompass = CategoryBaseProfile(bases: [
+    // Honest Hairplugs: compass 10...18 AND (>= 2 moderate OR >= 5 near-moderate)
+    let hairplugsFailHighCompass = CategoryBaseProfile(bases: [
       .monetarySurrealism: .moderate, .impossibleTransit: .moderate,
       .publicSpectacle: .conservative, .parlorBureaucracy: .conservative,
       .celestialCustoms: .conservative, .landAndIndustry: .conservative,
       .healthAndWelfare: .conservative,
     ])
-    #expect(PoliticalPartyCatalog.compassTotal(for: techFailHighCompass) == 19)
-    #expect(!PoliticalPartyCatalog.velvetTechnocratCaucus.isQualified(by: techFailHighCompass))
+    #expect(PoliticalPartyCatalog.compassTotal(for: hairplugsFailHighCompass) == 19)
+    #expect(!PoliticalPartyCatalog.honestHairplugs.isQualified(by: hairplugsFailHighCompass))
 
-    let techFailNoCenter = CategoryBaseProfile(bases: [
+    let hairplugsFailNoCenter = CategoryBaseProfile(bases: [
       .monetarySurrealism: .radical, .impossibleTransit: .radical,
       .publicSpectacle: .radical, .parlorBureaucracy: .moderate,
       .celestialCustoms: .reactionary, .landAndIndustry: .reactionary,
       .healthAndWelfare: .reactionary,
     ])
-    #expect(PoliticalPartyCatalog.compassTotal(for: techFailNoCenter) == 14)
-    #expect(!PoliticalPartyCatalog.velvetTechnocratCaucus.isQualified(by: techFailNoCenter))
+    #expect(PoliticalPartyCatalog.compassTotal(for: hairplugsFailNoCenter) == 14)
+    #expect(!PoliticalPartyCatalog.honestHairplugs.isQualified(by: hairplugsFailNoCenter))
 
-    // Brass Ledger Union: compass 15...23 AND Taxes right AND (Power right || Industry right)
-    let ledgerFailTaxes = CategoryBaseProfile(bases: [
-      .monetarySurrealism: .moderate, .impossibleTransit: .conservative,
-      .publicSpectacle: .conservative, .parlorBureaucracy: .conservative,
-      .celestialCustoms: .conservative, .landAndIndustry: .conservative,
-      .healthAndWelfare: .conservative,
-    ])
-    #expect(PoliticalPartyCatalog.compassTotal(for: ledgerFailTaxes) == 20)
-    #expect(!PoliticalPartyCatalog.brassLedgerUnion.isQualified(by: ledgerFailTaxes))
-
-    let ledgerFailInstRight = CategoryBaseProfile(bases: [
-      .monetarySurrealism: .conservative, .impossibleTransit: .conservative,
-      .publicSpectacle: .conservative, .parlorBureaucracy: .moderate,
+    // Bleached Brass: compass 15...23 AND Conservative/Reactionary on Taxes, Power, or Industry
+    let brassFailNoRightPillar = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .moderate, .impossibleTransit: .reactionary,
+      .publicSpectacle: .reactionary, .parlorBureaucracy: .moderate,
       .celestialCustoms: .reactionary, .landAndIndustry: .moderate,
+      .healthAndWelfare: .reactionary,
+    ])
+    #expect(PoliticalPartyCatalog.compassTotal(for: brassFailNoRightPillar) == 22)
+    #expect(!PoliticalPartyCatalog.bleachedBrass.isQualified(by: brassFailNoRightPillar))
+
+    let brassAt24 = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .conservative, .impossibleTransit: .conservative,
+      .publicSpectacle: .conservative, .parlorBureaucracy: .reactionary,
+      .celestialCustoms: .reactionary, .landAndIndustry: .reactionary,
       .healthAndWelfare: .conservative,
     ])
-    #expect(PoliticalPartyCatalog.compassTotal(for: ledgerFailInstRight) == 20)
-    #expect(!PoliticalPartyCatalog.brassLedgerUnion.isQualified(by: ledgerFailInstRight))
+    #expect(PoliticalPartyCatalog.compassTotal(for: brassAt24) == 24)
+    #expect(!PoliticalPartyCatalog.bleachedBrass.isQualified(by: brassAt24))
 
-    // Iron Monocle Order: compass >= 20 AND Reactionary on Borders || Power || Speech
-    let monocleFailNoReaPillar = CategoryBaseProfile(bases: [
+    // Eyes Wide Shut: compass >= 18 AND Reactionary on Borders || Speech || Power
+    let nightwatchFailNoReaPillar = CategoryBaseProfile(bases: [
       .monetarySurrealism: .reactionary, .impossibleTransit: .reactionary,
       .publicSpectacle: .conservative, .parlorBureaucracy: .conservative,
       .celestialCustoms: .conservative, .landAndIndustry: .reactionary,
       .healthAndWelfare: .reactionary,
     ])
-    #expect(PoliticalPartyCatalog.compassTotal(for: monocleFailNoReaPillar) == 25)
-    #expect(!PoliticalPartyCatalog.ironMonocleOrder.isQualified(by: monocleFailNoReaPillar))
+    #expect(PoliticalPartyCatalog.compassTotal(for: nightwatchFailNoReaPillar) == 25)
+    #expect(!PoliticalPartyCatalog.eyesWideShut.isQualified(by: nightwatchFailNoReaPillar))
 
-    let monocleAt19 = CategoryBaseProfile(bases: [
+    let nightwatchAt18 = CategoryBaseProfile(bases: [
       .monetarySurrealism: .moderate, .impossibleTransit: .moderate,
-      .publicSpectacle: .moderate, .parlorBureaucracy: .conservative,
+      .publicSpectacle: .moderate, .parlorBureaucracy: .moderate,
       .celestialCustoms: .reactionary, .landAndIndustry: .conservative,
       .healthAndWelfare: .conservative,
     ])
-    #expect(PoliticalPartyCatalog.compassTotal(for: monocleAt19) == 19)
-    #expect(!PoliticalPartyCatalog.ironMonocleOrder.isQualified(by: monocleAt19))
+    #expect(PoliticalPartyCatalog.compassTotal(for: nightwatchAt18) == 18)
+    #expect(PoliticalPartyCatalog.eyesWideShut.isQualified(by: nightwatchAt18))
 
-    // Wildcard Libertine Front: dropping to 1 civil left fails
-    let libertineFail = CategoryBaseProfile(bases: [
+    let nightwatchAt17 = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .liberal, .impossibleTransit: .moderate,
+      .publicSpectacle: .moderate, .parlorBureaucracy: .moderate,
+      .celestialCustoms: .reactionary, .landAndIndustry: .conservative,
+      .healthAndWelfare: .conservative,
+    ])
+    #expect(PoliticalPartyCatalog.compassTotal(for: nightwatchAt17) == 17)
+    #expect(!PoliticalPartyCatalog.eyesWideShut.isQualified(by: nightwatchAt17))
+
+    // Crypto Keepers: dropping to 1 civil left fails
+    let keepersFail = CategoryBaseProfile(bases: [
       .monetarySurrealism: .conservative, .impossibleTransit: .conservative,
       .publicSpectacle: .radical, .parlorBureaucracy: .moderate,
       .celestialCustoms: .moderate, .landAndIndustry: .conservative,
       .healthAndWelfare: .conservative,
     ])
-    #expect(!PoliticalPartyCatalog.wildcardLibertineFront.isQualified(by: libertineFail))
+    #expect(!PoliticalPartyCatalog.cryptoKeepers.isQualified(by: keepersFail))
 
-    // Fortress Guild Populists: dropping to 1 order right fails
-    let fortressFail = CategoryBaseProfile(bases: [
+    // Prairie Pansies: dropping to 1 order right fails
+    let pansiesFail = CategoryBaseProfile(bases: [
       .monetarySurrealism: .radical, .impossibleTransit: .liberal,
       .publicSpectacle: .moderate, .parlorBureaucracy: .moderate,
       .celestialCustoms: .reactionary, .landAndIndustry: .moderate,
       .healthAndWelfare: .liberal,
     ])
-    #expect(!PoliticalPartyCatalog.fortressGuildPopulists.isQualified(by: fortressFail))
+    #expect(!PoliticalPartyCatalog.prairiePansies.isQualified(by: pansiesFail))
   }
 
   // MARK: - 16. Audit Test Gaps: Player 1 & Player 2 Visibility, 15-Turn + SD + Codable Round-Trip
@@ -1333,16 +1468,16 @@ struct Track3DPartiesAndV5ScoringTests {
       p2Bases: .uniform(.conservative),
       rules: rules,
       using: &rng,
-      p1PartyId: PoliticalPartyCatalog.breadAndBarricadesID,
-      p2PartyId: PoliticalPartyCatalog.brassLedgerUnionID
+      p1PartyId: PoliticalPartyCatalog.witchesAndStitchesID,
+      p2PartyId: PoliticalPartyCatalog.bleachedBrassID
     )
 
     let v1 = state.visibleState(for: .playerOne)
     let v2 = state.visibleState(for: .playerTwo)
-    #expect(v1.myPartyId == PoliticalPartyCatalog.breadAndBarricadesID)
-    #expect(v1.opponentPartyId == PoliticalPartyCatalog.brassLedgerUnionID)
-    #expect(v2.myPartyId == PoliticalPartyCatalog.brassLedgerUnionID)
-    #expect(v2.opponentPartyId == PoliticalPartyCatalog.breadAndBarricadesID)
+    #expect(v1.myPartyId == PoliticalPartyCatalog.witchesAndStitchesID)
+    #expect(v1.opponentPartyId == PoliticalPartyCatalog.bleachedBrassID)
+    #expect(v2.myPartyId == PoliticalPartyCatalog.bleachedBrassID)
+    #expect(v2.opponentPartyId == PoliticalPartyCatalog.witchesAndStitchesID)
     #expect(v1.myPartyBase == v2.opponentPartyBase)
     #expect(v1.opponentPartyBase == v2.myPartyBase)
     #expect(v1.myPartyBases == v2.opponentPartyBases)
@@ -1423,8 +1558,8 @@ struct Track3DPartiesAndV5ScoringTests {
     var scheduleRng = SeededRandomNumberGenerator(seed: 1929)
     let p1Bases = CategoryBaseProfile.uniform(.moderate)
     let p2Bases = CategoryBaseProfile.uniform(.liberal)
-    let p1Party = PoliticalPartyCatalog.velvetTechnocratCaucus
-    let p2Party = PoliticalPartyCatalog.breadAndBarricades
+    let p1Party = PoliticalPartyCatalog.honestHairplugs
+    let p2Party = PoliticalPartyCatalog.witchesAndStitches
     let state = MatchState.start(
       p1Bases: p1Bases,
       p2Bases: p2Bases,

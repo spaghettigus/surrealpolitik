@@ -1644,7 +1644,7 @@ struct GameClientTests {
       bases: .uniform(.liberal),
       look: .boarMagnate,
       stageLook: .standardBroadsheet,
-      partyId: PoliticalPartyCatalog.civicLanternLeagueID
+      partyId: PoliticalPartyCatalog.taurineThicknecksID
     )
     let conn1 = try await env.transport.waitForConnection(index: 0)
     try conn1.emitServer(
@@ -1669,7 +1669,7 @@ struct GameClientTests {
       if case .joinQueue(let j) = msg { return j }
       return nil
     }.first
-    #expect(join1?.partyId == PoliticalPartyCatalog.civicLanternLeagueID)
+    #expect(join1?.partyId == PoliticalPartyCatalog.taurineThicknecksID)
     await env.client.close()
 
     // 3-argument overload (OnlineMatchClient witness) sends partyId == nil

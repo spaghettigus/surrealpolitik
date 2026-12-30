@@ -60,7 +60,7 @@ struct VisibilityBoundaryTests {
       requiredConsentVersion: 1,
       activeMatchId: nil,
       lastMatch: lastMatch,
-      partyId: PoliticalPartyCatalog.civicLanternLeagueID
+      partyId: PoliticalPartyCatalog.taurineThicknecksID
     )
     let computerOffer = ClientComputerOffer(
       options: [
@@ -126,7 +126,7 @@ struct VisibilityBoundaryTests {
       badges: [],
       reportCard: stats.summary.reportCard,
       isBlocked: false,
-      partyId: PoliticalPartyCatalog.brassLedgerUnionID
+      partyId: PoliticalPartyCatalog.bleachedBrassID
     )
     let standing = ClientSeasonStandingEntry(
       rank: 1,
@@ -134,14 +134,14 @@ struct VisibilityBoundaryTests {
       currentSeasonElo: 1400,
       lifetimeBestElo: 1450,
       matchesPlayed: 12,
-      partyId: PoliticalPartyCatalog.civicLanternLeagueID
+      partyId: PoliticalPartyCatalog.taurineThicknecksID
     )
     let hof = ClientHallOfFameEntry(
       rank: 1,
       displayName: "Ada",
       isFormerCandidate: false,
       finalElo: 1400,
-      partyId: PoliticalPartyCatalog.civicLanternLeagueID
+      partyId: PoliticalPartyCatalog.taurineThicknecksID
     )
     let reportReason = ClientReportReason.inappropriateUsername
     let serverError = ClientServerError(code: .queueCooldown, retryAfterSeconds: 30)
@@ -163,10 +163,10 @@ struct VisibilityBoundaryTests {
     #expect(finished.rematchWindowMs == 15_000)
     #expect(stats.seasonComputerNetGainCap == 30)
     #expect(profile.username == "Babbage")
-    #expect(profile.partyId == PoliticalPartyCatalog.brassLedgerUnionID)
-    #expect(account.partyId == PoliticalPartyCatalog.civicLanternLeagueID)
-    #expect(standing.partyId == PoliticalPartyCatalog.civicLanternLeagueID)
-    #expect(hof.partyId == PoliticalPartyCatalog.civicLanternLeagueID)
+    #expect(profile.partyId == PoliticalPartyCatalog.bleachedBrassID)
+    #expect(account.partyId == PoliticalPartyCatalog.taurineThicknecksID)
+    #expect(standing.partyId == PoliticalPartyCatalog.taurineThicknecksID)
+    #expect(hof.partyId == PoliticalPartyCatalog.taurineThicknecksID)
     #expect(invalidPartyError.code == .invalidParty)
     #expect(reportReason == .inappropriateUsername)
     #expect(serverError.retryAfterSeconds == 30)

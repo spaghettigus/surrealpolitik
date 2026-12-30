@@ -153,10 +153,10 @@ struct HTTPModelsTests {
       requiredConsentVersion: 3,
       activeMatchId: Self.fixedMatchId,
       lastMatch: lastMatch,
-      partyId: PoliticalPartyCatalog.civicLanternLeagueID
+      partyId: PoliticalPartyCatalog.taurineThicknecksID
     )
     let expectedFull =
-      #"{"activeMatchId":"11111111-2222-3333-4444-555555555555","badges":[],"consentVersion":3,"currentSeasonElo":1345,"lastMatch":{"finishedAt":"2026-01-01T12:30:45Z","forfeitedBy":"you","matchId":"11111111-2222-3333-4444-555555555555","opponentLook":{"emotes":{"celebration":"classic_bow","dance":"gentle_sway","reaction":"classic_gasp"},"parts":{"arms":{"item":"claws"},"body":{"item":"boar_ruff"},"glasses":{"item":"none"},"hair":{"item":"none"},"hat":{"item":"top_hat"},"head":{"item":"boar"},"lapel":{"item":"none"},"legs":{"item":"spats"},"outfit":{"item":"morning_coat"}},"silkColor":"vermilion"},"opponentTotalHalfPoints":8,"opponentUsername":"Lord_Clockwork","outcome":"opponentWon","reason":"forfeitMissedTurns","yourTotalHalfPoints":2},"lifetimeBestElo":1410,"partyId":"civic_lantern_league","requiredConsentVersion":3,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","username":"Duke_Surreal","usernameNextChangeAt":"2026-01-31T00:00:00Z"}"#
+      #"{"activeMatchId":"11111111-2222-3333-4444-555555555555","badges":[],"consentVersion":3,"currentSeasonElo":1345,"lastMatch":{"finishedAt":"2026-01-01T12:30:45Z","forfeitedBy":"you","matchId":"11111111-2222-3333-4444-555555555555","opponentLook":{"emotes":{"celebration":"classic_bow","dance":"gentle_sway","reaction":"classic_gasp"},"parts":{"arms":{"item":"claws"},"body":{"item":"boar_ruff"},"glasses":{"item":"none"},"hair":{"item":"none"},"hat":{"item":"top_hat"},"head":{"item":"boar"},"lapel":{"item":"none"},"legs":{"item":"spats"},"outfit":{"item":"morning_coat"}},"silkColor":"vermilion"},"opponentTotalHalfPoints":8,"opponentUsername":"Lord_Clockwork","outcome":"opponentWon","reason":"forfeitMissedTurns","yourTotalHalfPoints":2},"lifetimeBestElo":1410,"partyId":"taurine_thicknecks","requiredConsentVersion":3,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","username":"Duke_Surreal","usernameNextChangeAt":"2026-01-31T00:00:00Z"}"#
     #expect(try Self.encodeJSON(full) == expectedFull)
     #expect(try Self.decodeJSON(expectedFull, as: AccountProfile.self) == full)
   }

@@ -214,7 +214,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   /// Starts the open turn's timer after a takeover. Players attach as they reconnect.
   public func resume() {
     scheduleTimer()
-    maybeSubmitComputerMoveIfNeeded()
+    maybeSubmitComputerMoveIfNeeded(allowFastForward: false)
   }
 
   // MARK: - Moves
@@ -291,7 +291,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
 
   /// Picks and submits the server-hosted computer's move synchronously using strictly public
   /// information (`state.visibleState(for: .playerTwo)`), before the human even picks (§4.5 #5).
-  private func maybeSubmitComputerMoveIfNeeded() {
+  private func maybeSubmitComputerMoveIfNeeded(allowFastForward: Bool = true) {
     guard !isStopped, !isShuttingDown,
       let difficulty = seats.p2ComputerDifficulty,
       let turnIndex = state.currentTurnIndex,
@@ -313,7 +313,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
       pendingLatency[.playerTwo] = 0
       if let resolution = step.resolution {
         turnResolved(resolution, after: nil)
-      } else if MatchReducer.shouldFastForwardResolve(state: state),
+      } else if allowFastForward, MatchReducer.shouldFastForwardResolve(state: state),
         seatChannels[.playerOne] == nil
       {
         // Detached absent human in a computer match: fast-forward resolve immediately so
@@ -442,14 +442,8 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   public func attach(seat: PlayerSeat, channel: any OutboundChannel) async {
     guard !isStopped, !isShuttingDown else { return await channel.close(code: .roomMoved) }
     // v4: if the reconnecting player was in fast-forward absence, clear fast-forward synchronously
-    // BEFORE enqueuing the snapshot so they immediately receive the full turn timer.
-    if state.isFastForwardAutoPick(for: seat), let currentTurn = state.currentTurnIndex {
-      if let step = try? MatchReducer.reduce(
-        state: state, event: .playerReturned(seat: seat, turnIndex: currentTurn))
-      {
-        state = step.state
-      }
-    }
+    // and restore the full turn timer BEFORE enqueuing the snapshot.
+    clearFastForwardIfReturned(seat: seat)
     let previous = seatChannels.updateValue(channel, forKey: seat)
     let opponentIsConnected = seats.isComputerMatch || seatChannels[seat.opponent] != nil
     enqueue(deliveries: [

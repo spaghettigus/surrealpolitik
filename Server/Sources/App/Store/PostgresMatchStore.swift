@@ -1598,7 +1598,15 @@ public struct PostgresMatchStore: MatchStore {
         ).first()
         var accumulator: PlayerStatsAccumulator
         if let text = try existingRow?.decode(column: "accumulator", as: String?.self) {
-          accumulator = try StoredValues.decode(PlayerStatsAccumulator.self, from: text)
+          do {
+            accumulator = try StoredValues.decode(PlayerStatsAccumulator.self, from: text)
+          } catch {
+            // Never overwrite an unreadable accumulator AND never roll back match finish or block rollover.
+            sql.logger.error(
+              "Skipping report card upsert for \(uid): could not decode stored accumulator (\(error))"
+            )
+            continue
+          }
         } else {
           accumulator = PlayerStatsAccumulator()
         }
@@ -2392,7 +2400,7 @@ public struct PostgresMatchStore: MatchStore {
       FROM matches m
       LEFT JOIN match_players p1 ON p1.match_id = m.id AND p1.seat = 1
       LEFT JOIN match_players p2 ON p2.match_id = m.id AND p2.seat = 2
-      WHERE COALESCE(m.series_id, m.id) = \(bind: effectiveSeriesId)
+      WHERE (m.series_id = \(bind: effectiveSeriesId) OR m.id = \(bind: effectiveSeriesId))
         AND m.id <> \(bind: matchId)
         AND m.status = 'finished'
         AND m.end_reason IS DISTINCT FROM 'voided'
@@ -2429,7 +2437,7 @@ public struct PostgresMatchStore: MatchStore {
       SELECT mt.prompt_id
       FROM match_turns mt
       JOIN matches m ON m.id = mt.match_id
-      WHERE COALESCE(m.series_id, m.id) = \(bind: effectiveSeriesId)
+      WHERE (m.series_id = \(bind: effectiveSeriesId) OR m.id = \(bind: effectiveSeriesId))
         AND m.id <> \(bind: matchId)
         AND m.status = 'finished'
         AND mt.resolved_at IS NOT NULL

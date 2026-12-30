@@ -749,7 +749,6 @@ public actor InMemoryMatchStore: MatchStore {
     user.username = username
     user.usernameChangedAt = current
     users[userId] = user
-    reportCards.removeValue(forKey: userId)
     guard let profile = try await loadAccountProfile(userId: userId) else {
       throw MatchStoreError.accountNotFound
     }
@@ -764,7 +763,6 @@ public actor InMemoryMatchStore: MatchStore {
     user.consentVersion = version
     user.consentAt = now()
     users[userId] = user
-    reportCards.removeValue(forKey: userId)
     guard let profile = try await loadAccountProfile(userId: userId) else {
       throw MatchStoreError.accountNotFound
     }

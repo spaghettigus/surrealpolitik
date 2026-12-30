@@ -57,7 +57,12 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
     let p2UserId: UUID
     let p1ConnId: UUID
     let p2ConnId: UUID
-    var departed: Set<UUID> = []
+    /// Seats whose connection already disconnected or moved on to matchmaking (never close/notify).
+    var movedOn: Set<UUID> = []
+    /// Seats that actually disconnected while launch was in flight (detach if room already opened).
+    var disconnected: Set<UUID> = []
+    /// Seats cancelled externally (block/consent/deletion) whose rematch socket is still open.
+    var cancelled: [UUID: WireRematchUnavailableReason] = [:]
   }
 
   private let store: any MatchStore
@@ -150,12 +155,12 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
   }
 
   public func handleDisconnect(userId: UUID, connectionId: UUID) async {
-    markLaunchingDeparture(userId: userId, connectionId: connectionId)
+    markLaunchingDeparture(userId: userId, connectionId: connectionId, disconnected: true)
     await cancelForDeparture(userId: userId, connectionId: connectionId, reason: .opponentLeft)
   }
 
   public func handleJoinQueue(userId: UUID, connectionId: UUID) async {
-    markLaunchingDeparture(userId: userId, connectionId: connectionId)
+    markLaunchingDeparture(userId: userId, connectionId: connectionId, disconnected: false)
     await cancelForDeparture(
       userId: userId, connectionId: connectionId, reason: .opponentDeclined)
   }
@@ -165,7 +170,8 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
   public func cancelUser(_ userId: UUID, reason: WireRematchUnavailableReason) async {
     for (matchId, var entry) in launching
     where entry.p1UserId == userId || entry.p2UserId == userId {
-      entry.departed.insert(userId)
+      entry.cancelled[entry.p1UserId] = reason
+      entry.cancelled[entry.p2UserId] = reason
       launching[matchId] = entry
     }
     guard let matchId = sessionByUser[userId],
@@ -182,8 +188,8 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
     for (matchId, var entry) in launching {
       let pair: Set<UUID> = [entry.p1UserId, entry.p2UserId]
       if pair == [userA, userB] {
-        entry.departed.insert(userA)
-        entry.departed.insert(userB)
+        entry.cancelled[userA] = reason
+        entry.cancelled[userB] = reason
         launching[matchId] = entry
       }
     }
@@ -209,12 +215,17 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
 
   // MARK: - Internal
 
-  private func markLaunchingDeparture(userId: UUID, connectionId: UUID) {
+  private func markLaunchingDeparture(
+    userId: UUID, connectionId: UUID, disconnected: Bool
+  ) {
     for (matchId, var entry) in launching {
       if (entry.p1UserId == userId && entry.p1ConnId == connectionId)
         || (entry.p2UserId == userId && entry.p2ConnId == connectionId)
       {
-        entry.departed.insert(userId)
+        entry.movedOn.insert(userId)
+        if disconnected {
+          entry.disconnected.insert(userId)
+        }
         launching[matchId] = entry
       }
     }
@@ -268,8 +279,7 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
 
     do {
       if try await store.areUsersBlocked(session.p1.userId, session.p2.userId) {
-        await notifyAndCloseIdle(session.p1.channel, reason: .notEligible)
-        await notifyAndCloseIdle(session.p2.channel, reason: .notEligible)
+        await notifyRemainingLaunchSeats(session, defaultReason: .notEligible)
         return
       }
 
@@ -280,8 +290,7 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
         let unownedLook = snap.look.unownedPartReasons(entitlements: entitlements)
         let unownedStage = snap.stageLook.unownedStageReasons(entitlements: entitlements)
         if !unownedLook.isEmpty || !unownedStage.isEmpty {
-          await notifyAndCloseIdle(session.p1.channel, reason: .notEligible)
-          await notifyAndCloseIdle(session.p2.channel, reason: .notEligible)
+          await notifyRemainingLaunchSeats(session, defaultReason: .notEligible)
           return
         }
       }
@@ -289,17 +298,16 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
       let p1Rating = try await store.loadUserRating(userId: session.p1.userId) ?? 1_200
       let p2Rating = try await store.loadUserRating(userId: session.p2.userId) ?? 1_200
 
-      // Abort cleanly if either player disconnected/cancelled or the server started draining.
-      let departedBeforeCreate = launching[session.matchId]?.departed ?? []
-      if isDraining || !departedBeforeCreate.isEmpty {
-        let reason: WireRematchUnavailableReason = isDraining ? .expired : .opponentLeft
+      // Abort cleanly if either player disconnected/requeued/cancelled or the server started draining.
+      let launchState = launching[session.matchId]
+      let hasDeparture = !(launchState?.movedOn.isEmpty ?? true)
+      let hasCancellation = !(launchState?.cancelled.isEmpty ?? true)
+      if isDraining || hasDeparture || hasCancellation {
+        let defaultReason: WireRematchUnavailableReason =
+          isDraining ? .expired : (hasDeparture ? .opponentLeft : .notEligible)
         let closeCode: WireCloseCode = isDraining ? .serverDraining : .roomMoved
-        if !departedBeforeCreate.contains(session.p1.userId) {
-          await notifyAndCloseIdle(session.p1.channel, reason: reason, closeCode: closeCode)
-        }
-        if !departedBeforeCreate.contains(session.p2.userId) {
-          await notifyAndCloseIdle(session.p2.channel, reason: reason, closeCode: closeCode)
-        }
+        await notifyRemainingLaunchSeats(
+          session, defaultReason: defaultReason, closeCode: closeCode)
         return
       }
 
@@ -332,18 +340,32 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
         seriesState: session.nextSeries
       )
 
-      // If either player departed while `createRoom` was in flight, detach their dead channel.
-      let departedAfterCreate = launching[session.matchId]?.departed ?? []
-      if departedAfterCreate.contains(session.p1.userId) {
+      // Only detach channels that actually disconnected while `createRoom` was in flight.
+      // Seats that requeued or received a block while `createRoom` committed already hold a live
+      // match in Postgres and must not be silently detached without notification.
+      let disconnectedAfterCreate = launching[session.matchId]?.disconnected ?? []
+      if disconnectedAfterCreate.contains(session.p1.userId) {
         await registry.detach(userId: session.p1.userId, connectionId: session.p1.channel.id)
       }
-      if departedAfterCreate.contains(session.p2.userId) {
+      if disconnectedAfterCreate.contains(session.p2.userId) {
         await registry.detach(userId: session.p2.userId, connectionId: session.p2.channel.id)
       }
     } catch {
       logger.warning("Could not launch rematch for series \(session.nextSeries.seriesId): \(error)")
-      await notifyAndCloseIdle(session.p1.channel, reason: .notEligible)
-      await notifyAndCloseIdle(session.p2.channel, reason: .notEligible)
+      await notifyRemainingLaunchSeats(session, defaultReason: .notEligible)
+    }
+  }
+
+  private func notifyRemainingLaunchSeats(
+    _ session: Session,
+    defaultReason: WireRematchUnavailableReason,
+    closeCode: WireCloseCode = .roomMoved
+  ) async {
+    let movedOn = launching[session.matchId]?.movedOn ?? []
+    let cancelled = launching[session.matchId]?.cancelled ?? [:]
+    for snap in [session.p1, session.p2] where !movedOn.contains(snap.userId) {
+      let reason = cancelled[snap.userId] ?? defaultReason
+      await notifyAndCloseIdle(snap.channel, reason: reason, closeCode: closeCode)
     }
   }
 

@@ -259,6 +259,46 @@ struct Track3EngineTests {
     }
     #expect(snap2.progress.yourFastForwardActive == false)
 
+    // Re-enter fast-forward on turns 5 & 6, then prove `attach` during the 3s grace window
+    // reschedules the full 20s timer instead of letting the stale grace timer auto-pick at 3s!
+    for turn in 5..<7 {
+      let deadline = try #require(engine.clock.deadlines.first)
+      await match.room.submitMove(
+        seat: .playerOne, turnIndex: turn, ideology: .moderate, clientSeq: turn + 1)
+      _ = try await match.p1.next("moveAccepted")
+      engine.clock.advance(by: deadline - engine.clock.now.offset)
+      _ = try await match.p1.next("turnResolved")
+    }
+    let resolvedBeforeAttach = await match.p1.count("turnResolved")
+    await match.room.submitMove(seat: .playerOne, turnIndex: 7, ideology: .moderate, clientSeq: 8)
+    _ = try await match.p1.next("moveAccepted")
+    engine.clock.advance(by: .seconds(1))
+    let p2Reconnect = FakeOutboundChannel()
+    await match.room.attach(seat: .playerTwo, channel: p2Reconnect)
+    guard case .matchSnapshot(let snap3) = try await p2Reconnect.next("matchSnapshot") else {
+      throw UnexpectedMessage()
+    }
+    #expect(snap3.progress.yourFastForwardActive == false)
+    engine.clock.advance(by: .seconds(5))
+    #expect(await match.p1.count("turnResolved") == resolvedBeforeAttach)
+
+    // Also verify InMemoryMatchStore preserves reportCards on updateUsername and updateConsent.
+    let memStore = InMemoryMatchStore()
+    let m1 = UUID()
+    let m2 = UUID()
+    await memStore.addUser(m1, rating: 1_200, username: "PreservedOne")
+    await memStore.addUser(m2, rating: 1_200, username: "PreservedTwo")
+    var memRoom = try await Room(
+      store: memStore, input: Fixtures.input(m1, m2, rules: .legacyV3Online))
+    while !memRoom.state.isFinished {
+      _ = try await memRoom.turn(.moderate, .conservative)
+    }
+    #expect(try await memStore.loadPlayerReportCard(userId: m1).completedHumanMatches == 1)
+    _ = try await memStore.updateUsername(userId: m1, username: "PreservedRenamed")
+    #expect(try await memStore.loadPlayerReportCard(userId: m1).completedHumanMatches == 1)
+    _ = try await memStore.updateConsent(userId: m1, version: GameWire.currentConsentVersion)
+    #expect(try await memStore.loadPlayerReportCard(userId: m1).completedHumanMatches == 1)
+
     await engine.registry.drain()
   }
 
@@ -1347,22 +1387,27 @@ extension PostgresSuite {
             #expect(err.code == .playerNotFound)
           }
 
-          // 2. Report details > 1000 chars rejected with 400 invalidPayload
-          let longReport = try WireJSON.makeEncoder().encode(
-            ReportPlayerRequest(
-              reportedUserId: u2, reason: .cheating, details: String(repeating: "a", count: 1_001)))
-          try await app.testing().test(
-            .POST, "v1/moderation/report", headers: h1,
-            beforeRequest: { req in
-              req.headers.contentType = .json
-              req.body = .init(data: longReport)
-            },
-            afterResponse: { res async throws in
-              #expect(res.status == .badRequest)
-              let err = try WireJSON.makeDecoder().decode(
-                HTTPErrorResponse.self, from: Data(buffer: res.body))
-              #expect(err.code == .unknown("invalidPayload"))
-            })
+          // 2. Report details > 1000 Unicode scalars rejected with 400 invalidPayload
+          //    (both ASCII 1001 chars and 501 decomposed "e\u{0301}" = 501 graphemes / 1002 scalars!)
+          for oversized in [
+            String(repeating: "a", count: 1_001),
+            String(repeating: "e\u{0301}", count: 501),
+          ] {
+            let longReport = try WireJSON.makeEncoder().encode(
+              ReportPlayerRequest(reportedUserId: u2, reason: .cheating, details: oversized))
+            try await app.testing().test(
+              .POST, "v1/moderation/report", headers: h1,
+              beforeRequest: { req in
+                req.headers.contentType = .json
+                req.body = .init(data: longReport)
+              },
+              afterResponse: { res async throws in
+                #expect(res.status == .badRequest)
+                let err = try WireJSON.makeDecoder().decode(
+                  HTTPErrorResponse.self, from: Data(buffer: res.body))
+                #expect(err.code == .unknown("invalidPayload"))
+              })
+          }
 
           // 3. Report rate limit: 10 requests succeed, 11th returns 429 rateLimited!
           let rateReporter = try await insertUser(elo: 1_200, on: sql)
@@ -1437,34 +1482,32 @@ extension PostgresSuite {
           ).first()
           #expect(try #require(cardAfterMidFinish).decode(column: "n", as: Int.self) == 0)
 
-          // 5. v4 auto-picked turns do NOT award Content Pass points!
+          // 5. v4 auto-picked turns do NOT count toward Pass credit!
+          //    a1 plays actively on Turn 0 while a2 times out (p2_is_auto_pick = true, non-nil move),
+          //    then a2 quits -> a1 wins by forfeit; without NOT p2_is_auto_pick, resolvedTurns == 1
+          //    would wrongly pay +50 Pass points to a1!
           let a1 = try await insertUser(elo: 1_200, on: sql)
           let a2 = try await insertUser(elo: 1_200, on: sql)
           var autoRoom = try await Room(
             store: runtime.store, input: Fixtures.input(a1, a2, rules: .v4Online))
-          while !autoRoom.state.isFinished {
-            let idx = try #require(autoRoom.state.currentTurnIndex)
-            let step = try MatchReducer.reduce(
-              state: autoRoom.state, event: .turnTimedOut(turnIndex: idx))
-            autoRoom.state = step.state
-            let res = try #require(step.resolution)
-            let cont: TurnResolutionWrite.Continuation =
-              if let next = NextTurnInput(
-                state: autoRoom.state, revealMs: 0, graceMs: 0, turnTimeLimitMs: 20_000)
-              {
-                .nextTurn(next)
-              } else if case .finished(let outcome) = autoRoom.state.phase {
-                .finish(
-                  MatchFinishInput(
-                    outcome: outcome, endReason: autoRoom.state.endReason ?? .completed))
-              } else {
-                preconditionFailure("unreachable")
-              }
-            _ = try await runtime.store.resolveTurn(
-              TurnResolutionWrite(
-                matchId: autoRoom.matchId, roomEpoch: 1, resolution: res,
-                p1LatencyMs: nil, p2LatencyMs: nil, continuation: cont))
-          }
+          let step1 = try MatchReducer.reduce(
+            state: autoRoom.state,
+            event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .moderate))
+          autoRoom.state = step1.state
+          let step2 = try MatchReducer.reduce(
+            state: autoRoom.state, event: .turnTimedOut(turnIndex: 0))
+          autoRoom.state = step2.state
+          let res0 = try #require(step2.resolution)
+          #expect(res0.p1IsAutoPick == false)
+          #expect(res0.p2IsAutoPick == true)
+          let nextTurn1 = try #require(
+            NextTurnInput(state: autoRoom.state, revealMs: 0, graceMs: 0, turnTimeLimitMs: 20_000))
+          _ = try await runtime.store.resolveTurn(
+            TurnResolutionWrite(
+              matchId: autoRoom.matchId, roomEpoch: 1, resolution: res0,
+              p1LatencyMs: 1_000, p2LatencyMs: nil, continuation: .nextTurn(nextTurn1)))
+          _ = try await runtime.store.recordQuitForfeit(
+            QuitForfeitWrite(matchId: autoRoom.matchId, roomEpoch: 1, quitter: .playerTwo))
           let autoPass = try await runtime.store.loadUserPassLibrary(userId: a1)
           let autoEarned = autoPass.passes.reduce(0) { $0 + $1.earnedPoints }
           #expect(autoEarned == 0)

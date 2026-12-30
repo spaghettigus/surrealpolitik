@@ -65,7 +65,7 @@ enum StatsAndModerationRoutes {
       let normalizedDetails: String?
       if let rawDetails = body.details {
         let trimmed = rawDetails.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count <= Self.maxReportDetailsLength else {
+        guard trimmed.unicodeScalars.count <= Self.maxReportDetailsLength else {
           return try AuthRoutes.errorResponse(
             .badRequest, code: .unknown("invalidPayload"),
             message: "Report details must be \(Self.maxReportDetailsLength) characters or fewer.")

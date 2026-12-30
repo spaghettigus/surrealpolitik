@@ -9,6 +9,7 @@ import SwiftUI
 /// - Quiet entry to the $2.99 Pass / discouraged $9.99 Pass Completion sheet when enabled
 public struct PassHubView: View {
   public let model: PassViewModel
+  public let stageLook: StageLook
   public let onClose: () -> Void
   public let onTryOnInWardrobe: () -> Void
   public let onOpenPurchaseSheet: (() -> Void)?
@@ -18,11 +19,13 @@ public struct PassHubView: View {
 
   public init(
     model: PassViewModel,
+    stageLook: StageLook = .standardBroadsheet,
     onClose: @escaping () -> Void,
     onTryOnInWardrobe: @escaping () -> Void,
     onOpenPurchaseSheet: (() -> Void)? = nil
   ) {
     self.model = model
+    self.stageLook = stageLook
     self.onClose = onClose
     self.onTryOnInWardrobe = onTryOnInWardrobe
     self.onOpenPurchaseSheet = onOpenPurchaseSheet
@@ -112,6 +115,7 @@ public struct PassHubView: View {
             dimmed: false,
             spotlightSide: .centerSolo,
             ignoresTopSafeArea: false,
+            stageLook: stageLook,
             isActive: false
           )
 
@@ -357,7 +361,7 @@ public struct PassHubView: View {
         if !entitlement.ownsPass && earnedLevel > 0 {
           Text(
             model.status.purchasesEnabled
-              ? "Banked \(earnedLevel) level\(earnedLevel == 1 ? "" : "s") — buying the Pass unlocks them immediately."
+              ? "Banked \(earnedLevel) level\(earnedLevel == 1 ? "" : "s"). Buying the Pass unlocks them immediately."
               : "Banked \(earnedLevel) level\(earnedLevel == 1 ? "" : "s") toward Season 1."
           )
           .font(theme.typography.caption)
@@ -366,7 +370,7 @@ public struct PassHubView: View {
       }
 
       Text(
-        "Wins & losses earn equal points (+\(season.passPointsPerMatch) Pass · +\(season.basePointsPerMatch) free). Quits & practice earn 0. Cosmetic only — never affects Rating."
+        "Wins & losses earn equal points (+\(season.passPointsPerMatch) Pass · +\(season.basePointsPerMatch) free). Quits & practice earn 0. Cosmetic only: never affects Rating."
       )
       .font(theme.typography.questionDetail)
       .foregroundStyle(theme.palette.inkSecondary)

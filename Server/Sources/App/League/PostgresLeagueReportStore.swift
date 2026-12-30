@@ -20,7 +20,9 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
       let rows = try await sql.raw(
         """
         WITH played AS (
-          SELECT mp.user_id, count(*) AS matches_played
+          SELECT mp.user_id, count(*) AS matches_played,
+                 (array_agg(mp.look ORDER BY m.finished_at DESC, m.id))[1] AS look,
+                 (array_agg(mp.stage_look ORDER BY m.finished_at DESC, m.id))[1] AS stage_look
           FROM matches m
           JOIN match_players mp ON mp.match_id = m.id
           WHERE m.season_id = \(bind: season.id)
@@ -33,27 +35,41 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         ), ranked AS (
           SELECT u.id, COALESCE(u.username, 'Former Candidate') AS username,
                  u.current_season_elo, u.lifetime_best_elo, p.matches_played,
+                 p.look, p.stage_look,
                  row_number() OVER (
                    ORDER BY u.current_season_elo DESC, u.lifetime_best_elo DESC, u.id
                  ) AS rank
           FROM users u
           JOIN played p ON p.user_id = u.id
         )
-        SELECT id, username, current_season_elo, lifetime_best_elo, matches_played, rank
+        SELECT id, username, current_season_elo, lifetime_best_elo, matches_played,
+               CASE WHEN rank <= 100 THEN look::text END AS look,
+               CASE WHEN rank <= 100 THEN stage_look::text END AS stage_look,
+               rank
         FROM ranked
         ORDER BY rank
         """
       ).all()
 
       let ranked = try rows.map { row in
-        RankedLeaderboardRow(
+        let lookText = try row.decode(column: "look", as: String?.self)
+        let stageLookText = try row.decode(column: "stage_look", as: String?.self)
+        let look: CandidateLook? = lookText.flatMap {
+          try? StoredValues.decode(CandidateLook.self, from: $0)
+        }
+        let stageLook: StageLook? = stageLookText.flatMap {
+          try? StoredValues.decode(StageLook.self, from: $0)
+        }
+        return RankedLeaderboardRow(
           userId: try row.decode(column: "id", as: UUID.self),
           entry: SeasonStandingEntry(
             rank: try row.decode(column: "rank", as: Int.self),
             username: try row.decode(column: "username", as: String.self),
             currentSeasonElo: try row.decode(column: "current_season_elo", as: Int.self),
             lifetimeBestElo: try row.decode(column: "lifetime_best_elo", as: Int.self),
-            matchesPlayed: try row.decode(column: "matches_played", as: Int.self)
+            matchesPlayed: try row.decode(column: "matches_played", as: Int.self),
+            look: look,
+            stageLook: stageLook
           )
         )
       }
@@ -158,7 +174,8 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
                COALESCE(u.username, 'Former Candidate') AS display_name,
                (h.user_id IS NULL) AS is_former_candidate,
                h.final_elo,
-               h.look::text AS look
+               h.look::text AS look,
+               h.stage_look::text AS stage_look
         FROM seasonal_hall_of_fame h
         LEFT JOIN users u ON u.id = h.user_id
         WHERE h.season_id = \(bind: resolvedId)
@@ -170,9 +187,19 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         let rank = try row.decode(column: "rank", as: Int.self)
         let isFormerCandidate = try row.decode(column: "is_former_candidate", as: Bool.self)
         let lookText = try row.decode(column: "look", as: String?.self)
-        let look: CandidateLook? = lookText.flatMap {
-          try? StoredValues.decode(CandidateLook.self, from: $0)
-        }
+        let stageLookText = try row.decode(column: "stage_look", as: String?.self)
+        let look: CandidateLook? =
+          isFormerCandidate
+          ? nil
+          : lookText.flatMap {
+            try? StoredValues.decode(CandidateLook.self, from: $0)
+          }
+        let stageLook: StageLook? =
+          isFormerCandidate
+          ? nil
+          : stageLookText.flatMap {
+            try? StoredValues.decode(StageLook.self, from: $0)
+          }
         let badge: WireBadgeTier?
         if isFormerCandidate {
           badge = nil
@@ -191,6 +218,7 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
           isFormerCandidate: isFormerCandidate,
           finalElo: try row.decode(column: "final_elo", as: Int?.self),
           look: look,
+          stageLook: stageLook,
           badge: badge
         )
       }

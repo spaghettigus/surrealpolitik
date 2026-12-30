@@ -66,7 +66,13 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
     .podiumBroadsheet, .podiumOpera,
   ]
 
-  private static var cache: [StageArtAsset: UIImage] = [:]
+  private static let cache: NSCache<NSString, UIImage> = {
+    let store = NSCache<NSString, UIImage>()
+    store.countLimit = 14
+    store.totalCostLimit = 24 * 1024 * 1024
+    return store
+  }()
+  private static var decodedKeys: Set<String> = []
 
   public static func url(for asset: StageArtAsset) -> URL? {
     Bundle.module.url(forResource: asset.rawValue, withExtension: "webp")
@@ -74,14 +80,45 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
   }
 
   public static func image(for asset: StageArtAsset) -> UIImage? {
-    if let cached = cache[asset] {
+    let key = asset.rawValue as NSString
+    if let cached = cache.object(forKey: key) {
       return cached
     }
+    decodedKeys.remove(asset.rawValue)
     guard let fileURL = url(for: asset), let loaded = UIImage(contentsOfFile: fileURL.path) else {
       return nil
     }
-    cache[asset] = loaded
+    let cost = Int(loaded.size.width * loaded.size.height * loaded.scale * loaded.scale * 4)
+    cache.setObject(loaded, forKey: key, cost: max(1, cost))
     return loaded
+  }
+
+  /// Decodes and prewarms the active stage's bitmaps off the main thread so switching
+  /// theaters never drops frames on compact iPhones. Replaces any lazily-loaded undecoded image.
+  public static func prewarm(stageLook: StageLook) async {
+    let themeId = stageLook.resolvedThemeForRendering.id
+    let assets: [StageArtAsset] = [
+      arch(for: themeId),
+      curtainLeft(for: themeId),
+      curtainRight(for: themeId),
+      floor(for: themeId),
+      podium(for: stageLook.resolvedPodiumForRendering.id),
+    ]
+    for asset in assets {
+      let key = asset.rawValue as NSString
+      if decodedKeys.contains(asset.rawValue), cache.object(forKey: key) != nil { continue }
+      guard let fileURL = url(for: asset) else { continue }
+      let prepared: UIImage? = await Task.detached(priority: .utility) {
+        guard let raw = UIImage(contentsOfFile: fileURL.path) else { return nil }
+        return await raw.byPreparingForDisplay() ?? raw
+      }.value
+      if let prepared {
+        let cost = Int(
+          prepared.size.width * prepared.size.height * prepared.scale * prepared.scale * 4)
+        cache.setObject(prepared, forKey: key, cost: max(1, cost))
+        decodedKeys.insert(asset.rawValue)
+      }
+    }
   }
 
   public static func arch(for themeId: String) -> StageArtAsset {
@@ -105,8 +142,8 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
   }
 }
 
-/// Native SwiftUI stage lighting & atmospheric effects (repurposed rpglms mobile canvas pattern).
-/// Runs at 30 Hz when Gilded Footlights are equipped and halts automatically under
+/// Native SwiftUI stage lighting & atmospheric effects rendered on a 30 Hz Canvas.
+/// Runs when Gilded Footlights are equipped and halts automatically under
 /// `accessibilityReduceMotion`, backgrounded `scenePhase`, or covered overlays.
 public struct StageEffectsView: View {
   public let lightingId: String

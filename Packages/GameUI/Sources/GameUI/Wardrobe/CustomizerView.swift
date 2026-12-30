@@ -32,6 +32,7 @@ public struct CustomizerView: View {
   @State private var selectedSection: WardrobeSection = .candidate
   @State private var selectedSlot: CandidatePartSlot = .head
   @State private var selectedEmoteSlot: CandidateEmoteSlot = .dance
+  @State private var wardrobeBlinkCount: Int = 0
   @State private var isShowingColorMixer: Bool = false
 
   // Inline Custom Ink Mixer state (integer Hue / Richness / Tone clamped via TintGamut)
@@ -141,9 +142,12 @@ public struct CustomizerView: View {
                   look: model.activeWardrobeLook,
                   pose: model.playerPose,
                   mirrored: true,
+                  gaze: isShowingColorMixer
+                    ? .pinwheel : (selectedSection == .stage ? .sideEye : .center),
                   shoutTriggerCount: model.playerShoutCount,
                   winTriggerCount: model.playerWinCount,
                   loseTriggerCount: model.playerLoseCount,
+                  blinkTriggerCount: wardrobeBlinkCount,
                   isActive: isActive
                 )
                 .frame(height: avatarH)
@@ -208,6 +212,14 @@ public struct CustomizerView: View {
     }
     .onChange(of: selectedSlot) { _, _ in
       syncMixerFromSelectedSlot()
+      wardrobeBlinkCount += 1
+    }
+    .onChange(of: model.activeWardrobeLook) { _, _ in
+      wardrobeBlinkCount += 1
+    }
+    .onChange(of: model.activeWardrobeStageLook) { _, newStage in
+      wardrobeBlinkCount += 1
+      Task { await StageArtAsset.prewarm(stageLook: newStage) }
     }
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
@@ -920,7 +932,7 @@ public struct CustomizerView: View {
     .frame(minHeight: theme.metrics.minTapTarget)
   }
 
-  // MARK: - Stage Section
+  // MARK: - Stage & UI/UX Theme Section (5 Modular Slots + One-Tap Full Sets)
 
   private func stagePreviewTray(isCompactSE: Bool, isRegular: Bool) -> some View {
     let trayHeight: CGFloat = isCompactSE ? 214 : (isRegular ? 238 : 246)
@@ -928,11 +940,27 @@ public struct CustomizerView: View {
 
     return ScrollView {
       VStack(alignment: .leading, spacing: 10) {
+        stagePresetRow(activeStage: activeStage)
+
         stagePartRow(
-          header: "THEATER (HOME / AWAY 50-50)",
+          header: "THEATER STAGE (YOUR VIEW)",
           options: StageCatalog.allThemes.map { ($0.id, $0.shortLabel, $0.unlock) },
           activeId: activeStage.themeId,
           slot: .theme
+        )
+
+        stagePartRow(
+          header: "UI PAPER & CHROME",
+          options: StageCatalog.allChromes.map { ($0.id, $0.shortLabel, $0.unlock) },
+          activeId: activeStage.chromeId,
+          slot: .chrome
+        )
+
+        stagePartRow(
+          header: "PINWHEEL FINISH",
+          options: StageCatalog.allPinwheels.map { ($0.id, $0.shortLabel, $0.unlock) },
+          activeId: activeStage.pinwheelId,
+          slot: .pinwheel
         )
 
         stagePartRow(
@@ -953,6 +981,89 @@ public struct CustomizerView: View {
     }
     .frame(height: trayHeight)
     .accessibilityIdentifier("customizer.stageTray")
+  }
+
+  private func stagePresetRow(activeStage: StageLook) -> some View {
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(spacing: 6) {
+        Text("APPLY FULL SET")
+          .font(theme.typography.jewelBadge)
+          .foregroundStyle(theme.palette.inkSecondary)
+        Spacer(minLength: 4)
+        Text("Shown in your debates & profile showcase")
+          .font(theme.typography.caption)
+          .foregroundStyle(theme.palette.inkMuted)
+          .lineLimit(1)
+          .minimumScaleFactor(0.75)
+      }
+
+      HStack(spacing: 8) {
+        ForEach(StageCatalog.allPresets) { preset in
+          let isExactMatch = activeStage == preset.look
+          let isOwned = PassProgressEngine.isOwned(
+            unlock: preset.unlock, entitlements: model.passEntitlements)
+          let badgeText: String? =
+            if preset.unlock.isFreeBase || isOwned {
+              nil
+            } else if preset.unlock.isCapstone {
+              "LV 11 ★"
+            } else {
+              "PASS"
+            }
+
+          Button {
+            model.applyStagePreset(preset)
+          } label: {
+            HStack(spacing: 6) {
+              Image(systemName: isExactMatch ? "checkmark.circle.fill" : "sparkles.rectangle.stack")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(
+                  isExactMatch ? theme.palette.youGoldDeep : theme.palette.inkSecondary)
+              Text(preset.shortLabel)
+                .font(theme.typography.sliceMeta)
+                .foregroundStyle(
+                  isExactMatch ? theme.palette.inkPrimary : theme.palette.inkSecondary
+                )
+                .lineLimit(1)
+                .minimumScaleFactor(0.76)
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, badgeText != nil ? 12 : 0)
+            .padding(.bottom, badgeText != nil ? 4 : 0)
+            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+            .background(
+              isExactMatch ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
+              in: RoundedRectangle(cornerRadius: 12)
+            )
+            .overlay {
+              RoundedRectangle(cornerRadius: 12)
+                .stroke(
+                  isExactMatch ? theme.palette.hudEspresso : theme.palette.hairline,
+                  lineWidth: isExactMatch ? 1.8 : theme.metrics.hairlineWidth
+                )
+            }
+            .overlay(alignment: .topTrailing) {
+              if let badgeText {
+                Text(badgeText)
+                  .font(theme.typography.jewelBadge)
+                  .foregroundStyle(theme.palette.youGoldDeep)
+                  .fixedSize()
+                  .padding(.horizontal, 6)
+                  .padding(.vertical, 1)
+                  .background(theme.palette.youGoldSurface, in: Capsule())
+                  .overlay(Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 0.8))
+                  .offset(x: -4, y: 3)
+                  .accessibilityHidden(true)
+              }
+            }
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("customizer.stage.preset.\(preset.id)")
+          .accessibilityLabel("\(preset.displayName), applies all 5 stage and UI slots")
+          .accessibilityAddTraits(isExactMatch ? .isSelected : [])
+        }
+      }
+    }
   }
 
   private func stagePartRow(
@@ -978,7 +1089,8 @@ public struct CustomizerView: View {
         }
       }
 
-      HStack(spacing: 8) {
+      let useCornerMark = options.count > 2
+      HStack(spacing: useCornerMark ? 6 : 8) {
         ForEach(options, id: \.id) { opt in
           let isSelected = activeId == opt.id
           let isOwned = PassProgressEngine.isOwned(
@@ -1007,27 +1119,46 @@ public struct CustomizerView: View {
           Button {
             model.selectStagePart(opt.id, for: slot)
           } label: {
-            HStack(spacing: 6) {
-              Text(opt.label)
-                .font(theme.typography.sliceMeta)
-                .foregroundStyle(isSelected ? theme.palette.inkPrimary : theme.palette.inkSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-
-              Spacer(minLength: 4)
-
-              if let badgeText {
-                Text(badgeText)
-                  .font(theme.typography.jewelBadge)
-                  .foregroundStyle(theme.palette.youGoldDeep)
+            Group {
+              if useCornerMark {
+                Text(opt.label)
+                  .font(theme.typography.sliceMeta)
+                  .foregroundStyle(
+                    isSelected ? theme.palette.inkPrimary : theme.palette.inkSecondary
+                  )
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.74)
                   .padding(.horizontal, 6)
-                  .padding(.vertical, 2)
-                  .background(theme.palette.youGoldSurface, in: Capsule())
-                  .overlay(Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 0.8))
+                  .padding(.top, badgeText != nil ? 12 : 4)
+                  .padding(.bottom, 4)
+                  .frame(maxWidth: .infinity, minHeight: 50)
+              } else {
+                HStack(spacing: 6) {
+                  Text(opt.label)
+                    .font(theme.typography.sliceMeta)
+                    .foregroundStyle(
+                      isSelected ? theme.palette.inkPrimary : theme.palette.inkSecondary
+                    )
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+
+                  Spacer(minLength: 4)
+
+                  if let badgeText {
+                    Text(badgeText)
+                      .font(theme.typography.jewelBadge)
+                      .foregroundStyle(theme.palette.youGoldDeep)
+                      .padding(.horizontal, 6)
+                      .padding(.vertical, 2)
+                      .background(theme.palette.youGoldSurface, in: Capsule())
+                      .overlay(
+                        Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 0.8))
+                  }
+                }
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
               }
             }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
             .background(
               isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
               in: RoundedRectangle(cornerRadius: 12)
@@ -1038,6 +1169,19 @@ public struct CustomizerView: View {
                   isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
                   lineWidth: isSelected ? 1.8 : theme.metrics.hairlineWidth
                 )
+            }
+            .overlay(alignment: .topTrailing) {
+              if useCornerMark, let badgeText {
+                Text(badgeText)
+                  .font(theme.typography.jewelBadge)
+                  .foregroundStyle(theme.palette.youGoldDeep)
+                  .padding(.horizontal, 5)
+                  .padding(.vertical, 1)
+                  .background(theme.palette.youGoldSurface, in: Capsule())
+                  .overlay(Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 0.8))
+                  .offset(x: -4, y: 3)
+                  .accessibilityHidden(true)
+              }
             }
           }
           .buttonStyle(.plain)

@@ -260,26 +260,31 @@ struct WireStateAssemblerTests {
     #expect(boardNoStage.stage.host == nil)
     #expect(boardNoStage.stage.hostStageLook.podiumId == StageCatalog.broadsheetLecternId)
 
-    // Opponent hosts on Midnight Grand Opera with Opera Podium while you bring Broadsheet Lectern
-    let oppHostStage = WireMatchStage(
-      host: .opponent,
+    // Active viewer stage carries 5-slot theme/chrome/pinwheel + yourPodium while preserving opponent's podium
+    let customStage = WireMatchStage(
+      host: .you,
       activeThemeId: StageCatalog.midnightGrandOperaId,
       activeLightingId: StageCatalog.gildedFootlightsId,
+      activeChromeId: StageCatalog.velvetPlaybillChromeId,
+      activePinwheelId: StageCatalog.gildedOperaPinwheelId,
       yourPodiumId: StageCatalog.broadsheetLecternId,
       opponentPodiumId: StageCatalog.grandOperaPodiumId
     )
-    let setupOppHost = WireProjector.setup(
+    let setupCustom = WireProjector.setup(
       state: state,
       seat: .playerOne,
       yourLook: .boarMagnate,
       opponentLook: .vultureSenator,
-      stage: oppHostStage
+      stage: customStage
     )
-    let boardOppHost = assembler.assemble(
-      setup: setupOppHost, progress: progress, history: [], receivedAt: now)
-    #expect(boardOppHost.stage.host == .opponent)
-    #expect(boardOppHost.stage.hostStageLook.themeId == StageCatalog.midnightGrandOperaId)
-    #expect(boardOppHost.stage.hostStageLook.podiumId == StageCatalog.grandOperaPodiumId)
+    let boardCustom = assembler.assemble(
+      setup: setupCustom, progress: progress, history: [], receivedAt: now)
+    #expect(boardCustom.stage.host == .you)
+    #expect(boardCustom.stage.activeStageLook.themeId == StageCatalog.midnightGrandOperaId)
+    #expect(boardCustom.stage.activeStageLook.chromeId == StageCatalog.velvetPlaybillChromeId)
+    #expect(boardCustom.stage.activeStageLook.pinwheelId == StageCatalog.gildedOperaPinwheelId)
+    #expect(boardCustom.stage.activeStageLook.podiumId == StageCatalog.broadsheetLecternId)
+    #expect(boardCustom.stage.opponentPodiumId == StageCatalog.grandOperaPodiumId)
 
     // Unknown wire host -> client host == nil (neutral badge hidden)
     let unknownHostStage = WireMatchStage(

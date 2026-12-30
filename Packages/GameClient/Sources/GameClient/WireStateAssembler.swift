@@ -41,32 +41,21 @@ internal struct WireStateAssembler: Sendable {
     }
     let clientStage: ClientMatchStage =
       if let wireStage = setup.stage {
-        switch wireStage.host {
-        case .you:
-          ClientMatchStage(
-            host: .you,
-            activeThemeId: wireStage.activeThemeId,
-            activeLightingId: wireStage.activeLightingId,
-            yourPodiumId: wireStage.yourPodiumId,
-            opponentPodiumId: wireStage.opponentPodiumId
-          )
-        case .opponent:
-          ClientMatchStage(
-            host: .opponent,
-            activeThemeId: wireStage.activeThemeId,
-            activeLightingId: wireStage.activeLightingId,
-            yourPodiumId: wireStage.yourPodiumId,
-            opponentPodiumId: wireStage.opponentPodiumId
-          )
-        case .unknown:
-          ClientMatchStage(
-            host: nil,
-            activeThemeId: wireStage.activeThemeId,
-            activeLightingId: wireStage.activeLightingId,
-            yourPodiumId: wireStage.yourPodiumId,
-            opponentPodiumId: wireStage.opponentPodiumId
-          )
-        }
+        ClientMatchStage(
+          host: {
+            switch wireStage.host {
+            case .you: return .you
+            case .opponent: return .opponent
+            case .unknown: return nil
+            }
+          }(),
+          activeThemeId: wireStage.activeThemeId,
+          activeLightingId: wireStage.activeLightingId,
+          activeChromeId: wireStage.activeChromeId ?? StageCatalog.fineCottonChromeId,
+          activePinwheelId: wireStage.activePinwheelId ?? StageCatalog.classicVellumPinwheelId,
+          yourPodiumId: wireStage.yourPodiumId,
+          opponentPodiumId: wireStage.opponentPodiumId
+        )
       } else {
         ClientMatchStage(host: nil)
       }

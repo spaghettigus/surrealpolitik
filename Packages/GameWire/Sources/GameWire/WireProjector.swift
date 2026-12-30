@@ -43,28 +43,36 @@ public enum WireProjector {
     )
   }
 
-  /// Projects a fair 50/50 Home/Away stage assignment relative to `viewer`.
+  /// Projects the active player's own Stage & UI/UX presentation plus the opponent's personal podium.
+  /// Every player sees 100% of their own equipped theater, lighting, UI chrome, and pinwheel finish
+  /// while each candidate still stands behind their own podium.
   public static func stage(
-    hostSeat: PlayerSeat,
     p1Stage: StageLook,
     p2Stage: StageLook,
     viewer: PlayerSeat
   ) -> WireMatchStage {
-    let hostStage = hostSeat == .playerOne ? p1Stage : p2Stage
     let yourStage = viewer == .playerOne ? p1Stage : p2Stage
     let opponentStage = viewer == .playerOne ? p2Stage : p1Stage
-    let wireHost: WireStageHost =
-      switch StageHostCoinFlip.relativeHost(hostSeat: hostSeat, viewer: viewer) {
-      case .you: .you
-      case .opponent: .opponent
-      }
     return WireMatchStage(
-      host: wireHost,
-      activeThemeId: hostStage.themeId,
-      activeLightingId: hostStage.lightingId,
+      host: .you,
+      activeThemeId: yourStage.themeId,
+      activeLightingId: yourStage.lightingId,
+      activeChromeId: yourStage.chromeId,
+      activePinwheelId: yourStage.pinwheelId,
       yourPodiumId: yourStage.podiumId,
       opponentPodiumId: opponentStage.podiumId
     )
+  }
+
+  /// Compatibility overload preserving call sites that still pass a historical `hostSeat`.
+  /// Always projects the active viewer's own stage & UI presentation plus opponent's podium.
+  public static func stage(
+    hostSeat _: PlayerSeat,
+    p1Stage: StageLook,
+    p2Stage: StageLook,
+    viewer: PlayerSeat
+  ) -> WireMatchStage {
+    stage(p1Stage: p1Stage, p2Stage: p2Stage, viewer: viewer)
   }
 
   public static func progress(

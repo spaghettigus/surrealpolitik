@@ -72,6 +72,7 @@ public final class LeagueViewModel {
   public private(set) var isLoadingHall: Bool = false
   public private(set) var isLoadingMeta: Bool = false
   public private(set) var errorMessage: String?
+  public private(set) var inspectedShowcase: CandidateShowcaseProfile?
 
   public var isLoading: Bool {
     switch activeTab {
@@ -543,6 +544,72 @@ public final class LeagueViewModel {
     hallLoadedAt = nil
     metaLoadedAt = nil
     errorMessage = nil
+    inspectedShowcase = nil
+  }
+
+  // MARK: - Candidate Stage Showcases (Standings, Hall of Fame & Stats)
+
+  public func inspectStanding(_ entry: ClientSeasonStandingEntry, seasonId: String) {
+    inspectedShowcase = CandidateShowcaseProfile(
+      id: "standing.\(seasonId).\(entry.rank).\(entry.username)",
+      displayName: entry.username,
+      subtitle: "Rank #\(entry.rank) · \(seasonId)",
+      rank: entry.rank,
+      seasonElo: entry.currentSeasonElo,
+      peakElo: entry.lifetimeBestElo,
+      matchesPlayed: entry.matchesPlayed,
+      look: entry.look ?? .boarMagnate,
+      stageLook: entry.stageLook ?? .standardBroadsheet,
+      badge: entry.rank == 1
+        ? .seasonChampion
+        : (entry.rank <= 3 ? .seasonPodium : (entry.rank <= 10 ? .seasonTopTen : nil))
+    )
+  }
+
+  public func inspectYourStanding(
+    _ standing: ClientYourStanding,
+    seasonId: String,
+    look: CandidateLook,
+    stageLook: StageLook
+  ) {
+    let rankText = standing.rank.map { "Rank #\($0) · \(seasonId)" } ?? "Unranked · \(seasonId)"
+    inspectedShowcase = CandidateShowcaseProfile(
+      id: "your-standing.\(seasonId)",
+      displayName: standing.username ?? "Your Candidate",
+      subtitle: rankText,
+      rank: standing.rank,
+      seasonElo: standing.currentSeasonElo,
+      peakElo: standing.lifetimeBestElo,
+      matchesPlayed: standing.matchesPlayed,
+      look: look,
+      stageLook: stageLook,
+      badge: standing.rank.flatMap { r in
+        r == 1 ? .seasonChampion : (r <= 3 ? .seasonPodium : (r <= 10 ? .seasonTopTen : nil))
+      }
+    )
+  }
+
+  public func inspectHallEntry(_ entry: ClientHallOfFameEntry, seasonId: String) {
+    guard !entry.isFormerCandidate else { return }
+    let subtitle =
+      entry.badge.map { "\(seasonId) · \(Self.badgeTitle($0))" }
+      ?? "\(seasonId) · Hall of Fame #\(entry.rank)"
+    inspectedShowcase = CandidateShowcaseProfile(
+      id: "hall.\(seasonId).\(entry.rank)",
+      displayName: entry.displayName,
+      subtitle: subtitle,
+      rank: entry.rank,
+      seasonElo: entry.finalElo,
+      peakElo: nil,
+      matchesPlayed: nil,
+      look: entry.look ?? .boarMagnate,
+      stageLook: entry.stageLook ?? .standardBroadsheet,
+      badge: entry.badge
+    )
+  }
+
+  public func dismissShowcase() {
+    inspectedShowcase = nil
   }
 
   // MARK: - Debug Visual Staging
@@ -571,6 +638,14 @@ public final class LeagueViewModel {
         activeTab = .standings
         leaderboard = DebugLeagueFixtures.standingsQualified
         standingsLoadedAt = now
+        inspectedShowcase = nil
+      case "league-showcase":
+        activeTab = .standings
+        leaderboard = DebugLeagueFixtures.standingsQualified
+        standingsLoadedAt = now
+        if let top = DebugLeagueFixtures.standingsQualified.entries.first {
+          inspectStanding(top, seasonId: DebugLeagueFixtures.standingsQualified.seasonId)
+        }
       case "league-unranked":
         activeTab = .standings
         leaderboard = DebugLeagueFixtures.standingsUnranked

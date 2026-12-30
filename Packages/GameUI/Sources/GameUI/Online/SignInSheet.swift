@@ -50,7 +50,7 @@ public struct SignInSheet: View {
             handleAuthorization(result)
           }
           .id(hashedNonce)
-          .signInWithAppleButtonStyle(.black)
+          .signInWithAppleButtonStyle(theme.isDarkChrome ? .white : .black)
           .frame(height: 50)
           .clipShape(Capsule())
           .disabled(model.isWorking)

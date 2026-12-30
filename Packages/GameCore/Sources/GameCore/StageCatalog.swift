@@ -1,11 +1,19 @@
-/// Modular stage customization categories (Backdrop/Arch + Curtains + Floor theme, Podium, Lighting).
+/// Modular stage & UI/UX customization categories:
+/// - `theme`: Theater Backdrop / Arch, Curtains & Floorboards
+/// - `podium`: Personal Debate Lectern / Podium (shown beside your avatar in matches & showcases)
+/// - `lighting`: Native SwiftUI Stage Lighting & Atmospheric Effects
+/// - `chrome`: UI Paper / Chrome (Playbill Marquee Header, bottom cards, HUD pills, modal sheets)
+/// - `pinwheel`: Brass Pinwheel wheel finish, filigree rim, and center spindle hub
 public enum StagePartSlot: String, CaseIterable, Codable, Hashable, Sendable {
   case theme
   case podium
   case lighting
+  case chrome
+  case pinwheel
 }
 
-/// Which player's Home stage hosts an online debate (50/50 fair coin flip; zero gameplay bonuses).
+/// Wire compatibility enum retained for forward-compatible decoding of `WireMatchStage`.
+/// Live debates always render 100% of the active player's own stage & UI theme (no 50/50 flip).
 public enum RelativeStageHost: String, CaseIterable, Codable, Hashable, Sendable {
   case you
   case opponent
@@ -18,7 +26,7 @@ public struct StageThemeItem: Equatable, Hashable, Codable, Sendable, Identifiab
   public let shortLabel: String
   public let subtitle: String
   public let unlock: CosmeticUnlock
-  /// `true` for dark-velvet nocturnal stages (e.g. Midnight Grand Opera) so HUD chrome adapts contrast.
+  /// `true` for dark-velvet nocturnal stages (e.g. Midnight Grand Opera) so spotlight/overlay contrast adapts.
   public let isDarkBackdrop: Bool
 
   public init(
@@ -38,7 +46,7 @@ public struct StageThemeItem: Equatable, Hashable, Codable, Sendable, Identifiab
   }
 }
 
-/// Data-driven catalog entry for one personal debate podium / lectern (always carried onto Home & Away stages).
+/// Data-driven catalog entry for one personal debate podium / lectern.
 public struct StagePodiumItem: Equatable, Hashable, Codable, Sendable, Identifiable {
   public let id: String
   public let displayName: String
@@ -84,7 +92,83 @@ public struct StageLightingItem: Equatable, Hashable, Codable, Sendable, Identif
   }
 }
 
-/// Single authoritative catalog of free-base and Content Pass modular stages, podiums, and lighting.
+/// Data-driven catalog entry for customizable UI Paper / Chrome across headers, sheets, and HUD pills.
+public struct StageChromeItem: Equatable, Hashable, Codable, Sendable, Identifiable {
+  public let id: String
+  public let displayName: String
+  public let shortLabel: String
+  public let subtitle: String
+  public let unlock: CosmeticUnlock
+  public let isDarkChrome: Bool
+
+  public init(
+    id: String,
+    displayName: String,
+    shortLabel: String,
+    subtitle: String,
+    unlock: CosmeticUnlock,
+    isDarkChrome: Bool
+  ) {
+    self.id = id
+    self.displayName = displayName
+    self.shortLabel = shortLabel
+    self.subtitle = subtitle
+    self.unlock = unlock
+    self.isDarkChrome = isDarkChrome
+  }
+}
+
+/// Data-driven catalog entry for customizable Brass Pinwheel wheel finish & center spindle styling.
+public struct StagePinwheelItem: Equatable, Hashable, Codable, Sendable, Identifiable {
+  public let id: String
+  public let displayName: String
+  public let shortLabel: String
+  public let subtitle: String
+  public let unlock: CosmeticUnlock
+  public let isDarkDial: Bool
+
+  public init(
+    id: String,
+    displayName: String,
+    shortLabel: String,
+    subtitle: String,
+    unlock: CosmeticUnlock,
+    isDarkDial: Bool
+  ) {
+    self.id = id
+    self.displayName = displayName
+    self.shortLabel = shortLabel
+    self.subtitle = subtitle
+    self.unlock = unlock
+    self.isDarkDial = isDarkDial
+  }
+}
+
+/// One-tap full-stage preset combining all 5 stage & UI/UX slots cleanly.
+public struct StagePreset: Equatable, Hashable, Codable, Sendable, Identifiable {
+  public let id: String
+  public let displayName: String
+  public let shortLabel: String
+  public let look: StageLook
+  public let unlock: CosmeticUnlock
+
+  public init(
+    id: String,
+    displayName: String,
+    shortLabel: String,
+    look: StageLook,
+    unlock: CosmeticUnlock
+  ) {
+    self.id = id
+    self.displayName = displayName
+    self.shortLabel = shortLabel
+    self.look = look
+    self.unlock = unlock
+  }
+}
+
+/// Single authoritative catalog of free-base and Content Pass modular stages, podiums, lighting,
+/// UI chrome, and Brass Pinwheel finishes.
 public enum StageCatalog {
   public static let standardBroadsheetId = "standard_broadsheet"
   public static let midnightGrandOperaId = "midnight_grand_opera"
@@ -94,6 +178,14 @@ public enum StageCatalog {
 
   public static let parlorDaylightId = "parlor_daylight"
   public static let gildedFootlightsId = "gilded_footlights"
+
+  public static let fineCottonChromeId = "fine_cotton"
+  public static let parchmentGildedChromeId = "parchment_gilded"
+  public static let velvetPlaybillChromeId = "velvet_playbill"
+
+  public static let classicVellumPinwheelId = "classic_vellum"
+  public static let brassFiligreePinwheelId = "brass_filigree"
+  public static let gildedOperaPinwheelId = "gilded_opera"
 
   public static let allThemes: [StageThemeItem] = [
     StageThemeItem(
@@ -148,6 +240,77 @@ public enum StageCatalog {
     ),
   ]
 
+  public static let allChromes: [StageChromeItem] = [
+    StageChromeItem(
+      id: fineCottonChromeId,
+      displayName: "Fine Cotton Broadsheet",
+      shortLabel: "Fine Cotton",
+      subtitle: "Crisp archival white cotton vellum, hairline rules & espresso ink",
+      unlock: .baseFree,
+      isDarkChrome: false
+    ),
+    StageChromeItem(
+      id: parchmentGildedChromeId,
+      displayName: "Gilded Parchment",
+      shortLabel: "Parchment",
+      subtitle: "Warm antiqued broadsheet stock with burnished brass double-rules",
+      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 6),
+      isDarkChrome: false
+    ),
+    StageChromeItem(
+      id: velvetPlaybillChromeId,
+      displayName: "Velvet Playbill",
+      shortLabel: "Velvet Ink",
+      subtitle: "Lacquered midnight-velvet playbill chrome with gilded brass rules",
+      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 11),
+      isDarkChrome: true
+    ),
+  ]
+
+  public static let allPinwheels: [StagePinwheelItem] = [
+    StagePinwheelItem(
+      id: classicVellumPinwheelId,
+      displayName: "Classic Vellum Wheel",
+      shortLabel: "Classic",
+      subtitle: "Crisp broadsheet cotton wedges with burnished brass center spindle",
+      unlock: .baseFree,
+      isDarkDial: false
+    ),
+    StagePinwheelItem(
+      id: brassFiligreePinwheelId,
+      displayName: "Antique Brass Wheel",
+      shortLabel: "Antique Brass",
+      subtitle: "Warm gilded parchment wedges & engraved double-filigree brass hub",
+      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 8),
+      isDarkDial: false
+    ),
+    StagePinwheelItem(
+      id: gildedOperaPinwheelId,
+      displayName: "Midnight Opera Wheel",
+      shortLabel: "Grand Opera",
+      subtitle: "Lacquered midnight-indigo dial with champagne gold filigree spokes",
+      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 11),
+      isDarkDial: true
+    ),
+  ]
+
+  public static let allPresets: [StagePreset] = [
+    StagePreset(
+      id: standardBroadsheetId,
+      displayName: "Standard Broadsheet Set",
+      shortLabel: "Broadsheet Set",
+      look: .standardBroadsheet,
+      unlock: .baseFree
+    ),
+    StagePreset(
+      id: midnightGrandOperaId,
+      displayName: "Midnight Grand Opera Set",
+      shortLabel: "Grand Opera Set",
+      look: .midnightGrandOpera,
+      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 11)
+    ),
+  ]
+
   public static func theme(id: String) -> StageThemeItem? {
     allThemes.first { $0.id == id }
   }
@@ -160,48 +323,71 @@ public enum StageCatalog {
     allLighting.first { $0.id == id }
   }
 
+  public static func chrome(id: String) -> StageChromeItem? {
+    allChromes.first { $0.id == id }
+  }
+
+  public static func pinwheel(id: String) -> StagePinwheelItem? {
+    allPinwheels.first { $0.id == id }
+  }
+
   public static func isFreeBase(slot: StagePartSlot, id: String) -> Bool {
     switch slot {
     case .theme: theme(id: id)?.unlock.isFreeBase == true
     case .podium: podium(id: id)?.unlock.isFreeBase == true
     case .lighting: lighting(id: id)?.unlock.isFreeBase == true
+    case .chrome: chrome(id: id)?.unlock.isFreeBase == true
+    case .pinwheel: pinwheel(id: id)?.unlock.isFreeBase == true
     }
   }
 }
 
-/// Forward-compatible player stage configuration (Home theater theme, personal podium, lighting).
-/// Missing keys on decode default cleanly to Standard Broadsheet so older payloads never break.
+/// Forward-compatible 5-slot player stage & UI/UX presentation configuration.
+/// Missing keys on decode default cleanly to Standard Broadsheet / Fine Cotton / Classic Vellum
+/// so older saves and payloads never break.
 public struct StageLook: Equatable, Hashable, Codable, Sendable {
   public static let standardBroadsheet = StageLook(
     themeId: StageCatalog.standardBroadsheetId,
     podiumId: StageCatalog.broadsheetLecternId,
-    lightingId: StageCatalog.parlorDaylightId
+    lightingId: StageCatalog.parlorDaylightId,
+    chromeId: StageCatalog.fineCottonChromeId,
+    pinwheelId: StageCatalog.classicVellumPinwheelId
   )
 
   public static let midnightGrandOpera = StageLook(
     themeId: StageCatalog.midnightGrandOperaId,
     podiumId: StageCatalog.grandOperaPodiumId,
-    lightingId: StageCatalog.gildedFootlightsId
+    lightingId: StageCatalog.gildedFootlightsId,
+    chromeId: StageCatalog.velvetPlaybillChromeId,
+    pinwheelId: StageCatalog.gildedOperaPinwheelId
   )
 
   public var themeId: String
   public var podiumId: String
   public var lightingId: String
+  public var chromeId: String
+  public var pinwheelId: String
 
   public init(
     themeId: String = StageCatalog.standardBroadsheetId,
     podiumId: String = StageCatalog.broadsheetLecternId,
-    lightingId: String = StageCatalog.parlorDaylightId
+    lightingId: String = StageCatalog.parlorDaylightId,
+    chromeId: String = StageCatalog.fineCottonChromeId,
+    pinwheelId: String = StageCatalog.classicVellumPinwheelId
   ) {
     self.themeId = themeId
     self.podiumId = podiumId
     self.lightingId = lightingId
+    self.chromeId = chromeId
+    self.pinwheelId = pinwheelId
   }
 
   private enum CodingKeys: String, CodingKey {
     case themeId
     case podiumId
     case lightingId
+    case chromeId
+    case pinwheelId
   }
 
   public init(from decoder: any Decoder) throws {
@@ -215,6 +401,12 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     self.lightingId =
       try container.decodeIfPresent(String.self, forKey: .lightingId)
       ?? StageCatalog.parlorDaylightId
+    self.chromeId =
+      try container.decodeIfPresent(String.self, forKey: .chromeId)
+      ?? StageCatalog.fineCottonChromeId
+    self.pinwheelId =
+      try container.decodeIfPresent(String.self, forKey: .pinwheelId)
+      ?? StageCatalog.classicVellumPinwheelId
   }
 
   public func value(for slot: StagePartSlot) -> String {
@@ -222,6 +414,8 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     case .theme: themeId
     case .podium: podiumId
     case .lighting: lightingId
+    case .chrome: chromeId
+    case .pinwheel: pinwheelId
     }
   }
 
@@ -230,10 +424,12 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     case .theme: themeId = value
     case .podium: podiumId = value
     case .lighting: lightingId = value
+    case .chrome: chromeId = value
+    case .pinwheel: pinwheelId = value
     }
   }
 
-  /// Every unknown stage part reported honestly for server validation without silent repair.
+  /// Every unknown stage or UI part reported honestly for server validation without silent repair.
   public var unknownParts: [String: String] {
     var issues: [String: String] = [:]
     if StageCatalog.theme(id: themeId) == nil {
@@ -244,6 +440,12 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     }
     if StageCatalog.lighting(id: lightingId) == nil {
       issues["stage.lighting"] = lightingId
+    }
+    if StageCatalog.chrome(id: chromeId) == nil {
+      issues["stage.chrome"] = chromeId
+    }
+    if StageCatalog.pinwheel(id: pinwheelId) == nil {
+      issues["stage.pinwheel"] = pinwheelId
     }
     return issues
   }
@@ -260,7 +462,11 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
       podiumId: StageCatalog.podium(id: podiumId) != nil
         ? podiumId : StageCatalog.broadsheetLecternId,
       lightingId: StageCatalog.lighting(id: lightingId) != nil
-        ? lightingId : StageCatalog.parlorDaylightId
+        ? lightingId : StageCatalog.parlorDaylightId,
+      chromeId: StageCatalog.chrome(id: chromeId) != nil
+        ? chromeId : StageCatalog.fineCottonChromeId,
+      pinwheelId: StageCatalog.pinwheel(id: pinwheelId) != nil
+        ? pinwheelId : StageCatalog.classicVellumPinwheelId
     )
   }
 
@@ -276,7 +482,15 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     StageCatalog.lighting(id: lightingId) ?? StageCatalog.allLighting[0]
   }
 
-  /// Every equipped stage unlock not currently owned under `entitlements`.
+  public var resolvedChromeForRendering: StageChromeItem {
+    StageCatalog.chrome(id: chromeId) ?? StageCatalog.allChromes[0]
+  }
+
+  public var resolvedPinwheelForRendering: StagePinwheelItem {
+    StageCatalog.pinwheel(id: pinwheelId) ?? StageCatalog.allPinwheels[0]
+  }
+
+  /// Every equipped stage/UI unlock not currently owned under `entitlements`.
   public func lockedStageUnlocks(entitlements: [String: PassEntitlement] = [:]) -> [CosmeticUnlock]
   {
     var locked: [CosmeticUnlock] = []
@@ -295,6 +509,16 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     {
       locked.append(l.unlock)
     }
+    if let c = StageCatalog.chrome(id: chromeId),
+      !PassProgressEngine.isOwned(unlock: c.unlock, entitlements: entitlements)
+    {
+      locked.append(c.unlock)
+    }
+    if let w = StageCatalog.pinwheel(id: pinwheelId),
+      !PassProgressEngine.isOwned(unlock: w.unlock, entitlements: entitlements)
+    {
+      locked.append(w.unlock)
+    }
     return locked
   }
 
@@ -302,7 +526,7 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     lockedStageUnlocks().count
   }
 
-  /// Map of `stage.<slot> -> itemId` for every equipped stage part not owned under `entitlements`.
+  /// Map of `stage.<slot> -> itemId` for every equipped stage/UI part not owned under `entitlements`.
   public func unownedStageReasons(entitlements: [String: PassEntitlement] = [:]) -> [String: String]
   {
     var unowned: [String: String] = [:]
@@ -321,17 +545,27 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     {
       unowned["stage.lighting"] = l.id
     }
+    if let c = StageCatalog.chrome(id: chromeId),
+      !PassProgressEngine.isOwned(unlock: c.unlock, entitlements: entitlements)
+    {
+      unowned["stage.chrome"] = c.id
+    }
+    if let w = StageCatalog.pinwheel(id: pinwheelId),
+      !PassProgressEngine.isOwned(unlock: w.unlock, entitlements: entitlements)
+    {
+      unowned["stage.pinwheel"] = w.id
+    }
     return unowned
   }
 }
 
-/// Deterministic, fair 50/50 Home/Away stage host coin flip (zero gameplay bonuses).
+/// Legacy deterministic coin flip retained for backward-compatible library exports.
+/// Active debates always render 100% of each player's own equipped stage & UI/UX theme.
 public enum StageHostCoinFlip {
   public static func pickHost<R: RandomNumberGenerator>(using rng: inout R) -> PlayerSeat {
     Bool.random(using: &rng) ? .playerOne : .playerTwo
   }
 
-  /// Projects the server-chosen host seat relative to a viewer seat (`you` vs `opponent`).
   public static func relativeHost(hostSeat: PlayerSeat, viewer: PlayerSeat) -> RelativeStageHost {
     hostSeat == viewer ? .you : .opponent
   }

@@ -47,7 +47,7 @@ struct SurrealpolitikApp: App {
 @MainActor
 private final class AppComposition {
   let baseURL: URL
-  let tokenStore: KeychainTokenStore
+  let tokenStore: any TokenStoring
   let accountClient: AccountHTTPClient
   let onlineDriver: OnlineMatchDriver
   let flowModel: MatchFlowModel
@@ -78,7 +78,15 @@ private final class AppComposition {
     let wsURL = endpoint.websocketURL
 
     self.baseURL = resolvedBaseURL
-    let store = KeychainTokenStore()
+    #if DEBUG
+      let initialStageForStore = MatchLaunchConfiguration.fromProcessArguments().initialStage
+      let store: any TokenStoring =
+        initialStageForStore?.hasPrefix("league-") == true
+        ? InMemoryTokenStore(initialToken: "debug-league-stage-token")
+        : KeychainTokenStore()
+    #else
+      let store: any TokenStoring = KeychainTokenStore()
+    #endif
     self.tokenStore = store
     let client = AccountHTTPClient(baseURL: resolvedBaseURL, tokenStore: store)
     self.accountClient = client

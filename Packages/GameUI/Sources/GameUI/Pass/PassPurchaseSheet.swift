@@ -70,7 +70,7 @@ public struct PassPurchaseSheet: View {
           }
 
           Text(
-            "One-time non-consumable · Never expires once purchased · Cosmetic only — never affects competitive Rating."
+            "One-time non-consumable · Never expires once purchased · Cosmetic only: never affects competitive Rating."
           )
           .font(theme.typography.caption)
           .foregroundStyle(theme.palette.inkSecondary)
@@ -174,7 +174,7 @@ public struct PassPurchaseSheet: View {
               .foregroundStyle(theme.palette.inkSecondary)
 
               Text(
-                "Skip the 100-game grind · Support the developer. Every level is earnable just by playing — this optional one-time unlock is intentionally priced higher so earned Capstones stay meaningful."
+                "Skip the 100-game grind · Support the developer. Every level is earnable just by playing. This optional one-time unlock is intentionally priced higher so earned Capstones stay meaningful."
               )
               .font(theme.typography.caption)
               .foregroundStyle(theme.palette.inkSecondary)

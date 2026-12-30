@@ -880,27 +880,31 @@ struct WirePrivacyAndProjectionTests {
     )
   }
 
-  @Test("WireProjector.stage projects host, theme, lighting, and per-seat podiums symmetrically")
+  @Test("WireProjector.stage projects each viewer's own 5-slot stage & UI plus opponent's podium")
   func stageProjectionAndForwardCompatibility() throws {
     let p1Stage = StageLook.midnightGrandOpera
     let p2Stage = StageLook.standardBroadsheet
 
-    let p1SeesWhenP1Hosts = WireProjector.stage(
-      hostSeat: .playerOne, p1Stage: p1Stage, p2Stage: p2Stage, viewer: .playerOne)
-    let p2SeesWhenP1Hosts = WireProjector.stage(
-      hostSeat: .playerOne, p1Stage: p1Stage, p2Stage: p2Stage, viewer: .playerTwo)
+    let p1Sees = WireProjector.stage(p1Stage: p1Stage, p2Stage: p2Stage, viewer: .playerOne)
+    let p2Sees = WireProjector.stage(p1Stage: p1Stage, p2Stage: p2Stage, viewer: .playerTwo)
 
-    #expect(p1SeesWhenP1Hosts.host == .you)
-    #expect(p1SeesWhenP1Hosts.activeThemeId == StageCatalog.midnightGrandOperaId)
-    #expect(p1SeesWhenP1Hosts.activeLightingId == StageCatalog.gildedFootlightsId)
-    #expect(p1SeesWhenP1Hosts.yourPodiumId == StageCatalog.grandOperaPodiumId)
-    #expect(p1SeesWhenP1Hosts.opponentPodiumId == StageCatalog.broadsheetLecternId)
+    // P1 sees 100% Midnight Grand Opera + Velvet Chrome + Gilded Pinwheel + their Opera podium + P2's Broadsheet podium
+    #expect(p1Sees.host == .you)
+    #expect(p1Sees.activeThemeId == StageCatalog.midnightGrandOperaId)
+    #expect(p1Sees.activeLightingId == StageCatalog.gildedFootlightsId)
+    #expect(p1Sees.activeChromeId == StageCatalog.velvetPlaybillChromeId)
+    #expect(p1Sees.activePinwheelId == StageCatalog.gildedOperaPinwheelId)
+    #expect(p1Sees.yourPodiumId == StageCatalog.grandOperaPodiumId)
+    #expect(p1Sees.opponentPodiumId == StageCatalog.broadsheetLecternId)
 
-    #expect(p2SeesWhenP1Hosts.host == .opponent)
-    #expect(p2SeesWhenP1Hosts.activeThemeId == StageCatalog.midnightGrandOperaId)
-    #expect(p2SeesWhenP1Hosts.activeLightingId == StageCatalog.gildedFootlightsId)
-    #expect(p2SeesWhenP1Hosts.yourPodiumId == StageCatalog.broadsheetLecternId)
-    #expect(p2SeesWhenP1Hosts.opponentPodiumId == StageCatalog.grandOperaPodiumId)
+    // P2 sees 100% their own Standard Broadsheet + Fine Cotton + Classic Pinwheel + P1's Opera podium
+    #expect(p2Sees.host == .you)
+    #expect(p2Sees.activeThemeId == StageCatalog.standardBroadsheetId)
+    #expect(p2Sees.activeLightingId == StageCatalog.parlorDaylightId)
+    #expect(p2Sees.activeChromeId == StageCatalog.fineCottonChromeId)
+    #expect(p2Sees.activePinwheelId == StageCatalog.classicVellumPinwheelId)
+    #expect(p2Sees.yourPodiumId == StageCatalog.broadsheetLecternId)
+    #expect(p2Sees.opponentPodiumId == StageCatalog.grandOperaPodiumId)
 
     // Unknown future WireStageHost decodes cleanly instead of breaking MatchFound/MatchSnapshot
     let rawJSON = """
@@ -911,8 +915,8 @@ struct WirePrivacyAndProjectionTests {
     #expect(decoded.activeThemeId == StageCatalog.midnightGrandOperaId)
 
     // Round-trip encoding preserves known host values
-    let encoded = try JSONEncoder().encode(p1SeesWhenP1Hosts)
+    let encoded = try JSONEncoder().encode(p1Sees)
     let roundTripped = try JSONDecoder().decode(WireMatchStage.self, from: encoded)
-    #expect(roundTripped == p1SeesWhenP1Hosts)
+    #expect(roundTripped == p1Sees)
   }
 }

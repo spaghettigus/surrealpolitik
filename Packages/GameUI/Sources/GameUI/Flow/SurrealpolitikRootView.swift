@@ -1,20 +1,21 @@
 import SwiftUI
 
 /// Top-level route-aware entry view rendered by `SurrealpolitikApp`.
+/// Dynamically injects the active player's chosen Stage & UI/UX theme across every screen.
 public struct SurrealpolitikRootView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var model: MatchFlowModel
   @State private var accountModel: AccountSessionModel?
   @State private var leagueModel: LeagueViewModel
   @State private var passModel: PassViewModel
-  private let theme: SurrealpolitikTheme
+  private let themeOverride: SurrealpolitikTheme?
 
   public init(
     model: MatchFlowModel? = nil,
     accountModel: AccountSessionModel? = nil,
     leagueModel: LeagueViewModel? = nil,
     passModel: PassViewModel? = nil,
-    theme: SurrealpolitikTheme = .lightSurreal
+    theme: SurrealpolitikTheme? = nil
   ) {
     let resolvedModel = model ?? MatchFlowModel(launchConfiguration: .fromProcessArguments())
     let resolvedPassModel = passModel ?? PassViewModel()
@@ -27,32 +28,54 @@ public struct SurrealpolitikRootView: View {
       initialValue: leagueModel ?? LeagueViewModel(fetcher: InMemoryLeagueDataFetcher())
     )
     _passModel = State(initialValue: resolvedPassModel)
-    self.theme = theme
+    self.themeOverride = theme
+  }
+
+  private var activeTheme: SurrealpolitikTheme {
+    themeOverride ?? SurrealpolitikTheme.resolve(for: model.currentStageLook)
+  }
+
+  /// Matches the iOS status bar ink to whichever surface sits behind the top safe area:
+  /// `PlaybillMarqueeHeader` (UI chrome) on Home/Wardrobe/Debate/Result/PassHub, or
+  /// `TheaterStageBackdrop` on League and Alignment Quiz.
+  private var isStatusBarDarkSurface: Bool {
+    switch model.screen {
+    case .league, .quiz:
+      return model.currentStageLook.resolvedThemeForRendering.isDarkBackdrop
+    case .home, .customizer, .debate, .result, .passHub:
+      return activeTheme.isDarkChrome
+    }
   }
 
   public var body: some View {
+    let resolvedTheme = activeTheme
+
     ZStack {
       Group {
         switch model.screen {
         case .home:
           HomeView(model: model, accountModel: accountModel, isActive: !hasActiveOverlay)
         case .quiz:
-          AlignmentQuizView(model: model)
+          AlignmentQuizView(model: model, isActive: !hasActiveOverlay)
         case .customizer:
           CustomizerView(model: model, isActive: !hasActiveOverlay)
         case .debate:
           DebateView(model: model, isActive: !hasActiveOverlay)
         case .result:
-          MatchResultView(model: model, accountModel: accountModel)
+          MatchResultView(model: model, accountModel: accountModel, isActive: !hasActiveOverlay)
         case .league:
           LeagueView(
             model: leagueModel,
             accountModel: accountModel,
+            playerLook: model.playerLook,
+            playerStageLook: model.playerStageLook,
+            isActive: !hasActiveOverlay,
             onClose: { model.closeLeague() }
           )
         case .passHub:
           PassHubView(
             model: passModel,
+            stageLook: model.playerStageLook,
             onClose: { model.closePassHub() },
             onTryOnInWardrobe: { model.openCustomizer() },
             onOpenPurchaseSheet: { passModel.openPurchaseSheet() }
@@ -88,8 +111,8 @@ public struct SurrealpolitikRootView: View {
         .zIndex(45)
       }
     }
-    .environment(\.surrealpolitikTheme, theme)
-    .preferredColorScheme(.light)
+    .environment(\.surrealpolitikTheme, resolvedTheme)
+    .preferredColorScheme(isStatusBarDarkSurface ? .dark : .light)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: model.screen)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.isSearchingOnline)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: accountModel?.activeModal)

@@ -2,7 +2,9 @@ import Foundation
 import GameClient
 import GameCore
 import GameUI
+import SwiftUI
 import Testing
+import UIKit
 
 @MainActor
 @Suite("PassViewModel & Pass Library")
@@ -404,5 +406,206 @@ struct PassViewModelTests {
     #expect(partialVM.errorMessage != nil)
     // All 3 finished (valid restored + permanent other-account + permanent revoked)!
     #expect(await partialStore.finishedProductIds.count == 3)
+  }
+
+  @Test(
+    "5-slot StageLook resolves independent UI Chrome & Pinwheel themes, one-tap Full Sets, active-player stage, and Candidate Stage Showcases"
+  )
+  func fiveSlotStageThemesPresetsAndLeaderboardShowcases() {
+    // 1. SurrealpolitikTheme resolves all 3 UI chromes + 3 independent Pinwheel finishes cleanly
+    let broadsheetTheme = SurrealpolitikTheme.resolve(for: .standardBroadsheet)
+    #expect(!broadsheetTheme.isDarkChrome)
+    #expect(broadsheetTheme.pinwheel.id == StageCatalog.classicVellumPinwheelId)
+
+    let mixedStage = StageLook(
+      themeId: StageCatalog.standardBroadsheetId,
+      podiumId: StageCatalog.grandOperaPodiumId,
+      lightingId: StageCatalog.gildedFootlightsId,
+      chromeId: StageCatalog.parchmentGildedChromeId,
+      pinwheelId: StageCatalog.gildedOperaPinwheelId
+    )
+    let mixedTheme = SurrealpolitikTheme.resolve(for: mixedStage)
+    #expect(!mixedTheme.isDarkChrome)
+    #expect(mixedTheme.palette == .parchmentGildedTheater)
+    #expect(mixedTheme.pinwheel == .gildedOpera)
+
+    let operaTheme = SurrealpolitikTheme.resolve(for: .midnightGrandOpera)
+    #expect(operaTheme.isDarkChrome)
+    #expect(operaTheme.palette == .velvetPlaybillTheater)
+    #expect(operaTheme.pinwheel == .gildedOpera)
+
+    // 2. MatchFlowModel: Full Set preset auditions unowned slots in Wardrobe without losing owned gear
+    let flow = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer()
+    )
+    flow.openCustomizer()
+    if let operaPreset = StageCatalog.allPresets.first(where: {
+      $0.id == StageCatalog.midnightGrandOperaId
+    }) {
+      flow.applyStagePreset(operaPreset)
+    }
+    #expect(flow.activeWardrobeStageLook == .midnightGrandOpera)
+    #expect(flow.playerStageLook == .standardBroadsheet)
+    #expect(flow.previewedLockedStageCount == 5)
+    #expect(flow.currentStageLook == .midnightGrandOpera)
+
+    flow.revertLockedWardrobePreview()
+    #expect(flow.activeWardrobeStageLook == .standardBroadsheet)
+    #expect(flow.previewedLockedStageCount == 0)
+
+    // Level 9 player owns Opera Podium (Lv 5), Gilded Parchment (Lv 6), and Brass Filigree (Lv 8),
+    // but NOT the Lv 11 Opera slots: previewing the locked Opera Full Set must NOT overwrite
+    // playerStageLook with partial owned slots, so Revert restores Standard Broadsheet intact.
+    flow.updatePassEntitlements([
+      PassCatalog.season1Id: PassEntitlement(
+        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 8_000
+      )
+    ])
+    if let operaPreset = StageCatalog.allPresets.first(where: {
+      $0.id == StageCatalog.midnightGrandOperaId
+    }) {
+      flow.applyStagePreset(operaPreset)
+    }
+    #expect(flow.activeWardrobeStageLook == .midnightGrandOpera)
+    #expect(flow.playerStageLook == .standardBroadsheet)
+    flow.revertLockedWardrobePreview()
+    #expect(flow.activeWardrobeStageLook == .standardBroadsheet)
+    #expect(flow.playerStageLook == .standardBroadsheet)
+
+    // Unlock Season 1 Level 11 -> Full Set persists all 5 slots cleanly
+    flow.updatePassEntitlements([
+      PassCatalog.season1Id: PassEntitlement(
+        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 10_000
+      )
+    ])
+    if let operaPreset = StageCatalog.allPresets.first(where: {
+      $0.id == StageCatalog.midnightGrandOperaId
+    }) {
+      flow.applyStagePreset(operaPreset)
+    }
+    #expect(flow.playerStageLook == .midnightGrandOpera)
+    #expect(flow.previewedLockedStageCount == 0)
+
+    // 3. LeagueViewModel: Inspecting ranked Standings & Hall of Fame opens their stage showcase,
+    //    while deleted Former Candidates cannot be inspected
+    let leagueVM = LeagueViewModel(fetcher: InMemoryLeagueDataFetcher())
+    let rankedEntry = ClientSeasonStandingEntry(
+      rank: 1,
+      username: "MadameVelvet",
+      currentSeasonElo: 1_492,
+      lifetimeBestElo: 1_518,
+      matchesPlayed: 38,
+      look: .octopusDiva,
+      stageLook: .midnightGrandOpera
+    )
+    leagueVM.inspectStanding(rankedEntry, seasonId: "2026-Q4")
+    #expect(leagueVM.inspectedShowcase?.displayName == "MadameVelvet")
+    #expect(leagueVM.inspectedShowcase?.stageLook == .midnightGrandOpera)
+    #expect(leagueVM.inspectedShowcase?.look == .octopusDiva)
+
+    leagueVM.dismissShowcase()
+    #expect(leagueVM.inspectedShowcase == nil)
+
+    let formerEntry = ClientHallOfFameEntry(
+      rank: 2,
+      displayName: "Former Candidate",
+      isFormerCandidate: true,
+      finalElo: nil,
+      look: nil,
+      stageLook: nil,
+      badge: nil
+    )
+    leagueVM.inspectHallEntry(formerEntry, seasonId: "2026-Q3")
+    #expect(leagueVM.inspectedShowcase == nil)
+  }
+
+  @Test(
+    "All 3 UI Chrome palettes and all 3 independent Pinwheel finishes meet WCAG AA (>= 4.5:1) contrast"
+  )
+  func chromeAndPinwheelThemesMeetWCAGContrast() {
+    func relativeLuminance(_ color: SwiftUI.Color) -> Double {
+      var r: CGFloat = 0
+      var g: CGFloat = 0
+      var b: CGFloat = 0
+      var a: CGFloat = 0
+      UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+      func linear(_ c: CGFloat) -> Double {
+        let v = Double(max(0, min(1, c)))
+        return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+      }
+      return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+
+    func contrastRatio(_ fg: SwiftUI.Color, on bg: SwiftUI.Color) -> Double {
+      let l1 = relativeLuminance(fg)
+      let l2 = relativeLuminance(bg)
+      return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+    }
+
+    let palettes: [(String, SurrealpolitikTheme.Palette)] = [
+      ("fineCotton", .lightSurrealTheater),
+      ("parchmentGilded", .parchmentGildedTheater),
+      ("velvetPlaybill", .velvetPlaybillTheater),
+    ]
+    for (name, p) in palettes {
+      #expect(
+        contrastRatio(p.inkPrimary, on: p.vellumSheet) >= 4.5,
+        "\(name) inkPrimary on vellumSheet")
+      #expect(
+        contrastRatio(p.inkPrimary, on: p.vellumElevated) >= 4.5,
+        "\(name) inkPrimary on vellumElevated")
+      #expect(
+        contrastRatio(p.inkSecondary, on: p.vellumSheet) >= 4.5,
+        "\(name) inkSecondary on vellumSheet")
+      #expect(
+        contrastRatio(p.inkSecondary, on: p.vellumElevated) >= 4.5,
+        "\(name) inkSecondary on vellumElevated")
+      #expect(
+        contrastRatio(p.inkOnDark, on: p.hudEspresso) >= 4.5,
+        "\(name) inkOnDark on hudEspresso CTA")
+      #expect(
+        contrastRatio(p.winEmerald, on: p.vellumElevated) >= 4.5,
+        "\(name) winEmerald on vellumElevated")
+      #expect(
+        contrastRatio(p.loseCrimson, on: p.vellumElevated) >= 4.5,
+        "\(name) loseCrimson on vellumElevated")
+      #expect(
+        contrastRatio(p.youGoldDeep, on: p.youGoldSurface) >= 4.5,
+        "\(name) youGoldDeep on youGoldSurface")
+    }
+
+    let pinwheels: [(String, SurrealpolitikTheme.PinwheelStyle)] = [
+      ("classicVellum", .classicVellum),
+      ("brassFiligree", .brassFiligree),
+      ("gildedOpera", .gildedOpera),
+    ]
+    for (name, pw) in pinwheels {
+      #expect(
+        contrastRatio(pw.activeTitleInk, on: pw.activeWedgeFill) >= 4.5,
+        "\(name) activeTitleInk on activeWedgeFill")
+      #expect(
+        contrastRatio(pw.activeTitleInk, on: pw.focusedWedgeFill) >= 4.5,
+        "\(name) activeTitleInk on focusedWedgeFill")
+      #expect(
+        contrastRatio(pw.lockedTitleInk, on: pw.lockedWedgeFill) >= 4.5,
+        "\(name) lockedTitleInk on lockedWedgeFill")
+      #expect(
+        contrastRatio(pw.castPillInk, on: pw.castPillBackground) >= 4.5,
+        "\(name) castPillInk on castPillBackground")
+      #expect(
+        contrastRatio(pw.winInk, on: pw.activeWedgeFill) >= 4.5,
+        "\(name) winInk on activeWedgeFill")
+      #expect(
+        contrastRatio(pw.loseInk, on: pw.activeWedgeFill) >= 4.5,
+        "\(name) loseInk on activeWedgeFill")
+      #expect(
+        contrastRatio(pw.jewelInk, on: pw.jewelYouFill) >= 4.5,
+        "\(name) jewelInk on jewelYouFill")
+      #expect(
+        contrastRatio(pw.jewelInk, on: pw.jewelOppFill) >= 4.5,
+        "\(name) jewelInk on jewelOppFill")
+    }
   }
 }

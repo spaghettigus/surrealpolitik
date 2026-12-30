@@ -708,6 +708,24 @@ public final class PassViewModel {
           isCapstone: isCapstone
         ))
     }
+    for chrome in StageCatalog.allChromes where chrome.unlock == target {
+      rewards.append(
+        PassRewardSummary(
+          id: "stage.chrome.\(chrome.id)",
+          title: chrome.displayName,
+          category: "UI Chrome",
+          isCapstone: isCapstone
+        ))
+    }
+    for pinwheel in StageCatalog.allPinwheels where pinwheel.unlock == target {
+      rewards.append(
+        PassRewardSummary(
+          id: "stage.pinwheel.\(pinwheel.id)",
+          title: pinwheel.displayName,
+          category: "Pinwheel Finish",
+          isCapstone: isCapstone
+        ))
+    }
     for item in CosmeticCatalog.allItems where item.unlock == target {
       rewards.append(
         PassRewardSummary(

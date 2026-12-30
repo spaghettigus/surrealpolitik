@@ -8,7 +8,7 @@ import VaporTesting
 
 @testable import App
 
-@Suite("Content Pass Ownership, 50/50 Stage Hosting & Rating Invariance")
+@Suite("Content Pass Ownership, Personal Stage Projection & Rating Invariance")
 struct PassAndStageUnitTests {
   @Test("Matchmaker refuses unowned Pass wearables, emotes, and stages on joinQueue")
   func refusesUnownedItemsAndAcceptsOwnedItems() async throws {
@@ -119,7 +119,7 @@ struct PassAndStageUnitTests {
     }
   }
 
-  @Test("50/50 stage host flips once at pairing, projects symmetrically, and survives takeover")
+  @Test("Each viewer sees 100% their own 5-slot stage & UI plus opponent's podium across takeover")
   func stageHostProjectsSymmetricallyAndSurvivesTakeover() async throws {
     let store = InMemoryMatchStore()
     let clock = TestClock()
@@ -178,19 +178,25 @@ struct PassAndStageUnitTests {
       return
     }
 
-    // Player 2 hosted on Midnight Grand Opera; both see Opera theme/footlights, each sees own podium!
-    #expect(p1Found.0.setup.stage?.host == .opponent)
-    #expect(p1Found.0.setup.stage?.activeThemeId == StageCatalog.midnightGrandOperaId)
-    #expect(p1Found.0.setup.stage?.activeLightingId == StageCatalog.gildedFootlightsId)
+    // Player 1 sees 100% their own Standard Broadsheet stage + UI + Bob's Opera podium
+    #expect(p1Found.0.setup.stage?.host == .you)
+    #expect(p1Found.0.setup.stage?.activeThemeId == StageCatalog.standardBroadsheetId)
+    #expect(p1Found.0.setup.stage?.activeLightingId == StageCatalog.parlorDaylightId)
+    #expect(p1Found.0.setup.stage?.activeChromeId == StageCatalog.fineCottonChromeId)
+    #expect(p1Found.0.setup.stage?.activePinwheelId == StageCatalog.classicVellumPinwheelId)
     #expect(p1Found.0.setup.stage?.yourPodiumId == StageCatalog.broadsheetLecternId)
     #expect(p1Found.0.setup.stage?.opponentPodiumId == StageCatalog.grandOperaPodiumId)
 
+    // Player 2 sees 100% their own Midnight Grand Opera stage + UI + Alice's Broadsheet podium
     #expect(p2Found.0.setup.stage?.host == .you)
     #expect(p2Found.0.setup.stage?.activeThemeId == StageCatalog.midnightGrandOperaId)
+    #expect(p2Found.0.setup.stage?.activeLightingId == StageCatalog.gildedFootlightsId)
+    #expect(p2Found.0.setup.stage?.activeChromeId == StageCatalog.velvetPlaybillChromeId)
+    #expect(p2Found.0.setup.stage?.activePinwheelId == StageCatalog.gildedOperaPinwheelId)
     #expect(p2Found.0.setup.stage?.yourPodiumId == StageCatalog.grandOperaPodiumId)
     #expect(p2Found.0.setup.stage?.opponentPodiumId == StageCatalog.broadsheetLecternId)
 
-    // Takeover on a second server preserves the EXACT same host and stages (no re-flip!)
+    // Takeover on a second server preserves the EXACT same viewer stage & opponent podium
     let matchId = try #require(p1Found.1)
     let secondRegistry = RoomRegistry(
       store: store, clock: clock, config: config, instanceId: UUID(), logger: logger)
@@ -447,6 +453,81 @@ extension PostgresSuite {
         #expect(passesRemaining == 0)
         #expect(creditsRemaining == 0)
         #expect(stageLooksRemaining == 0)
+      }
+    }
+
+    @Test(
+      "Leaderboard and Hall of Fame expose each candidate's 5-slot stageLook and scrub it on account deletion"
+    )
+    func leaderboardAndHallOfFameStageShowcaseAndDeletionScrub() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(database: { app.db(.psql) })
+        let reportStore = PostgresLeagueReportStore(database: { app.db(.reports) })
+        let u1 = try await insertUser(elo: 1_450, on: sql)
+        let u2 = try await insertUser(elo: 1_250, on: sql)
+        try await sql.raw(
+          "UPDATE users SET username = 'StageChamp' WHERE id = \(bind: u1)"
+        ).run()
+        try await sql.raw(
+          "UPDATE users SET username = 'StageRival' WHERE id = \(bind: u2)"
+        ).run()
+
+        let customStage = StageLook(
+          themeId: StageCatalog.midnightGrandOperaId,
+          podiumId: StageCatalog.grandOperaPodiumId,
+          lightingId: StageCatalog.gildedFootlightsId,
+          chromeId: StageCatalog.velvetPlaybillChromeId,
+          pinwheelId: StageCatalog.gildedOperaPinwheelId
+        )
+
+        // Play 4 earlier matches on Standard Broadsheet and the 5th (latest) match on customStage
+        // so the query must genuinely select the most recently finished match's stage_look.
+        for matchIndex in 0..<5 {
+          let equippedStage: StageLook = matchIndex == 4 ? customStage : .standardBroadsheet
+          let input = NewMatchInput(
+            matchId: UUID(),
+            ownerInstance: UUID(),
+            rules: .standardOnline,
+            schedule: Fixtures.schedule,
+            playerOne: NewMatchPlayer(
+              userId: u1, bases: Fixtures.profile(.moderate), look: .octopusDiva,
+              eloBefore: 1_450, stageLook: equippedStage),
+            playerTwo: NewMatchPlayer(
+              userId: u2, bases: Fixtures.profile(.moderate), look: .boarMagnate,
+              eloBefore: 1_250, stageLook: .standardBroadsheet),
+            stageHostSeat: .playerOne
+          )
+          var room = try await Room(store: store, input: input)
+          for t in 0..<9 {
+            try await room.turn(t == 0 ? .moderate : .moderate, t == 0 ? .conservative : .moderate)
+          }
+        }
+
+        let board = try await reportStore.loadLeaderboardSnapshot(minimumMatches: 5)
+        let top = try #require(board.ranked.first(where: { $0.userId == u1 }))
+        #expect(top.entry.look == .octopusDiva)
+        #expect(top.entry.stageLook == customStage)
+
+        // End the active season and roll over into Hall of Fame
+        try await sql.raw("UPDATE seasons SET ends_at = now() - interval '1 hour'").run()
+        let rollover = try await store.runSeasonRollover(minimumMatches: 5)
+        guard case .completed(let closedSeasonId, _) = rollover else {
+          Issue.record("Expected completed rollover, got \(rollover)")
+          return
+        }
+
+        let hall = try await reportStore.loadHallOfFame(seasonId: closedSeasonId)
+        let champ = try #require(hall.entries.first(where: { $0.rank == 1 }))
+        #expect(champ.look == .octopusDiva)
+        #expect(champ.stageLook == customStage)
+
+        // Account deletion must scrub seasonal_hall_of_fame.stage_look alongside look/elo/user_id!
+        _ = try await store.deleteAccount(userId: u1, enqueueRevocation: false)
+        let hallAfterDelete = try await reportStore.loadHallOfFame(seasonId: closedSeasonId)
+        let former = try #require(hallAfterDelete.entries.first(where: { $0.rank == 1 }))
+        #expect(former.isFormerCandidate)
+        #expect(former.look == nil)
+        #expect(former.stageLook == nil)
       }
     }
   }

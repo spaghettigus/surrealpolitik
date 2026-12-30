@@ -206,7 +206,7 @@ final class SurrealpolitikUITests: XCTestCase {
     wardrobe.tap()
 
     for face in ["boar", "vulture", "octopus", "elephant"] {
-      tapSelecting(app.buttons["customizer.face.\(face)"])
+      tapSelecting(app.buttons["customizer.head.\(face)"])
       // Positive control: the live avatar names its species, so the fallback query can see it.
       let avatar = app.descendants(matching: .any).matching(
         NSPredicate(format: "label BEGINSWITH %@", "\(face.capitalized) candidate wearing"))
@@ -214,17 +214,35 @@ final class SurrealpolitikUITests: XCTestCase {
       assertNoFallbacksOrErrors(app)
     }
 
-    for accessory in ["top_hat", "bowler", "slicked_part", "opera_glasses", "carnation"] {
-      tapSelecting(app.buttons["customizer.accessory.\(accessory)"])
+    let hatSlot = app.buttons["customizer.slot.hat"]
+    if !hatSlot.isHittable {
+      let outfitSlot = app.buttons["customizer.slot.outfit"]
+      if outfitSlot.exists { outfitSlot.swipeLeft() }
+    }
+    tapSelecting(hatSlot)
+    for hat in ["top_hat", "bowler", "homburg"] {
+      tapSelecting(app.buttons["customizer.hat.\(hat)"])
       assertNoFallbacksOrErrors(app)
     }
-    for color in ["vermilion", "gold", "cobalt", "emerald", "plum", "ivory"] {
+
+    for color in ["vermilion", "gold", "cobalt", "emerald"] {
       tapSelecting(app.buttons["customizer.color.\(color)"])
     }
-    for pose in ["idle", "speaking", "smug", "shocked", "victorious", "defeated", "deadlock"] {
-      tapSelecting(app.buttons["customizer.pose.\(pose)"])
+
+    // Cycle poses via top-bar pose pill
+    let poseCycle = app.buttons["customizer.poseCycleButton"]
+    XCTAssertTrue(poseCycle.waitForExistence(timeout: 3))
+    for _ in 0..<4 {
+      poseCycle.tap()
       assertNoFallbacksOrErrors(app)
     }
+
+    // Stage tab: verify 5-slot modular Stage + UI Chrome + Pinwheel Finish + Full Set preset
+    tapSelecting(app.buttons["customizer.tab.stage"])
+    tapSelecting(app.buttons["customizer.stage.preset.midnight_grand_opera"])
+    let revertBtn = app.buttons["customizer.revertPreviewButton"]
+    XCTAssertTrue(revertBtn.waitForExistence(timeout: 3))
+    revertBtn.tap()
 
     app.buttons["customizer.doneButton"].tap()
     XCTAssertTrue(app.buttons["home.startDebateButton"].waitForExistence(timeout: 4))

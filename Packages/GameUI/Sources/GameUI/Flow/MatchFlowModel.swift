@@ -114,6 +114,8 @@ public final class MatchFlowModel {
   public private(set) var playerBases: CategoryBaseProfile = .defaultSurrealProfile
   public private(set) var selectedStrategy: ComputerStrategy = .strategist
   public private(set) var customizerPreviewPose: CandidatePose = .idle
+  /// When the player wins a match, toggling Encore dances their equipped `dance` emote on Final Tally.
+  public private(set) var isPerformingVictoryEncore: Bool = false
   /// Current player Content Pass entitlements (updated from server / StoreKit in Steps 5-6).
   public private(set) var passEntitlements: [String: PassEntitlement] = [:]
 
@@ -127,17 +129,22 @@ public final class MatchFlowModel {
     customizerPreviewStageLook ?? playerStageLook
   }
 
-  /// Stage presentation active during the current debate (50/50 Home/Away online; always Home offline).
+  /// Active player's live 5-slot Stage & UI/UX presentation across every screen.
+  public var currentStageLook: StageLook {
+    screen == .customizer ? activeWardrobeStageLook : playerStageLook
+  }
+
+  /// Stage presentation active during the current debate: 100% active player's Theater, Lighting,
+  /// UI Chrome, Pinwheel, and Podium, plus the opponent's personal Podium beside their Avatar.
   public var activeMatchStage: ClientMatchStage {
-    if let board {
-      return board.stage
-    }
-    return ClientMatchStage(
+    ClientMatchStage(
       host: .you,
       activeThemeId: playerStageLook.themeId,
       activeLightingId: playerStageLook.lightingId,
+      activeChromeId: playerStageLook.chromeId,
+      activePinwheelId: playerStageLook.pinwheelId,
       yourPodiumId: playerStageLook.podiumId,
-      opponentPodiumId: StageCatalog.broadsheetLecternId
+      opponentPodiumId: board?.stage.opponentPodiumId ?? StageCatalog.broadsheetLecternId
     )
   }
 
@@ -253,7 +260,7 @@ public final class MatchFlowModel {
     seed: UInt64? = nil,
     accountKey: String = ProfileAccountKey.guest,
     profileStore: any CandidateProfileStoring = UserDefaultsCandidateProfileStore(),
-    soundPlayer: any SoundPlaying = ProceduralSoundPlayer(),
+    soundPlayer: any SoundPlaying = AudioController(),
     focusGuardDuration: Duration = .milliseconds(250),
     nowProvider: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now },
     launchConfiguration: MatchLaunchConfiguration? = nil,
@@ -429,7 +436,7 @@ public final class MatchFlowModel {
       return .idle
     case .result:
       switch matchOutcome {
-      case .youWon: return .victorious
+      case .youWon: return isPerformingVictoryEncore ? .dancing : .victorious
       case .opponentWon: return .defeated
       default: return .deadlock
       }
@@ -841,7 +848,7 @@ public final class MatchFlowModel {
     setCustomizerPreviewPose(previewPose)
   }
 
-  /// Selects a modular Stage Theme, Podium, or Lighting part.
+  /// Selects any of the 5 modular Stage & UI/UX slots (Theater, Podium, Lighting, Chrome, Pinwheel).
   /// Owned parts persist to `playerStageLook`; unowned Season Pass parts preview live in Wardrobe.
   public func selectStagePart(_ id: String, for slot: StagePartSlot) {
     let unlock: CosmeticUnlock? =
@@ -849,6 +856,8 @@ public final class MatchFlowModel {
       case .theme: StageCatalog.theme(id: id)?.unlock
       case .podium: StageCatalog.podium(id: id)?.unlock
       case .lighting: StageCatalog.lighting(id: id)?.unlock
+      case .chrome: StageCatalog.chrome(id: id)?.unlock
+      case .pinwheel: StageCatalog.pinwheel(id: id)?.unlock
       }
     let isOwned =
       unlock.map { PassProgressEngine.isOwned(unlock: $0, entitlements: passEntitlements) }
@@ -870,6 +879,51 @@ public final class MatchFlowModel {
       customizerPreviewStageLook = preview
       soundPlayer.play(.wheelClick)
     }
+  }
+
+  /// Applies a full 5-slot Stage & UI/UX set preset in one tap. If every slot in the set is
+  /// owned, persists all 5 slots cleanly; if any slot is locked, previews the full set without
+  /// overwriting saved slots so tapping Revert restores the player's prior stage intact.
+  public func applyStagePreset(_ preset: StagePreset) {
+    var anyLocked = false
+
+    for slot in StagePartSlot.allCases {
+      let id = preset.look.value(for: slot)
+      let unlock: CosmeticUnlock? =
+        switch slot {
+        case .theme: StageCatalog.theme(id: id)?.unlock
+        case .podium: StageCatalog.podium(id: id)?.unlock
+        case .lighting: StageCatalog.lighting(id: id)?.unlock
+        case .chrome: StageCatalog.chrome(id: id)?.unlock
+        case .pinwheel: StageCatalog.pinwheel(id: id)?.unlock
+        }
+      let isOwned =
+        unlock.map { PassProgressEngine.isOwned(unlock: $0, entitlements: passEntitlements) }
+        ?? StageCatalog.isFreeBase(slot: slot, id: id)
+      if !isOwned {
+        anyLocked = true
+        break
+      }
+    }
+
+    if anyLocked {
+      customizerPreviewStageLook = preset.look
+    } else {
+      if preset.look != playerStageLook {
+        playerStageLook = preset.look
+        didEditStageInCustomizer = true
+        persistStageLook()
+      }
+      customizerPreviewStageLook = nil
+    }
+    soundPlayer.play(.confirmChime)
+  }
+
+  /// Toggles the winner's equipped dance encore on the Final Tally screen.
+  public func toggleVictoryEncore() {
+    guard screen == .result, matchOutcome == .youWon else { return }
+    isPerformingVictoryEncore.toggle()
+    soundPlayer.play(isPerformingVictoryEncore ? .confirmChime : .buttonTick)
   }
 
   public func updatePassEntitlements(_ entitlements: [String: PassEntitlement]) {
@@ -1074,11 +1128,13 @@ public final class MatchFlowModel {
   }
 
   public func handleAppBackground() {
+    (soundPlayer as? any AudioControlling)?.handleAppBackground()
     guard isOnlineSession, let online = onlineDriver as? OnlineMatchDriver else { return }
     online.handleAppBackground()
   }
 
   public func handleAppForeground() {
+    (soundPlayer as? any AudioControlling)?.handleAppForeground()
     guard isOnlineSession, let online = onlineDriver as? OnlineMatchDriver else { return }
     online.handleAppForeground()
   }
@@ -1389,6 +1445,7 @@ public final class MatchFlowModel {
     queueProgress = nil
     lockedTurnIndex = nil
     opponentLockedTurnIndex = nil
+    isPerformingVictoryEncore = false
   }
 
   private func reveal(_ resolution: VisibleTurnResolution) {
@@ -1608,6 +1665,41 @@ public final class MatchFlowModel {
         )
         playerStageLook = .midnightGrandOpera
         startMatch()
+      case "debate-mix":
+        playerLook = CandidateLook(
+          head: "octopus",
+          arms: "mechanical",
+          legs: "talons",
+          body: "pleated_ascot",
+          outfit: "brass_vest",
+          hat: "straw_boater",
+          glasses: "aviator_goggles",
+          lapel: "crescent_moon",
+          silkColor: AccessoryPalette.gold.rawValue,
+          slotColors: [.head: 0x3D6FE0, .outfit: 0x993440]
+        )
+        playerStageLook = StageLook(
+          themeId: StageCatalog.standardBroadsheetId,
+          podiumId: StageCatalog.grandOperaPodiumId,
+          lightingId: StageCatalog.gildedFootlightsId,
+          chromeId: StageCatalog.parchmentGildedChromeId,
+          pinwheelId: StageCatalog.gildedOperaPinwheelId
+        )
+        startMatch()
+      case "result-opera":
+        playerStageLook = .midnightGrandOpera
+        startMatch()
+        var steps = 0
+        let maxSteps = rules.maxTotalTurns + 2
+        while screen != .result, steps < maxSteps {
+          let pick = availableOptions[steps % max(1, availableOptions.count)]
+          castBallot(pick)
+          advanceAfterReveal()
+          steps += 1
+        }
+        if matchOutcome == .youWon {
+          isPerformingVictoryEncore = true
+        }
       case "customizer-stage-opera":
         openCustomizer()
         playerLook = CandidateLook(
@@ -1652,8 +1744,9 @@ public final class MatchFlowModel {
         "online-account", "online-account-badges", "online-delete-confirm",
         "online-delete-receipt", "online-session-moved":
         screen = .home
-      case "league-standings", "league-unranked", "league-hall", "league-hall-closing",
-        "league-matrix", "league-loyalty", "league-parts", "league-privacy-gate":
+      case "league-standings", "league-showcase", "league-unranked", "league-hall",
+        "league-hall-closing", "league-matrix", "league-loyalty", "league-parts",
+        "league-privacy-gate":
         screen = .league
       case "pass-hub", "pass-purchase":
         screen = .passHub

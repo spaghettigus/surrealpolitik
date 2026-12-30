@@ -158,8 +158,10 @@ Three things run it:
 - A refused pairing on the serving instance.
 - Every serving boot, in case the schedule was missed.
 
-A Hall of Fame row has no stored name. Deleting an account empties its row's player, rating and look
-and keeps the rank. The foreign key has no `ON DELETE`, so a deletion that forgets this fails.
+A Hall of Fame row has no stored name. Rollover snapshots each placed candidate's `look` and
+5-slot `stage_look` (`M15AddHallOfFameStageLook`) so League showcases display their debate stage.
+Deleting an account empties its row's player, rating, `look`, and `stage_look` and keeps the rank.
+The foreign key has no `ON DELETE`, so a deletion that forgets this fails.
 
 ## Lock order
 

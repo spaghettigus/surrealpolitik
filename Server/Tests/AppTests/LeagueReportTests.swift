@@ -1142,7 +1142,8 @@ extension PostgresSuite {
             userId: pair.0.id,
             entry: SeasonStandingEntry(
               rank: idx + 1, username: pair.0.username, currentSeasonElo: pair.0.elo,
-              lifetimeBestElo: pair.0.bestElo, matchesPlayed: pair.1))
+              lifetimeBestElo: pair.0.bestElo, matchesPlayed: pair.1,
+              look: pair.0.look, stageLook: nil))
         }
 
         // Compare against PostgresLeagueReportStore over `.reports` pool!

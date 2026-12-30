@@ -208,39 +208,47 @@ public struct ClientTurnDeadline: Equatable, Sendable {
 }
 
 public struct ClientMatchStage: Equatable, Hashable, Sendable {
-  /// `nil` when the server omitted `stage` (older server) or returned an unknown host kind.
+  /// Always `.you` for active-player-owned stage presentation (`nil` on older servers omitting `stage`).
   public let host: RelativeStageHost?
   public let activeThemeId: String
   public let activeLightingId: String
+  public let activeChromeId: String
+  public let activePinwheelId: String
   public let yourPodiumId: String
   public let opponentPodiumId: String
 
   public init(
-    host: RelativeStageHost? = nil,
+    host: RelativeStageHost? = .you,
     activeThemeId: String = StageCatalog.standardBroadsheetId,
     activeLightingId: String = StageCatalog.parlorDaylightId,
+    activeChromeId: String = StageCatalog.fineCottonChromeId,
+    activePinwheelId: String = StageCatalog.classicVellumPinwheelId,
     yourPodiumId: String = StageCatalog.broadsheetLecternId,
     opponentPodiumId: String = StageCatalog.broadsheetLecternId
   ) {
     self.host = host
     self.activeThemeId = activeThemeId
     self.activeLightingId = activeLightingId
+    self.activeChromeId = activeChromeId
+    self.activePinwheelId = activePinwheelId
     self.yourPodiumId = yourPodiumId
     self.opponentPodiumId = opponentPodiumId
   }
 
-  public var hostStageLook: StageLook {
-    let hostPodiumId: String =
-      switch host {
-      case .you: yourPodiumId
-      case .opponent: opponentPodiumId
-      case nil: StageCatalog.broadsheetLecternId
-      }
-    return StageLook(
+  /// Complete 5-slot active-player stage & UI/UX presentation.
+  public var activeStageLook: StageLook {
+    StageLook(
       themeId: activeThemeId,
-      podiumId: hostPodiumId,
-      lightingId: activeLightingId
+      podiumId: yourPodiumId,
+      lightingId: activeLightingId,
+      chromeId: activeChromeId,
+      pinwheelId: activePinwheelId
     )
+  }
+
+  /// Legacy alias returning the active player's stage presentation.
+  public var hostStageLook: StageLook {
+    activeStageLook
   }
 }
 

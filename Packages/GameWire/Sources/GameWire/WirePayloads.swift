@@ -101,19 +101,25 @@ public struct WireMatchStage: Codable, Hashable, Sendable {
   public let host: WireStageHost
   public let activeThemeId: String
   public let activeLightingId: String
+  public let activeChromeId: String?
+  public let activePinwheelId: String?
   public let yourPodiumId: String
   public let opponentPodiumId: String
 
   public init(
-    host: WireStageHost,
+    host: WireStageHost = .you,
     activeThemeId: String,
     activeLightingId: String,
+    activeChromeId: String? = nil,
+    activePinwheelId: String? = nil,
     yourPodiumId: String,
     opponentPodiumId: String
   ) {
     self.host = host
     self.activeThemeId = activeThemeId
     self.activeLightingId = activeLightingId
+    self.activeChromeId = activeChromeId
+    self.activePinwheelId = activePinwheelId
     self.yourPodiumId = yourPodiumId
     self.opponentPodiumId = opponentPodiumId
   }

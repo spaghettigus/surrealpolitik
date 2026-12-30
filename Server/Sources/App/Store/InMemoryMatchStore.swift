@@ -12,6 +12,7 @@ public actor InMemoryMatchStore: MatchStore {
     public var userId: UUID?
     public var finalElo: Int?
     public var look: CandidateLook?
+    public var stageLook: StageLook?
   }
 
   private struct Season {
@@ -341,17 +342,17 @@ public actor InMemoryMatchStore: MatchStore {
       .sorted {
         $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.matchId.uuidString < $1.0.matchId.uuidString
       }
-    var played: [UUID: (matches: Int, look: CandidateLook?)] = [:]
+    var played: [UUID: (matches: Int, look: CandidateLook?, stageLook: StageLook?)] = [:]
     for (match, _) in counted {
       for player in match.players where player.eloAfter != nil {
         guard let userId = player.userId else { continue }
-        played[userId, default: (0, player.look)].matches += 1
+        played[userId, default: (0, player.look, player.stageLook)].matches += 1
       }
     }
     let ranked =
       played
       .filter { $0.value.matches >= minimumMatches }
-      .compactMap { userId, record in users[userId].map { ($0, record.look) } }
+      .compactMap { userId, record in users[userId].map { ($0, record.look, record.stageLook) } }
       .sorted { first, second in
         let (a, b) = (first.0, second.0)
         if a.currentSeasonElo != b.currentSeasonElo {
@@ -362,12 +363,12 @@ public actor InMemoryMatchStore: MatchStore {
       }
       .prefix(100)
 
-    for (index, (user, look)) in ranked.enumerated() {
+    for (index, (user, look, stageLook)) in ranked.enumerated() {
       let rank = index + 1
       hallOfFame.append(
         HallOfFamePlace(
           seasonId: seasonId, rank: rank, userId: user.id, finalElo: user.currentSeasonElo,
-          look: look))
+          look: look, stageLook: stageLook))
       guard rank <= 10 else { continue }
       badges[user.id, default: [:]][seasonId] =
         rank == 1 ? "season_champion" : rank <= 3 ? "season_podium" : "season_top_ten"
@@ -719,6 +720,7 @@ public actor InMemoryMatchStore: MatchStore {
       hallOfFame[index].userId = nil
       hallOfFame[index].finalElo = nil
       hallOfFame[index].look = nil
+      hallOfFame[index].stageLook = nil
     }
     badges.removeValue(forKey: userId)
     badgeAwardedAt.removeValue(forKey: userId)

@@ -30,7 +30,7 @@ public struct DebateView: View {
         model.isShowingRoadmap || model.isShowingForfeitConfirm
         || model.connectionStoppedNotice != nil
       let matchStage = model.activeMatchStage
-      let hostStageLook = matchStage.hostStageLook
+      let activeStageLook = matchStage.activeStageLook
       let stageActive = isActive && !hasDebateModal
 
       ZStack(alignment: .bottom) {
@@ -136,7 +136,7 @@ public struct DebateView: View {
               dimmed: model.isShowingRoadmap,
               spotlightSide: spotlightSide,
               ignoresTopSafeArea: false,
-              stageLook: hostStageLook,
+              stageLook: activeStageLook,
               isActive: stageActive
             )
 
@@ -161,8 +161,8 @@ public struct DebateView: View {
                   StageFloorBand(
                     height: floorH,
                     horizontalInset: theme.curtainWidth(for: model.activeRoute, containerWidth: w),
-                    stageThemeId: hostStageLook.resolvedThemeForRendering.id,
-                    isFootlightsEnabled: hostStageLook.resolvedLightingForRendering.id
+                    stageThemeId: activeStageLook.resolvedThemeForRendering.id,
+                    isFootlightsEnabled: activeStageLook.resolvedLightingForRendering.id
                       == StageCatalog.gildedFootlightsId
                   )
 
@@ -230,31 +230,12 @@ public struct DebateView: View {
                         winner: resolution.winner,
                         deltaText: deltaVal,
                         avatarHeight: avatarH,
-                        isDarkBackdrop: hostStageLook.resolvedThemeForRendering.isDarkBackdrop
+                        isDarkBackdrop: activeStageLook.resolvedThemeForRendering.isDarkBackdrop
                       )
                       .id(resolution.turnIndex)
                     }
                   }
                   .frame(width: stageW, height: stageH, alignment: .bottom)
-
-                  // Quiet Home/Away Host stage badge when server provided a known host and not reconnecting
-                  if !model.isRevealingTurn,
-                    !model.isReconnectingOnline,
-                    let host = matchStage.host,
-                    model.isOnlineMatch
-                      || hostStageLook.themeId != StageCatalog.standardBroadsheetId
-                  {
-                    VStack {
-                      HStack {
-                        Spacer(minLength: 0)
-                        stageHostBadge(stage: matchStage, host: host)
-                      }
-                      .padding(.horizontal, 14)
-                      .padding(.top, 6)
-                      Spacer(minLength: 0)
-                    }
-                    .frame(width: stageW, height: stageH)
-                  }
 
                   // Reserved top-center stage overlay for online countdown / reconnect & opponent Locked badge
                   if model.isOnlineMatch {
@@ -377,31 +358,6 @@ public struct DebateView: View {
     case .opponent: return .rightWinner
     case .none: return .balanced
     }
-  }
-
-  private func stageHostBadge(stage: ClientMatchStage, host: RelativeStageHost) -> some View {
-    let knownTheme = StageCatalog.theme(id: stage.activeThemeId)
-    let themeLabel = knownTheme?.shortLabel ?? "Update to see"
-    let themeSpoken = knownTheme?.displayName ?? "Update to see new stage"
-    let hostPrefix = host == .you ? "HOME" : "AWAY"
-    let hostSpoken = host == .you ? "Home" : "Away"
-
-    return HStack(spacing: 4) {
-      Image(systemName: host == .you ? "house.fill" : "theatermasks.fill")
-        .font(.caption2.weight(.bold))
-        .foregroundStyle(host == .you ? theme.palette.youGold : theme.palette.oppCobalt)
-      Text("\(hostPrefix) · \(themeLabel)")
-        .font(theme.typography.jewelBadge)
-        .foregroundStyle(theme.palette.inkPrimary)
-        .lineLimit(1)
-    }
-    .padding(.horizontal, 9)
-    .padding(.vertical, 4)
-    .background(theme.palette.vellumElevated.opacity(0.94), in: Capsule())
-    .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel("\(hostSpoken) stage, \(themeSpoken)")
-    .accessibilityIdentifier("debate.stageHostBadge")
   }
 
   // MARK: - Online Stage Overlays (Countdown, Reconnect, Opponent Locked, Nameplates)

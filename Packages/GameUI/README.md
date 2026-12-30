@@ -10,11 +10,11 @@ question goes to [`GameCore`](../GameCore/README.md).
 | `Flow/` | Start here. `SurrealpolitikRootView` picks the screen and overlays online modals; `MatchFlowModel` owns match and screen state; `AccountSessionModel` owns Sign in with Apple, stage name, consent, and deletion; `MatchDriving`, `LocalMatchDriver`, and `OnlineMatchDriver` decouple match execution from the UI model. |
 | `Home/`, `Quiz/`, `Wardrobe/` | One screen each: the lobby (with Play Online, Practice, Quiz, Wardrobe, Pass, and League entry), the Alignment Quiz, and the 9-slot mix-and-match candidate + modular stage customizer. |
 | `Pass/` | Semi-annual Election Pass hub & StoreKit 2 purchasing: `PassViewModel`, `PassHubView` (non-expiring Pass Library + 11-level track), `StoreKitPurchaseService` (`PurchaseServing`, launch-owned `Transaction.updates`, `Transaction.unfinished` drain, `AppStore.sync()`, verify-before-finish), and `PassPurchaseSheet` (`displayPrice`-only localized pricing + Restore Purchases). |
-| `League/` | Quarterly League hub: `LeagueDataFetching`, `LeagueViewModel`, `LeagueView` (with shared `RankSealBadge` and `SeasonBadgesShelfView`), `StandingsTabView`, `HallOfFameTabView`, and `MetaReportsTabView`. |
+| `League/` | Quarterly League hub: `LeagueDataFetching`, `LeagueViewModel`, `LeagueView` (with shared `RankSealBadge` and `SeasonBadgesShelfView`), `StandingsTabView`, `HallOfFameTabView`, `MetaReportsTabView`, and `CandidateShowcaseSheet` (inspecting any ranked or Hall of Fame candidate's live 5-slot Stage & UI theme + Rive emotes). |
 | `Match/` | The debate arena (`DebateView`), its pinwheel and roadmap sheet, and `MatchResultView` (with post-match Season Rating Elo delta plaque). |
 | `Online/` | Fine Cotton Broadsheet online modals: `EditorialModalCard`, `MatchmakingQueueSheet` (including season-closing rollover hold notice), `SignInSheet`, `StageNameSheet`, `ConsentSheet`, `AccountSheet` (with earned Season Badges shelf), and confirmation/notice dialogs (`OnlineDialogs`, including R10 Hall of Fame notice on deletion). |
 | `Avatar/` | `AvatarView` (the only way a screen draws a candidate), `RiveRigSchema` (declarative slot/emote/species/gaze Data Binding schema), and `RiveAvatarEngine` behind it. |
-| `Theme/` | `SurrealpolitikTheme` (injectable stage & UI/UX palette, typography, metrics) and shared theater pieces: modular WebP stage backdrop, floor, integrated `PlaybillMarqueeHeader`, editorial paper sheets, floating pills, and error banner. |
+| `Theme/` | `SurrealpolitikTheme` (`resolve(for: StageLook)` combining 3 UI/UX Chrome palettes and 3 independent `PinwheelStyle` finishes, typography, metrics) and shared theater pieces: modular WebP stage backdrop & podiums via `StageArtAsset` (`NSCache` + async `prewarm`), floor, integrated `PlaybillMarqueeHeader`, editorial paper sheets, floating pills, and error banner. |
 | `Services/` | What touches the device: `AudioCatalog`, `AudioController`, `SoundEffectPlayer`, the saved profile, `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), and debug-only test launch support. Each is behind a protocol with a silent or in-memory stand-in. |
 | `Resources/` | One unified composite `candidate.riv` rig (source in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md)), modular WebP theater stage backdrops (`Standard Broadsheet` + `Midnight Grand Opera`) & sculpted podium overlays loaded via `StageArtAsset`, the cotton paper grain tile, and `Audio/` (9 mastered `.m4a` music tracks/stinger, 24 SFX, and 11 C-major bell tones). |
 
@@ -52,7 +52,8 @@ about how things look, or `Services/` if it stores or plays something.
   renders valid slots live with safe per-slot defaults for the unrecognized slot(s), and shows an
   honest `"Update to see new gear"` badge.
 - Views never touch `UserDefaults`, `Bundle` or the file system directly. The unified rig loads
-  through `RiveAvatarLoader` once per process, and broadsheet stage PNGs load through `BroadsheetArtAsset`.
+  through `RiveAvatarLoader` once per process, and modular stage & podium WebPs load through
+  `StageArtAsset` (bounded `NSCache` + async `prewarm`).
 - The names and numbers inside saved values (part names, category names, ideology numbers) are
   data on people's devices. Add new ones; do not rename or renumber.
 
@@ -110,4 +111,5 @@ Two launch arguments make a run repeatable:
   `online-result-elo`, `league-standings`, `league-unranked`, `league-hall`,
   `league-hall-closing`, `league-matrix`, `league-loyalty`, `league-parts`,
   `league-privacy-gate`, `customizer-unhinged`, `customizer-pass1`, `customizer-emotes`,
-  `customizer-stage-opera`, `debate-opera`, `pass-hub`, or `pass-purchase`.
+  `customizer-stage-opera`, `debate-opera`, `debate-mix`, `result-opera`, `league-showcase`,
+  `pass-hub`, or `pass-purchase`.

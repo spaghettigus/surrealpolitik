@@ -42,9 +42,14 @@ private let seed = [
 
 private func place(
   season: String = "'2026-Q4'", rank: Int, user: String, elo: String = "1200",
-  look: String = "NULL"
+  look: String = "NULL", stageLook: String? = nil
 ) -> String {
-  "INSERT INTO seasonal_hall_of_fame VALUES (\(season), \(rank), \(user), \(elo), \(look))"
+  if let stageLook {
+    return
+      "INSERT INTO seasonal_hall_of_fame (season_id, rank, user_id, final_elo, look, stage_look) VALUES (\(season), \(rank), \(user), \(elo), \(look), \(stageLook))"
+  }
+  return
+    "INSERT INTO seasonal_hall_of_fame (season_id, rank, user_id, final_elo, look) VALUES (\(season), \(rank), \(user), \(elo), \(look))"
 }
 
 private func badge(
@@ -273,6 +278,8 @@ private let violations: [Violation] = [
   check("seasonal_hall_of_fame_rank_check", place(rank: 101, user: user1)),
   check("seasonal_hall_of_fame_final_elo_check", place(rank: 2, user: user1, elo: "-1")),
   check("seasonal_hall_of_fame_look_check", place(rank: 2, user: user1, look: "'[]'")),
+  check(
+    "seasonal_hall_of_fame_stage_look_check", place(rank: 2, user: user1, stageLook: "'[]'")),
   check("hall_scrubbed_shape", place(rank: 2, user: user1, elo: "NULL")),
   check("hall_scrubbed_shape", place(rank: 2, user: "NULL")),
   check("hall_scrubbed_shape", place(rank: 2, user: "NULL", elo: "NULL", look: "'{}'")),
@@ -672,6 +679,51 @@ extension PostgresSuite {
         #expect(error?.serverInfo?[.sqlState] == "P0001")
         #expect(error?.serverInfo?[.message]?.contains("M14 revert refused") == true)
         try await sql.raw("TRUNCATE purchase_transactions").run()
+      }
+    }
+
+    @Test("M15 enforces seasonal_hall_of_fame_stage_look_check and reverts only its added column")
+    func m15StageLookConstraintAndRevert() async throws {
+      try await withFreshSchema { app, sql in
+        for statement in seed { try await sql.raw("\(unsafeRaw: statement)").run() }
+        let badError = await #expect(throws: PSQLError.self) {
+          try await sql.raw(
+            """
+            INSERT INTO seasonal_hall_of_fame (season_id, rank, user_id, final_elo, look, stage_look)
+            VALUES ('2026-Q4', 2, \(unsafeRaw: user1), 1400, '{}'::jsonb, '[]'::jsonb)
+            """
+          ).run()
+        }
+        #expect(badError?.serverInfo?[.sqlState] == "23514")
+        #expect(badError?.serverInfo?[.constraintName] == "seasonal_hall_of_fame_stage_look_check")
+
+        // Valid object succeeds
+        try await sql.raw(
+          """
+          INSERT INTO seasonal_hall_of_fame (season_id, rank, user_id, final_elo, look, stage_look)
+          VALUES ('2026-Q4', 2, \(unsafeRaw: user1), 1400, '{}'::jsonb, '{"themeId":"midnight_grand_opera"}'::jsonb)
+          """
+        ).run()
+
+        // Revert removes ONLY stage_look while keeping all other columns and Hall of Fame rows intact
+        let m15 = M15AddHallOfFameStageLook()
+        try await m15.revert(on: app.db(.psql))
+        let remaining = try await sql.raw("SELECT count(*) AS n FROM seasonal_hall_of_fame").first()
+        #expect(try #require(remaining).decode(column: "n", as: Int.self) == 2)
+        let columnsAfterRevert = try await sql.raw(
+          """
+          SELECT column_name::text AS name
+          FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'seasonal_hall_of_fame'
+          """
+        ).all().map { try $0.decode(column: "name", as: String.self) }
+        #expect(!columnsAfterRevert.contains("stage_look"))
+        #expect(
+          Set(columnsAfterRevert)
+            == Set(["season_id", "rank", "user_id", "final_elo", "look"])
+        )
+
+        try await m15.prepare(on: app.db(.psql))
       }
     }
   }

@@ -90,35 +90,81 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
     public static let sampleEntries: [ClientSeasonStandingEntry] = [
       ClientSeasonStandingEntry(
         rank: 1, username: "MadameVelvet", currentSeasonElo: 1_492, lifetimeBestElo: 1_518,
-        matchesPlayed: 38
+        matchesPlayed: 38,
+        look: CandidateLook(
+          head: "octopus",
+          arms: "tentacles",
+          legs: "coils",
+          body: "velvet_bow",
+          outfit: "opera_tux",
+          hat: "gilded_fez",
+          glasses: "cat_eye",
+          lapel: "campaign_rosette",
+          silkColor: AccessoryPalette.gold.rawValue,
+          slotColors: [.head: 0x3D6FE0, .outfit: 0x993440],
+          celebration: "grand_encore",
+          reaction: "dramatic_faint",
+          dance: "charleston"
+        ),
+        stageLook: .midnightGrandOpera
       ),
       ClientSeasonStandingEntry(
         rank: 2, username: "LordOctavius", currentSeasonElo: 1_446, lifetimeBestElo: 1_460,
-        matchesPlayed: 31
+        matchesPlayed: 31,
+        look: CandidateLook(
+          head: "boar",
+          arms: "mechanical",
+          legs: "spats",
+          body: "pleated_ascot",
+          outfit: "morning_coat",
+          hat: "top_hat",
+          glasses: "aviator_goggles",
+          lapel: "gilded_gavel",
+          silkColor: AccessoryPalette.vermilion.rawValue
+        ),
+        stageLook: StageLook(
+          themeId: StageCatalog.standardBroadsheetId,
+          podiumId: StageCatalog.grandOperaPodiumId,
+          lightingId: StageCatalog.gildedFootlightsId,
+          chromeId: StageCatalog.parchmentGildedChromeId,
+          pinwheelId: StageCatalog.brassFiligreePinwheelId
+        )
       ),
       ClientSeasonStandingEntry(
         rank: 3, username: "CountessMire", currentSeasonElo: 1_418, lifetimeBestElo: 1_435,
-        matchesPlayed: 29
+        matchesPlayed: 29,
+        look: .vultureSenator,
+        stageLook: .standardBroadsheet
       ),
       ClientSeasonStandingEntry(
         rank: 4, username: "SirMonocle", currentSeasonElo: 1_384, lifetimeBestElo: 1_402,
-        matchesPlayed: 24
+        matchesPlayed: 24,
+        look: .elephantPomp,
+        stageLook: .standardBroadsheet
       ),
       ClientSeasonStandingEntry(
         rank: 5, username: "DrBrassfield", currentSeasonElo: 1_358, lifetimeBestElo: 1_370,
-        matchesPlayed: 22
+        matchesPlayed: 22,
+        look: .boarMagnate,
+        stageLook: .midnightGrandOpera
       ),
       ClientSeasonStandingEntry(
         rank: 6, username: "LadyVesper", currentSeasonElo: 1_336, lifetimeBestElo: 1_354,
-        matchesPlayed: 19
+        matchesPlayed: 19,
+        look: .octopusDiva,
+        stageLook: .standardBroadsheet
       ),
       ClientSeasonStandingEntry(
         rank: 7, username: "MayorTusk", currentSeasonElo: 1_318, lifetimeBestElo: 1_340,
-        matchesPlayed: 18
+        matchesPlayed: 18,
+        look: .boarMagnate,
+        stageLook: .standardBroadsheet
       ),
       ClientSeasonStandingEntry(
         rank: 8, username: "EnvoyCinder", currentSeasonElo: 1_305, lifetimeBestElo: 1_315,
-        matchesPlayed: 15
+        matchesPlayed: 15,
+        look: .vultureSenator,
+        stageLook: .standardBroadsheet
       ),
     ]
 
@@ -163,6 +209,7 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
           isFormerCandidate: false,
           finalElo: 1_512,
           look: .boarMagnate,
+          stageLook: .midnightGrandOpera,
           badge: .seasonChampion
         ),
         ClientHallOfFameEntry(

@@ -282,7 +282,8 @@ public struct PostgresMatchStore: MatchStore {
         """
         WITH played AS (
           SELECT mp.user_id,
-                 (array_agg(mp.look ORDER BY m.finished_at DESC, m.id))[1] AS look
+                 (array_agg(mp.look ORDER BY m.finished_at DESC, m.id))[1] AS look,
+                 (array_agg(mp.stage_look ORDER BY m.finished_at DESC, m.id))[1] AS stage_look
           FROM matches m
           JOIN match_players mp ON mp.match_id = m.id
           WHERE m.season_id = \(bind: seasonId)
@@ -293,15 +294,15 @@ public struct PostgresMatchStore: MatchStore {
           GROUP BY mp.user_id
           HAVING count(*) >= \(bind: minimumMatches)
         ), ranked AS (
-          SELECT u.id, u.current_season_elo, p.look,
+          SELECT u.id, u.current_season_elo, p.look, p.stage_look,
                  row_number() OVER (
                    ORDER BY u.current_season_elo DESC, u.lifetime_best_elo DESC, u.id
                  ) AS rank
           FROM users u
           JOIN played p ON p.user_id = u.id
         )
-        INSERT INTO seasonal_hall_of_fame (season_id, rank, user_id, final_elo, look)
-        SELECT \(bind: seasonId), rank, id, current_season_elo, look
+        INSERT INTO seasonal_hall_of_fame (season_id, rank, user_id, final_elo, look, stage_look)
+        SELECT \(bind: seasonId), rank, id, current_season_elo, look, stage_look
         FROM ranked
         WHERE rank <= 100
         RETURNING rank
@@ -850,8 +851,16 @@ public struct PostgresMatchStore: MatchStore {
       try await sql.raw(
         """
         UPDATE seasonal_hall_of_fame
-        SET user_id = NULL, final_elo = NULL, look = NULL
+        SET user_id = NULL, final_elo = NULL, look = NULL, stage_look = NULL
         WHERE user_id = \(bind: userId)
+        """
+      ).run()
+
+      try await sql.raw(
+        """
+        UPDATE seasonal_hall_of_fame
+        SET stage_look = NULL
+        WHERE user_id IS NULL AND stage_look IS NOT NULL
         """
       ).run()
 

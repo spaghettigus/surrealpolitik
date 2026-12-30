@@ -280,6 +280,41 @@ final class FlakyStore: MatchStore {
       id: id, nextAttemptDelaySeconds: nextAttemptDelaySeconds,
       incrementAttempts: incrementAttempts)
   }
+  func loadPlayerReportCard(userId: UUID) async throws -> PlayerReportCard {
+    try await base.loadPlayerReportCard(userId: userId)
+  }
+  func loadYourStats(userId: UUID) async throws -> WireYourStatsResponse {
+    try await base.loadYourStats(userId: userId)
+  }
+  func loadPlayerProfile(targetUserId: UUID, viewerUserId: UUID) async throws
+    -> WirePlayerProfileResponse?
+  {
+    try await base.loadPlayerProfile(targetUserId: targetUserId, viewerUserId: viewerUserId)
+  }
+  func submitPlayerReport(
+    reporterId: UUID, reportedId: UUID, reason: WireReportReason, details: String?
+  ) async throws -> UUID {
+    try await base.submitPlayerReport(
+      reporterId: reporterId, reportedId: reportedId, reason: reason, details: details)
+  }
+  func blockPlayer(blockerId: UUID, blockedId: UUID) async throws {
+    try await base.blockPlayer(blockerId: blockerId, blockedId: blockedId)
+  }
+  func unblockPlayer(blockerId: UUID, blockedId: UUID) async throws {
+    try await base.unblockPlayer(blockerId: blockerId, blockedId: blockedId)
+  }
+  func loadBlockedPlayers(userId: UUID) async throws -> BlockedPlayersResponse {
+    try await base.loadBlockedPlayers(userId: userId)
+  }
+  func areUsersBlocked(_ a: UUID, _ b: UUID) async throws -> Bool {
+    try await base.areUsersBlocked(a, b)
+  }
+  func countPriorRatedSeriesLast24h(between a: UUID, and b: UUID, excludingSeriesId: UUID?)
+    async throws -> Int
+  {
+    try await base.countPriorRatedSeriesLast24h(
+      between: a, and: b, excludingSeriesId: excludingSeriesId)
+  }
   #if DEBUG
     func createDebugTestSession(
       handle: String, withConsent: Bool, sessionTokenHash: Data, sessionLifetimeDays: Int
@@ -297,21 +332,38 @@ struct Engine {
   let store: InMemoryMatchStore
   let flaky: FlakyStore
   let registry: RoomRegistry<TestClock>
+  let rematchCoordinator: RematchCoordinatorActor<TestClock>
   let matchmaker: MatchmakerActor<TestClock>
   let config = ConnectionConfig()
   let logger = Logger(label: "engine-tests")
+  let rules: RuleSet
 
-  init() {
+  init(
+    rules: RuleSet = .legacyV3Online,
+    computerOfferDelay: Duration = .seconds(30),
+    rematchWindowDuration: Duration = .seconds(30),
+    drawSchedule: (@Sendable () -> TopicSchedule)? = nil
+  ) {
+    self.rules = rules
     let epoch = Date(timeIntervalSince1970: 1_800_000_000)
-    store = InMemoryMatchStore(now: { [clock] in
+    let nowProvider: @Sendable () -> Date = { [clock] in
       epoch.addingTimeInterval(Double(clock.now.offset.wholeMilliseconds) / 1_000)
-    })
+    }
+    store = InMemoryMatchStore(now: nowProvider)
     flaky = FlakyStore(store)
     registry = RoomRegistry(
       store: flaky, clock: clock, config: config, instanceId: UUID(), logger: logger)
+    rematchCoordinator = RematchCoordinatorActor(
+      store: flaky, registry: registry, clock: clock, logger: logger,
+      windowDuration: rematchWindowDuration)
+    let resolvedDraw: @Sendable () -> TopicSchedule =
+      drawSchedule ?? {
+        rules.version >= 4 ? MatchmakerSchedule.random(rules: rules) : Fixtures.schedule
+      }
     matchmaker = MatchmakerActor(
       store: flaky, registry: registry, clock: clock, logger: logger,
-      drawSchedule: { Fixtures.schedule })
+      matchRules: rules, computerOfferDelay: computerOfferDelay, wallNow: nowProvider,
+      drawSchedule: resolvedDraw)
   }
 
   func addUser(rating: Int = 1_200) async -> UUID {
@@ -339,7 +391,9 @@ struct Engine {
         userId: userId, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: 1_200)
     }
     let room = try await registry.createRoom(
-      schedule: Fixtures.schedule, playerOne: player(first), playerTwo: player(second),
+      rules: rules,
+      schedule: rules.version >= 4 ? MatchmakerSchedule.random(rules: rules) : Fixtures.schedule,
+      playerOne: player(first), playerTwo: player(second),
       looks: (.boarMagnate, .octopusDiva), channels: (p1, p2))
     for channel in [p1, p2] {
       guard case .matchFound = try await channel.next() else {

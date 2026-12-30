@@ -42,11 +42,11 @@ public struct WirePlayerReportCard: Codable, Hashable, Sendable {
     self.completedHumanMatches = completedHumanMatches
     self.minimumMatchesRequired = minimumMatchesRequired
     self.hasEnoughData = effectiveHasEnoughData
-    self.wins = wins
-    self.losses = losses
-    self.draws = draws
-    self.recentForm = recentForm
     if effectiveHasEnoughData {
+      self.wins = wins
+      self.losses = losses
+      self.draws = draws
+      self.recentForm = recentForm
       self.strongestCategory = strongestCategory
       self.weakestCategory = weakestCategory
       self.loyaltyRateBps = loyaltyRateBps
@@ -54,7 +54,12 @@ public struct WirePlayerReportCard: Codable, Hashable, Sendable {
       self.averagePickMilliseconds = averagePickMilliseconds
       self.postWinHoldRateBps = postWinHoldRateBps
       self.postLossShiftRateBps = postLossShiftRateBps
+      self.comebackWins = comebackWins
     } else {
+      self.wins = 0
+      self.losses = 0
+      self.draws = 0
+      self.recentForm = []
       self.strongestCategory = nil
       self.weakestCategory = nil
       self.loyaltyRateBps = nil
@@ -62,8 +67,8 @@ public struct WirePlayerReportCard: Codable, Hashable, Sendable {
       self.averagePickMilliseconds = nil
       self.postWinHoldRateBps = nil
       self.postLossShiftRateBps = nil
+      self.comebackWins = 0
     }
-    self.comebackWins = comebackWins
   }
 
   public init(from core: PlayerReportCard) {

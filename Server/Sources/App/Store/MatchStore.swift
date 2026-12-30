@@ -1,4 +1,5 @@
 import Foundation
+import GameCore
 import GameWire
 
 public enum MatchStoreError: Error, Equatable, Sendable {
@@ -29,6 +30,9 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case passAlreadyCompleted
   case purchaseBoundToAnotherAccount
   case purchaseRevoked
+  case playerNotFound
+  case cannotReportSelf
+  case reportAlreadySubmitted
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -118,6 +122,20 @@ public protocol MatchStore: Sendable {
   func deleteAppleRevocation(id: UUID) async throws
   func recordAppleRevocationFailure(
     id: UUID, nextAttemptDelaySeconds: Int, incrementAttempts: Bool) async throws
+
+  func loadPlayerReportCard(userId: UUID) async throws -> PlayerReportCard
+  func loadYourStats(userId: UUID) async throws -> WireYourStatsResponse
+  func loadPlayerProfile(targetUserId: UUID, viewerUserId: UUID) async throws
+    -> WirePlayerProfileResponse?
+  func submitPlayerReport(
+    reporterId: UUID, reportedId: UUID, reason: WireReportReason, details: String?
+  ) async throws -> UUID
+  func blockPlayer(blockerId: UUID, blockedId: UUID) async throws
+  func unblockPlayer(blockerId: UUID, blockedId: UUID) async throws
+  func loadBlockedPlayers(userId: UUID) async throws -> BlockedPlayersResponse
+  func areUsersBlocked(_ a: UUID, _ b: UUID) async throws -> Bool
+  func countPriorRatedSeriesLast24h(between a: UUID, and b: UUID, excludingSeriesId: UUID?)
+    async throws -> Int
 
   #if DEBUG
     func createDebugTestSession(

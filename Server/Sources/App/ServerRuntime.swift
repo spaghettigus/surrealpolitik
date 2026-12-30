@@ -11,6 +11,7 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
   public let instanceId = UUID()
   let store: any MatchStore
   let registry: RoomRegistry<C>
+  let rematchCoordinator: RematchCoordinatorActor<C>
   let matchmaker: MatchmakerActor<C>
   let config: ConnectionConfig
   private let clock: C
@@ -48,6 +49,8 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
       store: store, logger: logger, onLeagueDataChanged: onLeagueDataChanged)
     registry = RoomRegistry(
       store: store, clock: clock, config: config, instanceId: instanceId, logger: logger)
+    rematchCoordinator = RematchCoordinatorActor(
+      store: store, registry: registry, clock: clock, logger: logger)
     matchmaker = MatchmakerActor(store: store, registry: registry, clock: clock, logger: logger)
     orphanSweep = OrphanSweep(
       store: store, registry: registry, clock: clock, config: config, logger: logger)
@@ -83,8 +86,10 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
     let handler = ClientConnectionHandler(
       user: user, transport: channel,
       heartbeat: Heartbeat(ping: { channel.ping() }, pongs: pongs), store: store,
-      matchmaker: matchmaker, registry: registry, clock: clock, config: config, logger: logger)
+      matchmaker: matchmaker, registry: registry, clock: clock, config: config, logger: logger,
+      rematchCoordinator: rematchCoordinator)
     let isAccepted = connections.start(userId: user.userId, channel: handler.channel) {
+      await self.registry.setRematchCoordinator(self.rematchCoordinator)
       await handler.run(incoming: incoming)
     }
     if !isAccepted { channel.shut(code: .serverDraining) }
@@ -104,6 +109,7 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
     await listener?.start(
       onDeployGeneration: { [weak self] in self?.handleDeployGeneration($0) },
       onReconnect: { [weak self] in await self?.catchUpOnDeploys() })
+    await registry.setRematchCoordinator(rematchCoordinator)
     await matchmaker.setOnSeasonRollingOver { [weak self] in await self?.rollOverSeasons() }
     await matchmaker.start()
     await orphanSweep.start()
@@ -194,10 +200,14 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
 
   /// Side by side, so that whichever is stuck does not use up the others' time.
   private func drain() async {
-    let busy = await matchmaker.waitingUsers.union(registry.seatedUsers)
+    let busy = await matchmaker.waitingUsers
+      .union(registry.seatedUsers)
+      .union(rematchCoordinator.waitingUsers)
     await connections.closeAll(code: .serverDraining, except: busy)
-    await withTaskGroup { [matchmaker, orphanSweep, listener, registry, revocationOutbox] group in
+    await withTaskGroup {
+      [matchmaker, rematchCoordinator, orphanSweep, listener, registry, revocationOutbox] group in
       group.addTask { await self.waitForBootRollover() }
+      group.addTask { await rematchCoordinator.drain() }
       group.addTask { await matchmaker.drain() }
       group.addTask { await orphanSweep.stop() }
       group.addTask { await listener?.stop() }

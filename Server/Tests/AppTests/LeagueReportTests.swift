@@ -1141,7 +1141,8 @@ extension PostgresSuite {
           RankedLeaderboardRow(
             userId: pair.0.id,
             entry: SeasonStandingEntry(
-              rank: idx + 1, username: pair.0.username, currentSeasonElo: pair.0.elo,
+              rank: idx + 1, userId: pair.0.id, username: pair.0.username,
+              currentSeasonElo: pair.0.elo,
               lifetimeBestElo: pair.0.bestElo, matchesPlayed: pair.1,
               look: pair.0.look, stageLook: nil))
         }

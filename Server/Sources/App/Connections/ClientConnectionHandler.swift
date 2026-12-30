@@ -15,6 +15,7 @@ public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Du
   private let store: any MatchStore
   private let matchmaker: MatchmakerActor<C>
   private let registry: RoomRegistry<C>
+  private let rematchCoordinator: RematchCoordinatorActor<C>?
   private let clock: C
   private let config: ConnectionConfig
   private let logger: Logger
@@ -22,7 +23,8 @@ public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Du
   public init(
     user: AuthenticatedUser, transport: any OutboundChannel, heartbeat: Heartbeat,
     store: any MatchStore, matchmaker: MatchmakerActor<C>, registry: RoomRegistry<C>, clock: C,
-    config: ConnectionConfig, logger: Logger
+    config: ConnectionConfig, logger: Logger,
+    rematchCoordinator: RematchCoordinatorActor<C>? = nil
   ) {
     self.user = user
     channel = SequencedChannel(transport: transport)
@@ -30,6 +32,7 @@ public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Du
     self.store = store
     self.matchmaker = matchmaker
     self.registry = registry
+    self.rematchCoordinator = rematchCoordinator
     self.clock = clock
     self.config = config
     self.logger = logger
@@ -66,6 +69,7 @@ public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Du
     lifetime.cancel()
     await pings.value
     await lifetime.value
+    await rematchCoordinator?.handleDisconnect(userId: user.userId, connectionId: channel.id)
     await matchmaker.disconnect(userId: user.userId, connectionId: channel.id)
     await registry.detach(userId: user.userId, connectionId: channel.id)
   }
@@ -138,6 +142,7 @@ public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Du
     let seq = envelope.seq
     switch envelope.message {
     case .joinQueue(let join):
+      await rematchCoordinator?.handleJoinQueue(userId: user.userId, connectionId: channel.id)
       await matchmaker.joinQueue(
         userId: user.userId, channel: channel, join: join, clientSeq: seq)
     case .leaveQueue:
@@ -151,10 +156,26 @@ public struct ClientConnectionHandler<C: Clock>: Sendable where C.Duration == Du
       await inMatch(envelope) { room, seat in await room.quitMatch(seat: seat) }
     case .requestSnapshot:
       await inMatch(envelope) { room, seat in await room.requestSnapshot(seat: seat) }
-    case .acceptComputerMatch:
-      await reply(.computerOfferNotReady, to: seq)
-    case .offerRematch, .acceptRematch, .declineRematch:
-      await reply(.rematchUnavailable, to: seq)
+    case .acceptComputerMatch(let payload):
+      await matchmaker.acceptComputerMatch(
+        userId: user.userId, connectionId: channel.id, difficulty: payload.difficulty,
+        clientSeq: seq)
+    case .offerRematch:
+      if let rematchCoordinator {
+        await rematchCoordinator.offerRematch(
+          userId: user.userId, connectionId: channel.id, channel: channel)
+      } else {
+        await reply(.rematchUnavailable, to: seq)
+      }
+    case .acceptRematch:
+      if let rematchCoordinator {
+        await rematchCoordinator.acceptRematch(
+          userId: user.userId, connectionId: channel.id, channel: channel)
+      } else {
+        await reply(.rematchUnavailable, to: seq)
+      }
+    case .declineRematch:
+      await rematchCoordinator?.declineRematch(userId: user.userId, connectionId: channel.id)
     case .unknown:
       await reply(.unknownMessageType, to: seq)
     }

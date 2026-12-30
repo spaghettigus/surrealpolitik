@@ -22,7 +22,13 @@ Vapor 4 + Postgres 17 backend for online matches. `ServerRuntime` owns and order
 | `GET /v1/leaderboard` | Authenticated. Returns current season top-100 ranked players and the caller's standing (cached 60 s via `LeagueCache` over the dedicated `.reports` pool). |
 | `GET /v1/hall-of-fame` | Authenticated. Returns the latest finalized (or currently closing) season's Hall of Fame and available seasons (cached 60 s). |
 | `GET /v1/seasons/:seasonId/hall-of-fame` | Authenticated. Returns the requested `YYYY-QN` season's Hall of Fame (`400 invalidSeasonId`, `404 seasonNotFound`; cached 1 h when final, 60 s while closing). |
-| `GET /v1/reports/meta` | Authenticated. Returns whole-count matchup matrix, base loyalty, pick speed, and popular parts reports for the current or `?season=YYYY-QN` season once at least 10 distinct players have finished matches (`400 invalidSeasonId`; cached 1 h for available explicit seasons, 60 s otherwise). |
+| `GET /v1/reports/meta` | Authenticated. Returns whole-count matchup matrix, base loyalty, pick speed, and popular parts reports for the current or `?season=YYYY-QN` season once at least 10 distinct players have finished human matches (excludes computer matches and auto-picked turns; `400 invalidSeasonId`; cached 1 h for available explicit seasons, 60 s otherwise). |
+| `GET /v1/stats/me` | Authenticated. Returns the caller's `WireYourStatsResponse` (report card, detailed tendencies, rating history, computer season net gain & cap, and latest stage look). |
+| `GET /v1/players/:userId/profile` | Authenticated. Returns `WirePlayerProfileResponse` (Elo, avatar & stage look, badges, scouting report card with tendencies gated at 10 completed human matches, and block status; `404 playerNotFound`). |
+| `POST /v1/moderation/report` | Authenticated. Records a player moderation report (`400 cannotReportSelf`, `404 playerNotFound`, `409 reportAlreadySubmitted`). |
+| `POST /v1/moderation/blocks` | Authenticated. Blocks a player idempotently (`204`, `400 cannotReportSelf`, `404 playerNotFound`). Blocked users are never paired and cannot start rematches. |
+| `DELETE /v1/moderation/blocks/:userId` | Authenticated. Removes a player block (`204`). |
+| `GET /v1/moderation/blocks` | Authenticated. Returns `BlockedPlayersResponse` (`blockedUserIds` and `blockedPlayers`). |
 | `POST /v1/apple/notifications` | Public, rate-limited. Verifies Apple's signed RS256 Server-to-Server notification JWT against cached JWKS (`401` on invalid signature/aud/iss). Revokes all sessions and closes sockets (`4004`) on `consent-revoked`; forfeits, scrubs, and deletes the account without enqueuing `/auth/revoke` on `account-deleted`; returns `200` idempotently for unknown subjects or event types. |
 | `GET /v1/passes` | Authenticated. Returns active Content Pass season, selected non-expiring active pass, `purchasesEnabled` feature flag, and owned pass entitlements/points. |
 | `PUT /v1/passes/active` | Authenticated. Switches which owned non-expiring Content Pass receives post-match points (`403 passNotOwned` on unowned historical pass, `400 invalidPassSeason` on unknown season). |
@@ -169,7 +175,8 @@ Every transaction that locks rows in more than one of these takes them in this o
 cannot deadlock:
 
 `seasons` → `matches` → `match_turns` (by match and turn) → `users` (by id) →
-`purchase_transactions` → `user_passes` → `user_active_pass` → `seasonal_hall_of_fame`
+`player_report_cards` → `player_rating_history` → `purchase_transactions` →
+`user_passes` → `user_active_pass` → `seasonal_hall_of_fame`
 
 ## Sockets
 

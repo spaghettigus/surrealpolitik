@@ -7,6 +7,8 @@ import Logging
 public struct RoomSeats: Sendable {
   public var p1UserId: UUID?
   public var p2UserId: UUID?
+  public var p1ComputerDifficulty: ComputerMatchDifficulty?
+  public var p2ComputerDifficulty: ComputerMatchDifficulty?
   public var p1Look: CandidateLook
   public var p2Look: CandidateLook
   public var p1Username: String?
@@ -14,16 +16,26 @@ public struct RoomSeats: Sendable {
   public var stageHostSeat: PlayerSeat?
   public var p1StageLook: StageLook
   public var p2StageLook: StageLook
+  public var series: RematchSeriesState?
+  public var p1ReportCard: WirePlayerReportCard?
+  public var p2ReportCard: WirePlayerReportCard?
 
   public init(
     p1UserId: UUID?, p2UserId: UUID?, p1Look: CandidateLook, p2Look: CandidateLook,
     p1Username: String? = nil, p2Username: String? = nil,
     stageHostSeat: PlayerSeat? = nil,
     p1StageLook: StageLook = .standardBroadsheet,
-    p2StageLook: StageLook = .standardBroadsheet
+    p2StageLook: StageLook = .standardBroadsheet,
+    p1ComputerDifficulty: ComputerMatchDifficulty? = nil,
+    p2ComputerDifficulty: ComputerMatchDifficulty? = nil,
+    series: RematchSeriesState? = nil,
+    p1ReportCard: WirePlayerReportCard? = nil,
+    p2ReportCard: WirePlayerReportCard? = nil
   ) {
     self.p1UserId = p1UserId
     self.p2UserId = p2UserId
+    self.p1ComputerDifficulty = p1ComputerDifficulty
+    self.p2ComputerDifficulty = p2ComputerDifficulty
     self.p1Look = p1Look
     self.p2Look = p2Look
     self.p1Username = p1Username
@@ -31,6 +43,13 @@ public struct RoomSeats: Sendable {
     self.stageHostSeat = stageHostSeat
     self.p1StageLook = p1StageLook
     self.p2StageLook = p2StageLook
+    self.series = series
+    self.p1ReportCard = p1ReportCard
+    self.p2ReportCard = p2ReportCard
+  }
+
+  public var isComputerMatch: Bool {
+    p1ComputerDifficulty != nil || p2ComputerDifficulty != nil
   }
 
   func seat(of userId: UUID) -> PlayerSeat? {
@@ -39,12 +58,28 @@ public struct RoomSeats: Sendable {
     return nil
   }
 
+  func userId(for seat: PlayerSeat) -> UUID? {
+    seat == .playerOne ? p1UserId : p2UserId
+  }
+
+  func computerDifficulty(for seat: PlayerSeat) -> ComputerMatchDifficulty? {
+    seat == .playerOne ? p1ComputerDifficulty : p2ComputerDifficulty
+  }
+
   func look(for seat: PlayerSeat) -> CandidateLook {
     seat == .playerOne ? p1Look : p2Look
   }
 
+  func stageLook(for seat: PlayerSeat) -> StageLook {
+    seat == .playerOne ? p1StageLook : p2StageLook
+  }
+
   func username(for seat: PlayerSeat) -> String? {
     seat == .playerOne ? p1Username : p2Username
+  }
+
+  func reportCard(for seat: PlayerSeat) -> WirePlayerReportCard? {
+    seat == .playerOne ? p1ReportCard : p2ReportCard
   }
 }
 
@@ -111,11 +146,14 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   private let clock: C
   private let lifecycle: RoomLifecycle
   private let logger: Logger
+  private let rematchCoordinator: RematchCoordinatorActor<C>?
   private let revealMs: Int
   private let graceMs: Int
   private let limitMs: Int
+  private let attachedFastForwardGrace: Duration
 
   private var state: MatchState
+  private var computerRNG = SystemRandomNumberGenerator()
   /// Estimated when a turn resolves, then corrected by the stored window once its write commits.
   private var openedAtInstant: C.Instant
   private var deadlineAtInstant: C.Instant
@@ -135,7 +173,9 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
     matchId: UUID, roomEpoch: Int, state: MatchState, seats: RoomSeats, revealMs: Int, graceMs: Int,
     turnTimeLimitMs: Int, window: StoredTurnWindow, store: any MatchStore, clock: C,
     lifecycle: RoomLifecycle, logger: Logger,
-    seatChannels: [PlayerSeat: any OutboundChannel] = [:]
+    seatChannels: [PlayerSeat: any OutboundChannel] = [:],
+    rematchCoordinator: RematchCoordinatorActor<C>? = nil,
+    attachedFastForwardGrace: Duration = .seconds(3)
   ) {
     self.matchId = matchId
     self.roomEpoch = roomEpoch
@@ -144,11 +184,13 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
     self.revealMs = revealMs
     self.graceMs = graceMs
     limitMs = turnTimeLimitMs
+    self.attachedFastForwardGrace = attachedFastForwardGrace
     self.store = store
     self.clock = clock
     self.lifecycle = lifecycle
     self.logger = logger
     self.seatChannels = seatChannels
+    self.rematchCoordinator = rematchCoordinator
     (openedAtInstant, deadlineAtInstant) = Self.anchor(window, at: clock.now)
   }
 
@@ -165,12 +207,14 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
           .matchFound(MatchFound(setup: setup(for: seat), progress: progress(for: seat, timer))))
       })
     scheduleTimer()
+    maybeSubmitComputerMoveIfNeeded()
     await drainTask?.value
   }
 
   /// Starts the open turn's timer after a takeover. Players attach as they reconnect.
   public func resume() {
     scheduleTimer()
+    maybeSubmitComputerMoveIfNeeded(allowFastForward: false)
   }
 
   // MARK: - Moves
@@ -184,6 +228,14 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
       state = step.state
       resolution = step.resolution
     } catch {
+      // Proof of active presence: if an absent seat in fast-forward sends a stale/out-of-window
+      // move, clear fast-forward so they get the full turn timer.
+      switch error {
+      case .staleTurn, .ideologyOutOfRange:
+        clearFastForwardIfReturned(seat: seat)
+      case .alreadySubmitted, .matchFinished:
+        break
+      }
       let rejection = Self.rejection(error, turnIndex: turnIndex, clientSeq: clientSeq)
       return enqueue(deliveries: [delivery(to: seat, .moveRejected(rejection))])
     }
@@ -194,6 +246,37 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
       to: seat, .moveAccepted(MoveAck(turnIndex: turnIndex, clientSeq: clientSeq)))
     if let resolution {
       turnResolved(resolution, after: accepted)
+    } else if MatchReducer.shouldFastForwardResolve(state: state) {
+      let absentSeat = seat.opponent
+      if seatChannels[absentSeat] == nil {
+        // Detached/disconnected absent rival: fast-forward immediately (0ms stall) before any await!
+        do {
+          let ffStep = try MatchReducer.reduce(
+            state: state, event: .turnTimedOut(turnIndex: turnIndex))
+          state = ffStep.state
+          if let ffResolution = ffStep.resolution {
+            turnResolved(ffResolution, after: accepted)
+            return
+          }
+        } catch {
+          logger.error("Fast-forward resolution failed on turn \(turnIndex): \(error)")
+        }
+      } else {
+        // Socket still attached: give a real post-open grace window before fast-forwarding so a
+        // player watching their screen is never locked out before reveal finishes.
+        let graceDeadline = max(clock.now, openedAtInstant.advanced(by: attachedFastForwardGrace))
+        if graceDeadline < deadlineAtInstant {
+          scheduleTimer(until: graceDeadline)
+        }
+      }
+      enqueue(
+        write: .firstPick(
+          FirstPickWrite(
+            matchId: matchId, roomEpoch: roomEpoch, turnIndex: turnIndex, seat: seat,
+            move: ideology, latencyMs: latencyMs)),
+        deliveries: [
+          accepted, delivery(to: seat.opponent, .opponentLocked(TurnRef(turnIndex: turnIndex))),
+        ])
     } else {
       enqueue(
         write: .firstPick(
@@ -203,6 +286,57 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
         deliveries: [
           accepted, delivery(to: seat.opponent, .opponentLocked(TurnRef(turnIndex: turnIndex))),
         ])
+    }
+  }
+
+  /// Picks and submits the server-hosted computer's move synchronously using strictly public
+  /// information (`state.visibleState(for: .playerTwo)`), before the human even picks (§4.5 #5).
+  private func maybeSubmitComputerMoveIfNeeded(allowFastForward: Bool = true) {
+    guard !isStopped, !isShuttingDown,
+      let difficulty = seats.p2ComputerDifficulty,
+      let turnIndex = state.currentTurnIndex,
+      state.pendingP2Move == nil
+    else { return }
+
+    let visible = state.visibleState(for: .playerTwo)
+    let move = RatingSystem.choosePublicComputerMove(
+      difficulty: difficulty,
+      visibleState: visible,
+      rules: state.rules,
+      using: &computerRNG
+    )
+    do {
+      let step = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerTwo, turnIndex: turnIndex, ideology: move))
+      state = step.state
+      pendingLatency[.playerTwo] = 0
+      if let resolution = step.resolution {
+        turnResolved(resolution, after: nil)
+      } else if allowFastForward, MatchReducer.shouldFastForwardResolve(state: state),
+        seatChannels[.playerOne] == nil
+      {
+        // Detached absent human in a computer match: fast-forward resolve immediately so
+        // abandoned computer matches never stall season rollover.
+        let ffStep = try MatchReducer.reduce(
+          state: state, event: .turnTimedOut(turnIndex: turnIndex))
+        state = ffStep.state
+        if let ffResolution = ffStep.resolution {
+          turnResolved(ffResolution, after: nil)
+          return
+        }
+      } else {
+        enqueue(
+          write: .firstPick(
+            FirstPickWrite(
+              matchId: matchId, roomEpoch: roomEpoch, turnIndex: turnIndex, seat: .playerTwo,
+              move: move, latencyMs: 0)),
+          deliveries: [
+            delivery(to: .playerOne, .opponentLocked(TurnRef(turnIndex: turnIndex)))
+          ])
+      }
+    } catch {
+      logger.error("Computer move submission failed on turn \(turnIndex): \(error)")
     }
   }
 
@@ -268,6 +402,9 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
     enqueue(
       write: .resolve(write), deliveries: [accepted] + resolved + matchFinishedDeliveries(),
       endsMatch: state.isFinished)
+    if !state.isFinished {
+      maybeSubmitComputerMoveIfNeeded()
+    }
   }
 
   private var continuation: TurnResolutionWrite.Continuation {
@@ -304,8 +441,11 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   /// Seats a connection, closing the one it replaces. Its first match message is a full snapshot.
   public func attach(seat: PlayerSeat, channel: any OutboundChannel) async {
     guard !isStopped, !isShuttingDown else { return await channel.close(code: .roomMoved) }
+    // v4: if the reconnecting player was in fast-forward absence, clear fast-forward synchronously
+    // and restore the full turn timer BEFORE enqueuing the snapshot.
+    clearFastForwardIfReturned(seat: seat)
     let previous = seatChannels.updateValue(channel, forKey: seat)
-    let opponentIsConnected = seatChannels[seat.opponent] != nil
+    let opponentIsConnected = seats.isComputerMatch || seatChannels[seat.opponent] != nil
     enqueue(deliveries: [
       snapshot(for: seat),
       delivery(to: seat, .opponentPresence(Presence(isConnected: opponentIsConnected))),
@@ -330,7 +470,20 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   }
 
   public func requestSnapshot(seat: PlayerSeat) {
+    clearFastForwardIfReturned(seat: seat)
     enqueue(deliveries: [snapshot(for: seat)])
+  }
+
+  private func clearFastForwardIfReturned(seat: PlayerSeat) {
+    guard state.isFastForwardAutoPick(for: seat), let currentTurn = state.currentTurnIndex else {
+      return
+    }
+    if let step = try? MatchReducer.reduce(
+      state: state, event: .playerReturned(seat: seat, turnIndex: currentTurn))
+    {
+      state = step.state
+      scheduleTimer()
+    }
   }
 
   // MARK: - Stopping
@@ -390,9 +543,75 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
         // Another server may have taken over while the write was in flight.
         guard !isStopped else { break }
       }
+      var rematchWindowMs: Int?
+      var nextStage: RematchStage?
+      if effect.endsMatch, !seats.isComputerMatch, state.endReason == .completed,
+        case .finished(let outcome) = state.phase,
+        let p1Id = seats.p1UserId, let p2Id = seats.p2UserId,
+        let p1Channel = seatChannels[.playerOne], let p2Channel = seatChannels[.playerTwo],
+        let rematchCoordinator
+      {
+        let currentSeries =
+          seats.series ?? RematchSeriesState.start(seriesId: matchId.uuidString.lowercased())
+        let playedPromptIds = state.history.compactMap { $0.prompt?.id }
+        if let nextSeries = currentSeries.advancing(
+          after: outcome,
+          endReason: .completed,
+          playedPromptIds: playedPromptIds,
+          isComputerMatch: false
+        ) {
+          let blocked = (try? await store.areUsersBlocked(p1Id, p2Id)) ?? true
+          let priorSeries =
+            (try? await store.countPriorRatedSeriesLast24h(
+              between: p1Id, and: p2Id,
+              excludingSeriesId: UUID(uuidString: currentSeries.seriesId))) ?? 1
+          if !blocked && priorSeries == 0 {
+            let p1Snap = RematchCoordinatorActor<C>.SeatSnapshot(
+              userId: p1Id, username: seats.p1Username, bases: state.p1Bases,
+              look: seats.p1Look, stageLook: seats.p1StageLook, channel: p1Channel)
+            let p2Snap = RematchCoordinatorActor<C>.SeatSnapshot(
+              userId: p2Id, username: seats.p2Username, bases: state.p2Bases,
+              look: seats.p2Look, stageLook: seats.p2StageLook, channel: p2Channel)
+            if let windowMs = await rematchCoordinator.openWindow(
+              matchId: matchId, rules: state.rules, nextSeries: nextSeries,
+              p1: p1Snap, p2: p2Snap)
+            {
+              rematchWindowMs = windowMs
+              nextStage = nextSeries.stage
+            }
+          }
+        }
+      }
+
+      var postMatchSeries: RematchSeriesState?
+      if effect.endsMatch, !seats.isComputerMatch, case .finished(let outcome) = state.phase {
+        let baseSeries =
+          seats.series ?? RematchSeriesState.start(seriesId: matchId.uuidString.lowercased())
+        var p1Wins = baseSeries.p1Wins
+        var p2Wins = baseSeries.p2Wins
+        var draws = baseSeries.draws
+        switch outcome {
+        case .winner(.playerOne): p1Wins += 1
+        case .winner(.playerTwo): p2Wins += 1
+        case .draw: draws += 1
+        }
+        postMatchSeries = RematchSeriesState(
+          seriesId: baseSeries.seriesId,
+          gameNumber: baseSeries.gameNumber,
+          p1Wins: p1Wins,
+          p2Wins: p2Wins,
+          draws: draws,
+          usedPromptIds: baseSeries.usedPromptIds
+        )
+      }
+
       for delivery in effect.deliveries {
         let message: ServerMessage
-        if case .matchFinished(let finished) = delivery.message, let ratingChanges {
+        if case .matchFinished(let finished) = delivery.message {
+          let seriesForSeat: WireRematchSeries? =
+            postMatchSeries.map {
+              WireRematchSeries(from: $0.visible(for: delivery.seat, nextStage: nextStage))
+            } ?? finished.series
           message = .matchFinished(
             MatchFinished(
               outcome: finished.outcome,
@@ -400,7 +619,10 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
               forfeitedBy: finished.forfeitedBy,
               yourTotalHalfPoints: finished.yourTotalHalfPoints,
               opponentTotalHalfPoints: finished.opponentTotalHalfPoints,
-              yourRating: ratingChanges.rating(for: delivery.seat)
+              yourRating: ratingChanges?.rating(for: delivery.seat) ?? finished.yourRating,
+              series: seriesForSeat,
+              rematchWindowMs: rematchWindowMs,
+              opponentIsComputer: seats.isComputerMatch ? true : nil
             )
           )
         } else {
@@ -493,11 +715,12 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
       remainingMs: max(0, now.duration(to: closesAt).wholeMilliseconds), limitMs: limitMs)
   }
 
-  private func scheduleTimer() {
+  private func scheduleTimer(until target: C.Instant? = nil) {
     cancelTimer()
     guard !isStopped, !isShuttingDown, let turnIndex = state.currentTurnIndex else { return }
-    timerTask = Task { [weak self, clock, deadlineAtInstant] in
-      do { try await clock.sleep(until: deadlineAtInstant, tolerance: nil) } catch { return }
+    let deadline = target ?? deadlineAtInstant
+    timerTask = Task { [weak self, clock, deadline] in
+      do { try await clock.sleep(until: deadline, tolerance: nil) } catch { return }
       await self?.turnTimedOut(turnIndex: turnIndex)
     }
   }
@@ -524,7 +747,12 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
 
   private func matchFinishedDeliveries() -> [RoomEffect.Delivery?] {
     PlayerSeat.allCases.map { seat in
-      WireProjector.matchFinished(state: state, seat: seat).flatMap {
+      WireProjector.matchFinished(
+        state: state,
+        seat: seat,
+        series: seats.series.map { WireRematchSeries(from: $0.visible(for: seat)) },
+        opponentIsComputer: seats.isComputerMatch ? true : nil
+      ).flatMap {
         delivery(to: seat, .matchFinished($0))
       }
     }
@@ -539,12 +767,20 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
         viewer: seat
       )
     }
+    let opponent = seat.opponent
     return WireProjector.setup(
       state: state, seat: seat, yourLook: seats.look(for: seat),
-      opponentLook: seats.look(for: seat.opponent),
+      opponentLook: seats.look(for: opponent),
       yourUsername: seats.username(for: seat),
-      opponentUsername: seats.username(for: seat.opponent),
-      stage: stage)
+      opponentUsername: seats.username(for: opponent),
+      opponentUserId: seats.userId(for: opponent),
+      stage: stage,
+      opponentIsComputer: seats.isComputerMatch ? true : nil,
+      opponentComputerDifficulty: seats.computerDifficulty(for: opponent)
+        .map(WireComputerDifficulty.init(core:)),
+      series: seats.series.map { WireRematchSeries(from: $0.visible(for: seat)) },
+      opponentReportCard: seats.reportCard(for: opponent),
+      opponentStageLook: seats.stageLook(for: opponent))
   }
 
   private func progress(for seat: PlayerSeat, _ timer: WireTurnTimer?) -> WireMatchProgress {

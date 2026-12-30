@@ -42,7 +42,10 @@ public struct SurrealpolitikRootView: View {
     switch model.screen {
     case .league, .quiz:
       return model.currentStageLook.resolvedThemeForRendering.isDarkBackdrop
-    case .home, .customizer, .debate, .result, .passHub:
+    case .debate:
+      return model.debugArenaPresetOverride?.curtainPalette.isDarkFabric
+        ?? activeTheme.debateArena.curtainPalette.isDarkFabric
+    case .home, .customizer, .result, .passHub:
       return activeTheme.isDarkChrome
     }
   }

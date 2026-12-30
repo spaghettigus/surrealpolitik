@@ -240,10 +240,14 @@ public struct LeagueView: View {
         .accessibilityHidden(model.inspectedShowcase != nil)
 
         if let error = model.errorMessage {
-          SurrealErrorBanner(message: error, onDismiss: { model.dismissError() })
-            .frame(maxWidth: contentMaxW)
-            .padding(.horizontal, 16)
-            .padding(.top, isCompactSE ? 58 : 70)
+          VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            SurrealErrorBanner(message: error, onDismiss: { model.dismissError() })
+              .frame(maxWidth: contentMaxW)
+              .padding(.horizontal, 16)
+              .padding(.bottom, 16)
+          }
+          .frame(width: w, height: h)
         }
 
         if let showcase = model.inspectedShowcase {

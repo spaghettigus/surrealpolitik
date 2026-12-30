@@ -1,20 +1,19 @@
 import GameCore
 import SwiftUI
 
-/// Production Option 1 Clean 5-Wedge Brass Pinwheel.
-/// - Top 3 slices (10:00, 12:00 anchor, 2:00) are active in luminous warm ivory.
-/// - Bottom 2 slices (4:30, 7:30) are locked in flat matte stone with a small lock icon.
-/// - Upright outer-rim jewels mark `★ YOU 2×` (Gold), `★ OPP 2×` (Cobalt), or split `★ BOTH 2×`.
-/// - Neutral Idle displays `Win +2` / `Win +1`; focusing an active wedge turns it Gold with the
-///   sole solid `CAST +N` button and shows crisp Emerald `✓ Win` / Crimson `✕ Lose` across the
-///   other 4 wedges (zero pill soup!).
-/// - Uses exact polar centroid buttons (for crisp VoiceOver & UI-test geometry) PLUS full-wedge
-///   polar hit testing so tapping anywhere inside a wedge responds immediately.
+/// Production 5-Wedge Brass Pinwheel with 40-tick engraved brass bezel, 5-shade lithograph ideology
+/// washes, mechanical shutter-plate locked hatching, and full 3-finish `PinwheelStyle` theming.
+/// - Top 3 slices (10:00, 12:00 anchor, 2:00) are active in distinct lithograph washes (daylight or nocturnal).
+/// - Bottom 2 slices (4:30, 7:30) are locked with subtle mechanical cross-hatching and lock icon.
+/// - Asymmetric framing hugs the non-clickable bottom arc tightly above the bottom safe area.
+/// - Uses exact 44x44 polar centroid buttons (for crisp VoiceOver & UI-test geometry) PLUS full-wedge
+///   polar hit testing so tapping anywhere inside an active wedge responds immediately.
 public struct BrassPinwheelView: View {
   public let anchor: Ideology
   public let playerBase: Ideology
   public let opponentBase: Ideology
   public let focused: Ideology?
+  public let lockedInPick: Ideology?
   public let rules: RuleSet
   public let diameter: CGFloat
   public let isEnabled: Bool
@@ -29,6 +28,7 @@ public struct BrassPinwheelView: View {
     playerBase: Ideology,
     opponentBase: Ideology,
     focused: Ideology?,
+    lockedInPick: Ideology? = nil,
     rules: RuleSet,
     diameter: CGFloat,
     isEnabled: Bool = true,
@@ -39,6 +39,7 @@ public struct BrassPinwheelView: View {
     self.playerBase = playerBase
     self.opponentBase = opponentBase
     self.focused = focused
+    self.lockedInPick = lockedInPick
     self.rules = rules
     self.diameter = diameter
     self.isEnabled = isEnabled
@@ -78,17 +79,87 @@ public struct BrassPinwheelView: View {
   public var body: some View {
     let radius = diameter * 0.5
     let hubDiameter = diameter * 0.24
-    let rimPad: CGFloat = 34
+    let isDarkDial = theme.pinwheel.isDarkDial
+    // Asymmetric framing hugs the non-clickable bottom arc tightly above the bottom safe area,
+    // while preserving crisp clearance for the 12:00 YOU 2x jewel and bottom brass bezel on SE.
+    let topPad: CGFloat = 24
+    let bottomPad: CGFloat = diameter < 220 ? 10 : 7
+    let sidePad: CGFloat = 24
+    let centerYOffset = (topPad - bottomPad) * 0.5
 
     ZStack {
-      // 1. Visual 5-wedge disc with exact polar spatial tap detection across the entire circle
+      // 1. Heirloom 1920s Brass Bezel + 5-Wedge Lithograph Disc
       ZStack {
-        ForEach(slots) { slot in
-          wedgeVisual(for: slot)
-        }
+        // Burnished antique brass outer bezel with 40 engraved mechanical ticks
+        Circle()
+          .fill(
+            AngularGradient(
+              colors: [
+                theme.palette.brassGoldDeep,
+                theme.palette.brassGoldBright,
+                theme.palette.brassGoldMid,
+                theme.palette.brassGoldDeep,
+                theme.palette.brassGoldBright,
+                theme.palette.brassGoldMid,
+                theme.palette.brassGoldDeep,
+              ],
+              center: .center
+            )
+          )
+          .frame(width: diameter + 10, height: diameter + 10)
+          .shadow(color: .black.opacity(isDarkDial ? 0.34 : 0.18), radius: 7, y: 3)
 
         Circle()
           .stroke(theme.pinwheel.outerRimStroke, lineWidth: 1.2)
+          .frame(width: diameter + 10, height: diameter + 10)
+
+        Canvas { ctx, size in
+          let c = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+          let rOuter = (diameter + 9) * 0.5
+          let rInner = (diameter + 1) * 0.5
+          let tickInk = isDarkDial ? theme.pinwheel.hubOuterFill : theme.palette.inkPrimary
+          for i in 0..<40 {
+            let angle = (Double(i) * 9.0) * .pi / 180.0
+            let isMajor = i.isMultiple(of: 8)
+            var tick = Path()
+            tick.move(
+              to: CGPoint(
+                x: c.x + cos(angle) * (isMajor ? rInner - 0.5 : rInner + 1),
+                y: c.y + sin(angle) * (isMajor ? rInner - 0.5 : rInner + 1)
+              )
+            )
+            tick.addLine(
+              to: CGPoint(
+                x: c.x + cos(angle) * rOuter,
+                y: c.y + sin(angle) * rOuter
+              )
+            )
+            ctx.stroke(
+              tick,
+              with: .color(tickInk.opacity(isMajor ? 0.65 : 0.32)),
+              lineWidth: isMajor ? 1.4 : 0.8
+            )
+          }
+        }
+        .frame(width: diameter + 12, height: diameter + 12)
+        .allowsHitTesting(false)
+
+        ForEach(slots) { slot in
+          wedgeVisual(for: slot, isDarkDial: isDarkDial)
+        }
+
+        // Subtle archival newsprint grain across daylight pinwheel finishes
+        if !isDarkDial, let grain = StageArtAsset.image(for: .cottonPaperGrain) {
+          Image(uiImage: grain)
+            .resizable(resizingMode: .tile)
+            .opacity(max(0.14, theme.palette.paperGrainOpacity * 0.72))
+            .clipShape(Circle())
+            .frame(width: diameter, height: diameter)
+            .allowsHitTesting(false)
+        }
+
+        Circle()
+          .stroke(theme.pinwheel.outerRimStroke, lineWidth: 1.4)
           .frame(width: diameter, height: diameter)
 
         Circle()
@@ -98,7 +169,10 @@ public struct BrassPinwheelView: View {
 
         ActiveTopArcShape()
           .stroke(
-            theme.pinwheel.activeArcStroke, style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+            isEnabled
+              ? theme.pinwheel.activeArcStroke
+              : theme.pinwheel.lockedTitleInk.opacity(0.60),
+            style: StrokeStyle(lineWidth: 3.6, lineCap: .round)
           )
           .frame(width: diameter + 2, height: diameter + 2)
       }
@@ -108,34 +182,38 @@ public struct BrassPinwheelView: View {
         guard isEnabled else { return }
         handlePolarTap(at: location, radius: radius, hubRadius: hubDiameter * 0.5)
       }
+      .offset(y: centerYOffset)
 
       // 2. Visual wedge labels (strictly non-hit-testing so label bounds never bleed across spokes!)
       ForEach(slots) { slot in
         wedgeLabelVisual(for: slot, radius: radius)
+          .offset(y: centerYOffset)
           .allowsHitTesting(false)
       }
 
-      // 3. Center non-button brass rotation spindle hub (decorative; hidden from VoiceOver)
+      // 3. Center brass rotation spindle hub (decorative; hidden from VoiceOver)
       centerHub(diameter: hubDiameter)
+        .offset(y: centerYOffset)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
 
       // 4. Compact strictly-inscribed 44x44 polar-centroid buttons (zero cross-wedge overlap!)
-      //    All touches outside the inscribed 44pt circle fall through to exact polar handlePolarTap.
       ForEach(slots) { slot in
         wedgeCentroidButton(for: slot, radius: radius)
+          .offset(y: centerYOffset)
       }
 
-      // 5. Upright outer-rim 2× jewels strictly outside the disc rim (decorative; announced by slice labels)
+      // 5. Upright outer-rim 2× jewels tucked cleanly along upper/flank arcs so bottom hugs safe area
       ForEach(slots) { slot in
         if let jewel = jewelKind(for: slot.ideology) {
-          outerRimJewel(kind: jewel, atDegrees: slot.centerDegrees, radius: radius)
+          outerRimJewel(kind: jewel, slot: slot, radius: radius)
+            .offset(y: centerYOffset)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
       }
     }
-    .frame(width: diameter + rimPad * 2, height: diameter + rimPad * 2)
+    .frame(width: diameter + sidePad * 2, height: diameter + topPad + bottomPad)
     .dynamicTypeSize(...DynamicTypeSize.large)
     .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82), value: anchor)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: focused)
@@ -164,41 +242,94 @@ public struct BrassPinwheelView: View {
 
   // MARK: - Wedge Visual & Centroid Button
 
-  private func wedgeVisual(for slot: SliceSlot) -> some View {
+  private func wedgeVisual(for slot: SliceSlot, isDarkDial: Bool) -> some View {
     let isFocused = focused == slot.ideology
-    let isPlayerBase = slot.ideology == playerBase
+    let isLockedIn = lockedInPick == slot.ideology
+    let isInactiveWheel = !isEnabled && !isLockedIn
     let shape = PinwheelWedgeShape(
       startAngle: .degrees(slot.centerDegrees - 36.0),
       endAngle: .degrees(slot.centerDegrees + 36.0)
     )
-    let fillColor: Color =
-      if isFocused {
-        theme.pinwheel.focusedWedgeFill
-      } else if slot.isActive {
-        isPlayerBase ? theme.pinwheel.baseWedgeFill : theme.pinwheel.activeWedgeFill
+    let tintState: SurrealpolitikTheme.Palette.PinwheelSliceTintState =
+      if !slot.isActive {
+        .locked
+      } else if isFocused || isLockedIn {
+        .focused
+      } else if isInactiveWheel {
+        .inactive
       } else {
-        theme.pinwheel.lockedWedgeFill
+        .active
       }
+
+    let fillColor = theme.palette.ideologySliceFill(
+      for: slot.ideology,
+      state: tintState,
+      isDarkDial: isDarkDial
+    )
+    let accentStroke = theme.palette.ideologySliceAccent(
+      for: slot.ideology,
+      isDarkDial: isDarkDial
+    )
 
     return
       shape
       .fill(fillColor)
       .overlay {
+        if !slot.isActive {
+          // 1920s engraved mechanical shutter-plate cross-hatching clearly separates locked wedges
+          Canvas { ctx, size in
+            let step: CGFloat = 7
+            var hatch1 = Path()
+            var hatch2 = Path()
+            var offset: CGFloat = -size.height
+            while offset < size.width + size.height {
+              hatch1.move(to: CGPoint(x: offset, y: 0))
+              hatch1.addLine(to: CGPoint(x: offset + size.height, y: size.height))
+              hatch2.move(to: CGPoint(x: offset + size.height, y: 0))
+              hatch2.addLine(to: CGPoint(x: offset, y: size.height))
+              offset += step
+            }
+            let hatchInk = isDarkDial ? theme.pinwheel.outerRimStroke : theme.palette.inkPrimary
+            ctx.stroke(
+              hatch1,
+              with: .color(hatchInk.opacity(isDarkDial ? 0.14 : 0.075)),
+              lineWidth: 0.85
+            )
+            ctx.stroke(
+              hatch2,
+              with: .color(hatchInk.opacity(isDarkDial ? 0.07 : 0.035)),
+              lineWidth: 0.65
+            )
+          }
+          .clipShape(shape)
+          .allowsHitTesting(false)
+        } else if isFocused || isLockedIn {
+          // Crisp colored inner ribbon highlighting the focused/cast wedge cleanly without hub mud
+          shape
+            .stroke(accentStroke, lineWidth: 3.6)
+            .clipShape(shape)
+        }
+      }
+      .overlay {
         shape.stroke(
-          isFocused ? theme.pinwheel.focusedStroke : theme.pinwheel.spokeStroke,
-          lineWidth: isFocused ? 2.0 : 1.1
+          isFocused || isLockedIn
+            ? theme.pinwheel.focusedStroke
+            : theme.pinwheel.spokeStroke,
+          lineWidth: isFocused || isLockedIn ? 2.0 : 1.1
         )
       }
       .frame(width: diameter, height: diameter)
   }
 
   private func labelPosition(for slot: SliceSlot, radius: CGFloat) -> CGPoint {
-    let labelRadius = radius * (slot.isActive ? 0.60 : 0.58)
+    // Active side wedges push slightly outward into the wider pie arc so long labels (REACTIONARY)
+    // stay well clear of spoke dividers even when focused with the CAST pill below them.
+    let labelRadius = radius * (slot.isActive ? (slot.offset == 0 ? 0.60 : 0.635) : 0.59)
     // Nudge bottom locked labels slightly outward from the vertical center spoke so CONSERVATIVE stays well clear.
     let labelDegrees: Double =
       switch slot.offset {
-      case -2: slot.centerDegrees + 4.5
-      case 2: slot.centerDegrees - 4.5
+      case -2: slot.centerDegrees + 5.0
+      case 2: slot.centerDegrees - 5.0
       default: slot.centerDegrees
       }
     let rad = labelDegrees * .pi / 180.0
@@ -207,30 +338,53 @@ public struct BrassPinwheelView: View {
 
   private func wedgeLabelVisual(for slot: SliceSlot, radius: CGFloat) -> some View {
     let isFocused = focused == slot.ideology
+    let isLockedIn = lockedInPick == slot.ideology
     let pos = labelPosition(for: slot, radius: radius)
     let winPts = Scoring.halfPointsForWin(pick: slot.ideology, base: playerBase, rules: rules)
     let compactWin = HalfPointFormatter.formatCompactWin(winPts)
-    let uniformTitleSize: CGFloat = diameter < 280 ? 11.0 : 11.5
-    let uniformMetaSize: CGFloat = diameter < 240 ? 11.0 : 11.5
+    let uniformTitleSize: CGFloat =
+      if diameter < 236 {
+        8.9
+      } else if diameter < 268 {
+        10.0
+      } else {
+        11.2
+      }
+    let uniformMetaSize: CGFloat = diameter < 236 ? 10.5 : 11.2
 
-    return VStack(spacing: isFocused ? 4 : 2.5) {
+    return VStack(spacing: isFocused || isLockedIn ? 3.5 : 2.5) {
       if !slot.isActive {
         Image(systemName: "lock.fill")
-          .font(.system(size: 9.5, weight: .semibold))
+          .font(.system(size: 10, weight: .bold))
           .foregroundStyle(theme.pinwheel.lockedTitleInk)
       }
 
       Text(slot.ideology.displayName.uppercased())
         .font(.system(size: uniformTitleSize, weight: .heavy))
-        .tracking(-0.3)
+        .tracking(-0.35)
         .foregroundStyle(
-          slot.isActive ? theme.pinwheel.activeTitleInk : theme.pinwheel.lockedTitleInk
+          !slot.isActive
+            ? theme.pinwheel.lockedTitleInk
+            : theme.pinwheel.activeTitleInk
         )
         .lineLimit(1)
-        .minimumScaleFactor(0.74)
+        .minimumScaleFactor(0.72)
         .padding(.horizontal, 2)
 
-      if isFocused {
+      if isLockedIn {
+        HStack(spacing: 3) {
+          Image(systemName: "lock.fill")
+            .font(.system(size: 8.5, weight: .bold))
+          Text("LOCKED")
+        }
+        .font(theme.typography.jewelBadge)
+        .foregroundStyle(theme.pinwheel.jewelInk)
+        .lineLimit(1)
+        .minimumScaleFactor(0.76)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(theme.pinwheel.jewelYouFill, in: Capsule())
+      } else if isFocused {
         Text("CAST \(compactWin)")
           .font(theme.typography.jewelBadge)
           .monospacedDigit()
@@ -257,10 +411,18 @@ public struct BrassPinwheelView: View {
           .font(.system(size: uniformMetaSize, weight: .semibold))
           .monospacedDigit()
           .foregroundStyle(
-            slot.ideology == playerBase
-              ? theme.pinwheel.baseMetaInk
-              : theme.pinwheel.metaInk
+            !isEnabled
+              ? theme.pinwheel.metaInk
+              : (slot.ideology == playerBase
+                ? theme.pinwheel.baseMetaInk
+                : theme.pinwheel.metaInk)
           )
+          .lineLimit(1)
+      } else {
+        Text("LOCKED")
+          .font(.system(size: 8.5, weight: .bold))
+          .tracking(0.4)
+          .foregroundStyle(theme.pinwheel.lockedTitleInk)
           .lineLimit(1)
       }
     }
@@ -296,21 +458,33 @@ public struct BrassPinwheelView: View {
     .accessibilityAddTraits(isFocused ? .isSelected : [])
   }
 
-  // MARK: - Center Brass Spindle Hub (Strictly Non-Button)
+  // MARK: - Center Burnished Brass Spindle Hub (Strictly Non-Button)
 
   private func centerHub(diameter: CGFloat) -> some View {
     let transition = focused.flatMap { anchor.dialTransition(for: $0) }
     return ZStack {
       Circle()
-        .fill(theme.pinwheel.hubOuterFill)
+        .fill(
+          LinearGradient(
+            colors: [
+              theme.palette.brassGoldBright,
+              theme.palette.brassGoldMid,
+              theme.palette.brassGoldDeep,
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+          )
+        )
         .overlay(Circle().stroke(theme.pinwheel.hubOuterStroke, lineWidth: 1.5))
+        .shadow(color: .black.opacity(0.20), radius: 3, y: 1)
+
       Circle()
-        .inset(by: 4)
+        .inset(by: 4.5)
         .fill(theme.pinwheel.hubInnerFill)
         .overlay(
           Circle()
-            .inset(by: 4)
-            .stroke(theme.pinwheel.hubInnerStroke, lineWidth: 1.5)
+            .inset(by: 4.5)
+            .stroke(theme.pinwheel.hubInnerStroke, lineWidth: 1.3)
         )
 
       Group {
@@ -356,17 +530,30 @@ public struct BrassPinwheelView: View {
 
   private func outerRimJewel(
     kind: JewelKind,
-    atDegrees deg: Double,
+    slot: SliceSlot,
     radius: CGFloat
   ) -> some View {
-    let rad = deg * .pi / 180.0
-    let cosVal = cos(rad)
-    let sinVal = sin(rad)
-    // Place side jewels outside the rim at the top-outer shoulder of the side wedge so even
-    // 12-character names (CONSERVATIVE / REACTIONARY) and split BOTH 2× jewels never cover wedge text.
-    let isSide = abs(cosVal) > 0.7
-    let x = isSide ? (cosVal > 0 ? radius + 12 : -(radius + 12)) : cosVal * (radius + 6)
-    let y = isSide ? -(radius * 0.56) : sinVal * (radius + 14)
+    // Anchor top jewel at 12:00 crest, side jewels at upper shoulders, and bottom-locked jewels
+    // cleanly outside the lower-outer brass rim so the wheel hugs the bottom safe area with zero overlap.
+    let x: CGFloat
+    let y: CGFloat
+    switch slot.offset {
+    case 0:
+      x = 0
+      y = -(radius + 11)
+    case -1:
+      x = -(radius + 6)
+      y = -(radius * 0.56)
+    case 1:
+      x = radius + 6
+      y = -(radius * 0.56)
+    case -2:
+      x = -(radius * 1.04)
+      y = radius * 0.62
+    default:
+      x = radius * 1.04
+      y = radius * 0.62
+    }
 
     return Group {
       switch kind {

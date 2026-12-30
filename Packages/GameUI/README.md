@@ -14,7 +14,7 @@ question goes to [`GameCore`](../GameCore/README.md).
 | `Match/` | The debate arena (`DebateView`), its pinwheel and roadmap sheet, and `MatchResultView` (with post-match Season Rating Elo delta plaque). |
 | `Online/` | Fine Cotton Broadsheet online modals: `EditorialModalCard`, `MatchmakingQueueSheet` (including season-closing rollover hold notice), `SignInSheet`, `StageNameSheet`, `ConsentSheet`, `AccountSheet` (with earned Season Badges shelf), and confirmation/notice dialogs (`OnlineDialogs`, including R10 Hall of Fame notice on deletion). |
 | `Avatar/` | `AvatarView` (the only way a screen draws a candidate), `RiveRigSchema` (declarative slot/emote/species/gaze Data Binding schema), and `RiveAvatarEngine` behind it. |
-| `Theme/` | `SurrealpolitikTheme` (`resolve(for: StageLook)` combining 3 UI/UX Chrome palettes and 3 independent `PinwheelStyle` finishes, typography, metrics) and shared theater pieces: modular WebP stage backdrop & podiums via `StageArtAsset` (`NSCache` + async `prewarm`), floor, integrated `PlaybillMarqueeHeader`, editorial paper sheets, floating pills, and error banner. |
+| `Theme/` | `SurrealpolitikTheme` (`resolve(for: StageLook)` combining 3 UI/UX Chrome palettes, 3 independent `PinwheelStyle` finishes, customizable AAA `DebateCurtainPalette`, `DebateArenaMetrics`, typography, and metrics) and shared theater pieces: modular WebP stage backdrop & podiums via `StageArtAsset` (`NSCache` + async `prewarm`), floor, integrated `PlaybillMarqueeHeader`, editorial paper sheets, floating pills, and error banner. |
 | `Services/` | What touches the device: `AudioCatalog`, `AudioController`, `SoundEffectPlayer`, the saved profile, `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), and debug-only test launch support. Each is behind a protocol with a silent or in-memory stand-in. |
 | `Resources/` | One unified composite `candidate.riv` rig (source in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md)), modular WebP theater stage backdrops (`Standard Broadsheet` + `Midnight Grand Opera`) & sculpted podium overlays loaded via `StageArtAsset`, the cotton paper grain tile, and `Audio/` (9 mastered `.m4a` music tracks/stinger, 24 SFX, and 11 C-major bell tones). |
 
@@ -59,14 +59,11 @@ about how things look, or `Services/` if it stores or plays something.
 
 ## Layout
 
-Every screen is the same theater, built the same way:
+Every screen shares the Fine Cotton Broadsheet theater:
 
 1. `TheaterStageBackdrop` fills the screen edge to edge.
-2. Over it, one `VStack`: floating white editorial paper top bar pills, a stage area that takes
-   whatever height is left, and a cotton-paper double-rule sheet at the bottom that holds the
-   controls.
-3. In the stage area, `StageFloorBand` and `AvatarView` are bottom-aligned together, so feet stay
-   on the boards at every size.
+2. Standard lobby, quiz, wardrobe, result, and league screens stack a top floating pill row, a stage area taking the remaining height, and a cotton-paper bottom sheet.
+3. `DebateView` layers a fixed full-height stage (`StageFloorBand` + full-body `AvatarView` pair sized cleanly to their 680:880 artboard aspect ratio) behind a floating frosted translucent vellum overlay tray driven by `theme.debateArena` (`DebateArenaMetrics`), so candidates stay stationary between active turns and reveals while their lower bodies and floorboards show softly through the tray.
 4. Notices and reveal effects are overlays. They take no layout room, so nothing under them moves.
 
 - Colours, corner radii and the 44-point tap target come from
@@ -99,9 +96,10 @@ GameUI builds for iOS only, so the app scheme builds and tests it (see the
 `SilentSoundPlayer`, a fixed seed and a hand-set clock, so nothing sleeps, plays sound or writes
 to the device.
 
-Two launch arguments make a run repeatable:
+Three launch arguments make a run repeatable:
 
 - `--surrealpolitik-seed <number>` fixes the random seed.
+- `--surrealpolitik-arena-preset <frosted|sheer|belowDial>` (debug builds only) selects a `DebateArenaMetrics` preset for the debate stage overlay tray.
 - `--surrealpolitik-stage <name>` (debug builds only) opens straight on `home`, `quiz`,
   `customizer`, `debate`, `focus`, `reveal-win`, `reveal-tie`, `roadmap`, `result`,
   `online-home`, `online-signin`, `online-username`, `online-consent`, `online-account`,

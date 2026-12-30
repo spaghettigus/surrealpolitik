@@ -1,7 +1,9 @@
 import Foundation
 import GameCore
 import GameUI
+import SwiftUI
 import Testing
+import UIKit
 
 @MainActor
 @Suite("V2 MatchFlowModel")
@@ -303,5 +305,348 @@ struct MatchFlowModelTests {
     #expect(persisted?.dance == "gentle_sway")
     #expect(persisted?.tintRGB(for: .outfit) == 0x993440)
     #expect(persisted?.tintRGB(for: .head) == clampedHead)
+  }
+
+  @Test(
+    "focusedRebuttal updates immediately on slice tap and clears on reveal; tie title has no em dash"
+  )
+  func focusedRebuttalAndTieTitle() {
+    let clock = ContinuousClock()
+    var now = clock.now
+    let model = MatchFlowModel(
+      rules: .standardOffline,
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .milliseconds(250),
+      nowProvider: { now }
+    )
+
+    model.startMatch()
+    #expect(model.focusedRebuttal == nil)
+    #expect(model.focusedRebuttalLine == nil)
+
+    let target = model.currentAnchor.shifted(by: -1)
+    model.tapPinwheelSlice(target)
+    #expect(model.focusedRebuttal?.ideology == target)
+    #expect(model.focusedRebuttalLine?.isEmpty == false)
+
+    now = now.advanced(by: .milliseconds(300))
+    model.tapPinwheelSlice(target)
+    #expect(model.isRevealingTurn)
+    #expect(model.focusedRebuttal == nil)
+    #expect(model.revealPunchline?.line.isEmpty == false)
+
+    // Verify tie revealTitle has no em dash
+    let tieModel = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      launchConfiguration: MatchLaunchConfiguration(initialSeed: 1924, initialStage: "reveal-tie")
+    )
+    #expect(tieModel.revealTitle == "Tie: Deadlock (0.0)")
+    #expect(!tieModel.revealTitle.contains("—"))
+  }
+
+  @Test("Margin-scaled outcomeTitle distinguishes narrow, decisive, and landslide wins")
+  func marginScaledOutcomeTitles() {
+    final class StubDriver: MatchDriving {
+      var sink: (@MainActor (MatchUpdate) -> Void)?
+      func attach(_ sink: @escaping @MainActor (MatchUpdate) -> Void) { self.sink = sink }
+      func begin(_ request: MatchRequest) {}
+      func submit(turnIndex: Int, ideology: Ideology) {}
+      func leave() {}
+    }
+
+    func titleForMargin(yourHalfPoints: Int, oppHalfPoints: Int) -> String {
+      let driver = StubDriver()
+      let model = MatchFlowModel(
+        seed: 1,
+        profileStore: InMemoryCandidateProfileStore(),
+        soundPlayer: SilentSoundPlayer(),
+        driver: driver
+      )
+      driver.sink?(
+        .finished(
+          MatchEnding(
+            outcome: .youWon,
+            endReason: .completed,
+            yourTotalHalfPoints: yourHalfPoints,
+            opponentTotalHalfPoints: oppHalfPoints
+          )
+        )
+      )
+      return model.outcomeTitle
+    }
+
+    #expect(titleForMargin(yourHalfPoints: 5, oppHalfPoints: 4) == "Narrow Victory")
+    #expect(titleForMargin(yourHalfPoints: 7, oppHalfPoints: 4) == "Narrow Victory")
+    #expect(titleForMargin(yourHalfPoints: 8, oppHalfPoints: 4) == "Decisive Victory")
+    #expect(titleForMargin(yourHalfPoints: 11, oppHalfPoints: 4) == "Decisive Victory")
+    #expect(titleForMargin(yourHalfPoints: 12, oppHalfPoints: 4) == "Landslide Victory")
+  }
+
+  @Test("MatchLaunchConfiguration parses --surrealpolitik-arena-preset cleanly")
+  func arenaPresetLaunchParsing() {
+    let defaultConfig = MatchLaunchConfiguration.fromProcessArguments(["Surrealpolitik"])
+    #expect(defaultConfig.arenaPreset == nil)
+    #expect(defaultConfig.resolvedArenaMetrics == .frostedEditorial)
+
+    let sheerConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "sheer",
+    ])
+    #expect(sheerConfig.arenaPreset == "sheer")
+    #expect(sheerConfig.resolvedArenaMetrics == .sheerStage)
+
+    let belowDialConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "belowDial",
+    ])
+    #expect(belowDialConfig.arenaPreset == "belowDial")
+    #expect(belowDialConfig.resolvedArenaMetrics == .belowDialFooter)
+
+    let broadsheetConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "broadsheetCurtain",
+    ])
+    #expect(broadsheetConfig.resolvedArenaMetrics == .broadsheetCurtain)
+
+    let dualConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "dualCurtain",
+    ])
+    #expect(dualConfig.resolvedArenaMetrics == .dualCurtain)
+
+    let velvetConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "velvetCurtain",
+    ])
+    #expect(velvetConfig.resolvedArenaMetrics == .velvetCurtain)
+
+    let expandingCrimson = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "expandingCurtain",
+      "--surrealpolitik-curtain-tint", "crimson",
+    ])
+    #expect(
+      expandingCrimson.resolvedArenaMetrics
+        == DebateArenaMetrics.expandingCurtain.withCurtainPalette(.operaCrimson)
+    )
+
+    let hangingCobalt = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "hangingSign",
+      "--surrealpolitik-curtain-tint", "cobalt",
+    ])
+    #expect(
+      hangingCobalt.resolvedArenaMetrics
+        == DebateArenaMetrics.hangingSign.withCurtainPalette(.midnightCobalt)
+    )
+
+    let marqueeEmerald = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "marqueeBanner",
+      "--surrealpolitik-curtain-tint", "emerald",
+    ])
+    #expect(
+      marqueeEmerald.resolvedArenaMetrics
+        == DebateArenaMetrics.marqueeBanner.withCurtainPalette(.parlorEmerald)
+    )
+
+    let defaultModel = MatchFlowModel(
+      seed: 1,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      launchConfiguration: defaultConfig
+    )
+    #expect(defaultModel.debugArenaPresetOverride == nil)
+    #expect(defaultModel.arenaMetrics == .frostedEditorial)
+
+    let model = MatchFlowModel(
+      seed: 1,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      launchConfiguration: sheerConfig
+    )
+    #expect(model.debugArenaPresetOverride == .sheerStage)
+    #expect(model.arenaMetrics == .sheerStage)
+  }
+
+  @Test("Double-timeout reveal uses distinct subtitle instead of same-stance copy")
+  func doubleTimeoutRevealSubtitle() {
+    final class StubDriver: MatchDriving {
+      var sink: (@MainActor (MatchUpdate) -> Void)?
+      func attach(_ sink: @escaping @MainActor (MatchUpdate) -> Void) { self.sink = sink }
+      func begin(_ request: MatchRequest) {}
+      func submit(turnIndex: Int, ideology: Ideology) {}
+      func leave() {}
+    }
+
+    let driver = StubDriver()
+    let model = MatchFlowModel(
+      seed: 1,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      driver: driver
+    )
+    var rng = SeededRandomNumberGenerator(seed: 1)
+    let state = MatchState.start(
+      p1Bases: .defaultSurrealProfile,
+      p2Bases: .uniform(.conservative),
+      rules: .standardOnline,
+      using: &rng
+    )
+    let board = MatchBoard(
+      visibleState: state.visibleState(for: .playerOne),
+      rules: .standardOnline,
+      opponentLook: .vultureSenator,
+      opponentName: "Rival",
+      isOnline: true
+    )
+    let doubleTimeout = VisibleTurnResolution(
+      turnIndex: 0,
+      isSuddenDeath: false,
+      category: state.currentCategory,
+      prompt: state.currentPrompt ?? DebatePrompts.all[0],
+      yourBase: .liberal,
+      opponentBase: .conservative,
+      yourMove: nil,
+      opponentMove: nil,
+      yourAnchorAfter: .liberal,
+      opponentAnchorAfter: .conservative,
+      yourDeltaHalfPoints: 0,
+      opponentDeltaHalfPoints: 0,
+      yourTotalHalfPoints: 0,
+      opponentTotalHalfPoints: 0
+    )
+    driver.sink?(.started(board))
+    driver.sink?(.resolved(doubleTimeout, board))
+
+    #expect(model.revealTitle == "Tie: Deadlock (0.0)")
+    #expect(model.revealSubtitle == "Both lecterns missed the bell.")
+    #expect(model.revealPunchline?.line.lowercased().contains("silent") == true)
+  }
+
+  @Test("Debate curtains, custom tints, and 5-shade pinwheels meet strict WCAG AAA (>= 7.0:1)")
+  func debateCurtainsAndPinwheelsMeetWCAGAAA() {
+    func relativeLuminance(_ color: SwiftUI.Color) -> Double {
+      var r: CGFloat = 0
+      var g: CGFloat = 0
+      var b: CGFloat = 0
+      var a: CGFloat = 0
+      UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+      return DebateCurtainPalette.relativeLuminance(
+        red: Double(r), green: Double(g), blue: Double(b)
+      )
+    }
+
+    func contrastRatio(_ fg: SwiftUI.Color, on bg: SwiftUI.Color) -> Double {
+      let l1 = relativeLuminance(fg)
+      let l2 = relativeLuminance(bg)
+      return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+    }
+
+    let curtainPalettes: [(String, DebateCurtainPalette)] = [
+      ("archivalLinen", .archivalLinen),
+      ("gildedParchment", .gildedParchment),
+      ("operaCrimson", .operaCrimson),
+      ("parlorEmerald", .parlorEmerald),
+      ("midnightCobalt", .midnightCobalt),
+      (
+        "customBrightRedDark",
+        .tinted(id: "brightRed", red: 1.0, green: 0.15, blue: 0.15, isDarkFabric: true)
+      ),
+      (
+        "customBrightMintDark",
+        .tinted(id: "brightMint", red: 0.25, green: 0.95, blue: 0.65, isDarkFabric: true)
+      ),
+      (
+        "customMidGreyLight",
+        .tinted(id: "midGrey", red: 0.45, green: 0.45, blue: 0.48, isDarkFabric: false)
+      ),
+      ("customTintGamutGold", .fromRGB(AccessoryPalette.gold.rgb, id: "gamutGold")),
+      ("customTintGamutPlum", .fromRGB(AccessoryPalette.plum.rgb, id: "gamutPlum")),
+      ("customTintGamutIvory", .fromRGB(AccessoryPalette.ivory.rgb, id: "gamutIvory")),
+    ]
+
+    for (name, p) in curtainPalettes {
+      let worstSurface = p.isDarkFabric ? p.fabricHighlight : p.fabricPleat
+      for (surfaceName, bg) in [("base", p.fabricBase), ("worstFold", worstSurface)] {
+        #expect(
+          contrastRatio(p.inkPrimary, on: bg) >= 7.0,
+          "\(name) inkPrimary on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkSecondary, on: bg) >= 7.0,
+          "\(name) inkSecondary on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkMuted, on: bg) >= 7.0,
+          "\(name) inkMuted on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkOrnament, on: bg) >= 7.0,
+          "\(name) inkOrnament on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkAccent, on: bg) >= 7.0,
+          "\(name) inkAccent on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkError, on: bg) >= 7.0,
+          "\(name) inkError on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkWin, on: bg) >= 7.0,
+          "\(name) inkWin on \(surfaceName)")
+      }
+      #expect(contrastRatio(p.ctaInk, on: p.ctaStart) >= 7.0, "\(name) ctaInk on ctaStart")
+      #expect(contrastRatio(p.ctaInk, on: p.ctaEnd) >= 7.0, "\(name) ctaInk on ctaEnd")
+    }
+
+    // Verify every 5-shade lithograph wedge across all 3 PinwheelStyle finishes meets AAA >= 7.0:1
+    let pinwheelFinishes:
+      [(String, SurrealpolitikTheme.Palette, SurrealpolitikTheme.PinwheelStyle)] = [
+        ("classicVellum", .lightSurrealTheater, .classicVellum),
+        ("brassFiligree", .parchmentGildedTheater, .brassFiligree),
+        ("gildedOpera", .velvetPlaybillTheater, .gildedOpera),
+      ]
+    for (name, palette, pw) in pinwheelFinishes {
+      for ideology in Ideology.allCases {
+        let activeFill = palette.ideologySliceFill(
+          for: ideology, state: .active, isDarkDial: pw.isDarkDial)
+        let focusedFill = palette.ideologySliceFill(
+          for: ideology, state: .focused, isDarkDial: pw.isDarkDial)
+        let lockedFill = palette.ideologySliceFill(
+          for: ideology, state: .locked, isDarkDial: pw.isDarkDial)
+
+        #expect(
+          contrastRatio(pw.activeTitleInk, on: activeFill) >= 7.0,
+          "\(name) \(ideology) activeTitleInk")
+        #expect(
+          contrastRatio(pw.activeTitleInk, on: focusedFill) >= 7.0,
+          "\(name) \(ideology) focusedTitleInk")
+        #expect(
+          contrastRatio(pw.lockedTitleInk, on: lockedFill) >= 7.0,
+          "\(name) \(ideology) lockedTitleInk")
+        #expect(
+          contrastRatio(pw.metaInk, on: activeFill) >= 7.0,
+          "\(name) \(ideology) metaInk")
+        #expect(
+          contrastRatio(pw.baseMetaInk, on: activeFill) >= 7.0,
+          "\(name) \(ideology) baseMetaInk")
+        #expect(
+          contrastRatio(pw.winInk, on: activeFill) >= 7.0,
+          "\(name) \(ideology) winInk")
+        #expect(
+          contrastRatio(pw.loseInk, on: activeFill) >= 7.0,
+          "\(name) \(ideology) loseInk")
+      }
+      #expect(
+        contrastRatio(pw.castPillInk, on: pw.castPillBackground) >= 7.0,
+        "\(name) castPill")
+      #expect(
+        contrastRatio(pw.jewelInk, on: pw.jewelYouFill) >= 7.0,
+        "\(name) jewelYou")
+      #expect(
+        contrastRatio(pw.jewelInk, on: pw.jewelOppFill) >= 7.0,
+        "\(name) jewelOpp")
+    }
+
+    // Verify 5-slot StageLook theme resolution defaults to Concept B hangingSign with matching curtains
+    let broadsheetTheme = SurrealpolitikTheme.resolve(for: .standardBroadsheet)
+    #expect(broadsheetTheme.debateArena.topPresentation == .hangingSign)
+    #expect(broadsheetTheme.debateArena.curtainPalette == .archivalLinen)
+
+    let operaTheme = SurrealpolitikTheme.resolve(for: .midnightGrandOpera)
+    #expect(operaTheme.debateArena.topPresentation == .hangingSign)
+    #expect(operaTheme.debateArena.curtainPalette == .operaCrimson)
   }
 }

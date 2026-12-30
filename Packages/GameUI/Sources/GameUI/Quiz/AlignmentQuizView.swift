@@ -193,7 +193,7 @@ public struct AlignmentQuizView: View {
                   }
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, isCompactSE ? 8 : 9)
+                .padding(.vertical, isCompactSE ? 6 : 9)
                 .frame(
                   maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading
                 )
@@ -215,12 +215,21 @@ public struct AlignmentQuizView: View {
             }
           }
           .padding(.top, 3)
-          .padding(.bottom, 6)
+          .padding(.bottom, 16)
           .padding(.horizontal, 2)
         }
         .id(question.id)
         .scrollIndicators(.visible)
         .frame(minHeight: isCompactSE ? 230 : 285, maxHeight: isCompactSE ? 275 : 350)
+        .overlay(alignment: .bottom) {
+          LinearGradient(
+            colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
+            startPoint: .top,
+            endPoint: .bottom
+          )
+          .frame(height: 20)
+          .allowsHitTesting(false)
+        }
       }
 
       // Bottom leaning status + trailing primary Next/Start button

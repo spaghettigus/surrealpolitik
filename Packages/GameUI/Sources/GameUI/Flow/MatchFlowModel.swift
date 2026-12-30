@@ -29,10 +29,59 @@ public nonisolated struct ConnectionStoppedNotice: Equatable, Sendable {
 public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
   public let initialSeed: UInt64?
   public let initialStage: String?
+  public let arenaPreset: String?
+  public let curtainTint: String?
 
-  public init(initialSeed: UInt64? = nil, initialStage: String? = nil) {
+  public init(
+    initialSeed: UInt64? = nil,
+    initialStage: String? = nil,
+    arenaPreset: String? = nil,
+    curtainTint: String? = nil
+  ) {
     self.initialSeed = initialSeed
     self.initialStage = initialStage
+    self.arenaPreset = arenaPreset
+    self.curtainTint = curtainTint
+  }
+
+  public var resolvedArenaMetrics: DebateArenaMetrics {
+    #if DEBUG
+      let base: DebateArenaMetrics =
+        switch arenaPreset {
+        case "expandingCurtain":
+          .expandingCurtain
+        case "hangingSign":
+          .hangingSign
+        case "marqueeBanner":
+          .marqueeBanner
+        case "hangingLinenSign", "frosted", nil:
+          .hangingLinenSign
+        case "broadsheetCurtain":
+          .broadsheetCurtain
+        case "dualCurtain", "sheer":
+          .dualCurtain
+        case "velvetCurtain", "belowDial":
+          .velvetCurtain
+        default:
+          .hangingLinenSign
+        }
+      switch curtainTint {
+      case "linen":
+        return base.withCurtainPalette(.archivalLinen)
+      case "parchment":
+        return base.withCurtainPalette(.gildedParchment)
+      case "crimson":
+        return base.withCurtainPalette(.operaCrimson)
+      case "emerald":
+        return base.withCurtainPalette(.parlorEmerald)
+      case "cobalt":
+        return base.withCurtainPalette(.midnightCobalt)
+      default:
+        return base
+      }
+    #else
+      return .hangingLinenSign
+    #endif
   }
 
   public static func fromProcessArguments(
@@ -40,6 +89,8 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
   ) -> MatchLaunchConfiguration {
     var seed: UInt64?
     var stage: String?
+    var preset: String?
+    var tint: String?
 
     var index = 0
     while index < arguments.count {
@@ -50,12 +101,27 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
       } else if arg == "--surrealpolitik-stage", index + 1 < arguments.count {
         stage = arguments[index + 1]
         index += 2
+      } else if arg == "--surrealpolitik-arena-preset", index + 1 < arguments.count {
+        #if DEBUG
+          preset = arguments[index + 1]
+        #endif
+        index += 2
+      } else if arg == "--surrealpolitik-curtain-tint", index + 1 < arguments.count {
+        #if DEBUG
+          tint = arguments[index + 1]
+        #endif
+        index += 2
       } else {
         index += 1
       }
     }
 
-    return MatchLaunchConfiguration(initialSeed: seed, initialStage: stage)
+    return MatchLaunchConfiguration(
+      initialSeed: seed,
+      initialStage: stage,
+      arenaPreset: preset,
+      curtainTint: tint
+    )
   }
 }
 
@@ -104,6 +170,11 @@ public nonisolated enum HalfPointFormatter {
 public final class MatchFlowModel {
   public private(set) var screen: MatchFlowScreen = .home
   public private(set) var isShowingRoadmap: Bool = false
+  /// Optional debug launch-argument arena override; nil in normal runs so `theme.debateArena` drives layout.
+  public let debugArenaPresetOverride: DebateArenaMetrics?
+  public var arenaMetrics: DebateArenaMetrics {
+    debugArenaPresetOverride ?? .frostedEditorial
+  }
 
   // Candidate profile & opponent setup
   public private(set) var playerLook: CandidateLook = .boarMagnate
@@ -268,6 +339,10 @@ public final class MatchFlowModel {
     onlineDriver: (any MatchDriving)? = nil
   ) {
     self.defaultRules = rules
+    self.debugArenaPresetOverride =
+      (launchConfiguration?.arenaPreset != nil || launchConfiguration?.curtainTint != nil)
+      ? launchConfiguration?.resolvedArenaMetrics
+      : nil
     let resolvedSeed =
       launchConfiguration?.initialSeed ?? seed ?? UInt64.random(in: 1...UInt64.max)
     self.baseSeed = resolvedSeed
@@ -486,6 +561,45 @@ public final class MatchFlowModel {
     return currentAnchor.dialTransition(for: focused)
   }
 
+  public var focusedRebuttal: CandidateRebuttal? {
+    guard !isRevealingTurn else { return nil }
+    let activeIdeology: Ideology? =
+      if let focused = focusedIdeology {
+        focused
+      } else if isOnlineMatch && isMyPickLockedCurrentTurn {
+        visibleState?.myPendingMove
+      } else {
+        nil
+      }
+    guard let selected = activeIdeology else { return nil }
+    let profile = visibleState?.myBases ?? playerBases
+    return DebateResponses.previewResponse(
+      prompt: currentPrompt,
+      selectedIdeology: selected,
+      yourCategoryBase: currentPlayerBase,
+      yourOverallAlignment: DebateResponses.overallAlignment(for: profile),
+      opponentPublicCategoryBase: currentOpponentBase,
+      lastRevealedTurn: visibleState?.history.last,
+      turnIndex: currentTurnIndex ?? 0
+    )
+  }
+
+  public var focusedRebuttalLine: String? {
+    focusedRebuttal?.line
+  }
+
+  public var revealPunchline: RevealPunchline? {
+    guard let resolution = lastResolution else { return nil }
+    let yourProfile = visibleState?.myBases ?? playerBases
+    let oppProfile = visibleState?.opponentBases ?? .uniform(resolution.opponentBase)
+    return DebateResponses.revealResponse(
+      prompt: resolution.prompt ?? currentPrompt,
+      resolution: resolution,
+      yourOverallAlignment: DebateResponses.overallAlignment(for: yourProfile),
+      opponentOverallAlignment: DebateResponses.overallAlignment(for: oppProfile)
+    )
+  }
+
   public var pinwheelCaption: String {
     if isOnlineMatch && isTurnDeadlineExpired() {
       return "Time's up · Waiting for turn result"
@@ -494,7 +608,7 @@ public final class MatchFlowModel {
       return "Stance locked · Waiting for rival"
     }
     guard let focused = focusedIdeology, let transition = focusedTransition else {
-      return "Tap a top slice to preview · tap again to cast"
+      return "Tap an upper slice to preview · tap again to cast"
     }
     switch transition.direction {
     case .hold:
@@ -515,7 +629,7 @@ public final class MatchFlowModel {
       return
         "Opposition Carries It (\(HalfPointFormatter.formatDelta(res.opponentDeltaHalfPoints)))"
     case .none:
-      return "Tie — Deadlock (0.0)"
+      return "Tie: Deadlock (0.0)"
     }
   }
 
@@ -533,6 +647,9 @@ public final class MatchFlowModel {
       }
       return "Regroup on the next rotation."
     case .none:
+      if res.yourMove == nil && res.opponentMove == nil {
+        return "Both lecterns missed the bell."
+      }
       return "Same stance. Neither candidate scores."
     }
   }
@@ -608,7 +725,18 @@ public final class MatchFlowModel {
       }
     }
     switch matchOutcome {
-    case .youWon: return "Landslide Victory"
+    case .youWon:
+      let yourHalfPoints = matchEnding?.yourTotalHalfPoints ?? visibleState?.myHalfPoints ?? 0
+      let opponentHalfPoints =
+        matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0
+      let margin = yourHalfPoints - opponentHalfPoints
+      if margin >= 8 {
+        return "Landslide Victory"
+      } else if margin >= 4 {
+        return "Decisive Victory"
+      } else {
+        return "Narrow Victory"
+      }
     case .opponentWon: return "Opposition Wins"
     default: return "Deadlocked Chamber"
     }
@@ -620,7 +748,17 @@ public final class MatchFlowModel {
     }
     switch matchOutcome {
     case .youWon:
-      return "The gallery erupts in confetti and top hats."
+      let yourHalfPoints = matchEnding?.yourTotalHalfPoints ?? visibleState?.myHalfPoints ?? 0
+      let opponentHalfPoints =
+        matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0
+      let margin = yourHalfPoints - opponentHalfPoints
+      if margin >= 8 {
+        return "The gallery erupts in confetti and top hats."
+      } else if margin >= 4 {
+        return "A commanding sweep of the debate floor."
+      } else {
+        return "You edged out your rival by the narrowest margin."
+      }
     case .opponentWon:
       return "Your rival claims the chandelier spotlight tonight."
     default:

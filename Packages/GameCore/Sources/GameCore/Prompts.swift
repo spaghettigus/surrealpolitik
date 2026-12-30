@@ -23,37 +23,37 @@ public enum DebatePrompts {
     DebatePrompt(
       id: "gold-standard-butter",
       category: .monetarySurrealism,
-      headline: "Pegging Currency to Salted Butter",
+      headline: "Should we back our currency with salted butter?",
       detail: "Economists split over whether churns can back the treasury."
     ),
     DebatePrompt(
       id: "mustard-tariff",
       category: .monetarySurrealism,
-      headline: "Tariff on Imported Mustaches",
+      headline: "Will you slap a steep tariff on imported mustaches?",
       detail: "Domestic waxers warn of a surrealist surplus at the docks."
     ),
     DebatePrompt(
       id: "calendar-reform",
       category: .monetarySurrealism,
-      headline: "The Thirteen-Month Compromise",
+      headline: "Should we add a thirteenth month to balance the ledger?",
       detail: "Adding an extra Thursday in November to balance the municipal ledger."
     ),
     DebatePrompt(
       id: "banknote-perfume",
       category: .monetarySurrealism,
-      headline: "Scenting Banknotes with Lavender",
+      headline: "Will you scent every fresh banknote with lavender?",
       detail: "Central bankers insist aromatic bills deter counterfeit laundries."
     ),
     DebatePrompt(
       id: "debt-balloon-bond",
       category: .monetarySurrealism,
-      headline: "Floating Municipal Debt on Dirigibles",
+      headline: "Should city debt float on zeppelins above creditors?",
       detail: "Creditors must climb rope ladders to collect quarterly interest."
     ),
     DebatePrompt(
       id: "triangular-coins",
       category: .monetarySurrealism,
-      headline: "Minting Triangular Coins for Clumsy Pockets",
+      headline: "Will you mint sharp triangular coins for clumsy pockets?",
       detail: "Tailors warn sharp change shreds waistcoats faster than inflation."
     ),
 
@@ -61,37 +61,37 @@ public enum DebatePrompts {
     DebatePrompt(
       id: "clockwork-tram",
       category: .impossibleTransit,
-      headline: "The Clockwork Tramway Strike",
+      headline: "Should clockwork tram conductors get Tuesdays for soul repair?",
       detail: "Automaton conductors demand Tuesdays off for existential maintenance."
     ),
     DebatePrompt(
       id: "zeppelins-over-opera",
       category: .impossibleTransit,
-      headline: "Midnight Zeppelin Berths",
+      headline: "Will you let midnight zeppelins moor to the opera spire?",
       detail: "Should dirigibles moor to the municipal opera spire after curfew?"
     ),
     DebatePrompt(
       id: "umbrella-licensing",
       category: .impossibleTransit,
-      headline: "Compulsory Umbrella Signals",
+      headline: "Should walkers pass a brass umbrella turn-signal exam?",
       detail: "Pedestrians must indicate left turns with brass ferrule taps."
     ),
     DebatePrompt(
       id: "pneumatic-commuter",
       category: .impossibleTransit,
-      headline: "Pneumatic Tubes for Suburban Commuters",
+      headline: "Will you fire commuters downtown in velvet brass tubes?",
       detail: "Velvet-lined capsules promise three-minute arrivals and mild vertigo."
     ),
     DebatePrompt(
       id: "escalator-ferry",
       category: .impossibleTransit,
-      headline: "Staircase Ferries Across the Harbor",
+      headline: "Should an endless oak escalator replace harbor ferries?",
       detail: "Engineers propose an endless oak escalator spanning the foggy narrows."
     ),
     DebatePrompt(
       id: "velvet-trampoline-boulevard",
       category: .impossibleTransit,
-      headline: "Paving Boulevards in Velvet Trampolines",
+      headline: "Will you pave Grand Boulevard in velvet trampolines?",
       detail: "Commuters bounce to work while hatmakers report record wind damage."
     ),
 
@@ -99,37 +99,37 @@ public enum DebatePrompts {
     DebatePrompt(
       id: "gaslamp-curfew",
       category: .publicSpectacle,
-      headline: "Dimming the Boulevard Gaslamps",
+      headline: "Will you dim the gaslamps for poets or keep full glare?",
       detail: "Poets petition for twilight; merchants demand full wattage."
     ),
     DebatePrompt(
       id: "monocle-subsidy",
       category: .publicSpectacle,
-      headline: "Universal Monocle Endowment",
+      headline: "Should taxpayers fund a free brass monocle per voter?",
       detail: "Critics argue one-eyed clarity leaves half the electorate squinting."
     ),
     DebatePrompt(
       id: "dream-zoning",
       category: .publicSpectacle,
-      headline: "Municipal Zoning for Daydreams",
+      headline: "Will you confine all daydreams to the harbor ward?",
       detail: "Industrialists want surrealist reveries confined to the harbor ward."
     ),
     DebatePrompt(
       id: "orchestra-foghorns",
       category: .publicSpectacle,
-      headline: "Tuning Harbor Foghorns to C Minor",
+      headline: "Should cargo foghorns tune to C minor at dusk?",
       detail: "Conservatory directors demand shipping lanes harmonize at dusk."
     ),
     DebatePrompt(
       id: "statue-rotation",
       category: .publicSpectacle,
-      headline: "Rotating Civic Statues by Lottery",
+      headline: "Will you spin civic bronze statues by Tuesday lottery?",
       detail: "Bronze dignitaries would face a new avenue every Tuesday morning."
     ),
     DebatePrompt(
       id: "kazoo-sneeze-fanfare",
       category: .publicSpectacle,
-      headline: "Mandatory Kazoo Fanfares Before Sneezes",
+      headline: "Should theatergoers blow a kazoo fanfare before sneezing?",
       detail: "Etiquette guilds insist brass warning trills protect theater acoustics."
     ),
 
@@ -137,37 +137,37 @@ public enum DebatePrompts {
     DebatePrompt(
       id: "telegraph-censorship",
       category: .parlorBureaucracy,
-      headline: "The Metaphorical Telegraph Act",
+      headline: "Will you tax dramatic adverbs wired by telegraph?",
       detail: "Regulators propose taxing adverbs sent across provincial wires."
     ),
     DebatePrompt(
       id: "phantom-census",
       category: .parlorBureaucracy,
-      headline: "Counting Mirrors in the Census",
+      headline: "Should parlor mirrors count as extra citizens in the census?",
       detail: "Reflected citizens threaten to double representation in parlor districts."
     ),
     DebatePrompt(
       id: "espresso-ration",
       category: .parlorBureaucracy,
-      headline: "Parliamentary Espresso Ration",
+      headline: "Will you ration chamber espresso to slow filibusters?",
       detail: "Filibusters now run on steam pressure rather than constitutional law."
     ),
     DebatePrompt(
       id: "phonograph-ballot",
       category: .parlorBureaucracy,
-      headline: "Wax Cylinder Ballots",
+      headline: "Should voters sing ballots into a brass phonograph at noon?",
       detail: "Voters may sing their preferences into the brass horn at noon."
     ),
     DebatePrompt(
       id: "pigeon-post",
       category: .parlorBureaucracy,
-      headline: "Abolishing the Pigeon Ministry",
+      headline: "Will you abolish the Pigeon Ministry or grant immunity?",
       detail: "Carrier birds insist on diplomatic immunity for rooftop dispatches."
     ),
     DebatePrompt(
       id: "tuba-sigh-tax",
       category: .parlorBureaucracy,
-      headline: "Taxing Sighs Louder Than a Brass Tuba",
+      headline: "Should clerks fine floor sighs louder than a brass tuba?",
       detail: "Clerks carry acoustic horns to bill melodramatic floor speeches."
     ),
 
@@ -175,37 +175,37 @@ public enum DebatePrompts {
     DebatePrompt(
       id: "eclipse-toll",
       category: .celestialCustoms,
-      headline: "Levying a Toll on Solar Eclipses",
+      headline: "Will you charge a brass toll stamp to watch the eclipse?",
       detail: "Customs officers want smoked-glass stamps sold before totality."
     ),
     DebatePrompt(
       id: "moonlight-excise",
       category: .celestialCustoms,
-      headline: "Excise Duty on Imported Moonlight",
+      headline: "Should the port levy an excise duty on imported moonlight?",
       detail: "Rooftop astronomers accuse the port authority of taxing silver beams."
     ),
     DebatePrompt(
       id: "comet-quarantine",
       category: .celestialCustoms,
-      headline: "Fourteen-Day Comet Quarantine",
+      headline: "Will you quarantine comets fourteen days for wild waltzes?",
       detail: "Health inspectors fear trailing stardust encourages eccentric waltzes."
     ),
     DebatePrompt(
       id: "cloud-anchorage",
       category: .celestialCustoms,
-      headline: "Harbor Fees for Low-Hanging Clouds",
+      headline: "Should lingering harbor clouds pay coastal anchorage fees?",
       detail: "Cumulus formations lingering past noon must file a coastal manifest."
     ),
     DebatePrompt(
       id: "aurora-permit",
       category: .celestialCustoms,
-      headline: "Licensing Nocturnal Aurora Displays",
+      headline: "Will northern auroras need a stamped municipal ribbon?",
       detail: "Northern skies may shimmer only with a countersigned municipal ribbon."
     ),
     DebatePrompt(
       id: "shooting-star-deposit",
       category: .celestialCustoms,
-      headline: "Refundable Deposits on Falling Stars",
+      headline: "Should rooftop wishers pay a deposit on falling stars?",
       detail: "Wishing committees demand brass receipts before granting rooftop wishes."
     ),
   ]

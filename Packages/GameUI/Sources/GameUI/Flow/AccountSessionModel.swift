@@ -702,6 +702,18 @@ public final class AccountSessionModel {
 
     /// Deterministic debug-only visual stage setup for full-route simulator screenshot review.
     public func applyDebugVisualStage(_ stage: String) {
+      let sampleSignedInNoBadges = ClientAccount(
+        userId: UUID(),
+        username: "BaronessVex",
+        usernameNextChangeAt: nil,
+        currentSeasonElo: 1_284,
+        lifetimeBestElo: 1_512,
+        consentVersion: 1,
+        requiredConsentVersion: 1,
+        activeMatchId: nil,
+        lastMatch: nil,
+        badges: []
+      )
       let sampleSignedIn = ClientAccount(
         userId: UUID(),
         username: "BaronessVex",
@@ -775,7 +787,10 @@ public final class AccountSessionModel {
       case "online-consent":
         sessionState = .signedIn(sampleNeedsConsent)
         activeModal = .consent
-      case "online-account", "online-account-badges":
+      case "online-account":
+        sessionState = .signedIn(sampleSignedInNoBadges)
+        activeModal = .account
+      case "online-account-badges":
         sessionState = .signedIn(sampleSignedIn)
         activeModal = .account
       case "online-delete-confirm":

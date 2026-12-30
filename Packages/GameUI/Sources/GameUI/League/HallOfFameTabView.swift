@@ -54,6 +54,7 @@ public struct HallOfFameTabView: View {
                 }
               }
             }
+            .padding(.horizontal, 2)
             .padding(.bottom, 18)
           }
           .scrollIndicators(.visible)

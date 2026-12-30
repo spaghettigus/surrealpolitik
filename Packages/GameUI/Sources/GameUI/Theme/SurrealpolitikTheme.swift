@@ -54,6 +54,13 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let darkStageSoloSpotlight: Color
     public let darkStageRevealStar: Color
 
+    // Parlor Emerald Speakeasy dark-stage & Emerald Gaslight tokens
+    public let speakeasyTop: Color
+    public let speakeasyMid: Color
+    public let speakeasyBottom: Color
+    public let gaslightBeamEmerald: Color
+    public let gaslightMoteChampagne: Color
+
     // Editorial iOS chrome (headers, sheets, pills, primary CTAs, typography)
     public let vellumSheet: Color
     public let vellumElevated: Color
@@ -70,7 +77,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let doubleRule: Color
     public let paperGrainOpacity: Double
 
-    // Unified AA rank seals (Standings, Hall of Fame, Season Badges)
+    // Unified WCAG AAA rank seals (Standings, Hall of Fame, Season Badges)
     public let medalGold: Color
     public let medalGoldSurface: Color
     public let medalSilver: Color
@@ -89,15 +96,15 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let chartTrack: Color
 
     public static let lightSurrealTheater = Palette(
-      youGold: Color(red: 0.651, green: 0.251, blue: 0.047),
-      youGoldDeep: Color(red: 0.486, green: 0.176, blue: 0.031),
+      youGold: Color(red: 0.541, green: 0.200, blue: 0.031),
+      youGoldDeep: Color(red: 0.451, green: 0.161, blue: 0.024),
       youGoldSurface: Color(red: 0.996, green: 0.953, blue: 0.918),
-      oppCobalt: Color(red: 0.094, green: 0.267, blue: 0.761),
+      oppCobalt: Color(red: 0.082, green: 0.247, blue: 0.722),
       oppCobaltDeep: Color(red: 0.063, green: 0.180, blue: 0.541),
       oppCobaltSurface: Color(red: 0.933, green: 0.957, blue: 1.0),
-      winEmerald: Color(red: 0.071, green: 0.447, blue: 0.212),
-      loseCrimson: Color(red: 0.725, green: 0.110, blue: 0.110),
-      urgentCrimson: Color(red: 0.600, green: 0.106, blue: 0.106),
+      winEmerald: Color(red: 0.043, green: 0.353, blue: 0.165),
+      loseCrimson: Color(red: 0.612, green: 0.086, blue: 0.086),
+      urgentCrimson: Color(red: 0.565, green: 0.082, blue: 0.082),
       curtainRed: Color(red: 0.918, green: 0.910, blue: 0.882),
       curtainShadow: Color(red: 0.839, green: 0.827, blue: 0.788),
       stageSunlitTop: Color(red: 1.0, green: 1.0, blue: 1.0),
@@ -119,6 +126,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       darkStageOppSpotlight: Color(red: 0.45, green: 0.66, blue: 0.98),
       darkStageSoloSpotlight: Color(red: 0.98, green: 0.85, blue: 0.52),
       darkStageRevealStar: Color(red: 1.0, green: 0.949, blue: 0.761),
+      speakeasyTop: Color(red: 0.027, green: 0.118, blue: 0.090),
+      speakeasyMid: Color(red: 0.047, green: 0.176, blue: 0.133),
+      speakeasyBottom: Color(red: 0.075, green: 0.212, blue: 0.149),
+      gaslightBeamEmerald: Color(red: 0.565, green: 0.894, blue: 0.682),
+      gaslightMoteChampagne: Color(red: 0.984, green: 0.914, blue: 0.659),
       vellumSheet: Color(red: 0.988, green: 0.984, blue: 0.973),
       vellumElevated: Color(red: 1.0, green: 1.0, blue: 1.0),
       lockedStone: Color(red: 0.945, green: 0.941, blue: 0.925),
@@ -127,20 +139,20 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       brassAccent: Color(red: 0.188, green: 0.196, blue: 0.220),
       brassSoft: Color(red: 0.910, green: 0.902, blue: 0.875),
       inkPrimary: Color(red: 0.078, green: 0.082, blue: 0.094),
-      inkSecondary: Color(red: 0.267, green: 0.282, blue: 0.314),
-      inkMuted: Color(red: 0.376, green: 0.392, blue: 0.424),
+      inkSecondary: Color(red: 0.235, green: 0.247, blue: 0.275),
+      inkMuted: Color(red: 0.298, green: 0.314, blue: 0.341),
       inkOnDark: Color(red: 1.0, green: 1.0, blue: 1.0),
       hairline: Color(red: 0.839, green: 0.831, blue: 0.808),
       doubleRule: Color(red: 0.729, green: 0.714, blue: 0.682),
       paperGrainOpacity: 0.22,
-      medalGold: Color(red: 0.545, green: 0.376, blue: 0.039),
+      medalGold: Color(red: 0.420, green: 0.282, blue: 0.020),
       medalGoldSurface: Color(red: 0.992, green: 0.961, blue: 0.875),
-      medalSilver: Color(red: 0.278, green: 0.314, blue: 0.365),
+      medalSilver: Color(red: 0.255, green: 0.286, blue: 0.333),
       medalSilverSurface: Color(red: 0.937, green: 0.945, blue: 0.957),
-      medalBronze: Color(red: 0.463, green: 0.353, blue: 0.204),
+      medalBronze: Color(red: 0.369, green: 0.271, blue: 0.145),
       medalBronzeSurface: Color(red: 0.941, green: 0.910, blue: 0.855),
       medalBronzeBorder: Color(red: 0.796, green: 0.718, blue: 0.596),
-      medalSlate: Color(red: 0.290, green: 0.318, blue: 0.357),
+      medalSlate: Color(red: 0.263, green: 0.290, blue: 0.325),
       medalSlateSurface: Color(red: 0.925, green: 0.933, blue: 0.945),
       medalSlateBorder: Color(red: 0.788, green: 0.808, blue: 0.839),
       chartInkStrong: Color(red: 0.165, green: 0.176, blue: 0.200),
@@ -150,16 +162,17 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     )
 
     /// Warm antiqued parchment broadsheet with burnished brass double-rules (Pass Lv 6).
+    /// Calibrated strictly to WCAG AAA (>= 7.0:1) across every foreground/background surface.
     public static let parchmentGildedTheater = Palette(
-      youGold: Color(red: 0.620, green: 0.271, blue: 0.043),
-      youGoldDeep: Color(red: 0.451, green: 0.184, blue: 0.024),
+      youGold: Color(red: 0.502, green: 0.196, blue: 0.024),
+      youGoldDeep: Color(red: 0.420, green: 0.161, blue: 0.020),
       youGoldSurface: Color(red: 0.984, green: 0.929, blue: 0.824),
-      oppCobalt: Color(red: 0.094, green: 0.255, blue: 0.690),
-      oppCobaltDeep: Color(red: 0.063, green: 0.176, blue: 0.510),
+      oppCobalt: Color(red: 0.078, green: 0.224, blue: 0.631),
+      oppCobaltDeep: Color(red: 0.055, green: 0.165, blue: 0.490),
       oppCobaltSurface: Color(red: 0.918, green: 0.941, blue: 0.984),
-      winEmerald: Color(red: 0.071, green: 0.427, blue: 0.204),
-      loseCrimson: Color(red: 0.690, green: 0.114, blue: 0.114),
-      urgentCrimson: Color(red: 0.580, green: 0.102, blue: 0.102),
+      winEmerald: Color(red: 0.039, green: 0.329, blue: 0.153),
+      loseCrimson: Color(red: 0.580, green: 0.086, blue: 0.086),
+      urgentCrimson: Color(red: 0.541, green: 0.078, blue: 0.078),
       curtainRed: Color(red: 0.918, green: 0.910, blue: 0.882),
       curtainShadow: Color(red: 0.839, green: 0.827, blue: 0.788),
       stageSunlitTop: Color(red: 0.992, green: 0.973, blue: 0.929),
@@ -181,6 +194,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       darkStageOppSpotlight: Color(red: 0.45, green: 0.66, blue: 0.98),
       darkStageSoloSpotlight: Color(red: 0.98, green: 0.85, blue: 0.52),
       darkStageRevealStar: Color(red: 1.0, green: 0.949, blue: 0.761),
+      speakeasyTop: Color(red: 0.027, green: 0.118, blue: 0.090),
+      speakeasyMid: Color(red: 0.047, green: 0.176, blue: 0.133),
+      speakeasyBottom: Color(red: 0.075, green: 0.212, blue: 0.149),
+      gaslightBeamEmerald: Color(red: 0.565, green: 0.894, blue: 0.682),
+      gaslightMoteChampagne: Color(red: 0.984, green: 0.914, blue: 0.659),
       vellumSheet: Color(red: 0.969, green: 0.941, blue: 0.882),
       vellumElevated: Color(red: 0.992, green: 0.973, blue: 0.925),
       lockedStone: Color(red: 0.918, green: 0.882, blue: 0.808),
@@ -189,20 +207,20 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       brassAccent: Color(red: 0.486, green: 0.345, blue: 0.094),
       brassSoft: Color(red: 0.937, green: 0.882, blue: 0.741),
       inkPrimary: Color(red: 0.118, green: 0.086, blue: 0.059),
-      inkSecondary: Color(red: 0.294, green: 0.235, blue: 0.169),
-      inkMuted: Color(red: 0.416, green: 0.345, blue: 0.267),
+      inkSecondary: Color(red: 0.251, green: 0.196, blue: 0.137),
+      inkMuted: Color(red: 0.314, green: 0.251, blue: 0.184),
       inkOnDark: Color(red: 0.996, green: 0.980, blue: 0.941),
       hairline: Color(red: 0.788, green: 0.698, blue: 0.510),
       doubleRule: Color(red: 0.698, green: 0.561, blue: 0.286),
       paperGrainOpacity: 0.28,
-      medalGold: Color(red: 0.514, green: 0.345, blue: 0.027),
+      medalGold: Color(red: 0.400, green: 0.263, blue: 0.016),
       medalGoldSurface: Color(red: 0.980, green: 0.933, blue: 0.800),
-      medalSilver: Color(red: 0.278, green: 0.306, blue: 0.349),
+      medalSilver: Color(red: 0.251, green: 0.275, blue: 0.314),
       medalSilverSurface: Color(red: 0.925, green: 0.918, blue: 0.898),
-      medalBronze: Color(red: 0.451, green: 0.329, blue: 0.173),
+      medalBronze: Color(red: 0.353, green: 0.251, blue: 0.125),
       medalBronzeSurface: Color(red: 0.933, green: 0.882, blue: 0.804),
       medalBronzeBorder: Color(red: 0.761, green: 0.659, blue: 0.494),
-      medalSlate: Color(red: 0.302, green: 0.286, blue: 0.275),
+      medalSlate: Color(red: 0.267, green: 0.251, blue: 0.239),
       medalSlateSurface: Color(red: 0.918, green: 0.902, blue: 0.871),
       medalSlateBorder: Color(red: 0.765, green: 0.729, blue: 0.659),
       chartInkStrong: Color(red: 0.196, green: 0.153, blue: 0.106),
@@ -212,17 +230,17 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     )
 
     /// Lacquered midnight-velvet playbill chrome with champagne-gold brass CTAs (Pass Lv 11 Capstone).
-    /// Every foreground/background pair is calibrated to WCAG AA/AAA contrast (>= 5.8:1 to 14:1).
+    /// Every foreground/background pair is calibrated strictly to WCAG AAA (>= 7.0:1).
     public static let velvetPlaybillTheater = Palette(
-      youGold: Color(red: 0.941, green: 0.714, blue: 0.302),
-      youGoldDeep: Color(red: 0.969, green: 0.808, blue: 0.471),
+      youGold: Color(red: 0.961, green: 0.765, blue: 0.373),
+      youGoldDeep: Color(red: 0.988, green: 0.863, blue: 0.580),
       youGoldSurface: Color(red: 0.180, green: 0.149, blue: 0.102),
-      oppCobalt: Color(red: 0.416, green: 0.639, blue: 1.000),
-      oppCobaltDeep: Color(red: 0.580, green: 0.749, blue: 1.000),
+      oppCobalt: Color(red: 0.565, green: 0.753, blue: 1.000),
+      oppCobaltDeep: Color(red: 0.690, green: 0.831, blue: 1.000),
       oppCobaltSurface: Color(red: 0.098, green: 0.149, blue: 0.275),
-      winEmerald: Color(red: 0.298, green: 0.847, blue: 0.541),
-      loseCrimson: Color(red: 1.000, green: 0.471, blue: 0.471),
-      urgentCrimson: Color(red: 1.000, green: 0.420, blue: 0.420),
+      winEmerald: Color(red: 0.392, green: 0.902, blue: 0.612),
+      loseCrimson: Color(red: 1.000, green: 0.588, blue: 0.588),
+      urgentCrimson: Color(red: 1.000, green: 0.576, blue: 0.576),
       curtainRed: Color(red: 0.196, green: 0.086, blue: 0.118),
       curtainShadow: Color(red: 0.118, green: 0.051, blue: 0.075),
       stageSunlitTop: Color(red: 1.0, green: 1.0, blue: 1.0),
@@ -244,6 +262,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       darkStageOppSpotlight: Color(red: 0.45, green: 0.66, blue: 0.98),
       darkStageSoloSpotlight: Color(red: 0.98, green: 0.85, blue: 0.52),
       darkStageRevealStar: Color(red: 1.0, green: 0.949, blue: 0.761),
+      speakeasyTop: Color(red: 0.027, green: 0.118, blue: 0.090),
+      speakeasyMid: Color(red: 0.047, green: 0.176, blue: 0.133),
+      speakeasyBottom: Color(red: 0.075, green: 0.212, blue: 0.149),
+      gaslightBeamEmerald: Color(red: 0.565, green: 0.894, blue: 0.682),
+      gaslightMoteChampagne: Color(red: 0.984, green: 0.914, blue: 0.659),
       vellumSheet: Color(red: 0.071, green: 0.082, blue: 0.149),
       vellumElevated: Color(red: 0.106, green: 0.125, blue: 0.220),
       lockedStone: Color(red: 0.137, green: 0.157, blue: 0.259),
@@ -252,20 +275,20 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       brassAccent: Color(red: 0.886, green: 0.725, blue: 0.353),
       brassSoft: Color(red: 0.220, green: 0.188, blue: 0.141),
       inkPrimary: Color(red: 0.969, green: 0.945, blue: 0.890),
-      inkSecondary: Color(red: 0.835, green: 0.784, blue: 0.690),
-      inkMuted: Color(red: 0.655, green: 0.608, blue: 0.533),
+      inkSecondary: Color(red: 0.855, green: 0.808, blue: 0.718),
+      inkMuted: Color(red: 0.769, green: 0.729, blue: 0.659),
       inkOnDark: Color(red: 0.067, green: 0.075, blue: 0.125),
       hairline: Color(red: 0.255, green: 0.247, blue: 0.353),
       doubleRule: Color(red: 0.722, green: 0.576, blue: 0.282),
       paperGrainOpacity: 0.0,
-      medalGold: Color(red: 0.961, green: 0.792, blue: 0.388),
+      medalGold: Color(red: 0.980, green: 0.839, blue: 0.478),
       medalGoldSurface: Color(red: 0.180, green: 0.149, blue: 0.102),
-      medalSilver: Color(red: 0.812, green: 0.847, blue: 0.890),
+      medalSilver: Color(red: 0.831, green: 0.867, blue: 0.910),
       medalSilverSurface: Color(red: 0.137, green: 0.165, blue: 0.239),
-      medalBronze: Color(red: 0.878, green: 0.659, blue: 0.451),
+      medalBronze: Color(red: 0.933, green: 0.745, blue: 0.561),
       medalBronzeSurface: Color(red: 0.180, green: 0.137, blue: 0.110),
       medalBronzeBorder: Color(red: 0.541, green: 0.396, blue: 0.263),
-      medalSlate: Color(red: 0.725, green: 0.761, blue: 0.816),
+      medalSlate: Color(red: 0.784, green: 0.820, blue: 0.875),
       medalSlateSurface: Color(red: 0.137, green: 0.157, blue: 0.220),
       medalSlateBorder: Color(red: 0.286, green: 0.322, blue: 0.400),
       chartInkStrong: Color(red: 0.937, green: 0.906, blue: 0.839),
@@ -289,6 +312,13 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
         : Color(red: 1.0, green: 1.0, blue: 1.0)
     }
 
+    /// Returns the paired WCAG AAA (`>= 7.0:1`) light ivory or deep espresso text color for any
+    /// custom curtain RGB clamped via `TintGamut`.
+    public func curtainContrastingInk(forRGB rgb: Int) -> Color {
+      let clamped = TintGamut.clampCurtainRGB(rgb)
+      return color(forRGB: TintGamut.curtainContrastingInkRGB(for: clamped))
+    }
+
     public func accessoryColor(for name: String) -> Color {
       if let preset = AccessoryPalette(rawValue: name) {
         return color(forRGB: preset.rgb)
@@ -303,7 +333,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
   }
 
   /// Independent visual finish for the Brass Pinwheel dial so players can mix & match any
-  /// Pinwheel Finish with any UI Chrome while keeping WCAG AA/AAA legibility guaranteed.
+  /// Pinwheel Finish with any UI Chrome while keeping strict WCAG AAA (`>= 7.0:1`) legibility.
   public struct PinwheelStyle: Equatable, Sendable {
     public let id: String
     public let activeWedgeFill: Color
@@ -342,16 +372,16 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       focusedWedgeFill: Color(red: 0.996, green: 0.953, blue: 0.918),
       lockedWedgeFill: Color(red: 0.945, green: 0.941, blue: 0.925),
       spokeStroke: Color(red: 0.267, green: 0.282, blue: 0.314).opacity(0.5),
-      focusedStroke: Color(red: 0.486, green: 0.176, blue: 0.031),
+      focusedStroke: Color(red: 0.451, green: 0.161, blue: 0.024),
       outerRimStroke: Color(red: 0.267, green: 0.282, blue: 0.314).opacity(0.55),
       innerFiligreeStroke: Color(red: 0.729, green: 0.714, blue: 0.682).opacity(0.75),
       activeArcStroke: Color(red: 0.188, green: 0.196, blue: 0.220),
       activeTitleInk: Color(red: 0.078, green: 0.082, blue: 0.094),
-      lockedTitleInk: Color(red: 0.376, green: 0.392, blue: 0.424),
-      metaInk: Color(red: 0.267, green: 0.282, blue: 0.314),
-      baseMetaInk: Color(red: 0.486, green: 0.176, blue: 0.031),
-      winInk: Color(red: 0.071, green: 0.447, blue: 0.212),
-      loseInk: Color(red: 0.725, green: 0.110, blue: 0.110),
+      lockedTitleInk: Color(red: 0.290, green: 0.306, blue: 0.333),
+      metaInk: Color(red: 0.235, green: 0.247, blue: 0.275),
+      baseMetaInk: Color(red: 0.451, green: 0.161, blue: 0.024),
+      winInk: Color(red: 0.047, green: 0.365, blue: 0.169),
+      loseInk: Color(red: 0.612, green: 0.086, blue: 0.086),
       castPillBackground: Color(red: 0.078, green: 0.082, blue: 0.094),
       castPillInk: Color(red: 1.0, green: 1.0, blue: 1.0),
       hubOuterFill: Color(red: 1.0, green: 1.0, blue: 1.0),
@@ -359,10 +389,10 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubInnerFill: Color(red: 0.910, green: 0.902, blue: 0.875).opacity(0.65),
       hubInnerStroke: Color(red: 0.188, green: 0.196, blue: 0.220),
       hubIconInk: Color(red: 0.078, green: 0.082, blue: 0.094),
-      hubHoldInk: Color(red: 0.486, green: 0.176, blue: 0.031),
+      hubHoldInk: Color(red: 0.451, green: 0.161, blue: 0.024),
       hubSparkleInk: Color(red: 0.188, green: 0.196, blue: 0.220),
-      jewelYouFill: Color(red: 0.651, green: 0.251, blue: 0.047),
-      jewelOppFill: Color(red: 0.094, green: 0.267, blue: 0.761),
+      jewelYouFill: Color(red: 0.541, green: 0.200, blue: 0.031),
+      jewelOppFill: Color(red: 0.082, green: 0.247, blue: 0.722),
       jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
       jewelBorder: Color(red: 1.0, green: 1.0, blue: 1.0)
     )
@@ -374,16 +404,16 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       focusedWedgeFill: Color(red: 0.969, green: 0.890, blue: 0.714),
       lockedWedgeFill: Color(red: 0.910, green: 0.867, blue: 0.776),
       spokeStroke: Color(red: 0.569, green: 0.424, blue: 0.165).opacity(0.70),
-      focusedStroke: Color(red: 0.451, green: 0.184, blue: 0.024),
+      focusedStroke: Color(red: 0.392, green: 0.153, blue: 0.016),
       outerRimStroke: Color(red: 0.569, green: 0.424, blue: 0.165),
       innerFiligreeStroke: Color(red: 0.745, green: 0.576, blue: 0.243),
       activeArcStroke: Color(red: 0.545, green: 0.376, blue: 0.075),
       activeTitleInk: Color(red: 0.118, green: 0.086, blue: 0.059),
-      lockedTitleInk: Color(red: 0.416, green: 0.345, blue: 0.247),
-      metaInk: Color(red: 0.294, green: 0.235, blue: 0.157),
-      baseMetaInk: Color(red: 0.451, green: 0.184, blue: 0.024),
-      winInk: Color(red: 0.063, green: 0.420, blue: 0.196),
-      loseInk: Color(red: 0.678, green: 0.110, blue: 0.110),
+      lockedTitleInk: Color(red: 0.294, green: 0.239, blue: 0.165),
+      metaInk: Color(red: 0.239, green: 0.188, blue: 0.122),
+      baseMetaInk: Color(red: 0.392, green: 0.153, blue: 0.016),
+      winInk: Color(red: 0.039, green: 0.333, blue: 0.149),
+      loseInk: Color(red: 0.549, green: 0.078, blue: 0.078),
       castPillBackground: Color(red: 0.180, green: 0.125, blue: 0.067),
       castPillInk: Color(red: 0.996, green: 0.969, blue: 0.894),
       hubOuterFill: Color(red: 0.980, green: 0.941, blue: 0.843),
@@ -391,10 +421,10 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubInnerFill: Color(red: 0.910, green: 0.816, blue: 0.596),
       hubInnerStroke: Color(red: 0.451, green: 0.306, blue: 0.055),
       hubIconInk: Color(red: 0.157, green: 0.110, blue: 0.059),
-      hubHoldInk: Color(red: 0.451, green: 0.184, blue: 0.024),
+      hubHoldInk: Color(red: 0.420, green: 0.165, blue: 0.020),
       hubSparkleInk: Color(red: 0.451, green: 0.306, blue: 0.055),
-      jewelYouFill: Color(red: 0.620, green: 0.251, blue: 0.043),
-      jewelOppFill: Color(red: 0.094, green: 0.255, blue: 0.690),
+      jewelYouFill: Color(red: 0.529, green: 0.200, blue: 0.031),
+      jewelOppFill: Color(red: 0.082, green: 0.235, blue: 0.659),
       jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
       jewelBorder: Color(red: 0.992, green: 0.969, blue: 0.910)
     )
@@ -402,8 +432,8 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public static let gildedOpera = PinwheelStyle(
       id: StageCatalog.gildedOperaPinwheelId,
       activeWedgeFill: Color(red: 0.118, green: 0.141, blue: 0.247),
-      baseWedgeFill: Color(red: 0.188, green: 0.165, blue: 0.137),
-      focusedWedgeFill: Color(red: 0.247, green: 0.196, blue: 0.118),
+      baseWedgeFill: Color(red: 0.173, green: 0.149, blue: 0.122),
+      focusedWedgeFill: Color(red: 0.212, green: 0.165, blue: 0.098),
       lockedWedgeFill: Color(red: 0.078, green: 0.090, blue: 0.165),
       spokeStroke: Color(red: 0.784, green: 0.624, blue: 0.298).opacity(0.65),
       focusedStroke: Color(red: 0.969, green: 0.808, blue: 0.427),
@@ -411,11 +441,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       innerFiligreeStroke: Color(red: 0.941, green: 0.788, blue: 0.443).opacity(0.75),
       activeArcStroke: Color(red: 0.957, green: 0.788, blue: 0.400),
       activeTitleInk: Color(red: 0.969, green: 0.945, blue: 0.890),
-      lockedTitleInk: Color(red: 0.627, green: 0.616, blue: 0.663),
-      metaInk: Color(red: 0.835, green: 0.784, blue: 0.690),
-      baseMetaInk: Color(red: 0.969, green: 0.808, blue: 0.471),
-      winInk: Color(red: 0.322, green: 0.875, blue: 0.569),
-      loseInk: Color(red: 1.000, green: 0.490, blue: 0.490),
+      lockedTitleInk: Color(red: 0.690, green: 0.682, blue: 0.725),
+      metaInk: Color(red: 0.863, green: 0.816, blue: 0.725),
+      baseMetaInk: Color(red: 0.988, green: 0.863, blue: 0.569),
+      winInk: Color(red: 0.412, green: 0.910, blue: 0.635),
+      loseInk: Color(red: 1.000, green: 0.620, blue: 0.620),
       castPillBackground: Color(red: 0.914, green: 0.745, blue: 0.365),
       castPillInk: Color(red: 0.067, green: 0.075, blue: 0.125),
       hubOuterFill: Color(red: 0.094, green: 0.110, blue: 0.196),
@@ -425,9 +455,9 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubIconInk: Color(red: 0.969, green: 0.945, blue: 0.890),
       hubHoldInk: Color(red: 0.969, green: 0.808, blue: 0.471),
       hubSparkleInk: Color(red: 0.941, green: 0.784, blue: 0.412),
-      jewelYouFill: Color(red: 0.878, green: 0.624, blue: 0.212),
-      jewelOppFill: Color(red: 0.231, green: 0.478, blue: 0.922),
-      jewelInk: Color(red: 0.067, green: 0.075, blue: 0.125),
+      jewelYouFill: Color(red: 0.902, green: 0.686, blue: 0.278),
+      jewelOppFill: Color(red: 0.486, green: 0.698, blue: 1.000),
+      jewelInk: Color(red: 0.055, green: 0.063, blue: 0.106),
       jewelBorder: Color(red: 0.118, green: 0.141, blue: 0.247)
     )
   }

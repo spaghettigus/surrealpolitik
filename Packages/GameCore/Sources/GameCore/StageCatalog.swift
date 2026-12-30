@@ -144,7 +144,30 @@ public struct StagePinwheelItem: Equatable, Hashable, Codable, Sendable, Identif
   }
 }
 
-/// One-tap full-stage preset combining all 5 stage & UI/UX slots cleanly.
+/// Data-driven catalog entry for unlockable top debate-prompt sign & banner styles.
+public struct StageSignStyleItem: Equatable, Hashable, Codable, Sendable, Identifiable {
+  public let id: String
+  public let displayName: String
+  public let shortLabel: String
+  public let subtitle: String
+  public let unlock: CosmeticUnlock
+
+  public init(
+    id: String,
+    displayName: String,
+    shortLabel: String,
+    subtitle: String,
+    unlock: CosmeticUnlock
+  ) {
+    self.id = id
+    self.displayName = displayName
+    self.shortLabel = shortLabel
+    self.subtitle = subtitle
+    self.unlock = unlock
+  }
+}
+
+/// One-tap full-stage preset combining all stage & UI/UX slots cleanly.
 public struct StagePreset: Equatable, Hashable, Codable, Sendable, Identifiable {
   public let id: String
   public let displayName: String
@@ -171,12 +194,15 @@ public struct StagePreset: Equatable, Hashable, Codable, Sendable, Identifiable 
 /// UI chrome, and Brass Pinwheel finishes.
 public enum StageCatalog {
   public static let standardBroadsheetId = "standard_broadsheet"
+  public static let parlorEmeraldId = "parlor_emerald"
   public static let midnightGrandOperaId = "midnight_grand_opera"
 
   public static let broadsheetLecternId = "broadsheet_lectern"
+  public static let speakeasyPodiumId = "speakeasy_podium"
   public static let grandOperaPodiumId = "grand_opera_podium"
 
   public static let parlorDaylightId = "parlor_daylight"
+  public static let emeraldGaslightId = "emerald_gaslight"
   public static let gildedFootlightsId = "gilded_footlights"
 
   public static let fineCottonChromeId = "fine_cotton"
@@ -187,6 +213,10 @@ public enum StageCatalog {
   public static let brassFiligreePinwheelId = "brass_filigree"
   public static let gildedOperaPinwheelId = "gilded_opera"
 
+  public static let hangingSignId = "hanging_sign"
+  public static let expandingCurtainSignId = "expanding_curtain"
+  public static let marqueeBannerSignId = "marquee_banner"
+
   public static let allThemes: [StageThemeItem] = [
     StageThemeItem(
       id: standardBroadsheetId,
@@ -195,6 +225,14 @@ public enum StageCatalog {
       subtitle: "Free base theater · Fine Cotton arch & engraved floorboards",
       unlock: .baseFree,
       isDarkBackdrop: false
+    ),
+    StageThemeItem(
+      id: parlorEmeraldId,
+      displayName: "Parlor Emerald Speakeasy",
+      shortLabel: "Speakeasy",
+      subtitle: "1920s Art Deco emerald velvet drapes, brass sunburst arch & inlaid walnut floor",
+      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 5),
+      isDarkBackdrop: true
     ),
     StageThemeItem(
       id: midnightGrandOperaId,
@@ -215,6 +253,13 @@ public enum StageCatalog {
       unlock: .baseFree
     ),
     StagePodiumItem(
+      id: speakeasyPodiumId,
+      displayName: "Speakeasy Brass Podium",
+      shortLabel: "Speakeasy",
+      subtitle: "Fluted emerald lacquer lectern, hammered brass trim & jazz ribbon mic",
+      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 5)
+    ),
+    StagePodiumItem(
       id: grandOperaPodiumId,
       displayName: "Grand Opera Podium",
       shortLabel: "Opera Podium",
@@ -232,11 +277,42 @@ public enum StageCatalog {
       unlock: .baseFree
     ),
     StageLightingItem(
+      id: emeraldGaslightId,
+      displayName: "Emerald Gaslight",
+      shortLabel: "Gaslight",
+      subtitle: "Warm 1920s speakeasy gaslight beams & rising champagne motes",
+      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 5)
+    ),
+    StageLightingItem(
       id: gildedFootlightsId,
       displayName: "Gilded Footlights",
       shortLabel: "Footlights",
       subtitle: "Warm theatrical footlight glow, twin beams & gold motes",
       unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 11)
+    ),
+  ]
+
+  public static let allSignStyles: [StageSignStyleItem] = [
+    StageSignStyleItem(
+      id: hangingSignId,
+      displayName: "Hanging Vaudeville Placard",
+      shortLabel: "Hanging Sign",
+      subtitle: "Brass-roped notched vaudeville debate placard",
+      unlock: .baseFree
+    ),
+    StageSignStyleItem(
+      id: expandingCurtainSignId,
+      displayName: "Expanding Pleated Curtain",
+      shortLabel: "Pleated Curtain",
+      subtitle: "Expanding pleated proscenium valance with gold bullion fringe",
+      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 4)
+    ),
+    StageSignStyleItem(
+      id: marqueeBannerSignId,
+      displayName: "Broadsheet Marquee Ribbon",
+      shortLabel: "Marquee Banner",
+      subtitle: "Swallowtail broadsheet marquee ribbon with Art Deco brass studs",
+      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 7)
     ),
   ]
 
@@ -298,14 +374,21 @@ public enum StageCatalog {
     StagePreset(
       id: standardBroadsheetId,
       displayName: "Standard Broadsheet Set",
-      shortLabel: "Broadsheet Set",
+      shortLabel: "Broadsheet",
       look: .standardBroadsheet,
       unlock: .baseFree
     ),
     StagePreset(
+      id: parlorEmeraldId,
+      displayName: "Parlor Emerald Speakeasy Set",
+      shortLabel: "Speakeasy",
+      look: .parlorEmeraldSpeakeasy,
+      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 8)
+    ),
+    StagePreset(
       id: midnightGrandOperaId,
       displayName: "Midnight Grand Opera Set",
-      shortLabel: "Grand Opera Set",
+      shortLabel: "Grand Opera",
       look: .midnightGrandOpera,
       unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 11)
     ),
@@ -331,6 +414,14 @@ public enum StageCatalog {
     allPinwheels.first { $0.id == id }
   }
 
+  public static func signStyle(id: String) -> StageSignStyleItem? {
+    allSignStyles.first { $0.id == id }
+  }
+
+  public static func isFreeBaseSignStyle(id: String) -> Bool {
+    signStyle(id: id)?.unlock.isFreeBase == true
+  }
+
   public static func isFreeBase(slot: StagePartSlot, id: String) -> Bool {
     switch slot {
     case .theme: theme(id: id)?.unlock.isFreeBase == true
@@ -342,16 +433,28 @@ public enum StageCatalog {
   }
 }
 
-/// Forward-compatible 5-slot player stage & UI/UX presentation configuration.
-/// Missing keys on decode default cleanly to Standard Broadsheet / Fine Cotton / Classic Vellum
-/// so older saves and payloads never break.
+/// Forward-compatible player stage & UI/UX presentation configuration.
+/// Strictly additive optional fields (`curtainColor`, `signStyleId`) decode cleanly from older
+/// saves and JSONB rows with zero database migrations.
 public struct StageLook: Equatable, Hashable, Codable, Sendable {
   public static let standardBroadsheet = StageLook(
     themeId: StageCatalog.standardBroadsheetId,
     podiumId: StageCatalog.broadsheetLecternId,
     lightingId: StageCatalog.parlorDaylightId,
     chromeId: StageCatalog.fineCottonChromeId,
-    pinwheelId: StageCatalog.classicVellumPinwheelId
+    pinwheelId: StageCatalog.classicVellumPinwheelId,
+    curtainColor: nil,
+    signStyleId: StageCatalog.hangingSignId
+  )
+
+  public static let parlorEmeraldSpeakeasy = StageLook(
+    themeId: StageCatalog.parlorEmeraldId,
+    podiumId: StageCatalog.speakeasyPodiumId,
+    lightingId: StageCatalog.emeraldGaslightId,
+    chromeId: StageCatalog.parchmentGildedChromeId,
+    pinwheelId: StageCatalog.brassFiligreePinwheelId,
+    curtainColor: 0x104A38,
+    signStyleId: StageCatalog.expandingCurtainSignId
   )
 
   public static let midnightGrandOpera = StageLook(
@@ -359,7 +462,9 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     podiumId: StageCatalog.grandOperaPodiumId,
     lightingId: StageCatalog.gildedFootlightsId,
     chromeId: StageCatalog.velvetPlaybillChromeId,
-    pinwheelId: StageCatalog.gildedOperaPinwheelId
+    pinwheelId: StageCatalog.gildedOperaPinwheelId,
+    curtainColor: nil,
+    signStyleId: StageCatalog.marqueeBannerSignId
   )
 
   public var themeId: String
@@ -367,19 +472,28 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
   public var lightingId: String
   public var chromeId: String
   public var pinwheelId: String
+  /// Optional custom curtain & proscenium fabric tint (`0xRRGGBB`), clamped to the WCAG AAA
+  /// (`>= 7.0:1`) curtain gamut via `TintGamut.clampCurtainRGB(_:)`. `nil` uses the theme's native art.
+  public var curtainColor: Int?
+  /// Unlockable top debate-prompt presentation style (`"hanging_sign"`, `"expanding_curtain"`, `"marquee_banner"`).
+  public var signStyleId: String
 
   public init(
     themeId: String = StageCatalog.standardBroadsheetId,
     podiumId: String = StageCatalog.broadsheetLecternId,
     lightingId: String = StageCatalog.parlorDaylightId,
     chromeId: String = StageCatalog.fineCottonChromeId,
-    pinwheelId: String = StageCatalog.classicVellumPinwheelId
+    pinwheelId: String = StageCatalog.classicVellumPinwheelId,
+    curtainColor: Int? = nil,
+    signStyleId: String = StageCatalog.hangingSignId
   ) {
     self.themeId = themeId
     self.podiumId = podiumId
     self.lightingId = lightingId
     self.chromeId = chromeId
     self.pinwheelId = pinwheelId
+    self.curtainColor = curtainColor
+    self.signStyleId = signStyleId
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -388,6 +502,8 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     case lightingId
     case chromeId
     case pinwheelId
+    case curtainColor
+    case signStyleId
   }
 
   public init(from decoder: any Decoder) throws {
@@ -407,6 +523,10 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     self.pinwheelId =
       try container.decodeIfPresent(String.self, forKey: .pinwheelId)
       ?? StageCatalog.classicVellumPinwheelId
+    self.curtainColor = try container.decodeIfPresent(Int.self, forKey: .curtainColor)
+    self.signStyleId =
+      try container.decodeIfPresent(String.self, forKey: .signStyleId)
+      ?? StageCatalog.hangingSignId
   }
 
   public func value(for slot: StagePartSlot) -> String {
@@ -429,7 +549,14 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     }
   }
 
-  /// Every unknown stage or UI part reported honestly for server validation without silent repair.
+  /// Validated custom curtain tint ready for rendering (clamped to WCAG AAA `>= 7.0:1`), or `nil`
+  /// when using the theme's native drapes.
+  public var resolvedCurtainRGB: Int? {
+    curtainColor.map { TintGamut.clampCurtainRGB($0) }
+  }
+
+  /// Every unknown stage or UI part (or out-of-gamut custom curtain tint) reported honestly for
+  /// server validation without silent repair.
   public var unknownParts: [String: String] {
     var issues: [String: String] = [:]
     if StageCatalog.theme(id: themeId) == nil {
@@ -447,6 +574,12 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     if StageCatalog.pinwheel(id: pinwheelId) == nil {
       issues["stage.pinwheel"] = pinwheelId
     }
+    if StageCatalog.signStyle(id: signStyleId) == nil {
+      issues["stage.signStyle"] = signStyleId
+    }
+    if let curtainColor, !TintGamut.isAllowedCurtainRGB(curtainColor) {
+      issues["stage.curtainColor"] = TintGamut.hexString(for: curtainColor)
+    }
     return issues
   }
 
@@ -454,8 +587,9 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
     unknownParts.isEmpty
   }
 
-  /// Replaces only unknown future stage part IDs with free defaults while preserving all known
-  /// free and Pass stage IDs intact so server ownership checks still catch unowned gear.
+  /// Replaces only unknown future stage part IDs or out-of-gamut curtain colors with safe defaults
+  /// while preserving all known free and Pass stage IDs intact so server ownership checks still catch
+  /// unowned gear.
   public func sanitizedForUnknownParts() -> StageLook {
     StageLook(
       themeId: StageCatalog.theme(id: themeId) != nil ? themeId : StageCatalog.standardBroadsheetId,
@@ -466,7 +600,10 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
       chromeId: StageCatalog.chrome(id: chromeId) != nil
         ? chromeId : StageCatalog.fineCottonChromeId,
       pinwheelId: StageCatalog.pinwheel(id: pinwheelId) != nil
-        ? pinwheelId : StageCatalog.classicVellumPinwheelId
+        ? pinwheelId : StageCatalog.classicVellumPinwheelId,
+      curtainColor: curtainColor.map { TintGamut.clampCurtainRGB($0) },
+      signStyleId: StageCatalog.signStyle(id: signStyleId) != nil
+        ? signStyleId : StageCatalog.hangingSignId
     )
   }
 
@@ -488,6 +625,10 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
 
   public var resolvedPinwheelForRendering: StagePinwheelItem {
     StageCatalog.pinwheel(id: pinwheelId) ?? StageCatalog.allPinwheels[0]
+  }
+
+  public var resolvedSignStyleForRendering: StageSignStyleItem {
+    StageCatalog.signStyle(id: signStyleId) ?? StageCatalog.allSignStyles[0]
   }
 
   /// Every equipped stage/UI unlock not currently owned under `entitlements`.
@@ -518,6 +659,11 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
       !PassProgressEngine.isOwned(unlock: w.unlock, entitlements: entitlements)
     {
       locked.append(w.unlock)
+    }
+    if let s = StageCatalog.signStyle(id: signStyleId),
+      !PassProgressEngine.isOwned(unlock: s.unlock, entitlements: entitlements)
+    {
+      locked.append(s.unlock)
     }
     return locked
   }
@@ -554,6 +700,11 @@ public struct StageLook: Equatable, Hashable, Codable, Sendable {
       !PassProgressEngine.isOwned(unlock: w.unlock, entitlements: entitlements)
     {
       unowned["stage.pinwheel"] = w.id
+    }
+    if let s = StageCatalog.signStyle(id: signStyleId),
+      !PassProgressEngine.isOwned(unlock: s.unlock, entitlements: entitlements)
+    {
+      unowned["stage.signStyle"] = s.id
     }
     return unowned
   }

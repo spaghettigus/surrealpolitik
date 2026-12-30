@@ -15,7 +15,7 @@ The package is small and stays flat. Files group like this:
 | `MatchState`, `MatchEvent`, `MatchReducer` | A match, what can happen to it (moves, timeouts, forfeits), and the one function that applies it. |
 | `TopicCategory`, `Prompts`, `AlignmentQuiz` | Categories, per-category bases, the turn schedule, and the written prompts and quiz questions. |
 | `ComputerOpponent` | The four computer strategies and the seeded random generator. |
-| `CandidateLook`, `CosmeticCatalog`, `TintGamut`, `StageCatalog`, `PassCatalog` | Extensible 9-slot mix-and-match look (`parts` + `emotes` + per-slot custom colors), integer `TintGamut` guardrails, modular 5-slot `StageLook` (theater, podium, lighting, UI chrome, pinwheel finish) + `StagePreset` sets, semi-annual 11-level Content Pass rules, and honest validation. |
+| `CandidateLook`, `CosmeticCatalog`, `TintGamut`, `StageCatalog`, `PassCatalog` | Extensible 9-slot mix-and-match look (`parts` + `emotes` + per-slot custom colors), integer `TintGamut` editorial & WCAG AAA (`>= 7.0:1`) curtain guardrails, modular `StageLook` (theater, podium, lighting, UI chrome, pinwheel finish, additive `curtainColor` & unlockable `signStyleId`) + `StagePreset` sets (`Standard Broadsheet`, `Parlor Emerald Speakeasy`, `Midnight Grand Opera`), semi-annual 11-level Content Pass rules, and honest validation. |
 
 Why the rules are fair, with the exact balance table, is in
 [docs/design.md](../../docs/design.md).

@@ -16,6 +16,7 @@ public struct PassHubView: View {
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init(
     model: PassViewModel,
@@ -179,6 +180,7 @@ public struct PassHubView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
       .frame(width: w, height: h)
+      .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: model.viewedSeasonId)
     }
     .task {
       await model.refresh()
@@ -255,6 +257,9 @@ public struct PassHubView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("pass.library.\(seasonId)")
+            .accessibilityLabel(
+              "\(title)\(isActiveEarning ? ", currently active pass" : (owns ? ", owned pass" : ""))"
+            )
             .accessibilityAddTraits(isViewed ? .isSelected : [])
           }
         }
@@ -368,6 +373,23 @@ public struct PassHubView: View {
           .foregroundStyle(theme.palette.youGoldDeep)
         }
       }
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel(
+        {
+          var base =
+            entitlement.ownsCompletion
+            ? "All \(season.maxLevel) levels unlocked, \(entitlement.earnedPoints) of \(season.capstonePoints) points"
+            : "Level \(effectiveLevel) of \(season.maxLevel), \(entitlement.earnedPoints) of \(season.capstonePoints) points, \(Int((progressFraction * 100).rounded())) percent complete"
+          if !entitlement.ownsPass && earnedLevel > 0 {
+            let levelWord = earnedLevel == 1 ? "level" : "levels"
+            base +=
+              model.status.purchasesEnabled
+              ? ". Banked \(earnedLevel) \(levelWord). Buying the Pass unlocks them immediately."
+              : ". Banked \(earnedLevel) \(levelWord) toward Season 1."
+          }
+          return base
+        }()
+      )
 
       Text(
         "Wins & losses earn equal points (+\(season.passPointsPerMatch) Pass · +\(season.basePointsPerMatch) free). Quits & practice earn 0. Cosmetic only: never affects Rating."

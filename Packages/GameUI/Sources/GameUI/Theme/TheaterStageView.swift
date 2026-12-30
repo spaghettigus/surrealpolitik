@@ -38,6 +38,12 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
   case broadsheetFloor = "broadsheet_floor_boards"
   case cottonPaperGrain = "cotton_paper_grain"
 
+  // Parlor Emerald Speakeasy theme parts (<= 1.2 MB combined)
+  case speakeasyArch = "speakeasy_arch_top"
+  case speakeasyCurtainLeft = "speakeasy_curtain_left"
+  case speakeasyCurtainRight = "speakeasy_curtain_right"
+  case speakeasyFloor = "speakeasy_floor_boards"
+
   // Midnight Grand Opera theme parts (<= 1.2 MB combined)
   case operaArch = "opera_arch_top"
   case operaCurtainLeft = "opera_curtain_left"
@@ -46,6 +52,7 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
 
   // Modular personal podiums (<= 80 KB each)
   case podiumBroadsheet = "podium_broadsheet_lectern"
+  case podiumSpeakeasy = "podium_speakeasy_brass"
   case podiumOpera = "podium_grand_opera"
 
   /// Production byte ceiling per complete modular stage theme (1.2 MB).
@@ -58,18 +65,22 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
     .cottonPaperGrain,
   ]
 
+  public static let speakeasyThemeAssets: [StageArtAsset] = [
+    .speakeasyArch, .speakeasyCurtainLeft, .speakeasyCurtainRight, .speakeasyFloor,
+  ]
+
   public static let operaThemeAssets: [StageArtAsset] = [
     .operaArch, .operaCurtainLeft, .operaCurtainRight, .operaFloor,
   ]
 
   public static let podiumAssets: [StageArtAsset] = [
-    .podiumBroadsheet, .podiumOpera,
+    .podiumBroadsheet, .podiumSpeakeasy, .podiumOpera,
   ]
 
   private static let cache: NSCache<NSString, UIImage> = {
     let store = NSCache<NSString, UIImage>()
-    store.countLimit = 14
-    store.totalCostLimit = 24 * 1024 * 1024
+    store.countLimit = 20
+    store.totalCostLimit = 28 * 1024 * 1024
     return store
   }()
   private static var decodedKeys: Set<String> = []
@@ -122,28 +133,48 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
   }
 
   public static func arch(for themeId: String) -> StageArtAsset {
-    themeId == StageCatalog.midnightGrandOperaId ? .operaArch : .broadsheetArch
+    switch themeId {
+    case StageCatalog.midnightGrandOperaId: .operaArch
+    case StageCatalog.parlorEmeraldId: .speakeasyArch
+    default: .broadsheetArch
+    }
   }
 
   public static func curtainLeft(for themeId: String) -> StageArtAsset {
-    themeId == StageCatalog.midnightGrandOperaId ? .operaCurtainLeft : .broadsheetCurtainLeft
+    switch themeId {
+    case StageCatalog.midnightGrandOperaId: .operaCurtainLeft
+    case StageCatalog.parlorEmeraldId: .speakeasyCurtainLeft
+    default: .broadsheetCurtainLeft
+    }
   }
 
   public static func curtainRight(for themeId: String) -> StageArtAsset {
-    themeId == StageCatalog.midnightGrandOperaId ? .operaCurtainRight : .broadsheetCurtainRight
+    switch themeId {
+    case StageCatalog.midnightGrandOperaId: .operaCurtainRight
+    case StageCatalog.parlorEmeraldId: .speakeasyCurtainRight
+    default: .broadsheetCurtainRight
+    }
   }
 
   public static func floor(for themeId: String) -> StageArtAsset {
-    themeId == StageCatalog.midnightGrandOperaId ? .operaFloor : .broadsheetFloor
+    switch themeId {
+    case StageCatalog.midnightGrandOperaId: .operaFloor
+    case StageCatalog.parlorEmeraldId: .speakeasyFloor
+    default: .broadsheetFloor
+    }
   }
 
   public static func podium(for podiumId: String) -> StageArtAsset {
-    podiumId == StageCatalog.grandOperaPodiumId ? .podiumOpera : .podiumBroadsheet
+    switch podiumId {
+    case StageCatalog.grandOperaPodiumId: .podiumOpera
+    case StageCatalog.speakeasyPodiumId: .podiumSpeakeasy
+    default: .podiumBroadsheet
+    }
   }
 }
 
 /// Native SwiftUI stage lighting & atmospheric effects rendered on a 30 Hz Canvas.
-/// Runs when Gilded Footlights are equipped and halts automatically under
+/// Runs when Gilded Footlights or Emerald Gaslight are equipped and halts automatically under
 /// `accessibilityReduceMotion`, backgrounded `scenePhase`, or covered overlays.
 public struct StageEffectsView: View {
   public let lightingId: String
@@ -171,9 +202,17 @@ public struct StageEffectsView: View {
     lightingId == StageCatalog.gildedFootlightsId
   }
 
+  private var isGaslight: Bool {
+    lightingId == StageCatalog.emeraldGaslightId
+  }
+
+  private var isAnimatedLighting: Bool {
+    isFootlights || isGaslight
+  }
+
   public var body: some View {
     Group {
-      if isFootlights && !reduceMotion && isActive && scenePhase == .active {
+      if isAnimatedLighting && !reduceMotion && isActive && scenePhase == .active {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
           Canvas { ctx, size in
             let t = context.date.timeIntervalSinceReferenceDate
@@ -228,6 +267,65 @@ public struct StageEffectsView: View {
         let twinkle = 0.38 + 0.44 * (0.5 + 0.5 * sin(phase * 1.3 + seed * 10.0))
         let rect = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
         ctx.fill(Path(ellipseIn: rect), with: .color(moteColor.opacity(twinkle)))
+      }
+    } else if isGaslight {
+      // 1. Warm 1920s speakeasy emerald-amber gaslight sconce beams
+      let sway = sin(phase * 0.42) * 11.0
+      drawCone(
+        &ctx,
+        topX: size.width * 0.22,
+        bottomX: size.width * 0.38 + sway,
+        size: size,
+        opacity: isDarkBackdrop ? 0.22 : 0.16,
+        color: theme.palette.gaslightBeamEmerald
+      )
+      drawCone(
+        &ctx,
+        topX: size.width * 0.78,
+        bottomX: size.width * 0.62 - sway,
+        size: size,
+        opacity: isDarkBackdrop ? 0.22 : 0.16,
+        color: theme.palette.gaslightMoteChampagne
+      )
+
+      // 2. Soft parlor sconce glow halo + rising champagne bubbles/motes
+      let glowRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.58)
+      ctx.fill(
+        Path(glowRect),
+        with: .radialGradient(
+          Gradient(colors: [
+            theme.palette.gaslightBeamEmerald.opacity(isDarkBackdrop ? 0.15 : 0.10),
+            Color.clear,
+          ]),
+          center: CGPoint(x: size.width * 0.5, y: size.height * 0.24),
+          startRadius: 8,
+          endRadius: max(size.width * 0.52, 200)
+        )
+      )
+
+      let bubbleColor = theme.palette.gaslightMoteChampagne
+      for idx in 0..<14 {
+        let seed = Double(idx) * 1.4142135
+        let baseX = (seed.truncatingRemainder(dividingBy: 1.0)) * 0.70 + 0.15
+        let driftX = cos(phase * (0.34 + Double(idx % 3) * 0.08) + seed * 5.0) * 10.0
+        let baseY = ((seed * 2.13).truncatingRemainder(dividingBy: 1.0)) * 0.44 + 0.08
+        let riseY = (phase * (0.014 + Double(idx % 4) * 0.004) + baseY).truncatingRemainder(
+          dividingBy: 0.46
+        )
+        let x = size.width * baseX + driftX
+        let y = size.height * (0.58 - riseY)
+        let radius = CGFloat(idx.isMultiple(of: 3) ? 2.6 : 1.7)
+        let shimmer = 0.42 + 0.42 * (0.5 + 0.5 * sin(phase * 1.6 + seed * 8.0))
+        let rect = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
+        if idx.isMultiple(of: 3) {
+          ctx.stroke(
+            Path(ellipseIn: rect),
+            with: .color(bubbleColor.opacity(shimmer)),
+            lineWidth: 1.0
+          )
+        } else {
+          ctx.fill(Path(ellipseIn: rect), with: .color(bubbleColor.opacity(shimmer)))
+        }
       }
     } else if isDarkBackdrop {
       // Static moonlit opera house ambient wash when Parlor Daylight is chosen on Grand Opera
@@ -395,10 +493,22 @@ public struct TheaterStageBackdrop: View {
       let curtainHeight: CGFloat = max(h * 0.72, h - archHeight * 0.42)
       let curtainFallbackW = theme.curtainWidth(for: route, containerWidth: w)
       let isDark = resolvedTheme.isDarkBackdrop
+      let isSpeakeasy = resolvedTheme.id == StageCatalog.parlorEmeraldId
+      let curtainDyeRGB = stageLook.resolvedCurtainRGB
 
       ZStack(alignment: .top) {
-        // 1. Modular backdrop base gradient (Fine Cotton archival paper vs. Midnight Grand Opera indigo)
-        if isDark {
+        // 1. Modular backdrop base gradient (Broadsheet paper, Parlor Emerald Speakeasy, or Midnight Grand Opera)
+        if isSpeakeasy {
+          LinearGradient(
+            colors: [
+              theme.palette.speakeasyTop,
+              theme.palette.speakeasyMid,
+              theme.palette.speakeasyBottom,
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+          )
+        } else if isDark {
           LinearGradient(
             colors: [
               theme.palette.operaNightTop,
@@ -428,7 +538,7 @@ public struct TheaterStageBackdrop: View {
             .allowsHitTesting(false)
         }
 
-        // 3. Native SwiftUI lighting & atmospheric effects (spotlights, footlights, golden dust motes)
+        // 3. Native SwiftUI lighting & atmospheric effects (spotlights, footlights, gaslight, motes)
         StageEffectsView(
           lightingId: stageLook.resolvedLightingForRendering.id,
           spotlightSide: spotlightSide,
@@ -444,19 +554,22 @@ public struct TheaterStageBackdrop: View {
               height: floorHeight ?? max(180, h * 0.24),
               stageThemeId: resolvedTheme.id,
               isFootlightsEnabled: stageLook.resolvedLightingForRendering.id
-                == StageCatalog.gildedFootlightsId
+                == StageCatalog.gildedFootlightsId,
+              lightingId: stageLook.resolvedLightingForRendering.id
             )
           }
         }
 
-        // 5. Full-bleed modular curtains flanking left & right edges
+        // 5. Full-bleed modular curtains flanking left & right edges (tinted by AAA curtainColor when set)
         HStack(alignment: .top, spacing: 0) {
           modularCurtain(
             asset: StageArtAsset.curtainLeft(for: resolvedTheme.id),
             isLeft: true,
             width: curtainW,
             height: curtainHeight,
-            fallbackWidth: curtainFallbackW
+            fallbackWidth: curtainFallbackW,
+            isDarkBase: isDark,
+            curtainDyeRGB: curtainDyeRGB
           )
           Spacer(minLength: 0)
           modularCurtain(
@@ -464,7 +577,9 @@ public struct TheaterStageBackdrop: View {
             isLeft: false,
             width: curtainW,
             height: curtainHeight,
-            fallbackWidth: curtainFallbackW
+            fallbackWidth: curtainFallbackW,
+            isDarkBase: isDark,
+            curtainDyeRGB: curtainDyeRGB
           )
         }
         .padding(.top, archHeight * 0.62)
@@ -491,13 +606,31 @@ public struct TheaterStageBackdrop: View {
             .allowsHitTesting(false)
         } else {
           Rectangle()
-            .fill(theme.palette.curtainRed)
+            .fill(
+              curtainDyeRGB.map { theme.palette.color(forRGB: $0) } ?? theme.palette.curtainRed
+            )
             .frame(width: w, height: archHeight * 0.5)
             .overlay(alignment: .bottom) {
               Rectangle()
                 .fill(theme.palette.hairline)
                 .frame(height: theme.metrics.hairlineWidth)
             }
+        }
+
+        // 7. Compact rival Debate Sign Style showcase preview inside CandidateShowcaseSheet
+        //    (uniquely calls TheaterStageBackdrop with route == .customizer && ignoresTopSafeArea)
+        if route == .customizer && ignoresTopSafeArea {
+          StageSignBannerView(
+            signStyleId: stageLook.resolvedSignStyleForRendering.id,
+            title: stageLook.resolvedSignStyleForRendering.shortLabel.uppercased(),
+            curtainColor: curtainDyeRGB,
+            isDarkBackdrop: isDark,
+            compact: true
+          )
+          .scaleEffect(0.84, anchor: .top)
+          .padding(.horizontal, max(24, curtainW * 0.62))
+          .padding(.top, 10)
+          .allowsHitTesting(false)
         }
 
         if dimmed {
@@ -516,10 +649,12 @@ public struct TheaterStageBackdrop: View {
     isLeft: Bool,
     width: CGFloat,
     height: CGFloat,
-    fallbackWidth: CGFloat
+    fallbackWidth: CGFloat,
+    isDarkBase: Bool,
+    curtainDyeRGB: Int?
   ) -> some View {
     if let img = StageArtAsset.image(for: asset) {
-      Image(uiImage: img)
+      let baseCurtain = Image(uiImage: img)
         .resizable()
         .aspectRatio(contentMode: .fill)
         .frame(
@@ -527,26 +662,47 @@ public struct TheaterStageBackdrop: View {
           alignment: isLeft ? .topLeading : .topTrailing
         )
         .clipped()
-        .mask {
-          LinearGradient(
-            stops: isLeft
-              ? [
-                .init(color: .black, location: 0.0),
-                .init(color: .black, location: 0.74),
-                .init(color: .clear, location: 1.0),
-              ]
-              : [
-                .init(color: .clear, location: 0.0),
-                .init(color: .black, location: 0.26),
-                .init(color: .black, location: 1.0),
-              ],
-            startPoint: .leading,
-            endPoint: .trailing
-          )
+
+      Group {
+        if let curtainDyeRGB {
+          let dye = theme.palette.color(forRGB: curtainDyeRGB)
+          let isDarkDye = TintGamut.curtainUsesLightInk(for: curtainDyeRGB)
+          ZStack {
+            baseCurtain
+              .saturation(0.10)
+              .brightness(isDarkBase ? (isDarkDye ? 0.24 : 0.44) : 0.0)
+              .contrast(isDarkBase ? 1.12 : 1.0)
+
+            dye
+              .frame(width: width, height: height)
+              .blendMode(.multiply)
+              .mask(baseCurtain)
+          }
+          .compositingGroup()
+        } else {
+          baseCurtain
         }
+      }
+      .mask {
+        LinearGradient(
+          stops: isLeft
+            ? [
+              .init(color: .black, location: 0.0),
+              .init(color: .black, location: 0.74),
+              .init(color: .clear, location: 1.0),
+            ]
+            : [
+              .init(color: .clear, location: 0.0),
+              .init(color: .black, location: 0.26),
+              .init(color: .black, location: 1.0),
+            ],
+          startPoint: .leading,
+          endPoint: .trailing
+        )
+      }
     } else {
       Rectangle()
-        .fill(theme.palette.curtainRed)
+        .fill(curtainDyeRGB.map { theme.palette.color(forRGB: $0) } ?? theme.palette.curtainRed)
         .frame(width: fallbackWidth, height: height)
         .overlay(alignment: isLeft ? .trailing : .leading) {
           Rectangle()
@@ -554,6 +710,339 @@ public struct TheaterStageBackdrop: View {
             .frame(width: theme.metrics.hairlineWidth)
         }
     }
+  }
+}
+
+/// Reusable unlockable Debate Sign & Banner chrome (`hanging_sign`, `expanding_curtain`,
+/// `marquee_banner`) powered directly by `StageLook.signStyleId` and `StageLook.curtainColor`.
+/// Guarantees strict WCAG AAA (`>= 7.0:1`) contrast across every native and custom dyed curtain.
+public struct StageSignBannerView: View {
+  public let signStyleId: String
+  public let title: String
+  public let subtitle: String?
+  public let curtainColor: Int?
+  public let isDarkBackdrop: Bool
+  public let compact: Bool
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(
+    signStyleId: String = StageCatalog.hangingSignId,
+    title: String,
+    subtitle: String? = nil,
+    curtainColor: Int? = nil,
+    isDarkBackdrop: Bool = false,
+    compact: Bool = false
+  ) {
+    self.signStyleId = signStyleId
+    self.title = title
+    self.subtitle = subtitle
+    self.curtainColor = curtainColor
+    self.isDarkBackdrop = isDarkBackdrop
+    self.compact = compact
+  }
+
+  private var clampedCurtainRGB: Int? {
+    curtainColor.map { TintGamut.clampCurtainRGB($0) }
+  }
+
+  private var resolvedStyleId: String {
+    StageCatalog.signStyle(id: signStyleId)?.id ?? StageCatalog.hangingSignId
+  }
+
+  public var body: some View {
+    let styleItem = StageCatalog.signStyle(id: resolvedStyleId) ?? StageCatalog.allSignStyles[0]
+
+    Group {
+      switch resolvedStyleId {
+      case StageCatalog.expandingCurtainSignId:
+        expandingCurtainBanner
+      case StageCatalog.marqueeBannerSignId:
+        marqueeRibbonBanner
+      default:
+        hangingPlacardBanner
+      }
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel(
+      subtitle.map { "\(styleItem.displayName): \(title), \($0)" }
+        ?? "\(styleItem.displayName): \(title)"
+    )
+    .accessibilityIdentifier("stage.signBanner.\(resolvedStyleId)")
+  }
+
+  private var bannerFill: Color {
+    if let rgb = clampedCurtainRGB {
+      return theme.palette.color(forRGB: rgb)
+    }
+    switch resolvedStyleId {
+    case StageCatalog.expandingCurtainSignId:
+      return isDarkBackdrop ? theme.palette.speakeasyMid : theme.palette.hudEspresso
+    case StageCatalog.marqueeBannerSignId:
+      return theme.palette.hudEspresso
+    default:
+      return theme.palette.vellumElevated
+    }
+  }
+
+  private var bannerInk: Color {
+    if let rgb = clampedCurtainRGB {
+      return theme.palette.curtainContrastingInk(forRGB: rgb)
+    }
+    switch resolvedStyleId {
+    case StageCatalog.expandingCurtainSignId:
+      return isDarkBackdrop
+        ? theme.palette.color(forRGB: TintGamut.curtainLightInkRGB) : theme.palette.inkOnDark
+    case StageCatalog.marqueeBannerSignId:
+      return theme.palette.inkOnDark
+    default:
+      return theme.palette.inkPrimary
+    }
+  }
+
+  private var bannerRule: Color {
+    if let rgb = clampedCurtainRGB {
+      return TintGamut.curtainUsesLightInk(for: rgb)
+        ? theme.palette.operaBrassRule : theme.palette.hudEspresso.opacity(0.65)
+    }
+    switch resolvedStyleId {
+    case StageCatalog.expandingCurtainSignId, StageCatalog.marqueeBannerSignId:
+      return theme.palette.operaBrassRule
+    default:
+      return theme.palette.doubleRule
+    }
+  }
+
+  // Style 1 (Free Base): Brass-roped notched vaudeville placard (Concept B)
+  private var hangingPlacardBanner: some View {
+    VStack(spacing: 0) {
+      HStack {
+        Rectangle()
+          .fill(theme.palette.operaBrassRule)
+          .frame(width: 1.5, height: compact ? 8 : 11)
+        Spacer(minLength: compact ? 76 : 110)
+        Rectangle()
+          .fill(theme.palette.operaBrassRule)
+          .frame(width: 1.5, height: compact ? 8 : 11)
+      }
+      .padding(.horizontal, compact ? 18 : 26)
+
+      bannerTextStack
+        .padding(.horizontal, compact ? 14 : 18)
+        .padding(.vertical, compact ? 5 : 7)
+        .background(bannerFill, in: NotchedPlacardShape(notch: compact ? 5 : 7))
+        .overlay {
+          NotchedPlacardShape(notch: compact ? 5 : 7)
+            .stroke(bannerRule, lineWidth: 1.4)
+        }
+        .overlay {
+          NotchedPlacardShape(notch: compact ? 4 : 5.5)
+            .stroke(bannerRule.opacity(0.65), lineWidth: 0.75)
+            .padding(3)
+        }
+        .overlay(alignment: .topLeading) {
+          Circle()
+            .fill(theme.palette.operaBrassRule)
+            .frame(width: 4.5, height: 4.5)
+            .offset(x: compact ? 16 : 24, y: -2)
+        }
+        .overlay(alignment: .topTrailing) {
+          Circle()
+            .fill(theme.palette.operaBrassRule)
+            .frame(width: 4.5, height: 4.5)
+            .offset(x: compact ? -16 : -24, y: -2)
+        }
+        .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
+    }
+    .fixedSize(horizontal: true, vertical: true)
+  }
+
+  private var usesLightBannerInk: Bool {
+    if let rgb = clampedCurtainRGB {
+      return TintGamut.curtainUsesLightInk(for: rgb)
+    }
+    switch resolvedStyleId {
+    case StageCatalog.expandingCurtainSignId:
+      return isDarkBackdrop ? true : !theme.isDarkChrome
+    case StageCatalog.marqueeBannerSignId:
+      return !theme.isDarkChrome
+    default:
+      return theme.isDarkChrome
+    }
+  }
+
+  // Style 2 (Pass Lv 4): Expanding pleated proscenium curtain valance with gold bullion fringe
+  private var expandingCurtainBanner: some View {
+    let lightInk = usesLightBannerInk
+    // Pleats only shift luminance AWAY from text ink so contrast stays >= 7.0:1 WCAG AAA
+    // even at the lightest dark-velvet or darkest light-drape gamut boundaries.
+    let pleatTint: Color = lightInk ? Color.black : Color.white
+    let strongPleatOpacity: Double = lightInk ? 0.10 : 0.18
+    let softPleatOpacity: Double = lightInk ? 0.04 : 0.07
+
+    return VStack(spacing: 0) {
+      // Brass curtain rod with end finials
+      HStack(spacing: 0) {
+        Circle()
+          .fill(theme.palette.operaBrassRule)
+          .frame(width: compact ? 6 : 7, height: compact ? 6 : 7)
+        Rectangle()
+          .fill(theme.palette.operaBrassRule)
+          .frame(height: 2.5)
+        Circle()
+          .fill(theme.palette.operaBrassRule)
+          .frame(width: compact ? 6 : 7, height: compact ? 6 : 7)
+      }
+
+      // Pleated fabric valance body
+      bannerTextStack
+        .padding(.horizontal, compact ? 18 : 24)
+        .padding(.vertical, compact ? 6 : 8)
+        .background {
+          ZStack {
+            UnevenRoundedRectangle(
+              topLeadingRadius: 2,
+              bottomLeadingRadius: compact ? 10 : 12,
+              bottomTrailingRadius: compact ? 10 : 12,
+              topTrailingRadius: 2
+            )
+            .fill(bannerFill)
+
+            // Polarity-matched vertical fabric pleats strictly preserving >= 7.0:1 WCAG AAA contrast
+            Canvas { ctx, size in
+              let pleatCount = 9
+              let step = size.width / CGFloat(pleatCount)
+              for idx in 0..<pleatCount {
+                let rect = CGRect(
+                  x: CGFloat(idx) * step, y: 0, width: step * 0.45, height: size.height)
+                ctx.fill(
+                  Path(rect),
+                  with: .color(
+                    pleatTint.opacity(idx.isMultiple(of: 2) ? strongPleatOpacity : softPleatOpacity)
+                  )
+                )
+              }
+            }
+            .clipShape(
+              UnevenRoundedRectangle(
+                topLeadingRadius: 2,
+                bottomLeadingRadius: compact ? 10 : 12,
+                bottomTrailingRadius: compact ? 10 : 12,
+                topTrailingRadius: 2
+              )
+            )
+          }
+        }
+        .overlay(alignment: .bottom) {
+          // Gold bullion fringe hem along lower curve
+          HStack(spacing: 4) {
+            ForEach(0..<(compact ? 11 : 15), id: \.self) { _ in
+              Capsule()
+                .fill(theme.palette.operaBrassRule)
+                .frame(width: 2.5, height: compact ? 4 : 5)
+            }
+          }
+          .offset(y: compact ? 2 : 2.5)
+        }
+        .overlay {
+          UnevenRoundedRectangle(
+            topLeadingRadius: 2,
+            bottomLeadingRadius: compact ? 10 : 12,
+            bottomTrailingRadius: compact ? 10 : 12,
+            topTrailingRadius: 2
+          )
+          .stroke(bannerRule, lineWidth: 1.2)
+        }
+        .shadow(color: .black.opacity(0.16), radius: 5, y: 2)
+    }
+    .fixedSize(horizontal: true, vertical: true)
+  }
+
+  // Style 3 (Pass Lv 7): Swallowtail broadsheet marquee ribbon with Art Deco brass studs
+  private var marqueeRibbonBanner: some View {
+    bannerTextStack
+      .padding(.horizontal, compact ? 22 : 28)
+      .padding(.vertical, compact ? 6 : 8)
+      .background(bannerFill, in: SwallowtailRibbonShape(tailDepth: compact ? 10 : 13))
+      .overlay {
+        SwallowtailRibbonShape(tailDepth: compact ? 10 : 13)
+          .stroke(bannerRule, lineWidth: 1.5)
+      }
+      .overlay(alignment: .leading) {
+        Circle()
+          .fill(theme.palette.operaBrassRule)
+          .frame(width: 4, height: 4)
+          .padding(.leading, compact ? 13 : 16)
+      }
+      .overlay(alignment: .trailing) {
+        Circle()
+          .fill(theme.palette.operaBrassRule)
+          .frame(width: 4, height: 4)
+          .padding(.trailing, compact ? 13 : 16)
+      }
+      .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+      .fixedSize(horizontal: true, vertical: true)
+  }
+
+  private var bannerTextStack: some View {
+    VStack(spacing: 1) {
+      Text(title)
+        .font(
+          compact
+            ? theme.typography.jewelBadge
+            : .system(.caption, design: .serif, weight: .bold)
+        )
+        .tracking(0.8)
+        .foregroundStyle(bannerInk)
+        .lineLimit(1)
+        .minimumScaleFactor(0.76)
+
+      if let subtitle {
+        Text(subtitle)
+          .font(theme.typography.jewelBadge)
+          .foregroundStyle(bannerInk)
+          .lineLimit(1)
+          .minimumScaleFactor(0.76)
+      }
+    }
+  }
+}
+
+/// Vaudeville notched-corner placard shape for `StageSignBannerView` (`hanging_sign`).
+nonisolated struct NotchedPlacardShape: Shape {
+  let notch: CGFloat
+
+  func path(in rect: CGRect) -> Path {
+    let n = min(notch, min(rect.width, rect.height) * 0.28)
+    var p = Path()
+    p.move(to: CGPoint(x: rect.minX + n, y: rect.minY))
+    p.addLine(to: CGPoint(x: rect.maxX - n, y: rect.minY))
+    p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + n))
+    p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - n))
+    p.addLine(to: CGPoint(x: rect.maxX - n, y: rect.maxY))
+    p.addLine(to: CGPoint(x: rect.minX + n, y: rect.maxY))
+    p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - n))
+    p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + n))
+    p.closeSubpath()
+    return p
+  }
+}
+
+/// Broadsheet swallowtail pennant ribbon shape for `StageSignBannerView` (`marquee_banner`).
+nonisolated struct SwallowtailRibbonShape: Shape {
+  let tailDepth: CGFloat
+
+  func path(in rect: CGRect) -> Path {
+    let d = min(tailDepth, rect.width * 0.16)
+    var p = Path()
+    p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+    p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+    p.addLine(to: CGPoint(x: rect.maxX - d, y: rect.midY))
+    p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+    p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+    p.addLine(to: CGPoint(x: rect.minX + d, y: rect.midY))
+    p.closeSubpath()
+    return p
   }
 }
 
@@ -845,6 +1334,7 @@ public struct StageFloorBand: View {
   public let horizontalInset: CGFloat
   public let stageThemeId: String
   public let isFootlightsEnabled: Bool
+  public let lightingId: String?
 
   @Environment(\.surrealpolitikTheme) private var theme
 
@@ -852,25 +1342,33 @@ public struct StageFloorBand: View {
     height: CGFloat = 46,
     horizontalInset: CGFloat = 0,
     stageThemeId: String = StageCatalog.standardBroadsheetId,
-    isFootlightsEnabled: Bool = false
+    isFootlightsEnabled: Bool = false,
+    lightingId: String? = nil
   ) {
     self.height = height
     self.horizontalInset = horizontalInset
     self.stageThemeId = stageThemeId
     self.isFootlightsEnabled = isFootlightsEnabled
+    self.lightingId = lightingId
   }
 
   public var body: some View {
-    let isOpera = stageThemeId == StageCatalog.midnightGrandOperaId
+    let isDarkTheme =
+      stageThemeId == StageCatalog.midnightGrandOperaId
+      || stageThemeId == StageCatalog.parlorEmeraldId
+    let isGaslight = lightingId == StageCatalog.emeraldGaslightId
+    let isFootlights = isFootlightsEnabled || lightingId == StageCatalog.gildedFootlightsId
 
     ZStack(alignment: .bottom) {
-      // Warm theatrical footlight up-glow anchored directly to the visible floorboards line
-      if isFootlightsEnabled {
+      // Warm theatrical footlight or speakeasy gaslight up-glow anchored to the floorboards line
+      if isFootlights || isGaslight {
         LinearGradient(
           colors: [
             Color.clear,
-            theme.palette.footlightGlowMid.opacity(isOpera ? 0.22 : 0.14),
-            theme.palette.footlightGlowBase.opacity(isOpera ? 0.36 : 0.22),
+            (isGaslight ? theme.palette.gaslightBeamEmerald : theme.palette.footlightGlowMid)
+              .opacity(isDarkTheme ? 0.22 : 0.14),
+            (isGaslight ? theme.palette.gaslightMoteChampagne : theme.palette.footlightGlowBase)
+              .opacity(isDarkTheme ? 0.34 : 0.22),
           ],
           startPoint: .top,
           endPoint: .bottom
@@ -890,7 +1388,7 @@ public struct StageFloorBand: View {
 
             Rectangle()
               .fill(
-                isOpera
+                isDarkTheme
                   ? theme.palette.operaBrassRule.opacity(0.55)
                   : theme.palette.stageBoardsLine.opacity(0.6)
               )

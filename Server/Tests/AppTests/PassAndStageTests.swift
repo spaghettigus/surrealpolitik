@@ -55,6 +55,25 @@ struct PassAndStageUnitTests {
     #expect(err1.unknownParts?["stage.theme"] == StageCatalog.midnightGrandOperaId)
     #expect(err1.unknownParts?["stage.podium"] == StageCatalog.grandOperaPodiumId)
     #expect(err1.unknownParts?["stage.lighting"] == StageCatalog.gildedFootlightsId)
+    #expect(err1.unknownParts?["stage.signStyle"] == StageCatalog.marqueeBannerSignId)
+
+    // Out-of-gamut custom curtainColor is forward-compatibly clamped to WCAG AAA by JoinQueueValidator
+    var midGrayCurtain = StageLook.standardBroadsheet
+    midGrayCurtain.curtainColor = 0x777777
+    let validation = JoinQueueValidator.validate(
+      JoinQueue(
+        bases: Fixtures.profile(.moderate).bases,
+        look: .boarMagnate,
+        stageLook: midGrayCurtain
+      )
+    )
+    if case .valid(_, _, let validatedStage) = validation {
+      let clamped = try #require(validatedStage.curtainColor)
+      #expect(TintGamut.isAllowedCurtainRGB(clamped))
+      #expect(clamped != 0x777777)
+    } else {
+      Issue.record("Expected forward-compatible clamped stageLook, got \(validation)")
+    }
 
     // Buying $2.99 Pass unlocks Instant Package (`gilded_fez`, `dramatic_faint`) immediately,
     // while Level 10 `charleston` and Level 11 Capstone stage stay refused until earned or Completed!
@@ -477,7 +496,9 @@ extension PostgresSuite {
           podiumId: StageCatalog.grandOperaPodiumId,
           lightingId: StageCatalog.gildedFootlightsId,
           chromeId: StageCatalog.velvetPlaybillChromeId,
-          pinwheelId: StageCatalog.gildedOperaPinwheelId
+          pinwheelId: StageCatalog.gildedOperaPinwheelId,
+          curtainColor: 0x104A38,
+          signStyleId: StageCatalog.marqueeBannerSignId
         )
 
         // Play 4 earlier matches on Standard Broadsheet and the 5th (latest) match on customStage

@@ -12,7 +12,10 @@ struct StageCatalogTests {
     #expect(StageLook.standardBroadsheet.lockedCount == 0)
 
     #expect(StageLook.midnightGrandOpera.isValid)
-    #expect(StageLook.midnightGrandOpera.lockedCount == 5)
+    #expect(StageLook.midnightGrandOpera.lockedCount == 6)
+
+    #expect(StageLook.parlorEmeraldSpeakeasy.isValid)
+    #expect(StageLook.parlorEmeraldSpeakeasy.lockedCount == 6)
 
     let lv6Entitlement = [
       PassCatalog.season1Id: PassEntitlement(
@@ -44,6 +47,101 @@ struct StageCatalogTests {
       )
     ]
     #expect(StageLook.midnightGrandOpera.lockedStageUnlocks(entitlements: lv11Entitlement).isEmpty)
+
+    let lv8Entitlement = [
+      PassCatalog.season1Id: PassEntitlement(
+        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 6_600
+      )
+    ]
+    #expect(
+      StageLook.parlorEmeraldSpeakeasy.lockedStageUnlocks(entitlements: lv8Entitlement).isEmpty)
+  }
+
+  @Test(
+    "TintGamut curtain gamut guarantees WCAG AAA (>= 7.0:1) contrast for all curated and clamped RGBs"
+  )
+  func curtainGamutGuaranteesWCAGAAA() {
+    // Every curated curtain swatch is strictly allowed and >= 7.0:1 AAA (in fact >= 9.0:1)
+    #expect(CandidateColorSwatch.curatedCurtainSwatches.count == 12)
+    for swatch in CandidateColorSwatch.curatedCurtainSwatches {
+      #expect(
+        TintGamut.isAllowedCurtainRGB(swatch.rgb),
+        "Curated swatch \(swatch.id) must pass curtain gamut")
+      #expect(TintGamut.clampCurtainRGB(swatch.rgb) == swatch.rgb)
+      let ink = TintGamut.curtainContrastingInkRGB(for: swatch.rgb)
+      let contrast = TintGamut.wcagContrastMilli(fg: ink, bg: swatch.rgb)
+      #expect(contrast >= 7_000, "Curated swatch \(swatch.id) contrast \(contrast) < 7000")
+    }
+
+    // Extremes, mid-gray dead zone, and saturated neons all clamp deterministically into AAA (>= 7.0:1)
+    let probes: [Int] = [
+      0x000000, 0x050505, 0xFFFFFF, 0xFAFAFA, 0x808080, 0x777777, 0x999999,
+      0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0xFF7700,
+      0x5588AA, 0xAA6644, 0x66AA55, 0x9955CC, 0xCC4466, 0x337766,
+    ]
+    for raw in probes {
+      let clamped = TintGamut.clampCurtainRGB(raw)
+      #expect(
+        TintGamut.isAllowedCurtainRGB(clamped),
+        "Clamped \(TintGamut.hexString(for: clamped)) from \(TintGamut.hexString(for: raw)) must be allowed"
+      )
+      #expect(TintGamut.clampCurtainRGB(clamped) == clamped, "Clamp must be idempotent")
+      let ink = TintGamut.curtainContrastingInkRGB(for: clamped)
+      let contrast = TintGamut.wcagContrastMilli(fg: ink, bg: clamped)
+      #expect(contrast >= 7_000, "Clamped \(TintGamut.hexString(for: clamped)) contrast < 7.0:1")
+    }
+
+    // Sweep HSL mixer across all hues, saturations, and lightness steps
+    for h in stride(from: 0, to: 360, by: 30) {
+      for s in [0, 35, 70, 100] {
+        for l in [0, 15, 35, 50, 65, 85, 100] {
+          let rgb = TintGamut.clampedCurtainRGB(
+            hueDegrees: h, saturationPercent: s, lightnessPercent: l)
+          #expect(TintGamut.isAllowedCurtainRGB(rgb))
+          let ink = TintGamut.curtainContrastingInkRGB(for: rgb)
+          #expect(TintGamut.wcagContrastMilli(fg: ink, bg: rgb) >= 7_000)
+        }
+      }
+    }
+  }
+
+  @Test(
+    "StageLook decodes legacy 5-key JSON cleanly with zero migration and validates signStyle + curtainColor"
+  )
+  func additiveCurtainAndSignStyleBackwardCompatibility() throws {
+    let legacyJSON = """
+      {"themeId":"midnight_grand_opera","podiumId":"grand_opera_podium","lightingId":"gilded_footlights","chromeId":"velvet_playbill","pinwheelId":"gilded_opera"}
+      """
+    let decoded = try JSONDecoder().decode(StageLook.self, from: Data(legacyJSON.utf8))
+    #expect(decoded.themeId == StageCatalog.midnightGrandOperaId)
+    #expect(decoded.curtainColor == nil)
+    #expect(decoded.signStyleId == StageCatalog.hangingSignId)
+    #expect(decoded.isValid)
+
+    // Mid-gray 0x808080 fails AAA curtain gamut and unknown sign style is reported honestly
+    let invalid = StageLook(
+      curtainColor: 0x808080,
+      signStyleId: "neon_billboard"
+    )
+    #expect(!invalid.isValid)
+    #expect(invalid.unknownParts["stage.curtainColor"] == "#808080")
+    #expect(invalid.unknownParts["stage.signStyle"] == "neon_billboard")
+
+    let sanitized = invalid.sanitizedForUnknownParts()
+    #expect(sanitized.isValid)
+    #expect(sanitized.signStyleId == StageCatalog.hangingSignId)
+    #expect(sanitized.curtainColor.map { TintGamut.isAllowedCurtainRGB($0) } == true)
+
+    // Unowned unlockable sign style is caught by unownedStageReasons
+    let lockedSign = StageLook(signStyleId: StageCatalog.expandingCurtainSignId)
+    #expect(
+      lockedSign.unownedStageReasons()["stage.signStyle"] == StageCatalog.expandingCurtainSignId)
+    let lv4 = [
+      PassCatalog.season1Id: PassEntitlement(
+        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 2_600
+      )
+    ]
+    #expect(lockedSign.unownedStageReasons(entitlements: lv4).isEmpty)
   }
 
   @Test("StageLook decodes partial/empty JSON with defaults and reports unknown IDs honestly")

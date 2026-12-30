@@ -54,12 +54,35 @@ struct PassViewModelTests {
   }
 
   @Test(
-    "Catalog-derived reward lists include Instant Package and Level 11 Midnight Grand Opera Capstone"
+    "Catalog-derived reward lists include Instant Package, Speakeasy & Sign Styles, and Level 11 Capstone"
   )
   func catalogDerivedRewardsIncludeInstantAndCapstone() {
     let instant = PassViewModel.instantPackageRewards(for: PassCatalog.season1Id)
     #expect(instant.contains { $0.title == "Gilded Campaign Fez" })
     #expect(instant.contains { $0.title == "Dramatic Opera Swoon" })
+
+    let lv3 = PassViewModel.rewards(forLevel: 3, in: PassCatalog.season1Id)
+    #expect(lv3.contains { $0.title == "Brass Pince-Nez" })
+
+    let lv4 = PassViewModel.rewards(forLevel: 4, in: PassCatalog.season1Id)
+    #expect(
+      lv4.contains { $0.title == "Expanding Pleated Curtain" && $0.category == "Debate Sign" })
+
+    let lv5 = PassViewModel.rewards(forLevel: 5, in: PassCatalog.season1Id)
+    #expect(lv5.contains { $0.title == "Parlor Emerald Speakeasy" })
+    #expect(lv5.contains { $0.title == "Speakeasy Brass Podium" })
+    #expect(lv5.contains { $0.title == "Emerald Gaslight" })
+    #expect(lv5.contains { $0.title == "Speakeasy Shimmy" })
+
+    let lv7 = PassViewModel.rewards(forLevel: 7, in: PassCatalog.season1Id)
+    #expect(
+      lv7.contains { $0.title == "Broadsheet Marquee Ribbon" && $0.category == "Debate Sign" })
+
+    let lv9 = PassViewModel.rewards(forLevel: 9, in: PassCatalog.season1Id)
+    #expect(lv9.contains { $0.title == "Speakeasy Skeleton Key" })
+
+    let lv10 = PassViewModel.rewards(forLevel: 10, in: PassCatalog.season1Id)
+    #expect(lv10.contains { $0.title == "Velvet Opera Crown" })
 
     let capstone = PassViewModel.rewards(forLevel: 11, in: PassCatalog.season1Id)
     #expect(capstone.contains { $0.title == "Midnight Grand Opera" && $0.isCapstone })
@@ -448,8 +471,20 @@ struct PassViewModelTests {
     }
     #expect(flow.activeWardrobeStageLook == .midnightGrandOpera)
     #expect(flow.playerStageLook == .standardBroadsheet)
-    #expect(flow.previewedLockedStageCount == 5)
+    #expect(flow.previewedLockedStageCount == 6)
     #expect(flow.currentStageLook == .midnightGrandOpera)
+
+    // Previewing Parlor Emerald Speakeasy (Lv 8 preset with custom AAA curtain tint + pleated curtain sign)
+    if let speakeasyPreset = StageCatalog.allPresets.first(where: {
+      $0.id == StageCatalog.parlorEmeraldId
+    }) {
+      flow.applyStagePreset(speakeasyPreset)
+    }
+    #expect(flow.activeWardrobeStageLook == .parlorEmeraldSpeakeasy)
+    #expect(flow.activeWardrobeStageLook.curtainColor == 0x104A38)
+    #expect(flow.activeWardrobeStageLook.signStyleId == StageCatalog.expandingCurtainSignId)
+    #expect(flow.playerStageLook == .standardBroadsheet)
+    #expect(flow.previewedLockedStageCount == 6)
 
     flow.revertLockedWardrobePreview()
     #expect(flow.activeWardrobeStageLook == .standardBroadsheet)
@@ -522,7 +557,7 @@ struct PassViewModelTests {
   }
 
   @Test(
-    "All 3 UI Chrome palettes and all 3 independent Pinwheel finishes meet WCAG AA (>= 4.5:1) contrast"
+    "All 3 UI Chrome palettes, all 3 Pinwheel finishes, and TintGamut custom curtains meet strict WCAG AAA (>= 7.0:1) contrast"
   )
   func chromeAndPinwheelThemesMeetWCAGContrast() {
     func relativeLuminance(_ color: SwiftUI.Color) -> Double {
@@ -533,7 +568,7 @@ struct PassViewModelTests {
       UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
       func linear(_ c: CGFloat) -> Double {
         let v = Double(max(0, min(1, c)))
-        return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
       }
       return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
     }
@@ -544,6 +579,8 @@ struct PassViewModelTests {
       return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
     }
 
+    let aaaNormal = 7.0
+
     let palettes: [(String, SurrealpolitikTheme.Palette)] = [
       ("fineCotton", .lightSurrealTheater),
       ("parchmentGilded", .parchmentGildedTheater),
@@ -551,29 +588,80 @@ struct PassViewModelTests {
     ]
     for (name, p) in palettes {
       #expect(
-        contrastRatio(p.inkPrimary, on: p.vellumSheet) >= 4.5,
+        contrastRatio(p.inkPrimary, on: p.vellumSheet) >= aaaNormal,
         "\(name) inkPrimary on vellumSheet")
       #expect(
-        contrastRatio(p.inkPrimary, on: p.vellumElevated) >= 4.5,
+        contrastRatio(p.inkPrimary, on: p.vellumElevated) >= aaaNormal,
         "\(name) inkPrimary on vellumElevated")
       #expect(
-        contrastRatio(p.inkSecondary, on: p.vellumSheet) >= 4.5,
+        contrastRatio(p.inkPrimary, on: p.youGoldSurface) >= aaaNormal,
+        "\(name) inkPrimary on youGoldSurface")
+      #expect(
+        contrastRatio(p.inkPrimary, on: p.oppCobaltSurface) >= aaaNormal,
+        "\(name) inkPrimary on oppCobaltSurface")
+      #expect(
+        contrastRatio(p.inkSecondary, on: p.vellumSheet) >= aaaNormal,
         "\(name) inkSecondary on vellumSheet")
       #expect(
-        contrastRatio(p.inkSecondary, on: p.vellumElevated) >= 4.5,
+        contrastRatio(p.inkSecondary, on: p.vellumElevated) >= aaaNormal,
         "\(name) inkSecondary on vellumElevated")
       #expect(
-        contrastRatio(p.inkOnDark, on: p.hudEspresso) >= 4.5,
+        contrastRatio(p.inkMuted, on: p.vellumSheet) >= aaaNormal,
+        "\(name) inkMuted on vellumSheet")
+      #expect(
+        contrastRatio(p.inkMuted, on: p.vellumElevated) >= aaaNormal,
+        "\(name) inkMuted on vellumElevated")
+      #expect(
+        contrastRatio(p.inkMuted, on: p.youGoldSurface) >= aaaNormal,
+        "\(name) inkMuted on youGoldSurface")
+      #expect(
+        contrastRatio(p.inkOnDark, on: p.hudEspresso) >= aaaNormal,
         "\(name) inkOnDark on hudEspresso CTA")
       #expect(
-        contrastRatio(p.winEmerald, on: p.vellumElevated) >= 4.5,
+        contrastRatio(p.youGold, on: p.vellumSheet) >= aaaNormal,
+        "\(name) youGold on vellumSheet")
+      #expect(
+        contrastRatio(p.youGold, on: p.vellumElevated) >= aaaNormal,
+        "\(name) youGold on vellumElevated")
+      #expect(
+        contrastRatio(p.youGoldDeep, on: p.youGoldSurface) >= aaaNormal,
+        "\(name) youGoldDeep on youGoldSurface")
+      #expect(
+        contrastRatio(p.oppCobalt, on: p.vellumElevated) >= aaaNormal,
+        "\(name) oppCobalt on vellumElevated")
+      #expect(
+        contrastRatio(p.oppCobaltDeep, on: p.oppCobaltSurface) >= aaaNormal,
+        "\(name) oppCobaltDeep on oppCobaltSurface")
+      #expect(
+        contrastRatio(p.winEmerald, on: p.vellumSheet) >= aaaNormal,
+        "\(name) winEmerald on vellumSheet")
+      #expect(
+        contrastRatio(p.winEmerald, on: p.vellumElevated) >= aaaNormal,
         "\(name) winEmerald on vellumElevated")
       #expect(
-        contrastRatio(p.loseCrimson, on: p.vellumElevated) >= 4.5,
+        contrastRatio(p.loseCrimson, on: p.vellumSheet) >= aaaNormal,
+        "\(name) loseCrimson on vellumSheet")
+      #expect(
+        contrastRatio(p.loseCrimson, on: p.vellumElevated) >= aaaNormal,
         "\(name) loseCrimson on vellumElevated")
       #expect(
-        contrastRatio(p.youGoldDeep, on: p.youGoldSurface) >= 4.5,
-        "\(name) youGoldDeep on youGoldSurface")
+        contrastRatio(p.urgentCrimson, on: p.vellumSheet) >= aaaNormal,
+        "\(name) urgentCrimson on vellumSheet")
+      #expect(
+        contrastRatio(p.urgentCrimson, on: p.vellumElevated) >= aaaNormal,
+        "\(name) urgentCrimson on vellumElevated")
+      #expect(
+        contrastRatio(p.medalGold, on: p.medalGoldSurface) >= aaaNormal,
+        "\(name) medalGold on medalGoldSurface")
+      #expect(
+        contrastRatio(p.medalSilver, on: p.medalSilverSurface) >= aaaNormal,
+        "\(name) medalSilver on medalSilverSurface")
+      #expect(
+        contrastRatio(p.medalBronze, on: p.medalBronzeSurface) >= aaaNormal,
+        "\(name) medalBronze on medalBronzeSurface")
+      #expect(
+        contrastRatio(p.medalSlate, on: p.medalSlateSurface) >= aaaNormal,
+        "\(name) medalSlate on medalSlateSurface")
     }
 
     let pinwheels: [(String, SurrealpolitikTheme.PinwheelStyle)] = [
@@ -583,29 +671,169 @@ struct PassViewModelTests {
     ]
     for (name, pw) in pinwheels {
       #expect(
-        contrastRatio(pw.activeTitleInk, on: pw.activeWedgeFill) >= 4.5,
+        contrastRatio(pw.activeTitleInk, on: pw.activeWedgeFill) >= aaaNormal,
         "\(name) activeTitleInk on activeWedgeFill")
       #expect(
-        contrastRatio(pw.activeTitleInk, on: pw.focusedWedgeFill) >= 4.5,
+        contrastRatio(pw.activeTitleInk, on: pw.baseWedgeFill) >= aaaNormal,
+        "\(name) activeTitleInk on baseWedgeFill")
+      #expect(
+        contrastRatio(pw.activeTitleInk, on: pw.focusedWedgeFill) >= aaaNormal,
         "\(name) activeTitleInk on focusedWedgeFill")
       #expect(
-        contrastRatio(pw.lockedTitleInk, on: pw.lockedWedgeFill) >= 4.5,
+        contrastRatio(pw.lockedTitleInk, on: pw.lockedWedgeFill) >= aaaNormal,
         "\(name) lockedTitleInk on lockedWedgeFill")
       #expect(
-        contrastRatio(pw.castPillInk, on: pw.castPillBackground) >= 4.5,
+        contrastRatio(pw.metaInk, on: pw.activeWedgeFill) >= aaaNormal,
+        "\(name) metaInk on activeWedgeFill")
+      #expect(
+        contrastRatio(pw.metaInk, on: pw.focusedWedgeFill) >= aaaNormal,
+        "\(name) metaInk on focusedWedgeFill")
+      #expect(
+        contrastRatio(pw.baseMetaInk, on: pw.baseWedgeFill) >= aaaNormal,
+        "\(name) baseMetaInk on baseWedgeFill")
+      #expect(
+        contrastRatio(pw.castPillInk, on: pw.castPillBackground) >= aaaNormal,
         "\(name) castPillInk on castPillBackground")
       #expect(
-        contrastRatio(pw.winInk, on: pw.activeWedgeFill) >= 4.5,
+        contrastRatio(pw.winInk, on: pw.activeWedgeFill) >= aaaNormal,
         "\(name) winInk on activeWedgeFill")
       #expect(
-        contrastRatio(pw.loseInk, on: pw.activeWedgeFill) >= 4.5,
+        contrastRatio(pw.winInk, on: pw.focusedWedgeFill) >= aaaNormal,
+        "\(name) winInk on focusedWedgeFill")
+      #expect(
+        contrastRatio(pw.loseInk, on: pw.activeWedgeFill) >= aaaNormal,
         "\(name) loseInk on activeWedgeFill")
       #expect(
-        contrastRatio(pw.jewelInk, on: pw.jewelYouFill) >= 4.5,
+        contrastRatio(pw.loseInk, on: pw.focusedWedgeFill) >= aaaNormal,
+        "\(name) loseInk on focusedWedgeFill")
+      #expect(
+        contrastRatio(pw.hubIconInk, on: pw.hubOuterFill) >= aaaNormal,
+        "\(name) hubIconInk on hubOuterFill")
+      #expect(
+        contrastRatio(pw.hubHoldInk, on: pw.hubOuterFill) >= aaaNormal,
+        "\(name) hubHoldInk on hubOuterFill")
+      #expect(
+        contrastRatio(pw.jewelInk, on: pw.jewelYouFill) >= aaaNormal,
         "\(name) jewelInk on jewelYouFill")
       #expect(
-        contrastRatio(pw.jewelInk, on: pw.jewelOppFill) >= 4.5,
+        contrastRatio(pw.jewelInk, on: pw.jewelOppFill) >= aaaNormal,
         "\(name) jewelInk on jewelOppFill")
+    }
+
+    // Verify every curated curtain swatch AND HSL mixer sweep meets strict WCAG AAA (>= 7.0:1)
+    let palette = SurrealpolitikTheme.Palette.lightSurrealTheater
+    for swatch in CandidateColorSwatch.curatedCurtainSwatches {
+      let bg = palette.color(forRGB: swatch.rgb)
+      let fg = palette.curtainContrastingInk(forRGB: swatch.rgb)
+      #expect(
+        contrastRatio(fg, on: bg) >= aaaNormal,
+        "Curated curtain swatch \(swatch.id) must meet WCAG AAA (>= 7.0:1)")
+    }
+    for hue in stride(from: 0, to: 360, by: 30) {
+      for lightness in [12, 24, 42, 55, 72, 84] {
+        for sat in [20, 75] {
+          let clamped = TintGamut.clampedCurtainRGB(
+            hueDegrees: hue, saturationPercent: sat, lightnessPercent: lightness)
+          let bg = palette.color(forRGB: clamped)
+          let fg = palette.curtainContrastingInk(forRGB: clamped)
+          #expect(
+            contrastRatio(fg, on: bg) >= aaaNormal,
+            "Clamped curtain HSL(\(hue),\(sat),\(lightness)) -> \(TintGamut.hexString(for: clamped)) must meet WCAG AAA"
+          )
+        }
+      }
+    }
+
+    // M6 regression: verify polarity-matched pleated banner overlays strictly maintain >= 7.0:1 AAA
+    // even at the darkest light-drape boundary (#A2A2A2 + white 18% pleat) and lightest dark-velvet boundary (#4A4A4A + black 10% pleat)
+    let boundaryLight = TintGamut.clampCurtainRGB(0xA2A2A2)
+    let cL = TintGamut.channels(boundaryLight)
+    let lightPleatBg = SwiftUI.Color(
+      red: (Double(cL.r) / 255.0) * 0.82 + 0.18,
+      green: (Double(cL.g) / 255.0) * 0.82 + 0.18,
+      blue: (Double(cL.b) / 255.0) * 0.82 + 0.18
+    )
+    #expect(
+      contrastRatio(palette.curtainContrastingInk(forRGB: boundaryLight), on: lightPleatBg)
+        >= aaaNormal,
+      "Light pleated drape boundary must preserve WCAG AAA contrast"
+    )
+
+    let boundaryDark = TintGamut.clampCurtainRGB(0x4A4A4A)
+    let cD = TintGamut.channels(boundaryDark)
+    let darkPleatBg = SwiftUI.Color(
+      red: (Double(cD.r) / 255.0) * 0.90,
+      green: (Double(cD.g) / 255.0) * 0.90,
+      blue: (Double(cD.b) / 255.0) * 0.90
+    )
+    #expect(
+      contrastRatio(palette.curtainContrastingInk(forRGB: boundaryDark), on: darkPleatBg)
+        >= aaaNormal,
+      "Dark pleated velvet boundary must preserve WCAG AAA contrast"
+    )
+  }
+
+  @Test(
+    "C1 & M2 regression: StageWardrobePersistenceGuard blocks unowned signStyle persistence after partial preset revert and bimodal bands stay distinct"
+  )
+  func curtainPersistenceGuardBlocksUnownedSignStyleAndBandsStayDistinct() {
+    let flow = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer()
+    )
+    flow.openCustomizer()
+
+    // Reproduce exact C1 sequence on a free account:
+    // 1. Tap Speakeasy preset (starts locked preview including expanding_curtain Lv 4)
+    if let speakeasy = StageCatalog.allPresets.first(where: {
+      $0.id == StageCatalog.parlorEmeraldId
+    }) {
+      flow.applyStagePreset(speakeasy)
+    }
+    // 2. Tap free options in all 5 StagePartSlots -> preview stays non-nil only because signStyleId is locked!
+    flow.selectStagePart(StageCatalog.standardBroadsheetId, for: .theme)
+    flow.selectStagePart(StageCatalog.broadsheetLecternId, for: .podium)
+    flow.selectStagePart(StageCatalog.parlorDaylightId, for: .lighting)
+    flow.selectStagePart(StageCatalog.fineCottonChromeId, for: .chrome)
+    flow.selectStagePart(StageCatalog.classicVellumPinwheelId, for: .pinwheel)
+    #expect(flow.activeWardrobeStageLook.signStyleId == StageCatalog.expandingCurtainSignId)
+
+    // 3. Apply a custom curtain swatch via StageWardrobePersistenceGuard ->
+    //    must strip unowned expanding_curtain into previewLockedSignStyleId and NEVER save it to playerStageLook!
+    let resolution = StageWardrobePersistenceGuard.stageLookForCurtainChange(
+      activeStage: flow.activeWardrobeStageLook,
+      savedStage: flow.playerStageLook,
+      newCurtainRGB: 0x6A1624,
+      entitlements: flow.passEntitlements
+    )
+    #expect(resolution.previewLockedSignStyleId == StageCatalog.expandingCurtainSignId)
+    #expect(resolution.stageLookForPreset.signStyleId == StageCatalog.hangingSignId)
+    #expect(resolution.stageLookForPreset.curtainColor == 0x6A1624)
+
+    flow.applyStagePreset(
+      StagePreset(
+        id: "curtain_color",
+        displayName: "Custom Curtain Ink",
+        shortLabel: "Curtain",
+        look: resolution.stageLookForPreset,
+        unlock: .baseFree
+      )
+    )
+    #expect(flow.playerStageLook.signStyleId == StageCatalog.hangingSignId)
+    #expect(flow.playerStageLook.curtainColor == 0x6A1624)
+    #expect(flow.playerStageLook.unownedStageReasons(entitlements: [:]).isEmpty)
+
+    // M2 verification: Dark Velvet (12...28) stays strictly in dark band; Light Drape (64...84) stays strictly in light band
+    for lightness in [12, 18, 24, 28] {
+      let darkRGB = TintGamut.clampedCurtainRGB(
+        hueDegrees: 160, saturationPercent: 64, lightnessPercent: lightness)
+      #expect(TintGamut.curtainUsesLightInk(for: darkRGB))
+    }
+    for lightness in [64, 72, 78, 84] {
+      let lightRGB = TintGamut.clampedCurtainRGB(
+        hueDegrees: 160, saturationPercent: 40, lightnessPercent: lightness)
+      #expect(!TintGamut.curtainUsesLightInk(for: lightRGB))
     }
   }
 }

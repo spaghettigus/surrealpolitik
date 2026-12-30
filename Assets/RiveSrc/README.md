@@ -3,7 +3,7 @@
 The app loads **one unified modular composite rig**, `candidate/`, which combines all four base
 species (`boar`, `vulture`, `octopus`, `elephant`) split into nine independent mix-and-match slots,
 Pass #1 specialty items, and a reusable Looney Tunes cartoon face & FX engine inside a single
-`< 5 MB` file (`candidate.riv`, ~1.26 MB):
+`< 5 MB` file (`candidate.riv`, ~1.28 MB):
 
 - `candidate/rig_manifest.json` is the declarative single source of truth declaring artboard
   metrics, reusable component schemas (`LooneyFaceVM`, `LooneyEyesComponent`, `CartoonFXComponent`),
@@ -16,8 +16,8 @@ Pass #1 specialty items, and a reusable Looney Tunes cartoon face & FX engine in
   chatter into `candidate/scene.rml`.
 - `candidate/scene.rml` holds the full compiled RML (3 artboards: `Candidate` host + reusable
   `LooneyEyesComponent` + reusable `CartoonFXComponent`, 16 disjoint state machine layers, shared
-  5-bone limb chains, per-slot custom color tinting, and 9 customizable emotes).
-- `candidate/assets/` holds the 82 deduplicated hand-inked WebP sprites.
+  5-bone limb chains, per-slot custom color tinting, and 10 customizable emotes).
+- `candidate/assets/` holds the 85 deduplicated hand-inked WebP sprites.
 - `candidate/rive.yaml` names the artboard and Studio workspace file binding.
 
 The app does not read `Assets/RiveSrc/` directly. It loads `candidate.riv` checked into

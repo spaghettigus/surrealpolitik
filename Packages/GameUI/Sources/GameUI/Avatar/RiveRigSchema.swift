@@ -109,6 +109,9 @@ public nonisolated enum RiveRigSchema {
     public static let reduceMotion = "reduceMotion"
     public static let debugStageBg = "debugStageBg"
     public static let accessoryTint = "accessoryTint"
+    public static let eyewearProfile = "eyewearProfile"
+    public static let hatProfile = "hatProfile"
+    public static let hairProfile = "hairProfile"
   }
 
   public enum FacePropertyPath {
@@ -158,6 +161,38 @@ public nonisolated enum RiveRigSchema {
 
   public static func eyelidARGB(forHead headId: String) -> UInt32 {
     speciesFaceProfiles[headId]?.eyelidARGB ?? 0xFFB2_7B5A
+  }
+
+  /// Semantic eyewear clearance profile (`none`, `open_rim`, `opaque_shades`) mirroring
+  /// `rig_manifest.json` so opaque shades slide down on `smug` and push up on `victorious`/`deadlock`.
+  public static func eyewearProfile(forGlasses glassesId: String) -> String {
+    switch glassesId {
+    case "none": "none"
+    case "brass_pince_nez": "open_rim"
+    case "cat_eye", "round_shades", "aviator_goggles": "opaque_shades"
+    default: "open_rim"
+    }
+  }
+
+  /// Semantic hat silhouette profile (`none`, `low_brim`, `standard`, `tall_crown`) mirroring
+  /// `rig_manifest.json` so low brims tilt clear of raised brows and tall hats lift comic FX.
+  public static func hatProfile(forHat hatId: String) -> String {
+    switch hatId {
+    case "none": "none"
+    case "press_fedora", "jazz_cloche", "homburg", "bowler": "low_brim"
+    case "top_hat", "opera_plume", "surreal_birdcage", "feather_fascinator", "opera_crown":
+      "tall_crown"
+    default: "standard"
+    }
+  }
+
+  /// Semantic hair volume profile (`flat`, `voluminous`) mirroring `rig_manifest.json` so hats
+  /// perch naturally atop voluminous wigs without clipping.
+  public static func hairProfile(forHair hairId: String) -> String {
+    switch hairId {
+    case "powdered_wig": "voluminous"
+    default: "flat"
+    }
   }
 
   public static func resolveSlotTintARGB(

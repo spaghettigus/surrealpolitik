@@ -136,6 +136,7 @@ public struct CandidateShowcaseSheet: View {
             TheaterStageBackdrop(
               route: .customizer,
               showBoardFloor: false,
+              floorHeight: 40,
               dimmed: false,
               spotlightSide: .centerSolo,
               ignoresTopSafeArea: true,
@@ -147,7 +148,8 @@ public struct CandidateShowcaseSheet: View {
               height: 40,
               horizontalInset: 0,
               stageThemeId: stageTheme.id,
-              isFootlightsEnabled: stageLighting.id == StageCatalog.gildedFootlightsId
+              isFootlightsEnabled: stageLighting.id == StageCatalog.gildedFootlightsId,
+              lightingId: stageLighting.id
             )
 
             ZStack(alignment: .bottomTrailing) {

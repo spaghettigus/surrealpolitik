@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "artboard": {
     "name": "Candidate",
     "stateMachine": "CandidateSM",
@@ -267,5 +267,50 @@
       "stateX": 1280,
       "stateY": 540
     }
-  ]
+  ],
+  "clearanceProfiles": {
+    "eyewearProfile": {
+      "enumName": "EyewearProfileKind",
+      "values": ["none", "open_rim", "opaque_shades"],
+      "default": "none",
+      "mapping": {
+        "none": "none",
+        "brass_pince_nez": "open_rim",
+        "cat_eye": "opaque_shades",
+        "round_shades": "opaque_shades",
+        "aviator_goggles": "opaque_shades"
+      }
+    },
+    "hatProfile": {
+      "enumName": "HatProfileKind",
+      "values": ["none", "low_brim", "standard", "tall_crown"],
+      "default": "tall_crown",
+      "mapping": {
+        "none": "none",
+        "press_fedora": "low_brim",
+        "jazz_cloche": "low_brim",
+        "homburg": "low_brim",
+        "bowler": "low_brim",
+        "gilded_fez": "standard",
+        "straw_boater": "standard",
+        "giant_head_bow": "standard",
+        "filibuster_laurel": "standard",
+        "top_hat": "tall_crown",
+        "opera_plume": "tall_crown",
+        "surreal_birdcage": "tall_crown",
+        "feather_fascinator": "tall_crown",
+        "opera_crown": "tall_crown"
+      }
+    },
+    "hairProfile": {
+      "enumName": "HairProfileKind",
+      "values": ["flat", "voluminous"],
+      "default": "flat",
+      "mapping": {
+        "none": "flat",
+        "slicked_part": "flat",
+        "powdered_wig": "voluminous"
+      }
+    }
+  }
 }

@@ -379,7 +379,26 @@ struct RiveAvatarAndStoreTests {
     electionLook.hat = "filibuster_laurel"
     controller.apply(look: electionLook, pose: .idle, mirrored: true, reduceMotion: false)
     #expect(try await controller.currentBoundEnumValue(path: "hat") == "filibuster_laurel")
+    #expect(try await controller.currentBoundEnumValue(path: "hatProfile") == "standard")
     #expect(try await controller.currentBoundEnumValue(path: "pose") == "idle")
+
+    // Verify profile-driven conditional clearance enums bind cleanly across eyewear, hat & hair profiles
+    var clearanceLook = CandidateLook.boarMagnate
+    clearanceLook.hat = "press_fedora"
+    clearanceLook.glasses = "cat_eye"
+    clearanceLook.hair = "powdered_wig"
+    controller.apply(look: clearanceLook, pose: .smug, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "eyewearProfile") == "opaque_shades")
+    #expect(try await controller.currentBoundEnumValue(path: "hatProfile") == "low_brim")
+    #expect(try await controller.currentBoundEnumValue(path: "hairProfile") == "voluminous")
+
+    clearanceLook.hat = "surreal_birdcage"
+    clearanceLook.glasses = "brass_pince_nez"
+    clearanceLook.hair = "none"
+    controller.apply(look: clearanceLook, pose: .defeated, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "eyewearProfile") == "open_rim")
+    #expect(try await controller.currentBoundEnumValue(path: "hatProfile") == "tall_crown")
+    #expect(try await controller.currentBoundEnumValue(path: "hairProfile") == "flat")
 
     // One unknown future item falls back per-slot without blanking valid slots
     var futureLook = CandidateLook.octopusDiva

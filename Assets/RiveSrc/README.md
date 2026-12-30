@@ -5,14 +5,15 @@ species (`boar`, `vulture`, `octopus`, `elephant`) split into nine independent m
 Pass #1 hand-inked specialty items, alive-on-stage species idle micro-life, and a reusable Looney
 Tunes cartoon face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~1.49 MB):
 
-- `candidate/rig_manifest.json` (schema v5) is the declarative single source of truth declaring
+- `candidate/rig_manifest.json` (schema v6) is the declarative single source of truth declaring
   artboard metrics, reusable component schemas (`LooneyFaceVM`, `LooneyEyesComponent`,
   `CartoonFXComponent`), all 9 wearable slot contracts, all 3 emote slots, per-species facial &
   front-of-hat FX socket offsets + eyelid colors, upgraded sprite placements, extra wearables
   (`surreal_birdcage`, `jazz_cloche`, `brass_monocle_fob`, `press_fedora`, `filibuster_laurel`,
-  `presidential_sash`), and extra 15-bone emotes (`victorious_cakewalk`, `vaudeville_cane_bow`,
-  `inaugural_salute`, `steam_kettle`, `cape_flourish_waltz`). Adding a Season 2+ species requires
-  only one manifest block.
+  `presidential_sash`), extra 15-bone emotes (`victorious_cakewalk`, `vaudeville_cane_bow`,
+  `inaugural_salute`, `steam_kettle`, `cape_flourish_waltz`), and semantic conditional clearance
+  profiles (`eyewearProfile`, `hatProfile`, `hairProfile`). Adding a Season 2+ species or wearable
+  requires only manifest metadata — zero combinatorial state explosion.
 - `candidate/build_modular_rig.py` is an idempotent compiler that reads `rig_manifest.json` and
   assembles the modular Rive Component Artboards (`isComponent="true"`, `NestedArtboard` bound to
   nested `CandidateVM.face`):
@@ -30,6 +31,12 @@ Tunes cartoon face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~
     inquisitive head-cock & wing-feather ruffle, Octopus 4-bone progressive S-curve tentacle
     undulation, Elephant regal sway & trunk bob), cleanly halted via an empty neutral state on
     non-idle poses or Reduce Motion.
+  - Profile-driven composable conditional clearance layers (`EyewearClearanceLayer`,
+    `HatBrimClearanceLayer`, `HairHatFitLayer`, `FXHatClearanceLayer`): opaque shades slide down
+    on `smug` for peek-over side-eye, push up onto the forehead on `victorious`/`deadlock` to
+    reveal star pupils and V-brows, and hang crooked on `defeated`; low-brim hats tilt back on
+    expressive brow poses; hats lift cleanly atop voluminous hair (`powdered_wig`); and comic FX
+    lift above tall crowns (`surreal_birdcage`, `top_hat`, `opera_crown`).
   - Expressive 4-shape syllable lip-flap cycle (`pose_speaking`) phase-locked with jaw-stretch
     (`looney_head_speaking`), laughing cackle (`pose_victorious`), clenched grimace
     (`pose_deadlock`), podium slump (`pose_defeated`), volume-preserving squash-and-stretch
@@ -39,7 +46,7 @@ Tunes cartoon face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~
     `CampaignGavelLayer`), plus smooth 165ms/95ms `PoseLayer` cross-fade transitions across all 15
     customizable emotes.
 - `candidate/scene.rml` holds the full compiled RML (3 artboards: `Candidate` host + reusable
-  `LooneyEyesComponent` + reusable `CartoonFXComponent`, 19 disjoint state machine layers, shared
+  `LooneyEyesComponent` + reusable `CartoonFXComponent`, 23 disjoint state machine layers, shared
   5-bone limb chains, per-slot custom color tinting, and 15 customizable emotes).
 - `candidate/assets/` holds the 91 deduplicated hand-inked WebP sprites.
 - `candidate/rive.yaml` names the artboard and Studio workspace file binding.

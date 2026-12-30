@@ -110,15 +110,40 @@ public struct PassHubView: View {
         .zIndex(2)
 
         ZStack(alignment: .top) {
-          TheaterStageBackdrop(
-            route: .passHub,
-            showBoardFloor: false,
-            dimmed: false,
-            spotlightSide: .centerSolo,
-            ignoresTopSafeArea: false,
-            stageLook: stageLook,
-            isActive: false
-          )
+          if isRegular {
+            // Wide-margin theater framing in outer iPad wings, with a solid bounded Gazette column
+            // backing behind the cards so stage stars & curtains never leak through inter-card gutters.
+            TheaterStageBackdrop(
+              route: .passHub,
+              showBoardFloor: false,
+              dimmed: false,
+              spotlightSide: .centerSolo,
+              ignoresTopSafeArea: false,
+              stageLook: stageLook,
+              isActive: false
+            )
+
+            passHubPaperBackdrop
+              .frame(maxWidth: contentMaxW)
+              .overlay(alignment: .leading) {
+                Rectangle()
+                  .fill(theme.palette.hairline)
+                  .frame(width: theme.metrics.hairlineWidth)
+              }
+              .overlay(alignment: .trailing) {
+                Rectangle()
+                  .fill(theme.palette.hairline)
+                  .frame(width: theme.metrics.hairlineWidth)
+              }
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .allowsHitTesting(false)
+          } else {
+            // Calm Front-Page Gazette paper/newsprint backing on compact phones so moon, stars,
+            // and curtain lines never poke through 8–12pt inter-card gaps.
+            passHubPaperBackdrop
+              .ignoresSafeArea(edges: [.bottom, .horizontal])
+              .allowsHitTesting(false)
+          }
 
           VStack(spacing: 0) {
             // Pinned chrome: error banner + Pass Library switcher + Active Summary Card + Actions
@@ -744,5 +769,18 @@ public struct PassHubView: View {
 
   private func statusSeal(text: String, foreground: Color) -> some View {
     GazettePanelChrome.statusStamp(text: text, foreground: foreground, theme: theme)
+  }
+
+  /// Calm Front-Page Gazette archival paper/newsprint backing so stage stars & curtains
+  /// never poke through inter-card gutters on compact phones or inside iPad's ledger column.
+  private var passHubPaperBackdrop: some View {
+    ZStack {
+      theme.palette.vellumSheet
+      if !theme.isDarkChrome, let grain = StageArtAsset.image(for: .cottonPaperGrain) {
+        Image(uiImage: grain)
+          .resizable(resizingMode: .tile)
+          .opacity(theme.palette.paperGrainOpacity * 0.72)
+      }
+    }
   }
 }

@@ -341,6 +341,23 @@ public final class RiveAvatarController {
       )
     }
 
+    // 2b. Bind semantic conditional clearance profiles (`eyewearProfile`, `hatProfile`, `hairProfile`)
+    let resolvedGlasses = inputs.look.resolvedItemForRendering(slot: .glasses)
+    let resolvedHat = inputs.look.resolvedItemForRendering(slot: .hat)
+    let resolvedHair = inputs.look.resolvedItemForRendering(slot: .hair)
+    instance.setValue(
+      of: EnumProperty(path: RiveRigSchema.HostPropertyPath.eyewearProfile),
+      to: RiveRigSchema.eyewearProfile(forGlasses: resolvedGlasses)
+    )
+    instance.setValue(
+      of: EnumProperty(path: RiveRigSchema.HostPropertyPath.hatProfile),
+      to: RiveRigSchema.hatProfile(forHat: resolvedHat)
+    )
+    instance.setValue(
+      of: EnumProperty(path: RiveRigSchema.HostPropertyPath.hairProfile),
+      to: RiveRigSchema.hairProfile(forHair: resolvedHair)
+    )
+
     // 3. Sustained pose & runtime toggles on host CandidateVM
     instance.setValue(
       of: EnumProperty(path: RiveRigSchema.HostPropertyPath.pose), to: inputs.pose.rawValue)

@@ -46,6 +46,8 @@ SCENE_PATH = RIG_DIR / "scene.rml"
 
 GEN_ARTBOARD_NAMES = {"LooneyEyesComponent", "CartoonFXComponent"}
 GEN_VM_NAMES = {"LooneyFaceVM"}
+GEN_ENUM_NAMES = {"EyewearProfileKind", "HatProfileKind", "HairProfileKind"}
+GEN_PROFILE_PROP_NAMES = {"eyewearProfile", "hatProfile", "hairProfile"}
 GEN_CONVERTER_NAMES = {"GazeXToPixels", "GazeYToPixels"}
 GEN_LAYER_NAMES = {
     "LooneyHeadLayer",
@@ -53,8 +55,22 @@ GEN_LAYER_NAMES = {
     "VaudevilleCaneLayer",
     "CampaignGavelLayer",
     "SpeciesIdleLayer",
+    "EyewearClearanceLayer",
+    "HatBrimClearanceLayer",
+    "HairHatFitLayer",
+    "FXHatClearanceLayer",
 }
-GEN_ANIM_PREFIXES = ("looney_head_", "looney_acc_", "cane_", "gavel_", "species_idle_")
+GEN_ANIM_PREFIXES = (
+    "looney_head_",
+    "looney_acc_",
+    "cane_",
+    "gavel_",
+    "species_idle_",
+    "eyewear_clr_",
+    "hat_brim_",
+    "hat_hair_",
+    "fx_hat_",
+)
 GEN_ID_FLOOR = 60000
 SMOOTHED_EMOTE_ANIMS = (
     "dance_ragtime_strut",
@@ -113,6 +129,8 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
             root.remove(child)
         elif child.tag == "ViewModel" and nm in GEN_VM_NAMES:
             root.remove(child)
+        elif child.tag == "DataEnumCustom" and nm in GEN_ENUM_NAMES:
+            root.remove(child)
         elif child.tag == "DataConverterRangeMapper" and nm in GEN_CONVERTER_NAMES:
             root.remove(child)
         elif child.tag == "ImageAsset" and nm in extra_asset_names:
@@ -134,18 +152,29 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
                 en.remove(v)
 
     cand_vm = find_by_name(root, "ViewModel", "CandidateVM")
-    face_prop_ids: set[str] = set()
+    stripped_prop_ids: set[str] = set()
     for ch in list(cand_vm):
-        if ch.tag == "ViewModelPropertyViewModel" and ch.get("name") == "face":
+        if (ch.tag == "ViewModelPropertyViewModel" and ch.get("name") == "face") or (
+            ch.tag == "ViewModelPropertyEnumCustom" and ch.get("name") in GEN_PROFILE_PROP_NAMES
+        ):
             if ch.get("id"):
-                face_prop_ids.add(ch.get("id"))  # type: ignore[arg-type]
+                stripped_prop_ids.add(ch.get("id"))  # type: ignore[arg-type]
             cand_vm.remove(ch)
     for inst in cand_vm.findall("ViewModelInstance"):
         for ch in list(inst):
-            if ch.get("viewModelPropertyId") in face_prop_ids:
+            if ch.get("viewModelPropertyId") in stripped_prop_ids:
                 inst.remove(ch)
 
-    for wrapper_name in ("HeadLooneySquash", "HatPopOffset", "GlassesPopOffset", "NeckLooneySway"):
+    for wrapper_name in (
+        "HeadLooneySquash",
+        "HatPopOffset",
+        "HatHairFitOffset",
+        "HatBrimOffset",
+        "GlassesPopOffset",
+        "GlassesClearanceOffset",
+        "FXHatClearance",
+        "NeckLooneySway",
+    ):
         found = [el for el in candidate_ab.iter("Node") if el.get("name") == wrapper_name]
         for wrapper in found:
             parent = find_parent(candidate_ab, wrapper)
@@ -3522,9 +3551,254 @@ def main() -> None:
             tr_sp_out = make_transition(sp_any, st_sp_off.get("id"), ids, duration=90)  # type: ignore[arg-type]
             make_vm_cond(tr_sp_out, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pid)
 
+    # 12. Profile-Driven Composable Conditional Accessory Clearance (`EyewearClearanceLayer`,
+    #     `HatBrimClearanceLayer`, `HairHatFitLayer`, `FXHatClearanceLayer`)
+    profiles_cfg = manifest.get("clearanceProfiles", {})
+    profile_prop_ids: dict[str, str] = {}
+    profile_val_ids: dict[str, dict[str, str]] = {}
+    cand_inst = cand_vm.find("ViewModelInstance")
+    assert cand_inst is not None
+    inst_idx = list(cand_vm).index(cand_inst)
+    insert_offset = 0
+    for prop_name in ("eyewearProfile", "hatProfile", "hairProfile"):
+        pcfg = profiles_cfg[prop_name]
+        en_id = ids.next()
+        en_el = ET.SubElement(root, "DataEnumCustom", {"name": pcfg["enumName"], "id": en_id})
+        val_map: dict[str, str] = {}
+        for val_key in pcfg["values"]:
+            vid = ids.next()
+            ET.SubElement(en_el, "DataEnumValue", {"key": val_key, "value": val_key, "id": vid})
+            val_map[val_key] = vid
+        prop_id = ids.next()
+        prop_el = ET.Element(
+            "ViewModelPropertyEnumCustom",
+            {"enumId": en_id, "name": prop_name, "id": prop_id},
+        )
+        cand_vm.insert(inst_idx + insert_offset, prop_el)
+        insert_offset += 1
+        ET.SubElement(
+            cand_inst,
+            "ViewModelInstanceEnum",
+            {
+                "propertyValue": val_map[pcfg["default"]],
+                "viewModelPropertyId": prop_id,
+                "id": ids.next(),
+            },
+        )
+        profile_prop_ids[prop_name] = prop_id
+        profile_val_ids[prop_name] = val_map
+
+    # Wrap composable clearance nodes inside the existing disjoint socket stacks:
+    # GlassesPopOffset -> GlassesClearanceOffset -> GlassesSpeciesOffset
+    gc_idx = list(glasses_pop).index(glasses_species)
+    glasses_pop.remove(glasses_species)
+    glasses_clr = ET.Element(
+        "Node",
+        {"x": "0", "y": "0", "scaleX": "1", "scaleY": "1", "rotation": "0", "name": "GlassesClearanceOffset", "id": ids.next()},
+    )
+    glasses_clr.append(glasses_species)
+    glasses_pop.insert(gc_idx, glasses_clr)
+    glasses_clr_id = glasses_clr.get("id")
+    assert glasses_clr_id
+
+    # HatPopOffset -> HatHairFitOffset -> HatBrimOffset -> HatSpeciesOffset
+    hc_idx = list(hat_pop).index(hat_species)
+    hat_pop.remove(hat_species)
+    hat_hair_fit = ET.Element(
+        "Node",
+        {"x": "0", "y": "0", "scaleX": "1", "scaleY": "1", "rotation": "0", "name": "HatHairFitOffset", "id": ids.next()},
+    )
+    hat_brim = ET.Element(
+        "Node",
+        {"x": "0", "y": "0", "scaleX": "1", "scaleY": "1", "rotation": "0", "name": "HatBrimOffset", "id": ids.next()},
+    )
+    hat_brim.append(hat_species)
+    hat_hair_fit.append(hat_brim)
+    hat_pop.insert(hc_idx, hat_hair_fit)
+    hat_hair_fit_id = hat_hair_fit.get("id")
+    hat_brim_id = hat_brim.get("id")
+    assert hat_hair_fit_id and hat_brim_id
+
+    # FXSpeciesOffset -> FXHatClearance -> CartoonFX
+    fx_na_idx = list(fx_offset_node).index(na_fx)
+    fx_offset_node.remove(na_fx)
+    fx_hat_clr = ET.Element(
+        "Node",
+        {"x": "0", "y": "0", "scaleX": "1", "scaleY": "1", "rotation": "0", "name": "FXHatClearance", "id": ids.next()},
+    )
+    fx_hat_clr.append(na_fx)
+    fx_offset_node.insert(fx_na_idx, fx_hat_clr)
+    fx_hat_clr_id = fx_hat_clr.get("id")
+    assert fx_hat_clr_id
+
+    # 12a. EyewearClearanceLayer: opaque shades peek-over on smug, push-up onto forehead on
+    #      victorious/deadlock, hang crooked on defeated; open rims stay natural & tilt on defeated.
+    def make_node_yr_anim(name: str, node_id: str, dur: int, loop: str, y_keys: list, rot_keys: list | None = None) -> ET.Element:
+        a = ET.SubElement(
+            candidate_ab,
+            "LinearAnimation",
+            {"fps": "60", "duration": str(dur), "loopValue": loop, "name": name, "id": ids.next()},
+        )
+        add_double_track(a, node_id, 14, y_keys, ids)
+        if rot_keys is not None:
+            add_double_track(a, node_id, 15, rot_keys, ids)
+        return a
+
+    ew_neutral = make_node_yr_anim(
+        "eyewear_clr_neutral", glasses_clr_id, 6, "oneShot",
+        [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
+    )
+    ew_shades_peek = make_node_yr_anim(
+        "eyewear_clr_shades_peek", glasses_clr_id, 60, "loop",
+        [(0, 15.0, "cubic", (0.4, 0, 0.6, 1)), (30, 17.5, "cubic", (0.4, 0, 0.6, 1)), (60, 15.0, "linear", None)],
+        [(0, 0.05, "cubic", (0.4, 0, 0.6, 1)), (30, 0.08, "cubic", (0.4, 0, 0.6, 1)), (60, 0.05, "linear", None)],
+    )
+    ew_shades_forehead = make_node_yr_anim(
+        "eyewear_clr_shades_forehead", glasses_clr_id, 48, "loop",
+        [(0, -39.0, "cubic", (0.4, 0, 0.6, 1)), (24, -43.0, "cubic", (0.4, 0, 0.6, 1)), (48, -39.0, "linear", None)],
+        [(0, -0.11, "cubic", (0.4, 0, 0.6, 1)), (24, -0.07, "cubic", (0.4, 0, 0.6, 1)), (48, -0.11, "linear", None)],
+    )
+    ew_shades_crooked = make_node_yr_anim(
+        "eyewear_clr_shades_crooked", glasses_clr_id, 60, "loop",
+        [(0, 13.0, "cubic", (0.4, 0, 0.6, 1)), (30, 15.5, "cubic", (0.4, 0, 0.6, 1)), (60, 13.0, "linear", None)],
+        [(0, 0.25, "cubic", (0.4, 0, 0.6, 1)), (30, 0.29, "cubic", (0.4, 0, 0.6, 1)), (60, 0.25, "linear", None)],
+    )
+    ew_open_crooked = make_node_yr_anim(
+        "eyewear_clr_open_crooked", glasses_clr_id, 60, "loop",
+        [(0, 7.0, "cubic", (0.4, 0, 0.6, 1)), (30, 9.0, "cubic", (0.4, 0, 0.6, 1)), (60, 7.0, "linear", None)],
+        [(0, 0.16, "cubic", (0.4, 0, 0.6, 1)), (30, 0.19, "cubic", (0.4, 0, 0.6, 1)), (60, 0.16, "linear", None)],
+    )
+
+    ew_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "EyewearClearanceLayer", "id": ids.next()})
+    ew_entry = ET.SubElement(ew_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    ew_any = ET.SubElement(ew_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
+    ET.SubElement(ew_layer, "ExitState", {"x": "960", "y": "-180", "id": ids.next()})
+    st_ew_neut = ET.SubElement(ew_layer, "AnimationState", {"x": "200", "y": "0", "animationId": ew_neutral.get("id"), "id": ids.next()})
+    st_ew_peek = ET.SubElement(ew_layer, "AnimationState", {"x": "440", "y": "0", "animationId": ew_shades_peek.get("id"), "id": ids.next()})
+    st_ew_fore = ET.SubElement(ew_layer, "AnimationState", {"x": "680", "y": "0", "animationId": ew_shades_forehead.get("id"), "id": ids.next()})
+    st_ew_crook = ET.SubElement(ew_layer, "AnimationState", {"x": "440", "y": "160", "animationId": ew_shades_crooked.get("id"), "id": ids.next()})
+    st_ew_open = ET.SubElement(ew_layer, "AnimationState", {"x": "680", "y": "160", "animationId": ew_open_crooked.get("id"), "id": ids.next()})
+    make_transition(ew_entry, st_ew_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
+
+    ew_prop_path = f"{cand_vm_id}-{profile_prop_ids['eyewearProfile']}"
+    ew_vals = profile_val_ids["eyewearProfile"]
+
+    tr_ew_peek = make_transition(ew_any, st_ew_peek.get("id"), ids, duration=110)  # type: ignore[arg-type]
+    make_vm_cond(tr_ew_peek, ew_prop_path, ids, enum_val_id=ew_vals["opaque_shades"])
+    make_vm_cond(tr_ew_peek, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["smug"])
+    make_vm_cond(tr_ew_peek, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+
+    for fore_pose in ("victorious", "deadlock"):
+        tr_ew_f = make_transition(ew_any, st_ew_fore.get("id"), ids, duration=110)  # type: ignore[arg-type]
+        make_vm_cond(tr_ew_f, ew_prop_path, ids, enum_val_id=ew_vals["opaque_shades"])
+        make_vm_cond(tr_ew_f, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[fore_pose])
+        make_vm_cond(tr_ew_f, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+
+    tr_ew_cr = make_transition(ew_any, st_ew_crook.get("id"), ids, duration=120)  # type: ignore[arg-type]
+    make_vm_cond(tr_ew_cr, ew_prop_path, ids, enum_val_id=ew_vals["opaque_shades"])
+    make_vm_cond(tr_ew_cr, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["defeated"])
+    make_vm_cond(tr_ew_cr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+
+    tr_ew_op = make_transition(ew_any, st_ew_open.get("id"), ids, duration=120)  # type: ignore[arg-type]
+    make_vm_cond(tr_ew_op, ew_prop_path, ids, enum_val_id=ew_vals["open_rim"])
+    make_vm_cond(tr_ew_op, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["defeated"])
+    make_vm_cond(tr_ew_op, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+
+    # Return cleanly to neutral on Reduce Motion, none eyewear, or non-clearing poses
+    tr_ew_rm = make_transition(ew_any, st_ew_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_ew_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+    tr_ew_none = make_transition(ew_any, st_ew_neut.get("id"), ids, duration=80)  # type: ignore[arg-type]
+    make_vm_cond(tr_ew_none, ew_prop_path, ids, enum_val_id=ew_vals["none"])
+    for neut_pose in ("idle", "speaking", "shocked", "dancing"):
+        tr_ew_np = make_transition(ew_any, st_ew_neut.get("id"), ids, duration=100)  # type: ignore[arg-type]
+        make_vm_cond(tr_ew_np, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[neut_pose])
+    for open_neut_pose in ("smug", "victorious", "deadlock"):
+        tr_ew_onp = make_transition(ew_any, st_ew_neut.get("id"), ids, duration=100)  # type: ignore[arg-type]
+        make_vm_cond(tr_ew_onp, ew_prop_path, ids, enum_val_id=ew_vals["open_rim"])
+        make_vm_cond(tr_ew_onp, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[open_neut_pose])
+
+    # 12b. HatBrimClearanceLayer: low-brim hats tilt back & lift on smug/deadlock/speaking
+    #      so raised rubber-hose brows and eye pops breathe cleanly!
+    hb_neutral = make_node_yr_anim(
+        "hat_brim_neutral", hat_brim_id, 6, "oneShot",
+        [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
+    )
+    hb_lift = make_node_yr_anim(
+        "hat_brim_lift", hat_brim_id, 48, "loop",
+        [(0, -14.0, "cubic", (0.4, 0, 0.6, 1)), (24, -17.0, "cubic", (0.4, 0, 0.6, 1)), (48, -14.0, "linear", None)],
+        [(0, -0.11, "cubic", (0.4, 0, 0.6, 1)), (24, -0.14, "cubic", (0.4, 0, 0.6, 1)), (48, -0.11, "linear", None)],
+    )
+
+    hb_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "HatBrimClearanceLayer", "id": ids.next()})
+    hb_entry = ET.SubElement(hb_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    hb_any = ET.SubElement(hb_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
+    ET.SubElement(hb_layer, "ExitState", {"x": "680", "y": "-180", "id": ids.next()})
+    st_hb_neut = ET.SubElement(hb_layer, "AnimationState", {"x": "220", "y": "0", "animationId": hb_neutral.get("id"), "id": ids.next()})
+    st_hb_lift = ET.SubElement(hb_layer, "AnimationState", {"x": "480", "y": "0", "animationId": hb_lift.get("id"), "id": ids.next()})
+    make_transition(hb_entry, st_hb_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
+
+    hat_prop_path = f"{cand_vm_id}-{profile_prop_ids['hatProfile']}"
+    hat_vals = profile_val_ids["hatProfile"]
+    for lift_pose in ("smug", "deadlock", "speaking"):
+        tr_hb = make_transition(hb_any, st_hb_lift.get("id"), ids, duration=110)  # type: ignore[arg-type]
+        make_vm_cond(tr_hb, hat_prop_path, ids, enum_val_id=hat_vals["low_brim"])
+        make_vm_cond(tr_hb, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[lift_pose])
+        make_vm_cond(tr_hb, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+
+    tr_hb_rm = make_transition(hb_any, st_hb_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_hb_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+    for other_hp in ("none", "standard", "tall_crown"):
+        tr_hb_oh = make_transition(hb_any, st_hb_neut.get("id"), ids, duration=80)  # type: ignore[arg-type]
+        make_vm_cond(tr_hb_oh, hat_prop_path, ids, enum_val_id=hat_vals[other_hp])
+    for other_p in ("idle", "shocked", "victorious", "defeated", "dancing"):
+        tr_hb_op = make_transition(hb_any, st_hb_neut.get("id"), ids, duration=100)  # type: ignore[arg-type]
+        make_vm_cond(tr_hb_op, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[other_p])
+
+    # 12c. HairHatFitLayer: lifts any equipped hat -12px atop voluminous hair (e.g., powdered_wig)
+    hh_neutral = make_node_yr_anim("hat_hair_neutral", hat_hair_fit_id, 6, "oneShot", [(0, 0.0, "hold", None)])
+    hh_lift = make_node_yr_anim("hat_hair_lift", hat_hair_fit_id, 6, "oneShot", [(0, -12.0, "hold", None)])
+
+    hh_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "HairHatFitLayer", "id": ids.next()})
+    hh_entry = ET.SubElement(hh_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    hh_any = ET.SubElement(hh_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
+    ET.SubElement(hh_layer, "ExitState", {"x": "680", "y": "-180", "id": ids.next()})
+    st_hh_neut = ET.SubElement(hh_layer, "AnimationState", {"x": "220", "y": "0", "animationId": hh_neutral.get("id"), "id": ids.next()})
+    st_hh_lift = ET.SubElement(hh_layer, "AnimationState", {"x": "480", "y": "0", "animationId": hh_lift.get("id"), "id": ids.next()})
+    make_transition(hh_entry, st_hh_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
+
+    hair_prop_path = f"{cand_vm_id}-{profile_prop_ids['hairProfile']}"
+    hair_vals = profile_val_ids["hairProfile"]
+    for equipped_hp in ("low_brim", "standard", "tall_crown"):
+        tr_hh = make_transition(hh_any, st_hh_lift.get("id"), ids, duration=80)  # type: ignore[arg-type]
+        make_vm_cond(tr_hh, hair_prop_path, ids, enum_val_id=hair_vals["voluminous"])
+        make_vm_cond(tr_hh, hat_prop_path, ids, enum_val_id=hat_vals[equipped_hp])
+    tr_hh_flat = make_transition(hh_any, st_hh_neut.get("id"), ids, duration=80)  # type: ignore[arg-type]
+    make_vm_cond(tr_hh_flat, hair_prop_path, ids, enum_val_id=hair_vals["flat"])
+    tr_hh_nohat = make_transition(hh_any, st_hh_neut.get("id"), ids, duration=80)  # type: ignore[arg-type]
+    make_vm_cond(tr_hh_nohat, hat_prop_path, ids, enum_val_id=hat_vals["none"])
+
+    # 12d. FXHatClearanceLayer: lifts CartoonFXComponent -36px above tall_crown hats
+    #      so dizzy stars, teakettle steam & confetti orbit cleanly ABOVE tall hats!
+    fxh_neutral = make_node_yr_anim("fx_hat_neutral", fx_hat_clr_id, 6, "oneShot", [(0, 0.0, "hold", None)])
+    fxh_tall = make_node_yr_anim("fx_hat_tall", fx_hat_clr_id, 6, "oneShot", [(0, -36.0, "hold", None)])
+
+    fxh_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "FXHatClearanceLayer", "id": ids.next()})
+    fxh_entry = ET.SubElement(fxh_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    fxh_any = ET.SubElement(fxh_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
+    ET.SubElement(fxh_layer, "ExitState", {"x": "680", "y": "-180", "id": ids.next()})
+    st_fxh_neut = ET.SubElement(fxh_layer, "AnimationState", {"x": "220", "y": "0", "animationId": fxh_neutral.get("id"), "id": ids.next()})
+    st_fxh_tall = ET.SubElement(fxh_layer, "AnimationState", {"x": "480", "y": "0", "animationId": fxh_tall.get("id"), "id": ids.next()})
+    make_transition(fxh_entry, st_fxh_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
+
+    tr_fxh_t = make_transition(fxh_any, st_fxh_tall.get("id"), ids, duration=80)  # type: ignore[arg-type]
+    make_vm_cond(tr_fxh_t, hat_prop_path, ids, enum_val_id=hat_vals["tall_crown"])
+    for non_tall_hp in ("none", "low_brim", "standard"):
+        tr_fxh_n = make_transition(fxh_any, st_fxh_neut.get("id"), ids, duration=80)  # type: ignore[arg-type]
+        make_vm_cond(tr_fxh_n, hat_prop_path, ids, enum_val_id=hat_vals[non_tall_hp])
+
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)
-    print(f"Compiled modular Looney Tunes rig v5 into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
+    print(f"Compiled modular Looney Tunes rig v6 into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":

@@ -248,30 +248,22 @@ struct TheaterCurtainSurface: View {
         showCornerBrackets: true
       )
 
-      // Flat engraved brass double-rule along the top bevel of the Orchestra-Pit Apron Deck
-      VStack(spacing: 2.5) {
+      // Flat engraved Gazette double-rule along the top bevel of the translucent lower apron deck
+      VStack(spacing: 2) {
         Rectangle()
           .fill(
-            LinearGradient(
-              colors: [
-                palette.trimDeep,
-                palette.trimBright,
-                palette.trimMid,
-                palette.trimBright,
-                palette.trimDeep,
-              ],
-              startPoint: .leading,
-              endPoint: .trailing
-            )
+            palette.isDarkFabric
+              ? palette.trimBright.opacity(0.82)
+              : palette.inkPrimary.opacity(0.85)
           )
-          .frame(height: 2.2)
+          .frame(height: 2.0)
 
         Rectangle()
           .fill(
-            (palette.isDarkFabric ? palette.trimBright : palette.trimDeep)
-              .opacity(palette.isDarkFabric ? 0.48 : 0.36)
+            (palette.isDarkFabric ? palette.trimMid : palette.trimDeep)
+              .opacity(palette.isDarkFabric ? 0.58 : 0.52)
           )
-          .frame(height: 0.9)
+          .frame(height: 0.75)
       }
       .allowsHitTesting(false)
     }

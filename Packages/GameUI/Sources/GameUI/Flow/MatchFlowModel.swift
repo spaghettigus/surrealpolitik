@@ -32,8 +32,6 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
   public let initialStage: String?
   public let arenaPreset: String?
   public let curtainTint: String?
-  public let formStyle: String?
-  public let wheelStyle: String?
   public let chromeOverride: String?
 
   public init(
@@ -41,39 +39,13 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
     initialStage: String? = nil,
     arenaPreset: String? = nil,
     curtainTint: String? = nil,
-    formStyle: String? = nil,
-    wheelStyle: String? = nil,
     chromeOverride: String? = nil
   ) {
     self.initialSeed = initialSeed
     self.initialStage = initialStage
     self.arenaPreset = arenaPreset
     self.curtainTint = curtainTint
-    self.formStyle = formStyle
-    self.wheelStyle = wheelStyle
     self.chromeOverride = chromeOverride
-  }
-
-  public var resolvedBroadsheetFormStyle: BroadsheetFormStyle {
-    #if DEBUG
-      if let formStyle, let parsed = BroadsheetFormStyle(rawValue: formStyle) {
-        return parsed
-      }
-      return .broadsheet
-    #else
-      return .broadsheet
-    #endif
-  }
-
-  public var resolvedRivalWheelStyle: RivalWheelStyle {
-    #if DEBUG
-      if let wheelStyle, let parsed = RivalWheelStyle(rawValue: wheelStyle) {
-        return parsed
-      }
-      return .outerArc
-    #else
-      return .outerArc
-    #endif
   }
 
   public var resolvedChromeIdOverride: String? {
@@ -136,8 +108,6 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
     var stage: String?
     var preset: String?
     var tint: String?
-    var formStyle: String?
-    var wheelStyle: String?
     var chromeOverride: String?
 
     var index = 0
@@ -161,14 +131,6 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
           tint = arguments[index + 1]
           index += 2
           continue
-        } else if arg == "--surrealpolitik-form-style", index + 1 < arguments.count {
-          formStyle = arguments[index + 1]
-          index += 2
-          continue
-        } else if arg == "--surrealpolitik-wheel-style", index + 1 < arguments.count {
-          wheelStyle = arguments[index + 1]
-          index += 2
-          continue
         } else if arg == "--surrealpolitik-chrome", index + 1 < arguments.count {
           chromeOverride = arguments[index + 1]
           index += 2
@@ -183,8 +145,6 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
       initialStage: stage,
       arenaPreset: preset,
       curtainTint: tint,
-      formStyle: formStyle,
-      wheelStyle: wheelStyle,
       chromeOverride: chromeOverride
     )
   }
@@ -265,8 +225,6 @@ public final class MatchFlowModel {
   public private(set) var isShowingRoadmap: Bool = false
   /// Optional debug launch-argument arena override; nil in normal runs so `theme.debateArena` drives layout.
   public let debugArenaPresetOverride: DebateArenaMetrics?
-  public let resolvedBroadsheetFormStyle: BroadsheetFormStyle
-  public let resolvedRivalWheelStyle: RivalWheelStyle
   public var arenaMetrics: DebateArenaMetrics {
     debugArenaPresetOverride ?? .frostedEditorial
   }
@@ -278,7 +236,7 @@ public final class MatchFlowModel {
   public private(set) var customizerPreviewStageLook: StageLook?
   public private(set) var opponentLook: CandidateLook = .vultureSenator
   public private(set) var playerBases: CategoryBaseProfile = .defaultSurrealProfile
-  public private(set) var playerPartyId: String = PoliticalPartyCatalog.grandMaverickCoalitionID
+  public private(set) var playerPartyId: String = PoliticalPartyCatalog.hornedUpID
   public private(set) var selectedStrategy: ComputerStrategy = .strategist
 
   public var activeParty: PoliticalParty {
@@ -458,10 +416,6 @@ public final class MatchFlowModel {
       (launchConfiguration?.arenaPreset != nil || launchConfiguration?.curtainTint != nil)
       ? launchConfiguration?.resolvedArenaMetrics
       : nil
-    self.resolvedBroadsheetFormStyle =
-      launchConfiguration?.resolvedBroadsheetFormStyle ?? .broadsheet
-    self.resolvedRivalWheelStyle =
-      launchConfiguration?.resolvedRivalWheelStyle ?? .outerArc
     let resolvedSeed =
       launchConfiguration?.initialSeed ?? seed ?? UInt64.random(in: 1...UInt64.max)
     self.baseSeed = resolvedSeed
@@ -2402,7 +2356,7 @@ public final class MatchFlowModel {
         "debate-rival-card", "online-result-rematch":
         stageDebugOnlineDebate(stage)
       case "stage3d-quiz-blind", "stage3d-party-reveal", "stage3d-wheel-turn",
-        "stage3d-wheel-focused", "stage3d-home-party":
+        "stage3d-wheel-focused", "stage3d-wheel-bottom", "stage3d-home-party":
         stageDebugTrack3D(stage)
     #endif
     default:
@@ -2618,15 +2572,15 @@ public final class MatchFlowModel {
     }
 
     private func stageDebugTrack3D(_ stage: String) {
-      let splitLeftProfile = CategoryBaseProfile(
+      let splitTicketProfile = CategoryBaseProfile(
         bases: [
           .monetarySurrealism: .conservative,
           .impossibleTransit: .conservative,
-          .publicSpectacle: .radical,
+          .publicSpectacle: .liberal,
           .parlorBureaucracy: .radical,
           .celestialCustoms: .liberal,
           .landAndIndustry: .liberal,
-          .healthAndWelfare: .liberal,
+          .healthAndWelfare: .moderate,
         ],
         defaultBase: .liberal
       )
@@ -2645,7 +2599,7 @@ public final class MatchFlowModel {
       case "stage3d-party-reveal":
         var answers: [TopicCategory: [Ideology]] = [:]
         for category in TopicCategory.allCases {
-          let base = splitLeftProfile.base(for: category)
+          let base = splitTicketProfile.base(for: category)
           answers[category] = [base, base, base]
         }
         let eval = PoliticalPartyCatalog.evaluateQuiz(answersByCategory: answers)
@@ -2655,8 +2609,9 @@ public final class MatchFlowModel {
         selectedPartyIdInReveal = eval.recommendedParty.id
         screen = .quizResult
 
-      case "stage3d-wheel-turn", "stage3d-wheel-focused":
-        let yourBases = CategoryBaseProfile.uniform(.radical)
+      case "stage3d-wheel-turn", "stage3d-wheel-focused", "stage3d-wheel-bottom":
+        let isBottomStage = stage == "stage3d-wheel-bottom"
+        let yourBases = CategoryBaseProfile.uniform(isBottomStage ? .moderate : .radical)
         let yourPartyBases = CategoryBaseProfile.uniform(.liberal)
         let oppBases = CategoryBaseProfile.uniform(.conservative)
         let oppPartyBases = CategoryBaseProfile.uniform(.conservative)
@@ -2667,10 +2622,10 @@ public final class MatchFlowModel {
           p2Bases: oppBases,
           rules: .v5Offline,
           schedule: schedule,
-          p1StartingAnchor: .radical,
-          p2StartingAnchor: .conservative,
-          p1PartyId: PoliticalPartyCatalog.civicLanternLeagueID,
-          p2PartyId: PoliticalPartyCatalog.brassLedgerUnionID,
+          p1StartingAnchor: isBottomStage ? .moderate : .radical,
+          p2StartingAnchor: isBottomStage ? .radical : .conservative,
+          p1PartyId: PoliticalPartyCatalog.taurineThicknecksID,
+          p2PartyId: PoliticalPartyCatalog.bleachedBrassID,
           p1PartyBases: yourPartyBases,
           p2PartyBases: oppPartyBases
         )
@@ -2682,15 +2637,15 @@ public final class MatchFlowModel {
           stage: activeMatchStage
         )
         playerBases = yourBases
-        playerPartyId = PoliticalPartyCatalog.civicLanternLeagueID
+        playerPartyId = PoliticalPartyCatalog.taurineThicknecksID
         isOnlineSession = false
         replaceBoard(with: v5Board)
         screen = .debate
         focusedIdeology = stage == "stage3d-wheel-focused" ? .liberal : nil
 
       case "stage3d-home-party":
-        playerBases = splitLeftProfile
-        playerPartyId = PoliticalPartyCatalog.civicLanternLeagueID
+        playerBases = splitTicketProfile
+        playerPartyId = PoliticalPartyCatalog.taurineThicknecksID
         screen = .home
 
       default:

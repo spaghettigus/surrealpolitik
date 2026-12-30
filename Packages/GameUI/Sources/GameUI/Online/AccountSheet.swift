@@ -291,10 +291,10 @@ public struct AccountSheet: View {
           }
           .padding(.horizontal, 12)
           .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 4))
+          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
           .overlay(
-            RoundedRectangle(cornerRadius: 4)
-              .stroke(theme.palette.loseCrimson.opacity(0.55), lineWidth: 1.1)
+            RoundedRectangle(cornerRadius: 2)
+              .stroke(theme.palette.loseCrimson.opacity(0.65), lineWidth: 1.2)
           )
         }
         .buttonStyle(.plain)

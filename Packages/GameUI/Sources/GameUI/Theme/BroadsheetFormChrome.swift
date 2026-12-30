@@ -14,139 +14,43 @@ extension Ideology {
   }
 }
 
-/// Selectable 1920s newspaper/letterpress modal & form chrome styles.
-/// Option A (`broadsheet`) is the Release default; `gazette` and `playbill` are switchable in `#if DEBUG`.
-public nonisolated enum BroadsheetFormStyle: String, CaseIterable, Hashable, Sendable {
-  /// Option A: Broadsheet Press (crisp 4pt corners, double-rule ink border, letterpress tickets).
-  case broadsheet
-  /// Option B: Front-Page Gazette (2pt newsprint corners, masthead bar, brass corner diamonds, dotted leaders).
-  case gazette
-  /// Option C: Vaudeville Playbill (8pt bevel-notched Art Deco octagonal corners, burnished brass rules).
-  case playbill
-}
-
-private struct BroadsheetFormStyleEnvironmentKey: EnvironmentKey {
-  static let defaultValue: BroadsheetFormStyle = .broadsheet
-}
-
-extension EnvironmentValues {
-  public var broadsheetFormStyle: BroadsheetFormStyle {
-    get { self[BroadsheetFormStyleEnvironmentKey.self] }
-    set { self[BroadsheetFormStyleEnvironmentKey.self] = newValue }
-  }
-}
-
-/// Art Deco octagonal bevel-notched shape matching the suspended 1920s debate signs.
-public nonisolated struct ArtDecoBevelShape: InsettableShape {
-  public let cut: CGFloat
-  public var insetAmount: CGFloat = 0
-
-  public init(cut: CGFloat = 8) {
-    self.cut = cut
-  }
-
-  public func inset(by amount: CGFloat) -> ArtDecoBevelShape {
-    var copy = self
-    copy.insetAmount += amount
-    return copy
-  }
-
-  public func path(in rect: CGRect) -> Path {
-    let r = rect.insetBy(dx: insetAmount, dy: insetAmount)
-    let c = min(cut, min(r.width, r.height) * 0.25)
-    var path = Path()
-    path.move(to: CGPoint(x: r.minX + c, y: r.minY))
-    path.addLine(to: CGPoint(x: r.maxX - c, y: r.minY))
-    path.addLine(to: CGPoint(x: r.maxX, y: r.minY + c))
-    path.addLine(to: CGPoint(x: r.maxX, y: r.maxY - c))
-    path.addLine(to: CGPoint(x: r.maxX - c, y: r.maxY))
-    path.addLine(to: CGPoint(x: r.minX + c, y: r.maxY))
-    path.addLine(to: CGPoint(x: r.minX, y: r.maxY - c))
-    path.addLine(to: CGPoint(x: r.minX, y: r.minY + c))
-    path.closeSubpath()
-    return path
-  }
-}
-
-/// 1920s newspaper/letterpress modal card background honoring all 3 chromes (Fine Cotton,
-/// Gilded Parchment, Velvet Playbill) and all 3 `BroadsheetFormStyle` variants.
+/// Front-Page Gazette modal card background honoring all 3 chromes (Fine Cotton,
+/// Gilded Parchment, Velvet Playbill): `2pt` newsprint frame, `1.5pt` outer ink rule,
+/// `0.75pt` inset hairline, subtle cotton paper grain, and four brass corner diamonds.
 public struct BroadsheetCardBackground: View {
   @Environment(\.surrealpolitikTheme) private var theme
-  @Environment(\.broadsheetFormStyle) private var formStyle
 
   public init() {}
 
   public var body: some View {
-    switch formStyle {
-    case .broadsheet:
-      let outerShape = RoundedRectangle(cornerRadius: 4)
-      let innerShape = RoundedRectangle(cornerRadius: 2)
-      ZStack {
-        outerShape
-          .fill(theme.palette.vellumElevated)
-          .shadow(color: .black.opacity(theme.isDarkChrome ? 0.34 : 0.16), radius: 14, y: 6)
+    let outerShape = RoundedRectangle(cornerRadius: 2)
+    let innerShape = RoundedRectangle(cornerRadius: 1)
+    ZStack {
+      outerShape
+        .fill(theme.palette.vellumElevated)
+        .shadow(color: .black.opacity(theme.isDarkChrome ? 0.36 : 0.16), radius: 12, y: 5)
 
-        paperGrainOverlay(clipShape: outerShape)
-
-        outerShape
-          .stroke(
-            theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.42 : 0.72),
-            lineWidth: 1.75
-          )
-
-        innerShape
-          .stroke(theme.palette.doubleRule.opacity(0.90), lineWidth: 0.75)
-          .padding(3.5)
-      }
-
-    case .gazette:
-      let outerShape = RoundedRectangle(cornerRadius: 2)
-      ZStack {
-        outerShape
-          .fill(theme.palette.vellumElevated)
-          .shadow(color: .black.opacity(theme.isDarkChrome ? 0.36 : 0.16), radius: 12, y: 5)
-
-        paperGrainOverlay(clipShape: outerShape)
-
-        outerShape
-          .stroke(
-            theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.48 : 0.80),
-            lineWidth: 1.5
-          )
-
-        // Four subtle brass corner diamonds on the outer frame
-        gazetteCornerDiamonds
+      if theme.palette.paperGrainOpacity > 0,
+        let grain = StageArtAsset.image(for: .cottonPaperGrain)
+      {
+        Image(uiImage: grain)
+          .resizable(resizingMode: .tile)
+          .opacity(theme.palette.paperGrainOpacity * 0.65)
+          .clipShape(outerShape)
           .allowsHitTesting(false)
       }
 
-    case .playbill:
-      let outerShape = ArtDecoBevelShape(cut: 8)
-      ZStack {
-        outerShape
-          .fill(theme.palette.vellumElevated)
-          .shadow(color: .black.opacity(theme.isDarkChrome ? 0.42 : 0.18), radius: 16, y: 7)
+      outerShape
+        .stroke(
+          theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.48 : 0.80),
+          lineWidth: 1.5
+        )
 
-        paperGrainOverlay(clipShape: outerShape)
+      innerShape
+        .stroke(theme.palette.doubleRule.opacity(0.85), lineWidth: 0.75)
+        .padding(3.5)
 
-        outerShape
-          .stroke(theme.palette.brassGoldMid, lineWidth: 1.75)
-
-        outerShape
-          .inset(by: 3.5)
-          .stroke(theme.palette.doubleRule.opacity(0.92), lineWidth: 0.85)
-      }
-    }
-  }
-
-  @ViewBuilder
-  private func paperGrainOverlay<S: Shape>(clipShape: S) -> some View {
-    if theme.palette.paperGrainOpacity > 0,
-      let grain = StageArtAsset.image(for: .cottonPaperGrain)
-    {
-      Image(uiImage: grain)
-        .resizable(resizingMode: .tile)
-        .opacity(theme.palette.paperGrainOpacity * 0.65)
-        .clipShape(clipShape)
+      gazetteCornerDiamonds
         .allowsHitTesting(false)
     }
   }
@@ -172,7 +76,7 @@ public struct BroadsheetCardBackground: View {
   }
 }
 
-/// Optional front-page gazette masthead bar rendered at the top of `EditorialModalCard` under `.gazette`.
+/// Front-Page Gazette masthead bar rendered at the top of `EditorialModalCard`.
 public struct GazetteMastheadStrip: View {
   public let kicker: String?
 
@@ -184,9 +88,9 @@ public struct GazetteMastheadStrip: View {
 
   private var mastheadTitle: String {
     if let kicker, !kicker.isEmpty {
-      return "THE SURREALPOLITIK GAZETTE · \(kicker.uppercased())"
+      return "THE GAZETTE · \(kicker.uppercased())"
     }
-    return "THE SURREALPOLITIK GAZETTE · EDITION 1926"
+    return "THE GAZETTE · EDITION 1926"
   }
 
   public var body: some View {
@@ -297,7 +201,7 @@ public struct BroadsheetKickerHeader: View {
   }
 }
 
-/// Visual role for 1920s letterpress ticket controls.
+/// Visual role for Front-Page Gazette letterpress ticket controls.
 public nonisolated enum BroadsheetButtonRole: Equatable, Hashable, Sendable {
   case primary
   case secondary
@@ -305,7 +209,7 @@ public nonisolated enum BroadsheetButtonRole: Equatable, Hashable, Sendable {
   case compact
 }
 
-/// Reusable 1920s letterpress ticket button label honoring `BroadsheetFormStyle` and WCAG AAA contrast
+/// Reusable Front-Page Gazette letterpress ticket button label honoring WCAG AAA contrast
 /// across all 3 chromes. Guarantees `>= 44pt` minimum tap height.
 public struct BroadsheetButtonLabel: View {
   public let title: String
@@ -316,7 +220,6 @@ public struct BroadsheetButtonLabel: View {
   public let expandsHorizontally: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
-  @Environment(\.broadsheetFormStyle) private var formStyle
 
   public init(
     _ title: String,
@@ -372,9 +275,7 @@ public struct BroadsheetButtonLabel: View {
     case .destructive:
       return theme.palette.loseCrimson
     case .secondary, .compact:
-      return formStyle == .playbill
-        ? theme.palette.brassGoldMid
-        : theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.55)
+      return theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.62)
     }
   }
 
@@ -386,14 +287,8 @@ public struct BroadsheetButtonLabel: View {
     case .primary, .destructive:
       return theme.palette.inkOnDark.opacity(0.32)
     case .secondary, .compact:
-      return formStyle == .playbill
-        ? theme.palette.brassGoldMid.opacity(0.60)
-        : theme.palette.doubleRule.opacity(0.75)
+      return theme.palette.doubleRule.opacity(0.75)
     }
-  }
-
-  private var displayTitle: String {
-    formStyle == .gazette ? title.uppercased() : title
   }
 
   public var body: some View {
@@ -402,15 +297,13 @@ public struct BroadsheetButtonLabel: View {
         ProgressView()
           .tint(foregroundColor)
       }
-      Text(displayTitle)
+      Text(title.uppercased())
         .font(
           role == .compact
-            ? theme.typography.sliceMeta
-            : (formStyle == .gazette
-              ? .system(.subheadline, design: .serif, weight: .bold)
-              : theme.typography.actionButton)
+            ? .system(.caption, design: .serif, weight: .bold)
+            : .system(.subheadline, design: .serif, weight: .bold)
         )
-        .tracking(formStyle == .gazette ? 0.7 : 0.2)
+        .tracking(role == .compact ? 0.5 : 0.7)
         .lineLimit(1)
         .minimumScaleFactor(0.76)
 
@@ -420,48 +313,20 @@ public struct BroadsheetButtonLabel: View {
       }
     }
     .foregroundStyle(foregroundColor)
-    .padding(.horizontal, role == .compact ? 14 : 16)
+    .padding(.horizontal, role == .compact ? 12 : 16)
     .frame(
       minWidth: theme.metrics.minTapTarget,
       maxWidth: expandsHorizontally ? .infinity : nil,
       minHeight: theme.metrics.minTapTarget
     )
     .background {
-      buttonBackground
-    }
-  }
-
-  @ViewBuilder
-  private var buttonBackground: some View {
-    let showsInnerRule = role == .primary || role == .destructive
-    switch formStyle {
-    case .broadsheet:
-      let shape = RoundedRectangle(cornerRadius: 4)
-      ZStack {
-        shape.fill(fillColor)
-        shape.stroke(outerBorderColor, lineWidth: 1.2)
-        if showsInnerRule {
-          shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: 0.75)
-        }
-      }
-
-    case .gazette:
+      let showsInnerRule = role == .primary || role == .destructive
       let shape = RoundedRectangle(cornerRadius: 2)
       ZStack {
         shape.fill(fillColor)
         shape.stroke(outerBorderColor, lineWidth: showsInnerRule ? 1.5 : 1.2)
         if showsInnerRule {
           shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: 0.75)
-        }
-      }
-
-    case .playbill:
-      let shape = ArtDecoBevelShape(cut: 6)
-      ZStack {
-        shape.fill(fillColor)
-        shape.stroke(outerBorderColor, lineWidth: showsInnerRule ? 1.35 : 1.2)
-        if showsInnerRule {
-          shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: 0.8)
         }
       }
     }
@@ -474,8 +339,8 @@ public nonisolated enum BroadsheetSelectionStyle: Equatable, Hashable, Sendable 
   case radio
 }
 
-/// Inked ballot selection row honoring `BroadsheetSelectionStyle` (`.checkbox` vs `.radio`),
-/// `BroadsheetFormStyle`, and lifted `vellumElevated` / `controlSelectedFill` surfaces.
+/// Front-Page Gazette inked ballot selection row honoring `BroadsheetSelectionStyle`
+/// (`.checkbox` vs `.radio`) and lifted `vellumElevated` / `controlSelectedFill` surfaces.
 public struct BroadsheetBallotRow: View {
   public let text: String
   public let subtitle: String?
@@ -485,7 +350,6 @@ public struct BroadsheetBallotRow: View {
   public let verticalPadding: CGFloat?
 
   @Environment(\.surrealpolitikTheme) private var theme
-  @Environment(\.broadsheetFormStyle) private var formStyle
 
   public init(
     text: String,
@@ -506,29 +370,13 @@ public struct BroadsheetBallotRow: View {
   @ViewBuilder
   private var selectionIndicator: some View {
     let iconColor = isSelected ? theme.palette.youGoldDeep : theme.palette.inkSecondary
-    switch (formStyle, selectionStyle) {
-    case (.playbill, .radio):
-      ZStack {
-        Image(systemName: "diamond")
-          .font(.subheadline.weight(.bold))
-        if isSelected {
-          Image(systemName: "diamond.fill")
-            .font(.system(size: 7, weight: .bold))
-        }
-      }
-      .foregroundStyle(iconColor)
-
-    case (.playbill, .checkbox):
-      Image(systemName: isSelected ? "diamond.fill" : "diamond")
-        .font(.subheadline.weight(.bold))
-        .foregroundStyle(iconColor)
-
-    case (.broadsheet, .radio), (.gazette, .radio):
+    switch selectionStyle {
+    case .radio:
       Image(systemName: isSelected ? "inset.filled.circle" : "circle")
         .font(.subheadline.weight(.bold))
         .foregroundStyle(iconColor)
 
-    case (.broadsheet, .checkbox), (.gazette, .checkbox):
+    case .checkbox:
       Image(systemName: isSelected ? "checkmark.square.fill" : "square")
         .font(.subheadline.weight(.bold))
         .foregroundStyle(iconColor)
@@ -566,29 +414,10 @@ public struct BroadsheetBallotRow: View {
     .padding(.vertical, verticalPadding ?? (isCompact ? 7 : 10))
     .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading)
     .background {
-      rowBackground
-    }
-  }
-
-  @ViewBuilder
-  private var rowBackground: some View {
-    let fill = isSelected ? theme.palette.controlSelectedFill : theme.palette.vellumElevated
-    let stroke = isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline
-    let lineWidth: CGFloat = isSelected ? 1.6 : 1.0
-
-    switch formStyle {
-    case .broadsheet:
-      let shape = RoundedRectangle(cornerRadius: 4)
-      shape
-        .fill(fill)
-        .overlay(shape.stroke(stroke, lineWidth: lineWidth))
-    case .gazette:
+      let fill = isSelected ? theme.palette.controlSelectedFill : theme.palette.vellumElevated
+      let stroke = isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline
+      let lineWidth: CGFloat = isSelected ? 1.6 : 1.0
       let shape = RoundedRectangle(cornerRadius: 2)
-      shape
-        .fill(fill)
-        .overlay(shape.stroke(stroke, lineWidth: lineWidth))
-    case .playbill:
-      let shape = ArtDecoBevelShape(cut: 5)
       shape
         .fill(fill)
         .overlay(shape.stroke(stroke, lineWidth: lineWidth))
@@ -596,8 +425,8 @@ public struct BroadsheetBallotRow: View {
   }
 }
 
-/// Newspaper ledger row separated by crisp hairline rules with optional dotted box-score leaders
-/// under `.gazette` for Account, Consent, Standings, Your Stats, and Player Profile views.
+/// Newspaper ledger row separated by crisp hairline rules with dotted box-score leaders
+/// for Account, Consent, Standings, Your Stats, and Player Profile views.
 public struct BroadsheetLedgerRow<Trailing: View>: View {
   public let title: String
   public let subtitle: String?
@@ -605,7 +434,6 @@ public struct BroadsheetLedgerRow<Trailing: View>: View {
   @ViewBuilder public let trailing: () -> Trailing
 
   @Environment(\.surrealpolitikTheme) private var theme
-  @Environment(\.broadsheetFormStyle) private var formStyle
 
   public init(
     title: String,
@@ -634,8 +462,8 @@ public struct BroadsheetLedgerRow<Trailing: View>: View {
           }
         }
 
-        if formStyle == .gazette && subtitle == nil {
-          dottedLeader
+        if subtitle == nil {
+          GazetteDottedLeader()
         } else {
           Spacer(minLength: 8)
         }
@@ -653,8 +481,15 @@ public struct BroadsheetLedgerRow<Trailing: View>: View {
       }
     }
   }
+}
 
-  private var dottedLeader: some View {
+/// Subtle horizontal dotted box-score leader used in Gazette ledgers and topic rows.
+public struct GazetteDottedLeader: View {
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init() {}
+
+  public var body: some View {
     GeometryReader { proxy in
       Path { path in
         let y = proxy.size.height * 0.65
@@ -671,12 +506,11 @@ public struct BroadsheetLedgerRow<Trailing: View>: View {
   }
 }
 
-/// Ruled 1920s text input border matching `BroadsheetFormStyle`.
+/// Ruled 1920s Gazette text input border.
 public struct BroadsheetInputFrame: ViewModifier {
   public let borderColor: Color
 
   @Environment(\.surrealpolitikTheme) private var theme
-  @Environment(\.broadsheetFormStyle) private var formStyle
 
   public init(borderColor: Color) {
     self.borderColor = borderColor
@@ -685,19 +519,105 @@ public struct BroadsheetInputFrame: ViewModifier {
   public func body(content: Content) -> some View {
     content
       .background {
-        switch formStyle {
-        case .broadsheet:
-          RoundedRectangle(cornerRadius: 4)
+        RoundedRectangle(cornerRadius: 2)
+          .fill(theme.palette.vellumSheet)
+          .overlay(RoundedRectangle(cornerRadius: 2).stroke(borderColor, lineWidth: 1.35))
+      }
+  }
+}
+
+/// Crisp top-edge `2pt` square-ledger Gazette sheet with bold `2pt` + `0.75pt` top double rule,
+/// subtle `cotton_paper_grain` overlay on light chromes, and clean vellum/velvet surface.
+public struct GazettePaperSheetModifier: ViewModifier {
+  public let shadowOpacity: Double
+  public let shadowRadius: CGFloat
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(shadowOpacity: Double = 0.14, shadowRadius: CGFloat = 18) {
+    self.shadowOpacity = shadowOpacity
+    self.shadowRadius = shadowRadius
+  }
+
+  public func body(content: Content) -> some View {
+    let sheetShape = UnevenRoundedRectangle(
+      topLeadingRadius: 2,
+      bottomLeadingRadius: 0,
+      bottomTrailingRadius: 0,
+      topTrailingRadius: 2
+    )
+
+    content
+      .background {
+        ZStack {
+          sheetShape
             .fill(theme.palette.vellumSheet)
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(borderColor, lineWidth: 1.2))
-        case .gazette:
-          RoundedRectangle(cornerRadius: 2)
-            .fill(theme.palette.vellumSheet)
-            .overlay(RoundedRectangle(cornerRadius: 2).stroke(borderColor, lineWidth: 1.35))
-        case .playbill:
-          ArtDecoBevelShape(cut: 5)
-            .fill(theme.palette.vellumSheet)
-            .overlay(ArtDecoBevelShape(cut: 5).stroke(borderColor, lineWidth: 1.25))
+            .shadow(
+              color: .black.opacity(theme.isDarkChrome ? shadowOpacity * 1.6 : shadowOpacity),
+              radius: shadowRadius,
+              y: -3
+            )
+
+          if theme.palette.paperGrainOpacity > 0,
+            let grain = StageArtAsset.image(for: .cottonPaperGrain)
+          {
+            Image(uiImage: grain)
+              .resizable(resizingMode: .tile)
+              .opacity(theme.palette.paperGrainOpacity * 0.65)
+              .clipShape(sheetShape)
+              .allowsHitTesting(false)
+          }
+        }
+        .ignoresSafeArea(edges: .bottom)
+      }
+      .overlay(alignment: .top) {
+        VStack(spacing: 2) {
+          Rectangle()
+            .fill(theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.65 : 0.85))
+            .frame(height: 2.0)
+          Rectangle()
+            .fill(theme.palette.doubleRule.opacity(0.90))
+            .frame(height: 0.75)
+        }
+        .allowsHitTesting(false)
+      }
+  }
+}
+
+/// Crisp `2pt` Gazette press plaque with `1.2pt` ink/brass outer border and subtle inner hairline
+/// (replacing rounded iOS `Capsule()` / `Circle()` floating pills).
+public struct GazetteFloatingBadgeModifier: ViewModifier {
+  public let isSquare: Bool
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(isSquare: Bool = false) {
+    self.isSquare = isSquare
+  }
+
+  public func body(content: Content) -> some View {
+    let outer = RoundedRectangle(cornerRadius: 2)
+    let inner = RoundedRectangle(cornerRadius: 1)
+    content
+      .frame(
+        minWidth: isSquare ? theme.metrics.minTapTarget : nil,
+        minHeight: theme.metrics.minTapTarget
+      )
+      .background {
+        ZStack {
+          outer
+            .fill(theme.palette.vellumElevated)
+            .shadow(color: .black.opacity(theme.isDarkChrome ? 0.24 : 0.08), radius: 5, y: 2)
+          outer
+            .stroke(
+              theme.isDarkChrome
+                ? theme.palette.brassGoldMid.opacity(0.85)
+                : theme.palette.inkPrimary.opacity(0.68),
+              lineWidth: 1.2
+            )
+          inner
+            .stroke(theme.palette.doubleRule.opacity(0.62), lineWidth: 0.6)
+            .padding(2.5)
         }
       }
   }
@@ -706,5 +626,18 @@ public struct BroadsheetInputFrame: ViewModifier {
 extension View {
   public func broadsheetInputFrame(borderColor: Color) -> some View {
     modifier(BroadsheetInputFrame(borderColor: borderColor))
+  }
+
+  /// Applies the canonical Front-Page Gazette top-double-rule square-ledger paper sheet surface.
+  public func gazettePaperSheet(
+    shadowOpacity: Double = 0.14,
+    shadowRadius: CGFloat = 18
+  ) -> some View {
+    modifier(GazettePaperSheetModifier(shadowOpacity: shadowOpacity, shadowRadius: shadowRadius))
+  }
+
+  /// Applies the canonical Front-Page Gazette `2pt` press plaque floating badge chrome.
+  public func gazetteFloatingBadge(isSquare: Bool = false) -> some View {
+    modifier(GazetteFloatingBadgeModifier(isSquare: isSquare))
   }
 }

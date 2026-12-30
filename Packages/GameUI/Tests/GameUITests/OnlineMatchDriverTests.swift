@@ -110,7 +110,7 @@ struct OnlineMatchDriverTests {
     driver.begin(
       MatchRequest(
         playerBases: .defaultSurrealProfile,
-        playerPartyId: PoliticalPartyCatalog.wildcardLibertineFrontID,
+        playerPartyId: PoliticalPartyCatalog.cryptoKeepersID,
         playerLook: .boarMagnate,
         opponentStrategy: .strategist,
         rules: .standardOnline
@@ -118,7 +118,7 @@ struct OnlineMatchDriverTests {
     )
 
     await waitUntil { await client.joinedCount == 1 }
-    #expect(await client.joinedPartyIds == [PoliticalPartyCatalog.wildcardLibertineFrontID])
+    #expect(await client.joinedPartyIds == [PoliticalPartyCatalog.cryptoKeepersID])
 
     let now = ContinuousClock.now
     let deadline = ClientTurnDeadline(
@@ -194,7 +194,7 @@ struct OnlineMatchDriverTests {
     driver.begin(
       MatchRequest(
         playerBases: .defaultSurrealProfile,
-        playerPartyId: PoliticalPartyCatalog.wildcardLibertineFrontID,
+        playerPartyId: PoliticalPartyCatalog.cryptoKeepersID,
         playerLook: .boarMagnate,
         opponentStrategy: .strategist,
         rules: .standardOnline
@@ -202,7 +202,7 @@ struct OnlineMatchDriverTests {
     )
 
     await waitUntil { await client.joinedCount == 1 }
-    #expect(await client.joinedPartyIds == [PoliticalPartyCatalog.wildcardLibertineFrontID])
+    #expect(await client.joinedPartyIds == [PoliticalPartyCatalog.cryptoKeepersID])
 
     await client.emit(.linkChanged(.stopped(reason: .sessionReplaced)))
     await client.emit(.linkChanged(.stopped(reason: .unauthorized)))

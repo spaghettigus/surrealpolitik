@@ -90,7 +90,7 @@ public struct TopicRoadmapSheet: View {
     }
     .frame(maxWidth: .infinity)
     .frame(maxHeight: 580)
-    .editorialPaperSheet(shadowOpacity: 0.16, shadowRadius: 22)
+    .gazettePaperSheet(shadowOpacity: 0.16, shadowRadius: 22)
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isModal)
     .accessibilityAction(.escape) {
@@ -134,33 +134,48 @@ public struct TopicRoadmapSheet: View {
 
         Text(statusPillText)
           .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.youGoldDeep)
+          .foregroundStyle(theme.palette.partyBrass)
           .padding(.horizontal, 10)
           .padding(.vertical, 4)
-          .background(theme.palette.brassSoft, in: RoundedRectangle(cornerRadius: 4))
+          .background(theme.palette.brassSoft, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(
+            RoundedRectangle(cornerRadius: 2)
+              .stroke(theme.palette.doubleRule, lineWidth: 0.8)
+          )
           .accessibilityLabel("\(statusPillText.lowercased()), \(stepWord.lowercased()) from wheel")
       }
 
       if rules.useDualPartyScoring {
         VStack(alignment: .leading, spacing: 5) {
           HStack(spacing: 6) {
-            Text(dualBaseLabel(prefix: "YOU", personal: yourBase, party: yourPartyBase))
+            Text("YOU ★ \(yourBase.shortAbbreviation.uppercased())")
               .font(theme.typography.jewelBadge)
               .foregroundStyle(theme.palette.inkOnDark)
               .lineLimit(1)
               .minimumScaleFactor(0.76)
-              .padding(.horizontal, 9)
-              .padding(.vertical, 4.5)
-              .background(theme.palette.youGold, in: RoundedRectangle(cornerRadius: 4))
+              .padding(.horizontal, 8)
+              .padding(.vertical, 4)
+              .background(theme.palette.youOxblood, in: RoundedRectangle(cornerRadius: 2))
+
+            if let yourPartyBase {
+              Text("PARTY ⚑ \(yourPartyBase.shortAbbreviation.uppercased())")
+                .font(theme.typography.jewelBadge)
+                .foregroundStyle(theme.palette.inkOnDark)
+                .lineLimit(1)
+                .minimumScaleFactor(0.76)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(theme.palette.partyBrass, in: RoundedRectangle(cornerRadius: 2))
+            }
 
             Text(dualBaseLabel(prefix: "OPP", personal: oppBase, party: oppPartyBase))
               .font(theme.typography.jewelBadge)
               .foregroundStyle(theme.palette.inkOnDark)
               .lineLimit(1)
               .minimumScaleFactor(0.76)
-              .padding(.horizontal, 9)
-              .padding(.vertical, 4.5)
-              .background(theme.palette.oppCobalt, in: RoundedRectangle(cornerRadius: 4))
+              .padding(.horizontal, 8)
+              .padding(.vertical, 4)
+              .background(theme.palette.oppCobalt, in: RoundedRectangle(cornerRadius: 2))
           }
         }
       } else {
@@ -170,14 +185,14 @@ public struct TopicRoadmapSheet: View {
             .foregroundStyle(theme.palette.inkOnDark)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(theme.palette.youGold, in: RoundedRectangle(cornerRadius: 4))
+            .background(theme.palette.youOxblood, in: RoundedRectangle(cornerRadius: 2))
 
           Text("★ OPP 2× \(oppBase.displayName.uppercased())")
             .font(theme.typography.jewelBadge)
             .foregroundStyle(theme.palette.inkOnDark)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(theme.palette.oppCobalt, in: RoundedRectangle(cornerRadius: 4))
+            .background(theme.palette.oppCobalt, in: RoundedRectangle(cornerRadius: 2))
         }
       }
 
@@ -207,12 +222,12 @@ public struct TopicRoadmapSheet: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(
       theme.palette.vellumElevated,
-      in: RoundedRectangle(cornerRadius: 4)
+      in: RoundedRectangle(cornerRadius: 2)
     )
     .overlay {
-      RoundedRectangle(cornerRadius: 4)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(
-          isCurrentBlock ? theme.palette.youGold : theme.palette.hairline,
+          isCurrentBlock ? theme.palette.youOxblood : theme.palette.hairline,
           lineWidth: isCurrentBlock ? 1.8 : 1
         )
     }

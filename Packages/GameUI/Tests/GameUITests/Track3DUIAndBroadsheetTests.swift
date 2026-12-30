@@ -37,15 +37,15 @@ struct Track3DUIAndBroadsheetTests {
       #expect(!isCyclic)
     }
 
-    // Complete all 21 questions with a split-left profile qualifying for Civic Lantern League + Wildcard + Maverick
+    // Complete all 21 questions with a split-ticket profile qualifying for Taurine Thicknecks, Crypto Keepers, and Horned Up
     let targets: [TopicCategory: Ideology] = [
       .monetarySurrealism: .conservative,
       .impossibleTransit: .conservative,
-      .publicSpectacle: .radical,
+      .publicSpectacle: .liberal,
       .parlorBureaucracy: .radical,
       .celestialCustoms: .liberal,
       .landAndIndustry: .liberal,
-      .healthAndWelfare: .liberal,
+      .healthAndWelfare: .moderate,
     ]
     for question in model.quizQuestions {
       model.selectQuizAnswer(targets[question.category] ?? .moderate)
@@ -54,30 +54,26 @@ struct Track3DUIAndBroadsheetTests {
 
     #expect(model.screen == .quizResult)
     let eval = try #require(model.latestQuizEvaluation)
-    #expect(eval.compassTotal == 9)
-    #expect(eval.qualifiedParties.contains { $0.id == PoliticalPartyCatalog.civicLanternLeagueID })
-    #expect(
-      eval.qualifiedParties.contains { $0.id == PoliticalPartyCatalog.wildcardLibertineFrontID }
-    )
-    #expect(
-      eval.qualifiedParties.contains { $0.id == PoliticalPartyCatalog.grandMaverickCoalitionID }
-    )
+    #expect(eval.compassTotal == 11)
+    #expect(eval.qualifiedParties.contains { $0.id == PoliticalPartyCatalog.taurineThicknecksID })
+    #expect(eval.qualifiedParties.contains { $0.id == PoliticalPartyCatalog.cryptoKeepersID })
+    #expect(eval.qualifiedParties.contains { $0.id == PoliticalPartyCatalog.hornedUpID })
 
     // Unqualified party selection is ignored
     let beforeSelect = model.selectedPartyIdInReveal
-    model.selectPartyInReveal(PoliticalPartyCatalog.ironMonocleOrderID)
+    model.selectPartyInReveal(PoliticalPartyCatalog.eyesWideShutID)
     #expect(model.selectedPartyIdInReveal == beforeSelect)
 
     // Qualified party selection updates reveal selection and persists on confirm
-    model.selectPartyInReveal(PoliticalPartyCatalog.wildcardLibertineFrontID)
-    #expect(model.selectedPartyIdInReveal == PoliticalPartyCatalog.wildcardLibertineFrontID)
+    model.selectPartyInReveal(PoliticalPartyCatalog.cryptoKeepersID)
+    #expect(model.selectedPartyIdInReveal == PoliticalPartyCatalog.cryptoKeepersID)
 
     model.confirmPartySelectionAndFinishQuiz()
     #expect(model.screen == .home)
-    #expect(model.activeParty.id == PoliticalPartyCatalog.wildcardLibertineFrontID)
+    #expect(model.activeParty.id == PoliticalPartyCatalog.cryptoKeepersID)
     #expect(
       store.loadPartyId(accountKey: ProfileAccountKey.guest)
-        == PoliticalPartyCatalog.wildcardLibertineFrontID
+        == PoliticalPartyCatalog.cryptoKeepersID
     )
   }
 
@@ -89,19 +85,19 @@ struct Track3DUIAndBroadsheetTests {
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
     let udStore = UserDefaultsCandidateProfileStore(defaults: defaults)
-    udStore.savePartyId(PoliticalPartyCatalog.civicLanternLeagueID, accountKey: "acct-a")
-    udStore.savePartyId(PoliticalPartyCatalog.brassLedgerUnionID, accountKey: "acct-b")
-    #expect(udStore.loadPartyId(accountKey: "acct-a") == PoliticalPartyCatalog.civicLanternLeagueID)
-    #expect(udStore.loadPartyId(accountKey: "acct-b") == PoliticalPartyCatalog.brassLedgerUnionID)
+    udStore.savePartyId(PoliticalPartyCatalog.taurineThicknecksID, accountKey: "acct-a")
+    udStore.savePartyId(PoliticalPartyCatalog.bleachedBrassID, accountKey: "acct-b")
+    #expect(udStore.loadPartyId(accountKey: "acct-a") == PoliticalPartyCatalog.taurineThicknecksID)
+    #expect(udStore.loadPartyId(accountKey: "acct-b") == PoliticalPartyCatalog.bleachedBrassID)
 
     udStore.clear(accountKey: "acct-a")
     #expect(udStore.loadPartyId(accountKey: "acct-a") == nil)
-    #expect(udStore.loadPartyId(accountKey: "acct-b") == PoliticalPartyCatalog.brassLedgerUnionID)
+    #expect(udStore.loadPartyId(accountKey: "acct-b") == PoliticalPartyCatalog.bleachedBrassID)
 
     let memStore = InMemoryCandidateProfileStore()
-    memStore.savePartyId(PoliticalPartyCatalog.velvetTechnocratCaucusID, accountKey: "guest")
+    memStore.savePartyId(PoliticalPartyCatalog.honestHairplugsID, accountKey: "guest")
     #expect(
-      memStore.loadPartyId(accountKey: "guest") == PoliticalPartyCatalog.velvetTechnocratCaucusID)
+      memStore.loadPartyId(accountKey: "guest") == PoliticalPartyCatalog.honestHairplugsID)
     memStore.clear(accountKey: "guest")
     #expect(memStore.loadPartyId(accountKey: "guest") == nil)
   }
@@ -166,40 +162,77 @@ struct Track3DUIAndBroadsheetTests {
     #expect(HalfPointFormatter.formatDelta(0, rules: .v4Offline) == "0.0")
   }
 
+  @Test("Fixed 5-slice compass dial pins exact angles with 72-degree neighbor spacing")
+  func fixedCompassAnglesAreExact() {
+    #expect(BrassPinwheelView.fixedCompassDegrees(for: .moderate) == 90.0)
+    #expect(BrassPinwheelView.fixedCompassDegrees(for: .liberal) == 162.0)
+    #expect(BrassPinwheelView.fixedCompassDegrees(for: .radical) == 234.0)
+    #expect(BrassPinwheelView.fixedCompassDegrees(for: .reactionary) == 306.0)
+    #expect(BrassPinwheelView.fixedCompassDegrees(for: .conservative) == 18.0)
+
+    for ideology in Ideology.allCases {
+      let a = BrassPinwheelView.fixedCompassDegrees(for: ideology)
+      let next = BrassPinwheelView.fixedCompassDegrees(for: ideology.shifted(by: 1))
+      let prev = BrassPinwheelView.fixedCompassDegrees(for: ideology.shifted(by: -1))
+      #expect(abs(BrassPinwheelView.shortestAngularDistance(from: a, to: next) - 72.0) < 0.001)
+      #expect(abs(BrassPinwheelView.shortestAngularDistance(from: a, to: prev) - 72.0) < 0.001)
+    }
+  }
+
   @Test(
-    "BroadsheetFormStyle and RivalWheelStyle honor WCAG AAA (>= 7.0:1) contrast across all 3 chromes"
+    "Front-Page Gazette palette & 4-role 1920s print dial tokens honor WCAG AAA (>= 7.0:1) across all 3 chromes"
   )
   func broadsheetAndWheelTokensMeetWCAGAAA() {
-    let chromes: [StageLook] = [
-      StageLook(chromeId: StageCatalog.fineCottonChromeId),
-      StageLook(chromeId: StageCatalog.parchmentGildedChromeId),
-      StageLook(chromeId: StageCatalog.velvetPlaybillChromeId),
+    let stageLooks: [StageLook] = [
+      StageLook(
+        chromeId: StageCatalog.fineCottonChromeId,
+        pinwheelId: StageCatalog.classicVellumPinwheelId
+      ),
+      StageLook(
+        chromeId: StageCatalog.parchmentGildedChromeId,
+        pinwheelId: StageCatalog.brassFiligreePinwheelId
+      ),
+      StageLook(
+        chromeId: StageCatalog.velvetPlaybillChromeId,
+        pinwheelId: StageCatalog.gildedOperaPinwheelId
+      ),
     ]
 
-    for stageLook in chromes {
+    for stageLook in stageLooks {
       let theme = SurrealpolitikTheme.resolve(for: stageLook)
       let p = theme.palette
+      let w = theme.pinwheel
 
-      // Primary ticket button: inkOnDark on hudEspresso
+      // Primary / destructive / secondary ticket buttons
       #expect(contrastRatio(p.inkOnDark, p.hudEspresso) >= 7.0)
-      // Destructive ticket button: inkOnDark on loseCrimson
       #expect(contrastRatio(p.inkOnDark, p.loseCrimson) >= 7.0)
-      // Secondary ticket button: inkPrimary on vellumSheet
       #expect(contrastRatio(p.inkPrimary, p.vellumSheet) >= 7.0)
-      // Card body: inkPrimary & inkSecondary on vellumElevated and vellumSheet
+      // Card body & ballot rows
       #expect(contrastRatio(p.inkPrimary, p.vellumElevated) >= 7.0)
       #expect(contrastRatio(p.inkSecondary, p.vellumElevated) >= 7.0)
       #expect(contrastRatio(p.inkSecondary, p.vellumSheet) >= 7.0)
-      // Ballot rows: inkPrimary & unselected radio/checkbox icon (inkSecondary) on vellumElevated
       #expect(contrastRatio(p.inkPrimary, p.controlSelectedFill) >= 7.0)
       #expect(contrastRatio(p.inkPrimary, p.controlInactiveFill) >= 7.0)
       #expect(contrastRatio(p.inkSecondary, p.controlSelectedFill) >= 7.0)
-      // Kicker eyebrow: youGoldDeep on vellumElevated
-      #expect(contrastRatio(p.youGoldDeep, p.vellumElevated) >= 7.0)
+      // 4-role Palette tokens (Oxblood, Party Brass, Prussian Indigo) on vellumElevated & inkOnDark
+      #expect(contrastRatio(p.youOxblood, p.vellumElevated) >= 7.0)
+      #expect(contrastRatio(p.partyBrass, p.vellumElevated) >= 7.0)
+      #expect(contrastRatio(p.oppCobalt, p.vellumElevated) >= 7.0)
+      #expect(contrastRatio(p.inkOnDark, p.youOxblood) >= 7.0)
+      #expect(contrastRatio(p.inkOnDark, p.partyBrass) >= 7.0)
+      #expect(contrastRatio(p.inkOnDark, p.oppCobalt) >= 7.0)
+      // Pinwheel 4-role tokens across open wedges, shuttered wedges, focused wedge, and outer seals
+      #expect(contrastRatio(w.activeTitleInk, w.activeWedgeFill) >= 7.0)
+      #expect(contrastRatio(w.activeTitleInk, w.focusedWedgeFill) >= 7.0)
+      #expect(contrastRatio(w.lockedTitleInk, w.shutterFill) >= 7.0)
+      #expect(contrastRatio(w.baseMetaInk, w.activeWedgeFill) >= 7.0)
+      #expect(contrastRatio(w.partyMetaInk, w.activeWedgeFill) >= 7.0)
+      #expect(contrastRatio(w.winInk, w.activeWedgeFill) >= 7.0)
+      #expect(contrastRatio(w.loseInk, w.activeWedgeFill) >= 7.0)
+      #expect(contrastRatio(w.jewelInk, w.jewelYouFill) >= 7.0)
+      #expect(contrastRatio(w.jewelInk, w.jewelPartyFill) >= 7.0)
+      #expect(contrastRatio(w.jewelInk, w.jewelOppFill) >= 7.0)
     }
-
-    #expect(BroadsheetFormStyle.allCases.count == 3)
-    #expect(RivalWheelStyle.allCases.count == 2)
   }
 
   @Test("Dynamic RuleSet v5 bonus values drive reveal subtitle and compact win formatting")
@@ -243,8 +276,8 @@ struct Track3DUIAndBroadsheetTests {
     #expect(HalfPointFormatter.formatCompactWin(winStacked) == "+6")
   }
 
-  @Test("Zero em dashes in player-facing Swift source lines across all GameUI/Sources files")
-  func zeroEmDashesInPlayerFacingFiles() throws {
+  @Test("Zero em dashes and zero retired party IDs across all GameUI/Sources files")
+  func zeroEmDashesAndRetiredPartiesInPlayerFacingFiles() throws {
     let thisFile = URL(fileURLWithPath: #filePath)
     let packageRoot =
       thisFile
@@ -252,6 +285,25 @@ struct Track3DUIAndBroadsheetTests {
       .deletingLastPathComponent()
       .deletingLastPathComponent()
     let sourcesRoot = packageRoot.appendingPathComponent("Sources/GameUI")
+
+    let retiredPartyTokens = [
+      "bread_and_barricades",
+      "civic_lantern_league",
+      "velvet_technocrat_caucus",
+      "brass_ledger_union",
+      "iron_monocle_order",
+      "wildcard_libertine_front",
+      "fortress_guild_populists",
+      "grand_maverick_coalition",
+      "breadAndBarricades",
+      "civicLanternLeague",
+      "velvetTechnocratCaucus",
+      "brassLedgerUnion",
+      "ironMonocleOrder",
+      "wildcardLibertineFront",
+      "fortressGuildPopulists",
+      "grandMaverickCoalition",
+    ]
 
     let enumerator = try #require(
       FileManager.default.enumerator(
@@ -266,6 +318,12 @@ struct Track3DUIAndBroadsheetTests {
       scannedFileCount += 1
       let content = try String(contentsOf: fileURL, encoding: .utf8)
       let relPath = fileURL.path.replacingOccurrences(of: sourcesRoot.path + "/", with: "")
+      for retired in retiredPartyTokens {
+        #expect(
+          !content.contains(retired),
+          "Found retired party token '\(retired)' in \(relPath)"
+        )
+      }
       for (lineIndex, rawLine) in content.components(separatedBy: .newlines).enumerated() {
         let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
         if trimmed.hasPrefix("//") || trimmed.hasPrefix("*") || trimmed.hasPrefix("/*") {

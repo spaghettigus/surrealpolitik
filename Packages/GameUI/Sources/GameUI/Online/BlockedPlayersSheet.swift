@@ -55,9 +55,9 @@ public struct BlockedPlayersSheet: View {
             .foregroundStyle(theme.palette.inkSecondary)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, 20)
-            .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
+            .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
             .overlay(
-              RoundedRectangle(cornerRadius: 12)
+              RoundedRectangle(cornerRadius: 2)
                 .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
             )
             .accessibilityIdentifier("blockedPlayers.emptyState")

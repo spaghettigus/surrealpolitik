@@ -109,9 +109,9 @@ public struct YourStatsTabView: View {
           }
           GeometryReader { proxy in
             ZStack(alignment: .leading) {
-              Capsule().fill(theme.palette.chartTrack)
-              Capsule()
-                .fill(theme.palette.youGold)
+              Rectangle().fill(theme.palette.chartTrack)
+              Rectangle()
+                .fill(theme.palette.youOxblood)
                 .frame(width: max(4, proxy.size.width * capFraction))
             }
           }
@@ -227,11 +227,11 @@ public struct YourStatsTabView: View {
       HStack(spacing: 8) {
         compactStatPill(
           label: "ACTUAL PTS",
-          value: HalfPointFormatter.formatScore(summary.actualHalfPointsScored)
+          value: HalfPointFormatter.formatScore(summary.actualHalfPointsScored, rules: .v5Offline)
         )
         compactStatPill(
           label: "EXPECTED",
-          value: HalfPointFormatter.formatScore(summary.expectedHalfPointsScored)
+          value: HalfPointFormatter.formatScore(summary.expectedHalfPointsScored, rules: .v5Offline)
         )
         VStack(alignment: .leading, spacing: 2) {
           Text("DIFFERENTIAL")
@@ -239,7 +239,7 @@ public struct YourStatsTabView: View {
             .foregroundStyle(theme.palette.inkSecondary)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-          Text(HalfPointFormatter.formatDelta(diff))
+          Text(HalfPointFormatter.formatDelta(diff, rules: .v5Offline))
             .font(theme.typography.sectionHeader)
             .monospacedDigit()
             .foregroundStyle(diffColor)
@@ -248,9 +248,9 @@ public struct YourStatsTabView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
+        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
         .overlay(
-          RoundedRectangle(cornerRadius: 10)
+          RoundedRectangle(cornerRadius: 2)
             .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
         )
       }
@@ -266,13 +266,13 @@ public struct YourStatsTabView: View {
             halfPoints: line.halfPointsScored,
             turns: line.turnsPlayed
           )
-          HStack(spacing: 8) {
+          HStack(spacing: 6) {
             Text(line.category.shortName)
               .font(theme.typography.caption)
               .foregroundStyle(theme.palette.inkPrimary)
               .lineLimit(1)
               .minimumScaleFactor(0.78)
-            Spacer(minLength: 4)
+            GazetteDottedLeader()
             Text("\(line.turnsWon)W-\(line.turnsLost)L")
               .font(theme.typography.jewelBadge)
               .monospacedDigit()
@@ -280,12 +280,16 @@ public struct YourStatsTabView: View {
             Text("avg \(avg)")
               .font(theme.typography.jewelBadge)
               .monospacedDigit()
-              .foregroundStyle(theme.palette.youGoldDeep)
+              .foregroundStyle(theme.palette.partyBrass)
               .frame(width: 62, alignment: .trailing)
           }
           .padding(.horizontal, 10)
           .padding(.vertical, 6)
-          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
+          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(
+            RoundedRectangle(cornerRadius: 2)
+              .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+          )
         }
       }
     }
@@ -309,7 +313,7 @@ public struct YourStatsTabView: View {
               .foregroundStyle(theme.palette.inkPrimary)
               .lineLimit(1)
               .minimumScaleFactor(0.78)
-            Spacer(minLength: 4)
+            GazetteDottedLeader()
             Text("\(line.turnsPlayed) turns")
               .font(.caption2)
               .monospacedDigit()
@@ -322,7 +326,11 @@ public struct YourStatsTabView: View {
           }
           .padding(.horizontal, 10)
           .padding(.vertical, 6)
-          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
+          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(
+            RoundedRectangle(cornerRadius: 2)
+              .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+          )
         }
       }
     }
@@ -380,9 +388,9 @@ public struct YourStatsTabView: View {
     }
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 4))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 4)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
     )
   }
@@ -404,9 +412,9 @@ public struct YourStatsTabView: View {
     .padding(.horizontal, 8)
     .padding(.vertical, 6)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
+    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 10)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
     )
   }

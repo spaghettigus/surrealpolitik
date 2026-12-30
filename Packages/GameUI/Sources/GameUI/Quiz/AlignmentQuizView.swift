@@ -126,11 +126,7 @@ public struct AlignmentQuizView: View {
       }
       .foregroundStyle(theme.palette.inkPrimary)
       .padding(.horizontal, 12)
-      .frame(minHeight: theme.metrics.minTapTarget)
-      .background(theme.palette.vellumElevated, in: Capsule())
-      .overlay(
-        Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-      )
+      .gazetteFloatingBadge()
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("quiz.backButton")
@@ -146,13 +142,13 @@ public struct AlignmentQuizView: View {
     let activeCategoryIdx =
       model.currentQuizQuestion.flatMap { categories.firstIndex(of: $0.category) } ?? 0
 
-    // 7-category progress bar (one clean segment per political arena; fits cleanly on 375pt SE)
+    // 7-category squared Gazette progress bar (one clean segment per political arena; fits cleanly on 375pt SE)
     return HStack(spacing: 4) {
       ForEach(0..<categories.count, id: \.self) { idx in
-        Capsule()
+        RoundedRectangle(cornerRadius: 1)
           .fill(
             idx < activeCategoryIdx
-              ? theme.palette.youGold
+              ? theme.palette.youOxblood
               : (idx == activeCategoryIdx
                 ? theme.palette.inkPrimary
                 : theme.palette.inkMuted.opacity(0.45))
@@ -161,11 +157,7 @@ public struct AlignmentQuizView: View {
       }
     }
     .padding(.horizontal, isCompactSE ? 10 : 12)
-    .frame(minHeight: theme.metrics.minTapTarget)
-    .background(theme.palette.vellumElevated, in: Capsule())
-    .overlay(
-      Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-    )
+    .gazetteFloatingBadge()
     .accessibilityHidden(true)
   }
 
@@ -279,6 +271,6 @@ public struct AlignmentQuizView: View {
     .padding(.top, isCompactSE ? 10 : 14)
     .padding(.bottom, isCompactSE ? 8 : 14)
     .frame(maxWidth: .infinity)
-    .editorialPaperSheet()
+    .gazettePaperSheet()
   }
 }

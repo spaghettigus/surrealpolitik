@@ -35,16 +35,9 @@ public struct SurrealpolitikRootView: View {
     themeOverride ?? SurrealpolitikTheme.resolve(for: model.currentStageLook)
   }
 
-  /// Matches the iOS status bar ink to whichever surface sits behind the top safe area:
-  /// `PlaybillMarqueeHeader` (UI chrome) on Home/Wardrobe/Debate/Result/PassHub, or
-  /// `TheaterStageBackdrop` on League and Alignment Quiz.
+  /// Matches the iOS status bar ink to `PlaybillMarqueeHeader` (active UI chrome) across all screens.
   private var isStatusBarDarkSurface: Bool {
-    switch model.screen {
-    case .league, .quiz, .quizResult:
-      return model.currentStageLook.resolvedThemeForRendering.isDarkBackdrop
-    case .home, .customizer, .debate, .result, .passHub:
-      return activeTheme.isDarkChrome
-    }
+    activeTheme.isDarkChrome
   }
 
   public var body: some View {
@@ -127,7 +120,6 @@ public struct SurrealpolitikRootView: View {
       }
     }
     .environment(\.surrealpolitikTheme, resolvedTheme)
-    .environment(\.broadsheetFormStyle, model.resolvedBroadsheetFormStyle)
     .preferredColorScheme(isStatusBarDarkSurface ? .dark : .light)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: model.screen)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.isSearchingOnline)

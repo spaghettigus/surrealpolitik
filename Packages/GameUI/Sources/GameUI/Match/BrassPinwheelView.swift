@@ -1,22 +1,15 @@
 import GameCore
 import SwiftUI
 
-/// Look-first presentation option for rival wheel clarity and dual personal/party bonus markers.
-/// Option A (`outerArc`) is the Release default; `dualTrack` is switchable in `#if DEBUG`.
-public nonisolated enum RivalWheelStyle: String, CaseIterable, Hashable, Sendable {
-  /// Option A: Clean 216° cobalt outer arc + anchor diamond outside the brass bezel + outer-rim bonus pills.
-  case outerArc
-  /// Option B: Cobalt inner-edge wedge rim highlight + inline ★/⚑ micro-badges + compact rival summary strip.
-  case dualTrack
-}
-
-/// Production 5-Wedge Brass Pinwheel with 40-tick engraved brass bezel, 5-shade lithograph ideology
-/// washes, mechanical shutter-plate locked hatching, rival 216° cobalt arc, and v5 dual personal/party markers.
-/// - Top 3 slices (10:00, 12:00 anchor, 2:00) are active in distinct lithograph washes (daylight or nocturnal).
-/// - Bottom 2 slices (4:30, 7:30) are locked with subtle mechanical cross-hatching and lock icon.
-/// - Asymmetric framing hugs the non-clickable bottom arc tightly above the bottom safe area.
-/// - Uses exact 44x44 polar centroid buttons (for crisp VoiceOver & UI-test geometry) PLUS full-wedge
-///   polar hit testing so tapping anywhere inside an active wedge responds immediately.
+/// Fixed 5-Slice Compass Dial with a rotating 144° steel-engraved brass shutter hood,
+/// intentional 4-role 1920s print palette (Oxblood Personal ★, Antique Brass Party ⚑,
+/// Prussian Indigo Rival ◆, Forest Verdigris Win), and Gazette 2pt outer-rim bonus seals.
+/// - All 5 ideology wedges stay fixed at their compass positions:
+///   Moderate 90° (6:00), Liberal 162° (8:24), Radical 234° (10:48),
+///   Reactionary 306° (1:12), Conservative 18° (3:36).
+/// - The 144° recessed hatched shutter rotates around `anchor` to mask the 2 locked wedges,
+///   leaving a bright 216° open aperture for the 3 playable choices (no player outer arc).
+/// - The sole outer arc is the rival's 216° Prussian Indigo window + pinned `◆ RIVAL` marker.
 public struct BrassPinwheelView: View {
   public let anchor: Ideology
   public let playerBase: Ideology
@@ -25,7 +18,6 @@ public struct BrassPinwheelView: View {
   public let opponentOptions: [Ideology]
   public let playerPartyBase: Ideology?
   public let opponentPartyBase: Ideology?
-  public let wheelStyle: RivalWheelStyle
   public let focused: Ideology?
   public let lockedInPick: Ideology?
   public let rules: RuleSet
@@ -36,6 +28,7 @@ public struct BrassPinwheelView: View {
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var shutterRotationDegrees: Double
 
   public init(
     anchor: Ideology,
@@ -45,7 +38,6 @@ public struct BrassPinwheelView: View {
     opponentOptions: [Ideology] = [],
     playerPartyBase: Ideology? = nil,
     opponentPartyBase: Ideology? = nil,
-    wheelStyle: RivalWheelStyle = .outerArc,
     focused: Ideology?,
     lockedInPick: Ideology? = nil,
     rules: RuleSet,
@@ -61,7 +53,6 @@ public struct BrassPinwheelView: View {
     self.opponentOptions = opponentOptions
     self.playerPartyBase = playerPartyBase
     self.opponentPartyBase = opponentPartyBase
-    self.wheelStyle = wheelStyle
     self.focused = focused
     self.lockedInPick = lockedInPick
     self.rules = rules
@@ -69,35 +60,71 @@ public struct BrassPinwheelView: View {
     self.isEnabled = isEnabled
     self.onTapSlice = onTapSlice
     self.onTapCast = onTapCast
+    _shutterRotationDegrees = State(initialValue: Self.fixedCompassDegrees(for: anchor))
   }
 
-  /// Fixed 5-slot polar order relative to `anchor` at 12:00 (-90°).
+  /// Canonical fixed compass angle in SwiftUI degrees (0° = 3:00, 90° = 6:00, 180° = 9:00, 270° = 12:00).
+  /// Consecutive circle neighbors are always exactly ±72° apart.
+  public static func fixedCompassDegrees(for ideology: Ideology) -> Double {
+    switch ideology {
+    case .moderate: 90.0
+    case .liberal: 162.0
+    case .radical: 234.0
+    case .reactionary: 306.0
+    case .conservative: 18.0
+    }
+  }
+
+  /// Shortest unsigned angular distance in degrees `[0, 180]` between two angles.
+  public static func shortestAngularDistance(from a: Double, to b: Double) -> Double {
+    let diff = (b - a).truncatingRemainder(dividingBy: 360.0)
+    let normalized = (diff + 540.0).truncatingRemainder(dividingBy: 360.0) - 180.0
+    return abs(normalized)
+  }
+
+  private static func shortestSignedDelta(from current: Double, to target: Double) -> Double {
+    let diff = (target - current).truncatingRemainder(dividingBy: 360.0)
+    return (diff + 540.0).truncatingRemainder(dividingBy: 360.0) - 180.0
+  }
+
+  /// Fixed-compass slice metadata paired with its relative offset from `anchor`
+  /// so `pinwheel.slot.*` accessibility identifiers remain stable for UI tests.
   private struct SliceSlot: Identifiable {
     let offset: Int
     let slotName: String
     let ideology: Ideology
     let centerDegrees: Double
     let isActive: Bool
-    var id: Int { offset }
+    var id: Ideology { ideology }
   }
 
   private var slots: [SliceSlot] {
-    [
-      SliceSlot(
-        offset: 0, slotName: "center", ideology: anchor, centerDegrees: -90, isActive: true),
-      SliceSlot(
-        offset: 1, slotName: "right", ideology: anchor.shifted(by: 1), centerDegrees: -18,
-        isActive: true),
-      SliceSlot(
-        offset: 2, slotName: "lockedRight", ideology: anchor.shifted(by: 2), centerDegrees: 54,
-        isActive: false),
-      SliceSlot(
-        offset: -2, slotName: "lockedLeft", ideology: anchor.shifted(by: -2), centerDegrees: 126,
-        isActive: false),
-      SliceSlot(
-        offset: -1, slotName: "left", ideology: anchor.shifted(by: -1), centerDegrees: 198,
-        isActive: true),
-    ]
+    Ideology.allCases.map { ideology in
+      let rawDiff = (ideology.rawValue - anchor.rawValue + 5) % 5
+      let offset: Int =
+        switch rawDiff {
+        case 0: 0
+        case 1: 1
+        case 2: 2
+        case 3: -2
+        default: -1
+        }
+      let slotName: String =
+        switch offset {
+        case 0: "center"
+        case 1: "right"
+        case -1: "left"
+        case 2: "lockedRight"
+        default: "lockedLeft"
+        }
+      return SliceSlot(
+        offset: offset,
+        slotName: slotName,
+        ideology: ideology,
+        centerDegrees: Self.fixedCompassDegrees(for: ideology),
+        isActive: abs(offset) <= 1
+      )
+    }
   }
 
   private var rivalOpenSet: Set<Ideology> {
@@ -119,256 +146,294 @@ public struct BrassPinwheelView: View {
     let radius = diameter * 0.5
     let hubDiameter = diameter * 0.24
     let isDarkDial = theme.pinwheel.isDarkDial
+
+    let hasTopBadge =
+      bonusBadge(for: .radical) != nil
+      || bonusBadge(for: .reactionary) != nil
+      || opponentAnchor == .radical
+      || opponentAnchor == .reactionary
     let hasStackedTopBadge =
-      opponentAnchorSlot?.offset == 0 && bonusBadge(for: anchor) != nil
-    let topPad: CGFloat = hasStackedTopBadge ? 34 : 26
-    let bottomPad: CGFloat = diameter < 220 ? 14 : 12
-    let sidePad: CGFloat = 28
+      (opponentAnchor == .radical && bonusBadge(for: .radical) != nil)
+      || (opponentAnchor == .reactionary && bonusBadge(for: .reactionary) != nil)
+    let hasBottomBadge = bonusBadge(for: .moderate) != nil || opponentAnchor == .moderate
+    let hasStackedBottomBadge = opponentAnchor == .moderate && bonusBadge(for: .moderate) != nil
+
+    let topPad: CGFloat = hasStackedTopBadge ? 34 : (hasTopBadge ? 26 : 18)
+    let bottomPad: CGFloat = hasStackedBottomBadge ? 36 : (hasBottomBadge ? 26 : 16)
+    let sidePad: CGFloat = diameter < 220 ? 34 : 38
     let centerYOffset = (topPad - bottomPad) * 0.5
 
-    VStack(spacing: 3) {
-      if wheelStyle == .dualTrack, let oppAnchor = opponentAnchor {
-        rivalSummaryStrip(oppAnchor: oppAnchor)
-      }
-
+    ZStack {
+      // 1. Sole Outer Arc (Rival's 216° Prussian Indigo Window) + Engraved Brass Bezel + 5 Fixed Wedges + Rotating Brass Shutter
       ZStack {
-        // 1. Heirloom 1920s Brass Bezel + 5-Wedge Lithograph Disc + Rival Cobalt Outer Arc
-        ZStack {
-          // 216° Rival Cobalt Active Arc cleanly outside the brass bezel (crisp solid stroke in both styles)
-          if let oppSlot = opponentAnchorSlot {
-            RivalActiveArcShape(
-              startAngle: .degrees(oppSlot.centerDegrees - 108.0),
-              endAngle: .degrees(oppSlot.centerDegrees + 108.0)
+        if let oppSlot = opponentAnchorSlot {
+          RivalActiveArcShape(
+            startAngle: .degrees(oppSlot.centerDegrees - 108.0),
+            endAngle: .degrees(oppSlot.centerDegrees + 108.0)
+          )
+          .stroke(
+            theme.palette.oppCobalt,
+            style: StrokeStyle(lineWidth: 4.5, lineCap: .round)
+          )
+          .frame(width: diameter + 19, height: diameter + 19)
+          .shadow(color: theme.palette.oppCobalt.opacity(0.28), radius: 3)
+          .allowsHitTesting(false)
+        }
+
+        // Burnished antique brass outer bezel with 40 engraved mechanical ticks
+        Circle()
+          .fill(
+            AngularGradient(
+              colors: [
+                theme.palette.brassGoldDeep,
+                theme.palette.brassGoldBright,
+                theme.palette.brassGoldMid,
+                theme.palette.brassGoldDeep,
+                theme.palette.brassGoldBright,
+                theme.palette.brassGoldMid,
+                theme.palette.brassGoldDeep,
+              ],
+              center: .center
             )
-            .stroke(
-              theme.palette.oppCobalt,
-              style: StrokeStyle(
-                lineWidth: wheelStyle == .dualTrack ? 4.0 : 4.5,
-                lineCap: .round
+          )
+          .frame(width: diameter + 10, height: diameter + 10)
+          .shadow(color: .black.opacity(isDarkDial ? 0.34 : 0.18), radius: 7, y: 3)
+
+        Circle()
+          .stroke(theme.pinwheel.outerRimStroke, lineWidth: 1.2)
+          .frame(width: diameter + 10, height: diameter + 10)
+
+        Canvas { ctx, size in
+          let c = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+          let rOuter = (diameter + 9) * 0.5
+          let rInner = (diameter + 1) * 0.5
+          let tickInk = isDarkDial ? theme.pinwheel.hubOuterFill : theme.palette.inkPrimary
+          for i in 0..<40 {
+            let angle = (Double(i) * 9.0) * .pi / 180.0
+            let isMajor = i.isMultiple(of: 8)
+            var tick = Path()
+            tick.move(
+              to: CGPoint(
+                x: c.x + cos(angle) * (isMajor ? rInner - 0.5 : rInner + 1),
+                y: c.y + sin(angle) * (isMajor ? rInner - 0.5 : rInner + 1)
               )
             )
-            .frame(width: diameter + 19, height: diameter + 19)
-            .shadow(color: theme.palette.oppCobalt.opacity(0.28), radius: 3)
+            tick.addLine(
+              to: CGPoint(
+                x: c.x + cos(angle) * rOuter,
+                y: c.y + sin(angle) * rOuter
+              )
+            )
+            ctx.stroke(
+              tick,
+              with: .color(tickInk.opacity(isMajor ? 0.65 : 0.32)),
+              lineWidth: isMajor ? 1.4 : 0.8
+            )
+          }
+        }
+        .frame(width: diameter + 12, height: diameter + 12)
+        .allowsHitTesting(false)
+
+        // 5 Fixed Compass Wedges (clean bright ivory / royal twilight; zero rainbow fills)
+        ForEach(slots) { slot in
+          wedgeVisual(for: slot)
+        }
+
+        // Subtle archival newsprint grain across daylight pinwheel finishes
+        if !isDarkDial, let grain = StageArtAsset.image(for: .cottonPaperGrain) {
+          Image(uiImage: grain)
+            .resizable(resizingMode: .tile)
+            .opacity(max(0.14, theme.palette.paperGrainOpacity * 0.72))
+            .clipShape(Circle())
+            .frame(width: diameter, height: diameter)
             .allowsHitTesting(false)
-          }
+        }
 
-          // Burnished antique brass outer bezel with 40 engraved mechanical ticks
-          Circle()
-            .fill(
-              AngularGradient(
-                colors: [
-                  theme.palette.brassGoldDeep,
-                  theme.palette.brassGoldBright,
-                  theme.palette.brassGoldMid,
-                  theme.palette.brassGoldDeep,
-                  theme.palette.brassGoldBright,
-                  theme.palette.brassGoldMid,
-                  theme.palette.brassGoldDeep,
-                ],
-                center: .center
-              )
-            )
-            .frame(width: diameter + 10, height: diameter + 10)
-            .shadow(color: .black.opacity(isDarkDial ? 0.34 : 0.18), radius: 7, y: 3)
-
-          Circle()
-            .stroke(theme.pinwheel.outerRimStroke, lineWidth: 1.2)
-            .frame(width: diameter + 10, height: diameter + 10)
-
-          Canvas { ctx, size in
-            let c = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-            let rOuter = (diameter + 9) * 0.5
-            let rInner = (diameter + 1) * 0.5
-            let tickInk = isDarkDial ? theme.pinwheel.hubOuterFill : theme.palette.inkPrimary
-            for i in 0..<40 {
-              let angle = (Double(i) * 9.0) * .pi / 180.0
-              let isMajor = i.isMultiple(of: 8)
-              var tick = Path()
-              tick.move(
-                to: CGPoint(
-                  x: c.x + cos(angle) * (isMajor ? rInner - 0.5 : rInner + 1),
-                  y: c.y + sin(angle) * (isMajor ? rInner - 0.5 : rInner + 1)
-                )
-              )
-              tick.addLine(
-                to: CGPoint(
-                  x: c.x + cos(angle) * rOuter,
-                  y: c.y + sin(angle) * rOuter
-                )
-              )
-              ctx.stroke(
-                tick,
-                with: .color(tickInk.opacity(isMajor ? 0.65 : 0.32)),
-                lineWidth: isMajor ? 1.4 : 0.8
-              )
-            }
-          }
-          .frame(width: diameter + 12, height: diameter + 12)
+        // Rotating 144° recessed steel-engraved shutter hood covering [anchor + 108°, anchor + 252°]
+        rotatingShutterHood(diameter: diameter, isDarkDial: isDarkDial)
+          .rotationEffect(.degrees(shutterRotationDegrees))
           .allowsHitTesting(false)
 
-          ForEach(slots) { slot in
-            wedgeVisual(for: slot, isDarkDial: isDarkDial)
-          }
-
-          // Option B (`dualTrack`): Subtle solid cobalt inner-rim tick along the rival's 3 active wedges
-          if wheelStyle == .dualTrack, let oppSlot = opponentAnchorSlot {
-            RivalActiveArcShape(
-              startAngle: .degrees(oppSlot.centerDegrees - 106.0),
-              endAngle: .degrees(oppSlot.centerDegrees + 106.0)
-            )
-            .stroke(
-              theme.palette.oppCobalt.opacity(0.85),
-              style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
-            )
-            .frame(width: diameter - 6, height: diameter - 6)
-            .allowsHitTesting(false)
-          }
-
-          // Subtle archival newsprint grain across daylight pinwheel finishes
-          if !isDarkDial, let grain = StageArtAsset.image(for: .cottonPaperGrain) {
-            Image(uiImage: grain)
-              .resizable(resizingMode: .tile)
-              .opacity(max(0.14, theme.palette.paperGrainOpacity * 0.72))
-              .clipShape(Circle())
-              .frame(width: diameter, height: diameter)
-              .allowsHitTesting(false)
-          }
-
-          Circle()
-            .stroke(theme.pinwheel.outerRimStroke, lineWidth: 1.4)
-            .frame(width: diameter, height: diameter)
-
-          Circle()
-            .inset(by: 3)
-            .stroke(theme.pinwheel.innerFiligreeStroke, lineWidth: 0.75)
-            .frame(width: diameter, height: diameter)
-
-          ActiveTopArcShape()
-            .stroke(
-              isEnabled
-                ? theme.pinwheel.activeArcStroke
-                : theme.pinwheel.lockedTitleInk.opacity(0.60),
-              style: StrokeStyle(lineWidth: 3.6, lineCap: .round)
-            )
-            .frame(width: diameter + 2, height: diameter + 2)
-        }
-        .frame(width: diameter, height: diameter)
-        .contentShape(Circle())
-        .onTapGesture { location in
-          guard isEnabled else { return }
-          handlePolarTap(at: location, radius: radius, hubRadius: hubDiameter * 0.5)
-        }
-        .offset(y: centerYOffset)
-
-        // 2. Visual wedge labels (strictly non-hit-testing so label bounds never bleed across spokes!)
+        // Focused/locked-in crisp 2.4pt Gazette frame sits cleanly on top of spokes
         ForEach(slots) { slot in
-          wedgeLabelVisual(for: slot, radius: radius)
-            .offset(y: centerYOffset)
+          if slot.isActive && (focused == slot.ideology || lockedInPick == slot.ideology) {
+            PinwheelWedgeShape(
+              startAngle: .degrees(slot.centerDegrees - 36.0),
+              endAngle: .degrees(slot.centerDegrees + 36.0)
+            )
+            .stroke(theme.pinwheel.focusedStroke, lineWidth: 2.4)
+            .frame(width: diameter, height: diameter)
             .allowsHitTesting(false)
+          }
         }
 
-        // 3. Center brass rotation spindle hub (decorative; hidden from VoiceOver)
-        centerHub(diameter: hubDiameter)
+        Circle()
+          .stroke(theme.pinwheel.outerRimStroke, lineWidth: 1.4)
+          .frame(width: diameter, height: diameter)
+
+        Circle()
+          .inset(by: 3)
+          .stroke(theme.pinwheel.innerFiligreeStroke, lineWidth: 0.75)
+          .frame(width: diameter, height: diameter)
+      }
+      .frame(width: diameter, height: diameter)
+      .contentShape(Circle())
+      .onTapGesture { location in
+        guard isEnabled else { return }
+        handlePolarTap(at: location, radius: radius, hubRadius: hubDiameter * 0.5)
+      }
+      .offset(y: centerYOffset)
+
+      // 2. Fixed-position wedge labels (non-hit-testing so bounds never bleed across spokes)
+      ForEach(slots) { slot in
+        wedgeLabelVisual(for: slot, radius: radius)
+          .offset(y: centerYOffset)
+          .allowsHitTesting(false)
+      }
+
+      // 3. Center brass spindle hub with rotating anchor pointer notch
+      centerHub(diameter: hubDiameter)
+        .offset(y: centerYOffset)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+
+      // 4. Strictly-inscribed 44x44 polar-centroid buttons (zero cross-wedge overlap)
+      ForEach(slots) { slot in
+        wedgeCentroidButton(for: slot, radius: radius)
+          .offset(y: centerYOffset)
+      }
+
+      // 5. Rival Anchor Diamond Placard (standalone when no bonus badge shares its fixed slice)
+      if let oppSlot = opponentAnchorSlot, bonusBadge(for: oppSlot.ideology) == nil {
+        rivalAnchorPointer(slot: oppSlot, radius: radius)
           .offset(y: centerYOffset)
           .allowsHitTesting(false)
           .accessibilityHidden(true)
+      }
 
-        // 4. Compact strictly-inscribed 44x44 polar-centroid buttons (zero cross-wedge overlap!)
-        ForEach(slots) { slot in
-          wedgeCentroidButton(for: slot, radius: radius)
-            .offset(y: centerYOffset)
-        }
-
-        // 5. Rival Anchor Diamond Pointer pinned dead-center on oppSlot.centerDegrees
-        //    (when a bonus jewel sits on the same slot, they stack cleanly together in step 6)
-        if let oppSlot = opponentAnchorSlot, bonusBadge(for: oppSlot.ideology) == nil {
-          rivalAnchorPointer(slot: oppSlot, radius: radius)
-            .offset(y: centerYOffset)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-
-        // 6. Upright outer-rim bonus jewels tucked cleanly along outer arcs
-        ForEach(slots) { slot in
-          if let badge = bonusBadge(for: slot.ideology) {
-            let isSameSlotAsRival = opponentAnchorSlot?.offset == slot.offset
-            outerRimBonusBadge(
-              badge,
-              slot: slot,
-              radius: radius,
-              includeRivalChip: isSameSlotAsRival
-            )
-            .offset(y: centerYOffset)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-          }
+      // 6. Gazette 2pt outer-rim bonus seals pinned at each fixed slice's polar angle
+      ForEach(slots) { slot in
+        if let badge = bonusBadge(for: slot.ideology) {
+          let isSameSlotAsRival = opponentAnchorSlot?.ideology == slot.ideology
+          outerRimBonusBadge(
+            badge,
+            slot: slot,
+            radius: radius,
+            includeRivalChip: isSameSlotAsRival
+          )
+          .offset(y: centerYOffset)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
         }
       }
-      .frame(width: diameter + sidePad * 2, height: diameter + topPad + bottomPad)
     }
+    .frame(width: diameter + sidePad * 2, height: diameter + topPad + bottomPad)
     .dynamicTypeSize(...DynamicTypeSize.large)
-    .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82), value: anchor)
+    .onChange(of: anchor) { _, newAnchor in
+      let target = Self.fixedCompassDegrees(for: newAnchor)
+      let delta = Self.shortestSignedDelta(from: shutterRotationDegrees, to: target)
+      if reduceMotion {
+        shutterRotationDegrees += delta
+      } else {
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+          shutterRotationDegrees += delta
+        }
+      }
+    }
     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: focused)
   }
 
-  // MARK: - Option B Rival Summary Strip
+  // MARK: - Rotating 144° Recessed Steel-Engraved Shutter Hood
 
-  private func rivalSummaryStrip(oppAnchor: Ideology) -> some View {
-    let openList =
-      opponentOptions.isEmpty
-      ? oppAnchor.availableDialOptions
-      : opponentOptions
-    let openText = openList.map(\.shortAbbreviation).joined(separator: ", ")
+  private func rotatingShutterHood(diameter: CGFloat, isDarkDial: Bool) -> some View {
+    let shutterShape = PinwheelWedgeShape(
+      startAngle: .degrees(108.0),
+      endAngle: .degrees(252.0)
+    )
+    return ZStack {
+      shutterShape
+        .fill(theme.pinwheel.shutterFill)
 
-    return HStack(spacing: 4) {
-      Image(systemName: "diamond.fill")
-        .font(.system(size: 7.0, weight: .bold))
-        .foregroundStyle(theme.palette.oppCobalt)
+      Canvas { ctx, size in
+        let step: CGFloat = 6.5
+        var hatch1 = Path()
+        var hatch2 = Path()
+        var offset: CGFloat = -size.height
+        while offset < size.width + size.height {
+          hatch1.move(to: CGPoint(x: offset, y: 0))
+          hatch1.addLine(to: CGPoint(x: offset + size.height, y: size.height))
+          hatch2.move(to: CGPoint(x: offset + size.height, y: 0))
+          hatch2.addLine(to: CGPoint(x: offset, y: size.height))
+          offset += step
+        }
+        ctx.stroke(
+          hatch1,
+          with: .color(theme.pinwheel.shutterHatchInk.opacity(isDarkDial ? 0.24 : 0.17)),
+          lineWidth: 0.95
+        )
+        ctx.stroke(
+          hatch2,
+          with: .color(theme.pinwheel.shutterHatchInk.opacity(isDarkDial ? 0.12 : 0.08)),
+          lineWidth: 0.7
+        )
+      }
+      .clipShape(shutterShape)
 
-      Text("Rival on \(oppAnchor.displayName) · Can play \(openText)")
-        .font(.system(size: 9.5, weight: .semibold))
-        .foregroundStyle(theme.palette.inkPrimary)
-        .lineLimit(1)
-        .minimumScaleFactor(0.76)
+      // Brass bevel lip along the two radial edges framing the 216° open aperture
+      Canvas { ctx, size in
+        let c = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+        let r = min(size.width, size.height) * 0.5
+        for deg in [108.0, 252.0] {
+          let rad = deg * .pi / 180.0
+          var lip = Path()
+          lip.move(to: c)
+          lip.addLine(to: CGPoint(x: c.x + cos(rad) * r, y: c.y + sin(rad) * r))
+          ctx.stroke(
+            lip,
+            with: .color(theme.palette.brassGoldDeep.opacity(0.85)),
+            lineWidth: 3.2
+          )
+          ctx.stroke(
+            lip,
+            with: .color(theme.palette.brassGoldBright.opacity(0.95)),
+            lineWidth: 1.4
+          )
+        }
+      }
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 2.5)
-    .background(theme.palette.oppCobaltSurface, in: Capsule())
-    .overlay(Capsule().stroke(theme.palette.oppCobalt.opacity(0.55), lineWidth: 1))
-    .accessibilityIdentifier("pinwheel.rivalSummaryStrip")
+    .frame(width: diameter, height: diameter)
+    .shadow(color: .black.opacity(isDarkDial ? 0.36 : 0.16), radius: 3)
   }
 
-  // MARK: - Rival Anchor Diamond Pointer
+  // MARK: - Rival Anchor Gazette Placard
 
   private var rivalAnchorChip: some View {
     HStack(spacing: 2.5) {
       Image(systemName: "diamond.fill")
-        .font(.system(size: 7.5, weight: .bold))
+        .font(.system(size: 7.0, weight: .bold))
       Text("RIVAL")
-        .font(.system(size: 8, weight: .heavy))
-        .tracking(0.4)
+        .font(.system(size: 7.8, weight: .heavy))
+        .tracking(0.5)
     }
     .foregroundStyle(theme.pinwheel.jewelInk)
     .padding(.horizontal, 6)
     .padding(.vertical, 2.5)
-    .background(theme.palette.oppCobalt, in: Capsule())
-    .overlay(Capsule().stroke(theme.pinwheel.jewelBorder, lineWidth: 1.5))
-    .shadow(color: .black.opacity(0.16), radius: 3, y: 1)
+    .background(theme.palette.oppCobalt, in: RoundedRectangle(cornerRadius: 2))
+    .overlay(
+      RoundedRectangle(cornerRadius: 2).stroke(theme.pinwheel.jewelBorder, lineWidth: 1.4)
+    )
+    .shadow(color: .black.opacity(0.16), radius: 2.5, y: 1)
     .fixedSize()
   }
 
   private func rivalAnchorPointer(slot: SliceSlot, radius: CGFloat) -> some View {
-    let rad = slot.centerDegrees * .pi / 180.0
-    let pointerRadius = radius + 12.5
-    let x = cos(rad) * pointerRadius
-    let y = sin(rad) * pointerRadius
-
+    let pt = rimAnchorOffset(for: slot.ideology, radius: radius, isStacked: false)
     return
       rivalAnchorChip
-      .offset(x: x, y: y)
+      .offset(x: pt.x, y: pt.y)
   }
 
-  // MARK: - Polar Hit Mapping
+  // MARK: - Polar Hit Mapping (Works Across 0°/360° Seam & 6:00 Moderate)
 
   private func handlePolarTap(at location: CGPoint, radius: CGFloat, hubRadius: CGFloat) {
     let dx = location.x - radius
@@ -376,107 +441,54 @@ public struct BrassPinwheelView: View {
     let dist = hypot(dx, dy)
     guard dist >= hubRadius, dist <= radius else { return }
 
-    var deg = atan2(dy, dx) * 180.0 / .pi  // -180..180
-    if deg < -126 { deg += 360 }  // wrap into [-126, 234)
-
+    let tapDeg = atan2(dy, dx) * 180.0 / .pi
     for slot in slots where slot.isActive {
-      let start = slot.centerDegrees - 36.0
-      let end = slot.centerDegrees + 36.0
-      if deg >= start && deg < end {
-        onTapSlice(slot.ideology)
+      if Self.shortestAngularDistance(from: tapDeg, to: slot.centerDegrees) <= 36.0 {
+        if focused == slot.ideology {
+          onTapCast()
+        } else {
+          onTapSlice(slot.ideology)
+        }
         return
       }
     }
   }
 
-  // MARK: - Wedge Visual & Centroid Button
+  // MARK: - Fixed Wedge Visual & Centroid Button
 
-  private func wedgeVisual(for slot: SliceSlot, isDarkDial: Bool) -> some View {
+  private func wedgeVisual(for slot: SliceSlot) -> some View {
     let isFocused = focused == slot.ideology
     let isLockedIn = lockedInPick == slot.ideology
-    let isInactiveWheel = !isEnabled && !isLockedIn
     let shape = PinwheelWedgeShape(
       startAngle: .degrees(slot.centerDegrees - 36.0),
       endAngle: .degrees(slot.centerDegrees + 36.0)
     )
-    let tintState: SurrealpolitikTheme.Palette.PinwheelSliceTintState =
+    let fillColor: Color =
       if !slot.isActive {
-        .locked
+        theme.pinwheel.shutterFill
       } else if isFocused || isLockedIn {
-        .focused
-      } else if isInactiveWheel {
-        .inactive
+        theme.pinwheel.focusedWedgeFill
       } else {
-        .active
+        theme.pinwheel.activeWedgeFill
       }
-
-    let fillColor = theme.palette.ideologySliceFill(
-      for: slot.ideology,
-      state: tintState,
-      isDarkDial: isDarkDial
-    )
-    let accentStroke = theme.palette.ideologySliceAccent(
-      for: slot.ideology,
-      isDarkDial: isDarkDial
-    )
 
     return
       shape
       .fill(fillColor)
       .overlay {
-        if !slot.isActive {
-          Canvas { ctx, size in
-            let step: CGFloat = 7
-            var hatch1 = Path()
-            var hatch2 = Path()
-            var offset: CGFloat = -size.height
-            while offset < size.width + size.height {
-              hatch1.move(to: CGPoint(x: offset, y: 0))
-              hatch1.addLine(to: CGPoint(x: offset + size.height, y: size.height))
-              hatch2.move(to: CGPoint(x: offset + size.height, y: 0))
-              hatch2.addLine(to: CGPoint(x: offset, y: size.height))
-              offset += step
-            }
-            let hatchInk = isDarkDial ? theme.pinwheel.outerRimStroke : theme.palette.inkPrimary
-            ctx.stroke(
-              hatch1,
-              with: .color(hatchInk.opacity(isDarkDial ? 0.14 : 0.075)),
-              lineWidth: 0.85
-            )
-            ctx.stroke(
-              hatch2,
-              with: .color(hatchInk.opacity(isDarkDial ? 0.07 : 0.035)),
-              lineWidth: 0.65
-            )
-          }
-          .clipShape(shape)
-          .allowsHitTesting(false)
-        } else if isFocused || isLockedIn {
-          shape
-            .stroke(accentStroke, lineWidth: 3.6)
-            .clipShape(shape)
-        }
-      }
-      .overlay {
-        shape.stroke(
-          isFocused || isLockedIn
-            ? theme.pinwheel.focusedStroke
-            : theme.pinwheel.spokeStroke,
-          lineWidth: isFocused || isLockedIn ? 2.0 : 1.1
-        )
+        shape.stroke(theme.pinwheel.spokeStroke, lineWidth: 1.1)
       }
       .frame(width: diameter, height: diameter)
   }
 
   private func labelPosition(for slot: SliceSlot, radius: CGFloat) -> CGPoint {
-    let labelRadius = radius * (slot.isActive ? (slot.offset == 0 ? 0.60 : 0.635) : 0.59)
-    let labelDegrees: Double =
-      switch slot.offset {
-      case -2: slot.centerDegrees + 5.0
-      case 2: slot.centerDegrees - 5.0
-      default: slot.centerDegrees
+    let labelRadius: CGFloat =
+      switch slot.ideology {
+      case .moderate: radius * 0.60
+      case .radical, .reactionary: radius * 0.625
+      case .liberal, .conservative: radius * 0.635
       }
-    let rad = labelDegrees * .pi / 180.0
+    let rad = slot.centerDegrees * .pi / 180.0
     return CGPoint(x: cos(rad) * labelRadius, y: sin(rad) * labelRadius)
   }
 
@@ -493,26 +505,21 @@ public struct BrassPinwheelView: View {
     let compactWin = HalfPointFormatter.formatCompactWin(winPts)
     let isRivalLocked = !rivalOpenSet.isEmpty && !rivalOpenSet.contains(slot.ideology)
     let uniformTitleSize: CGFloat =
-      if diameter < 236 {
-        8.9
-      } else if diameter < 268 {
-        10.0
+      if diameter < 224 {
+        8.6
+      } else if diameter < 258 {
+        9.6
       } else {
-        11.2
+        10.8
       }
-    let uniformMetaSize: CGFloat = diameter < 236 ? 10.2 : 11.0
-    let inlineBonusGlyphs: String = {
-      guard wheelStyle == .dualTrack, rules.useDualPartyScoring else { return "" }
-      var glyphs = ""
-      if slot.ideology == playerBase { glyphs += "★" }
-      if let playerPartyBase, slot.ideology == playerPartyBase { glyphs += "⚑" }
-      return glyphs.isEmpty ? "" : "\(glyphs) "
-    }()
+    let uniformMetaSize: CGFloat = diameter < 224 ? 9.8 : 10.6
+    let isPersonalBonus = slot.ideology == playerBase
+    let isPartyBonus = rules.useDualPartyScoring && slot.ideology == playerPartyBase
 
-    return VStack(spacing: isFocused || isLockedIn ? 3.5 : 2.5) {
+    return VStack(spacing: isFocused || isLockedIn ? 3 : 2) {
       if !slot.isActive {
         Image(systemName: "lock.fill")
-          .font(.system(size: 10, weight: .bold))
+          .font(.system(size: 9.5, weight: .bold))
           .foregroundStyle(theme.pinwheel.lockedTitleInk)
       }
 
@@ -531,30 +538,36 @@ public struct BrassPinwheelView: View {
       if isLockedIn {
         HStack(spacing: 3) {
           Image(systemName: "lock.fill")
-            .font(.system(size: 8.5, weight: .bold))
+            .font(.system(size: 8.0, weight: .bold))
           Text("LOCKED")
         }
         .font(theme.typography.jewelBadge)
         .foregroundStyle(theme.pinwheel.jewelInk)
         .lineLimit(1)
         .minimumScaleFactor(0.76)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(theme.pinwheel.jewelYouFill, in: Capsule())
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3.5)
+        .background(theme.pinwheel.jewelYouFill, in: RoundedRectangle(cornerRadius: 2))
       } else if isFocused {
         Text("CAST \(compactWin)")
-          .font(theme.typography.jewelBadge)
+          .font(.system(size: max(9.0, uniformMetaSize - 0.4), weight: .heavy, design: .serif))
+          .tracking(0.3)
           .monospacedDigit()
           .foregroundStyle(theme.pinwheel.castPillInk)
           .lineLimit(1)
           .minimumScaleFactor(0.76)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 4.5)
-          .background(theme.pinwheel.castPillBackground, in: Capsule())
+          .padding(.horizontal, 9)
+          .padding(.vertical, 3.5)
+          .background(theme.pinwheel.castPillBackground, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(
+            RoundedRectangle(cornerRadius: 2)
+              .stroke(theme.pinwheel.castPillInk.opacity(0.35), lineWidth: 0.75)
+              .padding(1.5)
+          )
       } else if let focused {
         if isRivalLocked {
           Text("Rival locked")
-            .font(.system(size: max(8.5, uniformMetaSize - 1.2), weight: .semibold))
+            .font(.system(size: max(8.2, uniformMetaSize - 1.2), weight: .semibold))
             .foregroundStyle(theme.pinwheel.lockedTitleInk)
             .lineLimit(1)
             .minimumScaleFactor(0.76)
@@ -570,30 +583,37 @@ public struct BrassPinwheelView: View {
             .lineLimit(1)
         }
       } else if slot.isActive {
-        let isHighlightedBonus =
-          slot.ideology == playerBase
-          || (rules.useDualPartyScoring && slot.ideology == playerPartyBase)
-        Text("\(inlineBonusGlyphs)Win \(compactWin)")
-          .font(.system(size: uniformMetaSize, weight: .semibold))
-          .monospacedDigit()
-          .foregroundStyle(
-            !isEnabled
-              ? theme.pinwheel.metaInk
-              : (isHighlightedBonus
-                ? theme.pinwheel.baseMetaInk
-                : theme.pinwheel.metaInk)
-          )
-          .lineLimit(1)
-          .minimumScaleFactor(0.76)
+        HStack(spacing: 2) {
+          if isPersonalBonus {
+            Text("★")
+              .foregroundStyle(theme.pinwheel.baseMetaInk)
+          }
+          if isPartyBonus {
+            Text("⚑")
+              .foregroundStyle(theme.pinwheel.partyMetaInk)
+          }
+          Text("Win \(compactWin)")
+            .monospacedDigit()
+            .foregroundStyle(
+              !isEnabled
+                ? theme.pinwheel.metaInk
+                : (isPersonalBonus
+                  ? theme.pinwheel.baseMetaInk
+                  : (isPartyBonus ? theme.pinwheel.partyMetaInk : theme.pinwheel.metaInk))
+            )
+        }
+        .font(.system(size: uniformMetaSize, weight: .bold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.76)
       } else {
         Text("LOCKED")
-          .font(.system(size: 8.5, weight: .bold))
+          .font(.system(size: 8.2, weight: .bold))
           .tracking(0.4)
           .foregroundStyle(theme.pinwheel.lockedTitleInk)
           .lineLimit(1)
       }
     }
-    .frame(width: radius * 0.72, height: max(48, radius * 0.44))
+    .frame(width: radius * 0.72, height: max(46, radius * 0.44))
     .offset(x: pos.x, y: pos.y)
     .accessibilityHidden(true)
   }
@@ -623,11 +643,22 @@ public struct BrassPinwheelView: View {
     .accessibilityAddTraits(isFocused ? .isSelected : [])
   }
 
-  // MARK: - Center Burnished Brass Spindle Hub (Strictly Non-Button)
+  // MARK: - Center Burnished Brass Spindle Hub + Rotating Anchor Pointer
 
   private func centerHub(diameter: CGFloat) -> some View {
     let transition = focused.flatMap { anchor.dialTransition(for: $0) }
     return ZStack {
+      // Burnished brass anchor pointer notch pointing directly toward `anchorAngle`
+      HubAnchorPointerShape()
+        .fill(theme.palette.brassGoldBright)
+        .overlay(
+          HubAnchorPointerShape()
+            .stroke(theme.palette.brassGoldDeep, lineWidth: 1.0)
+        )
+        .frame(width: diameter * 0.28, height: diameter * 0.26)
+        .offset(x: diameter * 0.56)
+        .rotationEffect(.degrees(shutterRotationDegrees))
+
       Circle()
         .fill(
           LinearGradient(
@@ -676,12 +707,14 @@ public struct BrassPinwheelView: View {
     .frame(width: diameter, height: diameter)
   }
 
-  // MARK: - Upright Outer-Rim Bonus Jewels (Dual v5 ★/⚑ + Legacy v3/v4 2×)
+  // MARK: - Gazette 2pt Outer-Rim Bonus Seals (Oxblood Personal ★, Brass Party ⚑, Prussian Rival)
 
   private enum BonusBadge {
-    case youOnly(String)
+    case youPersonal(String)
+    case youParty(String)
+    case youStacked(personalLabel: String, partyLabel: String)
     case oppOnly(String)
-    case shared(youLabel: String, oppLabel: String)
+    case shared(youLabel: String, youIsPartyOnly: Bool, oppLabel: String)
   }
 
   private var personalWinText: String {
@@ -707,9 +740,11 @@ public struct BrassPinwheelView: View {
     if !rules.useDualPartyScoring {
       let isYou = ideology == playerBase
       let isOpp = ideology == opponentBase
-      if isYou && isOpp { return .shared(youLabel: "★ BOTH", oppLabel: "2×") }
-      if isYou { return .youOnly("★ YOU 2×") }
-      if isOpp { return .oppOnly("★ OPP 2×") }
+      if isYou && isOpp {
+        return .shared(youLabel: "★ BOTH", youIsPartyOnly: false, oppLabel: "2×")
+      }
+      if isYou { return .youPersonal("YOU ★ 2×") }
+      if isOpp { return .oppOnly("OPP ★ 2×") }
       return nil
     }
 
@@ -718,14 +753,7 @@ public struct BrassPinwheelView: View {
     let oppPersonal = ideology == opponentBase
     let oppParty = opponentPartyBase == ideology
 
-    let youTag: String? =
-      switch (youPersonal, youParty) {
-      case (true, true): "YOU ★⚑ \(stackedWinText)"
-      case (true, false): "YOU ★ \(personalWinText)"
-      case (false, true): "PARTY ⚑ \(partyWinText)"
-      case (false, false): nil
-      }
-
+    let hasYou = youPersonal || youParty
     let oppTag: String? =
       switch (oppPersonal, oppParty) {
       case (true, true): "OPP ★⚑ \(stackedWinText)"
@@ -734,8 +762,7 @@ public struct BrassPinwheelView: View {
       case (false, false): nil
       }
 
-    switch (youTag, oppTag) {
-    case (let y?, let o?):
+    if hasYou, let oppTag {
       let compactYou: String =
         switch (youPersonal, youParty) {
         case (true, true): "YOU \(stackedWinText)"
@@ -748,14 +775,47 @@ public struct BrassPinwheelView: View {
         case (true, false): "★ \(personalWinText)"
         default: "⚑ \(partyWinText)"
         }
-      _ = (y, o)
-      return .shared(youLabel: compactYou, oppLabel: compactOpp)
-    case (let y?, nil):
-      return .youOnly(y)
-    case (nil, let o?):
-      return .oppOnly(o)
-    case (nil, nil):
-      return nil
+      _ = oppTag
+      return .shared(
+        youLabel: compactYou,
+        youIsPartyOnly: !youPersonal && youParty,
+        oppLabel: compactOpp
+      )
+    }
+
+    if youPersonal && youParty {
+      return .youStacked(personalLabel: "YOU ★", partyLabel: "⚑ \(stackedWinText)")
+    }
+    if youPersonal {
+      return .youPersonal("YOU ★ \(personalWinText)")
+    }
+    if youParty {
+      return .youParty("PARTY ⚑ \(partyWinText)")
+    }
+    if let oppTag {
+      return .oppOnly(oppTag)
+    }
+    return nil
+  }
+
+  /// Fixed-compass outer-rim badge offsets tuned to stay strictly inside 375pt SE bounds
+  /// while giving Moderate (6:00) clean safe-area clearance.
+  private func rimAnchorOffset(
+    for ideology: Ideology,
+    radius: CGFloat,
+    isStacked: Bool
+  ) -> CGPoint {
+    switch ideology {
+    case .radical:
+      return CGPoint(x: -(radius * 0.62), y: -(radius + (isStacked ? 16 : 11)))
+    case .reactionary:
+      return CGPoint(x: radius * 0.62, y: -(radius + (isStacked ? 16 : 11)))
+    case .liberal:
+      return CGPoint(x: -(radius + 6), y: radius * 0.36)
+    case .conservative:
+      return CGPoint(x: radius + 6, y: radius * 0.36)
+    case .moderate:
+      return CGPoint(x: 0, y: radius + (isStacked ? 18 : 13))
     }
   }
 
@@ -765,79 +825,100 @@ public struct BrassPinwheelView: View {
     radius: CGFloat,
     includeRivalChip: Bool = false
   ) -> some View {
-    let x: CGFloat
-    let y: CGFloat
-    switch slot.offset {
-    case 0:
-      x = 0
-      y = -(radius + (includeRivalChip ? 18 : 12))
-    case -1:
-      x = -(radius + 7)
-      y = -(radius * 0.56)
-    case 1:
-      x = radius + 7
-      y = -(radius * 0.56)
-    case -2:
-      x = -(radius + 14)
-      y = radius * 0.65
-    default:
-      x = radius + 14
-      y = radius * 0.65
-    }
+    let pt = rimAnchorOffset(for: slot.ideology, radius: radius, isStacked: includeRivalChip)
+    let sealShape = RoundedRectangle(cornerRadius: 2)
 
-    let badgePill = Group {
+    let badgeSeal = Group {
       switch badge {
-      case .youOnly(let label):
+      case .youPersonal(let label):
         Text(label)
           .font(theme.typography.jewelBadge)
           .foregroundStyle(theme.pinwheel.jewelInk)
-          .padding(.horizontal, 8)
-          .padding(.vertical, 3.5)
-          .background(theme.pinwheel.jewelYouFill, in: Capsule())
-          .overlay(Capsule().stroke(theme.pinwheel.jewelBorder, lineWidth: 2))
-          .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+          .padding(.horizontal, 7)
+          .padding(.vertical, 3)
+          .background(theme.pinwheel.jewelYouFill, in: sealShape)
+          .overlay(sealShape.stroke(theme.pinwheel.jewelBorder, lineWidth: 1.5))
+          .shadow(color: .black.opacity(0.14), radius: 2.5, y: 1)
+
+      case .youParty(let label):
+        Text(label)
+          .font(theme.typography.jewelBadge)
+          .foregroundStyle(theme.pinwheel.jewelInk)
+          .padding(.horizontal, 7)
+          .padding(.vertical, 3)
+          .background(theme.pinwheel.jewelPartyFill, in: sealShape)
+          .overlay(sealShape.stroke(theme.pinwheel.jewelBorder, lineWidth: 1.5))
+          .shadow(color: .black.opacity(0.14), radius: 2.5, y: 1)
+
+      case .youStacked(let personalLabel, let partyLabel):
+        HStack(spacing: 0) {
+          Text(personalLabel)
+            .font(theme.typography.jewelBadge)
+            .foregroundStyle(theme.pinwheel.jewelInk)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(theme.pinwheel.jewelYouFill)
+          Text(partyLabel)
+            .font(theme.typography.jewelBadge)
+            .foregroundStyle(theme.pinwheel.jewelInk)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(theme.pinwheel.jewelPartyFill)
+        }
+        .clipShape(sealShape)
+        .overlay(sealShape.stroke(theme.pinwheel.jewelBorder, lineWidth: 1.5))
+        .shadow(color: .black.opacity(0.14), radius: 2.5, y: 1)
 
       case .oppOnly(let label):
         Text(label)
           .font(theme.typography.jewelBadge)
           .foregroundStyle(theme.pinwheel.jewelInk)
-          .padding(.horizontal, 8)
-          .padding(.vertical, 3.5)
-          .background(theme.pinwheel.jewelOppFill, in: Capsule())
-          .overlay(Capsule().stroke(theme.pinwheel.jewelBorder, lineWidth: 2))
-          .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+          .padding(.horizontal, 7)
+          .padding(.vertical, 3)
+          .background(theme.pinwheel.jewelOppFill, in: sealShape)
+          .overlay(sealShape.stroke(theme.pinwheel.jewelBorder, lineWidth: 1.5))
+          .shadow(color: .black.opacity(0.14), radius: 2.5, y: 1)
 
-      case .shared(let youLabel, let oppLabel):
+      case .shared(let youLabel, let youIsPartyOnly, let oppLabel):
         HStack(spacing: 0) {
           Text(youLabel)
             .font(theme.typography.jewelBadge)
             .foregroundStyle(theme.pinwheel.jewelInk)
-            .padding(.horizontal, 6.5)
-            .padding(.vertical, 3.5)
-            .background(theme.pinwheel.jewelYouFill)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(
+              youIsPartyOnly ? theme.pinwheel.jewelPartyFill : theme.pinwheel.jewelYouFill
+            )
           Text(oppLabel)
             .font(theme.typography.jewelBadge)
             .foregroundStyle(theme.pinwheel.jewelInk)
-            .padding(.horizontal, 6.5)
-            .padding(.vertical, 3.5)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
             .background(theme.pinwheel.jewelOppFill)
         }
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(theme.pinwheel.jewelBorder, lineWidth: 2))
-        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+        .clipShape(sealShape)
+        .overlay(sealShape.stroke(theme.pinwheel.jewelBorder, lineWidth: 1.5))
+        .shadow(color: .black.opacity(0.14), radius: 2.5, y: 1)
       }
     }
     .lineLimit(1)
     .fixedSize()
 
     return VStack(spacing: 2) {
-      badgePill
-      if includeRivalChip {
-        rivalAnchorChip
+      if slot.ideology == .moderate {
+        if includeRivalChip {
+          rivalAnchorChip
+        }
+        badgeSeal
+      } else {
+        badgeSeal
+        if includeRivalChip {
+          rivalAnchorChip
+        }
       }
     }
     .fixedSize()
-    .offset(x: x, y: y)
+    .offset(x: pt.x, y: pt.y)
   }
 
   private func sliceAccessibilityLabel(for slot: SliceSlot, isFocused: Bool) -> String {
@@ -926,24 +1007,7 @@ nonisolated struct PinwheelWedgeShape: Shape {
   }
 }
 
-/// Brass outer-rim highlight arc spanning the top 3 active slices (162°..378°).
-nonisolated struct ActiveTopArcShape: Shape {
-  func path(in rect: CGRect) -> Path {
-    let center = CGPoint(x: rect.midX, y: rect.midY)
-    let radius = min(rect.width, rect.height) * 0.5
-    var path = Path()
-    path.addArc(
-      center: center,
-      radius: radius,
-      startAngle: .degrees(162),
-      endAngle: .degrees(378),
-      clockwise: false
-    )
-    return path
-  }
-}
-
-/// 216° cobalt arc spanning the rival's 3 playable slices.
+/// 216° Prussian Indigo arc spanning the rival's 3 playable slices.
 nonisolated struct RivalActiveArcShape: Shape {
   let startAngle: Angle
   let endAngle: Angle
@@ -959,6 +1023,18 @@ nonisolated struct RivalActiveArcShape: Shape {
       endAngle: endAngle,
       clockwise: false
     )
+    return path
+  }
+}
+
+/// Small right-pointing triangular brass pointer notch attached to the center hub perimeter.
+nonisolated struct HubAnchorPointerShape: Shape {
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    path.move(to: CGPoint(x: rect.maxX, y: rect.midY))
+    path.addLine(to: CGPoint(x: rect.minX, y: rect.minY))
+    path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+    path.closeSubpath()
     return path
   }
 }

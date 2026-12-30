@@ -54,8 +54,8 @@ public struct RankSealBadge: View {
       .padding(.horizontal, 8)
       .padding(.vertical, 4)
       .frame(minWidth: 34)
-      .background(surfaceColor, in: Capsule())
-      .overlay(Capsule().stroke(borderColor, lineWidth: 1))
+      .background(surfaceColor, in: RoundedRectangle(cornerRadius: 2))
+      .overlay(RoundedRectangle(cornerRadius: 2).stroke(borderColor, lineWidth: 1))
   }
 
   private var foregroundColor: Color {
@@ -124,9 +124,9 @@ public struct SeasonBadgesShelfView: View {
           }
           .padding(.horizontal, 10)
           .padding(.vertical, 8)
-          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
           .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: 2)
               .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
           )
           .accessibilityElement(children: .combine)
@@ -185,61 +185,87 @@ public struct LeagueView: View {
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
       ZStack(alignment: .top) {
-        TheaterStageBackdrop(
-          route: .league,
-          showBoardFloor: false,
-          dimmed: false,
-          spotlightSide: .balanced,
-          stageLook: playerStageLook,
-          isActive: isActive && model.inspectedShowcase == nil
-            && model.inspectedPlayerProfile == nil
-        )
-
-        VStack(spacing: isCompactSE ? 8 : 12) {
-          topBar(isCompactSE: isCompactSE)
-            .padding(.horizontal, isRegular ? 0 : 16)
-            .frame(maxWidth: contentMaxW)
-            .padding(.top, isCompactSE ? 4 : 8)
-
-          // Main cotton-paper editorial sheet
-          VStack(spacing: isCompactSE ? 10 : 12) {
-            tabBar(isCompactSE: isCompactSE)
-
-            Group {
-              switch model.activeTab {
-              case .standings:
-                StandingsTabView(
-                  model: model,
-                  playerLook: playerLook,
-                  playerStageLook: playerStageLook,
-                  isCompactSE: isCompactSE,
-                  isRegular: isRegular
-                )
-              case .stats:
-                YourStatsTabView(
-                  model: model,
-                  isCompactSE: isCompactSE
-                )
-              case .hallOfFame:
-                HallOfFameTabView(
-                  model: model,
-                  isCompactSE: isCompactSE,
-                  isRegular: isRegular
-                )
-              case .reports:
-                MetaReportsTabView(
-                  model: model,
-                  isCompactSE: isCompactSE
-                )
-              }
+        VStack(spacing: 0) {
+          PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
+            Text("\(model.activeSeasonLabel) LEAGUE")
+              .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
+              .tracking(isCompactSE ? 1.0 : 1.4)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
+              .accessibilityAddTraits(.isHeader)
+              .accessibilityIdentifier("league.headerTitle")
+          } center: {
+            EmptyView()
+          } trailing: {
+            Button {
+              onClose()
+            } label: {
+              Image(systemName: "xmark")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(theme.palette.inkPrimary)
+                .gazetteFloatingBadge(isSquare: true)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("league.closeButton")
+            .accessibilityLabel("Close League")
           }
-          .padding(.horizontal, isCompactSE ? 12 : 16)
-          .padding(.top, isCompactSE ? 12 : 16)
-          .padding(.bottom, isCompactSE ? 8 : 14)
-          .frame(maxWidth: contentMaxW, maxHeight: .infinity, alignment: .top)
-          .editorialPaperSheet()
+          .zIndex(2)
+
+          ZStack(alignment: .top) {
+            TheaterStageBackdrop(
+              route: .league,
+              showBoardFloor: false,
+              dimmed: false,
+              spotlightSide: .balanced,
+              ignoresTopSafeArea: false,
+              stageLook: playerStageLook,
+              isActive: isActive && model.inspectedShowcase == nil
+                && model.inspectedPlayerProfile == nil
+            )
+
+            // Main Front-Page Gazette editorial sheet
+            VStack(spacing: isCompactSE ? 10 : 12) {
+              tabBar(isCompactSE: isCompactSE)
+
+              Group {
+                switch model.activeTab {
+                case .standings:
+                  StandingsTabView(
+                    model: model,
+                    playerLook: playerLook,
+                    playerStageLook: playerStageLook,
+                    isCompactSE: isCompactSE,
+                    isRegular: isRegular
+                  )
+                case .stats:
+                  YourStatsTabView(
+                    model: model,
+                    isCompactSE: isCompactSE
+                  )
+                case .hallOfFame:
+                  HallOfFameTabView(
+                    model: model,
+                    isCompactSE: isCompactSE,
+                    isRegular: isRegular
+                  )
+                case .reports:
+                  MetaReportsTabView(
+                    model: model,
+                    isCompactSE: isCompactSE
+                  )
+                }
+              }
+              .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .padding(.horizontal, isCompactSE ? 12 : 16)
+            .padding(.top, isCompactSE ? 12 : 16)
+            .padding(.bottom, isCompactSE ? 8 : 14)
+            .frame(maxWidth: contentMaxW, maxHeight: .infinity, alignment: .top)
+            .gazettePaperSheet()
+            .padding(.top, isCompactSE ? 4 : 8)
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: w, height: h)
         .disabled(model.inspectedShowcase != nil || model.inspectedPlayerProfile != nil)
@@ -280,7 +306,7 @@ public struct LeagueView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .editorialFloatingPill()
+            .gazetteFloatingBadge()
             Spacer(minLength: 0)
           }
           .frame(width: w, height: h)
@@ -331,38 +357,6 @@ public struct LeagueView: View {
     }
   }
 
-  private func topBar(isCompactSE: Bool) -> some View {
-    HStack(spacing: 10) {
-      Text("\(model.activeSeasonLabel) LEAGUE")
-        .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
-        .tracking(isCompactSE ? 1.0 : 1.4)
-        .foregroundStyle(theme.palette.inkPrimary)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .padding(.horizontal, isCompactSE ? 12 : 14)
-        .frame(minHeight: theme.metrics.minTapTarget)
-        .editorialFloatingPill()
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("league.headerTitle")
-
-      Spacer(minLength: 4)
-
-      Button {
-        onClose()
-      } label: {
-        Image(systemName: "xmark")
-          .font(.footnote.weight(.bold))
-          .foregroundStyle(theme.palette.inkPrimary)
-          .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-          .editorialFloatingPill(isCircle: true)
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("league.closeButton")
-      .accessibilityLabel("Close League")
-    }
-    .dynamicTypeSize(...DynamicTypeSize.large)
-  }
-
   private func tabBar(isCompactSE: Bool) -> some View {
     HStack(spacing: isCompactSE ? 4 : 6) {
       ForEach(LeagueTab.allCases, id: \.self) { tab in
@@ -370,26 +364,34 @@ public struct LeagueView: View {
         Button {
           model.selectTab(tab)
         } label: {
-          Text(tab.title)
-            .font(theme.typography.sliceMeta)
+          Text(tab.title.uppercased())
+            .font(.system(.caption, design: .serif, weight: isSelected ? .bold : .semibold))
+            .tracking(0.45)
             .foregroundStyle(
-              isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkPrimary
+              isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
             )
             .lineLimit(1)
             .minimumScaleFactor(0.74)
-            .padding(.horizontal, isCompactSE ? 5 : 8)
+            .padding(.horizontal, isCompactSE ? 4 : 6)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
             .background(
               isSelected
                 ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
-              in: Capsule()
+              in: RoundedRectangle(cornerRadius: 2)
             )
             .overlay(
-              Capsule().stroke(
-                isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-                lineWidth: isSelected ? 1.4 : theme.metrics.hairlineWidth
+              RoundedRectangle(cornerRadius: 2).stroke(
+                isSelected ? theme.palette.inkPrimary.opacity(0.75) : theme.palette.hairline,
+                lineWidth: isSelected ? 1.2 : theme.metrics.hairlineWidth
               )
             )
+            .overlay(alignment: .bottom) {
+              if isSelected {
+                Rectangle()
+                  .fill(theme.palette.inkPrimary)
+                  .frame(height: 2.5)
+              }
+            }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("league.tab.\(tab.rawValue)")

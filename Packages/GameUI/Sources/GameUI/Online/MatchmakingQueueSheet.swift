@@ -80,9 +80,9 @@ public struct MatchmakingQueueSheet: View {
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
-        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
+        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
         .overlay(
-          RoundedRectangle(cornerRadius: 12)
+          RoundedRectangle(cornerRadius: 2)
             .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
         )
         .accessibilityElement(children: .combine)
@@ -160,9 +160,9 @@ public struct MatchmakingQueueSheet: View {
             }
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget + 4)
-            .background(theme.palette.controlSelectedFill, in: RoundedRectangle(cornerRadius: 12))
+            .background(theme.palette.controlSelectedFill, in: RoundedRectangle(cornerRadius: 2))
             .overlay(
-              RoundedRectangle(cornerRadius: 12)
+              RoundedRectangle(cornerRadius: 2)
                 .stroke(theme.palette.doubleRule, lineWidth: 1.2)
             )
           }
@@ -176,9 +176,9 @@ public struct MatchmakingQueueSheet: View {
     }
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
+    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 12)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.doubleRule, lineWidth: 1)
     )
     .accessibilityIdentifier("online.queueComputerOffer")

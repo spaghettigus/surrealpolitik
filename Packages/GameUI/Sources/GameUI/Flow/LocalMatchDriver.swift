@@ -22,7 +22,7 @@ public final class LocalMatchDriver: MatchDriving {
   private var activeStage: ClientMatchStage = ClientMatchStage()
   private var currentSeries: RematchSeriesState?
   private var activeOpponentBases: CategoryBaseProfile = .uniform(.conservative)
-  private var activeOpponentPartyId: String = PoliticalPartyCatalog.grandMaverickCoalitionID
+  private var activeOpponentPartyId: String = PoliticalPartyCatalog.hornedUpID
 
   public init(
     seed: UInt64 = .random(in: 1...UInt64.max),

@@ -86,10 +86,10 @@ public struct PlayerProfileSheet: View {
               HStack(spacing: 4) {
                 Image(systemName: party.crestSymbol)
                   .font(.caption2.weight(.bold))
-                  .foregroundStyle(theme.palette.youGoldDeep)
+                  .foregroundStyle(theme.palette.partyBrass)
                 Text(party.name)
                   .font(theme.typography.jewelBadge)
-                  .foregroundStyle(theme.palette.youGoldDeep)
+                  .foregroundStyle(theme.palette.partyBrass)
                   .lineLimit(1)
                   .minimumScaleFactor(0.78)
               }
@@ -130,23 +130,31 @@ public struct PlayerProfileSheet: View {
             Button {
               segment = tab
             } label: {
-              Text(tab.title)
-                .font(theme.typography.sliceMeta)
+              Text(tab.title.uppercased())
+                .font(.system(.caption, design: .serif, weight: isSelected ? .bold : .semibold))
+                .tracking(0.45)
                 .foregroundStyle(
-                  isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkPrimary
+                  isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
                 )
                 .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
                 .background(
                   isSelected
                     ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
-                  in: Capsule()
+                  in: RoundedRectangle(cornerRadius: 2)
                 )
                 .overlay(
-                  Capsule().stroke(
-                    isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-                    lineWidth: isSelected ? 1.4 : theme.metrics.hairlineWidth
+                  RoundedRectangle(cornerRadius: 2).stroke(
+                    isSelected ? theme.palette.inkPrimary.opacity(0.75) : theme.palette.hairline,
+                    lineWidth: isSelected ? 1.2 : theme.metrics.hairlineWidth
                   )
                 )
+                .overlay(alignment: .bottom) {
+                  if isSelected {
+                    Rectangle()
+                      .fill(theme.palette.inkPrimary)
+                      .frame(height: 2.5)
+                  }
+                }
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("playerProfile.segment.\(tab.rawValue)")
@@ -263,9 +271,9 @@ public struct PlayerProfileSheet: View {
     }
     .frame(maxWidth: .infinity)
     .frame(height: 280)
-    .clipShape(RoundedRectangle(cornerRadius: 16))
+    .clipShape(RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 16)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.doubleRule, lineWidth: 1.2)
     )
     .environment(\.surrealpolitikTheme, previewTheme)

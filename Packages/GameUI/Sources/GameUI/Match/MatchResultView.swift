@@ -64,11 +64,7 @@ public struct MatchResultView: View {
               Image(systemName: "flag")
                 .font(.footnote.weight(.bold))
                 .foregroundStyle(theme.palette.inkPrimary)
-                .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-                .background(theme.palette.vellumElevated, in: Circle())
-                .overlay(
-                  Circle().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-                )
+                .gazetteFloatingBadge(isSquare: true)
             }
             .accessibilityIdentifier("result.reportRivalButton")
             .accessibilityLabel("Report or block rival")
@@ -90,8 +86,9 @@ public struct MatchResultView: View {
               HStack(spacing: 4) {
                 Image(systemName: model.isPerformingVictoryEncore ? "sparkles" : "music.note")
                   .font(.caption2.weight(.bold))
-                Text("Encore")
-                  .font(theme.typography.hudPill)
+                Text("ENCORE")
+                  .font(.system(.caption, design: .serif, weight: .bold))
+                  .tracking(0.5)
               }
               .foregroundStyle(
                 model.isPerformingVictoryEncore
@@ -102,10 +99,14 @@ public struct MatchResultView: View {
               .background(
                 model.isPerformingVictoryEncore
                   ? theme.palette.hudEspresso : theme.palette.vellumElevated,
-                in: Capsule()
+                in: RoundedRectangle(cornerRadius: 2)
               )
               .overlay(
-                Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+                RoundedRectangle(cornerRadius: 2)
+                  .stroke(
+                    theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.55 : 0.68),
+                    lineWidth: 1.2
+                  )
               )
             }
             .buttonStyle(.plain)
@@ -274,13 +275,13 @@ public struct MatchResultView: View {
           .lineLimit(2)
       }
 
-      // Score plaque (Burnt Sienna = YOU, Cobalt = OPP) with party crest/shortName under v5
+      // Score plaque (Oxblood = YOU, Prussian Indigo = OPP) with party crest/shortName under v5
       HStack(spacing: 12) {
         scorePlaque(
           label: "YOU",
           party: model.activeParty,
           score: model.playerScoreText,
-          color: theme.palette.youGold,
+          color: theme.palette.youOxblood,
           onDark: true,
           compact: isCompactSE && hasRating
         )
@@ -317,9 +318,9 @@ public struct MatchResultView: View {
           .frame(maxWidth: .infinity)
           .padding(.vertical, 10)
           .padding(.horizontal, 12)
-          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
           .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: 2)
               .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
           )
       } else if !history.isEmpty {
@@ -329,7 +330,7 @@ public struct MatchResultView: View {
             .foregroundStyle(theme.palette.inkSecondary)
 
           ScrollView {
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
               ForEach(history, id: \.turnIndex) { turn in
                 HStack(spacing: 8) {
                   Text("T\(turn.turnIndex + 1)")
@@ -359,9 +360,13 @@ public struct MatchResultView: View {
                     .monospacedDigit()
                     .foregroundStyle(turnDeltaColor(turn))
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 10))
+                .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+                .overlay(
+                  RoundedRectangle(cornerRadius: 2)
+                    .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+                )
               }
             }
             .padding(.bottom, 12)
@@ -406,12 +411,7 @@ public struct MatchResultView: View {
             Button {
               model.returnToHome()
             } label: {
-              Text("Home")
-                .font(theme.typography.actionButton)
-                .foregroundStyle(theme.palette.inkPrimary)
-                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background(theme.palette.vellumElevated, in: Capsule())
-                .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+              BroadsheetButtonLabel("Home", role: .secondary)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("result.homeButton")
@@ -420,18 +420,11 @@ public struct MatchResultView: View {
               Button {
                 model.requestRematch()
               } label: {
-                Text(model.rematchButtonTitle)
-                  .font(theme.typography.actionButton)
-                  .foregroundStyle(
-                    waitingForRival ? theme.palette.inkMuted : theme.palette.inkOnDark
-                  )
-                  .lineLimit(1)
-                  .minimumScaleFactor(0.78)
-                  .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                  .background(
-                    waitingForRival ? theme.palette.lockedStone : theme.palette.youGold,
-                    in: Capsule()
-                  )
+                BroadsheetButtonLabel(
+                  model.rematchButtonTitle,
+                  role: .primary,
+                  isEnabled: !waitingForRival
+                )
               }
               .buttonStyle(.plain)
               .disabled(waitingForRival)
@@ -440,11 +433,10 @@ public struct MatchResultView: View {
               Button {
                 model.playAgain()
               } label: {
-                Text(model.isOnlineSession || model.isOnlineMatch ? "Play Again" : "Debate Again")
-                  .font(theme.typography.actionButton)
-                  .foregroundStyle(theme.palette.inkOnDark)
-                  .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                  .background(theme.palette.hudEspresso, in: Capsule())
+                BroadsheetButtonLabel(
+                  model.isOnlineSession || model.isOnlineMatch ? "Play Again" : "Debate Again",
+                  role: .primary
+                )
               }
               .buttonStyle(.plain)
               .accessibilityIdentifier("result.playAgainButton")
@@ -457,7 +449,7 @@ public struct MatchResultView: View {
     .padding(.top, isCompactSE ? (hasRating ? 10 : 14) : 18)
     .padding(.bottom, isCompactSE ? 8 : 16)
     .frame(maxWidth: .infinity)
-    .editorialPaperSheet()
+    .gazettePaperSheet()
   }
 
   private func ratingDeltaPlaque(
@@ -532,17 +524,17 @@ public struct MatchResultView: View {
           .padding(.vertical, 4)
           .background(
             delta == 0 ? theme.palette.lockedStone : deltaColor,
-            in: Capsule()
+            in: RoundedRectangle(cornerRadius: 2)
           )
       }
     }
     .padding(.horizontal, 14)
     .padding(.vertical, compact ? 8 : 10)
     .frame(maxWidth: .infinity)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 14)
-        .stroke(theme.palette.doubleRule, lineWidth: 1)
+      RoundedRectangle(cornerRadius: 2)
+        .stroke(theme.palette.doubleRule, lineWidth: 1.2)
     )
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("result.ratingDelta")
@@ -574,9 +566,9 @@ public struct MatchResultView: View {
     .padding(.horizontal, 12)
     .padding(.vertical, compact ? 5 : 7)
     .frame(maxWidth: .infinity)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 10))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 10)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.doubleRule, lineWidth: 1)
     )
     .accessibilityIdentifier("result.seriesTally")
@@ -625,10 +617,10 @@ public struct MatchResultView: View {
     .padding(.horizontal, 12)
     .padding(.vertical, compact ? 6 : 8)
     .frame(maxWidth: .infinity)
-    .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 12))
+    .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 12)
-        .stroke(theme.palette.youGold.opacity(0.55), lineWidth: 1)
+      RoundedRectangle(cornerRadius: 2)
+        .stroke(theme.palette.partyBrass.opacity(0.65), lineWidth: 1.1)
     )
     .accessibilityIdentifier("result.rematchBanner")
   }
@@ -671,7 +663,12 @@ public struct MatchResultView: View {
     .padding(.horizontal, 14)
     .padding(.vertical, compact ? 6 : 9)
     .frame(maxWidth: .infinity)
-    .background(color, in: RoundedRectangle(cornerRadius: 14))
+    .background(color, in: RoundedRectangle(cornerRadius: 2))
+    .overlay(
+      RoundedRectangle(cornerRadius: 2)
+        .stroke(theme.palette.inkOnDark.opacity(0.28), lineWidth: 0.75)
+        .padding(2)
+    )
   }
 
   private func turnDeltaBadge(_ turn: VisibleTurnResolution) -> String {

@@ -65,8 +65,11 @@ public struct RivalReportCardView: View {
               .font(.caption.weight(.bold))
               .foregroundStyle(theme.palette.inkPrimary)
               .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-              .background(theme.palette.controlInactiveFill, in: Circle())
-              .overlay(Circle().stroke(theme.palette.hairline, lineWidth: 1))
+              .background(theme.palette.controlInactiveFill, in: RoundedRectangle(cornerRadius: 2))
+              .overlay(
+                RoundedRectangle(cornerRadius: 2)
+                  .stroke(theme.palette.inkPrimary.opacity(0.55), lineWidth: 1.1)
+              )
           }
           .buttonStyle(.plain)
           .accessibilityLabel("Dismiss rival report card")
@@ -87,10 +90,18 @@ public struct RivalReportCardView: View {
     }
     .padding(compact ? 8 : 16)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 16))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 16)
-        .stroke(theme.palette.doubleRule, lineWidth: 1.2)
+      RoundedRectangle(cornerRadius: 2)
+        .stroke(
+          theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.50 : 0.72),
+          lineWidth: 1.35
+        )
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 1)
+        .stroke(theme.palette.doubleRule.opacity(0.75), lineWidth: 0.6)
+        .padding(3)
     )
     .shadow(color: .black.opacity(compact ? 0.16 : 0.06), radius: compact ? 10 : 4, y: 3)
     .accessibilityElement(children: .contain)
@@ -115,14 +126,18 @@ public struct RivalReportCardView: View {
               HStack(spacing: 4) {
                 Image(systemName: "flag")
                   .font(.caption2.weight(.bold))
-                Text("Report")
-                  .font(theme.typography.jewelBadge)
+                Text("REPORT")
+                  .font(.system(.caption2, design: .serif, weight: .bold))
+                  .tracking(0.4)
               }
               .foregroundStyle(theme.palette.loseCrimson)
               .padding(.horizontal, 12)
               .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumElevated, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.loseCrimson.opacity(0.45), lineWidth: 1))
+              .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+              .overlay(
+                RoundedRectangle(cornerRadius: 2)
+                  .stroke(theme.palette.loseCrimson.opacity(0.65), lineWidth: 1.1)
+              )
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("rivalCard.reportButton")
@@ -133,14 +148,18 @@ public struct RivalReportCardView: View {
               HStack(spacing: 4) {
                 Image(systemName: "hand.raised.slash")
                   .font(.caption2.weight(.bold))
-                Text("Block")
-                  .font(theme.typography.jewelBadge)
+                Text("BLOCK")
+                  .font(.system(.caption2, design: .serif, weight: .bold))
+                  .tracking(0.4)
               }
               .foregroundStyle(theme.palette.loseCrimson)
               .padding(.horizontal, 12)
               .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumElevated, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.loseCrimson.opacity(0.45), lineWidth: 1))
+              .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+              .overlay(
+                RoundedRectangle(cornerRadius: 2)
+                  .stroke(theme.palette.loseCrimson.opacity(0.65), lineWidth: 1.1)
+              )
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("rivalCard.blockButton")
@@ -170,7 +189,7 @@ public struct RivalReportCardView: View {
           .font(.caption2.weight(.bold))
           .foregroundStyle(fg)
           .frame(width: 20, height: 20)
-          .background(bg, in: Circle())
+          .background(bg, in: RoundedRectangle(cornerRadius: 2))
       }
     }
     .accessibilityElement(children: .ignore)
@@ -208,10 +227,10 @@ public struct RivalReportCardView: View {
 
       GeometryReader { proxy in
         ZStack(alignment: .leading) {
-          Capsule()
+          Rectangle()
             .fill(theme.palette.chartTrack)
-          Capsule()
-            .fill(theme.palette.youGold)
+          Rectangle()
+            .fill(theme.palette.youOxblood)
             .frame(width: max(6, proxy.size.width * fraction))
         }
       }
@@ -285,9 +304,9 @@ public struct RivalReportCardView: View {
     .padding(.horizontal, compact ? 8 : 10)
     .padding(.vertical, compact ? 4 : 6)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
+    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 10)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
     )
   }
@@ -313,9 +332,9 @@ public struct RivalReportCardView: View {
     .padding(.horizontal, compact ? 7 : 8)
     .padding(.vertical, compact ? 4 : 6)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
+    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 10)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
     )
     .accessibilityElement(children: .ignore)

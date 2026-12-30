@@ -56,7 +56,7 @@ public struct SignInSheet: View {
           .id(hashedNonce)
           .signInWithAppleButtonStyle(theme.isDarkChrome ? .white : .black)
           .frame(height: 50)
-          .clipShape(Capsule())
+          .clipShape(RoundedRectangle(cornerRadius: 2))
           .disabled(model.isWorking)
           .accessibilityIdentifier("signin.appleButton")
         } else if model.isPreparingSignInChallenge || model.isWorking {
@@ -67,7 +67,11 @@ public struct SignInSheet: View {
               .foregroundStyle(theme.palette.inkSecondary)
           }
           .frame(maxWidth: .infinity, minHeight: 50)
-          .background(theme.palette.vellumSheet, in: Capsule())
+          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(
+            RoundedRectangle(cornerRadius: 2)
+              .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+          )
         } else {
           Button {
             Task {

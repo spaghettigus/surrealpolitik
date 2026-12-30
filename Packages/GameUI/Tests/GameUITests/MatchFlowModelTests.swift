@@ -596,50 +596,46 @@ struct MatchFlowModelTests {
       #expect(contrastRatio(p.ctaInk, on: p.ctaEnd) >= 7.0, "\(name) ctaInk on ctaEnd")
     }
 
-    // Verify every 5-shade lithograph wedge across all 3 PinwheelStyle finishes meets AAA >= 7.0:1
-    let pinwheelFinishes:
-      [(String, SurrealpolitikTheme.Palette, SurrealpolitikTheme.PinwheelStyle)] = [
-        ("classicVellum", .lightSurrealTheater, .classicVellum),
-        ("brassFiligree", .parchmentGildedTheater, .brassFiligree),
-        ("gildedOpera", .velvetPlaybillTheater, .gildedOpera),
-      ]
-    for (name, palette, pw) in pinwheelFinishes {
-      for ideology in Ideology.allCases {
-        let activeFill = palette.ideologySliceFill(
-          for: ideology, state: .active, isDarkDial: pw.isDarkDial)
-        let focusedFill = palette.ideologySliceFill(
-          for: ideology, state: .focused, isDarkDial: pw.isDarkDial)
-        let lockedFill = palette.ideologySliceFill(
-          for: ideology, state: .locked, isDarkDial: pw.isDarkDial)
-
-        #expect(
-          contrastRatio(pw.activeTitleInk, on: activeFill) >= 7.0,
-          "\(name) \(ideology) activeTitleInk")
-        #expect(
-          contrastRatio(pw.activeTitleInk, on: focusedFill) >= 7.0,
-          "\(name) \(ideology) focusedTitleInk")
-        #expect(
-          contrastRatio(pw.lockedTitleInk, on: lockedFill) >= 7.0,
-          "\(name) \(ideology) lockedTitleInk")
-        #expect(
-          contrastRatio(pw.metaInk, on: activeFill) >= 7.0,
-          "\(name) \(ideology) metaInk")
-        #expect(
-          contrastRatio(pw.baseMetaInk, on: activeFill) >= 7.0,
-          "\(name) \(ideology) baseMetaInk")
-        #expect(
-          contrastRatio(pw.winInk, on: activeFill) >= 7.0,
-          "\(name) \(ideology) winInk")
-        #expect(
-          contrastRatio(pw.loseInk, on: activeFill) >= 7.0,
-          "\(name) \(ideology) loseInk")
-      }
+    // Verify every fixed-dial PinwheelStyle finish meets AAA >= 7.0:1 across open, focused, and shuttered surfaces
+    let pinwheelFinishes: [(String, SurrealpolitikTheme.PinwheelStyle)] = [
+      ("classicVellum", .classicVellum),
+      ("brassFiligree", .brassFiligree),
+      ("gildedOpera", .gildedOpera),
+    ]
+    for (name, pw) in pinwheelFinishes {
+      #expect(
+        contrastRatio(pw.activeTitleInk, on: pw.activeWedgeFill) >= 7.0,
+        "\(name) activeTitleInk")
+      #expect(
+        contrastRatio(pw.activeTitleInk, on: pw.focusedWedgeFill) >= 7.0,
+        "\(name) focusedTitleInk")
+      #expect(
+        contrastRatio(pw.lockedTitleInk, on: pw.shutterFill) >= 7.0,
+        "\(name) lockedTitleInk")
+      #expect(
+        contrastRatio(pw.metaInk, on: pw.activeWedgeFill) >= 7.0,
+        "\(name) metaInk")
+      #expect(
+        contrastRatio(pw.baseMetaInk, on: pw.activeWedgeFill) >= 7.0,
+        "\(name) baseMetaInk")
+      #expect(
+        contrastRatio(pw.partyMetaInk, on: pw.activeWedgeFill) >= 7.0,
+        "\(name) partyMetaInk")
+      #expect(
+        contrastRatio(pw.winInk, on: pw.activeWedgeFill) >= 7.0,
+        "\(name) winInk")
+      #expect(
+        contrastRatio(pw.loseInk, on: pw.activeWedgeFill) >= 7.0,
+        "\(name) loseInk")
       #expect(
         contrastRatio(pw.castPillInk, on: pw.castPillBackground) >= 7.0,
         "\(name) castPill")
       #expect(
         contrastRatio(pw.jewelInk, on: pw.jewelYouFill) >= 7.0,
         "\(name) jewelYou")
+      #expect(
+        contrastRatio(pw.jewelInk, on: pw.jewelPartyFill) >= 7.0,
+        "\(name) jewelParty")
       #expect(
         contrastRatio(pw.jewelInk, on: pw.jewelOppFill) >= 7.0,
         "\(name) jewelOpp")

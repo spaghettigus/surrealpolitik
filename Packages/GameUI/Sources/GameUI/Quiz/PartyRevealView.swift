@@ -94,7 +94,12 @@ public struct PartyRevealView: View {
       rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
         + rules.partyMatchBonusHalfPoints
     )
-    let eligibleStatuses = eval.partyStatuses.filter(\.isQualified)
+    let eligibleStatuses = eval.partyStatuses.filter(\.isQualified).sorted { lhs, rhs in
+      let lhsRec = lhs.party.id == eval.recommendedParty.id
+      let rhsRec = rhs.party.id == eval.recommendedParty.id
+      if lhsRec != rhsRec { return lhsRec }
+      return false
+    }
     let lockedStatuses = eval.partyStatuses.filter { !$0.isQualified }
 
     return VStack(alignment: .leading, spacing: 0) {

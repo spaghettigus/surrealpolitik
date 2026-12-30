@@ -778,11 +778,11 @@ public struct BrassPinwheelView: View {
       x = radius + 7
       y = -(radius * 0.56)
     case -2:
-      x = -(radius * 1.05)
-      y = radius * 0.62
+      x = -(radius + 14)
+      y = radius * 0.65
     default:
-      x = radius * 1.05
-      y = radius * 0.62
+      x = radius + 14
+      y = radius * 0.65
     }
 
     let badgePill = Group {

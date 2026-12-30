@@ -34,7 +34,7 @@ public struct RivalReportCardView: View {
   }
 
   public var body: some View {
-    VStack(alignment: .leading, spacing: compact ? 8 : 12) {
+    VStack(alignment: .leading, spacing: compact ? 5 : 12) {
       // Header row
       HStack(spacing: 8) {
         VStack(alignment: .leading, spacing: 2) {
@@ -80,12 +80,12 @@ public struct RivalReportCardView: View {
         }
         .scrollIndicators(.visible)
         .scrollBounceBehavior(.basedOnSize)
-        .frame(maxHeight: max(76, maxHeight - 64))
+        .frame(maxHeight: max(76, maxHeight - 66))
       } else {
         cardDetailContent
       }
     }
-    .padding(compact ? 10 : 16)
+    .padding(compact ? 8 : 16)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 16))
     .overlay(
@@ -99,7 +99,7 @@ public struct RivalReportCardView: View {
 
   @ViewBuilder
   private var cardDetailContent: some View {
-    VStack(alignment: .leading, spacing: compact ? 8 : 12) {
+    VStack(alignment: .leading, spacing: compact ? 5 : 12) {
       if !card.hasEnoughData {
         insufficientDataView
       } else {
@@ -228,7 +228,7 @@ public struct RivalReportCardView: View {
   }
 
   private var tendenciesContent: some View {
-    VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+    VStack(alignment: .leading, spacing: compact ? 5 : 10) {
       if let strongest = card.strongestCategory, let weakest = card.weakestCategory {
         HStack(spacing: 8) {
           topicPill(
@@ -271,7 +271,7 @@ public struct RivalReportCardView: View {
   }
 
   private func topicPill(label: String, value: String, accent: Color) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: compact ? 1 : 2) {
       Text(label)
         .font(.caption2.weight(.bold))
         .foregroundStyle(accent)
@@ -282,8 +282,8 @@ public struct RivalReportCardView: View {
         .lineLimit(1)
         .minimumScaleFactor(0.76)
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 6)
+    .padding(.horizontal, compact ? 8 : 10)
+    .padding(.vertical, compact ? 4 : 6)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
     .overlay(
@@ -297,21 +297,21 @@ public struct RivalReportCardView: View {
     value: String,
     accessibilityLabel: String? = nil
   ) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: compact ? 1 : 2) {
       Text(title)
         .font(.caption2.weight(.bold))
         .foregroundStyle(theme.palette.inkSecondary)
         .lineLimit(1)
         .minimumScaleFactor(0.72)
       Text(value)
-        .font(theme.typography.sectionHeader)
+        .font(compact ? theme.typography.caption.weight(.bold) : theme.typography.sectionHeader)
         .monospacedDigit()
         .foregroundStyle(theme.palette.inkPrimary)
         .lineLimit(1)
         .minimumScaleFactor(0.78)
     }
-    .padding(.horizontal, 8)
-    .padding(.vertical, 6)
+    .padding(.horizontal, compact ? 7 : 8)
+    .padding(.vertical, compact ? 4 : 6)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
     .overlay(

@@ -235,20 +235,30 @@ public struct ReportPlayerSheet: View {
             .accessibilityIdentifier("report.detailsCounter")
         }
 
-        TextField("Optional context…", text: $details, axis: .vertical)
-          .lineLimit(3...5)
-          .font(theme.typography.body)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .padding(10)
-          .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
-          .overlay(
-            RoundedRectangle(cornerRadius: 10)
-              .stroke(
-                isOverHardLimit ? theme.palette.loseCrimson : theme.palette.hairline,
-                lineWidth: 1.2
-              )
-          )
-          .accessibilityIdentifier("report.detailsField")
+        ZStack(alignment: .topLeading) {
+          if details.isEmpty {
+            Text("Optional context…")
+              .font(theme.typography.body)
+              .foregroundStyle(theme.palette.inkSecondary)
+              .allowsHitTesting(false)
+              .accessibilityHidden(true)
+          }
+          TextField("", text: $details, axis: .vertical)
+            .lineLimit(3...5)
+            .font(theme.typography.body)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .accessibilityLabel("Optional report details")
+            .accessibilityIdentifier("report.detailsField")
+        }
+        .padding(10)
+        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(
+          RoundedRectangle(cornerRadius: 10)
+            .stroke(
+              isOverHardLimit ? theme.palette.loseCrimson : theme.palette.hairline,
+              lineWidth: 1.2
+            )
+        )
 
         if isOverHardLimit {
           Text("Shorten details to \(Self.detailsHardLimit) characters or fewer to submit.")

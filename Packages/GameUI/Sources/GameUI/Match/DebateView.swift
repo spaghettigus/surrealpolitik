@@ -343,7 +343,7 @@ public struct DebateView: View {
                     if isRegular {
                       500
                     } else if isCompactSE {
-                      hasBadgeRow ? 468 : 444
+                      hasBadgeRow ? 464 : 438
                     } else {
                       hasBadgeRow ? 536 : 512
                     }
@@ -501,7 +501,7 @@ public struct DebateView: View {
 
   private func topHUDLeading(isCompactSE: Bool) -> some View {
     let roadmapLabel =
-      model.isOnlineMatch
+      (isCompactSE && model.isOnlineMatch)
       ? model.compactCategoryProgressLabel.replacingOccurrences(of: " · ", with: " ")
       : model.compactCategoryProgressLabel
 
@@ -614,21 +614,54 @@ public struct DebateView: View {
       0, model.matchEnding?.yourTotalHalfPoints ?? model.visibleState?.myHalfPoints ?? 0)
     let oppPts = max(
       0, model.matchEnding?.opponentTotalHalfPoints ?? model.visibleState?.opponentHalfPoints ?? 0)
-    let total = youPts + oppPts
-    let youShare: CGFloat = total == 0 ? 0.5 : CGFloat(youPts) / CGFloat(total)
+    let target = model.rules.targetHalfPoints
 
-    return GeometryReader { barProxy in
-      let barW = barProxy.size.width
-      HStack(spacing: 1) {
-        Capsule()
-          .fill(theme.palette.youGold)
-          .frame(width: max(4, barW * youShare - 0.5))
-        Capsule()
-          .fill(theme.palette.oppCobalt)
-          .frame(maxWidth: .infinity)
+    return Group {
+      if let target, target > 0 {
+        let youFrac = min(1, CGFloat(youPts) / CGFloat(target))
+        let oppFrac = min(1, CGFloat(oppPts) / CGFloat(target))
+        GeometryReader { barProxy in
+          let barW = barProxy.size.width
+          VStack(spacing: 1.5) {
+            ZStack(alignment: .leading) {
+              Capsule().fill(theme.palette.chartTrack)
+              if youPts > 0 {
+                Capsule()
+                  .fill(theme.palette.youGold)
+                  .frame(width: max(4, barW * youFrac))
+              }
+            }
+            .frame(height: 2.5)
+
+            ZStack(alignment: .leading) {
+              Capsule().fill(theme.palette.chartTrack)
+              if oppPts > 0 {
+                Capsule()
+                  .fill(theme.palette.oppCobalt)
+                  .frame(width: max(4, barW * oppFrac))
+              }
+            }
+            .frame(height: 2.5)
+          }
+        }
+        .frame(height: 6.5)
+      } else {
+        let total = youPts + oppPts
+        let youShare: CGFloat = total == 0 ? 0.5 : CGFloat(youPts) / CGFloat(total)
+        GeometryReader { barProxy in
+          let barW = barProxy.size.width
+          HStack(spacing: 1) {
+            Capsule()
+              .fill(theme.palette.youGold)
+              .frame(width: max(4, barW * youShare - 0.5))
+            Capsule()
+              .fill(theme.palette.oppCobalt)
+              .frame(maxWidth: .infinity)
+          }
+        }
+        .frame(height: 3)
       }
     }
-    .frame(height: 3)
     .frame(maxWidth: 118)
     .accessibilityHidden(true)
   }
@@ -695,7 +728,7 @@ public struct DebateView: View {
               isComputer: false,
               showInfoChevron: true
             )
-            .frame(minHeight: theme.metrics.minTapTarget)
+            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)

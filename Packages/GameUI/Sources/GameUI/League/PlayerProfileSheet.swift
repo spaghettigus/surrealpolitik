@@ -155,8 +155,11 @@ public struct PlayerProfileSheet: View {
                 SeasonBadgesShelfView(badges: profile.badges)
               }
             }
+            .padding(.horizontal, 3)
+            .padding(.top, 2)
             .padding(.bottom, 8)
           }
+          .scrollIndicators(.visible)
           .frame(maxHeight: 340)
         }
 

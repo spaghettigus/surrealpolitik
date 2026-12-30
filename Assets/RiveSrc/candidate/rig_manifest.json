@@ -1,5 +1,13 @@
 {
-  "schemaVersion": 8,
+  "schemaVersion": 9,
+  "paperMarionette": {
+    "paperModes": ["subtle", "ransom"],
+    "defaultPaperMode": "subtle",
+    "paperGrainAsset": "assets/v9_paper_grain.webp",
+    "vectorFaceEngine": "compile_vector_face_v9",
+    "brassPinJoints": true,
+    "concaveTintContours": true
+  },
   "artboard": {
     "name": "Candidate",
     "stateMachine": "CandidateSM",

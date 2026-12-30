@@ -1,15 +1,20 @@
 # Rive rig source
 
-The app loads **one unified modular composite rig**, `candidate/` (schema v8), which combines
-**6 shared base head domes** (`boar` [Boar & Bear], `vulture`, `octopus`, `elephant`, `human`,
-`equine` [Donkey & Horse]), **8 animated L/R ear pairs**, **5 revamped hand-inked 1920s editorial
-eye styles**, **8 independent noses / trunks + hinged open/closed Full Vulture Beak**, **6
-standalone mouths + open shouting speech cycle**, 9 body/wearable slots, dual Base + Shading ink
-tinting, Pass #1 hand-inked items, alive-on-stage idle micro-life, and a reusable Looney Tunes
-cartoon face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~1.63 MB):
+The app loads **one unified Broadsheet Paper-Marionette composite rig**, `candidate/` (schema v9),
+combining **6 engraved 1920s base head domes** (`boar` [Boar & Bear], `vulture`, `octopus`,
+`elephant`, `human`, `equine` [Donkey & Horse]), **8 animated L/R ear pairs**, **5 100% native Rive
+vector fine-etched eye styles** with clipped sclera & archival paper grain, **8 independent noses /
+trunks + hinged crosshatched Full Vulture Beak**, **6 clipped Terry-Gilliam split-jaw vector
+mouths**, 9 body/wearable slots, eroded Moore-neighbor concave dual Base + Shading ink tinting,
+unified tactile broadsheet newsprint finish (`Option A / subtle`), live `<TransformConstraint>`
+antique brass split-pin joint hardware, Pass #1 items, alive-on-stage idle micro-life, and a
+reusable Looney Tunes cartoon face & FX engine inside a single `< 5 MB` file (`candidate.riv`,
+~1.50 MB):
 
-- `candidate/rig_manifest.json` (schema v8) + `candidate/compile_modular_head_v8.py` declare the
-  artboard metrics, reusable component schemas (`LooneyFaceVM` with `eyeStyle`, `LooneyEyesComponent`,
+- `candidate/rig_manifest.json` (schema v9), `candidate/apply_broadsheet_finish.py`,
+  `candidate/compile_modular_head_v8.py`, and `candidate/compile_vector_face_v9.py` declare and
+  compile the artboard metrics, tactile archival paper-cutout pipeline (`--profile subtle|ransom`),
+  reusable component schemas (`LooneyFaceVM` with `eyeStyle`, `LooneyEyesComponent`,
   `CartoonFXComponent`), all 13 wearable slot contracts, all 3 emote slots, per-dome facial/ear/
   nose/mouth/hat/glasses/hair/FX socket offsets + eyelid colors, upgraded sprite placements, extra
   wearables (`surreal_birdcage`, `jazz_cloche`, `brass_monocle_fob`, `press_fedora`,
@@ -18,19 +23,25 @@ cartoon face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~1.63 M
   `cape_flourish_waltz`), and semantic conditional clearance profiles (`eyewearProfile`, `hatProfile`,
   `hairProfile`, `noseProfile`). Adding a Season 2+ dome, ear, nose, mouth, or wearable requires
   only manifest/module data — zero combinatorial state explosion.
-- `candidate/build_modular_rig.py` is an idempotent compiler (calling `compile_modular_head_v8.py`)
-  that assembles the modular Rive Component Artboards (`isComponent="true"`, `NestedArtboard` bound
-  to nested `CandidateVM.face`):
-  - `LooneyEyesComponent`: houses all 5 hand-inked 1920s editorial eye styles (`fleischer_pie`,
-    `vanity_heavy`, `tammany_schemer`, `vaudeville_starlet`, `unhinged_dada`) driven by
-    `LooneyFaceVM.eyeStyle` with live gaze tracking, squash-and-stretch blink anticipation, smug
-    tilt, shocked double-take pop, deadlock glare, victorious spinning golden stars, and defeated
-    teardrop.
-  - `MouthSpeechLayer`, `MouthClearanceLayer`, `BeakSpeechLayer`, and `EarLifeLayer`: animate
-    standalone mouths (4-beat open shouting speech cycle & jaw bounce beneath locked independent
-    noses), automatically hide standalone mouths when a `full_beak` (`vulture_beak`) is equipped
-    while hinging its open/closed lower beak, and give all 8 L/R ear pairs behind-skull idle
-    twitches, victorious perk-ups, and defeated droops without ever breaking hat brims.
+- `candidate/build_modular_rig.py` is an idempotent compiler (supporting `--paper-mode subtle|ransom`,
+  calling `compile_modular_head_v8.py` and `compile_vector_face_v9.py`) that assembles the modular
+  Rive Component Artboards (`isComponent="true"`, `NestedArtboard` bound to nested `CandidateVM.face`):
+  - `LooneyEyesComponent`: 100% native Rive vector EyeRig housing all 5 fine-etched (`1.6–2.1px`)
+    1920s eye styles (`fleischer_pie`, `vanity_heavy`, `tammany_schemer`, `vaudeville_starlet`,
+    `unhinged_dada`) with clipped `v9_paper_grain.webp` newsprint texture, true `<ClippingShape>`
+    sclera masks, live `gazeX`/`gazeY` pupils, squash-and-stretch blink lids, multi-stroke editorial
+    brows, smug half-lids, shocked pinprick double-take, deadlock rage glare, victorious spinning
+    golden stars, defeated rolling teardrop, and 120 BPM dancing cheeky wink.
+  - `MouthSpeechLayer`, `MouthClearanceLayer`, `BeakSpeechLayer`, and `EarLifeLayer`: drive clipped
+    Terry-Gilliam split-jaw vector mouths (top-anchored bounded throat cavities with zero leak +
+    antique brass jaw-hinge pins), automatically hide standalone mouths when a `full_beak`
+    (`vulture_beak`) is equipped while pivoting its paper-grained crosshatched lower mandible around
+    a brass beak-hinge brad, and give all 8 L/R ear pairs behind-skull idle twitches, victorious
+    perk-ups, and defeated droops without breaking hat brims.
+  - Live Antique Brass Split-Pin Hardware & Rigid Pin-Pivot Motion: 12 antique brass split-pin brads
+    mounted directly onto live arm/leg bones (`R/L_Shoulder`, `ElbowA`, `Wrist`, `Hip`, `KneeA`,
+    `Ankle`) via `<TransformConstraint targetId="..." strength="1.0"/>` plus neck collar, jaw hinge,
+    and beak hinge pins, paired with snappy rigid-cardboard rotational easings (`0.14, 0, 0.24, 1`).
   - `CartoonFXComponent`: front-of-hat `FXSpeciesOffset` comic FX (`fx_speaking`, `fx_shout`,
     `fx_smug`, `fx_shock`, `fx_anger` twin teakettle steam clouds, `fx_dizzy` orbiting 3-star halo,
     `fx_spark` crown confetti).
@@ -42,29 +53,28 @@ cartoon face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~1.63 M
   - Profile-driven composable conditional clearance layers (`EyewearClearanceLayer`,
     `HatBrimClearanceLayer`, `HairHatFitLayer`, `FXHatClearanceLayer`): opaque shades slide down
     on `smug` for peek-over side-eye, push up onto the forehead on `victorious`/`deadlock` to
-    reveal star pupils and V-brows, and hang crooked on `defeated`; low-brim hats tilt back on
-    expressive brow poses; hats lift cleanly atop voluminous hair (`powdered_wig`); and comic FX
-    lift above tall crowns (`surreal_birdcage`, `top_hat`, `opera_crown`).
-  - Expressive 4-shape syllable lip-flap cycle (`pose_speaking`) phase-locked with jaw-stretch
-    (`looney_head_speaking`), laughing cackle (`pose_victorious`), clenched grimace
-    (`pose_deadlock`), podium slump (`pose_defeated`), volume-preserving squash-and-stretch
-    (`LooneyHeadLayer`), secondary follow-through on hats (`HatPopOffset`), shocked pop-up glasses
-    (`GlassesPopOffset`), neckwear (`NeckLooneySway`), and coattails/capes (`TorsoTailsBackPivot`),
-    hand-inked vector props (`VaudevilleCaneProp` / `VaudevilleCaneLayer`, `CampaignGavelProp` /
-    `CampaignGavelLayer`), plus smooth 165ms/95ms `PoseLayer` cross-fade transitions across all 15
-    customizable emotes.
+    reveal star pupils and V-brows, and hang crooked on `defeated`; shocked eyewear & hats leap
+    cleanly above bulging eyes and eyebrows; low-brim hats tilt back on expressive brow poses; hats
+    lift cleanly atop voluminous hair (`powdered_wig`); and comic FX lift above tall crowns
+    (`surreal_birdcage`, `top_hat`, `opera_crown`).
+  - Volume-preserving squash-and-stretch (`LooneyHeadLayer`), secondary follow-through on hats
+    (`HatPopOffset`), shocked pop-up glasses (`GlassesPopOffset`), neckwear (`NeckLooneySway`), and
+    coattails/capes (`TorsoTailsBackPivot`), hand-inked vector props (`VaudevilleCaneProp` /
+    `VaudevilleCaneLayer`, `CampaignGavelProp` / `CampaignGavelLayer`), plus smooth 165ms/95ms
+    `PoseLayer` cross-fade transitions across all 15 customizable emotes.
 - `candidate/scene.rml` holds the full compiled RML (3 artboards: `Candidate` host + reusable
-  `LooneyEyesComponent` + reusable `CartoonFXComponent`, 23 disjoint state machine layers, shared
-  5-bone limb chains, per-slot custom color tinting, and 15 customizable emotes).
-- `candidate/assets/` holds the 91 deduplicated hand-inked WebP sprites.
+  `LooneyEyesComponent` + reusable `CartoonFXComponent`, 30 disjoint state machine layers, shared
+  5-bone limb chains, eroded concave inset custom color tinting, and 15 customizable emotes).
+- `candidate/assets/` holds the 94 deduplicated Option A broadsheet-finished WebP sprites (including
+  `v9_paper_grain.webp`).
 - `candidate/rive.yaml` names the artboard and Studio workspace file binding.
 
 The app does not read `Assets/RiveSrc/` directly. It loads `candidate.riv` checked into
 `Packages/GameUI/Sources/GameUI/Resources/candidate.riv`. After editing `rig_manifest.json` or
-`build_modular_rig.py`, compile, verify, and publish locally:
+the v9 rig compilers, compile, verify, and publish locally:
 
 ```bash
-python3 Assets/RiveSrc/candidate/build_modular_rig.py
+python3 Assets/RiveSrc/candidate/build_modular_rig.py --paper-mode subtle
 rive Assets/RiveSrc/candidate --verify --format=json
 rive inspect Assets/RiveSrc/candidate --summary
 rive Assets/RiveSrc/candidate --publish=local --format=json

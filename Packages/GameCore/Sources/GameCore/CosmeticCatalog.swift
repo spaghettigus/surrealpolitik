@@ -199,18 +199,18 @@ public enum CosmeticCatalog {
 
     // MARK: 1c. 1920s Editorial Eye Styles (5 Base Free Forever — keep archival parchment sclera)
     CosmeticItem(
-      id: "fleischer_pie", slot: .eyes, displayName: "1928 Fleischer Pie-Cut",
+      id: "fleischer_pie", slot: .eyes, displayName: "1928 Pie-Cut",
       shortLabel: "Pie-Cut",
       unlock: .baseFree, supportsCustomColor: false
     ),
     CosmeticItem(
-      id: "vanity_heavy", slot: .eyes, displayName: "Vanity Fair Heavy-Lids",
-      shortLabel: "Heavy-Lids",
+      id: "vanity_heavy", slot: .eyes, displayName: "Noir Half-Lid",
+      shortLabel: "Noir Lid",
       unlock: .baseFree, supportsCustomColor: false
     ),
     CosmeticItem(
-      id: "tammany_schemer", slot: .eyes, displayName: "Tammany Schemer",
-      shortLabel: "Schemer",
+      id: "tammany_schemer", slot: .eyes, displayName: "Ransom Cutout",
+      shortLabel: "Ransom",
       unlock: .baseFree, supportsCustomColor: false
     ),
     CosmeticItem(
@@ -219,8 +219,8 @@ public enum CosmeticCatalog {
       unlock: .baseFree, supportsCustomColor: false
     ),
     CosmeticItem(
-      id: "unhinged_dada", slot: .eyes, displayName: "Unhinged Dada",
-      shortLabel: "Unhinged",
+      id: "unhinged_dada", slot: .eyes, displayName: "Dada Hypno-Manic",
+      shortLabel: "Dada",
       unlock: .baseFree, supportsCustomColor: false
     ),
 
@@ -263,7 +263,7 @@ public enum CosmeticCatalog {
 
     // MARK: 1e. Standalone Expressive Mouths & Teeth (6 Base Free Forever)
     CosmeticItem(
-      id: "magnate_grin", slot: .mouth, displayName: "Magnate Toothy Grin", shortLabel: "Toothy",
+      id: "magnate_grin", slot: .mouth, displayName: "Ransom Grin", shortLabel: "Ransom",
       unlock: .baseFree
     ),
     CosmeticItem(

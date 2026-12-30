@@ -349,8 +349,15 @@ struct RiveAvatarAndStoreTests {
     #expect(try await controller.currentBoundEnumValue(path: "reaction") == "steam_kettle")
 
     surrealLook.hat = "jazz_cloche"
-    controller.apply(look: surrealLook, pose: .shocked, mirrored: true, reduceMotion: false)
+    surrealLook.celebration = "vaudeville_cane_bow"
+    surrealLook.dance = "cape_flourish_waltz"
+    controller.apply(look: surrealLook, pose: .victorious, mirrored: true, reduceMotion: false)
     #expect(try await controller.currentBoundEnumValue(path: "hat") == "jazz_cloche")
+    #expect(
+      try await controller.currentBoundEnumValue(path: "celebration") == "vaudeville_cane_bow")
+    controller.apply(look: surrealLook, pose: .dancing, mirrored: true, reduceMotion: false)
+    #expect(
+      try await controller.currentBoundEnumValue(path: "dance") == "cape_flourish_waltz")
 
     // One unknown future item falls back per-slot without blanking valid slots
     var futureLook = CandidateLook.octopusDiva

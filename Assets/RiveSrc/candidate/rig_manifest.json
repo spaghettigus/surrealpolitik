@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "artboard": {
     "name": "Candidate",
     "stateMachine": "CandidateSM",
@@ -179,6 +179,16 @@
       "stateY": 360
     },
     {
+      "slot": "celebration",
+      "id": "vaudeville_cane_bow",
+      "label": "Vaudeville Cane Bow",
+      "animName": "celeb_vaudeville_cane_bow",
+      "pose": "victorious",
+      "duration": 84,
+      "stateX": 1060,
+      "stateY": 540
+    },
+    {
       "slot": "reaction",
       "id": "steam_kettle",
       "label": "Teakettle Blowoff",
@@ -187,6 +197,16 @@
       "duration": 60,
       "stateX": 1280,
       "stateY": 360
+    },
+    {
+      "slot": "dance",
+      "id": "cape_flourish_waltz",
+      "label": "Opera Cape Flourish",
+      "animName": "dance_cape_flourish_waltz",
+      "pose": "dancing",
+      "duration": 72,
+      "stateX": 1280,
+      "stateY": 540
     }
   ]
 }

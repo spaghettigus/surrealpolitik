@@ -116,6 +116,8 @@ public struct CandidateShowcaseSheet: View {
     let stagePinwheel = profile.stageLook.resolvedPinwheelForRendering
     let stagePodium = profile.stageLook.resolvedPodiumForRendering
     let stageLighting = profile.stageLook.resolvedLightingForRendering
+    let stageSignStyle = profile.stageLook.resolvedSignStyleForRendering
+    let stageCurtainRGB = profile.stageLook.resolvedCurtainRGB
 
     return EditorialModalCard(
       maxWidth: isRegular ? 480 : 410,
@@ -174,18 +176,16 @@ public struct CandidateShowcaseSheet: View {
         .frame(height: isRegular ? 290 : 236)
         .clipShape(
           UnevenRoundedRectangle(
-            topLeadingRadius: 16,
+            topLeadingRadius: GazettePanelChrome.cornerRadius,
             bottomLeadingRadius: 0,
             bottomTrailingRadius: 0,
-            topTrailingRadius: 16
+            topTrailingRadius: GazettePanelChrome.cornerRadius
           )
         )
         .padding(.top, 4)
         .padding(.horizontal, 4)
         .overlay(alignment: .bottom) {
-          Rectangle()
-            .fill(theme.palette.doubleRule.opacity(0.8))
-            .frame(height: 1)
+          GazettePanelChrome.doubleRule(theme: theme)
             .padding(.horizontal, 4)
         }
 
@@ -242,27 +242,17 @@ public struct CandidateShowcaseSheet: View {
             }
           }
 
-          // Single-line horizontal Stage & UI kit summary chips with subtle trailing fade cue
-          ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-              gearChip(icon: "theatermasks.fill", label: stageTheme.shortLabel, theme: theme)
-              gearChip(icon: "doc.richtext", label: stageChrome.shortLabel, theme: theme)
-              gearChip(icon: "dial.medium.fill", label: stagePinwheel.shortLabel, theme: theme)
-              gearChip(icon: "mic.fill", label: stagePodium.shortLabel, theme: theme)
-              gearChip(icon: "sun.max.fill", label: stageLighting.shortLabel, theme: theme)
+          // Wrapping Front-Page Gazette Stage & UI kit stamps (zero horizontal clipping at 375pt/390pt)
+          GazetteWrapLayout(spacing: 6, rowSpacing: 6) {
+            gearChip(icon: "theatermasks.fill", label: stageTheme.shortLabel, theme: theme)
+            gearChip(icon: "signpost.right.fill", label: stageSignStyle.shortLabel, theme: theme)
+            if let stageCurtainRGB {
+              curtainGearChip(rgb: stageCurtainRGB, theme: theme)
             }
-            .padding(.trailing, 18)
-          }
-          .mask {
-            LinearGradient(
-              stops: [
-                .init(color: .black, location: 0.0),
-                .init(color: .black, location: 0.90),
-                .init(color: .clear, location: 1.0),
-              ],
-              startPoint: .leading,
-              endPoint: .trailing
-            )
+            gearChip(icon: "doc.richtext", label: stageChrome.shortLabel, theme: theme)
+            gearChip(icon: "dial.medium.fill", label: stagePinwheel.shortLabel, theme: theme)
+            gearChip(icon: "mic.fill", label: stagePodium.shortLabel, theme: theme)
+            gearChip(icon: "sun.max.fill", label: stageLighting.shortLabel, theme: theme)
           }
           .accessibilityIdentifier("showcase.stageGearRow")
 
@@ -271,14 +261,12 @@ public struct CandidateShowcaseSheet: View {
             Button {
               onDismiss()
             } label: {
-              Text("Close")
-                .font(theme.typography.actionButton)
+              Text("CLOSE")
+                .font(.system(.subheadline, design: .serif, weight: .bold))
+                .tracking(0.7)
                 .foregroundStyle(theme.palette.inkPrimary)
                 .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background(theme.palette.vellumSheet, in: Capsule())
-                .overlay(
-                  Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-                )
+                .background { GazettePanelChrome.secondaryButtonBackground(theme: theme) }
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("showcase.closeButton")
@@ -289,12 +277,13 @@ public struct CandidateShowcaseSheet: View {
               HStack(spacing: 6) {
                 Image(systemName: poseMode.symbolName)
                   .font(.caption.weight(.bold))
-                Text(poseMode.buttonLabel)
-                  .font(theme.typography.actionButton)
+                Text(poseMode.buttonLabel.uppercased())
+                  .font(.system(.subheadline, design: .serif, weight: .bold))
+                  .tracking(0.7)
               }
               .foregroundStyle(theme.palette.inkOnDark)
               .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.hudEspresso, in: Capsule())
+              .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("showcase.poseButton")
@@ -314,6 +303,7 @@ public struct CandidateShowcaseSheet: View {
     VStack(spacing: 2) {
       Text(title)
         .font(theme.typography.jewelBadge)
+        .tracking(0.7)
         .foregroundStyle(theme.palette.inkMuted)
         .lineLimit(1)
         .minimumScaleFactor(0.78)
@@ -327,10 +317,13 @@ public struct CandidateShowcaseSheet: View {
     .frame(maxWidth: .infinity)
     .padding(.vertical, 8)
     .padding(.horizontal, 6)
-    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
+    .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
     .overlay(
-      RoundedRectangle(cornerRadius: 12)
-        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+      GazettePanelChrome.ledgerShape
+        .stroke(
+          theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.34 : 0.42),
+          lineWidth: 1.0
+        )
     )
   }
 
@@ -339,15 +332,45 @@ public struct CandidateShowcaseSheet: View {
       Image(systemName: icon)
         .font(.caption2.weight(.semibold))
         .foregroundStyle(theme.palette.youGoldDeep)
-      Text(label)
+      Text(label.uppercased())
         .font(theme.typography.jewelBadge)
+        .tracking(0.4)
         .foregroundStyle(theme.palette.inkSecondary)
         .lineLimit(1)
     }
-    .padding(.horizontal, 9)
-    .padding(.vertical, 5)
-    .background(theme.palette.vellumSheet, in: Capsule())
-    .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 0.9))
+    .padding(.horizontal, 7)
+    .padding(.vertical, 4)
+    .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
+    .overlay(
+      GazettePanelChrome.ledgerShape.stroke(
+        theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.34 : 0.42),
+        lineWidth: 1.0
+      )
+    )
+  }
+
+  private func curtainGearChip(rgb: Int, theme: SurrealpolitikTheme) -> some View {
+    HStack(spacing: 4) {
+      Circle()
+        .fill(theme.palette.color(forRGB: rgb))
+        .frame(width: 8, height: 8)
+        .overlay(Circle().stroke(theme.palette.inkPrimary.opacity(0.6), lineWidth: 0.8))
+        .accessibilityHidden(true)
+      Text("CUSTOM DRAPE")
+        .font(theme.typography.jewelBadge)
+        .tracking(0.4)
+        .foregroundStyle(theme.palette.inkSecondary)
+        .lineLimit(1)
+    }
+    .padding(.horizontal, 7)
+    .padding(.vertical, 4)
+    .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
+    .overlay(
+      GazettePanelChrome.ledgerShape.stroke(
+        theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.34 : 0.42),
+        lineWidth: 1.0
+      )
+    )
   }
 
   private func badgeShortLabel(_ tier: ClientBadgeTier) -> String {
@@ -356,6 +379,68 @@ public struct CandidateShowcaseSheet: View {
     case .seasonPodium: "PODIUM"
     case .seasonTopTen: "TOP 10"
     case .unknown: "HONOR"
+    }
+  }
+}
+
+/// Deterministic left-to-right wrapping layout for compact Gazette stage stamps.
+private struct GazetteWrapLayout: Layout {
+  let spacing: CGFloat
+  let rowSpacing: CGFloat
+
+  func sizeThatFits(
+    proposal: ProposedViewSize,
+    subviews: Subviews,
+    cache: inout ()
+  ) -> CGSize {
+    let maxWidth = proposal.width ?? .infinity
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    var rowHeight: CGFloat = 0
+    var maxLineWidth: CGFloat = 0
+
+    for subview in subviews {
+      let size = subview.sizeThatFits(.unspecified)
+      if x > 0 && x + size.width > maxWidth {
+        maxLineWidth = max(maxLineWidth, x - spacing)
+        x = 0
+        y += rowHeight + rowSpacing
+        rowHeight = 0
+      }
+      x += size.width + spacing
+      rowHeight = max(rowHeight, size.height)
+    }
+    maxLineWidth = max(maxLineWidth, max(0, x - spacing))
+    return CGSize(
+      width: maxWidth.isFinite ? maxWidth : maxLineWidth,
+      height: y + rowHeight
+    )
+  }
+
+  func placeSubviews(
+    in bounds: CGRect,
+    proposal: ProposedViewSize,
+    subviews: Subviews,
+    cache: inout ()
+  ) {
+    var x = bounds.minX
+    var y = bounds.minY
+    var rowHeight: CGFloat = 0
+
+    for subview in subviews {
+      let size = subview.sizeThatFits(.unspecified)
+      if x > bounds.minX && x + size.width > bounds.maxX + 0.5 {
+        x = bounds.minX
+        y += rowHeight + rowSpacing
+        rowHeight = 0
+      }
+      subview.place(
+        at: CGPoint(x: x, y: y),
+        anchor: .topLeading,
+        proposal: ProposedViewSize(size)
+      )
+      x += size.width + spacing
+      rowHeight = max(rowHeight, size.height)
     }
   }
 }

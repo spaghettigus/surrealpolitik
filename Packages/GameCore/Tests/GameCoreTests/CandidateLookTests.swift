@@ -313,7 +313,13 @@ struct CandidateLookTests {
     )
 
     look.hat = "jazz_cloche"
+    look.celebration = "vaudeville_cane_bow"
+    look.dance = "cape_flourish_waltz"
     #expect(look.isValid)
+    #expect(
+      Set(look.lockedPassEmotes.map(\.id))
+        == ["vaudeville_cane_bow", "steam_kettle", "cape_flourish_waltz"]
+    )
     #expect(CosmeticCatalog.item(slot: .hat, id: "jazz_cloche")?.supportsCustomColor == true)
     #expect(CosmeticCatalog.item(slot: .hat, id: "surreal_birdcage")?.supportsCustomColor == true)
     #expect(

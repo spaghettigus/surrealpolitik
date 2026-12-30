@@ -422,10 +422,19 @@ public struct StagePodiumView: View {
 
     Group {
       if let img = StageArtAsset.image(for: asset) {
-        Image(uiImage: img)
-          .resizable()
-          .aspectRatio(contentMode: .fit)
-          .frame(height: height)
+        ZStack(alignment: .bottom) {
+          // Grounded Plane-5 floor contact shadow so every hand-inked podium plants solidly on the boards
+          Ellipse()
+            .fill(Color.black.opacity(0.28))
+            .frame(width: height * 0.78, height: max(8, height * 0.13))
+            .blur(radius: 3.0)
+            .offset(y: max(1, height * 0.02))
+
+          Image(uiImage: img)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(height: height)
+        }
       }
     }
     .allowsHitTesting(false)
@@ -490,13 +499,26 @@ public struct TheaterStageBackdrop: View {
       let archAspect: CGFloat = 570.0 / 1436.0
       let archHeight: CGFloat = isRegular ? min(w * archAspect, h * 0.28) : w * archAspect
       // Slimmer wing drapes tucked cleanly into the outer proscenium wings BEHIND the stage apron & avatars
-      let curtainW: CGFloat = isRegular ? min(w * 0.165, 152) : w * 0.175
+      // so wide emotes (Charleston, Inaugural Salute gavel) clear the drapes cleanly on SE 375pt & Phone 390pt.
+      let curtainW: CGFloat =
+        isRegular ? min(w * 0.15, 144) : (w < 380 ? w * 0.145 : w * 0.155)
       let resolvedFloorH = floorHeight ?? max(180, h * 0.24)
       let curtainTopOffset = archHeight * 0.56
+      // Plane 3 horizon clip: flanking curtains terminate cleanly at the StageFloorBand top horizon seam
+      // (with a tiny 4pt overlap tucked behind the opaque top rail) and never soft-fade or bleed below boards.
       let curtainHeight: CGFloat =
-        showBoardFloor
-        ? max(h * 0.48, h - resolvedFloorH - curtainTopOffset + 32)
-        : max(h * 0.56, h * 0.64)
+        if let explicitFloorH = floorHeight {
+          max(0, h - explicitFloorH - curtainTopOffset + 4)
+        } else if showBoardFloor {
+          max(0, h - resolvedFloorH - curtainTopOffset + 4)
+        } else if route == .debate || route == .reveal {
+          max(
+            0,
+            h - (isRegular ? max(180, h * 0.36) : max(172, h * 0.30)) - curtainTopOffset + 10
+          )
+        } else {
+          max(0, h - curtainTopOffset)
+        }
       let curtainFallbackW = theme.curtainWidth(for: route, containerWidth: w)
       let isDark = resolvedTheme.isDarkBackdrop
       let isSpeakeasy = resolvedTheme.id == StageCatalog.parlorEmeraldId
@@ -680,7 +702,7 @@ public struct TheaterStageBackdrop: View {
             compact: true
           )
           .scaleEffect(0.84, anchor: .top)
-          .padding(.horizontal, max(24, curtainW * 0.62))
+          .padding(.horizontal, max(24, curtainW + 6))
           .padding(.top, 10)
           .allowsHitTesting(false)
         }
@@ -784,33 +806,23 @@ public struct TheaterStageBackdrop: View {
         }
       }
       .mask {
-        // Horizontal wing tuck + soft lower tuck fade so curtains recede cleanly behind the stage apron
+        // Horizontal wing tuck only — vertical bottom clips cleanly at the StageFloorBand horizon seam
+        // (zero ghostly vertical fade floating above or bleeding past the floorboards).
         LinearGradient(
           stops: isLeft
             ? [
               .init(color: .black, location: 0.0),
-              .init(color: .black, location: 0.68),
+              .init(color: .black, location: 0.72),
               .init(color: .clear, location: 1.0),
             ]
             : [
               .init(color: .clear, location: 0.0),
-              .init(color: .black, location: 0.32),
+              .init(color: .black, location: 0.28),
               .init(color: .black, location: 1.0),
             ],
           startPoint: .leading,
           endPoint: .trailing
         )
-        .mask {
-          LinearGradient(
-            stops: [
-              .init(color: .black, location: 0.0),
-              .init(color: .black, location: 0.82),
-              .init(color: .clear, location: 1.0),
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-          )
-        }
       }
     } else {
       Rectangle()
@@ -927,46 +939,52 @@ public struct StageSignBannerView: View {
 
   // Style 1 (Free Base): Brass-roped notched vaudeville placard (Concept B)
   private var hangingPlacardBanner: some View {
-    VStack(spacing: 0) {
-      HStack {
-        Rectangle()
-          .fill(theme.palette.operaBrassRule)
-          .frame(width: 1.5, height: compact ? 8 : 11)
-        Spacer(minLength: compact ? 76 : 110)
-        Rectangle()
-          .fill(theme.palette.operaBrassRule)
-          .frame(width: 1.5, height: compact ? 8 : 11)
-      }
-      .padding(.horizontal, compact ? 18 : 26)
+    let ropeH: CGFloat = compact ? 9 : 12
+    let studInset: CGFloat = compact ? 16 : 24
 
+    return
       bannerTextStack
-        .padding(.horizontal, compact ? 14 : 18)
-        .padding(.vertical, compact ? 5 : 7)
-        .background(bannerFill, in: StageNotchedPlacardShape(notch: compact ? 5 : 7))
-        .overlay {
-          StageNotchedPlacardShape(notch: compact ? 5 : 7)
-            .stroke(bannerRule, lineWidth: 1.4)
-        }
-        .overlay {
-          StageNotchedPlacardShape(notch: compact ? 4 : 5.5)
-            .stroke(bannerRule.opacity(0.65), lineWidth: 0.75)
-            .padding(3)
-        }
-        .overlay(alignment: .topLeading) {
+      .padding(.horizontal, compact ? 14 : 18)
+      .padding(.vertical, compact ? 5 : 7)
+      .background(bannerFill, in: StageNotchedPlacardShape(notch: compact ? 5 : 7))
+      .overlay {
+        StageNotchedPlacardShape(notch: compact ? 5 : 7)
+          .stroke(bannerRule, lineWidth: 1.4)
+      }
+      .overlay {
+        StageNotchedPlacardShape(notch: compact ? 4 : 5.5)
+          .stroke(bannerRule.opacity(0.65), lineWidth: 0.75)
+          .padding(3)
+      }
+      .overlay(alignment: .topLeading) {
+        VStack(spacing: 0) {
+          Rectangle()
+            .fill(theme.palette.operaBrassRule)
+            .frame(width: 1.5, height: ropeH)
+            .shadow(color: .black.opacity(isDarkBackdrop ? 0.40 : 0.18), radius: 2, y: 1)
           Circle()
             .fill(theme.palette.operaBrassRule)
             .frame(width: 4.5, height: 4.5)
-            .offset(x: compact ? 16 : 24, y: -2)
         }
-        .overlay(alignment: .topTrailing) {
+        .offset(x: studInset, y: -(ropeH + 2))
+      }
+      .overlay(alignment: .topTrailing) {
+        VStack(spacing: 0) {
+          Rectangle()
+            .fill(theme.palette.operaBrassRule)
+            .frame(width: 1.5, height: ropeH)
+            .shadow(color: .black.opacity(isDarkBackdrop ? 0.40 : 0.18), radius: 2, y: 1)
           Circle()
             .fill(theme.palette.operaBrassRule)
             .frame(width: 4.5, height: 4.5)
-            .offset(x: compact ? -16 : -24, y: -2)
         }
-        .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
-    }
-    .fixedSize(horizontal: true, vertical: true)
+        .offset(x: -studInset, y: -(ropeH + 2))
+      }
+      // Plane-6 foreground separation onto the valance/curtains behind
+      .shadow(color: .black.opacity(isDarkBackdrop ? 0.44 : 0.22), radius: 2, y: 1.5)
+      .shadow(color: .black.opacity(isDarkBackdrop ? 0.52 : 0.20), radius: 9, y: 5)
+      .padding(.top, ropeH)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   private var usesLightBannerInk: Bool {
@@ -992,82 +1010,88 @@ public struct StageSignBannerView: View {
     let strongPleatOpacity: Double = lightInk ? 0.10 : 0.18
     let softPleatOpacity: Double = lightInk ? 0.04 : 0.07
 
-    return VStack(spacing: 0) {
-      // Brass curtain rod with end finials
-      HStack(spacing: 0) {
-        Circle()
-          .fill(theme.palette.operaBrassRule)
-          .frame(width: compact ? 6 : 7, height: compact ? 6 : 7)
-        Rectangle()
-          .fill(theme.palette.operaBrassRule)
-          .frame(height: 2.5)
-        Circle()
-          .fill(theme.palette.operaBrassRule)
-          .frame(width: compact ? 6 : 7, height: compact ? 6 : 7)
-      }
+    let finialSize: CGFloat = compact ? 6 : 7
 
-      // Pleated fabric valance body
+    return
       bannerTextStack
-        .padding(.horizontal, compact ? 18 : 24)
-        .padding(.vertical, compact ? 6 : 8)
-        .background {
-          ZStack {
-            UnevenRoundedRectangle(
-              topLeadingRadius: 2,
-              bottomLeadingRadius: compact ? 10 : 12,
-              bottomTrailingRadius: compact ? 10 : 12,
-              topTrailingRadius: 2
-            )
-            .fill(bannerFill)
-
-            // Polarity-matched vertical fabric pleats strictly preserving >= 7.0:1 WCAG AAA contrast
-            Canvas { ctx, size in
-              let pleatCount = 9
-              let step = size.width / CGFloat(pleatCount)
-              for idx in 0..<pleatCount {
-                let rect = CGRect(
-                  x: CGFloat(idx) * step, y: 0, width: step * 0.45, height: size.height)
-                ctx.fill(
-                  Path(rect),
-                  with: .color(
-                    pleatTint.opacity(idx.isMultiple(of: 2) ? strongPleatOpacity : softPleatOpacity)
-                  )
-                )
-              }
-            }
-            .clipShape(
-              UnevenRoundedRectangle(
-                topLeadingRadius: 2,
-                bottomLeadingRadius: compact ? 10 : 12,
-                bottomTrailingRadius: compact ? 10 : 12,
-                topTrailingRadius: 2
-              )
-            )
-          }
-        }
-        .overlay(alignment: .bottom) {
-          // Gold bullion fringe hem along lower curve
-          HStack(spacing: 4) {
-            ForEach(0..<(compact ? 11 : 15), id: \.self) { _ in
-              Capsule()
-                .fill(theme.palette.operaBrassRule)
-                .frame(width: 2.5, height: compact ? 4 : 5)
-            }
-          }
-          .offset(y: compact ? 2 : 2.5)
-        }
-        .overlay {
+      .padding(.horizontal, compact ? 18 : 24)
+      .padding(.vertical, compact ? 6 : 8)
+      .background {
+        ZStack {
           UnevenRoundedRectangle(
             topLeadingRadius: 2,
             bottomLeadingRadius: compact ? 10 : 12,
             bottomTrailingRadius: compact ? 10 : 12,
             topTrailingRadius: 2
           )
-          .stroke(bannerRule, lineWidth: 1.2)
+          .fill(bannerFill)
+
+          // Polarity-matched vertical fabric pleats strictly preserving >= 7.0:1 WCAG AAA contrast
+          Canvas { ctx, size in
+            let pleatCount = 9
+            let step = size.width / CGFloat(pleatCount)
+            for idx in 0..<pleatCount {
+              let rect = CGRect(
+                x: CGFloat(idx) * step, y: 0, width: step * 0.45, height: size.height)
+              ctx.fill(
+                Path(rect),
+                with: .color(
+                  pleatTint.opacity(idx.isMultiple(of: 2) ? strongPleatOpacity : softPleatOpacity)
+                )
+              )
+            }
+          }
+          .clipShape(
+            UnevenRoundedRectangle(
+              topLeadingRadius: 2,
+              bottomLeadingRadius: compact ? 10 : 12,
+              bottomTrailingRadius: compact ? 10 : 12,
+              topTrailingRadius: 2
+            )
+          )
         }
-        .shadow(color: .black.opacity(0.16), radius: 5, y: 2)
-    }
-    .fixedSize(horizontal: true, vertical: true)
+      }
+      .overlay(alignment: .bottom) {
+        // Gold bullion fringe hem along lower curve
+        HStack(spacing: 4) {
+          ForEach(0..<(compact ? 11 : 15), id: \.self) { _ in
+            Capsule()
+              .fill(theme.palette.operaBrassRule)
+              .frame(width: 2.5, height: compact ? 4 : 5)
+          }
+        }
+        .offset(y: compact ? 2 : 2.5)
+      }
+      .overlay {
+        UnevenRoundedRectangle(
+          topLeadingRadius: 2,
+          bottomLeadingRadius: compact ? 10 : 12,
+          bottomTrailingRadius: compact ? 10 : 12,
+          topTrailingRadius: 2
+        )
+        .stroke(bannerRule, lineWidth: 1.2)
+      }
+      .overlay(alignment: .top) {
+        // Brass curtain rod with end finials sized strictly to the valance width
+        HStack(spacing: 0) {
+          Circle()
+            .fill(theme.palette.operaBrassRule)
+            .frame(width: finialSize, height: finialSize)
+          Rectangle()
+            .fill(theme.palette.operaBrassRule)
+            .frame(height: 2.5)
+          Circle()
+            .fill(theme.palette.operaBrassRule)
+            .frame(width: finialSize, height: finialSize)
+        }
+        .padding(.horizontal, -4)
+        .offset(y: -(finialSize * 0.5))
+      }
+      // Plane-6 foreground separation onto the valance/curtains behind
+      .shadow(color: .black.opacity(isDarkBackdrop ? 0.44 : 0.24), radius: 2, y: 1.5)
+      .shadow(color: .black.opacity(isDarkBackdrop ? 0.52 : 0.22), radius: 9, y: 5)
+      .padding(.top, finialSize * 0.5)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   // Style 3 (Pass Lv 7): Swallowtail broadsheet marquee ribbon with Art Deco brass studs
@@ -1092,8 +1116,10 @@ public struct StageSignBannerView: View {
           .frame(width: 4, height: 4)
           .padding(.trailing, compact ? 13 : 16)
       }
-      .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
-      .fixedSize(horizontal: true, vertical: true)
+      // Plane-6 foreground separation onto the valance/curtains behind
+      .shadow(color: .black.opacity(isDarkBackdrop ? 0.46 : 0.24), radius: 2, y: 1.5)
+      .shadow(color: .black.opacity(isDarkBackdrop ? 0.54 : 0.22), radius: 9, y: 5)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   private var bannerTextStack: some View {
@@ -1275,30 +1301,6 @@ public struct PlaybillMarqueeHeader<Leading: View, Center: View, Trailing: View>
   }
 }
 
-/// Reusable pure-white floating editorial pill styling for top-bar chrome across all screens.
-public struct EditorialPillStyle: ViewModifier {
-  @Environment(\.surrealpolitikTheme) private var theme
-  let isCircle: Bool
-
-  public init(isCircle: Bool = false) {
-    self.isCircle = isCircle
-  }
-
-  public func body(content: Content) -> some View {
-    if isCircle {
-      content
-        .background(theme.palette.vellumElevated, in: Circle())
-        .overlay(Circle().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth))
-        .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
-    } else {
-      content
-        .background(theme.palette.vellumElevated, in: Capsule())
-        .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth))
-        .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
-    }
-  }
-}
-
 extension View {
   /// Applies the shared Fine Cotton Broadsheet double-rule paper sheet surface.
   public func editorialPaperSheet(
@@ -1306,11 +1308,6 @@ extension View {
     shadowRadius: CGFloat = 14
   ) -> some View {
     modifier(EditorialPaperSheetModifier(shadowOpacity: shadowOpacity, shadowRadius: shadowRadius))
-  }
-
-  /// Applies the shared pure-white floating editorial paper pill chrome.
-  public func editorialFloatingPill(isCircle: Bool = false) -> some View {
-    modifier(EditorialPillStyle(isCircle: isCircle))
   }
 }
 
@@ -1498,11 +1495,48 @@ public struct StageFloorBand: View {
               .frame(maxWidth: .infinity)
               .frame(height: height)
 
+            // Plane-2/4 grounded wing contact shadows along outer apron edges behind the avatars
+            // plus crisp horizon bevel depth where flanking proscenium curtains meet the floorboards.
+            LinearGradient(
+              colors: [
+                Color.black.opacity(isDarkTheme ? 0.34 : 0.14),
+                Color.clear,
+              ],
+              startPoint: .top,
+              endPoint: .bottom
+            )
+            .frame(height: min(14, height * 0.28))
+
+            HStack(spacing: 0) {
+              LinearGradient(
+                stops: [
+                  .init(color: Color.black.opacity(isDarkTheme ? 0.42 : 0.18), location: 0.0),
+                  .init(color: Color.black.opacity(isDarkTheme ? 0.18 : 0.07), location: 0.55),
+                  .init(color: Color.clear, location: 1.0),
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+              )
+              .frame(maxWidth: 136)
+              Spacer(minLength: 0)
+              LinearGradient(
+                stops: [
+                  .init(color: Color.clear, location: 0.0),
+                  .init(color: Color.black.opacity(isDarkTheme ? 0.18 : 0.07), location: 0.45),
+                  .init(color: Color.black.opacity(isDarkTheme ? 0.42 : 0.18), location: 1.0),
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+              )
+              .frame(maxWidth: 136)
+            }
+            .frame(height: height)
+
             Rectangle()
               .fill(
                 isDarkTheme
-                  ? theme.palette.operaBrassRule.opacity(0.55)
-                  : theme.palette.stageBoardsLine.opacity(0.6)
+                  ? theme.palette.operaBrassRule.opacity(0.65)
+                  : theme.palette.stageBoardsLine.opacity(0.70)
               )
               .frame(height: theme.metrics.hairlineWidth)
           }

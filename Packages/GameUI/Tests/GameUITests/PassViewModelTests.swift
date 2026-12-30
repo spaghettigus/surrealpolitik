@@ -61,6 +61,9 @@ struct PassViewModelTests {
     #expect(instant.contains { $0.title == "Gilded Campaign Fez" })
     #expect(instant.contains { $0.title == "Dramatic Opera Swoon" })
 
+    let lv1 = PassViewModel.rewards(forLevel: 1, in: PassCatalog.season1Id)
+    #expect(lv1.contains { $0.title == "Press Pass Fedora" })
+
     let lv3 = PassViewModel.rewards(forLevel: 3, in: PassCatalog.season1Id)
     #expect(lv3.contains { $0.title == "Brass Pince-Nez" })
 
@@ -79,14 +82,19 @@ struct PassViewModelTests {
       lv7.contains { $0.title == "Broadsheet Marquee Ribbon" && $0.category == "Debate Sign" })
     #expect(lv7.contains { $0.title == "Opera Cape Flourish" && $0.category == "Dance" })
 
+    let lv8 = PassViewModel.rewards(forLevel: 8, in: PassCatalog.season1Id)
+    #expect(lv8.contains { $0.title == "Inaugural Salute" && $0.category == "Celebration" })
+
     let lv9 = PassViewModel.rewards(forLevel: 9, in: PassCatalog.season1Id)
     #expect(lv9.contains { $0.title == "Speakeasy Skeleton Key" })
     #expect(lv9.contains { $0.title == "Vaudeville Cane Bow" && $0.category == "Celebration" })
 
     let lv10 = PassViewModel.rewards(forLevel: 10, in: PassCatalog.season1Id)
     #expect(lv10.contains { $0.title == "Velvet Opera Crown" })
+    #expect(lv10.contains { $0.title == "Presidential Gold Sash" })
 
     let capstone = PassViewModel.rewards(forLevel: 11, in: PassCatalog.season1Id)
+    #expect(capstone.contains { $0.title == "Filibuster Laurel Crown" && $0.isCapstone })
     #expect(capstone.contains { $0.title == "Midnight Grand Opera" && $0.isCapstone })
     #expect(capstone.contains { $0.title == "Gilded Footlights" && $0.isCapstone })
   }

@@ -167,29 +167,49 @@ public struct CustomizerView: View {
 
         ZStack(alignment: .top) {
           let activeStage = effectiveWardrobeStageLook
-          TheaterStageBackdrop(
-            route: .customizer,
-            showBoardFloor: false,
-            dimmed: false,
-            spotlightSide: .centerSolo,
-            ignoresTopSafeArea: false,
-            stageLook: activeStage,
-            isActive: isActive
-          )
+          let stageFloorH: CGFloat = isRegular ? 58 : 44
+          let sideCurtainW: CGFloat =
+            isRegular ? min(w * 0.15, 144) : (isCompactSE ? w * 0.145 : w * 0.155)
+
+          // Calm Gazette paper backing beneath the lower tray (zero curtain bleed past floorboards on iPad)
+          ZStack {
+            theme.palette.vellumSheet
+            if !theme.isDarkChrome, let grain = StageArtAsset.image(for: .cottonPaperGrain) {
+              Image(uiImage: grain)
+                .resizable(resizingMode: .tile)
+                .opacity(theme.palette.paperGrainOpacity * 0.72)
+            }
+          }
+          .ignoresSafeArea(edges: [.bottom, .horizontal])
+          .allowsHitTesting(false)
 
           VStack(spacing: 0) {
             GeometryReader { stageProxy in
               let stageH = stageProxy.size.height
-              let topHeadroom: CGFloat = selectedSection == .stage ? (isCompactSE ? 50 : 58) : 14
+              let topHeadroom: CGFloat = selectedSection == .stage ? (isCompactSE ? 54 : 62) : 14
               let avatarH = min(
                 max(138, stageH - topHeadroom),
                 isRegular ? 500 : 326
               )
 
               ZStack(alignment: .bottom) {
-                // Full-width stage apron IN FRONT OF the tucked-back curtains so floorboards & podiums ground cleanly
+                // Planes 1–3: Theater backdrop clipped cleanly at StageFloorBand top horizon seam
+                TheaterStageBackdrop(
+                  route: .customizer,
+                  showBoardFloor: false,
+                  floorHeight: stageFloorH,
+                  dimmed: false,
+                  spotlightSide: .centerSolo,
+                  ignoresTopSafeArea: false,
+                  stageLook: activeStage,
+                  isActive: isActive
+                )
+                .frame(width: stageProxy.size.width, height: stageH)
+                .clipped()
+
+                // Plane 4: Full-width stage apron IN FRONT OF the tucked-back curtains + grounded wing shadows
                 StageFloorBand(
-                  height: isRegular ? 58 : 44,
+                  height: stageFloorH,
                   horizontalInset: 0,
                   stageThemeId: activeStage.resolvedThemeForRendering.id,
                   isFootlightsEnabled: activeStage.resolvedLightingForRendering.id
@@ -235,11 +255,8 @@ public struct CustomizerView: View {
                     isDarkBackdrop: activeStage.resolvedThemeForRendering.isDarkBackdrop,
                     compact: !isRegular
                   )
-                  .padding(
-                    .horizontal,
-                    max(28, theme.curtainWidth(for: .customizer, containerWidth: w) + 8)
-                  )
-                  .padding(.top, isCompactSE ? 4 : 6)
+                  .padding(.horizontal, max(24, sideCurtainW + 8))
+                  .padding(.top, isCompactSE ? 6 : 8)
                   .transition(.opacity)
                 }
               }

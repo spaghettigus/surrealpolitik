@@ -1,8 +1,10 @@
 import Foundation
 import GameCore
-import GameUI
 import RiveRuntime
+import SwiftUI
 import Testing
+
+@testable import GameUI
 
 @MainActor
 @Suite("Rive Unified 9-Slot Rig, Profile Store & Audio")
@@ -359,6 +361,45 @@ struct RiveAvatarAndStoreTests {
     #expect(
       try await controller.currentBoundEnumValue(path: "dance") == "cape_flourish_waltz")
 
+    // Verify new Presidential & 1920s Election wearables + Inaugural Salute bind cleanly with 0 rebuilds
+    var electionLook = CandidateLook.elephantPomp
+    electionLook.hat = "press_fedora"
+    electionLook.lapel = "presidential_sash"
+    electionLook.celebration = "inaugural_salute"
+    electionLook.setTintRGB(0x2855C7, for: .hat)
+    controller.apply(look: electionLook, pose: .victorious, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "press_fedora")
+    #expect(try await controller.currentBoundEnumValue(path: "lapel") == "presidential_sash")
+    #expect(try await controller.currentBoundEnumValue(path: "celebration") == "inaugural_salute")
+    #expect(
+      try await controller.currentBoundColorValue(path: "hatTint")
+        == RiveRuntime.Color(0xFF28_55C7)
+    )
+
+    electionLook.hat = "filibuster_laurel"
+    controller.apply(look: electionLook, pose: .idle, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "filibuster_laurel")
+    #expect(try await controller.currentBoundEnumValue(path: "hatProfile") == "standard")
+    #expect(try await controller.currentBoundEnumValue(path: "pose") == "idle")
+
+    // Verify profile-driven conditional clearance enums bind cleanly across eyewear, hat & hair profiles
+    var clearanceLook = CandidateLook.boarMagnate
+    clearanceLook.hat = "press_fedora"
+    clearanceLook.glasses = "cat_eye"
+    clearanceLook.hair = "powdered_wig"
+    controller.apply(look: clearanceLook, pose: .smug, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "eyewearProfile") == "opaque_shades")
+    #expect(try await controller.currentBoundEnumValue(path: "hatProfile") == "low_brim")
+    #expect(try await controller.currentBoundEnumValue(path: "hairProfile") == "voluminous")
+
+    clearanceLook.hat = "surreal_birdcage"
+    clearanceLook.glasses = "brass_pince_nez"
+    clearanceLook.hair = "none"
+    controller.apply(look: clearanceLook, pose: .defeated, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "eyewearProfile") == "open_rim")
+    #expect(try await controller.currentBoundEnumValue(path: "hatProfile") == "tall_crown")
+    #expect(try await controller.currentBoundEnumValue(path: "hairProfile") == "flat")
+
     // One unknown future item falls back per-slot without blanking valid slots
     var futureLook = CandidateLook.octopusDiva
     futureLook.hat = "future_season_crown"
@@ -491,5 +532,82 @@ struct RiveAvatarAndStoreTests {
     #expect(AvatarGazeTarget.contextual(for: .victorious) == .skyward)
     #expect(AvatarGazeTarget.contextual(for: .idle) == .center)
     #expect(controller.playerCreationCount == 1)
+  }
+
+  @Test(
+    "AvatarView and RiveAvatarController halt RiveUIView cleanly when isActive is false and suppress triggers while paused"
+  )
+  func avatarViewHaltsCleanlyWhenInactive() async throws {
+    // 1. Pure pause truth table: any of inactive, off-screen, or non-active scenePhase halts playback
+    #expect(AvatarView.shouldPause(isActive: true, isOnScreen: true, scenePhase: .active) == false)
+    #expect(AvatarView.shouldPause(isActive: false, isOnScreen: true, scenePhase: .active) == true)
+    #expect(AvatarView.shouldPause(isActive: true, isOnScreen: false, scenePhase: .active) == true)
+    #expect(AvatarView.shouldPause(isActive: true, isOnScreen: true, scenePhase: .inactive) == true)
+    #expect(
+      AvatarView.shouldPause(isActive: true, isOnScreen: true, scenePhase: .background) == true)
+
+    // 2. Controller initialized paused starts paused from Frame 0 and suppresses reactions/blinks
+    let controller = RiveAvatarController(initiallyPaused: true)
+    #expect(controller.isPaused == true)
+    await controller.loadIfNeeded(
+      initialLook: .boarMagnate,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false
+    )
+    #expect(controller.isLoaded)
+    #expect(controller.isPaused == true)
+    #expect(controller.fireReaction(.shout, reduceMotion: false) == false)
+    #expect(controller.fireBlink(reduceMotion: false) == false)
+
+    // Look updates still bind cleanly while paused with zero player rebuilds
+    controller.apply(look: .vultureSenator, pose: .smug, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "head") == "vulture")
+    #expect(controller.playerCreationCount == 1)
+
+    // Resuming re-enables one-shot reactions & blinks cleanly
+    controller.setPaused(false)
+    #expect(controller.isPaused == false)
+    #expect(controller.fireReaction(.winFlourish, reduceMotion: false) == true)
+    #expect(controller.fireBlink(reduceMotion: false) == true)
+
+    // 3. End-to-end RiveAvatarPlayerView & RiveUIView check: isActive == false -> .paused(true) & RiveUIView.isPaused == true
+    let liveController = RiveAvatarController(initiallyPaused: true)
+    await liveController.loadIfNeeded(
+      initialLook: .elephantPomp,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false
+    )
+    let livePlayer = try #require(liveController.player)
+
+    let pausedRep = RiveAvatarPlayerView(controller: liveController, isPaused: true)
+      .representable()
+    let expectedPausedRep = RiveUIViewRepresentable(rive: livePlayer, delegate: liveController)
+      .paused(true)
+    let expectedRunningRep = RiveUIViewRepresentable(rive: livePlayer, delegate: liveController)
+      .paused(false)
+    #expect(pausedRep == expectedPausedRep)
+    #expect(pausedRep != expectedRunningRep)
+
+    // Even if isPaused arg is false, controller.isPaused == true keeps representable paused
+    let controllerPausedRep = RiveAvatarPlayerView(controller: liveController, isPaused: false)
+      .representable()
+    #expect(controllerPausedRep == expectedPausedRep)
+
+    // Once controller resumes AND isActive is true, representable switches to .paused(false)
+    liveController.setPaused(false)
+    let runningRep = RiveAvatarPlayerView(controller: liveController, isPaused: false)
+      .representable()
+    #expect(runningRep == expectedRunningRep)
+
+    // Direct RiveUIView verification matching RiveUIViewRepresentable.makeUIView / updateUIView
+    let riveView = RiveUIView(rive: livePlayer, delegate: liveController, isPaused: true)
+    #expect(riveView.isPaused == true)
+    riveView.isPaused = false
+    #expect(riveView.isPaused == false)
+    riveView.isPaused = true
+    #expect(riveView.isPaused == true)
+    #expect(liveController.playerCreationCount == 1)
   }
 }

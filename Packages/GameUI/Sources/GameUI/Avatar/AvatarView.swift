@@ -45,21 +45,31 @@ public struct AvatarView: View {
     self.loseTriggerCount = loseTriggerCount
     self.blinkTriggerCount = blinkTriggerCount
     self.isActive = isActive
-    _controller = State(initialValue: controller ?? RiveAvatarController())
+    _controller = State(
+      initialValue: controller ?? RiveAvatarController(initiallyPaused: !isActive)
+    )
   }
 
   private var validationIssues: [String: String] {
     look.validationIssues
   }
 
-  private var shouldPause: Bool {
+  public static func shouldPause(
+    isActive: Bool,
+    isOnScreen: Bool,
+    scenePhase: ScenePhase
+  ) -> Bool {
     !isActive || !isOnScreen || scenePhase != .active
+  }
+
+  private var shouldPause: Bool {
+    Self.shouldPause(isActive: isActive, isOnScreen: isOnScreen, scenePhase: scenePhase)
   }
 
   public var body: some View {
     ZStack(alignment: .bottom) {
       if controller.isLoaded, controller.loadErrorMessage == nil {
-        RiveAvatarPlayerView(controller: controller)
+        RiveAvatarPlayerView(controller: controller, isPaused: shouldPause)
       } else if let errorMessage = controller.loadErrorMessage {
         fallbackCard(badge: "STATIC PORTRAIT", detail: errorMessage)
           .accessibilityIdentifier("avatar.loadErrorFallback")
@@ -132,15 +142,19 @@ public struct AvatarView: View {
       syncInputs()
     }
     .onChange(of: shoutTriggerCount) { _, _ in
+      guard !shouldPause else { return }
       controller.fireReaction(.shout, reduceMotion: reduceMotion)
     }
     .onChange(of: winTriggerCount) { _, _ in
+      guard !shouldPause else { return }
       controller.fireReaction(.winFlourish, reduceMotion: reduceMotion)
     }
     .onChange(of: loseTriggerCount) { _, _ in
+      guard !shouldPause else { return }
       controller.fireReaction(.loseWince, reduceMotion: reduceMotion)
     }
     .onChange(of: blinkTriggerCount) { _, _ in
+      guard !shouldPause else { return }
       controller.fireBlink(reduceMotion: reduceMotion)
     }
     .accessibilityElement(children: .ignore)

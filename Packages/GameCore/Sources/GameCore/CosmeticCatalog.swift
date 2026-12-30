@@ -224,7 +224,7 @@ public enum CosmeticCatalog {
       unlock: .passLevel(seasonId: pass1Id, level: 1)
     ),
 
-    // MARK: 7. Hat / Bow (Free: None + 4 Classics; Season 1: Instant Fez + Levels 2, 4, 6, 8, 9, 10)
+    // MARK: 7. Hat / Bow (Free: None + 4 Classics; Season 1: Instant Fez + Levels 1, 2, 4, 6, 8, 9, 10, 11)
     CosmeticItem(
       id: "none", slot: .hat, displayName: "Bare Head", shortLabel: "None",
       unlock: .baseFree, supportsCustomColor: false
@@ -248,6 +248,10 @@ public enum CosmeticCatalog {
     CosmeticItem(
       id: "gilded_fez", slot: .hat, displayName: "Gilded Campaign Fez", shortLabel: "Fez",
       unlock: .passInstant(seasonId: pass1Id)
+    ),
+    CosmeticItem(
+      id: "press_fedora", slot: .hat, displayName: "Press Pass Fedora", shortLabel: "Press Hat",
+      unlock: .passLevel(seasonId: pass1Id, level: 1)
     ),
     CosmeticItem(
       id: "straw_boater", slot: .hat, displayName: "Straw Boater", shortLabel: "Boater",
@@ -276,6 +280,11 @@ public enum CosmeticCatalog {
       shortLabel: "Crown",
       unlock: .passLevel(seasonId: pass1Id, level: 10)
     ),
+    CosmeticItem(
+      id: "filibuster_laurel", slot: .hat, displayName: "Filibuster Laurel Crown",
+      shortLabel: "Laurel",
+      unlock: .passLevel(seasonId: pass1Id, level: 11)
+    ),
 
     // MARK: 8. Glasses (Free: None; Season 1: Instant Cat-Eye + Levels 3, 7)
     CosmeticItem(
@@ -301,7 +310,7 @@ public enum CosmeticCatalog {
       unlock: .passLevel(seasonId: pass1Id, level: 7)
     ),
 
-    // MARK: 9. Lapel (Free: None + Carnation; Season 1: Levels 2, 5, 8, 9, 11)
+    // MARK: 9. Lapel (Free: None + Carnation; Season 1: Levels 2, 5, 8, 9, 10, 11)
     CosmeticItem(
       id: "none", slot: .lapel, displayName: "Plain Lapel", shortLabel: "None",
       unlock: .baseFree, supportsCustomColor: false
@@ -329,6 +338,11 @@ public enum CosmeticCatalog {
       unlock: .passLevel(seasonId: pass1Id, level: 9)
     ),
     CosmeticItem(
+      id: "presidential_sash", slot: .lapel, displayName: "Presidential Gold Sash",
+      shortLabel: "Gold Sash",
+      unlock: .passLevel(seasonId: pass1Id, level: 10)
+    ),
+    CosmeticItem(
       id: "campaign_rosette", slot: .lapel, displayName: "Grand Campaign Rosette",
       shortLabel: "Rosette",
       unlock: .passLevel(seasonId: pass1Id, level: 11)
@@ -352,6 +366,11 @@ public enum CosmeticCatalog {
       id: "hat_flourish", slot: .celebration, displayName: "Statesman Hat Flourish",
       shortLabel: "Hat Tip",
       unlock: .passLevel(seasonId: pass1Id, level: 6)
+    ),
+    EmoteItem(
+      id: "inaugural_salute", slot: .celebration, displayName: "Inaugural Salute",
+      shortLabel: "Salute",
+      unlock: .passLevel(seasonId: pass1Id, level: 8)
     ),
     EmoteItem(
       id: "vaudeville_cane_bow", slot: .celebration, displayName: "Vaudeville Cane Bow",

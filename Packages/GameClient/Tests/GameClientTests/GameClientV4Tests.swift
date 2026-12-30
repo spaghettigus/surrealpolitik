@@ -835,25 +835,62 @@ struct GameClientV4Tests {
     try await Task.sleep(for: .milliseconds(5))
     await client.joinQueue(bases: .uniform(.radical), look: .boarMagnate)
     _ = await declining
-    // New queue socket must stay open and token must NOT be wiped!
+    // New queue socket must stay open, link state must NOT revert to .idle, and token must NOT be wiped!
     #expect(await client.openSocketCount == 1)
+    #expect(await client.currentLinkState == .connecting)
     #expect(await tokenStore.loadToken() == "tok")
     let conn3 = try #require(transport.connections.last)
     #expect(conn3 !== conn2)
     #expect(conn3.closeCount == 0)
+    // Drain emitted link events and verify the LAST link state emitted is .connecting (never stale .idle!)
+    var lastLinkDuringRace: ClientLinkState?
+    try conn3.emitServer(
+      WireEnvelope(
+        matchId: nil, seq: 1,
+        message: .queueStatus(QueueStatus(waitedMs: 1_000, ratingBracket: 100)))
+    )
+    let raceEvents = await Self.collectUntil(client.events) {
+      if case .searching = $0 { return true }
+      return false
+    }
+    for e in raceEvents {
+      if case .linkChanged(let state) = e {
+        lastLinkDuringRace = state
+      }
+    }
+    #expect(lastLinkDuringRace == .live)
 
-    // 3. joinQueue from .rematchWindow sends declineRematch with old matchId before joinQueue
+    // 3. joinQueue from .rematchWindow sends declineRematch with old matchId before joinQueue,
+    //    AND opponentPresence(false) from Game 1 resets to opponentConnected == true on next matchFound!
     let m3 = UUID()
     try conn3.emitServer(
       WireEnvelope(
-        matchId: m3, seq: 1,
+        matchId: m3, seq: 2,
         message: .matchFound(MatchFound(setup: setupWithOppId, progress: progress)))
     )
-    try conn3.emitServer(WireEnvelope(matchId: m3, seq: 2, message: .matchFinished(validFinish)))
+    try conn3.emitServer(
+      WireEnvelope(matchId: m3, seq: 3, message: .opponentPresence(Presence(isConnected: false)))
+    )
+    try conn3.emitServer(WireEnvelope(matchId: m3, seq: 4, message: .matchFinished(validFinish)))
     _ = await Self.collectUntil(client.events) {
       if case .finished = $0 { return true }
       return false
     }
+    // Sending a rematchOffer stamped with m3 followed by declineRematch + failing foreground fetchAccount
+    // must NOT leave awaitingResultForMatchId set (verifies isActiveMatchMessage returns false for rematchOffer).
+    try conn3.emitServer(
+      WireEnvelope(
+        matchId: m3, seq: 5,
+        message: .rematchOffer(
+          RematchOffer(
+            seriesId: "ser-race", nextStage: .doubleDown, stakesMultiplier: 2,
+            offeredByOpponent: true, expiresInMs: 15_000)))
+    )
+    _ = await Self.collectUntil(client.events) {
+      if case .rematchOffer = $0 { return true }
+      return false
+    }
+
     await client.joinQueue(bases: .uniform(.radical), look: .boarMagnate)
     let declineIdx = conn3.sentEnvelopes.firstIndex {
       $0.matchId == m3 && $0.message == .declineRematch
@@ -868,14 +905,22 @@ struct GameClientV4Tests {
       #expect(d < r)
     }
 
-    // 4. Finished matchSnapshot during rematchWindow preserves window; error(.rematchUnavailable) closes it
+    // 4. Finished matchSnapshot during rematchWindow preserves window, does not repopulate awaitingResultForMatchId,
+    //    opponentConnected resets to true on new matchFound, and error(.rematchUnavailable) closes it!
     let m4 = UUID()
     try conn3.emitServer(
       WireEnvelope(
-        matchId: m4, seq: 3,
+        matchId: m4, seq: 6,
         message: .matchFound(MatchFound(setup: setupWithOppId, progress: progress)))
     )
-    try conn3.emitServer(WireEnvelope(matchId: m4, seq: 4, message: .matchFinished(validFinish)))
+    _ = await Self.collectUntil(client.events) {
+      if case .started(let b) = $0 {
+        #expect(b.opponentConnected == true)
+        return true
+      }
+      return false
+    }
+    try conn3.emitServer(WireEnvelope(matchId: m4, seq: 7, message: .matchFinished(validFinish)))
     _ = await Self.collectUntil(client.events) {
       if case .finished = $0 { return true }
       return false
@@ -898,7 +943,7 @@ struct GameClientV4Tests {
     )
     try conn3.emitServer(
       WireEnvelope(
-        matchId: m4, seq: 5,
+        matchId: m4, seq: 8,
         message: .matchSnapshot(
           MatchSnapshot(setup: setupWithOppId, progress: finishedProgress, history: [])))
     )
@@ -913,13 +958,43 @@ struct GameClientV4Tests {
     // Server replies error(.rematchUnavailable) -> closes window immediately to 0 sockets!
     try conn3.emitServer(
       WireEnvelope(
-        matchId: m4, seq: 6,
+        matchId: m4, seq: 9,
         message: .error(WireError(code: .rematchUnavailable)))
     )
     _ = await Self.collectUntil(client.events) {
       if case .rematchUnavailable = $0 { return true }
       return false
     }
+    #expect(await client.openSocketCount == 0)
+    #expect(await client.currentLinkState == .idle)
+    // Failing foreground fetchAccount after finished snapshot + window close MUST stay .idle (not .resultFetchFailed)
+    await client.handleAppForeground()
+    await client.waitForPendingAccountFetch()
+    #expect(await client.currentLinkState == .idle)
+
+    // 4b. joinQueue() from .rematchWindow raced with handleAppBackground() opens ZERO sockets!
+    await client.joinQueue(bases: .uniform(.radical), look: .boarMagnate)
+    let conn4b = try #require(transport.connections.last)
+    let m4b = UUID()
+    try conn4b.emitServer(
+      WireEnvelope(
+        matchId: m4b, seq: 1,
+        message: .matchFound(MatchFound(setup: setupWithOppId, progress: progress)))
+    )
+    try conn4b.emitServer(WireEnvelope(matchId: m4b, seq: 2, message: .matchFinished(validFinish)))
+    _ = await Self.collectUntil(client.events) {
+      if case .finished = $0 { return true }
+      return false
+    }
+    conn4b.setSendHook { env in
+      if env.message == .declineRematch {
+        try await Task.sleep(for: .milliseconds(30))
+      }
+    }
+    async let rejoining: Void = client.joinQueue(bases: .uniform(.radical), look: .boarMagnate)
+    try await Task.sleep(for: .milliseconds(5))
+    await client.handleAppBackground()
+    _ = await rejoining
     #expect(await client.openSocketCount == 0)
     #expect(await client.currentLinkState == .idle)
 

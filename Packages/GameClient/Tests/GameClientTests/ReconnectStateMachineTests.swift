@@ -302,9 +302,15 @@ struct ReconnectStateMachineTests {
     #expect(sm.desired == .none)
     #expect(sm.openSocketCount == 0)
     #expect(sm.state == .idle)
-    #expect(leaveEffects.contains(.sendDeclineAndCloseSocket(nonBlocking: false)))
+    let leaveIdleIdx = leaveEffects.firstIndex(of: .emitLinkState(.idle))
+    let leaveDeclineIdx = leaveEffects.firstIndex(
+      of: .sendDeclineAndCloseSocket(nonBlocking: false))
+    #expect(leaveIdleIdx != nil && leaveDeclineIdx != nil)
+    if let i = leaveIdleIdx, let d = leaveDeclineIdx {
+      #expect(i < d)
+    }
 
-    // 4. appBackgrounded in rematchWindow does NOT suspend; emits atomic non-blocking decline+close
+    // 4. appBackgrounded in rematchWindow does NOT suspend; emits .idle BEFORE non-blocking decline+close
     _ = sm.reduce(event: .requestMatch)
     _ = sm.reduce(event: .sessionConfirmed)
     _ = sm.reduce(event: .matchFinishedWithRematchWindow)
@@ -312,7 +318,12 @@ struct ReconnectStateMachineTests {
     #expect(sm.desired == .none)
     #expect(sm.openSocketCount == 0)
     #expect(sm.state == .idle)
-    #expect(bgEffects.contains(.sendDeclineAndCloseSocket(nonBlocking: true)))
+    let bgIdleIdx = bgEffects.firstIndex(of: .emitLinkState(.idle))
+    let bgDeclineIdx = bgEffects.firstIndex(of: .sendDeclineAndCloseSocket(nonBlocking: true))
+    #expect(bgIdleIdx != nil && bgDeclineIdx != nil)
+    if let i = bgIdleIdx, let d = bgDeclineIdx {
+      #expect(i < d)
+    }
 
     // 5. networkDrop or 4001/4002 in rematchWindow does NOT retry-loop
     _ = sm.reduce(event: .requestMatch)

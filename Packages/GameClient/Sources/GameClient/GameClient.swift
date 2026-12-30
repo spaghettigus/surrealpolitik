@@ -137,6 +137,7 @@ public actor GameClient {
       }
     let existingConnection = shouldDeclineLiveRematch ? connection : nil
 
+    // Mutate state and reduce `.requestQueue` synchronously BEFORE any await (concurrency.md §2).
     queuedIntent = QueuedIntent(bases: bases, look: look, stageLook: stageLook)
     pendingPick = nil
     isQuittingMatch = false
@@ -150,15 +151,20 @@ public actor GameClient {
     awaitingUnknownMatchResult = false
     assembler.reset()
 
+    let queueGen = connectionID
+    let effects = machine.reduce(event: .requestQueue)
+
     if let existingConnection, let declineText {
       do {
         try await existingConnection.send(text: declineText)
       } catch {
         // Best-effort decline before re-queuing on the live socket.
       }
+      guard machine.desired == .queue, connectionID == queueGen else {
+        return
+      }
     }
 
-    let effects = machine.reduce(event: .requestQueue)
     await execute(effects)
   }
 
@@ -386,7 +392,9 @@ public actor GameClient {
         }
 
       case .emitLinkState(let linkState):
-        continuation.yield(.linkChanged(linkState))
+        if linkState == machine.state.linkState {
+          continuation.yield(.linkChanged(linkState))
+        }
       }
     }
   }

@@ -236,11 +236,11 @@ public struct ReconnectStateMachine: Equatable, Sendable {
       case .rematchWindow:
         desired = .none
         resetRetryCounters(into: &effects)
+        transition(to: .idle, into: &effects)
         if openSocketCount > 0 {
           openSocketCount = 0
           effects.append(.sendDeclineAndCloseSocket(nonBlocking: true))
         }
-        transition(to: .idle, into: &effects)
       case .none:
         closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
         if case .waiting = state {
@@ -305,14 +305,15 @@ public struct ReconnectStateMachine: Equatable, Sendable {
       resetRetryCounters(into: &effects)
       effects.append(.cancelReconnectTimer)
       if shouldDeclineRematch {
+        transition(to: .idle, into: &effects)
         if openSocketCount > 0 {
           openSocketCount = 0
           effects.append(.sendDeclineAndCloseSocket(nonBlocking: false))
         }
       } else {
         closeSocketIfOpen(sendLeaveQueue: shouldLeaveQueue, into: &effects)
+        transition(to: .idle, into: &effects)
       }
-      transition(to: .idle, into: &effects)
     }
 
     // Enforce the idle zero-socket invariant defensively.

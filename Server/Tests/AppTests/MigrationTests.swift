@@ -538,10 +538,6 @@ private let violations: [Violation] = [
     "match_players_party_bases_check",
     "INSERT INTO match_players (match_id, seat, user_id, is_active, bases, party_id, party_bases, half_points) VALUES (\(match1), 2, \(user2), true, '{}'::jsonb, 'civic_lantern_league', '[]'::jsonb, 0)"
   ),
-  check(
-    "seasonal_hall_of_fame_party_scrubbed_check",
-    "INSERT INTO seasonal_hall_of_fame (season_id, rank, user_id, final_elo, look, stage_look, party_id) VALUES ('2026-Q4', 3, NULL, NULL, NULL, NULL, 'civic_lantern_league')"
-  ),
 ]
 
 /// Rebuilds the schema from the current migrations, so an edited statement is really exercised.
@@ -998,19 +994,17 @@ extension PostgresSuite {
           """
         ).run()
 
-        // Anonymized Hall of Fame row with non-null party_id is rejected by seasonal_hall_of_fame_party_scrubbed_check
-        let badHofPartyErr = await #expect(throws: PSQLError.self) {
-          try await sql.raw(
-            """
-            INSERT INTO seasonal_hall_of_fame (season_id, rank, user_id, final_elo, look, stage_look, party_id)
-            VALUES ('2026-Q4', 3, NULL, NULL, NULL, NULL, 'civic_lantern_league')
-            """
-          ).run()
-        }
-        #expect(badHofPartyErr?.serverInfo?[.sqlState] == "23514")
-        #expect(
-          badHofPartyErr?.serverInfo?[.constraintName]
-            == "seasonal_hall_of_fame_party_scrubbed_check")
+        // Rollback-safe expand-only guarantee: an older revision's deleteAccount (which clears
+        // user_id/final_elo/look/stage_look without knowing about party_id) must NOT fail with 23514.
+        try await sql.raw(
+          """
+          INSERT INTO seasonal_hall_of_fame (season_id, rank, user_id, final_elo, look, stage_look, party_id)
+          VALUES ('2026-Q4', 3, NULL, NULL, NULL, NULL, 'civic_lantern_league')
+          """
+        ).run()
+        try await sql.raw(
+          "DELETE FROM seasonal_hall_of_fame WHERE season_id = '2026-Q4' AND rank = 3"
+        ).run()
 
         // Revert removes ONLY the party columns while keeping tables and rows intact
         let m18 = M18AddPoliticalParties()

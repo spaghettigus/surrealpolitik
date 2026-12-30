@@ -98,6 +98,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
         seats: seats, revealMs: input.revealMs, graceMs: input.graceMs,
         window: StoredTurnWindow(
           txnNow: created.txnNow, openedAt: created.openedAt, deadlineAt: created.deadlineAt),
+        matchStartedAt: created.txnNow,
         seatChannels: [.playerOne: channels.0, .playerTwo: channels.1],
         rematchCoordinator: coordinator)
       // Before `matchFound` goes out: the client may act on it at once.
@@ -168,6 +169,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
         seats: seats, revealMs: input.revealMs, graceMs: input.graceMs,
         window: StoredTurnWindow(
           txnNow: created.txnNow, openedAt: created.openedAt, deadlineAt: created.deadlineAt),
+        matchStartedAt: created.txnNow,
         seatChannels: [.playerOne: humanChannel],
         rematchCoordinator: nil)
       await publish(room)
@@ -202,6 +204,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
         window: StoredTurnWindow(
           txnNow: taken.txnNow, openedAt: taken.openTurnOpenedAt,
           deadlineAt: taken.openTurnDeadlineAt),
+        matchStartedAt: taken.bundle.startedAt ?? taken.txnNow,
         rematchCoordinator: builtSeats.isComputerMatch ? nil : coordinator)
       await publish(room)
       await room.resume()
@@ -232,7 +235,8 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
 
   private nonisolated func makeRoom(
     matchId: UUID, epoch: Int, state: MatchState, seats: RoomSeats, revealMs: Int, graceMs: Int,
-    window: StoredTurnWindow, seatChannels: [PlayerSeat: any OutboundChannel] = [:],
+    window: StoredTurnWindow, matchStartedAt: Date? = nil,
+    seatChannels: [PlayerSeat: any OutboundChannel] = [:],
     rematchCoordinator: RematchCoordinatorActor<C>? = nil
   ) throws -> Room {
     // Both stores refuse such a match before it gets this far.
@@ -241,7 +245,8 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
     }
     return Room(
       matchId: matchId, roomEpoch: epoch, state: state, seats: seats, revealMs: revealMs,
-      graceMs: graceMs, turnTimeLimitMs: limitMs, window: window, store: store, clock: clock,
+      graceMs: graceMs, turnTimeLimitMs: limitMs, window: window,
+      matchStartedAt: matchStartedAt ?? window.txnNow, store: store, clock: clock,
       lifecycle: RoomLifecycle(
         finished: { [weak self] in await self?.roomFinished($0) },
         evicted: { [weak self] in await self?.evict(matchId: $0, epoch: $1) }),

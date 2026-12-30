@@ -268,7 +268,8 @@ public actor InMemoryMatchStore: MatchStore {
       seriesId: input.seriesId, seriesGame: input.seriesGame,
       stakesMultiplier: input.stakesMultiplier, isComputerMatch: input.isComputerMatch,
       outcome: nil, endReason: nil, players: players,
-      turns: [Self.openTurn(plan.turn, epoch: 1, openedAt: openedAt, deadlineAt: deadlineAt)])
+      turns: [Self.openTurn(plan.turn, epoch: 1, openedAt: openedAt, deadlineAt: deadlineAt)],
+      startedAt: txnNow)
     return CreatedMatchRecord(
       matchId: input.matchId, seasonId: seasonId, roomEpoch: 1, txnNow: txnNow,
       openedAt: openedAt, deadlineAt: deadlineAt, p1Bases: plan.p1Bases, p2Bases: plan.p2Bases,
@@ -412,7 +413,8 @@ public actor InMemoryMatchStore: MatchStore {
         users[userId].map {
           (
             $0, record.look, record.stageLook,
-            $0.consentVersion != nil ? ($0.partyId ?? record.partyId) : nil
+            ($0.consentVersion ?? 0) >= GameWire.currentConsentVersion
+              ? ($0.partyId ?? record.partyId) : nil
           )
         }
       }
@@ -638,6 +640,7 @@ public actor InMemoryMatchStore: MatchStore {
     return UserQueueInfo(
       username: user.username,
       consentVersion: user.consentVersion,
+      consentAt: user.consentAt,
       rating: user.currentSeasonElo,
       seasonComputerNetGain: user.seasonComputerNetGain,
       cooldownRemainingSeconds: cooldownRemaining,
@@ -753,7 +756,7 @@ public actor InMemoryMatchStore: MatchStore {
       activeMatchId: activeMatch(for: userId),
       lastMatch: lastMatch,
       badges: userBadges,
-      partyId: user.consentVersion != nil ? user.partyId : nil)
+      partyId: (user.consentVersion ?? 0) >= GameWire.currentConsentVersion ? user.partyId : nil)
   }
 
   public func updateUsername(userId: UUID, username: String) async throws -> AccountProfile {
@@ -785,8 +788,34 @@ public actor InMemoryMatchStore: MatchStore {
       throw MatchStoreError.invalidConsentVersion
     }
     guard var user = users[userId] else { throw MatchStoreError.accountNotFound }
+    let hadWithdrawnOrOlderConsent =
+      user.consentVersion == nil || (user.consentVersion ?? 0) < version
+    if hadWithdrawnOrOlderConsent {
+      user.partyId = nil
+      for (matchId, var match) in matches where match.status == .finished || match.status == .voided
+      {
+        var changed = false
+        for index in match.players.indices
+        where match.players[index].userId == userId && !match.players[index].isActive {
+          match.players[index].partyId = nil
+          match.players[index].partyBases = nil
+          changed = true
+        }
+        if changed { matches[matchId] = match }
+      }
+      for index in hallOfFame.indices where hallOfFame[index].userId == userId {
+        hallOfFame[index].partyId = nil
+      }
+    }
     user.consentVersion = version
-    user.consentAt = now()
+    let currentNow = now()
+    if hadWithdrawnOrOlderConsent,
+      let latestMatchStart = matches.values.compactMap(\.startedAt).max()
+    {
+      user.consentAt = max(currentNow, latestMatchStart.addingTimeInterval(0.001))
+    } else {
+      user.consentAt = currentNow
+    }
     users[userId] = user
     guard let profile = try await loadAccountProfile(userId: userId) else {
       throw MatchStoreError.accountNotFound
@@ -1594,7 +1623,7 @@ public actor InMemoryMatchStore: MatchStore {
       badges: userBadges,
       reportCard: WirePlayerReportCard(from: acc.reportCard()),
       isBlocked: isBlocked,
-      partyId: user.consentVersion != nil ? user.partyId : nil)
+      partyId: (user.consentVersion ?? 0) >= GameWire.currentConsentVersion ? user.partyId : nil)
   }
 
   public func submitPlayerReport(

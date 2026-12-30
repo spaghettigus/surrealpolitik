@@ -409,6 +409,64 @@ struct Track3DPartyAndV5ServerTests {
     }
   }
 
+  @Test(
+    "Mid-match consent withdrawal followed by re-consent before match end STILL blocks rematch window"
+  )
+  func midMatchWithdrawAndReconsentStillBlocksRematchWindow() async throws {
+    let engine = Engine(rules: .v5Online)
+    await engine.registry.setRematchCoordinator(engine.rematchCoordinator)
+
+    let p1 = await engine.addUser()
+    let p2 = await engine.addUser()
+    let ch1 = FakeOutboundChannel()
+    let ch2 = FakeOutboundChannel()
+
+    await engine.matchmaker.joinQueue(
+      userId: p1,
+      channel: ch1,
+      join: JoinQueue(
+        bases: Self.syndicateBases,
+        look: .boarMagnate,
+        partyId: PoliticalPartyCatalog.breadAndBarricadesID
+      ),
+      clientSeq: 1
+    )
+    await engine.matchmaker.joinQueue(
+      userId: p2,
+      channel: ch2,
+      join: JoinQueue(
+        bases: Self.maverickBases,
+        look: .vultureSenator,
+        partyId: PoliticalPartyCatalog.grandMaverickCoalitionID
+      ),
+      clientSeq: 1
+    )
+
+    guard case .matchFound(let found1) = try await ch1.next("matchFound") else {
+      throw UnexpectedMessage()
+    }
+    guard case .matchFound(let found2) = try await ch2.next("matchFound") else {
+      throw UnexpectedMessage()
+    }
+
+    // Player 1 withdraws consent AND re-consents mid-match!
+    _ = try await engine.store.withdrawConsent(userId: p1)
+    let reconsented = try await engine.store.updateConsent(
+      userId: p1, version: GameWire.currentConsentVersion)
+    #expect(reconsented.consentVersion == GameWire.currentConsentVersion)
+    #expect(reconsented.partyId == nil)
+
+    // Play Game 1 to natural completion
+    let (room1, _) = try #require(await engine.registry.seat(of: p1))
+    let (finished1, _) = try await playOutMatchReturningFinished(
+      room: room1, ch1: ch1, ch2: ch2,
+      initialProgress1: found1.progress, initialProgress2: found2.progress,
+      p1WinsBias: true)
+
+    // Even after re-consent, stale pre-withdrawal RAM bases/party MUST NOT resurrect via rematch!
+    #expect(finished1.rematchWindowMs == nil)
+  }
+
   // MARK: - 5. MatchValidation.plan resolves nil partyBases on v5 before pruning
 
   @Test("MatchValidation.plan resolves nil partyBases on full 7 categories before pruning in v5")
@@ -960,6 +1018,32 @@ extension PostgresSuite {
           ).first())
         #expect(try hofRow.decode(column: "user_id", as: UUID?.self) == nil)
         #expect(try hofRow.decode(column: "party_id", as: String?.self) == nil)
+
+        // Rollback-era withdrawal hygiene: simulate a player whose consent was cleared or
+        // downgraded to v2 on an older revision that did not know about party_id.
+        try await sql.raw(
+          """
+          UPDATE users SET bases_consent_version = 2, bases_consent_at = now(), party_id = 'bread_and_barricades'
+          WHERE id = \(bind: p1)
+          """
+        ).run()
+        try await sql.raw(
+          """
+          UPDATE seasonal_hall_of_fame SET party_id = 'bread_and_barricades'
+          WHERE season_id = '2025-Q4' AND rank = 1
+          """
+        ).run()
+        let v2Account = try #require(try await store.loadAccountProfile(userId: p1))
+        #expect(v2Account.partyId == nil)
+        let v2Hof = try await reportStore.loadHallOfFame(seasonId: "2025-Q4")
+        #expect(v2Hof.entries.first { $0.userId == p1 }?.partyId == nil)
+
+        // Re-consenting to Consent v3 MUST scrub any leftover rollback-era party_id!
+        let reconsentedP1 = try await store.updateConsent(
+          userId: p1, version: GameWire.currentConsentVersion)
+        #expect(reconsentedP1.partyId == nil)
+        let v3Hof = try await reportStore.loadHallOfFame(seasonId: "2025-Q4")
+        #expect(v3Hof.entries.first { $0.userId == p1 }?.partyId == nil)
       }
     }
   }

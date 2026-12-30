@@ -170,6 +170,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   private let revealMs: Int
   private let graceMs: Int
   private let limitMs: Int
+  private let matchStartedAt: Date
   private let attachedFastForwardGrace: Duration
 
   private var state: MatchState
@@ -191,7 +192,8 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   /// `open` replaces a seat's connection instead of being overwritten by it.
   public init(
     matchId: UUID, roomEpoch: Int, state: MatchState, seats: RoomSeats, revealMs: Int, graceMs: Int,
-    turnTimeLimitMs: Int, window: StoredTurnWindow, store: any MatchStore, clock: C,
+    turnTimeLimitMs: Int, window: StoredTurnWindow, matchStartedAt: Date? = nil,
+    store: any MatchStore, clock: C,
     lifecycle: RoomLifecycle, logger: Logger,
     seatChannels: [PlayerSeat: any OutboundChannel] = [:],
     rematchCoordinator: RematchCoordinatorActor<C>? = nil,
@@ -204,6 +206,7 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
     self.revealMs = revealMs
     self.graceMs = graceMs
     limitMs = turnTimeLimitMs
+    self.matchStartedAt = matchStartedAt ?? window.txnNow
     self.attachedFastForwardGrace = attachedFastForwardGrace
     self.store = store
     self.clock = clock
@@ -589,9 +592,13 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
               excludingSeriesId: UUID(uuidString: currentSeries.seriesId))) ?? 1
           let p1QueueInfo = try? await store.loadUserQueueInfo(userId: p1Id)
           let p2QueueInfo = try? await store.loadUserQueueInfo(userId: p2Id)
-          let bothConsented =
+          let p1ConsentContinuous =
             p1QueueInfo?.consentVersion == GameWire.currentConsentVersion
-            && p2QueueInfo?.consentVersion == GameWire.currentConsentVersion
+            && (p1QueueInfo?.consentAt.map { $0 <= matchStartedAt } ?? true)
+          let p2ConsentContinuous =
+            p2QueueInfo?.consentVersion == GameWire.currentConsentVersion
+            && (p2QueueInfo?.consentAt.map { $0 <= matchStartedAt } ?? true)
+          let bothConsented = p1ConsentContinuous && p2ConsentContinuous
           if !blocked && priorSeries == 0 && bothConsented {
             let p1FullBases = seats.rematchP1Bases
             let p2FullBases = seats.rematchP2Bases

@@ -235,6 +235,7 @@ public struct PersistedMatchBundle: Sendable, Equatable {
   public var endReason: MatchEndReason?
   public var players: [PersistedMatchPlayer]
   public var turns: [PersistedMatchTurn]
+  public var startedAt: Date?
 
   public init(
     matchId: UUID, seasonId: String, status: PersistedMatchStatus, roomEpoch: Int,
@@ -244,7 +245,8 @@ public struct PersistedMatchBundle: Sendable, Equatable {
     isComputerMatch: Bool = false,
     seriesState: RematchSeriesState? = nil,
     outcome: MatchOutcome?, endReason: MatchEndReason?,
-    players: [PersistedMatchPlayer], turns: [PersistedMatchTurn]
+    players: [PersistedMatchPlayer], turns: [PersistedMatchTurn],
+    startedAt: Date? = nil
   ) {
     self.matchId = matchId
     self.seasonId = seasonId
@@ -265,6 +267,7 @@ public struct PersistedMatchBundle: Sendable, Equatable {
     self.endReason = endReason
     self.players = players
     self.turns = turns
+    self.startedAt = startedAt
   }
 }
 
@@ -405,6 +408,7 @@ public struct TakeoverResult: Sendable {
 public struct UserQueueInfo: Sendable, Equatable {
   public let username: String?
   public let consentVersion: Int?
+  public let consentAt: Date?
   public let rating: Int
   public let seasonComputerNetGain: Int
   public let cooldownRemainingSeconds: Int?
@@ -413,6 +417,7 @@ public struct UserQueueInfo: Sendable, Equatable {
   public init(
     username: String?,
     consentVersion: Int?,
+    consentAt: Date? = nil,
     rating: Int,
     seasonComputerNetGain: Int = 0,
     cooldownRemainingSeconds: Int? = nil,
@@ -420,6 +425,7 @@ public struct UserQueueInfo: Sendable, Equatable {
   ) {
     self.username = username
     self.consentVersion = consentVersion
+    self.consentAt = consentAt
     self.rating = rating
     self.seasonComputerNetGain = seasonComputerNetGain
     self.cooldownRemainingSeconds = cooldownRemainingSeconds

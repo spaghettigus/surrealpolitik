@@ -39,7 +39,7 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
           SELECT u.id, COALESCE(u.username, 'Former Candidate') AS username,
                  u.current_season_elo, u.lifetime_best_elo, p.matches_played,
                  p.look, p.stage_look,
-                 CASE WHEN u.bases_consent_version IS NOT NULL
+                 CASE WHEN u.bases_consent_version >= \(bind: Int16(GameWire.currentConsentVersion))
                    THEN COALESCE(u.party_id, p.party_id)
                  END AS party_id,
                  row_number() OVER (
@@ -190,7 +190,7 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
                h.final_elo,
                h.look::text AS look,
                h.stage_look::text AS stage_look,
-               CASE WHEN u.bases_consent_version IS NOT NULL THEN h.party_id END AS party_id
+               CASE WHEN u.bases_consent_version >= \(bind: Int16(GameWire.currentConsentVersion)) THEN h.party_id END AS party_id
         FROM seasonal_hall_of_fame h
         LEFT JOIN users u ON u.id = h.user_id
         WHERE h.season_id = \(bind: resolvedId)

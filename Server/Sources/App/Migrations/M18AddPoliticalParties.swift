@@ -25,8 +25,6 @@ public struct M18AddPoliticalParties: SQLMigration {
     """
     ALTER TABLE seasonal_hall_of_fame
       ADD COLUMN party_id text
-        CONSTRAINT seasonal_hall_of_fame_party_scrubbed_check
-        CHECK (user_id IS NOT NULL OR party_id IS NULL)
     """,
   ]
 

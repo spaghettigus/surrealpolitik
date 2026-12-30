@@ -334,7 +334,7 @@ public struct PostgresMatchStore: MatchStore {
           HAVING count(*) >= \(bind: minimumMatches)
         ), ranked AS (
           SELECT u.id, u.current_season_elo, p.look, p.stage_look,
-                 CASE WHEN u.bases_consent_version IS NOT NULL
+                 CASE WHEN u.bases_consent_version >= \(bind: Int16(GameWire.currentConsentVersion))
                    THEN COALESCE(u.party_id, p.party_id)
                  END AS party_id,
                  row_number() OVER (
@@ -578,7 +578,7 @@ public struct PostgresMatchStore: MatchStore {
     guard
       let row = try await db.raw(
         """
-        SELECT username, bases_consent_version, current_season_elo,
+        SELECT username, bases_consent_version, bases_consent_at, current_season_elo,
                season_computer_net_gain,
                CASE
                  WHEN queue_cooldown_until > now()
@@ -600,6 +600,7 @@ public struct PostgresMatchStore: MatchStore {
     return UserQueueInfo(
       username: try row.decode(column: "username", as: String?.self),
       consentVersion: try row.decode(column: "bases_consent_version", as: Int?.self),
+      consentAt: try row.decode(column: "bases_consent_at", as: Date?.self),
       rating: try row.decode(column: "current_season_elo", as: Int.self),
       seasonComputerNetGain: try row.decode(column: "season_computer_net_gain", as: Int.self),
       cooldownRemainingSeconds: try row.decode(
@@ -770,15 +771,57 @@ public struct PostgresMatchStore: MatchStore {
       throw MatchStoreError.invalidConsentVersion
     }
     return try await transaction { sql in
-      let updated = try await sql.raw(
-        """
-        UPDATE users
-        SET bases_consent_version = \(bind: Int16(version)), bases_consent_at = now(), updated_at = now()
-        WHERE id = \(bind: userId)
-        RETURNING id
-        """
-      ).first()
-      guard updated != nil else { throw MatchStoreError.accountNotFound }
+      guard
+        let existing = try await sql.raw(
+          """
+          SELECT bases_consent_version
+          FROM users
+          WHERE id = \(bind: userId)
+          FOR UPDATE
+          """
+        ).first()
+      else {
+        throw MatchStoreError.accountNotFound
+      }
+      let priorVersion = try existing.decode(column: "bases_consent_version", as: Int?.self)
+      let hadWithdrawnOrOlderConsent = priorVersion == nil || (priorVersion ?? 0) < version
+      if hadWithdrawnOrOlderConsent {
+        try await sql.raw(
+          """
+          UPDATE users
+          SET bases_consent_version = \(bind: Int16(version)), bases_consent_at = now(),
+              party_id = NULL, updated_at = now()
+          WHERE id = \(bind: userId)
+          """
+        ).run()
+        try await sql.raw(
+          """
+          UPDATE match_players mp
+          SET party_id = NULL, party_bases = NULL
+          FROM matches m
+          WHERE mp.match_id = m.id
+            AND mp.user_id = \(bind: userId)
+            AND mp.is_active = false
+            AND m.status = 'finished'
+            AND (mp.party_id IS NOT NULL OR mp.party_bases IS NOT NULL)
+          """
+        ).run()
+        try await sql.raw(
+          """
+          UPDATE seasonal_hall_of_fame
+          SET party_id = NULL
+          WHERE user_id = \(bind: userId) AND party_id IS NOT NULL
+          """
+        ).run()
+      } else {
+        try await sql.raw(
+          """
+          UPDATE users
+          SET bases_consent_version = \(bind: Int16(version)), bases_consent_at = now(), updated_at = now()
+          WHERE id = \(bind: userId)
+          """
+        ).run()
+      }
       guard let profile = try await loadAccountProfile(userId: userId, on: sql) else {
         throw MatchStoreError.accountNotFound
       }
@@ -1133,7 +1176,8 @@ public struct PostgresMatchStore: MatchStore {
       activeMatchId: activeMatchId,
       lastMatch: lastMatch,
       badges: badges,
-      partyId: consentVersion != nil ? try row.decode(column: "party_id", as: String?.self) : nil)
+      partyId: (consentVersion ?? 0) >= GameWire.currentConsentVersion
+        ? try row.decode(column: "party_id", as: String?.self) : nil)
   }
 
   private func loadLastMatchSummary(
@@ -2423,7 +2467,7 @@ public struct PostgresMatchStore: MatchStore {
       SELECT season_id, status, room_epoch, owner_instance, rules::text AS rules,
              schedule::text AS schedule, reveal_ms, grace_ms, stage_host_seat,
              series_id, series_game, stakes_multiplier, is_computer_match,
-             outcome, end_reason
+             outcome, end_reason, started_at
       FROM matches WHERE id = \(bind: matchId)
       """
     ).first()
@@ -2478,7 +2522,8 @@ public struct PostgresMatchStore: MatchStore {
       },
       endReason: status == .voided ? nil : try endReason.map { try StoredValues.endReason($0) },
       players: players,
-      turns: turns)
+      turns: turns,
+      startedAt: try row.decode(column: "started_at", as: Date?.self))
   }
 
   private func loadSeriesState(
@@ -2808,7 +2853,7 @@ public struct PostgresMatchStore: MatchStore {
         badges: badges,
         reportCard: WirePlayerReportCard(from: accumulator.reportCard()),
         isBlocked: isBlocked,
-        partyId: consentVersion != nil
+        partyId: (consentVersion ?? 0) >= GameWire.currentConsentVersion
           ? try userRow.decode(column: "party_id", as: String?.self) : nil
       )
     }

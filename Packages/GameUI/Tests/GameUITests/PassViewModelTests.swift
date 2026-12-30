@@ -77,9 +77,11 @@ struct PassViewModelTests {
     let lv7 = PassViewModel.rewards(forLevel: 7, in: PassCatalog.season1Id)
     #expect(
       lv7.contains { $0.title == "Broadsheet Marquee Ribbon" && $0.category == "Debate Sign" })
+    #expect(lv7.contains { $0.title == "Opera Cape Flourish" && $0.category == "Dance" })
 
     let lv9 = PassViewModel.rewards(forLevel: 9, in: PassCatalog.season1Id)
     #expect(lv9.contains { $0.title == "Speakeasy Skeleton Key" })
+    #expect(lv9.contains { $0.title == "Vaudeville Cane Bow" && $0.category == "Celebration" })
 
     let lv10 = PassViewModel.rewards(forLevel: 10, in: PassCatalog.season1Id)
     #expect(lv10.contains { $0.title == "Velvet Opera Crown" })

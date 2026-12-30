@@ -92,17 +92,15 @@ public struct CustomizerView: View {
             HStack(spacing: 4) {
               Image(systemName: "chevron.left")
                 .font(.caption.weight(.bold))
-              Text("Done")
-                .font(theme.typography.hudPill)
+              Text("DONE")
+                .font(.system(.caption, design: .serif, weight: .bold))
+                .tracking(0.8)
                 .lineLimit(1)
             }
             .foregroundStyle(theme.palette.inkPrimary)
             .padding(.horizontal, 12)
             .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.vellumElevated, in: Capsule())
-            .overlay(
-              Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-            )
+            .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("customizer.doneButton")
@@ -119,20 +117,18 @@ public struct CustomizerView: View {
             model.cycleCustomizerPreviewPose()
           } label: {
             HStack(spacing: 5) {
-              Text(model.customizerPreviewPose.rawValue.capitalized)
+              Text(model.customizerPreviewPose.rawValue.uppercased())
                 .font(theme.typography.jewelBadge)
+                .tracking(0.7)
                 .lineLimit(1)
-                .minimumScaleFactor(0.78)
+                .minimumScaleFactor(0.76)
               Image(systemName: "arrow.trianglehead.2.clockwise")
                 .font(.caption2.weight(.bold))
             }
             .foregroundStyle(theme.palette.inkPrimary)
             .padding(.horizontal, 11)
             .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.vellumElevated, in: Capsule())
-            .overlay(
-              Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-            )
+            .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("customizer.poseCycleButton")
@@ -293,7 +289,7 @@ public struct CustomizerView: View {
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
 
-  // MARK: - Locked Pass Try-On Overlay Pill (Zero Layout Shift)
+  // MARK: - Locked Pass Try-On Overlay Slip (Zero Layout Shift)
 
   private var lockedPreviewBanner: some View {
     let lockedCount = effectiveLockedPreviewCount
@@ -303,44 +299,48 @@ public struct CustomizerView: View {
     return HStack(spacing: 8) {
       Image(systemName: "sparkles")
         .font(.caption2.weight(.bold))
-        .foregroundStyle(theme.palette.youGold)
+        .foregroundStyle(theme.palette.youGoldDeep)
 
-      Text("Season 1 Preview · \(lockedCount) \(itemWord)")
+      Text("SEASON 1 PREVIEW · \(lockedCount) \(itemWord.uppercased())")
         .font(theme.typography.jewelBadge)
+        .tracking(0.5)
         .foregroundStyle(theme.palette.inkPrimary)
         .lineLimit(1)
-        .minimumScaleFactor(0.76)
+        .minimumScaleFactor(0.74)
 
       Button {
         previewLockedSignStyleId = nil
         model.revertLockedWardrobePreview()
       } label: {
-        Text("Revert")
+        Text("REVERT")
           .font(theme.typography.jewelBadge)
+          .tracking(0.7)
           .foregroundStyle(theme.palette.inkOnDark)
           .padding(.horizontal, 11)
           .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.hudEspresso, in: Capsule())
+          .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("customizer.revertPreviewButton")
       .accessibilityLabel("Revert \(seasonTitle) preview items to owned wardrobe")
     }
     .padding(.leading, 12)
-    .padding(.trailing, 2)
-    .background(theme.palette.vellumElevated.opacity(0.96), in: Capsule())
-    .overlay(Capsule().stroke(theme.palette.youGold.opacity(0.70), lineWidth: 1.25))
-    .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+    .padding(.trailing, 3)
+    .padding(.vertical, 2)
+    .background(theme.palette.vellumElevated.opacity(0.97), in: GazettePanelChrome.ledgerShape)
+    .overlay(GazettePanelChrome.ledgerShape.stroke(theme.palette.youGold, lineWidth: 1.4))
+    .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
     .fixedSize(horizontal: true, vertical: false)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("customizer.lockedPreviewBanner")
   }
 
-  // MARK: - Option A Bottom Cotton-Paper Tray
+  // MARK: - Option A Bottom Front-Page Gazette Ledger Tray
 
   private func wardrobeSheet(isCompactSE: Bool, isRegular: Bool) -> some View {
-    VStack(alignment: .leading, spacing: isCompactSE ? 8 : 11) {
+    VStack(alignment: .leading, spacing: isCompactSE ? 8 : 10) {
       sectionSwitchRow
+      GazettePanelChrome.doubleRule(theme: theme)
 
       switch selectedSection {
       case .candidate:
@@ -360,7 +360,7 @@ public struct CustomizerView: View {
       }
     }
     .padding(.horizontal, 16)
-    .padding(.top, isCompactSE ? 12 : 16)
+    .padding(.top, isCompactSE ? 11 : 14)
     .padding(.bottom, isCompactSE ? 10 : 14)
     .frame(maxWidth: .infinity)
     .editorialPaperSheet()
@@ -385,26 +385,18 @@ public struct CustomizerView: View {
             model.setCustomizerPreviewPose(previewPose)
           }
         } label: {
-          Text(section.title)
-            .font(theme.typography.sliceMeta)
+          Text(section.title.uppercased())
+            .font(.system(.caption, design: .serif, weight: .bold))
+            .tracking(0.8)
             .foregroundStyle(
               isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
             )
             .lineLimit(1)
-            .minimumScaleFactor(0.82)
+            .minimumScaleFactor(0.76)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(
-              isSelected
-                ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
-              in: Capsule()
-            )
-            .overlay {
-              Capsule().stroke(
-                isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-                lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
-              )
+            .background {
+              GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: isSelected)
             }
-            .shadow(color: .black.opacity(isSelected ? 0.14 : 0.0), radius: 4, y: 2)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("customizer.tab.\(section.rawValue)")
@@ -431,8 +423,9 @@ public struct CustomizerView: View {
               selectedSlot = slot
             } label: {
               HStack(spacing: 5) {
-                Text(LeagueViewModel.slotDisplayName(slot))
+                Text(LeagueViewModel.slotDisplayName(slot).uppercased())
                   .font(theme.typography.jewelBadge)
+                  .tracking(0.6)
                   .foregroundStyle(
                     isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
                   )
@@ -454,25 +447,16 @@ public struct CustomizerView: View {
               }
               .padding(.horizontal, 12)
               .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-              .background(
-                isSelected
-                  ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
-                in: Capsule()
-              )
-              .overlay {
-                Capsule().stroke(
-                  isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-                  lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
-                )
+              .background {
+                GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: isSelected)
               }
-              .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
               .overlay(alignment: .topTrailing) {
                 if hasLockedPreview {
                   Circle()
                     .fill(theme.palette.youGold)
                     .frame(width: 8, height: 8)
                     .overlay(Circle().stroke(theme.palette.vellumElevated, lineWidth: 1.5))
-                    .offset(x: -2, y: 2)
+                    .offset(x: -3, y: 3)
                 }
               }
             }
@@ -574,27 +558,12 @@ public struct CustomizerView: View {
       .padding(.top, badgeText != nil ? 12 : 4)
       .padding(.bottom, 4)
       .frame(maxWidth: .infinity, minHeight: 54)
-      .background(
-        isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
-        in: RoundedRectangle(cornerRadius: 12)
-      )
-      .overlay {
-        RoundedRectangle(cornerRadius: 12)
-          .stroke(
-            isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-            lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
-          )
+      .background {
+        GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isSelected)
       }
-      .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
       .overlay(alignment: .topTrailing) {
         if let badgeText {
-          Text(badgeText)
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.youGoldDeep)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(theme.palette.youGoldSurface, in: Capsule())
-            .overlay(Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 0.8))
+          GazettePanelChrome.stampBadge(text: badgeText, theme: theme)
             .offset(x: -4, y: 3)
             .accessibilityHidden(true)
         }
@@ -641,13 +610,13 @@ public struct CustomizerView: View {
             model.clearAllSlotColors()
             syncMixerFromSelectedSlot()
           } label: {
-            Text("Reset All")
+            Text("RESET ALL")
               .font(theme.typography.jewelBadge)
+              .tracking(0.6)
               .foregroundStyle(theme.palette.inkSecondary)
               .padding(.horizontal, 8)
               .padding(.vertical, 6)
-              .background(theme.palette.vellumElevated, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+              .background { GazettePanelChrome.secondaryButtonBackground(theme: theme) }
               .frame(minHeight: theme.metrics.minTapTarget)
               .contentShape(Rectangle())
           }
@@ -658,12 +627,13 @@ public struct CustomizerView: View {
         Button {
           isShowingColorMixer = false
         } label: {
-          Text("Items")
+          Text("ITEMS")
             .font(theme.typography.jewelBadge)
+            .tracking(0.7)
             .foregroundStyle(theme.palette.inkOnDark)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(theme.palette.hudEspresso, in: Capsule())
+            .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
             .frame(minHeight: theme.metrics.minTapTarget)
             .contentShape(Rectangle())
         }
@@ -741,10 +711,13 @@ public struct CustomizerView: View {
     .padding(.horizontal, 10)
     .padding(.vertical, 8)
     .frame(height: trayHeight)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+    .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
     .overlay(
-      RoundedRectangle(cornerRadius: 14)
-        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+      GazettePanelChrome.ledgerShape
+        .stroke(
+          theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.36 : 0.45),
+          lineWidth: 1.2
+        )
     )
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("customizer.colorMixerTray")
@@ -909,32 +882,25 @@ public struct CustomizerView: View {
             }
           model.setCustomizerPreviewPose(previewPose)
         } label: {
-          Text(LeagueViewModel.emoteSlotDisplayName(slot))
+          Text(LeagueViewModel.emoteSlotDisplayName(slot).uppercased())
             .font(theme.typography.jewelBadge)
+            .tracking(0.6)
             .foregroundStyle(
               isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
             )
             .lineLimit(1)
+            .minimumScaleFactor(0.76)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(
-              isSelected
-                ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
-              in: Capsule()
-            )
-            .overlay {
-              Capsule().stroke(
-                isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-                lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
-              )
+            .background {
+              GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: isSelected)
             }
-            .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
             .overlay(alignment: .topTrailing) {
               if hasLockedPreview {
                 Circle()
                   .fill(theme.palette.youGold)
                   .frame(width: 8, height: 8)
                   .overlay(Circle().stroke(theme.palette.vellumElevated, lineWidth: 1.5))
-                  .offset(x: -6, y: 4)
+                  .offset(x: -4, y: 4)
               }
             }
         }
@@ -997,27 +963,12 @@ public struct CustomizerView: View {
       .padding(.top, badgeText != nil ? 14 : 8)
       .padding(.bottom, 8)
       .frame(maxWidth: .infinity, minHeight: 74)
-      .background(
-        isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
-        in: RoundedRectangle(cornerRadius: 12)
-      )
-      .overlay {
-        RoundedRectangle(cornerRadius: 12)
-          .stroke(
-            isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-            lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
-          )
+      .background {
+        GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isSelected)
       }
-      .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
       .overlay(alignment: .topTrailing) {
         if let badgeText {
-          Text(badgeText)
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.youGoldDeep)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(theme.palette.youGoldSurface, in: Capsule())
-            .overlay(Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 0.8))
+          GazettePanelChrome.stampBadge(text: badgeText, theme: theme)
             .offset(x: -4, y: 3)
             .accessibilityHidden(true)
         }
@@ -1152,29 +1103,13 @@ public struct CustomizerView: View {
               .padding(.top, badgeText != nil ? 12 : 4)
               .padding(.bottom, 4)
               .frame(maxWidth: .infinity, minHeight: 50)
-              .background(
-                isExactMatch
-                  ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
-                in: RoundedRectangle(cornerRadius: 12)
-              )
-              .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                  .stroke(
-                    isExactMatch ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-                    lineWidth: isExactMatch ? 2.0 : theme.metrics.hairlineWidth
-                  )
+              .background {
+                GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isExactMatch)
               }
-              .shadow(color: .black.opacity(isExactMatch ? 0.12 : 0.0), radius: 3, y: 1.5)
               .overlay(alignment: .topTrailing) {
                 if let badgeText {
-                  Text(badgeText)
-                    .font(theme.typography.jewelBadge)
-                    .foregroundStyle(theme.palette.youGoldDeep)
+                  GazettePanelChrome.stampBadge(text: badgeText, theme: theme)
                     .fixedSize()
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(theme.palette.youGoldSurface, in: Capsule())
-                    .overlay(Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 0.8))
                     .offset(x: -4, y: 3)
                     .accessibilityHidden(true)
                 }
@@ -1371,8 +1306,8 @@ public struct CustomizerView: View {
           .font(theme.typography.hudPill)
           .foregroundStyle(theme.palette.curtainContrastingInk(forRGB: liveRGB))
           .frame(width: 34, height: 24)
-          .background(theme.palette.color(forRGB: liveRGB), in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hudEspresso, lineWidth: 1.2))
+          .background(theme.palette.color(forRGB: liveRGB), in: GazettePanelChrome.ledgerShape)
+          .overlay(GazettePanelChrome.ledgerShape.stroke(theme.palette.hudEspresso, lineWidth: 1.2))
           .accessibilityHidden(true)
 
         Text("AAA \(ratioText) · \(inkLabel)")
@@ -1386,12 +1321,13 @@ public struct CustomizerView: View {
         Button {
           isShowingCurtainMixer = false
         } label: {
-          Text("Done")
+          Text("DONE")
             .font(theme.typography.jewelBadge)
+            .tracking(0.7)
             .foregroundStyle(theme.palette.inkOnDark)
             .padding(.horizontal, 10)
             .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.hudEspresso, in: Capsule())
+            .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("customizer.stage.curtainMixer.doneButton")
@@ -1476,10 +1412,13 @@ public struct CustomizerView: View {
     }
     .padding(.horizontal, 10)
     .padding(.vertical, 8)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+    .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
     .overlay(
-      RoundedRectangle(cornerRadius: 14)
-        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+      GazettePanelChrome.ledgerShape
+        .stroke(
+          theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.36 : 0.45),
+          lineWidth: 1.2
+        )
     )
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("customizer.stage.curtainMixerCard")
@@ -1492,24 +1431,17 @@ public struct CustomizerView: View {
       curtainLightness = isLightBand ? 74 : 20
       applyCurtainMixerColor()
     } label: {
-      Text(title)
+      Text(title.uppercased())
         .font(theme.typography.jewelBadge)
+        .tracking(0.6)
         .foregroundStyle(
           isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
         )
         .lineLimit(1)
         .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-        .background(
-          isSelected ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
-          in: Capsule()
-        )
-        .overlay(
-          Capsule().stroke(
-            isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-            lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
-          )
-        )
-        .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
+        .background {
+          GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: isSelected)
+        }
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier(
@@ -1527,16 +1459,15 @@ public struct CustomizerView: View {
       HStack(spacing: 6) {
         Text("DEBATE SIGN STYLE")
           .font(theme.typography.jewelBadge)
+          .tracking(0.8)
           .foregroundStyle(theme.palette.inkSecondary)
 
         if StageCatalog.signStyle(id: activeId) == nil {
-          Text("Update to see")
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.loseCrimson)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(theme.palette.vellumElevated, in: Capsule())
-            .overlay(Capsule().stroke(theme.palette.loseCrimson.opacity(0.6), lineWidth: 0.8))
+          GazettePanelChrome.statusStamp(
+            text: "UPDATE TO SEE",
+            foreground: theme.palette.loseCrimson,
+            theme: theme
+          )
         }
       }
 
@@ -1576,27 +1507,12 @@ public struct CustomizerView: View {
               .padding(.top, badgeText != nil ? 12 : 4)
               .padding(.bottom, 4)
               .frame(maxWidth: .infinity, minHeight: 50)
-              .background(
-                isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
-                in: RoundedRectangle(cornerRadius: 12)
-              )
-              .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                  .stroke(
-                    isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-                    lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
-                  )
+              .background {
+                GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isSelected)
               }
-              .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
               .overlay(alignment: .topTrailing) {
                 if let badgeText {
-                  Text(badgeText)
-                    .font(theme.typography.jewelBadge)
-                    .foregroundStyle(theme.palette.youGoldDeep)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(theme.palette.youGoldSurface, in: Capsule())
-                    .overlay(Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 0.8))
+                  GazettePanelChrome.stampBadge(text: badgeText, theme: theme)
                     .offset(x: -4, y: 3)
                     .accessibilityHidden(true)
                 }
@@ -1621,16 +1537,15 @@ public struct CustomizerView: View {
       HStack(spacing: 6) {
         Text(header)
           .font(theme.typography.jewelBadge)
+          .tracking(0.8)
           .foregroundStyle(theme.palette.inkSecondary)
 
         if !options.contains(where: { $0.id == activeId }) {
-          Text("Update to see")
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.loseCrimson)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(theme.palette.vellumElevated, in: Capsule())
-            .overlay(Capsule().stroke(theme.palette.loseCrimson.opacity(0.6), lineWidth: 0.8))
+          GazettePanelChrome.statusStamp(
+            text: "UPDATE TO SEE",
+            foreground: theme.palette.loseCrimson,
+            theme: theme
+          )
         }
       }
 
@@ -1690,41 +1605,19 @@ public struct CustomizerView: View {
                   Spacer(minLength: 4)
 
                   if let badgeText {
-                    Text(badgeText)
-                      .font(theme.typography.jewelBadge)
-                      .foregroundStyle(theme.palette.youGoldDeep)
-                      .padding(.horizontal, 6)
-                      .padding(.vertical, 2)
-                      .background(theme.palette.youGoldSurface, in: Capsule())
-                      .overlay(
-                        Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 0.8))
+                    GazettePanelChrome.stampBadge(text: badgeText, theme: theme)
                   }
                 }
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
               }
             }
-            .background(
-              isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
-              in: RoundedRectangle(cornerRadius: 12)
-            )
-            .overlay {
-              RoundedRectangle(cornerRadius: 12)
-                .stroke(
-                  isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-                  lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
-                )
+            .background {
+              GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isSelected)
             }
-            .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
             .overlay(alignment: .topTrailing) {
               if useCornerMark, let badgeText {
-                Text(badgeText)
-                  .font(theme.typography.jewelBadge)
-                  .foregroundStyle(theme.palette.youGoldDeep)
-                  .padding(.horizontal, 5)
-                  .padding(.vertical, 1)
-                  .background(theme.palette.youGoldSurface, in: Capsule())
-                  .overlay(Capsule().stroke(theme.palette.youGold.opacity(0.65), lineWidth: 0.8))
+                GazettePanelChrome.stampBadge(text: badgeText, theme: theme)
                   .offset(x: -4, y: 3)
                   .accessibilityHidden(true)
               }
@@ -1913,5 +1806,152 @@ public enum StageWardrobePersistenceGuard {
       stageLookForPreset: updated,
       previewLockedSignStyleId: lockedPreviewId
     )
+  }
+}
+
+/// Shared Front-Page Gazette editorial primitives for Wardrobe, Election Pass, and Showcase surfaces.
+/// Mirrors `BroadsheetFormChrome.swift` (`.gazette` 2pt newsprint corners, double-rule dividers,
+/// tracked serif headers, four brass corner diamonds, and WCAG AAA lifted-selected states) without
+/// modifying shared theme files while parallel branches run.
+@MainActor
+enum GazettePanelChrome {
+  static let cornerRadius: CGFloat = 2
+  static var ledgerShape: RoundedRectangle { RoundedRectangle(cornerRadius: cornerRadius) }
+
+  static func doubleRule(theme: SurrealpolitikTheme) -> some View {
+    VStack(spacing: 2) {
+      Rectangle()
+        .fill(theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.36 : 0.42))
+        .frame(height: 1)
+      Rectangle()
+        .fill(theme.palette.doubleRule.opacity(0.85))
+        .frame(height: 0.6)
+    }
+    .accessibilityHidden(true)
+  }
+
+  static func cornerDiamonds(theme: SurrealpolitikTheme) -> some View {
+    let diamond = Image(systemName: "diamond.fill")
+      .font(.system(size: 6, weight: .bold))
+      .foregroundStyle(theme.palette.brassGoldMid)
+    return VStack {
+      HStack {
+        diamond
+        Spacer()
+        diamond
+      }
+      Spacer()
+      HStack {
+        diamond
+        Spacer()
+        diamond
+      }
+    }
+    .padding(5)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+
+  static func headerButtonBackground(theme: SurrealpolitikTheme) -> some View {
+    ZStack {
+      ledgerShape.fill(theme.palette.vellumElevated)
+      ledgerShape.stroke(
+        theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.55),
+        lineWidth: 1.2
+      )
+    }
+  }
+
+  static func primaryButtonBackground(
+    theme: SurrealpolitikTheme,
+    isEnabled: Bool = true
+  ) -> some View {
+    ZStack {
+      ledgerShape.fill(isEnabled ? theme.palette.hudEspresso : theme.palette.vellumSheet)
+      ledgerShape.stroke(
+        isEnabled
+          ? (theme.isDarkChrome ? theme.palette.brassGoldBright : theme.palette.inkPrimary)
+          : theme.palette.hairline,
+        lineWidth: isEnabled ? 1.5 : 1.0
+      )
+      if isEnabled {
+        ledgerShape
+          .inset(by: 2.5)
+          .stroke(theme.palette.inkOnDark.opacity(0.32), lineWidth: 0.75)
+      }
+    }
+  }
+
+  static func secondaryButtonBackground(
+    theme: SurrealpolitikTheme,
+    fill: Color? = nil
+  ) -> some View {
+    ZStack {
+      ledgerShape.fill(fill ?? theme.palette.vellumSheet)
+      ledgerShape.stroke(
+        theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.55),
+        lineWidth: 1.2
+      )
+    }
+  }
+
+  static func liftedTabBackground(
+    theme: SurrealpolitikTheme,
+    isSelected: Bool
+  ) -> some View {
+    ZStack {
+      ledgerShape.fill(
+        isSelected ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill
+      )
+      ledgerShape.stroke(
+        isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+        lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
+      )
+    }
+    .shadow(color: .black.opacity(isSelected ? 0.14 : 0.0), radius: 3, y: 1.5)
+  }
+
+  static func liftedTileBackground(
+    theme: SurrealpolitikTheme,
+    isSelected: Bool
+  ) -> some View {
+    ZStack {
+      ledgerShape.fill(
+        isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill
+      )
+      ledgerShape.stroke(
+        isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+        lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
+      )
+    }
+    .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
+  }
+
+  static func stampBadge(text: String, theme: SurrealpolitikTheme) -> some View {
+    Text(text)
+      .font(theme.typography.jewelBadge)
+      .tracking(0.5)
+      .foregroundStyle(theme.palette.youGoldDeep)
+      .padding(.horizontal, 5)
+      .padding(.vertical, 1.5)
+      .background(theme.palette.youGoldSurface, in: ledgerShape)
+      .overlay(ledgerShape.stroke(theme.palette.youGold.opacity(0.75), lineWidth: 0.9))
+  }
+
+  static func statusStamp(
+    text: String,
+    foreground: Color,
+    theme: SurrealpolitikTheme
+  ) -> some View {
+    Text(text)
+      .font(theme.typography.jewelBadge)
+      .tracking(0.6)
+      .foregroundStyle(foreground)
+      .lineLimit(1)
+      .minimumScaleFactor(0.75)
+      .padding(.horizontal, 7)
+      .padding(.vertical, 3)
+      .background(theme.palette.vellumSheet, in: ledgerShape)
+      .overlay(ledgerShape.stroke(foreground.opacity(0.65), lineWidth: 1.0))
   }
 }

@@ -61,14 +61,15 @@ public struct PassPurchaseSheet: View {
                 .font(.caption.weight(.bold))
                 .foregroundStyle(theme.palette.inkPrimary)
                 .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-                .background(theme.palette.vellumSheet, in: Circle())
-                .overlay(Circle().stroke(theme.palette.hairline, lineWidth: 1))
+                .background { GazettePanelChrome.secondaryButtonBackground(theme: theme) }
             }
             .buttonStyle(.plain)
             .disabled(isBusy)
             .accessibilityIdentifier("passPurchase.closeButton")
             .accessibilityLabel("Close Election Pass purchase sheet")
           }
+
+          GazettePanelChrome.doubleRule(theme: theme)
 
           Text(
             "One-time non-consumable · Never expires once purchased · Cosmetic only: never affects competitive Rating."
@@ -91,11 +92,11 @@ public struct PassPurchaseSheet: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
+            .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
             .overlay(
-              RoundedRectangle(cornerRadius: 12).stroke(
-                isSuccess ? theme.palette.winEmerald.opacity(0.6) : theme.palette.hairline,
-                lineWidth: 1)
+              GazettePanelChrome.ledgerShape.stroke(
+                isSuccess ? theme.palette.winEmerald.opacity(0.75) : theme.palette.hairline,
+                lineWidth: 1.2)
             )
             .accessibilityIdentifier("passPurchase.receiptBanner")
           }
@@ -135,19 +136,21 @@ public struct PassPurchaseSheet: View {
               } label: {
                 HStack(spacing: 8) {
                   if model.isPurchasing || (model.isLoadingProducts && passPrice == nil) {
-                    ProgressView().controlSize(.small).tint(theme.palette.inkOnDark)
+                    ProgressView()
+                      .controlSize(.small)
+                      .tint(canBuyPass ? theme.palette.inkOnDark : theme.palette.inkMuted)
                   }
-                  Text(passButtonTitle(price: passPrice))
-                    .font(theme.typography.actionButton)
+                  Text(passButtonTitle(price: passPrice).uppercased())
+                    .font(.system(.subheadline, design: .serif, weight: .bold))
+                    .tracking(0.7)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.74)
                 }
-                .foregroundStyle(theme.palette.inkOnDark)
+                .foregroundStyle(canBuyPass ? theme.palette.inkOnDark : theme.palette.inkMuted)
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .background(
-                  canBuyPass ? theme.palette.hudEspresso : theme.palette.inkMuted,
-                  in: Capsule()
-                )
+                .background {
+                  GazettePanelChrome.primaryButtonBackground(theme: theme, isEnabled: canBuyPass)
+                }
               }
               .buttonStyle(.plain)
               .disabled(!canBuyPass)
@@ -165,12 +168,13 @@ public struct PassPurchaseSheet: View {
           }
           .padding(12)
           .background(
-            theme.palette.youGoldSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 14)
+            theme.palette.youGoldSurface.opacity(0.65), in: GazettePanelChrome.ledgerShape
           )
           .overlay(
-            RoundedRectangle(cornerRadius: 14).stroke(
-              theme.palette.youGold.opacity(0.55), lineWidth: 1)
+            GazettePanelChrome.ledgerShape.stroke(
+              theme.palette.youGold.opacity(0.80), lineWidth: 1.4)
           )
+          .overlay { GazettePanelChrome.cornerDiamonds(theme: theme) }
 
           // Secondary Quiet Section: Discouraged Pass Completion (ONLY for Pass owners < Lv 11)
           if showCompletion {
@@ -200,17 +204,21 @@ public struct PassPurchaseSheet: View {
                   if model.isPurchasing || (model.isLoadingProducts && completionPrice == nil) {
                     ProgressView().controlSize(.small)
                   }
-                  Text(completionButtonTitle(price: completionPrice))
-                    .font(theme.typography.sliceMeta)
+                  Text(completionButtonTitle(price: completionPrice).uppercased())
+                    .font(.system(.caption, design: .serif, weight: .bold))
+                    .tracking(0.7)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.74)
                 }
                 .foregroundStyle(
                   canBuyCompletion ? theme.palette.inkPrimary : theme.palette.inkMuted
                 )
                 .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background(theme.palette.vellumElevated, in: Capsule())
-                .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+                .background {
+                  GazettePanelChrome.secondaryButtonBackground(
+                    theme: theme, fill: theme.palette.vellumElevated
+                  )
+                }
               }
               .buttonStyle(.plain)
               .disabled(!canBuyCompletion)
@@ -226,9 +234,13 @@ public struct PassPurchaseSheet: View {
               )
             }
             .padding(12)
-            .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 14))
+            .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
             .overlay(
-              RoundedRectangle(cornerRadius: 14).stroke(theme.palette.hairline, lineWidth: 1))
+              GazettePanelChrome.ledgerShape.stroke(
+                theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.36 : 0.45),
+                lineWidth: 1.2
+              )
+            )
           }
 
           // Mandatory Restore Purchases button (App Store Review Guideline 3.1.1)
@@ -239,13 +251,13 @@ public struct PassPurchaseSheet: View {
               if model.isRestoring {
                 ProgressView().controlSize(.small)
               }
-              Text(model.isRestoring ? "Restoring Purchases…" : "Restore Purchases")
-                .font(theme.typography.sliceMeta)
+              Text(model.isRestoring ? "RESTORING PURCHASES…" : "RESTORE PURCHASES")
+                .font(.system(.caption, design: .serif, weight: .bold))
+                .tracking(0.7)
             }
             .foregroundStyle(theme.palette.inkPrimary)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.vellumSheet, in: Capsule())
-            .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            .background { GazettePanelChrome.secondaryButtonBackground(theme: theme) }
           }
           .buttonStyle(.plain)
           .disabled(isBusy)

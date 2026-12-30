@@ -1348,7 +1348,7 @@ public struct RevealSurrealOverlay: View {
 
       ZStack {
         if winner == .none {
-          Text("0.0")
+          Text("0")
             .font(.system(.title2, design: .serif, weight: .bold))
             .monospacedDigit()
             .foregroundStyle(theme.palette.inkPrimary)

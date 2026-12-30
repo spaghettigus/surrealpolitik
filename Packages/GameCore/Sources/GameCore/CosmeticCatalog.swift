@@ -354,6 +354,11 @@ public enum CosmeticCatalog {
       unlock: .passLevel(seasonId: pass1Id, level: 6)
     ),
     EmoteItem(
+      id: "vaudeville_cane_bow", slot: .celebration, displayName: "Vaudeville Cane Bow",
+      shortLabel: "Cane Bow",
+      unlock: .passLevel(seasonId: pass1Id, level: 9)
+    ),
+    EmoteItem(
       id: "grand_encore", slot: .celebration, displayName: "Grand Opera Encore",
       shortLabel: "Opera Encore",
       unlock: .passLevel(seasonId: pass1Id, level: 11)
@@ -396,6 +401,11 @@ public enum CosmeticCatalog {
       id: "speakeasy_shimmy", slot: .dance, displayName: "Speakeasy Shimmy",
       shortLabel: "Shimmy",
       unlock: .passLevel(seasonId: pass1Id, level: 5)
+    ),
+    EmoteItem(
+      id: "cape_flourish_waltz", slot: .dance, displayName: "Opera Cape Flourish",
+      shortLabel: "Flourish",
+      unlock: .passLevel(seasonId: pass1Id, level: 7)
     ),
     EmoteItem(
       id: "charleston", slot: .dance, displayName: "1920s Charleston",

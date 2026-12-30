@@ -23,13 +23,15 @@ single `< 5 MB` file (`candidate.riv`, ~1.42 MB):
   - `CartoonFXComponent`: front-of-hat `FXSpeciesOffset` comic FX (`fx_speaking`, `fx_shout`,
     `fx_smug`, `fx_shock`, `fx_anger` twin teakettle steam clouds, `fx_dizzy` orbiting 3-star halo,
     `fx_spark` crown confetti).
-  - Expressive 4-shape syllable lip-flap cycle (`pose_speaking`), laughing cackle (`pose_victorious`),
-    clenched grimace (`pose_deadlock`), podium slump (`pose_defeated`), volume-preserving
-    squash-and-stretch (`LooneyHeadLayer`), secondary follow-through on hats (`HatPopOffset`),
-    neckwear (`NeckLooneySway`), and coattails/capes (`TorsoTailsBackPivot`), plus smooth 165ms/95ms
-    `PoseLayer` cross-fade transitions across all 14 customizable emotes.
+  - Expressive 4-shape syllable lip-flap cycle (`pose_speaking`) phase-locked with jaw-stretch
+    (`looney_head_speaking`), laughing cackle (`pose_victorious`), clenched grimace
+    (`pose_deadlock`), podium slump (`pose_defeated`), volume-preserving squash-and-stretch
+    (`LooneyHeadLayer`), secondary follow-through on hats (`HatPopOffset`), shocked pop-up glasses
+    (`GlassesPopOffset`), neckwear (`NeckLooneySway`), and coattails/capes (`TorsoTailsBackPivot`),
+    hand-inked vector vaudeville cane prop (`VaudevilleCaneProp` / `VaudevilleCaneLayer`), plus
+    smooth 165ms/95ms `PoseLayer` cross-fade transitions across all 14 customizable emotes.
 - `candidate/scene.rml` holds the full compiled RML (3 artboards: `Candidate` host + reusable
-  `LooneyEyesComponent` + reusable `CartoonFXComponent`, 16 disjoint state machine layers, shared
+  `LooneyEyesComponent` + reusable `CartoonFXComponent`, 17 disjoint state machine layers, shared
   5-bone limb chains, per-slot custom color tinting, and 14 customizable emotes).
 - `candidate/assets/` holds the 88 deduplicated hand-inked WebP sprites.
 - `candidate/rive.yaml` names the artboard and Studio workspace file binding.

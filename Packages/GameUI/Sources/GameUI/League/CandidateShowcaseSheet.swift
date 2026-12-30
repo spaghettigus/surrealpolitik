@@ -242,31 +242,17 @@ public struct CandidateShowcaseSheet: View {
             }
           }
 
-          // Single-line horizontal Stage & UI kit summary chips with subtle trailing fade cue
-          ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-              gearChip(icon: "theatermasks.fill", label: stageTheme.shortLabel, theme: theme)
-              gearChip(icon: "signpost.right.fill", label: stageSignStyle.shortLabel, theme: theme)
-              if let stageCurtainRGB {
-                curtainGearChip(rgb: stageCurtainRGB, theme: theme)
-              }
-              gearChip(icon: "doc.richtext", label: stageChrome.shortLabel, theme: theme)
-              gearChip(icon: "dial.medium.fill", label: stagePinwheel.shortLabel, theme: theme)
-              gearChip(icon: "mic.fill", label: stagePodium.shortLabel, theme: theme)
-              gearChip(icon: "sun.max.fill", label: stageLighting.shortLabel, theme: theme)
+          // Wrapping Front-Page Gazette Stage & UI kit stamps (zero horizontal clipping at 375pt/390pt)
+          GazetteWrapLayout(spacing: 6, rowSpacing: 6) {
+            gearChip(icon: "theatermasks.fill", label: stageTheme.shortLabel, theme: theme)
+            gearChip(icon: "signpost.right.fill", label: stageSignStyle.shortLabel, theme: theme)
+            if let stageCurtainRGB {
+              curtainGearChip(rgb: stageCurtainRGB, theme: theme)
             }
-            .padding(.trailing, 18)
-          }
-          .mask {
-            LinearGradient(
-              stops: [
-                .init(color: .black, location: 0.0),
-                .init(color: .black, location: 0.90),
-                .init(color: .clear, location: 1.0),
-              ],
-              startPoint: .leading,
-              endPoint: .trailing
-            )
+            gearChip(icon: "doc.richtext", label: stageChrome.shortLabel, theme: theme)
+            gearChip(icon: "dial.medium.fill", label: stagePinwheel.shortLabel, theme: theme)
+            gearChip(icon: "mic.fill", label: stagePodium.shortLabel, theme: theme)
+            gearChip(icon: "sun.max.fill", label: stageLighting.shortLabel, theme: theme)
           }
           .accessibilityIdentifier("showcase.stageGearRow")
 
@@ -348,12 +334,12 @@ public struct CandidateShowcaseSheet: View {
         .foregroundStyle(theme.palette.youGoldDeep)
       Text(label.uppercased())
         .font(theme.typography.jewelBadge)
-        .tracking(0.5)
+        .tracking(0.4)
         .foregroundStyle(theme.palette.inkSecondary)
         .lineLimit(1)
     }
-    .padding(.horizontal, 8)
-    .padding(.vertical, 5)
+    .padding(.horizontal, 7)
+    .padding(.vertical, 4)
     .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
     .overlay(
       GazettePanelChrome.ledgerShape.stroke(
@@ -364,20 +350,20 @@ public struct CandidateShowcaseSheet: View {
   }
 
   private func curtainGearChip(rgb: Int, theme: SurrealpolitikTheme) -> some View {
-    HStack(spacing: 5) {
+    HStack(spacing: 4) {
       Circle()
         .fill(theme.palette.color(forRGB: rgb))
-        .frame(width: 9, height: 9)
+        .frame(width: 8, height: 8)
         .overlay(Circle().stroke(theme.palette.inkPrimary.opacity(0.6), lineWidth: 0.8))
         .accessibilityHidden(true)
       Text("CUSTOM DRAPE")
         .font(theme.typography.jewelBadge)
-        .tracking(0.5)
+        .tracking(0.4)
         .foregroundStyle(theme.palette.inkSecondary)
         .lineLimit(1)
     }
-    .padding(.horizontal, 8)
-    .padding(.vertical, 5)
+    .padding(.horizontal, 7)
+    .padding(.vertical, 4)
     .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
     .overlay(
       GazettePanelChrome.ledgerShape.stroke(
@@ -393,6 +379,68 @@ public struct CandidateShowcaseSheet: View {
     case .seasonPodium: "PODIUM"
     case .seasonTopTen: "TOP 10"
     case .unknown: "HONOR"
+    }
+  }
+}
+
+/// Deterministic left-to-right wrapping layout for compact Gazette stage stamps.
+private struct GazetteWrapLayout: Layout {
+  let spacing: CGFloat
+  let rowSpacing: CGFloat
+
+  func sizeThatFits(
+    proposal: ProposedViewSize,
+    subviews: Subviews,
+    cache: inout ()
+  ) -> CGSize {
+    let maxWidth = proposal.width ?? .infinity
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    var rowHeight: CGFloat = 0
+    var maxLineWidth: CGFloat = 0
+
+    for subview in subviews {
+      let size = subview.sizeThatFits(.unspecified)
+      if x > 0 && x + size.width > maxWidth {
+        maxLineWidth = max(maxLineWidth, x - spacing)
+        x = 0
+        y += rowHeight + rowSpacing
+        rowHeight = 0
+      }
+      x += size.width + spacing
+      rowHeight = max(rowHeight, size.height)
+    }
+    maxLineWidth = max(maxLineWidth, max(0, x - spacing))
+    return CGSize(
+      width: maxWidth.isFinite ? maxWidth : maxLineWidth,
+      height: y + rowHeight
+    )
+  }
+
+  func placeSubviews(
+    in bounds: CGRect,
+    proposal: ProposedViewSize,
+    subviews: Subviews,
+    cache: inout ()
+  ) {
+    var x = bounds.minX
+    var y = bounds.minY
+    var rowHeight: CGFloat = 0
+
+    for subview in subviews {
+      let size = subview.sizeThatFits(.unspecified)
+      if x > bounds.minX && x + size.width > bounds.maxX + 0.5 {
+        x = bounds.minX
+        y += rowHeight + rowSpacing
+        rowHeight = 0
+      }
+      subview.place(
+        at: CGPoint(x: x, y: y),
+        anchor: .topLeading,
+        proposal: ProposedViewSize(size)
+      )
+      x += size.width + spacing
+      rowHeight = max(rowHeight, size.height)
     }
   }
 }

@@ -47,8 +47,8 @@ SCENE_PATH = RIG_DIR / "scene.rml"
 GEN_ARTBOARD_NAMES = {"LooneyEyesComponent", "CartoonFXComponent"}
 GEN_VM_NAMES = {"LooneyFaceVM"}
 GEN_CONVERTER_NAMES = {"GazeXToPixels", "GazeYToPixels"}
-GEN_LAYER_NAMES = {"LooneyHeadLayer", "LooneyAccessoryLayer"}
-GEN_ANIM_PREFIXES = ("looney_head_", "looney_acc_")
+GEN_LAYER_NAMES = {"LooneyHeadLayer", "LooneyAccessoryLayer", "VaudevilleCaneLayer"}
+GEN_ANIM_PREFIXES = ("looney_head_", "looney_acc_", "cane_")
 GEN_ID_FLOOR = 60000
 SMOOTHED_EMOTE_ANIMS = (
     "dance_ragtime_strut",
@@ -157,7 +157,7 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
     for node in [
         el
         for el in candidate_ab.iter("Node")
-        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset")
+        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset", "VaudevilleCaneProp")
     ]:
         parent = find_parent(candidate_ab, node)
         parent.remove(node)
@@ -349,7 +349,8 @@ def make_transition(
         "id": ids.next(),
     }
     if exit_time is not None:
-        attrs["flags"] = "2"  # enableExitTime
+        attrs["enableExitTime"] = "true"
+        attrs["exitTimeIsPercetange"] = "true"
         attrs["exitTime"] = str(exit_time)
     return ET.SubElement(parent_state, "StateTransition", attrs)
 
@@ -2114,10 +2115,10 @@ def wire_extra_emotes(
                 ("TorsoTailsBackPivot", "y"): [(0, -328.0), (48, -308.0), (70, -334.0), (84, -328.0)],
                 ("TorsoTailsBackPivot", "rotation"): [(0, 0.04), (24, -0.22), (48, 0.42), (70, -0.26), (84, 0.04)],
                 ("HeadPivot", "rotation"): [(0, -0.06), (20, 0.14), (44, -0.22), (66, 0.16), (84, -0.06)],
-                # Hat sweeps wide off the head during the bow and settles with a proud snap!
-                ("HatPivot", "x"): [(0, 10.0), (24, 34.0), (48, -24.0), (68, 22.0), (84, 10.0)],
-                ("HatPivot", "y"): [(0, -92.0), (24, -124.0), (48, -118.0), (68, -108.0), (84, -92.0)],
-                ("HatPivot", "rotation"): [(0, 0.04), (24, 0.34), (48, -0.36), (68, 0.22), (84, 0.04)],
+                # Hat sweeps high off the head during the bow in a grand Broadway tip!
+                ("HatPivot", "x"): [(0, 10.0), (24, 42.0), (48, -30.0), (68, 28.0), (84, 10.0)],
+                ("HatPivot", "y"): [(0, -92.0), (24, -140.0), (48, -124.0), (68, -114.0), (84, -92.0)],
+                ("HatPivot", "rotation"): [(0, 0.04), (24, 0.44), (48, -0.44), (68, 0.28), (84, 0.04)],
                 # Cane-twirl front arm circle + sweeping courtly bow arm!
                 ("L_Shoulder", "rotation"): [(0, 2.55), (14, 3.40), (28, 2.05), (44, 1.55), (66, 3.15), (84, 2.55)],
                 ("L_ElbowA", "rotation"): [(0, -0.35), (14, -0.95), (28, 0.45), (44, -0.60), (66, -0.40), (84, -0.35)],
@@ -2255,19 +2256,18 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
         },
         ids,
         mouth_chatter=[
-            (0, "speaking"),    # Wide O-shout vowel
-            (9, "smug"),        # Clipped consonant pinch (tusks/beak/trunk curl!)
-            (16, "speaking"),   # Open vowel
-            (25, "idle"),       # Smug toothy grin
-            (33, "victorious"), # Dramatic emphatic cackle
-            (43, "smug"),       # Clipped consonant pinch
-            (51, "speaking"),   # Wide O-shout
-            (60, "idle"),       # Toothy grin
-            (68, "shocked"),    # Exclamatory wide O!
-            (76, "smug"),       # Clipped consonant pinch
-            (84, "speaking"),   # Open vowel
-            (94, "victorious"), # Emphatic closing cackle
-            (102, "idle"),      # Beat settle before loop
+            (0, "speaking"),    # Wide O-shout vowel (open!)
+            (9, "smug"),        # Clipped consonant pinch (closed!)
+            (18, "shocked"),    # Exclamatory wide open O!
+            (27, "smug"),       # Clipped consonant pinch (closed!)
+            (36, "victorious"), # Dramatic emphatic cackle (open!)
+            (45, "idle"),       # Snappy closed toothy grin
+            (54, "speaking"),   # Wide O-shout vowel (open!)
+            (63, "smug"),       # Clipped consonant pinch (closed!)
+            (72, "shocked"),    # Exclamatory wide open O!
+            (81, "idle"),       # Closed grin beat
+            (90, "victorious"), # Emphatic closing cackle (open!)
+            (99, "smug"),       # Tight closing pinch before loop
         ],
     )
 
@@ -2734,12 +2734,13 @@ def main() -> None:
         [(0, 0.0, "cubic", (0.4, 0, 0.6, 1)), (30, 2.2, "cubic", (0.4, 0, 0.6, 1)), (60, -2.0, "cubic", (0.4, 0, 0.6, 1)), (120, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.4, 0, 0.6, 1)), (45, 0.032, "cubic", (0.4, 0, 0.6, 1)), (90, -0.025, "cubic", (0.4, 0, 0.6, 1)), (120, 0.0, "linear", None)],
     )
+    # Phase-locked 18f loop matching pose_speaking's exact 9f open <-> closed mouth rhythm!
     lh_speaking = make_head_anim(
-        "looney_head_speaking", 36, "loop",
-        [(0, 1.10, "cubic", (0.2, 0, 0.3, 1)), (6, 0.91, "cubic", (0.2, 0, 0.3, 1)), (12, 1.08, "cubic", (0.2, 0, 0.3, 1)), (18, 0.92, "cubic", (0.2, 0, 0.3, 1)), (24, 1.11, "cubic", (0.2, 0, 0.3, 1)), (30, 0.93, "cubic", (0.2, 0, 0.3, 1)), (36, 1.10, "linear", None)],
-        [(0, 0.91, "cubic", (0.2, 0, 0.3, 1)), (6, 1.11, "cubic", (0.2, 0, 0.3, 1)), (12, 0.93, "cubic", (0.2, 0, 0.3, 1)), (18, 1.10, "cubic", (0.2, 0, 0.3, 1)), (24, 0.90, "cubic", (0.2, 0, 0.3, 1)), (30, 1.09, "cubic", (0.2, 0, 0.3, 1)), (36, 0.91, "linear", None)],
-        [(0, 4.2, "cubic", (0.2, 0, 0.3, 1)), (6, -5.4, "cubic", (0.2, 0, 0.3, 1)), (12, 3.6, "cubic", (0.2, 0, 0.3, 1)), (18, -4.8, "cubic", (0.2, 0, 0.3, 1)), (24, 4.6, "cubic", (0.2, 0, 0.3, 1)), (30, -4.2, "cubic", (0.2, 0, 0.3, 1)), (36, 4.2, "linear", None)],
-        [(0, -0.04, "cubic", (0.3, 0, 0.5, 1)), (12, 0.05, "cubic", (0.3, 0, 0.5, 1)), (24, -0.05, "cubic", (0.3, 0, 0.5, 1)), (36, -0.04, "linear", None)],
+        "looney_head_speaking", 18, "loop",
+        [(0, 0.90, "cubic", (0.2, 0, 0.3, 1)), (9, 1.11, "cubic", (0.2, 0, 0.3, 1)), (18, 0.90, "linear", None)],
+        [(0, 1.13, "cubic", (0.2, 0, 0.3, 1)), (9, 0.90, "cubic", (0.2, 0, 0.3, 1)), (18, 1.13, "linear", None)],
+        [(0, -7.5, "cubic", (0.2, 0, 0.3, 1)), (9, 5.5, "cubic", (0.2, 0, 0.3, 1)), (18, -7.5, "linear", None)],
+        [(0, -0.055, "cubic", (0.3, 0, 0.5, 1)), (9, 0.055, "cubic", (0.3, 0, 0.5, 1)), (18, -0.055, "linear", None)],
     )
     lh_shocked = make_head_anim(
         "looney_head_shocked", 48, "loop",
@@ -2855,13 +2856,25 @@ def main() -> None:
         [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
         [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
     )
+    # Sustained shocked pose: hat & glasses leap UP (-54px / -52px) and stay perched clear of bulging eyes!
+    acc_shocked_hold = make_acc_anim(
+        "looney_acc_shocked", 42, "oneShot",
+        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -52.0, "cubic", (0.4, 0, 0.6, 1)), (16, -46.0, "cubic", (0.7, 0, 0.9, 1)), (26, -26.0, "elastic", (1, 1.05, 0.34)), (42, -26.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.28, "cubic", (0.4, 0, 0.6, 1)), (16, 0.24, "cubic", (0.6, 0, 0.8, 1)), (26, 0.16, "elastic", (1, 0.95, 0.34)), (42, 0.16, "linear", None)],
+        [(0, 0.86, "cubic", (0.1, 0, 0.2, 1)), (10, 1.16, "cubic", (0.4, 0, 0.6, 1)), (26, 1.02, "elastic", (1, 1.0, 0.34)), (42, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -56.0, "cubic", (0.1, 0, 0.2, 1)), (16, -52.0, "cubic", (0.4, 0, 0.6, 1)), (28, -46.0, "elastic", (1, 1.05, 0.34)), (42, -46.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.24, "cubic", (0.4, 0, 0.6, 1)), (16, 0.20, "cubic", (0.6, 0, 0.8, 1)), (28, 0.16, "elastic", (1, 0.95, 0.34)), (42, 0.16, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -9.0, "elastic", (1, 1.1, 0.30)), (32, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.16, "elastic", (1, 1.0, 0.30)), (32, 0.0, "linear", None)],
+    )
+    # One-shot loseWince trigger: pops hat & glasses UP (-52px / -54px) and snaps back cleanly to neutral!
     acc_pop = make_acc_anim(
         "looney_acc_pop", 42, "oneShot",
-        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -46.0, "cubic", (0.4, 0, 0.6, 1)), (16, -44.0, "cubic", (0.7, 0, 0.9, 1)), (23, 5.0, "elastic", (1, 1.15, 0.30)), (42, 0.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.26, "cubic", (0.4, 0, 0.6, 1)), (16, 0.22, "cubic", (0.6, 0, 0.8, 1)), (23, -0.08, "elastic", (1, 1.0, 0.32)), (42, 0.0, "linear", None)],
-        [(0, 0.86, "cubic", (0.1, 0, 0.2, 1)), (10, 1.16, "cubic", (0.4, 0, 0.6, 1)), (23, 0.82, "elastic", (1, 1.1, 0.32)), (42, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (6, 12.0, "elastic", (1, 1.1, 0.32)), (30, 0.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (6, -0.15, "elastic", (1, 1.0, 0.32)), (30, 0.0, "linear", None)],
+        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -52.0, "cubic", (0.4, 0, 0.6, 1)), (16, -48.0, "cubic", (0.7, 0, 0.9, 1)), (24, 5.0, "elastic", (1, 1.15, 0.30)), (42, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.28, "cubic", (0.4, 0, 0.6, 1)), (16, 0.24, "cubic", (0.6, 0, 0.8, 1)), (24, -0.08, "elastic", (1, 1.0, 0.32)), (42, 0.0, "linear", None)],
+        [(0, 0.86, "cubic", (0.1, 0, 0.2, 1)), (10, 1.16, "cubic", (0.4, 0, 0.6, 1)), (24, 0.84, "elastic", (1, 1.1, 0.32)), (42, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -56.0, "cubic", (0.1, 0, 0.2, 1)), (16, -52.0, "cubic", (0.4, 0, 0.6, 1)), (26, 3.0, "elastic", (1, 1.05, 0.34)), (42, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.24, "cubic", (0.4, 0, 0.6, 1)), (16, 0.20, "cubic", (0.6, 0, 0.8, 1)), (26, -0.06, "elastic", (1, 0.95, 0.34)), (42, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -9.0, "elastic", (1, 1.1, 0.30)), (32, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.16, "elastic", (1, 1.0, 0.30)), (32, 0.0, "linear", None)],
     )
@@ -2934,6 +2947,7 @@ def main() -> None:
 
     st_acc_neu = ET.SubElement(acc_layer, "AnimationState", {"x": "220", "y": "0", "animationId": acc_neutral.get("id"), "id": ids.next()})
     st_acc_pop = ET.SubElement(acc_layer, "AnimationState", {"x": "460", "y": "0", "animationId": acc_pop.get("id"), "id": ids.next()})
+    st_acc_shk = ET.SubElement(acc_layer, "AnimationState", {"x": "460", "y": "300", "animationId": acc_shocked_hold.get("id"), "id": ids.next()})
     st_acc_tip = ET.SubElement(acc_layer, "AnimationState", {"x": "700", "y": "0", "animationId": acc_tip.get("id"), "id": ids.next()})
     st_acc_jlt = ET.SubElement(acc_layer, "AnimationState", {"x": "940", "y": "0", "animationId": acc_jolt.get("id"), "id": ids.next()})
     st_acc_drp = ET.SubElement(acc_layer, "AnimationState", {"x": "220", "y": "160", "animationId": acc_droop.get("id"), "id": ids.next()})
@@ -2947,10 +2961,10 @@ def main() -> None:
         ("idle", st_acc_neu),
         ("speaking", st_acc_flt),
         ("dancing", st_acc_flt),
+        ("victorious", st_acc_flt),
         ("smug", st_acc_smg),
         ("deadlock", st_acc_dlk),
-        ("shocked", st_acc_pop),
-        ("victorious", st_acc_tip),
+        ("shocked", st_acc_shk),
         ("defeated", st_acc_drp),
     ):
         tr = make_transition(acc_any, st.get("id"), ids, duration=50)  # type: ignore[arg-type]
@@ -2969,6 +2983,170 @@ def main() -> None:
         make_vm_cond(tr, f"{cand_vm_id}-{prop_id}", ids, is_trigger=True)
         make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
         make_transition(target_st, st_acc_neu.get("id"), ids, duration=60, exit_time=100)  # type: ignore[arg-type]
+
+    # 9. Hand-inked 1920s Vaudeville Walking Cane prop on `R_Wrist` + disjoint `VaudevilleCaneLayer`
+    r_wrist = find_by_name(candidate_ab, "Bone", "R_Wrist")
+    cane_node_id = ids.next()
+    cane_node = ET.SubElement(
+        r_wrist,
+        "Node",
+        {
+            "x": "24.0",
+            "y": "4.0",
+            "rotation": "-1.25",
+            "opacity": "0.0",
+            "name": "VaudevilleCaneProp",
+            "id": cane_node_id,
+        },
+    )
+    # Polished ebony shaft (wide enough to read unmistakably on mobile + bold 1920s ink stroke)
+    add_polygon_shape(
+        cane_node,
+        "CaneShaft",
+        [(-6.5, -14.0), (6.5, -14.0), (4.5, 162.0), (-4.5, 162.0)],
+        ids,
+        fill_color="FF281B14",
+        stroke_color="FF120B07",
+        stroke_width=3.6,
+    )
+    # Warm specular mahogany sheen strip along shaft
+    add_polygon_shape(
+        cane_node,
+        "CaneSheen",
+        [(-2.4, -4.0), (0.8, -4.0), (0.4, 146.0), (-1.8, 146.0)],
+        ids,
+        fill_color="FF6E503B",
+        stroke_color=None,
+    )
+    # Burnished brass collar band right below crook
+    add_polygon_shape(
+        cane_node,
+        "CaneCollar",
+        [(-8.0, -16.0), (8.0, -16.0), (7.5, -4.0), (-7.5, -4.0)],
+        ids,
+        fill_color="FFEAB848",
+        stroke_color="FF120B07",
+        stroke_width=3.0,
+    )
+    # Ornate curved brass vaudeville J-crook handle
+    add_polygon_shape(
+        cane_node,
+        "CaneBrassCrook",
+        [
+            (-7.0, -14.0), (-7.0, -40.0), (-4.0, -54.0), (8.0, -60.0),
+            (22.0, -57.0), (31.0, -46.0), (32.0, -30.0), (24.0, -24.0),
+            (18.0, -29.0), (19.0, -41.0), (13.0, -46.0), (6.0, -44.0),
+            (6.0, -14.0),
+        ],
+        ids,
+        fill_color="FFF2C556",
+        stroke_color="FF120B07",
+        stroke_width=3.6,
+    )
+    # Bright cream-gold highlight on crook crest
+    add_polygon_shape(
+        cane_node,
+        "CaneCrookGlint",
+        [(-1.0, -48.0), (8.0, -54.0), (19.0, -51.0), (23.0, -44.0)],
+        ids,
+        fill_color=None,
+        stroke_color="FFFFF4C2",
+        stroke_width=3.0,
+        closed=False,
+    )
+    # Gleaming brass ferrule tip
+    add_polygon_shape(
+        cane_node,
+        "CaneFerrule",
+        [(-5.0, 146.0), (5.0, 146.0), (4.0, 174.0), (-4.0, 174.0)],
+        ids,
+        fill_color="FFEAB848",
+        stroke_color="FF120B07",
+        stroke_width=3.2,
+    )
+    # Crisp 4-point brass sparkle star beside the crook handle
+    add_polygon_shape(
+        cane_node,
+        "CaneStarGlint",
+        [
+            (32.0, -66.0), (35.5, -56.5), (45.0, -53.0), (35.5, -49.5),
+            (32.0, -40.0), (28.5, -49.5), (19.0, -53.0), (28.5, -56.5),
+        ],
+        ids,
+        fill_color="FFFFEE9E",
+        stroke_color="FF120B07",
+        stroke_width=2.2,
+    )
+
+    cane_hidden_id = ids.next()
+    cane_hidden = ET.SubElement(
+        candidate_ab,
+        "LinearAnimation",
+        {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "cane_hidden", "id": cane_hidden_id},
+    )
+    add_double_track(cane_hidden, cane_node_id, 18, [(0, 0.0, "hold", None)], ids)
+    add_double_track(cane_hidden, cane_node_id, 15, [(0, -1.25, "hold", None)], ids)
+
+    cane_shown_id = ids.next()
+    cane_shown = ET.SubElement(
+        candidate_ab,
+        "LinearAnimation",
+        {"fps": "60", "duration": "84", "loopValue": "loop", "name": "cane_shown", "id": cane_shown_id},
+    )
+    add_double_track(cane_shown, cane_node_id, 18, [(0, 1.0, "hold", None), (84, 1.0, "hold", None)], ids)
+    add_double_track(
+        cane_shown,
+        cane_node_id,
+        15,
+        [
+            (0, -1.25, "cubic", (0.25, 0, 0.45, 1)),
+            (18, -0.32, "cubic", (0.25, 0, 0.45, 1)),
+            (44, -2.18, "cubic", (0.25, 0, 0.45, 1)),
+            (66, -0.58, "cubic", (0.25, 0, 0.45, 1)),
+            (84, -1.25, "linear", None),
+        ],
+        ids,
+    )
+
+    celeb_enum = find_by_name(root, "DataEnumCustom", "CelebrationKind")
+    celeb_val_ids = {
+        v.get("key"): v.get("id")
+        for v in celeb_enum.findall("DataEnumValue")
+        if v.get("key") and v.get("id")
+    }
+    cand_celeb_prop = find_by_name(cand_vm, "ViewModelPropertyEnumCustom", "celebration").get("id")
+    assert cand_celeb_prop and "vaudeville_cane_bow" in celeb_val_ids
+
+    cane_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "VaudevilleCaneLayer", "id": ids.next()})
+    cane_entry = ET.SubElement(cane_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    ET.SubElement(cane_layer, "AnyState", {"x": "0", "y": "-140", "id": ids.next()})
+    ET.SubElement(cane_layer, "ExitState", {"x": "520", "y": "-140", "id": ids.next()})
+
+    st_cane_hide = ET.SubElement(
+        cane_layer, "AnimationState", {"x": "220", "y": "0", "animationId": cane_hidden_id, "id": ids.next()}
+    )
+    st_cane_show = ET.SubElement(
+        cane_layer, "AnimationState", {"x": "480", "y": "0", "animationId": cane_shown_id, "id": ids.next()}
+    )
+    make_transition(cane_entry, st_cane_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+
+    tr_show = make_transition(st_cane_hide, st_cane_show.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_show, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["victorious"])
+    make_vm_cond(
+        tr_show,
+        f"{cand_vm_id}-{cand_celeb_prop}",
+        ids,
+        enum_val_id=celeb_val_ids["vaudeville_cane_bow"],
+    )
+
+    for other_pose, other_pid in pose_value_ids.items():
+        if other_pose != "victorious":
+            tr_hide_p = make_transition(st_cane_show, st_cane_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+            make_vm_cond(tr_hide_p, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=other_pid)
+    for other_celeb, other_cid in celeb_val_ids.items():
+        if other_celeb != "vaudeville_cane_bow":
+            tr_hide_c = make_transition(st_cane_show, st_cane_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+            make_vm_cond(tr_hide_c, f"{cand_vm_id}-{cand_celeb_prop}", ids, enum_val_id=other_cid)
 
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)

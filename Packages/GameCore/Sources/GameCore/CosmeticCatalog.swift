@@ -224,7 +224,7 @@ public enum CosmeticCatalog {
       unlock: .passLevel(seasonId: pass1Id, level: 1)
     ),
 
-    // MARK: 7. Hat / Bow (Free: None + 4 Classics; Season 1: Instant Fez + Levels 2, 6, 9)
+    // MARK: 7. Hat / Bow (Free: None + 4 Classics; Season 1: Instant Fez + Levels 2, 4, 6, 8, 9, 10)
     CosmeticItem(
       id: "none", slot: .hat, displayName: "Bare Head", shortLabel: "None",
       unlock: .baseFree, supportsCustomColor: false
@@ -254,8 +254,17 @@ public enum CosmeticCatalog {
       unlock: .passLevel(seasonId: pass1Id, level: 2)
     ),
     CosmeticItem(
+      id: "jazz_cloche", slot: .hat, displayName: "Velvet Jazz Cloche", shortLabel: "Cloche",
+      unlock: .passLevel(seasonId: pass1Id, level: 4)
+    ),
+    CosmeticItem(
       id: "giant_head_bow", slot: .hat, displayName: "Giant Satin Head Bow", shortLabel: "Head Bow",
       unlock: .passLevel(seasonId: pass1Id, level: 6)
+    ),
+    CosmeticItem(
+      id: "surreal_birdcage", slot: .hat, displayName: "Gilded Songbird Cage",
+      shortLabel: "Birdcage",
+      unlock: .passLevel(seasonId: pass1Id, level: 8)
     ),
     CosmeticItem(
       id: "feather_fascinator", slot: .hat, displayName: "Feather Fascinator",
@@ -292,7 +301,7 @@ public enum CosmeticCatalog {
       unlock: .passLevel(seasonId: pass1Id, level: 7)
     ),
 
-    // MARK: 9. Lapel (Free: None + Carnation; Season 1: Levels 5, 8, 11)
+    // MARK: 9. Lapel (Free: None + Carnation; Season 1: Levels 2, 5, 8, 9, 11)
     CosmeticItem(
       id: "none", slot: .lapel, displayName: "Plain Lapel", shortLabel: "None",
       unlock: .baseFree, supportsCustomColor: false
@@ -300,6 +309,11 @@ public enum CosmeticCatalog {
     CosmeticItem(
       id: "carnation", slot: .lapel, displayName: "Silk Carnation", shortLabel: "Carnation",
       unlock: .baseFree
+    ),
+    CosmeticItem(
+      id: "brass_monocle_fob", slot: .lapel, displayName: "Pocket Watch Fob",
+      shortLabel: "Watch Fob",
+      unlock: .passLevel(seasonId: pass1Id, level: 2)
     ),
     CosmeticItem(
       id: "crescent_moon", slot: .lapel, displayName: "Crescent Moon Pin", shortLabel: "Moon Pin",
@@ -330,6 +344,11 @@ public enum CosmeticCatalog {
       unlock: .baseFree
     ),
     EmoteItem(
+      id: "victorious_cakewalk", slot: .celebration, displayName: "Gilded Cakewalk",
+      shortLabel: "Cakewalk",
+      unlock: .passLevel(seasonId: pass1Id, level: 3)
+    ),
+    EmoteItem(
       id: "hat_flourish", slot: .celebration, displayName: "Statesman Hat Flourish",
       shortLabel: "Hat Tip",
       unlock: .passLevel(seasonId: pass1Id, level: 6)
@@ -350,6 +369,11 @@ public enum CosmeticCatalog {
       id: "dramatic_faint", slot: .reaction, displayName: "Dramatic Opera Swoon",
       shortLabel: "Swoon",
       unlock: .passInstant(seasonId: pass1Id)
+    ),
+    EmoteItem(
+      id: "steam_kettle", slot: .reaction, displayName: "Teakettle Blowoff",
+      shortLabel: "Blowoff",
+      unlock: .passLevel(seasonId: pass1Id, level: 4)
     ),
     EmoteItem(
       id: "monocle_pop", slot: .reaction, displayName: "Triple Monocle Pop",

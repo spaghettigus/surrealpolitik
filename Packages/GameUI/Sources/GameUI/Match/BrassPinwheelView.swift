@@ -857,16 +857,20 @@ public struct BrassPinwheelView: View {
     isStacked: Bool
   ) -> CGPoint {
     let outerArcRadius = radius + 11.5
-    let sideCenterX = 0.785 * outerArcRadius + 5 + Self.sideSealSpan * 0.5
+    let sideY = outerArcRadius * (isStacked ? 0.74 : 0.66)
+    let sealHalfHeight: CGFloat = isStacked ? 20.0 : 11.0
+    let yTop = max(0, sideY - sealHalfHeight)
+    let chordAtTop = sqrt(max(0, outerArcRadius * outerArcRadius - yTop * yTop))
+    let sideCenterX = chordAtTop + 5 + Self.sideSealSpan * 0.5
     switch ideology {
     case .radical:
       return CGPoint(x: -(radius * 0.60), y: -(radius + (isStacked ? 21 : 16)))
     case .reactionary:
       return CGPoint(x: radius * 0.60, y: -(radius + (isStacked ? 21 : 16)))
     case .liberal:
-      return CGPoint(x: -sideCenterX, y: radius * 0.62)
+      return CGPoint(x: -sideCenterX, y: sideY)
     case .conservative:
-      return CGPoint(x: sideCenterX, y: radius * 0.62)
+      return CGPoint(x: sideCenterX, y: sideY)
     case .moderate:
       return CGPoint(x: 0, y: radius + (isStacked ? 23 : 17))
     }
@@ -1064,7 +1068,7 @@ public struct BrassPinwheelView: View {
     against ideology: Ideology,
     isLocked: Bool
   ) -> String {
-    if isLocked { return "rival locked, cannot pick this turn" }
+    if isLocked { return "rival locked, rival cannot pick this" }
     return focused.defeats(ideology)
       ? "your focused pick wins against this"
       : "your focused pick loses to this"

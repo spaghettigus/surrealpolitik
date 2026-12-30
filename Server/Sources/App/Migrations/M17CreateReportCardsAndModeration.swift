@@ -36,7 +36,8 @@ public struct M17CreateReportCardsAndModeration: SQLMigration {
       reported_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       reason           text NOT NULL
         CONSTRAINT player_reports_reason_ck CHECK (reason IN ('inappropriate_username','abusive_behavior','cheating')),
-      details          text,
+      details          text
+        CONSTRAINT player_reports_details_len_ck CHECK (details IS NULL OR char_length(details) <= 1000),
       created_at       timestamptz NOT NULL,
       CONSTRAINT player_reports_no_self CHECK (reporter_user_id IS NULL OR reporter_user_id <> reported_user_id),
       CONSTRAINT player_reports_unique_pair_reason UNIQUE (reporter_user_id, reported_user_id, reason)

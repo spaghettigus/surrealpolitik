@@ -200,7 +200,9 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
 
   /// Side by side, so that whichever is stuck does not use up the others' time.
   private func drain() async {
-    let busy = await matchmaker.waitingUsers.union(registry.seatedUsers)
+    let busy = await matchmaker.waitingUsers
+      .union(registry.seatedUsers)
+      .union(rematchCoordinator.waitingUsers)
     await connections.closeAll(code: .serverDraining, except: busy)
     await withTaskGroup {
       [matchmaker, rematchCoordinator, orphanSweep, listener, registry, revocationOutbox] group in

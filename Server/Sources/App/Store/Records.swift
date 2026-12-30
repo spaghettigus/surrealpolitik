@@ -193,6 +193,7 @@ public struct PersistedMatchBundle: Sendable, Equatable {
   public var seriesGame: Int
   public var stakesMultiplier: Int
   public var isComputerMatch: Bool
+  public var seriesState: RematchSeriesState?
   public var outcome: MatchOutcome?
   public var endReason: MatchEndReason?
   public var players: [PersistedMatchPlayer]
@@ -204,6 +205,7 @@ public struct PersistedMatchBundle: Sendable, Equatable {
     stageHostSeat: PlayerSeat?,
     seriesId: UUID? = nil, seriesGame: Int = 1, stakesMultiplier: Int = 1,
     isComputerMatch: Bool = false,
+    seriesState: RematchSeriesState? = nil,
     outcome: MatchOutcome?, endReason: MatchEndReason?,
     players: [PersistedMatchPlayer], turns: [PersistedMatchTurn]
   ) {
@@ -221,6 +223,7 @@ public struct PersistedMatchBundle: Sendable, Equatable {
     self.seriesGame = seriesGame
     self.stakesMultiplier = stakesMultiplier
     self.isComputerMatch = isComputerMatch
+    self.seriesState = seriesState
     self.outcome = outcome
     self.endReason = endReason
     self.players = players
@@ -367,7 +370,7 @@ public struct UserQueueInfo: Sendable, Equatable {
   public let consentVersion: Int?
   public let rating: Int
   public let seasonComputerNetGain: Int
-  public let queueCooldownUntil: Date?
+  public let cooldownRemainingSeconds: Int?
   public let blockedUserIds: Set<UUID>
 
   public init(
@@ -375,14 +378,14 @@ public struct UserQueueInfo: Sendable, Equatable {
     consentVersion: Int?,
     rating: Int,
     seasonComputerNetGain: Int = 0,
-    queueCooldownUntil: Date? = nil,
+    cooldownRemainingSeconds: Int? = nil,
     blockedUserIds: Set<UUID> = []
   ) {
     self.username = username
     self.consentVersion = consentVersion
     self.rating = rating
     self.seasonComputerNetGain = seasonComputerNetGain
-    self.queueCooldownUntil = queueCooldownUntil
+    self.cooldownRemainingSeconds = cooldownRemainingSeconds
     self.blockedUserIds = blockedUserIds
   }
 }

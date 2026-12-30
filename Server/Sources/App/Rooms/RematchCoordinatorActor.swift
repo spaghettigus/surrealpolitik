@@ -52,6 +52,14 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
     }
   }
 
+  private struct LaunchingSession {
+    let p1UserId: UUID
+    let p2UserId: UUID
+    let p1ConnId: UUID
+    let p2ConnId: UUID
+    var departed: Set<UUID> = []
+  }
+
   private let store: any MatchStore
   private let registry: RoomRegistry<C>
   private let clock: C
@@ -62,7 +70,18 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
 
   private var sessions: [UUID: Session] = [:]
   private var sessionByUser: [UUID: UUID] = [:]
+  private var launching: [UUID: LaunchingSession] = [:]
   private var isDraining = false
+
+  /// Everyone currently waiting in a rematch window or mid-launch.
+  public var waitingUsers: Set<UUID> {
+    var users = Set(sessionByUser.keys)
+    for entry in launching.values {
+      users.insert(entry.p1UserId)
+      users.insert(entry.p2UserId)
+    }
+    return users
+  }
 
   public init(
     store: any MatchStore,
@@ -131,11 +150,49 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
   }
 
   public func handleDisconnect(userId: UUID, connectionId: UUID) async {
+    markLaunchingDeparture(userId: userId, connectionId: connectionId)
     await cancelForDeparture(userId: userId, connectionId: connectionId, reason: .opponentLeft)
   }
 
   public func handleJoinQueue(userId: UUID, connectionId: UUID) async {
-    await cancelForDeparture(userId: userId, connectionId: connectionId, reason: .opponentDeclined)
+    markLaunchingDeparture(userId: userId, connectionId: connectionId)
+    await cancelForDeparture(
+      userId: userId, connectionId: connectionId, reason: .opponentDeclined)
+  }
+
+  /// Cancels any active or in-flight rematch session involving `userId` (e.g. consent withdrawal,
+  /// account deletion, or block) and closes idle sockets after sending `.rematchUnavailable`.
+  public func cancelUser(_ userId: UUID, reason: WireRematchUnavailableReason) async {
+    for (matchId, var entry) in launching
+    where entry.p1UserId == userId || entry.p2UserId == userId {
+      entry.departed.insert(userId)
+      launching[matchId] = entry
+    }
+    guard let matchId = sessionByUser[userId],
+      let session = removeSession(matchId)
+    else { return }
+    await notifyAndCloseIdle(session.p1.channel, reason: reason)
+    await notifyAndCloseIdle(session.p2.channel, reason: reason)
+  }
+
+  /// Cancels a rematch session only if `userA` and `userB` are currently paired in the same window.
+  public func cancelPairIfMatching(
+    _ userA: UUID, _ userB: UUID, reason: WireRematchUnavailableReason
+  ) async {
+    for (matchId, var entry) in launching {
+      let pair: Set<UUID> = [entry.p1UserId, entry.p2UserId]
+      if pair == [userA, userB] {
+        entry.departed.insert(userA)
+        entry.departed.insert(userB)
+        launching[matchId] = entry
+      }
+    }
+    guard let matchId = sessionByUser[userA],
+      sessionByUser[userB] == matchId,
+      let session = removeSession(matchId)
+    else { return }
+    await notifyAndCloseIdle(session.p1.channel, reason: reason)
+    await notifyAndCloseIdle(session.p2.channel, reason: reason)
   }
 
   public func drain() async {
@@ -145,13 +202,23 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
     sessionByUser = [:]
     for session in active {
       session.timerTask?.cancel()
-      let msg = ServerMessage.rematchUnavailable(RematchUnavailable(reason: .expired))
-      await session.p1.channel.send(msg)
-      await session.p2.channel.send(msg)
+      await notifyAndCloseIdle(session.p1.channel, reason: .expired, closeCode: .serverDraining)
+      await notifyAndCloseIdle(session.p2.channel, reason: .expired, closeCode: .serverDraining)
     }
   }
 
   // MARK: - Internal
+
+  private func markLaunchingDeparture(userId: UUID, connectionId: UUID) {
+    for (matchId, var entry) in launching {
+      if (entry.p1UserId == userId && entry.p1ConnId == connectionId)
+        || (entry.p2UserId == userId && entry.p2ConnId == connectionId)
+      {
+        entry.departed.insert(userId)
+        launching[matchId] = entry
+      }
+    }
+  }
 
   private func handleOfferOrAccept(
     userId: UUID, connectionId: UUID, channel: any OutboundChannel
@@ -165,7 +232,7 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
       return
     }
 
-    session.offeredBy.insert(seat)
+    guard session.offeredBy.insert(seat).inserted else { return }
     if session.offeredBy.count == 2 {
       // Atomically remove session and cancel timer BEFORE any await so concurrent clicks/expiry
       // cannot launch a duplicate game.
@@ -191,15 +258,51 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
   }
 
   private func launchNextGame(_ session: Session) async {
+    launching[session.matchId] = LaunchingSession(
+      p1UserId: session.p1.userId,
+      p2UserId: session.p2.userId,
+      p1ConnId: session.p1.channel.id,
+      p2ConnId: session.p2.channel.id
+    )
+    defer { launching[session.matchId] = nil }
+
     do {
       if try await store.areUsersBlocked(session.p1.userId, session.p2.userId) {
-        let msg = ServerMessage.rematchUnavailable(RematchUnavailable(reason: .notEligible))
-        await session.p1.channel.send(msg)
-        await session.p2.channel.send(msg)
+        await notifyAndCloseIdle(session.p1.channel, reason: .notEligible)
+        await notifyAndCloseIdle(session.p2.channel, reason: .notEligible)
         return
       }
+
+      // Re-verify cosmetic ownership for both seats before launching the next game.
+      for snap in [session.p1, session.p2] {
+        let lib = try await store.loadUserPassLibrary(userId: snap.userId)
+        let entitlements = lib.entitlementsBySeason
+        let unownedLook = snap.look.unownedPartReasons(entitlements: entitlements)
+        let unownedStage = snap.stageLook.unownedStageReasons(entitlements: entitlements)
+        if !unownedLook.isEmpty || !unownedStage.isEmpty {
+          await notifyAndCloseIdle(session.p1.channel, reason: .notEligible)
+          await notifyAndCloseIdle(session.p2.channel, reason: .notEligible)
+          return
+        }
+      }
+
       let p1Rating = try await store.loadUserRating(userId: session.p1.userId) ?? 1_200
       let p2Rating = try await store.loadUserRating(userId: session.p2.userId) ?? 1_200
+
+      // Abort cleanly if either player disconnected/cancelled or the server started draining.
+      let departedBeforeCreate = launching[session.matchId]?.departed ?? []
+      if isDraining || !departedBeforeCreate.isEmpty {
+        let reason: WireRematchUnavailableReason = isDraining ? .expired : .opponentLeft
+        let closeCode: WireCloseCode = isDraining ? .serverDraining : .roomMoved
+        if !departedBeforeCreate.contains(session.p1.userId) {
+          await notifyAndCloseIdle(session.p1.channel, reason: reason, closeCode: closeCode)
+        }
+        if !departedBeforeCreate.contains(session.p2.userId) {
+          await notifyAndCloseIdle(session.p2.channel, reason: reason, closeCode: closeCode)
+        }
+        return
+      }
+
       let schedule = drawSchedule(session.rules, Set(session.nextSeries.usedPromptIds))
       let p1Player = NewMatchPlayer(
         userId: session.p1.userId,
@@ -228,11 +331,19 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
         stageLooks: (session.p1.stageLook, session.p2.stageLook),
         seriesState: session.nextSeries
       )
+
+      // If either player departed while `createRoom` was in flight, detach their dead channel.
+      let departedAfterCreate = launching[session.matchId]?.departed ?? []
+      if departedAfterCreate.contains(session.p1.userId) {
+        await registry.detach(userId: session.p1.userId, connectionId: session.p1.channel.id)
+      }
+      if departedAfterCreate.contains(session.p2.userId) {
+        await registry.detach(userId: session.p2.userId, connectionId: session.p2.channel.id)
+      }
     } catch {
       logger.warning("Could not launch rematch for series \(session.nextSeries.seriesId): \(error)")
-      let msg = ServerMessage.rematchUnavailable(RematchUnavailable(reason: .notEligible))
-      await session.p1.channel.send(msg)
-      await session.p2.channel.send(msg)
+      await notifyAndCloseIdle(session.p1.channel, reason: .notEligible)
+      await notifyAndCloseIdle(session.p2.channel, reason: .notEligible)
     }
   }
 
@@ -245,14 +356,22 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
     else { return }
     _ = removeSession(matchId)
     let opponent = session.snapshot(for: seat.opponent)
-    await opponent.channel.send(.rematchUnavailable(RematchUnavailable(reason: reason)))
+    await notifyAndCloseIdle(opponent.channel, reason: reason)
   }
 
   private func expire(matchId: UUID) async {
     guard let session = removeSession(matchId) else { return }
-    let msg = ServerMessage.rematchUnavailable(RematchUnavailable(reason: .expired))
-    await session.p1.channel.send(msg)
-    await session.p2.channel.send(msg)
+    await notifyAndCloseIdle(session.p1.channel, reason: .expired)
+    await notifyAndCloseIdle(session.p2.channel, reason: .expired)
+  }
+
+  private func notifyAndCloseIdle(
+    _ channel: any OutboundChannel,
+    reason: WireRematchUnavailableReason,
+    closeCode: WireCloseCode = .roomMoved
+  ) async {
+    await channel.send(.rematchUnavailable(RematchUnavailable(reason: reason)))
+    await channel.close(code: closeCode)
   }
 
   @discardableResult

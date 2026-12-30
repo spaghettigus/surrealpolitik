@@ -158,7 +158,8 @@ struct Track3EngineTests {
       }
     }
 
-    // Turn 2: P1 submits -> resolves IMMEDIATELY (0ms clock advance!) via fast-forward!
+    // Turn 2: detach P2 -> P1 submits -> resolves IMMEDIATELY (0ms clock advance!) via fast-forward!
+    await match.room.detach(seat: .playerTwo, connectionId: match.p2.id)
     await match.room.submitMove(seat: .playerOne, turnIndex: 2, ideology: .liberal, clientSeq: 3)
     guard case .turnResolved(let ffResolved) = try await match.p1.next("turnResolved") else {
       throw UnexpectedMessage()
@@ -204,6 +205,112 @@ struct Track3EngineTests {
     await engine.registry.drain()
   }
 
+  @Test(
+    "Attached returning player in fast-forward is NOT locked out before grace; requestSnapshot & stale move clear fast-forward"
+  )
+  func attachedFastForwardGraceAndPresenceRecovery() async throws {
+    let engine = Engine(rules: .v4Online)
+    let match = try await engine.startMatch()
+
+    // Turn 0 & Turn 1: P2 stays attached but times out twice -> enters fast-forward.
+    for turn in 0..<2 {
+      let deadline = try #require(engine.clock.deadlines.first)
+      await match.room.submitMove(
+        seat: .playerOne, turnIndex: turn, ideology: .moderate, clientSeq: turn + 1)
+      _ = try await match.p1.next("moveAccepted")
+      engine.clock.advance(by: deadline - engine.clock.now.offset)
+      _ = try await match.p1.next("turnResolved")
+    }
+
+    // Turn 2: P2 is STILL ATTACHED. P1 submits -> must NOT resolve at 0ms!
+    await match.room.submitMove(seat: .playerOne, turnIndex: 2, ideology: .moderate, clientSeq: 3)
+    _ = try await match.p1.next("moveAccepted")
+    #expect(await match.p1.count("turnResolved") == 2)
+
+    // P2 sends requestSnapshot -> proof of active presence clears fast-forward and restores full timer!
+    await match.room.requestSnapshot(seat: .playerTwo)
+    guard case .matchSnapshot(let snap) = try await match.p2.next("matchSnapshot") else {
+      throw UnexpectedMessage()
+    }
+    #expect(snap.progress.yourFastForwardActive == false)
+
+    // Advance 4s (past 3s attachedFastForwardGrace, still well before 20s limit) -> must NOT time out!
+    engine.clock.advance(by: .seconds(4))
+    #expect(await match.p1.count("turnResolved") == 2)
+
+    // P2 submits manually -> turn 2 resolves normally!
+    await match.room.submitMove(seat: .playerTwo, turnIndex: 2, ideology: .moderate, clientSeq: 1)
+    _ = try await match.p1.next("turnResolved")
+
+    // Re-enter fast-forward on turns 3 & 4, then prove a stale move also clears fast-forward!
+    for turn in 3..<5 {
+      let deadline = try #require(engine.clock.deadlines.first)
+      await match.room.submitMove(
+        seat: .playerOne, turnIndex: turn, ideology: .moderate, clientSeq: turn + 1)
+      _ = try await match.p1.next("moveAccepted")
+      engine.clock.advance(by: deadline - engine.clock.now.offset)
+      _ = try await match.p1.next("turnResolved")
+    }
+    await match.room.submitMove(seat: .playerTwo, turnIndex: 0, ideology: .moderate, clientSeq: 99)
+    _ = try await match.p2.next("moveRejected")
+    await match.room.requestSnapshot(seat: .playerTwo)
+    guard case .matchSnapshot(let snap2) = try await match.p2.next("matchSnapshot") else {
+      throw UnexpectedMessage()
+    }
+    #expect(snap2.progress.yourFastForwardActive == false)
+
+    await engine.registry.drain()
+  }
+
+  @Test(
+    "Rematch offer dedup sends only one rematchOffer; decline, disconnect & expiry close idle channels"
+  )
+  func rematchOfferDedupAndIdleSocketTeardown() async throws {
+    let engine = Engine(rules: .v4Online, rematchWindowDuration: .seconds(30))
+    let p1 = await engine.addUser()
+    let p2 = await engine.addUser()
+
+    func openPair() async -> (FakeOutboundChannel, FakeOutboundChannel) {
+      let c1 = FakeOutboundChannel()
+      let c2 = FakeOutboundChannel()
+      let next = RematchSeriesState(
+        seriesId: UUID().uuidString.lowercased(), gameNumber: 2, p1Wins: 1)
+      let snap1 = RematchCoordinatorActor<TestClock>.SeatSnapshot(
+        userId: p1, username: "One", bases: .uniform(.moderate), look: .boarMagnate,
+        stageLook: .standardBroadsheet, channel: c1)
+      let snap2 = RematchCoordinatorActor<TestClock>.SeatSnapshot(
+        userId: p2, username: "Two", bases: .uniform(.moderate), look: .octopusDiva,
+        stageLook: .standardBroadsheet, channel: c2)
+      _ = await engine.rematchCoordinator.openWindow(
+        matchId: UUID(), rules: .v4Online, nextSeries: next, p1: snap1, p2: snap2)
+      return (c1, c2)
+    }
+
+    // 1. Repeat offerRematch from P1 sends ONLY 1 rematchOffer to P2!
+    let (o1, o2) = await openPair()
+    await engine.rematchCoordinator.offerRematch(userId: p1, connectionId: o1.id, channel: o1)
+    await engine.rematchCoordinator.offerRematch(userId: p1, connectionId: o1.id, channel: o1)
+    await engine.rematchCoordinator.offerRematch(userId: p1, connectionId: o1.id, channel: o1)
+    #expect(try await o2.next().type == "rematchOffer")
+    #expect(await o2.count("rematchOffer") == 1)
+
+    // Decline closes opponent's idle socket after rematchUnavailable
+    await engine.rematchCoordinator.declineRematch(userId: p2, connectionId: o2.id)
+    #expect(
+      try await o1.next()
+        == .rematchUnavailable(RematchUnavailable(reason: .opponentDeclined)))
+    #expect(await o1.closeCodes == [.roomMoved])
+
+    // 2. Expiry closes BOTH idle channels after rematchUnavailable(.expired)
+    let (e1, e2) = await openPair()
+    try await engine.clock.waitForSleeper(at: engine.clock.now.offset + .seconds(30))
+    engine.clock.advance(by: .seconds(30))
+    #expect(try await e1.next() == .rematchUnavailable(RematchUnavailable(reason: .expired)))
+    #expect(try await e2.next() == .rematchUnavailable(RematchUnavailable(reason: .expired)))
+    #expect(await e1.closeCodes == [.roomMoved])
+    #expect(await e2.closeCodes == [.roomMoved])
+  }
+
   // MARK: - Best-of-3 Series (1x -> Double Down 2x -> 1-1 REALPOLITIK 3x) & 24h Win-Trade Cap
 
   @Test(
@@ -215,6 +322,10 @@ struct Track3EngineTests {
 
     let p1User = await engine.addUser(rating: 1_200)
     let p2User = await engine.addUser(rating: 1_200)
+    _ = try await engine.store.grantPassEntitlement(
+      userId: p1User, seasonId: PassCatalog.activeSeasonId, ownsPass: true, ownsCompletion: true)
+    _ = try await engine.store.grantPassEntitlement(
+      userId: p2User, seasonId: PassCatalog.activeSeasonId, ownsPass: true, ownsCompletion: true)
     let p1Ch = FakeOutboundChannel()
     let p2Ch = FakeOutboundChannel()
 
@@ -468,6 +579,25 @@ struct Track3EngineTests {
     #expect(try await c1.next("matchFound").type == "matchFound")
     #expect(try await c3.next("matchFound").type == "matchFound")
     #expect(await c2.count("matchFound") == 0)
+
+    // Mid-queue block race: u4 and u5 join without blocking, then u4 blocks u5 before pairing fires!
+    let u4 = await engine.addUser(rating: 1_000)
+    let u5 = await engine.addUser(rating: 1_500)
+    let c4 = FakeOutboundChannel()
+    let c5 = FakeOutboundChannel()
+    await engine.join(u4, on: c4)
+    await engine.join(u5, on: c5)
+    _ = try await c4.next("queueStatus")
+    _ = try await c5.next("queueStatus")
+    // Block occurs while both are already queued (stale tickets don't know about the block yet!)
+    try await engine.store.blockPlayer(blockerId: u4, blockedId: u5)
+    // Widen bracket so pairWaiting() attempts to pair u4 and u5 -> createMatch re-check must abort!
+    await engine.matchmaker.start()
+    engine.clock.advance(by: .seconds(120))
+    try await Task.sleep(for: .milliseconds(30))
+    #expect(await c4.count("matchFound") == 0)
+    #expect(await c5.count("matchFound") == 0)
+
     await engine.matchmaker.drain()
     await engine.registry.drain()
   }
@@ -617,14 +747,14 @@ extension PostgresSuite {
           let h1 = HTTPHeaders([("Authorization", "Bearer \(token1)")])
 
           // Play 1 completed human match -> < 10 matches hides tendencies on profile!
-          func playCompletedHumanMatch() async throws {
+          func playCompletedHumanMatch(against opponent: UUID) async throws {
             var r = try await Room(
-              store: runtime.store, input: Fixtures.input(u1, u2, rules: .legacyV3Online))
+              store: runtime.store, input: Fixtures.input(opponent, u2, rules: .legacyV3Online))
             while !r.state.isFinished {
               _ = try await r.turn(.moderate, r.state.history.isEmpty ? .conservative : .moderate)
             }
           }
-          try await playCompletedHumanMatch()
+          try await playCompletedHumanMatch(against: u1)
 
           // GET /v1/stats/me
           try await app.testing().test(.GET, "v1/stats/me", headers: h1) { res async throws in
@@ -666,8 +796,11 @@ extension PostgresSuite {
             #expect(err.code == .playerNotFound)
           }
 
-          // Play 9 more completed human matches (total 10) -> tendencies unlocked!
-          for _ in 0..<9 { try await playCompletedHumanMatch() }
+          // Play 9 more rated human matches against distinct opponents (total 10) -> tendencies unlocked!
+          for _ in 0..<9 {
+            let freshOpp = try await insertUser(elo: 1_200, on: sql)
+            try await playCompletedHumanMatch(against: freshOpp)
+          }
           try await app.testing().test(
             .GET, "v1/players/\(u2.uuidString)/profile", headers: h1
           ) { res async throws in
@@ -769,6 +902,572 @@ extension PostgresSuite {
             #expect(try row.decode(column: "n", as: Int.self) == 0)
           }
           _ = token2
+        })
+    }
+
+    @Test(
+      "Real Postgres Best-of-3 series (1x -> 2x with takeover -> 3x), NULL Game 1 series_id, exact deltas & 24h unrated cap"
+    )
+    func postgresBestOfThreeSeriesTakeoverAnd24hCap() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(database: { app.db(.psql) })
+        let reportStore = PostgresLeagueReportStore(database: { app.db(.reports) })
+        let clock = TestClock()
+        let config = ConnectionConfig()
+        let logger = Logger(label: "track3-pg-series")
+        let registry1 = RoomRegistry(
+          store: store, clock: clock, config: config, instanceId: UUID(), logger: logger)
+        let rematch1 = RematchCoordinatorActor(
+          store: store, registry: registry1, clock: clock, logger: logger,
+          windowDuration: .seconds(30))
+        await registry1.setRematchCoordinator(rematch1)
+
+        let u1 = try await insertUser(elo: 1_200, on: sql)
+        let u2 = try await insertUser(elo: 1_200, on: sql)
+
+        // Play Game 1 with series_id = NULL (normal match) directly via store -> verify Bug #1 fix!
+        let g1Id = UUID()
+        let g1Schedule = MatchmakerSchedule.random(rules: .v4Online)
+        let g1Input = NewMatchInput(
+          matchId: g1Id, ownerInstance: UUID(), rules: .v4Online, schedule: g1Schedule,
+          playerOne: NewMatchPlayer(
+            userId: u1, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: 1_200),
+          playerTwo: NewMatchPlayer(
+            userId: u2, bases: .uniform(.moderate), look: .octopusDiva, eloBefore: 1_200),
+          seriesId: nil, seriesGame: 1, stakesMultiplier: 1, isComputerMatch: false)
+        var g1Room = try await Room(store: store, input: g1Input)
+        while !g1Room.state.isFinished {
+          _ = try await g1Room.turn(.moderate, .conservative)
+        }
+        let g1PlayedPrompts = Set(g1Room.state.history.compactMap { $0.prompt?.id })
+        #expect(!g1PlayedPrompts.isEmpty)
+
+        // Bug #1 regression: excludingSeriesId = g1Id MUST return 0 even though Game 1 has series_id = NULL!
+        let priorForSameSeries = try await store.countPriorRatedSeriesLast24h(
+          between: u1, and: u2, excludingSeriesId: g1Id)
+        #expect(priorForSameSeries == 0)
+        // Without excluding g1Id, it counts as 1 prior series!
+        let priorForNewSeries = try await store.countPriorRatedSeriesLast24h(
+          between: u1, and: u2, excludingSeriesId: UUID())
+        #expect(priorForNewSeries == 1)
+
+        // Start Game 2 (2x Double Down, series_id = g1Id), play 1 turn, then TAKEOVER on registry2!
+        let p1EloAfterG1 = try #require(await store.loadUserRating(userId: u1))
+        let p2EloAfterG1 = try #require(await store.loadUserRating(userId: u2))
+        let g2Schedule = MatchmakerSchedule.random(
+          rules: .v4Online, excludedPromptIds: g1PlayedPrompts)
+        let g2Ch1 = FakeOutboundChannel()
+        let g2Ch2 = FakeOutboundChannel()
+        let g2Series = RematchSeriesState(
+          seriesId: g1Id.uuidString.lowercased(), gameNumber: 2, p1Wins: 1, p2Wins: 0, draws: 0,
+          usedPromptIds: Array(g1PlayedPrompts))
+        let room2Initial = try await registry1.createRoom(
+          rules: .v4Online, schedule: g2Schedule,
+          playerOne: NewMatchPlayer(
+            userId: u1, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: p1EloAfterG1),
+          playerTwo: NewMatchPlayer(
+            userId: u2, bases: .uniform(.moderate), look: .octopusDiva, eloBefore: p2EloAfterG1),
+          looks: (.boarMagnate, .octopusDiva),
+          channels: (g2Ch1, g2Ch2),
+          seriesState: g2Series)
+        _ = try await g2Ch1.next("matchFound")
+        _ = try await g2Ch2.next("matchFound")
+        await room2Initial.submitMove(
+          seat: .playerOne, turnIndex: 0, ideology: .conservative, clientSeq: 1)
+        await room2Initial.submitMove(
+          seat: .playerTwo, turnIndex: 0, ideology: .moderate, clientSeq: 1)
+        _ = try await g2Ch1.next("turnResolved")
+        _ = try await g2Ch2.next("turnResolved")
+
+        // Takeover Game 2 on a fresh server instance -> verify series wins (1-0) & usedPromptIds survive!
+        let registry2 = RoomRegistry(
+          store: store, clock: clock, config: config, instanceId: UUID(), logger: logger)
+        let rematch2 = RematchCoordinatorActor(
+          store: store, registry: registry2, clock: clock, logger: logger,
+          windowDuration: .seconds(30))
+        await registry2.setRematchCoordinator(rematch2)
+        let room2Recovered = try await registry2.roomForReconnect(matchId: room2Initial.matchId)
+        #expect(room2Recovered.seats.series?.p1Wins == 1)
+        #expect(room2Recovered.seats.series?.p2Wins == 0)
+        #expect(Set(room2Recovered.seats.series?.usedPromptIds ?? []) == g1PlayedPrompts)
+
+        let r2Ch1 = FakeOutboundChannel()
+        let r2Ch2 = FakeOutboundChannel()
+        await room2Recovered.attach(seat: .playerOne, channel: r2Ch1)
+        await room2Recovered.attach(seat: .playerTwo, channel: r2Ch2)
+        _ = try await r2Ch1.next("matchSnapshot")
+        _ = try await r2Ch2.next("matchSnapshot")
+
+        // Expected EXACT 2x Elo delta for P2 winning Game 2 (24-0):
+        let expectedG2 = RatingSystem.resolveHumanMatch(
+          p1: RatingPlayerSnapshot(
+            rating: p1EloAfterG1, completedHumanMatches: 1, seasonHumanMatches: 1,
+            seasonHumanWins: 1),
+          p2: RatingPlayerSnapshot(
+            rating: p2EloAfterG1, completedHumanMatches: 1, seasonHumanMatches: 1,
+            seasonHumanWins: 0),
+          outcome: .winner(.playerTwo), endReason: .completed,
+          p1HalfPoints: 0, p2HalfPoints: 24,
+          p1Bases: .uniform(.moderate), p2Bases: .uniform(.moderate),
+          categories: g2Schedule.blocks.map(\.category),
+          stakesMultiplier: 2, priorRatedSeriesWithOpponentLast24h: 0)
+
+        var turn = 1
+        while true {
+          await room2Recovered.submitMove(
+            seat: .playerOne, turnIndex: turn, ideology: .conservative, clientSeq: turn + 1)
+          await room2Recovered.submitMove(
+            seat: .playerTwo, turnIndex: turn, ideology: .moderate, clientSeq: turn + 1)
+          guard case .turnResolved(let tr) = try await r2Ch1.next("turnResolved"),
+            case .turnResolved = try await r2Ch2.next("turnResolved")
+          else { throw UnexpectedMessage() }
+          turn += 1
+          if case .finished = tr.progress.phase { break }
+        }
+        guard case .matchFinished(let g2Fin1) = try await r2Ch1.next("matchFinished"),
+          case .matchFinished(let g2Fin2) = try await r2Ch2.next("matchFinished")
+        else { throw UnexpectedMessage() }
+
+        // Post-match series score must show 1-1 & REALPOLITIK unlocked, with EXACT 2x delta!
+        #expect(g2Fin1.series?.yourWins == 1)
+        #expect(g2Fin1.series?.opponentWins == 1)
+        #expect(g2Fin1.series?.nextAvailableStage == .realpolitik)
+        #expect(g2Fin2.series?.yourWins == 1)
+        #expect(g2Fin2.series?.opponentWins == 1)
+        #expect(g2Fin2.series?.nextAvailableStage == .realpolitik)
+        #expect(g2Fin2.yourRating?.after == expectedG2.playerTwo.after)
+        #expect(g2Fin1.yourRating?.after == expectedG2.playerOne.after)
+
+        // Launch Game 3 (REALPOLITIK 3x) via rematch2!
+        await rematch2.offerRematch(userId: u2, connectionId: r2Ch2.id, channel: r2Ch2)
+        _ = try await r2Ch1.next("rematchOffer")
+        await rematch2.acceptRematch(userId: u1, connectionId: r2Ch1.id, channel: r2Ch1)
+        guard case .matchFound(let g3Found) = try await r2Ch1.next("matchFound"),
+          case .matchFound = try await r2Ch2.next("matchFound")
+        else { throw UnexpectedMessage() }
+        #expect(g3Found.setup.series?.stakesMultiplier == 3)
+
+        let p1EloAfterG2 = try #require(await store.loadUserRating(userId: u1))
+        let p2EloAfterG2 = try #require(await store.loadUserRating(userId: u2))
+        let (room3, _) = try #require(await registry2.seat(of: u1))
+        let expectedG3 = RatingSystem.resolveHumanMatch(
+          p1: RatingPlayerSnapshot(
+            rating: p1EloAfterG2, completedHumanMatches: 2, seasonHumanMatches: 2,
+            seasonHumanWins: 1),
+          p2: RatingPlayerSnapshot(
+            rating: p2EloAfterG2, completedHumanMatches: 2, seasonHumanMatches: 2,
+            seasonHumanWins: 1),
+          outcome: .winner(.playerOne), endReason: .completed,
+          p1HalfPoints: 24, p2HalfPoints: 0,
+          p1Bases: .uniform(.moderate), p2Bases: .uniform(.moderate),
+          categories: g3Found.setup.schedule.blocks.map(\.category),
+          stakesMultiplier: 3, priorRatedSeriesWithOpponentLast24h: 0)
+
+        var g3Turn = 0
+        while true {
+          await room3.submitMove(
+            seat: .playerOne, turnIndex: g3Turn, ideology: .moderate, clientSeq: g3Turn + 1)
+          await room3.submitMove(
+            seat: .playerTwo, turnIndex: g3Turn, ideology: .conservative, clientSeq: g3Turn + 1)
+          guard case .turnResolved(let tr) = try await r2Ch1.next("turnResolved"),
+            case .turnResolved = try await r2Ch2.next("turnResolved")
+          else { throw UnexpectedMessage() }
+          g3Turn += 1
+          if case .finished = tr.progress.phase { break }
+        }
+        guard case .matchFinished(let g3Fin1) = try await r2Ch1.next("matchFinished"),
+          case .matchFinished = try await r2Ch2.next("matchFinished")
+        else { throw UnexpectedMessage() }
+        #expect(g3Fin1.series?.yourWins == 2)
+        #expect(g3Fin1.series?.opponentWins == 1)
+        #expect(g3Fin1.series?.nextAvailableStage == nil)
+        #expect(g3Fin1.yourRating?.after == expectedG3.playerOne.after)
+
+        // Snapshot counters after Series 1 (3 rated games)
+        let u1BeforeS2 = try #require(
+          try await sql.raw(
+            """
+            SELECT current_season_elo, lifetime_best_elo, season_human_matches,
+                   season_human_wins, lifetime_human_matches
+            FROM users WHERE id = \(bind: u1)
+            """
+          ).first())
+        let statsBeforeS2 = try await store.loadYourStats(userId: u1)
+        #expect(statsBeforeS2.summary.completedHumanMatches == 3)
+
+        // Play Game 4 (Series 2 within 24h) -> 0/0 unrated, counters & report card & elo_after ALL untouched!
+        let s2Id = UUID()
+        var s2Room = try await Room(
+          store: store,
+          input: NewMatchInput(
+            matchId: s2Id, ownerInstance: UUID(), rules: .v4Online,
+            schedule: MatchmakerSchedule.random(rules: .v4Online),
+            playerOne: NewMatchPlayer(
+              userId: u1, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: 1_200),
+            playerTwo: NewMatchPlayer(
+              userId: u2, bases: .uniform(.moderate), look: .octopusDiva, eloBefore: 1_200),
+            seriesId: nil, seriesGame: 1, stakesMultiplier: 1, isComputerMatch: false))
+        while !s2Room.state.isFinished {
+          _ = try await s2Room.turn(.moderate, .conservative)
+        }
+
+        let u1AfterS2 = try #require(
+          try await sql.raw(
+            """
+            SELECT current_season_elo, lifetime_best_elo, season_human_matches,
+                   season_human_wins, lifetime_human_matches
+            FROM users WHERE id = \(bind: u1)
+            """
+          ).first())
+        for col in [
+          "current_season_elo", "lifetime_best_elo", "season_human_matches",
+          "season_human_wins", "lifetime_human_matches",
+        ] {
+          #expect(
+            try u1AfterS2.decode(column: col, as: Int.self)
+              == u1BeforeS2.decode(column: col, as: Int.self))
+        }
+        // elo_after is NULL for unrated repeat rematch -> excluded from Standings!
+        let s2EloAfter = try #require(
+          try await sql.raw(
+            "SELECT elo_after FROM match_players WHERE match_id = \(bind: s2Id) AND seat = 1"
+          ).first())
+        #expect(try s2EloAfter.decode(column: "elo_after", as: Int?.self) == nil)
+        let statsAfterS2 = try await store.loadYourStats(userId: u1)
+        #expect(statsAfterS2.summary.completedHumanMatches == 3)
+        // Only 3 rated matches (not 4), so 4-game threshold still excludes u1 from Standings!
+        let board = try await reportStore.loadLeaderboardSnapshot(minimumMatches: 4)
+        #expect(board.ranked.isEmpty)
+
+        await rematch1.drain()
+        await rematch2.drain()
+        await registry1.drain()
+        await registry2.drain()
+      }
+    }
+
+    @Test(
+      "Postgres §4.5 Invariants #1, #2, #4 (computer cushion never raises lifetime_best_elo) & Season Rollover reset"
+    )
+    func postgresInvariantsAndSeasonRollover() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(database: { app.db(.psql) })
+        let reportStore = PostgresLeagueReportStore(database: { app.db(.reports) })
+
+        let human = try await insertUser(elo: 1_200, on: sql)
+        let rival = try await insertUser(elo: 1_200, on: sql)
+        let humanPlayer = NewMatchPlayer(
+          userId: human, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: 1_200)
+
+        // Win 5 Hard computer matches -> 1200 -> 1230 (+30 cap), lifetime_best_elo stays 1200
+        for _ in 0..<5 {
+          let mId = UUID()
+          _ = try await store.createMatch(
+            NewMatchInput(
+              matchId: mId, ownerInstance: UUID(), rules: .v4Online,
+              schedule: MatchmakerSchedule.random(rules: .v4Online),
+              playerOne: humanPlayer,
+              playerTwo: NewMatchPlayer(
+                userId: nil, bases: .uniform(.moderate), look: .vultureSenator, eloBefore: nil,
+                computerDifficulty: .hard),
+              isComputerMatch: true))
+          try await store.recordQuitForfeit(
+            QuitForfeitWrite(matchId: mId, roomEpoch: 1, quitter: .playerTwo))
+        }
+        let afterComp = try #require(await store.loadAccountProfile(userId: human))
+        #expect(afterComp.currentSeasonElo == 1_230)
+        #expect(afterComp.lifetimeBestElo == 1_200)
+
+        // Now LOSE a rated human match (1230 -> ~1211): computer cushion MUST NOT raise lifetime_best_elo!
+        var humanLoss = try await Room(
+          store: store,
+          input: NewMatchInput(
+            matchId: UUID(), ownerInstance: UUID(), rules: .v4Online,
+            schedule: MatchmakerSchedule.random(rules: .v4Online),
+            playerOne: NewMatchPlayer(
+              userId: human, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: 1_230),
+            playerTwo: NewMatchPlayer(
+              userId: rival, bases: .uniform(.moderate), look: .octopusDiva, eloBefore: 1_200)))
+        while !humanLoss.state.isFinished {
+          _ = try await humanLoss.turn(.conservative, .moderate)
+        }
+        let afterLoss = try #require(await store.loadAccountProfile(userId: human))
+        let rivalAfterWin = try #require(await store.loadAccountProfile(userId: rival))
+        // §4.5 Invariant #1: human win > +6, human loss < -6
+        #expect(rivalAfterWin.currentSeasonElo - 1_200 > 6)
+        #expect(afterLoss.currentSeasonElo - 1_230 < -6)
+        // §4.5 Invariant #4: lifetime_best_elo stays 1200 (never inflated by +30 computer gain!)
+        #expect(afterLoss.lifetimeBestElo == 1_200)
+
+        // Verify Meta Reports exclude computer matches (only the 1 human match counted)
+        let meta = try await reportStore.loadMetaReports(seasonId: nil, minimumPlayers: 1)
+        #expect(meta.distinctPlayers == 2)
+
+        // Season Rollover resets season_computer_net_gain, season_human_matches, season_human_wins to 0
+        try await sql.raw("UPDATE seasons SET ends_at = now() - interval '1 second'").run()
+        let rollover = try await store.runSeasonRollover(minimumMatches: 5)
+        if case .completed = rollover {
+          let row = try #require(
+            try await sql.raw(
+              """
+              SELECT season_computer_net_gain, season_human_matches, season_human_wins
+              FROM users WHERE id = \(bind: human)
+              """
+            ).first())
+          #expect(try row.decode(column: "season_computer_net_gain", as: Int.self) == 0)
+          #expect(try row.decode(column: "season_human_matches", as: Int.self) == 0)
+          #expect(try row.decode(column: "season_human_wins", as: Int.self) == 0)
+        } else {
+          Issue.record("Expected season rollover to complete, got \(rollover)")
+        }
+      }
+    }
+
+    @Test(
+      "Postgres repeat-leaver cooldown escalation (0 -> 60s -> 300s -> 900s), computer match doesn't clear streak, human completion resets"
+    )
+    func postgresRepeatLeaverCooldownAndComputerIsolation() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(database: { app.db(.psql) })
+        let offender = try await insertUser(elo: 1_200, on: sql)
+        let victim = try await insertUser(elo: 1_200, on: sql)
+
+        func abandonHuman() async throws {
+          let created = try await store.createMatch(Fixtures.input(offender, victim))
+          try await store.recordQuitForfeit(
+            QuitForfeitWrite(matchId: created.matchId, roomEpoch: 1, quitter: .playerOne))
+        }
+
+        // 1st abandon -> streak 1, no cooldown
+        try await abandonHuman()
+        #expect(
+          try await store.loadUserQueueInfo(userId: offender)?.cooldownRemainingSeconds == nil)
+
+        // 2nd abandon -> streak 2, ~60s cooldown
+        try await abandonHuman()
+        let cd2 = try #require(
+          await store.loadUserQueueInfo(userId: offender)?.cooldownRemainingSeconds)
+        #expect(cd2 > 0 && cd2 <= 60)
+
+        // Completing a computer match MUST NOT clear human abandon_streak!
+        let compId = UUID()
+        _ = try await store.createMatch(
+          NewMatchInput(
+            matchId: compId, ownerInstance: UUID(), rules: .v4Online,
+            schedule: MatchmakerSchedule.random(rules: .v4Online),
+            playerOne: NewMatchPlayer(
+              userId: offender, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: 1_200),
+            playerTwo: NewMatchPlayer(
+              userId: nil, bases: .uniform(.moderate), look: .vultureSenator, eloBefore: nil,
+              computerDifficulty: .easy),
+            isComputerMatch: true))
+        try await store.recordQuitForfeit(
+          QuitForfeitWrite(matchId: compId, roomEpoch: 1, quitter: .playerTwo))
+        let streakAfterComp = try #require(
+          try await sql.raw("SELECT abandon_streak FROM users WHERE id = \(bind: offender)")
+            .first()?.decode(column: "abandon_streak", as: Int.self))
+        #expect(streakAfterComp == 2)
+
+        // 3rd abandon -> streak 3, ~300s cooldown
+        try await abandonHuman()
+        let cd3 = try #require(
+          await store.loadUserQueueInfo(userId: offender)?.cooldownRemainingSeconds)
+        #expect(cd3 > 60 && cd3 <= 300)
+
+        // 4th abandon -> streak 4, ~900s cooldown
+        try await abandonHuman()
+        let cd4 = try #require(
+          await store.loadUserQueueInfo(userId: offender)?.cooldownRemainingSeconds)
+        #expect(cd4 > 300 && cd4 <= 900)
+
+        // Completed human match resets abandon_streak to 0 and clears cooldown!
+        var completed = try await Room(
+          store: store, input: Fixtures.input(offender, victim, rules: .legacyV3Online))
+        while !completed.state.isFinished {
+          _ = try await completed.turn(.moderate, .moderate)
+        }
+        let streakReset = try #require(
+          try await sql.raw("SELECT abandon_streak FROM users WHERE id = \(bind: offender)")
+            .first()?.decode(column: "abandon_streak", as: Int.self))
+        #expect(streakReset == 0)
+        #expect(
+          try await store.loadUserQueueInfo(userId: offender)?.cooldownRemainingSeconds == nil)
+      }
+    }
+
+    @Test(
+      "Postgres bidirectional block hides blocker profile (404), report details >1000 rejected (400), rate limit (429), consent withdrawal & auto-pick pass exclusion"
+    )
+    func postgresBlocksReportBoundsConsentAndAutoPickPass() async throws {
+      let settings = try DatabaseSettings.fromEnvironment(
+        for: .testing, defaultName: "surrealpolitik_test")
+      try #require(settings.name.hasSuffix("_test"))
+
+      var runtimeRef: ServerRuntime<ContinuousClock>?
+      try await withApp(
+        configure: { app in
+          try settings.register(on: app)
+          ServerMigrations.register(on: app)
+          let store = PostgresMatchStore(database: { app.db(.psql) })
+          runtimeRef = try configure(
+            app, store: store, clock: ContinuousClock(), startsBackgroundWork: false)
+        },
+        { app in
+          try await migrateTestSchema(app)
+          let runtime = try #require(runtimeRef)
+          let sql = try #require(app.db(.psql) as? any SQLDatabase)
+          try await sql.raw(
+            "TRUNCATE users, seasons, matches, auth_nonces, apple_revocations, purchase_transactions CASCADE"
+          ).run()
+
+          let u1 = try await insertUser(elo: 1_200, on: sql)
+          let u2 = try await insertUser(elo: 1_200, on: sql)
+          let t1 = "pg-sec-t1"
+          let t2 = "pg-sec-t2"
+          for (u, t) in [(u1, t1), (u2, t2)] {
+            try await sql.raw(
+              """
+              INSERT INTO user_sessions (id, user_id, token_hash, created_at, expires_at)
+              VALUES (\(bind: UUID()), \(bind: u), \(bind: SessionTokenHasher.hash(t)),
+                      now(), now() + interval '90 days')
+              """
+            ).run()
+          }
+          let h1 = HTTPHeaders([("Authorization", "Bearer \(t1)")])
+          let h2 = HTTPHeaders([("Authorization", "Bearer \(t2)")])
+
+          // 1. Target blocks viewer -> viewer gets 404 playerNotFound on blocker's profile!
+          try await runtime.store.blockPlayer(blockerId: u1, blockedId: u2)
+          try await app.testing().test(
+            .GET, "v1/players/\(u1.uuidString)/profile", headers: h2
+          ) { res async throws in
+            #expect(res.status == .notFound)
+            let err = try WireJSON.makeDecoder().decode(
+              HTTPErrorResponse.self, from: Data(buffer: res.body))
+            #expect(err.code == .playerNotFound)
+          }
+
+          // 2. Report details > 1000 chars rejected with 400 invalidPayload
+          let longReport = try WireJSON.makeEncoder().encode(
+            ReportPlayerRequest(
+              reportedUserId: u2, reason: .cheating, details: String(repeating: "a", count: 1_001)))
+          try await app.testing().test(
+            .POST, "v1/moderation/report", headers: h1,
+            beforeRequest: { req in
+              req.headers.contentType = .json
+              req.body = .init(data: longReport)
+            },
+            afterResponse: { res async throws in
+              #expect(res.status == .badRequest)
+              let err = try WireJSON.makeDecoder().decode(
+                HTTPErrorResponse.self, from: Data(buffer: res.body))
+              #expect(err.code == .unknown("invalidPayload"))
+            })
+
+          // 3. Report rate limit: 10 requests succeed, 11th returns 429 rateLimited!
+          let rateReporter = try await insertUser(elo: 1_200, on: sql)
+          let rateToken = "pg-sec-rate"
+          try await sql.raw(
+            """
+            INSERT INTO user_sessions (id, user_id, token_hash, created_at, expires_at)
+            VALUES (\(bind: UUID()), \(bind: rateReporter), \(bind: SessionTokenHasher.hash(rateToken)),
+                    now(), now() + interval '90 days')
+            """
+          ).run()
+          let hRate = HTTPHeaders([("Authorization", "Bearer \(rateToken)")])
+          for i in 0..<10 {
+            let target = try await insertUser(elo: 1_200, on: sql)
+            let body = try WireJSON.makeEncoder().encode(
+              ReportPlayerRequest(reportedUserId: target, reason: .cheating, details: "r\(i)"))
+            try await app.testing().test(
+              .POST, "v1/moderation/report", headers: hRate,
+              beforeRequest: { req in
+                req.headers.contentType = .json
+                req.body = .init(data: body)
+              },
+              afterResponse: { res async in #expect(res.status == .ok) })
+          }
+          let extraTarget = try await insertUser(elo: 1_200, on: sql)
+          let limitedBody = try WireJSON.makeEncoder().encode(
+            ReportPlayerRequest(reportedUserId: extraTarget, reason: .cheating))
+          try await app.testing().test(
+            .POST, "v1/moderation/report", headers: hRate,
+            beforeRequest: { req in
+              req.headers.contentType = .json
+              req.body = .init(data: limitedBody)
+            },
+            afterResponse: { res async throws in
+              #expect(res.status == .tooManyRequests)
+              let err = try WireJSON.makeDecoder().decode(
+                HTTPErrorResponse.self, from: Data(buffer: res.body))
+              #expect(err.code == .unknown("rateLimited"))
+            })
+
+          // 4. Consent withdrawal deletes player_report_cards & prevents mid-match write;
+          //    also verify <10 privacy gate zeros wins/losses/draws/recentForm/comebackWins!
+          try await runtime.store.unblockPlayer(blockerId: u1, blockedId: u2)
+          var m = try await Room(
+            store: runtime.store, input: Fixtures.input(u1, u2, rules: .v4Online))
+          while !m.state.isFinished {
+            _ = try await m.turn(.moderate, .conservative)
+          }
+          let card1 = try await runtime.store.loadPlayerReportCard(userId: u1)
+          #expect(card1.completedHumanMatches == 1)
+          #expect(card1.hasEnoughData == false)
+          #expect(card1.wins == 0)
+          #expect(card1.losses == 0)
+          #expect(card1.draws == 0)
+          #expect(card1.recentForm.isEmpty)
+          #expect(card1.comebackWins == 0)
+
+          // Start match 2, withdraw u1's consent mid-match, finish match 2 -> u1 has NO report card!
+          let u3 = try await insertUser(elo: 1_200, on: sql)
+          var midMatch = try await Room(
+            store: runtime.store, input: Fixtures.input(u1, u3, rules: .v4Online))
+          _ = try await runtime.store.withdrawConsent(userId: u1)
+          let cardAfterWithdraw = try await sql.raw(
+            "SELECT count(*) AS n FROM player_report_cards WHERE user_id = \(bind: u1)"
+          ).first()
+          #expect(try #require(cardAfterWithdraw).decode(column: "n", as: Int.self) == 0)
+          while !midMatch.state.isFinished {
+            _ = try await midMatch.turn(.moderate, .conservative)
+          }
+          let cardAfterMidFinish = try await sql.raw(
+            "SELECT count(*) AS n FROM player_report_cards WHERE user_id = \(bind: u1)"
+          ).first()
+          #expect(try #require(cardAfterMidFinish).decode(column: "n", as: Int.self) == 0)
+
+          // 5. v4 auto-picked turns do NOT award Content Pass points!
+          let a1 = try await insertUser(elo: 1_200, on: sql)
+          let a2 = try await insertUser(elo: 1_200, on: sql)
+          var autoRoom = try await Room(
+            store: runtime.store, input: Fixtures.input(a1, a2, rules: .v4Online))
+          while !autoRoom.state.isFinished {
+            let idx = try #require(autoRoom.state.currentTurnIndex)
+            let step = try MatchReducer.reduce(
+              state: autoRoom.state, event: .turnTimedOut(turnIndex: idx))
+            autoRoom.state = step.state
+            let res = try #require(step.resolution)
+            let cont: TurnResolutionWrite.Continuation =
+              if let next = NextTurnInput(
+                state: autoRoom.state, revealMs: 0, graceMs: 0, turnTimeLimitMs: 20_000)
+              {
+                .nextTurn(next)
+              } else if case .finished(let outcome) = autoRoom.state.phase {
+                .finish(
+                  MatchFinishInput(
+                    outcome: outcome, endReason: autoRoom.state.endReason ?? .completed))
+              } else {
+                preconditionFailure("unreachable")
+              }
+            _ = try await runtime.store.resolveTurn(
+              TurnResolutionWrite(
+                matchId: autoRoom.matchId, roomEpoch: 1, resolution: res,
+                p1LatencyMs: nil, p2LatencyMs: nil, continuation: cont))
+          }
+          let autoPass = try await runtime.store.loadUserPassLibrary(userId: a1)
+          let autoEarned = autoPass.passes.reduce(0) { $0 + $1.earnedPoints }
+          #expect(autoEarned == 0)
         })
     }
   }

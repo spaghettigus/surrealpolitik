@@ -48,9 +48,31 @@ public struct M16AddV4RulesComputerAndFairPlay: SQLMigration {
         CONSTRAINT users_abandon_streak_ck CHECK (abandon_streak >= 0),
       ADD COLUMN queue_cooldown_until timestamptz
     """,
+    """
+    UPDATE users u
+    SET lifetime_human_matches = sub.cnt
+    FROM (
+      SELECT mp.user_id, count(*)::integer AS cnt
+      FROM match_players mp
+      JOIN matches m ON m.id = mp.match_id
+      WHERE m.status = 'finished'
+        AND m.end_reason <> 'double_forfeit'
+        AND m.end_reason IS DISTINCT FROM 'voided'
+        AND mp.user_id IS NOT NULL
+      GROUP BY mp.user_id
+    ) sub
+    WHERE u.id = sub.user_id
+    """,
   ]
 
   let revertStatements = [
+    """
+    DO $$ BEGIN
+      IF EXISTS (SELECT 1 FROM match_players WHERE computer_difficulty IS NOT NULL) THEN
+        RAISE EXCEPTION 'M16 revert refused: computer seats exist';
+      END IF;
+    END $$;
+    """,
     """
     ALTER TABLE users
       DROP COLUMN IF EXISTS queue_cooldown_until,

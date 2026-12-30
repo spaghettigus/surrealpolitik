@@ -905,7 +905,7 @@ extension PostgresSuite {
     }
 
     @Test(
-      "Double forfeit keeps ratings unchanged with elo_after == elo_before; voidMatch leaves elo_after nil",
+      "Double forfeit keeps ratings unchanged and leaves elo_after nil; voidMatch leaves elo_after nil",
       arguments: Backend.allCases
     )
     func doubleForfeitAndVoidElo(_ backend: Backend) async throws {
@@ -924,7 +924,7 @@ extension PostgresSuite {
         #expect(try await harness.store.loadUserRating(userId: b) == 1_100)
         let dfMatch = try await harness.store.loadMatch(matchId: dfRoom.matchId)
         #expect(dfMatch.players.map(\.eloBefore) == [1_500, 1_100])
-        #expect(dfMatch.players.map(\.eloAfter) == [1_500, 1_100])
+        #expect(dfMatch.players.map(\.eloAfter) == [nil, nil])
 
         // Voiding a match must not touch Elo or record elo_after.
         let voidInput = Fixtures.input(a, b)

@@ -8,6 +8,7 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
   private let store: any MatchStore
   private let matchmaker: MatchmakerActor<C>
   private let registry: RoomRegistry<C>
+  private let rematchCoordinator: RematchCoordinatorActor<C>?
   private let connections: ConnectionTracker
   private let revocationOutbox: AppleRevocationOutbox<C>?
   private let logger: Logger
@@ -17,6 +18,7 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
     store: any MatchStore,
     matchmaker: MatchmakerActor<C>,
     registry: RoomRegistry<C>,
+    rematchCoordinator: RematchCoordinatorActor<C>? = nil,
     connections: ConnectionTracker,
     revocationOutbox: AppleRevocationOutbox<C>?,
     logger: Logger,
@@ -25,6 +27,7 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
     self.store = store
     self.matchmaker = matchmaker
     self.registry = registry
+    self.rematchCoordinator = rematchCoordinator
     self.connections = connections
     self.revocationOutbox = revocationOutbox
     self.logger = logger
@@ -39,7 +42,8 @@ public struct AccountDeletionService<C: Clock>: Sendable where C.Duration == Dur
     var lastResult: UserDeletionOutcome = .notFound
 
     for deletionAttempt in 0..<maxAttempts {
-      // 1. Evict user from matchmaking queue and wait for any in-flight pairing involving them.
+      // 1. Evict user from rematch window and matchmaking queue, waiting for in-flight pairings.
+      await rematchCoordinator?.cancelUser(userId, reason: .opponentLeft)
       await matchmaker.evictUser(userId, waitForInFlightPairing: true)
 
       // 2. If user has an active match, load/takeover the room and execute the quit-forfeit path

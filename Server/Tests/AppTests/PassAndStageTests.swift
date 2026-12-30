@@ -480,9 +480,10 @@ extension PostgresSuite {
           pinwheelId: StageCatalog.gildedOperaPinwheelId
         )
 
-        // Play 4 earlier matches on Standard Broadsheet and the 5th (latest) match on customStage
-        // so the query must genuinely select the most recently finished match's stage_look.
+        // Play 4 earlier rated matches on Standard Broadsheet and the 5th (latest) match on
+        // customStage against distinct opponents so all 5 count under the 24h anti-win-trading cap.
         for matchIndex in 0..<5 {
+          let opponent = matchIndex == 0 ? u2 : try await insertUser(elo: 1_250, on: sql)
           let equippedStage: StageLook = matchIndex == 4 ? customStage : .standardBroadsheet
           let input = NewMatchInput(
             matchId: UUID(),
@@ -493,7 +494,7 @@ extension PostgresSuite {
               userId: u1, bases: Fixtures.profile(.moderate), look: .octopusDiva,
               eloBefore: 1_450, stageLook: equippedStage),
             playerTwo: NewMatchPlayer(
-              userId: u2, bases: Fixtures.profile(.moderate), look: .boarMagnate,
+              userId: opponent, bases: Fixtures.profile(.moderate), look: .boarMagnate,
               eloBefore: 1_250, stageLook: .standardBroadsheet),
             stageHostSeat: .playerOne
           )

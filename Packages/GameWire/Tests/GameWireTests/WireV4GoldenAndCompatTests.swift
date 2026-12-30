@@ -296,8 +296,13 @@ struct WireV4GoldenAndCompatTests {
       comebackWins: 1
     )
     let cardJSON =
-      #"{"comebackWins":1,"completedHumanMatches":4,"draws":0,"hasEnoughData":false,"losses":2,"minimumMatchesRequired":10,"recentForm":["you","opponent"],"wins":2}"#
+      #"{"comebackWins":0,"completedHumanMatches":4,"draws":0,"hasEnoughData":false,"losses":0,"minimumMatchesRequired":10,"recentForm":[],"wins":0}"#
     #expect(try Self.encodeJSON(card) == cardJSON)
+    #expect(card.wins == 0)
+    #expect(card.losses == 0)
+    #expect(card.draws == 0)
+    #expect(card.recentForm.isEmpty)
+    #expect(card.comebackWins == 0)
     #expect(card.strongestCategory == nil)
     #expect(card.loyaltyRateBps == nil)
 
@@ -432,6 +437,11 @@ struct WireV4GoldenAndCompatTests {
       opponentReportCard: WirePlayerReportCard(from: rawCard)
     )
     #expect(humanSetup.opponentReportCard?.hasEnoughData == false)
+    #expect(humanSetup.opponentReportCard?.wins == 0)
+    #expect(humanSetup.opponentReportCard?.losses == 0)
+    #expect(humanSetup.opponentReportCard?.draws == 0)
+    #expect(humanSetup.opponentReportCard?.recentForm.isEmpty == true)
+    #expect(humanSetup.opponentReportCard?.comebackWins == 0)
     #expect(humanSetup.opponentReportCard?.strongestCategory == nil)
     #expect(humanSetup.opponentReportCard?.loyaltyRateBps == nil)
 
@@ -484,6 +494,11 @@ struct WireV4GoldenAndCompatTests {
       comebackWins: 1
     )
     #expect(mismatchedCard.hasEnoughData == false)
+    #expect(mismatchedCard.wins == 0)
+    #expect(mismatchedCard.losses == 0)
+    #expect(mismatchedCard.draws == 0)
+    #expect(mismatchedCard.recentForm.isEmpty)
+    #expect(mismatchedCard.comebackWins == 0)
     #expect(mismatchedCard.strongestCategory == nil)
     #expect(mismatchedCard.loyaltyRateBps == nil)
 

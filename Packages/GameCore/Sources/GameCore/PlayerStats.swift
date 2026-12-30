@@ -531,10 +531,10 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
         completedHumanMatches: completedHumanMatches,
         minimumMatchesRequired: PlayerStatsConstants.minimumHumanMatchesForTendencies,
         hasEnoughData: false,
-        wins: wins,
-        losses: losses,
-        draws: draws,
-        recentForm: recentForm,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        recentForm: [],
         strongestCategory: nil,
         weakestCategory: nil,
         loyaltyRateBps: nil,
@@ -542,7 +542,7 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
         averagePickMilliseconds: nil,
         postWinHoldRateBps: nil,
         postLossShiftRateBps: nil,
-        comebackWins: comebackWins
+        comebackWins: 0
       )
     }
 

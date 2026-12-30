@@ -504,6 +504,10 @@ private let violations: [Violation] = [
     "INSERT INTO player_reports (id, reporter_user_id, reported_user_id, reason, created_at) VALUES (\(report2), \(user1), \(user2), 'spam', now())"
   ),
   check(
+    "player_reports_details_len_ck",
+    "INSERT INTO player_reports (id, reporter_user_id, reported_user_id, reason, details, created_at) VALUES (\(report2), \(user1), \(user2), 'abusive_behavior', repeat('x', 1001), now())"
+  ),
+  check(
     "player_reports_no_self",
     "INSERT INTO player_reports (id, reporter_user_id, reported_user_id, reason, created_at) VALUES (\(report2), \(user1), \(user1), 'cheating', now())"
   ),
@@ -847,23 +851,41 @@ extension PostgresSuite {
       }
     }
 
-    @Test("M16 reverts only its added columns/constraints and preserves existing rows")
+    @Test(
+      "M16 refuses revert while computer seats exist, reverts cleanly once removed, and backfills lifetime_human_matches"
+    )
     func m16RevertPreservesTables() async throws {
       try await withFreshSchema { app, sql in
         for statement in seed { try await sql.raw("\(unsafeRaw: statement)").run() }
-        // Computer seat is allowed when M16 is applied
+        let m16 = M16AddV4RulesComputerAndFairPlay()
+
+        // Active computer seat blocks M16 revert
         try await sql.raw(
           """
           INSERT INTO match_players (match_id, seat, user_id, computer_difficulty, is_active, bases, half_points)
           VALUES (\(unsafeRaw: match1), 2, NULL, 'hard', true, '{}'::jsonb, 0)
           """
         ).run()
-        // Delete computer seat before reverting to pre-M16 active_shape constraint
+        let activeRevertErr = await #expect(throws: PSQLError.self) {
+          try await m16.revert(on: app.db(.psql))
+        }
+        #expect(activeRevertErr?.serverInfo?[.sqlState] == "P0001")
+        #expect(activeRevertErr?.serverInfo?[.message]?.contains("M16 revert refused") == true)
+
+        // Finished computer seat ALSO blocks M16 revert
+        try await sql.raw(
+          "UPDATE match_players SET is_active = false WHERE match_id = \(unsafeRaw: match1) AND seat = 2"
+        ).run()
+        let finishedRevertErr = await #expect(throws: PSQLError.self) {
+          try await m16.revert(on: app.db(.psql))
+        }
+        #expect(finishedRevertErr?.serverInfo?[.sqlState] == "P0001")
+        #expect(finishedRevertErr?.serverInfo?[.message]?.contains("M16 revert refused") == true)
+
+        // Delete computer seat, then revert succeeds while preserving tables & rows
         try await sql.raw(
           "DELETE FROM match_players WHERE match_id = \(unsafeRaw: match1) AND seat = 2"
         ).run()
-
-        let m16 = M16AddV4RulesComputerAndFairPlay()
         try await m16.revert(on: app.db(.psql))
 
         let matchesCount = try await sql.raw("SELECT count(*) AS n FROM matches").first()
@@ -876,11 +898,37 @@ extension PostgresSuite {
         ).first()
         #expect(try #require(idxExists).decode(column: "found", as: Bool.self) == false)
 
+        // Insert a pre-existing finished human match before re-applying M16 to verify backfill
+        try await sql.raw(
+          """
+          UPDATE matches SET status = 'finished', outcome = 'p1_win', end_reason = 'completed', finished_at = now()
+          WHERE id = \(unsafeRaw: match2)
+          """
+        ).run()
+        try await sql.raw(
+          """
+          INSERT INTO match_players (match_id, seat, user_id, is_active, bases, half_points)
+          VALUES (\(unsafeRaw: match2), 1, \(unsafeRaw: user1), false, '{}'::jsonb, 12),
+                 (\(unsafeRaw: match2), 2, \(unsafeRaw: user2), false, '{}'::jsonb, 4)
+          """
+        ).run()
+
         try await m16.prepare(on: app.db(.psql))
         let idxRestored = try await sql.raw(
           "SELECT to_regclass('matches_series_idx') IS NOT NULL AS found"
         ).first()
         #expect(try #require(idxRestored).decode(column: "found", as: Bool.self) == true)
+
+        let backfilled1 = try await sql.raw(
+          "SELECT lifetime_human_matches FROM users WHERE id = \(unsafeRaw: user1)"
+        ).first()
+        #expect(
+          try #require(backfilled1).decode(column: "lifetime_human_matches", as: Int.self) == 1)
+        let backfilled2 = try await sql.raw(
+          "SELECT lifetime_human_matches FROM users WHERE id = \(unsafeRaw: user2)"
+        ).first()
+        #expect(
+          try #require(backfilled2).decode(column: "lifetime_human_matches", as: Int.self) == 1)
       }
     }
 

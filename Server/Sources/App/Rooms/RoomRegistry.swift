@@ -238,9 +238,11 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
   private static func seats(in bundle: PersistedMatchBundle) -> RoomSeats {
     let first = bundle.players.first { $0.seat == .playerOne }
     let second = bundle.players.first { $0.seat == .playerTwo }
-    let series: RematchSeriesState? = bundle.seriesId.map {
-      RematchSeriesState(seriesId: $0.uuidString.lowercased(), gameNumber: bundle.seriesGame)
-    }
+    let series: RematchSeriesState? =
+      bundle.seriesState
+      ?? bundle.seriesId.map {
+        RematchSeriesState(seriesId: $0.uuidString.lowercased(), gameNumber: bundle.seriesGame)
+      }
     // A look is only drawn, so a missing one gets a stand-in instead of blocking the match.
     return RoomSeats(
       p1UserId: first?.userId, p2UserId: second?.userId,

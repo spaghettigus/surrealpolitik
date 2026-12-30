@@ -142,15 +142,12 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     guard queueInfo?.consentVersion == GameWire.currentConsentVersion else {
       return await fail(channel, .consentRequired, clientSeq)
     }
-    if let cooldownUntil = queueInfo?.queueCooldownUntil {
-      let remaining = cooldownUntil.timeIntervalSince(wallNow())
-      if remaining > 0 {
-        return await channel.send(
-          .error(
-            WireError(
-              code: .queueCooldown, clientSeq: clientSeq,
-              retryAfterSeconds: max(1, Int(ceil(remaining))))))
-      }
+    if let remainingSeconds = queueInfo?.cooldownRemainingSeconds, remainingSeconds > 0 {
+      return await channel.send(
+        .error(
+          WireError(
+            code: .queueCooldown, clientSeq: clientSeq,
+            retryAfterSeconds: remainingSeconds)))
     }
     let entitlements = passLibrary.entitlementsBySeason
     var unowned = look.unownedPartReasons(entitlements: entitlements)
@@ -317,22 +314,50 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     pairingTasks[id] = (users: (first.userId, second.userId), task: task)
   }
 
+  /// Re-checks cosmetic ownership for a queued ticket before creating a match.
+  private func unownedCosmetics(for ticket: Ticket) async throws -> [String: String] {
+    do {
+      let lib = try await store.loadUserPassLibrary(userId: ticket.userId)
+      let entitlements = lib.entitlementsBySeason
+      var unowned = ticket.look.unownedPartReasons(entitlements: entitlements)
+      for (slot, itemId) in ticket.stageLook.unownedStageReasons(entitlements: entitlements) {
+        unowned[slot] = itemId
+      }
+      return unowned
+    } catch MatchStoreError.accountNotFound {
+      return [:]
+    }
+  }
+
   private func createMatch(_ first: Ticket, _ second: Ticket) async {
+    // Re-check bidirectional block immediately before pairing to close mid-queue block races.
+    do {
+      if try await store.areUsersBlocked(first.userId, second.userId) {
+        for ticket in [first, second] {
+          if let refreshed = await withCurrentRating(ticket) {
+            await restore(refreshed, telling: nil)
+          } else {
+            pairing.removeValue(forKey: ticket.userId)
+          }
+        }
+        return
+      }
+    } catch {
+      logger.error(
+        "Could not re-check block state for \(first.userId)/\(second.userId): \(String(reflecting: error))"
+      )
+      for t in [first, second] { await restore(t, telling: .serverBusy) }
+      return
+    }
+
     // Re-check ownership immediately before pairing to close any mid-queue refund/revocation race.
     var unownedByUser: [UUID: [String: String]] = [:]
     for ticket in [first, second] {
       do {
-        let lib = try await store.loadUserPassLibrary(userId: ticket.userId)
-        let entitlements = lib.entitlementsBySeason
-        var unowned = ticket.look.unownedPartReasons(entitlements: entitlements)
-        for (slot, itemId) in ticket.stageLook.unownedStageReasons(entitlements: entitlements) {
-          unowned[slot] = itemId
-        }
+        let unowned = try await unownedCosmetics(for: ticket)
         if !unowned.isEmpty {
           unownedByUser[ticket.userId] = unowned
         }
-      } catch MatchStoreError.accountNotFound {
-        // Handled cleanly by the store call below if needed.
       } catch {
         logger.error(
           "Could not re-check pass ownership for \(ticket.userId): \(String(reflecting: error))")
@@ -422,6 +447,25 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
   }
 
   private func createComputerMatch(_ ticket: Ticket, difficulty: ComputerMatchDifficulty) async {
+    do {
+      let unowned = try await unownedCosmetics(for: ticket)
+      if !unowned.isEmpty {
+        let departure = pairing.removeValue(forKey: ticket.userId)?.departure
+        if departure != .disconnected {
+          await ticket.channel.send(
+            .error(
+              WireError(
+                code: .unownedItem, clientSeq: ticket.clientSeq, unknownParts: unowned)))
+        }
+        return
+      }
+    } catch {
+      logger.error(
+        "Could not re-check pass ownership for \(ticket.userId): \(String(reflecting: error))")
+      await restore(ticket, telling: .serverBusy)
+      return
+    }
+
     do {
       let hostSeat = pickStageHost()
       _ = try await registry.createComputerRoom(

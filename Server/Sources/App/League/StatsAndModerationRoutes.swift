@@ -3,11 +3,15 @@ import GameWire
 import Vapor
 
 enum StatsAndModerationRoutes {
-  static func register(
+  static let maxReportDetailsLength = 1_000
+
+  static func register<C: Clock>(
     on app: Application,
     sessions: BearerSessionAuthenticator,
-    store: any MatchStore
-  ) {
+    store: any MatchStore,
+    reportRateLimiter: AuthRateLimiter<C>,
+    rematchCoordinator: RematchCoordinatorActor<C>? = nil
+  ) where C.Duration == Duration {
     let protected = app.grouped("v1").grouped(sessions, AuthenticatedUserGuardMiddleware())
 
     protected.get("stats", "me") { request async throws -> Response in
@@ -38,8 +42,14 @@ enum StatsAndModerationRoutes {
       return try AuthRoutes.wireResponse(.ok, profile)
     }
 
-    protected.post("moderation", "report") { request async throws -> Response in
+    protected.on(.POST, "moderation", "report", body: .collect(maxSize: "16kb")) {
+      request async throws -> Response in
       let reporter = try request.auth.require(AuthenticatedUser.self)
+      guard await reportRateLimiter.allow(key: reporter.userId.uuidString) else {
+        return try AuthRoutes.errorResponse(
+          .tooManyRequests, code: .unknown("rateLimited"),
+          message: "Too many reports submitted. Please try again later.")
+      }
       let body: ReportPlayerRequest
       do {
         body = try AuthRoutes.decodeWireBody(ReportPlayerRequest.self, from: request)
@@ -52,12 +62,25 @@ enum StatsAndModerationRoutes {
           .badRequest, code: .unknown("invalidPayload"), message: "Unsupported report reason.")
       }
 
+      let normalizedDetails: String?
+      if let rawDetails = body.details {
+        let trimmed = rawDetails.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count <= Self.maxReportDetailsLength else {
+          return try AuthRoutes.errorResponse(
+            .badRequest, code: .unknown("invalidPayload"),
+            message: "Report details must be \(Self.maxReportDetailsLength) characters or fewer.")
+        }
+        normalizedDetails = trimmed.isEmpty ? nil : trimmed
+      } else {
+        normalizedDetails = nil
+      }
+
       do {
         let reportId = try await store.submitPlayerReport(
           reporterId: reporter.userId,
           reportedId: body.reportedUserId,
           reason: body.reason,
-          details: body.details)
+          details: normalizedDetails)
         return try AuthRoutes.wireResponse(
           .ok, ReportPlayerResponse(reportId: reportId, status: "submitted"))
       } catch MatchStoreError.cannotReportSelf {
@@ -73,7 +96,8 @@ enum StatsAndModerationRoutes {
       }
     }
 
-    protected.post("moderation", "blocks") { request async throws -> Response in
+    protected.on(.POST, "moderation", "blocks", body: .collect(maxSize: "16kb")) {
+      request async throws -> Response in
       let blocker = try request.auth.require(AuthenticatedUser.self)
       let body: BlockPlayerRequest
       do {
@@ -85,6 +109,8 @@ enum StatsAndModerationRoutes {
 
       do {
         try await store.blockPlayer(blockerId: blocker.userId, blockedId: body.blockedUserId)
+        await rematchCoordinator?.cancelPairIfMatching(
+          blocker.userId, body.blockedUserId, reason: .opponentLeft)
         return Response(status: .noContent)
       } catch MatchStoreError.cannotReportSelf {
         return try AuthRoutes.errorResponse(

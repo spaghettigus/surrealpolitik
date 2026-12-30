@@ -221,6 +221,7 @@ enum AuthRoutes {
       let user = try request.auth.require(AuthenticatedUser.self)
       do {
         let profile = try await runtime.store.withdrawConsent(userId: user.userId)
+        await runtime.rematchCoordinator.cancelUser(user.userId, reason: .opponentLeft)
         await runtime.matchmaker.evictUser(user.userId)
         await runtime.onLeagueDataChanged?()
         return try wireResponse(.ok, profile)

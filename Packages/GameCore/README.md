@@ -15,6 +15,7 @@ The package is small and stays flat. Files group like this:
 | `MatchState`, `MatchEvent`, `MatchReducer` | A match, what can happen to it (moves, timeouts, forfeits), and the one function that applies it. |
 | `TopicCategory`, `Prompts`, `DebateResponses`, `AlignmentQuiz` | Categories, per-category bases, the turn schedule, written prompts, loyalty-tiered rebuttals and reveal punchlines, and quiz questions. |
 | `ComputerOpponent` | The four computer strategies and the seeded random generator. |
+| `RatingSystem`, `RematchSeries`, `PlayerStats` | Pure integer/basis-point handicap rating & 30s computer fallback stakes, Double Down (2×) / REALPOLITIK (3×) Best-of-3 rematch ladder, and O(1) incremental player stats & 10-match privacy-gated report cards. |
 | `CandidateLook`, `CosmeticCatalog`, `TintGamut`, `StageCatalog`, `PassCatalog` | Extensible 9-slot mix-and-match look (`parts` + `emotes` + per-slot custom colors), integer `TintGamut` guardrails, modular 5-slot `StageLook` (theater, podium, lighting, UI chrome, pinwheel finish) + `StagePreset` sets, semi-annual 11-level Content Pass rules, and honest validation. |
 
 Why the rules are fair, with the exact balance table, is in

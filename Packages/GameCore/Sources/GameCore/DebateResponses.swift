@@ -1173,5 +1173,432 @@ public enum DebateResponses {
         betrayal: ["My voters are fainting as I reserve falling stars for titled peers!"]
       ),
     ],
+    "accordion-interest-rates": [
+      .radical: ResponseTiers(
+        trueBeliever: [
+          "Smash the banker's bellows! Let workers set zero interest by street chorus!"
+        ],
+        pivot: ["Let credit unions squeeze the treasury accordion instead of marble vaults!"],
+        betrayal: ["My central bankers are fainting as I hand the rate bellows to the crowd!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: [
+          "A nimble brass accordion keeps credit lively and markets waltzing in time!"
+        ],
+        pivot: ["Pair musical rate adjustments with clear quarterly sheet music for shops."],
+        betrayal: ["I demanded dull ledgers all week, yet now I am humming rate waltzes!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Tune interest by half a bellows once a quarter and spare our eardrums."],
+        pivot: ["Allow ceremonial accordion cues only when inflation drifts off key."],
+        betrayal: ["My fiery base wanted drama, and I proposed a gentle quarterly chord!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["Sound currency is no polka! Lock interest rates to sober granite tables!"],
+        pivot: ["Keep the central bank silent and limit brass bellows to parade floats."],
+        betrayal: ["I cheered musical finance yesterday, yet tonight I am banning accordions!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: [
+          "Silence the treasury minstrels! Return interest to royal parchment decrees!"
+        ],
+        pivot: ["Confiscate every central bank instrument and restore austere gold silence."],
+        betrayal: ["My lively voters are stunned as I outlaw every treasury accordion!"]
+      ),
+    ],
+    "velvet-tax-receipts": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Feed the tax code to the furnace! Let working folk eat the rich's audits!"],
+        pivot: ["Hand out free licorice stubs to renters and audit only velvet mansions!"],
+        betrayal: ["My stern auditors are gagging as I cheer for chewed-up tax ledgers!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["Edible licorice receipts make civic filing sweeter and cut paper waste!"],
+        pivot: ["Print carbon copies on plain linen while offering sweet stubs at desks."],
+        betrayal: ["I mocked novelty stationery, yet now I am sampling licorice tax forms!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Offer licorice receipts for minor fines and keep real deeds on paper."],
+        pivot: ["Let citizens pick either crisp parchment or a modest anise voucher."],
+        betrayal: ["My purists demanded principles, and I negotiated flavored tax stubs!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["A ledger is sacred ink, not candy! Tax receipts belong in iron safes!"],
+        pivot: ["Forbid edible vouchers so nobody swallows three years of arrears."],
+        betrayal: ["I loved sweet bureaucracy all week, yet tonight I demand dry parchment!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: ["Tax stamps should be hammered into lead, never chewed by cheeky clerks!"],
+        pivot: ["Outlaw confectionary filings and restore heavy wax-sealed treasury rolls."],
+        betrayal: ["My festive crowd is booing as I demand lead-stamped tax receipts!"]
+      ),
+    ],
+    "monogrammed-nickel": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Melt the mayor's vanity coins! Stamp the nickel with a clenched wrench!"],
+        pivot: ["Put factory hands on small change instead of another winking politician!"],
+        betrayal: ["My city hall pals are gasping as I demand melting the mayor's nickels!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["A winking nickel keeps coins circulating briskly through corner cafes!"],
+        pivot: ["Rotate playful civic portraits each term so pocket change stays lively."],
+        betrayal: ["I scorned vanity coinage, yet now I am backing the winking nickel!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Mint a limited festive batch of winking nickels and keep regular coins."],
+        pivot: ["Let the mayor wink on holiday tokens while workaday change stays plain."],
+        betrayal: ["My firebrands want a fight, and I split the mint down the middle!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["Dignified coinage never winks! Keep stern profiles on our honest metal!"],
+        pivot: ["Preserve classical reliefs so merchants take our currency seriously."],
+        betrayal: ["I grinned at the winking coin mockup, yet now I demand stern profiles!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: ["Only crowned ancestors belong on metal! Ban the mayor's impudent wink!"],
+        pivot: ["Recall every novelty nickel and strike solemn heraldic crests instead."],
+        betrayal: ["My cheerful base is groaning as I recall the winking mayor nickels!"]
+      ),
+    ],
+    "swan-boat-subway": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Free brass swans for every commuter! Let workers pedal past fare gates!"],
+        pivot: ["Pump the tunnels dry for riders first, then keep swans for Sunday trips!"],
+        betrayal: ["My dry-rail engineers are yelling as I launch free subway swan boats!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["Pedal-powered brass swans turn leaky tunnels into healthy civic canals!"],
+        pivot: ["Pair scenic swan lines with dry express walkways for hurried clerks."],
+        betrayal: ["I campaigned on bone-dry rails, yet now I am christening brass swans!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Run brass swans on the flooded spur until summer pumps finish repairs."],
+        pivot: ["Test one short swan shuttle before flooding the whole downtown loop."],
+        betrayal: ["My zealots want extremes, and I proposed a temporary subway swan trial!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["Fix the leaks and run steel trains! Commuters cannot pedal in wet spats!"],
+        pivot: ["Keep brass swans in park lagoons and restore punctual underground rail."],
+        betrayal: ["I praised scenic tunnels yesterday, yet tonight I demand dry steel rail!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: [
+          "Subterranean swan boats are madness! Brick up the tunnels and ride coaches!"
+        ],
+        pivot: ["Ban underground boating and return decent citizens to horse carriages."],
+        betrayal: ["My transit club is shocked as I brick up the flooded swan tunnels!"]
+      ),
+    ],
+    "stilt-express-lane": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Give the whole avenue to stilt walkers! Topple the stalled limousines!"],
+        pivot: ["Carve out free stilt lanes for workers and tax motorcars blocking them!"],
+        betrayal: ["My motoring donors are fuming as I hand the center lane to oak stilts!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["An oak stilt express lane clears traffic and gives commuters grand views!"],
+        pivot: ["Stripe a tidy center lane with padded mounting steps at each corner."],
+        betrayal: ["I laughed at wooden stilts, yet now I am striping their express lane!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Open the stilt lane at rush hour and return it to cabs after nine."],
+        pivot: ["Trial stilt lanes on two side streets before changing Grand Boulevard."],
+        betrayal: ["My base wanted bold action, and I wrote a nine-to-five stilt schedule!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["Streets are for wheels and boots! Twelve-foot stilts endanger awnings!"],
+        pivot: ["Keep stilts inside circus parades and enforce plain sidewalk order."],
+        betrayal: ["I cheered elevated commuters all week, yet now I am grounding stilts!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: [
+          "Outlaw towering oak stilts at once! No commoner shall peer into balconies!"
+        ],
+        pivot: ["Confiscate street stilts and restore humble ground-level pedestrian rank."],
+        betrayal: ["My acrobatic voters are booing as I outlaw street stilts completely!"]
+      ),
+    ],
+    "accordion-drawbridge": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Fold the tollbooths flat! Let tugboats and workers cross to free music!"],
+        pivot: ["Build a concertina bridge if dockhands control the bellows and tolls!"],
+        betrayal: ["My bridge wardens are pale as I cheer for a folding musical span!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["A folding concertina bridge speeds river barges and charms the harbor!"],
+        pivot: ["Install muffled brass reeds so tugboat crossings play a gentle chord."],
+        betrayal: ["I called folding bridges silly, yet now I am funding brass concertinas!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Add a quiet folding span on the east canal and keep the main bridge firm."],
+        pivot: ["Test concertina hinges on a footbridge before touching freight lanes."],
+        betrayal: ["My firebrands want fireworks, and I picked a quiet east-canal test!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["A bridge should stand like iron, not wheeze like a street-corner organ!"],
+        pivot: ["Stick to proven steel bascules instead of noisy folding experiments."],
+        betrayal: ["I praised musical bridges yesterday, yet tonight I demand plain steel!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: ["Tear down whimsical hinges! Erect a stone viaduct worthy of old empires!"],
+        pivot: ["Forbid musical masonry and keep harbor crossings solemn and unbending."],
+        betrayal: ["My whimsical supporters are gasping as I demand a rigid stone viaduct!"]
+      ),
+    ],
+    "confetti-street-sweeping": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Load the cannons with unpaid rent bills and shower the square in joy!"],
+        pivot: ["Turn civic cannons into free neighborhood festivals instead of dull drains!"],
+        betrayal: ["My sanitation captains are sobbing as I cheer for confetti cannons!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["Brass confetti cannons lift spirits and turn gray drizzles into galas!"],
+        pivot: ["Use rain-melting paper confetti so gutters stay clear after the cheer."],
+        betrayal: ["I promised practical drains, yet now I am ordering brass confetti guns!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Keep proper rain gutters and fire confetti cannons only on holidays."],
+        pivot: ["Mount one festive cannon per plaza while leaving storm drains intact."],
+        betrayal: ["My base wanted total spectacle, and I saved the storm drains first!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["Gutters carry rainwater, not party scraps! Keep brass cannons off roofs!"],
+        pivot: ["Spend drainage funds on clean pipes rather than soggy ticker tape."],
+        betrayal: ["I cheered rooftop confetti all week, yet tonight I am defending gutters!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: [
+          "Ban frivolous confetti cannons! Public streets are for order, not revelry!"
+        ],
+        pivot: ["Reserve ceremonial salutes for marshals and sweep every scrap at dawn."],
+        betrayal: ["My carnival voters are stunned as I ban every plaza confetti cannon!"]
+      ),
+    ],
+    "echo-licensing": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Shout twice as loud for free! Nobody puts a brass meter on human lungs!"],
+        pivot: ["License echoing opera boxes and leave street-corner singers untaxed!"],
+        betrayal: ["My acoustic wardens are fuming as I rip up every plaza echo license!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["Fair echo permits fund plaza benches and keep midnight arias harmonious!"],
+        pivot: ["Allow three free bounces for amateurs and license loud commercial horns."],
+        betrayal: ["I mocked sound permits, yet now I am backing tidy plaza echo stamps!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Cap echoes only after ten at night and leave daytime plazas lively."],
+        pivot: ["Post polite acoustic signs instead of fining every enthusiastic tenor."],
+        betrayal: ["My hardliners want a crackdown, and I offered polite evening signs!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["Two echoes are plenty! License every extra bounce to preserve peace!"],
+        pivot: ["Enforce strict acoustic wardens so grand plazas stay crisp and civil."],
+        betrayal: ["I belted free arias yesterday, yet tonight I am ticketing extra echoes!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: ["Silence the plazas entirely! Only cathedral bells may echo by decree!"],
+        pivot: ["Outlaw unlicensed street acoustics and fine every unapproved crescendo."],
+        betrayal: ["My opera fans are horrified as I silence every plaza echo by decree!"]
+      ),
+    ],
+    "megaphone-quiet-hour": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Smuggle brass megaphones to the factory floor and declare paid naps!"],
+        pivot: ["Mandate afternoon rest for workers without clerks bellowing lullabies!"],
+        betrayal: ["My clocktower heralds are stunned as I hand their megaphones to workers!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["A cheerful megaphone lullaby unites the city in healthy afternoon rest!"],
+        pivot: ["Keep tower chimes soft and broadcast gentle melodies for weary clerks."],
+        betrayal: ["I ridiculed loud lullabies, yet now I am tuning the nap megaphones!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: [
+          "Ring one soft bell at two o'clock instead of shouting through brass horns."
+        ],
+        pivot: ["Try quiet-hour chimes in park wards before wiring every clocktower."],
+        betrayal: ["My radicals wanted spectacle, and I chose one quiet two-o'clock bell!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["Shouting lullabies wakes the whole ward! Keep afternoon work brisk!"],
+        pivot: ["Leave naps to private parlors and keep civic towers strictly silent."],
+        betrayal: ["I praised tower lullabies all week, yet now I am muting the heralds!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: ["Afternoon naps breed sloth! Replace lullabies with brisk march bugles!"],
+        pivot: ["Ban civic megaphone naps and summon citizens back to upright duty."],
+        betrayal: ["My sleepy base is groaning as I swap their lullabies for march bugles!"]
+      ),
+    ],
+    "wax-seal-weight-limit": [
+      .radical: ResponseTiers(
+        trueBeliever: [
+          "Melt every ministerial wax brick! Burn the red tape and free the couriers!"
+        ],
+        pivot: ["Cap heavy seals so messengers stop hauling twenty pounds of pomp!"],
+        betrayal: ["My grand chancellors are weeping as I melt their prized wax bricks!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: [
+          "A teacup weight limit saves courier wrists and modernizes city dispatches!"
+        ],
+        pivot: ["Use neat embossed stamps daily and save heavy wax for state treaties."],
+        betrayal: ["I adored grand wax bricks, yet now I am backing teacup-sized seals!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Cap routine seals at one teacup and allow double weight for charters."],
+        pivot: ["Weigh seals only on express pouches so ceremonial scrolls stay grand."],
+        betrayal: ["My purists demanded a sweep, and I invented a two-tier wax scale!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["Weighty laws deserve weighty wax! Trim courier bags, not state seals!"],
+        pivot: ["Keep traditional brass-rimmed seals so official edicts command awe."],
+        betrayal: ["I pitied sore couriers yesterday, yet tonight I defend heavy wax seals!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: ["Pile on the wax! A decree lighter than a paving stone commands no fear!"],
+        pivot: ["Hire sturdier liverymen rather than shrinking ancestral ministerial seals."],
+        betrayal: ["My couriers are gasping as I demand paving-stone wax seals!"]
+      ),
+    ],
+    "teacup-quorum": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Throw out absentee teacups! If a deputy skips the floor, dock their pay!"],
+        pivot: ["Count live voices, not warm porcelain left behind by clubroom loungers!"],
+        betrayal: ["My salon whips are choking as I smash their absentee teacup quorum!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["Counting warm teacups keeps brisk reform bills moving past petty delays!"],
+        pivot: ["Allow a ten-minute saucer grace period while deputies step to the hall."],
+        betrayal: ["I mocked porcelain proxies, yet now I am counting warm teacups!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Count teacups only for routine adjournments, never for real votes."],
+        pivot: ["Require a signed coaster if a deputy steps out for five minutes."],
+        betrayal: ["My hardliners want outrage, and I proposed a signed coaster rule!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: [
+          "A saucer cannot debate the budget! Quorum requires chairs filled in person!"
+        ],
+        pivot: ["Ban china proxies and enforce crisp roll calls on every chamber bill."],
+        betrayal: ["I defended warm saucers all week, yet tonight I demand live roll calls!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: ["Empty teacups are parliamentary decay! Lock the doors until all attend!"],
+        pivot: ["Forbid refreshments in the chamber and summon every truant by gavel."],
+        betrayal: ["My parlor allies are appalled as I lock the chamber doors on them!"]
+      ),
+    ],
+    "stovepipe-filing-cabinet": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Empty the stovepipe hats in the street! Open every secret city charter!"],
+        pivot: ["Put public charters in free reading rooms, never on top of silk hats!"],
+        betrayal: ["My hat-wearing archivists are pale as I demand open public shelves!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["Wearable stovepipe ledgers bring nimble amendments right to the floor!"],
+        pivot: ["Let express clerks carry light copies in hats while originals stay flat."],
+        betrayal: ["I called hat filing absurd, yet now I am fitting tall charter hats!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Keep main charters in oak drawers and let pages tuck memos in hats."],
+        pivot: ["Permit stovepipe storage only for short bills under twelve inches tall."],
+        betrayal: ["My crowd wanted drama, and I measured hat-brim filing limits!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["City charters belong in bolted oak cabinets, not gusty silk millinery!"],
+        pivot: ["One harbor breeze would scatter our tax roll across three rooftops."],
+        betrayal: ["I praised nimble hat clerks yesterday, yet now I demand oak cabinets!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: ["Stuffing state law into haberdashery is treason! Seal the iron vaults!"],
+        pivot: ["Ban wearable archives and restore solemn leather-bound chancery chests."],
+        betrayal: ["My dapper clerks are dismayed as I outlaw stovepipe filing forever!"]
+      ),
+    ],
+    "thunder-import-duty": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Tax thunder? Abolish border customs and let every storm rumble free!"],
+        pivot: ["Fine polluting factories instead of billing clouds for loud weather!"],
+        betrayal: ["My customs inspectors are livid as I waive every thunderclap tariff!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["A smart acoustic border tariff funds lightning rods and weather spires!"],
+        pivot: ["Measure loud cross-border squalls fairly and exempt gentle summer rain."],
+        betrayal: ["I laughed at sky tariffs, yet now I am weighing foreign thunderclaps!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: [
+          "Log major foreign gales at port without billing ordinary afternoon rumbles."
+        ],
+        pivot: ["Charge a tiny barometer fee only when storms rattle civic windows."],
+        betrayal: ["My zealots want fire, and I wrote a gentle window-rattle exemption!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["Foreign storms must pay their way! Protect domestic weather at the port!"],
+        pivot: ["Keep the brass barometer calibrated so every loud squall pays duty."],
+        betrayal: ["I mocked storm duties all week, yet tonight I am taxing foreign thunder!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: ["Turn foreign thunder back at the border with coastal cannon volleys!"],
+        pivot: ["Levy punitive tariffs on alien squalls and honor only native clouds."],
+        betrayal: ["My peaceful voters are shocked as I fire cannons at foreign thunder!"]
+      ),
+    ],
+    "rainbow-right-of-way": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Keep tycoon billboards off the sky! Rainbows belong to every worker!"],
+        pivot: ["Ban soap slogans from harbor arches and fund street muralists instead!"],
+        betrayal: ["My ad-agency backers are choking as I ban every rainbow billboard!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["Auction one tasteful violet arch to fund free ferry passes all summer!"],
+        pivot: ["Reserve rainbow edges for civic notices and keep bright ads modest."],
+        betrayal: ["I swore skies were sacred, yet now I am auctioning violet arches!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Allow tiny harbor-schedule signs at rainbow bases and leave arches clear."],
+        pivot: ["Trial one municipal notice per rainbow while banning loud tonic ads."],
+        betrayal: ["My base demanded a crusade, and I zoned the base of the rainbow!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["Auction every sky arch to the highest bidder and slash harbor debt!"],
+        pivot: ["Enterprise belongs wherever sunlight bends, with neat brass rate cards."],
+        betrayal: ["I defended pure skies yesterday, yet tonight I am selling sky ads!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: ["Mercantile slogans defile the heavens! Fly only imperial banners there!"],
+        pivot: ["Outlaw sky peddlers and reserve atmospheric arches for state crests."],
+        betrayal: ["My merchants are howling as I ban ads and hang state crests on rainbows!"]
+      ),
+    ],
+    "fog-bottling-monopoly": [
+      .radical: ResponseTiers(
+        trueBeliever: ["Shatter the customs monopoly! Let harbor folk bottle midnight mist free!"],
+        pivot: ["Turn fog bottling into a dockside cooperative instead of a state tax!"],
+        betrayal: ["My customs chiefs are fainting as I smash their bottled-fog monopoly!"]
+      ),
+      .liberal: ResponseTiers(
+        trueBeliever: ["A clean municipal fog seal guarantees pure harbor mist and funds lamps!"],
+        pivot: ["License honest small bottlers under one tidy quality stamp at the pier."],
+        betrayal: ["I cheered free-market mist, yet now I am stamping official fog corks!"]
+      ),
+      .moderate: ResponseTiers(
+        trueBeliever: ["Let customs bottle grand export mist and leave personal jars untaxed."],
+        pivot: ["Require cork stamps only on crates shipped beyond the harbor wall."],
+        betrayal: ["My extremists want war, and I exempted personal midnight fog jars!"]
+      ),
+      .conservative: ResponseTiers(
+        trueBeliever: ["Protect the customs monopoly! Smuggled mist cheats the port treasury!"],
+        pivot: ["Patrol the wharves at midnight so every corked fog bottle pays excise."],
+        betrayal: ["I bought bootleg mist all week, yet tonight I am raiding fog smugglers!"]
+      ),
+      .reactionary: ResponseTiers(
+        trueBeliever: ["Midnight fog is crown atmosphere! Arrest every unlicensed mist peddler!"],
+        pivot: ["Seal the harbor in heavy customs chains and ration fog to noble salons."],
+        betrayal: ["My parlor crowd is gasping as I arrest every midnight mist peddler!"]
+      ),
+    ],
   ]
 }

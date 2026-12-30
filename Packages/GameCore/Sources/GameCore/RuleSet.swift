@@ -1,5 +1,5 @@
 public struct RuleSet: Codable, Hashable, Sendable {
-  public static let currentVersion: Int = 3
+  public static let currentVersion: Int = 4
 
   public let version: Int
   public let categoriesPerMatch: Int
@@ -14,6 +14,9 @@ public struct RuleSet: Codable, Hashable, Sendable {
   public let turnTimeLimitMilliseconds: Int?
   public let enforceDialWindow: Bool
   public let forfeitAfterConsecutiveMisses: Int?
+  public let targetHalfPoints: Int?
+  public let autoPickOnTimeout: Bool
+  public let fastForwardAutoPickThreshold: Int?
 
   public var turnTimeLimit: Duration? {
     turnTimeLimitMilliseconds.map { .milliseconds($0) }
@@ -32,7 +35,10 @@ public struct RuleSet: Codable, Hashable, Sendable {
     samePickHalfPoints: Int = 0,
     turnTimeLimitMilliseconds: Int? = nil,
     enforceDialWindow: Bool = true,
-    forfeitAfterConsecutiveMisses: Int? = nil
+    forfeitAfterConsecutiveMisses: Int? = nil,
+    targetHalfPoints: Int? = nil,
+    autoPickOnTimeout: Bool = false,
+    fastForwardAutoPickThreshold: Int? = nil
   ) {
     self.version = version
     self.categoriesPerMatch = categoriesPerMatch
@@ -47,6 +53,9 @@ public struct RuleSet: Codable, Hashable, Sendable {
     self.turnTimeLimitMilliseconds = turnTimeLimitMilliseconds
     self.enforceDialWindow = enforceDialWindow
     self.forfeitAfterConsecutiveMisses = forfeitAfterConsecutiveMisses
+    self.targetHalfPoints = targetHalfPoints
+    self.autoPickOnTimeout = autoPickOnTimeout
+    self.fastForwardAutoPickThreshold = fastForwardAutoPickThreshold
   }
 
   public init(
@@ -62,7 +71,10 @@ public struct RuleSet: Codable, Hashable, Sendable {
     samePickHalfPoints: Int = 0,
     turnTimeLimit: Duration?,
     enforceDialWindow: Bool = true,
-    forfeitAfterConsecutiveMisses: Int? = nil
+    forfeitAfterConsecutiveMisses: Int? = nil,
+    targetHalfPoints: Int? = nil,
+    autoPickOnTimeout: Bool = false,
+    fastForwardAutoPickThreshold: Int? = nil
   ) {
     let millis: Int? = turnTimeLimit.map { duration in
       let (seconds, attoseconds) = duration.components
@@ -81,14 +93,125 @@ public struct RuleSet: Codable, Hashable, Sendable {
       samePickHalfPoints: samePickHalfPoints,
       turnTimeLimitMilliseconds: millis,
       enforceDialWindow: enforceDialWindow,
-      forfeitAfterConsecutiveMisses: forfeitAfterConsecutiveMisses
+      forfeitAfterConsecutiveMisses: forfeitAfterConsecutiveMisses,
+      targetHalfPoints: targetHalfPoints,
+      autoPickOnTimeout: autoPickOnTimeout,
+      fastForwardAutoPickThreshold: fastForwardAutoPickThreshold
     )
   }
 
-  public static let standardOffline = RuleSet(
-    turnTimeLimitMilliseconds: nil, forfeitAfterConsecutiveMisses: nil)
-  public static let standardOnline = RuleSet(
-    turnTimeLimitMilliseconds: 15_000, forfeitAfterConsecutiveMisses: 2)
+  private enum CodingKeys: String, CodingKey {
+    case version
+    case categoriesPerMatch
+    case questionsPerCategory
+    case standardTurns
+    case maxSuddenDeathTurns
+    case baseWinHalfPoints
+    case adjacentWinHalfPoints
+    case farWinHalfPoints
+    case missedTurnOpponentHalfPoints
+    case samePickHalfPoints
+    case turnTimeLimitMilliseconds
+    case enforceDialWindow
+    case forfeitAfterConsecutiveMisses
+    case targetHalfPoints
+    case autoPickOnTimeout
+    case fastForwardAutoPickThreshold
+  }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.version = try container.decode(Int.self, forKey: .version)
+    self.categoriesPerMatch = try container.decode(Int.self, forKey: .categoriesPerMatch)
+    self.questionsPerCategory = try container.decode(Int.self, forKey: .questionsPerCategory)
+    self.standardTurns = try container.decode(Int.self, forKey: .standardTurns)
+    self.maxSuddenDeathTurns = try container.decode(Int.self, forKey: .maxSuddenDeathTurns)
+    self.baseWinHalfPoints = try container.decode(Int.self, forKey: .baseWinHalfPoints)
+    self.adjacentWinHalfPoints = try container.decode(Int.self, forKey: .adjacentWinHalfPoints)
+    self.farWinHalfPoints = try container.decode(Int.self, forKey: .farWinHalfPoints)
+    self.missedTurnOpponentHalfPoints = try container.decode(
+      Int.self, forKey: .missedTurnOpponentHalfPoints)
+    self.samePickHalfPoints = try container.decode(Int.self, forKey: .samePickHalfPoints)
+    self.turnTimeLimitMilliseconds = try container.decodeIfPresent(
+      Int.self, forKey: .turnTimeLimitMilliseconds)
+    self.enforceDialWindow = try container.decode(Bool.self, forKey: .enforceDialWindow)
+    self.forfeitAfterConsecutiveMisses = try container.decodeIfPresent(
+      Int.self, forKey: .forfeitAfterConsecutiveMisses)
+    self.targetHalfPoints = try container.decodeIfPresent(Int.self, forKey: .targetHalfPoints)
+    self.autoPickOnTimeout =
+      try container.decodeIfPresent(Bool.self, forKey: .autoPickOnTimeout) ?? false
+    self.fastForwardAutoPickThreshold = try container.decodeIfPresent(
+      Int.self, forKey: .fastForwardAutoPickThreshold)
+  }
+
+  public static let legacyV3Offline = RuleSet(
+    version: 3,
+    categoriesPerMatch: 3,
+    questionsPerCategory: 3,
+    turnTimeLimitMilliseconds: nil,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: nil,
+    autoPickOnTimeout: false,
+    fastForwardAutoPickThreshold: nil
+  )
+
+  public static let legacyV3Online = RuleSet(
+    version: 3,
+    categoriesPerMatch: 3,
+    questionsPerCategory: 3,
+    turnTimeLimitMilliseconds: 15_000,
+    forfeitAfterConsecutiveMisses: 2,
+    targetHalfPoints: nil,
+    autoPickOnTimeout: false,
+    fastForwardAutoPickThreshold: nil
+  )
+
+  public static let v4Offline = RuleSet(
+    version: 4,
+    categoriesPerMatch: 5,
+    questionsPerCategory: 3,
+    turnTimeLimitMilliseconds: nil,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: 24,
+    autoPickOnTimeout: true,
+    fastForwardAutoPickThreshold: 2
+  )
+
+  public static let v4Online = RuleSet(
+    version: 4,
+    categoriesPerMatch: 5,
+    questionsPerCategory: 3,
+    turnTimeLimitMilliseconds: 20_000,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: 24,
+    autoPickOnTimeout: true,
+    fastForwardAutoPickThreshold: 2
+  )
+
+  public static let v4PracticeTimed = RuleSet(
+    version: 4,
+    categoriesPerMatch: 5,
+    questionsPerCategory: 3,
+    turnTimeLimitMilliseconds: 20_000,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: 24,
+    autoPickOnTimeout: true,
+    fastForwardAutoPickThreshold: 2
+  )
+
+  public static let v4PracticeAccessible = RuleSet(
+    version: 4,
+    categoriesPerMatch: 5,
+    questionsPerCategory: 3,
+    turnTimeLimitMilliseconds: 45_000,
+    forfeitAfterConsecutiveMisses: nil,
+    targetHalfPoints: 24,
+    autoPickOnTimeout: true,
+    fastForwardAutoPickThreshold: 2
+  )
+
+  public static let standardOffline = legacyV3Offline
+  public static let standardOnline = legacyV3Online
 
   public var maxTotalTurns: Int {
     standardTurns + maxSuddenDeathTurns

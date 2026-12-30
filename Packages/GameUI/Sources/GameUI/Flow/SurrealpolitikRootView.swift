@@ -40,7 +40,7 @@ public struct SurrealpolitikRootView: View {
   /// `TheaterStageBackdrop` on League and Alignment Quiz.
   private var isStatusBarDarkSurface: Bool {
     switch model.screen {
-    case .league, .quiz:
+    case .league, .quiz, .quizResult:
       return model.currentStageLook.resolvedThemeForRendering.isDarkBackdrop
     case .home, .customizer, .debate, .result, .passHub:
       return activeTheme.isDarkChrome
@@ -57,6 +57,8 @@ public struct SurrealpolitikRootView: View {
           HomeView(model: model, accountModel: accountModel, isActive: !hasActiveOverlay)
         case .quiz:
           AlignmentQuizView(model: model, isActive: !hasActiveOverlay)
+        case .quizResult:
+          PartyRevealView(model: model, isActive: !hasActiveOverlay)
         case .customizer:
           CustomizerView(model: model, isActive: !hasActiveOverlay)
         case .debate:
@@ -125,6 +127,7 @@ public struct SurrealpolitikRootView: View {
       }
     }
     .environment(\.surrealpolitikTheme, resolvedTheme)
+    .environment(\.broadsheetFormStyle, model.resolvedBroadsheetFormStyle)
     .preferredColorScheme(isStatusBarDarkSurface ? .dark : .light)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: model.screen)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.isSearchingOnline)
@@ -188,7 +191,7 @@ public struct SurrealpolitikRootView: View {
     case .consent:
       ConsentSheet(model: accountModel)
     case .account:
-      AccountSheet(model: accountModel)
+      AccountSheet(model: accountModel, activeParty: model.activeParty)
     case .blockedPlayers:
       BlockedPlayersSheet(model: accountModel)
     case .reportPlayer(let userId, let username):

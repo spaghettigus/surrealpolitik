@@ -51,12 +51,7 @@ public struct YourStatsTabView: View {
         Button {
           Task { await model.retryActiveTab() }
         } label: {
-          Text("Retry")
-            .font(theme.typography.actionButton)
-            .foregroundStyle(theme.palette.inkOnDark)
-            .padding(.horizontal, 24)
-            .frame(minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.hudEspresso, in: Capsule())
+          BroadsheetButtonLabel("Retry", role: .primary, expandsHorizontally: false)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("league.statsRetryButton")
@@ -372,17 +367,20 @@ public struct YourStatsTabView: View {
     @ViewBuilder content: () -> Content
   ) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text(title)
-        .font(theme.typography.jewelBadge)
-        .tracking(0.6)
-        .foregroundStyle(theme.palette.inkSecondary)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title)
+          .font(theme.typography.jewelBadge)
+          .tracking(0.8)
+          .foregroundStyle(theme.palette.youGoldDeep)
+        BroadsheetDoubleRule()
+      }
       content()
     }
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 4))
     .overlay(
-      RoundedRectangle(cornerRadius: 14)
+      RoundedRectangle(cornerRadius: 4)
         .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
     )
   }
@@ -412,7 +410,7 @@ public struct YourStatsTabView: View {
   }
 
   private func formatBps(_ bps: Int?) -> String {
-    guard let bps else { return "—" }
+    guard let bps else { return "-" }
     return "\((bps + 50) / 100)%"
   }
 }

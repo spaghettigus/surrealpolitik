@@ -183,12 +183,39 @@ public struct HomeView: View {
           )
           .foregroundStyle(theme.palette.inkPrimary)
 
-        Text("5 surreal topics · 15 turns · first to 12.0 wins")
+        Text("5 of 7 political arenas · 15 turns · first to 15 wins")
           .font(theme.typography.questionDetail)
           .foregroundStyle(theme.palette.inkSecondary)
           .multilineTextAlignment(.center)
           .lineLimit(1)
-          .minimumScaleFactor(0.8)
+          .minimumScaleFactor(0.78)
+
+        Button {
+          model.openAlignmentQuiz()
+        } label: {
+          HStack(spacing: 5) {
+            Image(systemName: model.activeParty.crestSymbol)
+              .font(.caption2.weight(.bold))
+              .foregroundStyle(theme.palette.youGoldDeep)
+            Text(model.activeParty.name)
+              .font(theme.typography.jewelBadge)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.78)
+          }
+          .padding(.horizontal, 12)
+          .padding(.vertical, 6)
+          .background(theme.palette.controlInactiveFill, in: RoundedRectangle(cornerRadius: 4))
+          .overlay(
+            RoundedRectangle(cornerRadius: 4)
+              .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+          )
+          .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home.partyBadge")
+        .accessibilityLabel("Political party \(model.activeParty.name), tap to retake quiz")
       }
 
       // Primary full-width Editorial Ink Black CTA: Play Online

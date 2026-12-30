@@ -16,7 +16,7 @@ public struct TopicRoadmapSheet: View {
   public init(
     state: PlayerVisibleMatchState,
     currentAnchor: Ideology,
-    rules: RuleSet = .v4Offline,
+    rules: RuleSet = .v5Offline,
     onDismiss: @escaping () -> Void
   ) {
     self.state = state
@@ -45,7 +45,7 @@ public struct TopicRoadmapSheet: View {
 
           if let target = rules.targetHalfPoints {
             Text(
-              "FIRST TO \(HalfPointFormatter.formatScore(target)) · \(rules.standardTurns) TURNS"
+              "FIRST TO \(HalfPointFormatter.formatScore(target, rules: rules)) · \(rules.standardTurns) TURNS"
             )
             .font(theme.typography.jewelBadge)
             .monospacedDigit()
@@ -61,13 +61,7 @@ public struct TopicRoadmapSheet: View {
           Button {
             onDismiss()
           } label: {
-            Text("Dismiss")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .padding(.horizontal, 14)
-              .padding(.vertical, 8)
-              .frame(minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.lockedStone.opacity(0.65), in: Capsule())
+            BroadsheetButtonLabel("Dismiss", role: .compact)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("roadmap.doneButton")
@@ -77,7 +71,11 @@ public struct TopicRoadmapSheet: View {
       }
       .padding(.horizontal, 18)
       .padding(.top, 16)
-      .padding(.bottom, 12)
+      .padding(.bottom, 10)
+
+      BroadsheetDoubleRule()
+        .padding(.horizontal, 18)
+        .padding(.bottom, 8)
 
       ScrollView {
         VStack(spacing: 14) {
@@ -108,6 +106,8 @@ public struct TopicRoadmapSheet: View {
 
     let yourBase = state.myBases.base(for: block.category)
     let oppBase = state.opponentBases.base(for: block.category)
+    let yourPartyBase = state.myPartyBases?.base(for: block.category)
+    let oppPartyBase = state.opponentPartyBases?.base(for: block.category)
     let steps = currentAnchor.circularDistance(to: yourBase)
     let stepWord = steps == 1 ? "1 STEP" : "\(steps) STEPS"
 
@@ -137,24 +137,48 @@ public struct TopicRoadmapSheet: View {
           .foregroundStyle(theme.palette.youGoldDeep)
           .padding(.horizontal, 10)
           .padding(.vertical, 4)
-          .background(theme.palette.brassSoft, in: Capsule())
+          .background(theme.palette.brassSoft, in: RoundedRectangle(cornerRadius: 4))
           .accessibilityLabel("\(statusPillText.lowercased()), \(stepWord.lowercased()) from wheel")
       }
 
-      HStack(spacing: 8) {
-        Text("★ YOU 2× \(yourBase.displayName.uppercased())")
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkOnDark)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 5)
-          .background(theme.palette.youGold, in: Capsule())
+      if rules.useDualPartyScoring {
+        VStack(alignment: .leading, spacing: 5) {
+          HStack(spacing: 6) {
+            Text(dualBaseLabel(prefix: "YOU", personal: yourBase, party: yourPartyBase))
+              .font(theme.typography.jewelBadge)
+              .foregroundStyle(theme.palette.inkOnDark)
+              .lineLimit(1)
+              .minimumScaleFactor(0.76)
+              .padding(.horizontal, 9)
+              .padding(.vertical, 4.5)
+              .background(theme.palette.youGold, in: RoundedRectangle(cornerRadius: 4))
 
-        Text("★ OPP 2× \(oppBase.displayName.uppercased())")
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkOnDark)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 5)
-          .background(theme.palette.oppCobalt, in: Capsule())
+            Text(dualBaseLabel(prefix: "OPP", personal: oppBase, party: oppPartyBase))
+              .font(theme.typography.jewelBadge)
+              .foregroundStyle(theme.palette.inkOnDark)
+              .lineLimit(1)
+              .minimumScaleFactor(0.76)
+              .padding(.horizontal, 9)
+              .padding(.vertical, 4.5)
+              .background(theme.palette.oppCobalt, in: RoundedRectangle(cornerRadius: 4))
+          }
+        }
+      } else {
+        HStack(spacing: 8) {
+          Text("★ YOU 2× \(yourBase.displayName.uppercased())")
+            .font(theme.typography.jewelBadge)
+            .foregroundStyle(theme.palette.inkOnDark)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(theme.palette.youGold, in: RoundedRectangle(cornerRadius: 4))
+
+          Text("★ OPP 2× \(oppBase.displayName.uppercased())")
+            .font(theme.typography.jewelBadge)
+            .foregroundStyle(theme.palette.inkOnDark)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(theme.palette.oppCobalt, in: RoundedRectangle(cornerRadius: 4))
+        }
       }
 
       VStack(alignment: .leading, spacing: 6) {
@@ -183,15 +207,30 @@ public struct TopicRoadmapSheet: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(
       theme.palette.vellumElevated,
-      in: RoundedRectangle(cornerRadius: theme.metrics.cardCornerRadius)
+      in: RoundedRectangle(cornerRadius: 4)
     )
     .overlay {
-      RoundedRectangle(cornerRadius: theme.metrics.cardCornerRadius)
+      RoundedRectangle(cornerRadius: 4)
         .stroke(
           isCurrentBlock ? theme.palette.youGold : theme.palette.hairline,
-          lineWidth: isCurrentBlock ? 2 : 1
+          lineWidth: isCurrentBlock ? 1.8 : 1
         )
     }
     .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
+  }
+
+  private func dualBaseLabel(
+    prefix: String,
+    personal: Ideology,
+    party: Ideology?
+  ) -> String {
+    guard let party else {
+      return "\(prefix) ★ \(personal.shortAbbreviation.uppercased())"
+    }
+    if personal == party {
+      return "\(prefix) ★⚑ \(personal.shortAbbreviation.uppercased()) +3"
+    }
+    return
+      "\(prefix) ★ \(personal.shortAbbreviation.uppercased()) · ⚑ \(party.shortAbbreviation.uppercased())"
   }
 }

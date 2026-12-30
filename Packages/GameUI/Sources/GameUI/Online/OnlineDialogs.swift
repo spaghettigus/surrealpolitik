@@ -14,15 +14,20 @@ public struct DeleteAccountConfirmDialog: View {
   public var body: some View {
     EditorialModalCard(
       maxWidth: 410,
+      kicker: "OFFICIAL NOTICE",
       isBarrierDismissDisabled: model.isBarrierDismissDisabled
     ) {
       model.dismissModal()
     } content: {
       VStack(alignment: .leading, spacing: 14) {
-        Text("Delete Your Account?")
-          .font(theme.typography.stageTitle)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 4) {
+          Text("Delete Your Account?")
+            .font(theme.typography.stageTitle)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .accessibilityAddTraits(.isHeader)
+          BroadsheetDoubleRule()
+            .padding(.top, 2)
+        }
 
         ViewThatFits(in: .vertical) {
           deleteBullets
@@ -46,12 +51,7 @@ public struct DeleteAccountConfirmDialog: View {
           Button {
             model.dismissModal()
           } label: {
-            Text("Cancel")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumSheet, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel("Cancel", role: .secondary)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("deleteConfirm.cancelButton")
@@ -61,11 +61,7 @@ public struct DeleteAccountConfirmDialog: View {
               await model.deleteAccount()
             }
           } label: {
-            Text("Delete")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkOnDark)
-              .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.loseCrimson, in: Capsule())
+            BroadsheetButtonLabel("Delete", role: .destructive)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("deleteConfirm.confirmButton")
@@ -140,7 +136,7 @@ public struct AccountDeletedReceiptDialog: View {
   }
 
   public var body: some View {
-    EditorialModalCard(maxWidth: 380, isBarrierDismissDisabled: true) {
+    EditorialModalCard(maxWidth: 380, kicker: "OFFICIAL RECEIPT", isBarrierDismissDisabled: true) {
       VStack(alignment: .leading, spacing: 14) {
         Text("Account Deleted")
           .font(theme.typography.stageTitle)
@@ -159,12 +155,7 @@ public struct AccountDeletedReceiptDialog: View {
           Button {
             onDone()
           } label: {
-            Text("Done")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkOnDark)
-              .padding(.horizontal, 26)
-              .frame(minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.hudEspresso, in: Capsule())
+            BroadsheetButtonLabel("Done", role: .primary, expandsHorizontally: false)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("deleteReceipt.doneButton")
@@ -186,7 +177,7 @@ public struct SessionMovedDialog: View {
   }
 
   public var body: some View {
-    EditorialModalCard(maxWidth: 380, isBarrierDismissDisabled: true) {
+    EditorialModalCard(maxWidth: 380, kicker: "CHAMBERS DISPATCH", isBarrierDismissDisabled: true) {
       VStack(alignment: .leading, spacing: 14) {
         Text("Session Moved")
           .font(theme.typography.stageTitle)
@@ -202,13 +193,7 @@ public struct SessionMovedDialog: View {
           Button {
             onDismiss()
           } label: {
-            Text("OK")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .padding(.horizontal, 26)
-              .frame(minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumSheet, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel("OK", role: .secondary, expandsHorizontally: false)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("sessionMoved.okButton")
@@ -236,6 +221,7 @@ public struct ForfeitConfirmDialog: View {
   public var body: some View {
     EditorialModalCard(
       maxWidth: 380,
+      kicker: "CHAMBERS NOTICE",
       isBarrierDismissDisabled: false,
       onBarrierDismiss: onStay
     ) {
@@ -254,12 +240,7 @@ public struct ForfeitConfirmDialog: View {
           Button {
             onStay()
           } label: {
-            Text("Stay")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumSheet, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel("Stay", role: .secondary)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("forfeit.stayButton")
@@ -267,11 +248,7 @@ public struct ForfeitConfirmDialog: View {
           Button {
             onForfeit()
           } label: {
-            Text("Forfeit")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkOnDark)
-              .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.loseCrimson, in: Capsule())
+            BroadsheetButtonLabel("Forfeit", role: .destructive)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("forfeit.confirmButton")
@@ -306,6 +283,7 @@ public struct ConnectionStoppedDialog: View {
   public var body: some View {
     EditorialModalCard(
       maxWidth: 380,
+      kicker: "TELEGRAPH NOTICE",
       isBarrierDismissDisabled: true
     ) {
       VStack(alignment: .leading, spacing: 14) {
@@ -324,13 +302,7 @@ public struct ConnectionStoppedDialog: View {
           Button {
             onHome()
           } label: {
-            Text("Home")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .frame(maxWidth: canRetry ? .infinity : nil, minHeight: theme.metrics.minTapTarget)
-              .padding(.horizontal, canRetry ? 0 : 24)
-              .background(theme.palette.vellumSheet, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel("Home", role: .secondary, expandsHorizontally: canRetry)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("connectionStopped.homeButton")
@@ -339,11 +311,7 @@ public struct ConnectionStoppedDialog: View {
             Button {
               onRetry()
             } label: {
-              Text("Retry")
-                .font(theme.typography.actionButton)
-                .foregroundStyle(theme.palette.inkOnDark)
-                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background(theme.palette.hudEspresso, in: Capsule())
+              BroadsheetButtonLabel("Retry", role: .primary)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("connectionStopped.retryButton")

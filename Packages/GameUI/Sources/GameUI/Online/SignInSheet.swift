@@ -14,6 +14,7 @@ public struct SignInSheet: View {
   public var body: some View {
     EditorialModalCard(
       maxWidth: 400,
+      kicker: "OFFICIAL FILING",
       isBarrierDismissDisabled: model.isBarrierDismissDisabled
     ) {
       model.dismissModal()
@@ -31,6 +32,9 @@ public struct SignInSheet: View {
           .font(theme.typography.body)
           .foregroundStyle(theme.palette.inkSecondary)
           .fixedSize(horizontal: false, vertical: true)
+
+          BroadsheetDoubleRule()
+            .padding(.top, 2)
         }
 
         if let error = model.modalErrorMessage {
@@ -70,11 +74,7 @@ public struct SignInSheet: View {
               await model.prepareSignInChallenge()
             }
           } label: {
-            Text("Retry Connection")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkOnDark)
-              .frame(maxWidth: .infinity, minHeight: 48)
-              .background(theme.palette.hudEspresso, in: Capsule())
+            BroadsheetButtonLabel("Retry Connection", role: .primary)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("signin.retryButton")
@@ -85,13 +85,12 @@ public struct SignInSheet: View {
           Button {
             model.dismissModal()
           } label: {
-            Text("Cancel")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .padding(.horizontal, 20)
-              .frame(minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumSheet, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel(
+              "Cancel",
+              role: .secondary,
+              isEnabled: !model.isWorking,
+              expandsHorizontally: false
+            )
           }
           .buttonStyle(.plain)
           .disabled(model.isWorking)

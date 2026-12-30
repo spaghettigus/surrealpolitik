@@ -44,7 +44,8 @@ struct SurrealpolitikApp: App {
   #if DEBUG
     fileprivate static func isStaticDebugVisualStage(_ stage: String) -> Bool {
       stage.hasPrefix("online-") || stage.hasPrefix("league-") || stage.hasPrefix("pass-")
-        || stage == "debate-v4-stakes" || stage == "debate-rival-card"
+        || stage.hasPrefix("stage3d-") || stage == "debate-v4-stakes"
+        || stage == "debate-rival-card"
     }
   #endif
 }

@@ -280,19 +280,37 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(next.isEnabled, "Prior answer was not restored")
     XCTAssertTrue(firstChoice.isSelected, "Prior choice is not marked selected")
 
-    let headline = app.staticTexts["debate.promptHeadline"]
+    let revealTitle = app.staticTexts["quizResult.title"]
     var question = 1
-    while !headline.exists && question <= 15 {
+    while !revealTitle.exists && question <= 21 {
       let current = prompt.label
       tapVisibleQuizChoice(app)
       next.tap()
-      XCTAssertTrue(
-        headline.exists || waitForLabel(of: prompt, toDifferFrom: current),
-        "Quiz stuck on question \(question)")
+      if question == 21 {
+        XCTAssertTrue(
+          revealTitle.waitForExistence(timeout: 5),
+          "21-question quiz did not transition to Party Reveal screen"
+        )
+      } else {
+        XCTAssertTrue(
+          revealTitle.exists || waitForLabel(of: prompt, toDifferFrom: current),
+          "Quiz stuck on question \(question)")
+      }
       question += 1
     }
 
-    XCTAssertTrue(headline.waitForExistence(timeout: 5), "Quiz did not start the debate")
+    XCTAssertTrue(
+      revealTitle.waitForExistence(timeout: 5),
+      "21-question quiz did not transition to Party Reveal screen"
+    )
+    let confirmTicket = app.buttons["quizResult.confirmButton"]
+    XCTAssertTrue(confirmTicket.waitForExistence(timeout: 3))
+    confirmTicket.tap()
+
+    XCTAssertTrue(
+      app.buttons["home.playOnlineButton"].waitForExistence(timeout: 5),
+      "Claim Ticket did not return to Home"
+    )
     assertNoFallbacksOrErrors(app)
   }
 
@@ -381,7 +399,9 @@ final class SurrealpolitikUITests: XCTestCase {
 
   @discardableResult
   private func tapVisibleQuizChoice(_ app: XCUIApplication) -> XCUIElement {
-    let choices = ["radical", "liberal", "moderate"].map { app.buttons["quiz.choice.\($0)"] }
+    let choices = ["radical", "liberal", "moderate", "conservative", "reactionary"].map {
+      app.buttons["quiz.choice.\($0)"]
+    }
     XCTAssertTrue(choices[0].waitForExistence(timeout: 4))
     guard let choice = choices.first(where: \.isHittable) else {
       XCTFail("No visible quiz choice")

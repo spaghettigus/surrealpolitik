@@ -113,11 +113,16 @@ struct MatchFlowModelTests {
       model.advanceQuiz()
     }
 
-    #expect(model.screen == .debate)
+    #expect(model.screen == .quizResult)
+    #expect(model.latestQuizEvaluation != nil)
+    #expect(model.selectedPartyIdInReveal != nil)
+    model.confirmPartySelectionAndFinishQuiz()
+    #expect(model.screen == .home)
     let saved = try store.loadBaseProfile(accountKey: ProfileAccountKey.guest)
     #expect(saved?.base(for: .monetarySurrealism) == .reactionary)
     #expect(saved?.base(for: .impossibleTransit) == .conservative)
     #expect(saved?.base(for: .publicSpectacle) == .radical)
+    #expect(store.loadPartyId(accountKey: ProfileAccountKey.guest) == model.activeParty.id)
   }
 
   @Test("Invalid saved look is preserved for fallback UI and errors survive startMatch")
@@ -344,7 +349,7 @@ struct MatchFlowModelTests {
       soundPlayer: SilentSoundPlayer(),
       launchConfiguration: MatchLaunchConfiguration(initialSeed: 1924, initialStage: "reveal-tie")
     )
-    #expect(tieModel.revealTitle == "Tie: Deadlock (0.0)")
+    #expect(tieModel.revealTitle == "Tie: Deadlock (0)")
     #expect(!tieModel.revealTitle.contains("—"))
   }
 

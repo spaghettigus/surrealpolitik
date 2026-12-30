@@ -72,7 +72,11 @@ public struct ReportPlayerSheet: View {
   ]
 
   public var body: some View {
-    EditorialModalCard(maxWidth: 420, isBarrierDismissDisabled: isWorking) {
+    EditorialModalCard(
+      maxWidth: 420,
+      kicker: "CHAMBERS DISPATCH · REPORT",
+      isBarrierDismissDisabled: isWorking
+    ) {
       requestDismiss()
     } content: {
       VStack(alignment: .leading, spacing: 12) {
@@ -88,6 +92,9 @@ public struct ReportPlayerSheet: View {
           )
           .font(theme.typography.questionDetail)
           .foregroundStyle(theme.palette.inkSecondary)
+
+          BroadsheetDoubleRule()
+            .padding(.top, 4)
         }
 
         // Single ScrollView preserves TextField identity and keyboard focus when keyboard opens on SE.
@@ -123,12 +130,7 @@ public struct ReportPlayerSheet: View {
         // Strict two-control action row: Cancel | Submit
         HStack(spacing: 10) {
           Button(action: requestDismiss) {
-            Text("Cancel")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumSheet, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel("Cancel", role: .secondary, isEnabled: !isWorking)
           }
           .buttonStyle(.plain)
           .disabled(isWorking)
@@ -139,19 +141,11 @@ public struct ReportPlayerSheet: View {
             let trimmed = details.trimmingCharacters(in: .whitespacesAndNewlines)
             onSubmit(reason, trimmed.isEmpty ? nil : trimmed)
           } label: {
-            HStack(spacing: 6) {
-              if isWorking {
-                ProgressView()
-                  .tint(theme.palette.inkOnDark)
-              }
-              Text("Submit")
-            }
-            .font(theme.typography.actionButton)
-            .foregroundStyle(canSubmit ? theme.palette.inkOnDark : theme.palette.inkMuted)
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(
-              canSubmit ? theme.palette.loseCrimson : theme.palette.lockedStone,
-              in: Capsule()
+            BroadsheetButtonLabel(
+              "Submit",
+              role: .destructive,
+              isEnabled: canSubmit,
+              isWorking: isWorking
             )
           }
           .buttonStyle(.plain)
@@ -184,31 +178,7 @@ public struct ReportPlayerSheet: View {
           Button {
             selectedReason = reason
           } label: {
-            HStack {
-              Text(title)
-                .font(theme.typography.sectionHeader)
-                .foregroundStyle(theme.palette.inkPrimary)
-              Spacer()
-              Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(
-                  isSelected ? theme.palette.youGold : theme.palette.inkMuted
-                )
-            }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(
-              isSelected
-                ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
-              in: RoundedRectangle(cornerRadius: 12)
-            )
-            .overlay(
-              RoundedRectangle(cornerRadius: 12)
-                .stroke(
-                  isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-                  lineWidth: isSelected ? 1.5 : 1
-                )
-            )
+            BroadsheetBallotRow(text: title, isSelected: isSelected)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier(
@@ -251,13 +221,8 @@ public struct ReportPlayerSheet: View {
             .accessibilityIdentifier("report.detailsField")
         }
         .padding(10)
-        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(
-          RoundedRectangle(cornerRadius: 10)
-            .stroke(
-              isOverHardLimit ? theme.palette.loseCrimson : theme.palette.hairline,
-              lineWidth: 1.2
-            )
+        .broadsheetInputFrame(
+          borderColor: isOverHardLimit ? theme.palette.loseCrimson : theme.palette.hairline
         )
 
         if isOverHardLimit {

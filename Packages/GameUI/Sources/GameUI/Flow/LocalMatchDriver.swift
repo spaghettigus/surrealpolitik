@@ -22,6 +22,7 @@ public final class LocalMatchDriver: MatchDriving {
   private var activeStage: ClientMatchStage = ClientMatchStage()
   private var currentSeries: RematchSeriesState?
   private var activeOpponentBases: CategoryBaseProfile = .uniform(.conservative)
+  private var activeOpponentPartyId: String = PoliticalPartyCatalog.grandMaverickCoalitionID
 
   public init(
     seed: UInt64 = .random(in: 1...UInt64.max),
@@ -68,26 +69,54 @@ public final class LocalMatchDriver: MatchDriving {
       opponentLook = rivals.randomElement(using: &rng) ?? .vultureSenator
       opponentBases = makeOpponentBases(&rng)
       activeOpponentBases = opponentBases
+      activeOpponentPartyId = PoliticalPartyCatalog.bestMatch(for: opponentBases).id
       currentSeries =
         request.series
         ?? (request.rules.targetHalfPoints != nil
           ? RematchSeriesState.start(seriesId: "practice-series") : nil)
     }
     let excludedPrompts = Set(currentSeries?.usedPromptIds ?? [])
-    let state = MatchState.start(
-      p1Bases: request.playerBases,
-      p2Bases: opponentBases,
-      rules: request.rules,
-      using: &rng,
-      promptPool: promptPool,
-      excludedPromptIds: excludedPrompts
-    )
+    let priorCategories = Set(currentSeries?.lastGameCategories ?? [])
+    let state: MatchState
+    if request.rules.useDualPartyScoring {
+      let resolvedP1Party = PoliticalPartyCatalog.resolve(
+        partyId: request.playerPartyId,
+        for: request.playerBases
+      )
+      let resolvedP2Party = PoliticalPartyCatalog.resolve(
+        partyId: activeOpponentPartyId,
+        for: opponentBases
+      )
+      state = MatchState.start(
+        p1Bases: request.playerBases,
+        p2Bases: opponentBases,
+        rules: request.rules,
+        using: &rng,
+        promptPool: promptPool,
+        excludedPromptIds: excludedPrompts,
+        p1PartyId: resolvedP1Party.id,
+        p2PartyId: resolvedP2Party.id,
+        p1PartyBases: resolvedP1Party.platformProfile(for: request.playerBases),
+        p2PartyBases: resolvedP2Party.platformProfile(for: opponentBases),
+        priorCategories: priorCategories
+      )
+    } else {
+      state = MatchState.start(
+        p1Bases: request.playerBases,
+        p2Bases: opponentBases,
+        rules: request.rules,
+        using: &rng,
+        promptPool: promptPool,
+        excludedPromptIds: excludedPrompts,
+        priorCategories: priorCategories
+      )
+    }
     matchState = state
     sink?(.started(board(for: state)))
   }
 
   /// Advances the current offline Practice series to Game 2 (Double Down) or Game 3 (REALPOLITIK)
-  /// with non-repeating prompts and the same rival.
+  /// with non-repeating prompts, rotated sitting-out categories, and the same rival.
   public func nextPracticeSeriesState() -> RematchSeriesState? {
     guard let state = matchState,
       let series = currentSeries,
@@ -97,10 +126,12 @@ public final class LocalMatchDriver: MatchDriving {
       return nil
     }
     let playedPromptIds = state.history.compactMap { $0.prompt?.id }
+    let playedCategories = state.schedule.blocks.map(\.category)
     return series.advancing(
       after: outcome,
       endReason: endReason,
       playedPromptIds: playedPromptIds,
+      playedCategories: playedCategories,
       isComputerMatch: true,
       allowPracticeRematch: true
     )
@@ -147,7 +178,11 @@ public final class LocalMatchDriver: MatchDriving {
       rules: state.rules,
       schedule: state.schedule,
       p1StartingAnchor: playerPick,
-      p2StartingAnchor: opponentPick
+      p2StartingAnchor: opponentPick,
+      p1PartyId: state.p1PartyId,
+      p2PartyId: state.p2PartyId,
+      p1PartyBases: state.p1PartyBases,
+      p2PartyBases: state.p2PartyBases
     )
     let (next, resolution) = try Self.playTurn(
       0, playerPick: playerPick, opponentPick: opponentPick, in: staged)
@@ -170,6 +205,8 @@ public final class LocalMatchDriver: MatchDriving {
       turnsRemainingInCategory: state.schedule.turnsRemainingInCurrentCategory(atTurn: turnIndex),
       enforceDialWindow: state.rules.enforceDialWindow,
       rules: state.rules,
+      myPartyBase: state.currentP2PartyBase,
+      opponentPartyBase: state.currentP1PartyBase,
       using: &opponentRng
     )
   }

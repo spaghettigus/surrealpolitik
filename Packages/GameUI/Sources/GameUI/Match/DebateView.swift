@@ -182,8 +182,10 @@ public struct DebateView: View {
                   if model.isRevealingTurn, let resolution = model.lastResolution {
                     let deltaVal =
                       resolution.winner == .you
-                      ? HalfPointFormatter.formatDelta(resolution.yourDeltaHalfPoints)
-                      : HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints)
+                      ? HalfPointFormatter.formatDelta(
+                        resolution.yourDeltaHalfPoints, rules: model.rules)
+                      : HalfPointFormatter.formatDelta(
+                        resolution.opponentDeltaHalfPoints, rules: model.rules)
                     let burstShiftX: CGFloat =
                       switch resolution.winner {
                       case .you: isRegular ? 84 : (isCompactSE ? 68 : 74)
@@ -911,10 +913,18 @@ public struct DebateView: View {
         Group {
           if let rebuttal {
             let tint = loyaltyTint(for: rebuttal.loyaltyTier, palette: palette)
+            let stampLabel =
+              model.rules.useDualPartyScoring
+              ? (rebuttal.dualAlignment?.badgeLabel ?? rebuttal.loyaltyTier.badgeLabel)
+              : rebuttal.loyaltyTier.badgeLabel
+            let crowdLabel =
+              model.rules.useDualPartyScoring
+              ? (rebuttal.dualAlignment?.crowdCue ?? rebuttal.loyaltyTier.crowdCue)
+              : rebuttal.loyaltyTier.crowdCue
             EditorialOrnamentHeader(
-              stamp: rebuttal.loyaltyTier.badgeLabel,
+              stamp: stampLabel,
               stampIdentifier: "debate.loyaltyBadge",
-              crowdCue: rebuttal.loyaltyTier.crowdCue,
+              crowdCue: crowdLabel,
               crowdCueIdentifier: "debate.crowdCue",
               accentColor: tint,
               ruleColor: tint.opacity(0.75),
@@ -1012,6 +1022,11 @@ public struct DebateView: View {
           anchor: model.currentAnchor,
           playerBase: model.currentPlayerBase,
           opponentBase: model.currentOpponentBase,
+          opponentAnchor: model.visibleState?.opponentAnchor,
+          opponentOptions: model.visibleState?.opponentAvailableOptions ?? [],
+          playerPartyBase: model.currentPlayerPartyBase,
+          opponentPartyBase: model.currentOpponentPartyBase,
+          wheelStyle: model.resolvedRivalWheelStyle,
           focused: model.focusedIdeology,
           lockedInPick: model.isMyPickLockedCurrentTurn ? model.visibleState?.myPendingMove : nil,
           rules: model.rules,

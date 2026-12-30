@@ -274,10 +274,11 @@ public struct MatchResultView: View {
           .lineLimit(2)
       }
 
-      // Score plaque (Burnt Sienna = YOU, Cobalt = OPP)
+      // Score plaque (Burnt Sienna = YOU, Cobalt = OPP) with party crest/shortName under v5
       HStack(spacing: 12) {
         scorePlaque(
           label: "YOU",
+          party: model.activeParty,
           score: model.playerScoreText,
           color: theme.palette.youGold,
           onDark: true,
@@ -285,6 +286,7 @@ public struct MatchResultView: View {
         )
         scorePlaque(
           label: "OPP",
+          party: model.opponentParty,
           score: model.opponentScoreText,
           color: theme.palette.oppCobalt,
           onDark: true,
@@ -633,33 +635,51 @@ public struct MatchResultView: View {
 
   private func scorePlaque(
     label: String,
+    party: PoliticalParty?,
     score: String,
     color: Color,
     onDark: Bool,
     compact: Bool = false
   ) -> some View {
-    HStack {
-      Text(label)
-        .font(theme.typography.jewelBadge)
-        .foregroundStyle(
-          onDark ? theme.palette.inkOnDark.opacity(0.85) : theme.palette.inkPrimary.opacity(0.78))
-      Spacer()
+    HStack(spacing: 6) {
+      VStack(alignment: .leading, spacing: 1) {
+        Text(label)
+          .font(theme.typography.jewelBadge)
+          .foregroundStyle(
+            onDark
+              ? theme.palette.inkOnDark.opacity(0.85) : theme.palette.inkPrimary.opacity(0.78))
+        if let party {
+          HStack(spacing: 3) {
+            Image(systemName: party.crestSymbol)
+              .font(.caption2.weight(.bold))
+            Text(party.shortName)
+              .font(.caption2.weight(.semibold))
+              .lineLimit(1)
+              .minimumScaleFactor(0.75)
+          }
+          .foregroundStyle(
+            onDark
+              ? theme.palette.inkOnDark.opacity(0.92) : theme.palette.inkPrimary.opacity(0.85))
+        }
+      }
+      Spacer(minLength: 4)
       Text(score)
         .font(.system(.title3, design: .serif, weight: .bold))
         .monospacedDigit()
         .foregroundStyle(onDark ? theme.palette.inkOnDark : theme.palette.inkPrimary)
     }
-    .padding(.horizontal, 16)
-    .padding(.vertical, compact ? 7 : 10)
+    .padding(.horizontal, 14)
+    .padding(.vertical, compact ? 6 : 9)
     .frame(maxWidth: .infinity)
     .background(color, in: RoundedRectangle(cornerRadius: 14))
   }
 
   private func turnDeltaBadge(_ turn: VisibleTurnResolution) -> String {
     switch turn.winner {
-    case .you: "YOU \(HalfPointFormatter.formatDelta(turn.yourDeltaHalfPoints))"
-    case .opponent: "OPP \(HalfPointFormatter.formatDelta(turn.opponentDeltaHalfPoints))"
-    case .none: "TIE 0.0"
+    case .you: "YOU \(HalfPointFormatter.formatDelta(turn.yourDeltaHalfPoints, rules: model.rules))"
+    case .opponent:
+      "OPP \(HalfPointFormatter.formatDelta(turn.opponentDeltaHalfPoints, rules: model.rules))"
+    case .none: model.rules.useDualPartyScoring ? "TIE 0" : "TIE 0.0"
     }
   }
 

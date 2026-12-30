@@ -1,8 +1,8 @@
 import GameCore
 import SwiftUI
 
-/// Light Surreal Theater Alignment Quiz — answers 15 surreal 1920s dilemmas (3 per topic)
-/// across all 5 ideologies to calibrate the player's per-category 2× bases through `GameCore`.
+/// Light Surreal Theater Blind Alignment Quiz: answers 21 satirical 1920s dilemmas (3 per topic
+/// across all 7 arenas) with non-cyclic shuffled choices and zero live ideology spoilers.
 public struct AlignmentQuizView: View {
   public let model: MatchFlowModel
   public let isActive: Bool
@@ -124,8 +124,8 @@ public struct AlignmentQuizView: View {
 
       Spacer(minLength: 4)
 
-      // 5-category progress bar (one clean segment per topic category)
-      HStack(spacing: 5) {
+      // 7-category progress bar (one clean segment per political arena; fits cleanly on 375pt SE)
+      HStack(spacing: 4) {
         ForEach(0..<categories.count, id: \.self) { idx in
           Capsule()
             .fill(
@@ -135,10 +135,10 @@ public struct AlignmentQuizView: View {
                   ? theme.palette.inkPrimary
                   : theme.palette.inkMuted.opacity(0.45))
             )
-            .frame(width: isCompactSE ? 16 : 22, height: 5)
+            .frame(width: isCompactSE ? 11 : 15, height: 5)
         }
       }
-      .padding(.horizontal, 12)
+      .padding(.horizontal, isCompactSE ? 10 : 12)
       .frame(minHeight: theme.metrics.minTapTarget)
       .editorialFloatingPill()
       .accessibilityHidden(true)
@@ -149,7 +149,9 @@ public struct AlignmentQuizView: View {
   private func quizSheet(isCompactSE: Bool) -> some View {
     let question = model.currentQuizQuestion
     let selectedIdeology = question.flatMap { model.quizAnswers[$0.id] }
-    let displayedChoices = question?.choices ?? []
+    let displayedChoices = question.map { AlignmentQuiz.shuffledChoices(for: $0) } ?? []
+    let total = max(1, model.quizQuestions.count)
+    let current = min(model.quizIndex + 1, total)
 
     return VStack(alignment: .leading, spacing: isCompactSE ? 8 : 10) {
       if let question {
@@ -168,6 +170,9 @@ public struct AlignmentQuizView: View {
             .foregroundStyle(theme.palette.inkPrimary)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("quiz.prompt")
+
+          BroadsheetDoubleRule()
+            .padding(.top, 2)
         }
 
         ScrollView {
@@ -177,37 +182,11 @@ public struct AlignmentQuizView: View {
               Button {
                 model.selectQuizAnswer(choice.ideology)
               } label: {
-                HStack(spacing: 8) {
-                  Text("\"\(choice.text)\"")
-                    .font(theme.typography.caption.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(theme.palette.inkPrimary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                  Spacer(minLength: 6)
-
-                  if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                      .font(.subheadline)
-                      .foregroundStyle(theme.palette.hudEspresso)
-                  }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, isCompactSE ? 6 : 9)
-                .frame(
-                  maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading
+                BroadsheetBallotRow(
+                  text: "\"\(choice.text)\"",
+                  isSelected: isSelected,
+                  isCompact: isCompactSE
                 )
-                .background(
-                  isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
-                  in: RoundedRectangle(cornerRadius: 12)
-                )
-                .overlay {
-                  RoundedRectangle(cornerRadius: 12)
-                    .stroke(
-                      isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-                      lineWidth: isSelected ? 1.8 : 1
-                    )
-                }
               }
               .buttonStyle(.plain)
               .accessibilityIdentifier("quiz.choice.\(choice.ideology.displayName.lowercased())")
@@ -232,27 +211,23 @@ public struct AlignmentQuizView: View {
         }
       }
 
-      // Bottom leaning status + trailing primary Next/Start button
+      // Blind progress status (zero ideology spoilers) + trailing primary Next / Tally Results button
       HStack(spacing: 10) {
-        if let leaning = model.currentQuizLeaning {
-          HStack(spacing: 6) {
-            Text("Leaning")
-              .font(theme.typography.caption)
-              .foregroundStyle(theme.palette.inkSecondary)
-
-            Text("★ YOU 2× \(leaning.displayName.uppercased())")
-              .font(theme.typography.jewelBadge)
-              .foregroundStyle(theme.palette.inkOnDark)
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-              .padding(.horizontal, 10)
-              .padding(.vertical, 5)
-              .background(theme.palette.youGold, in: Capsule())
-          }
+        if selectedIdeology != nil {
+          Text("Ballot \(current) of \(total) · Tally sealed")
+            .font(theme.typography.caption)
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.inkSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityIdentifier("quiz.sealedStatus")
         } else {
-          Text("Pick a stance to continue")
+          Text("Pick an answer to continue")
             .font(theme.typography.caption)
             .foregroundStyle(theme.palette.inkMuted)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityIdentifier("quiz.unselectedStatus")
         }
 
         Spacer(minLength: 4)
@@ -260,23 +235,16 @@ public struct AlignmentQuizView: View {
         Button {
           model.advanceQuiz()
         } label: {
-          HStack(spacing: 6) {
-            Text(model.isLastQuizQuestion ? "Debate" : "Next")
-            Image(systemName: "arrow.right")
-              .font(.footnote.weight(.bold))
-          }
-          .font(theme.typography.actionButton)
-          .foregroundStyle(theme.palette.inkOnDark)
-          .padding(.horizontal, 20)
-          .padding(.vertical, 12)
-          .background(
-            model.canAdvanceQuiz ? theme.palette.hudEspresso : theme.palette.inkMuted,
-            in: Capsule()
+          BroadsheetButtonLabel(
+            model.isLastQuizQuestion ? "Tally Results" : "Next",
+            role: .primary,
+            isEnabled: model.canAdvanceQuiz,
+            trailingIcon: "arrow.right",
+            expandsHorizontally: false
           )
         }
         .buttonStyle(.plain)
         .disabled(!model.canAdvanceQuiz)
-        .frame(minHeight: theme.metrics.minTapTarget)
         .accessibilityIdentifier("quiz.nextButton")
       }
       .padding(.top, 2)

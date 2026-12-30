@@ -445,7 +445,7 @@ struct MatchFlowModelDriverTests {
       opponentLook: script.boards[0].opponentLook,
       opponentName: script.boards[0].opponentName
     )
-    #expect(model.rules == .v4Offline)
+    #expect(model.rules == .v5Offline)
     driver.send(.started(serverBoard))
     #expect(model.rules == customRules)
 
@@ -460,6 +460,6 @@ struct MatchFlowModelDriverTests {
     #expect(model.matchEnding?.endReason == .forfeitQuit)
 
     model.returnToHome()
-    #expect(model.rules == .v4Offline)
+    #expect(model.rules == .v5Offline)
   }
 }

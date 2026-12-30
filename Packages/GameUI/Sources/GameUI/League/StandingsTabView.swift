@@ -132,6 +132,7 @@ public struct StandingsTabView: View {
     let tier = LeagueViewModel.standingTierLabel(for: entry.rank)
     let eloText = LeagueViewModel.formatElo(entry.currentSeasonElo)
     let peakText = LeagueViewModel.formatElo(entry.lifetimeBestElo)
+    let party = entry.partyId.flatMap { PoliticalPartyCatalog.party(id: $0) }
     let stageName = entry.stageLook?.resolvedThemeForRendering.shortLabel
     return Button {
       model.inspectStanding(entry, seasonId: seasonId)
@@ -140,11 +141,27 @@ public struct StandingsTabView: View {
         RankSealBadge(rank: entry.rank)
 
         VStack(alignment: .leading, spacing: 2) {
-          Text(entry.username)
-            .font(theme.typography.sectionHeader)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+          HStack(spacing: 5) {
+            Text(entry.username)
+              .font(theme.typography.sectionHeader)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
+
+            if let party {
+              HStack(spacing: 2.5) {
+                Image(systemName: party.crestSymbol)
+                  .font(.caption2.weight(.bold))
+                Text(party.shortName)
+                  .font(.caption2.weight(.bold))
+              }
+              .foregroundStyle(theme.palette.youGoldDeep)
+              .padding(.horizontal, 5)
+              .padding(.vertical, 2)
+              .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 3))
+              .lineLimit(1)
+            }
+          }
 
           Text(
             stageName.map { "Peak \(peakText) · \($0)" }
@@ -178,9 +195,9 @@ public struct StandingsTabView: View {
       .padding(.horizontal, 12)
       .padding(.vertical, isCompactSE ? 8 : 10)
       .frame(minHeight: theme.metrics.minTapTarget)
-      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
+      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 4))
       .overlay(
-        RoundedRectangle(cornerRadius: 12)
+        RoundedRectangle(cornerRadius: 4)
           .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
       )
     }
@@ -188,7 +205,7 @@ public struct StandingsTabView: View {
     .accessibilityIdentifier("league.standingRow.\(entry.rank)")
     .accessibilityElement(children: .combine)
     .accessibilityLabel(
-      "Rank \(entry.rank), \(entry.username), rating \(eloText), peak \(peakText), \(tier), tap to view stage showcase"
+      "Rank \(entry.rank), \(entry.username)\(party.map { ", \($0.name)" } ?? ""), rating \(eloText), peak \(peakText), \(tier), tap to view stage showcase"
     )
   }
 
@@ -374,12 +391,7 @@ public struct StandingsTabView: View {
       Button {
         Task { await model.retryActiveTab() }
       } label: {
-        Text("Retry")
-          .font(theme.typography.actionButton)
-          .foregroundStyle(theme.palette.inkOnDark)
-          .padding(.horizontal, 24)
-          .frame(minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.hudEspresso, in: Capsule())
+        BroadsheetButtonLabel("Retry", role: .primary, expandsHorizontally: false)
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("league.retryButton")

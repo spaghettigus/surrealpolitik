@@ -203,11 +203,11 @@ public struct BrassPinwheelView: View {
             endAngle: .degrees(oppSlot.centerDegrees + 108.0)
           )
           .stroke(
-            theme.palette.oppCobalt,
+            theme.pinwheel.jewelOppFill,
             style: StrokeStyle(lineWidth: 4.5, lineCap: .round)
           )
           .frame(width: diameter + 19, height: diameter + 19)
-          .shadow(color: theme.palette.oppCobalt.opacity(0.28), radius: 3)
+          .shadow(color: theme.pinwheel.jewelOppFill.opacity(0.28), radius: 3)
           .allowsHitTesting(false)
         }
 
@@ -421,10 +421,22 @@ public struct BrassPinwheelView: View {
       }
       .clipShape(shutterShape)
 
-      // Brass bevel lip along the two radial edges framing the 216° open aperture
+      // Thin neutral grey radial divider separating the 2 inactive shuttered slices + brass bevel lips
       Canvas { ctx, size in
         let c = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
         let r = min(size.width, size.height) * 0.5
+        var centerDivider = Path()
+        centerDivider.move(to: c)
+        centerDivider.addLine(to: CGPoint(x: c.x - r, y: c.y))
+        ctx.stroke(
+          centerDivider,
+          with: .color(
+            isDarkDial
+              ? Color(red: 0.62, green: 0.64, blue: 0.70).opacity(0.55)
+              : Color(red: 0.45, green: 0.46, blue: 0.49).opacity(0.70)
+          ),
+          lineWidth: 1.1
+        )
         for deg in [180.0 - Self.shutterHalfAngle, 180.0 + Self.shutterHalfAngle] {
           let rad = deg * .pi / 180.0
           var lip = Path()
@@ -502,10 +514,8 @@ public struct BrassPinwheelView: View {
     let fillColor: Color =
       if !slot.isActive {
         theme.pinwheel.shutterFill
-      } else if isFocused || isLockedIn {
-        theme.pinwheel.focusedWedgeFill
       } else {
-        theme.pinwheel.activeWedgeFill
+        theme.pinwheel.wedgeFill(for: slot.ideology, isSelected: isFocused || isLockedIn)
       }
 
     return

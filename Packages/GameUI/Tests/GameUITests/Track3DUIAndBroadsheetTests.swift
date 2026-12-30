@@ -359,8 +359,22 @@ struct Track3DUIAndBroadsheetTests {
         let w = theme.pinwheel
         let look: Comment = "\(chrome) + \(wheel)"
 
-        // Rival anchor chip
+        // Rival anchor chip & non-partisan seat badges
         #expect(contrastRatio(w.jewelInk, w.jewelOppFill) >= 7.0, look)
+        #expect(contrastRatio(w.jewelInk, w.jewelYouFill) >= 7.0, look)
+        #expect(contrastRatio(w.jewelInk, w.jewelPartyFill) >= 7.0, look)
+
+        // All 5 lit & selected ideology wedge washes across every active ink
+        for ideology in Ideology.allCases {
+          for isSelected in [false, true] {
+            let fill = w.wedgeFill(for: ideology, isSelected: isSelected)
+            for ink in [
+              w.activeTitleInk, w.metaInk, w.baseMetaInk, w.partyMetaInk, w.winInk, w.loseInk,
+            ] {
+              #expect(contrastRatio(ink, fill) >= 7.0, look)
+            }
+          }
+        }
 
         // Shuttered wedges, on the plain hood and where both hatch strokes cross
         let opacity = BrassPinwheelView.shutterHatchOpacities(isDarkDial: w.isDarkDial)

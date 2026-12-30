@@ -559,11 +559,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       youGold: Color(red: 0.541, green: 0.200, blue: 0.031),
       youGoldDeep: Color(red: 0.451, green: 0.161, blue: 0.024),
       youGoldSurface: Color(red: 0.996, green: 0.953, blue: 0.918),
-      youOxblood: Color(red: 0.525, green: 0.086, blue: 0.094),
-      partyBrass: Color(red: 0.369, green: 0.235, blue: 0.016),
-      oppCobalt: Color(red: 0.086, green: 0.216, blue: 0.420),
-      oppCobaltDeep: Color(red: 0.059, green: 0.157, blue: 0.322),
-      oppCobaltSurface: Color(red: 0.925, green: 0.945, blue: 0.976),
+      youOxblood: Color(red: 0.125, green: 0.114, blue: 0.106),
+      partyBrass: Color(red: 0.345, green: 0.216, blue: 0.012),
+      oppCobalt: Color(red: 0.043, green: 0.255, blue: 0.294),
+      oppCobaltDeep: Color(red: 0.027, green: 0.200, blue: 0.235),
+      oppCobaltSurface: Color(red: 0.914, green: 0.961, blue: 0.965),
       winEmerald: Color(red: 0.035, green: 0.335, blue: 0.145),
       loseCrimson: Color(red: 0.580, green: 0.067, blue: 0.067),
       urgentCrimson: Color(red: 0.569, green: 0.063, blue: 0.063),
@@ -639,11 +639,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       youGold: Color(red: 0.502, green: 0.196, blue: 0.024),
       youGoldDeep: Color(red: 0.420, green: 0.161, blue: 0.020),
       youGoldSurface: Color(red: 0.984, green: 0.929, blue: 0.824),
-      youOxblood: Color(red: 0.525, green: 0.086, blue: 0.094),
+      youOxblood: Color(red: 0.125, green: 0.114, blue: 0.106),
       partyBrass: Color(red: 0.345, green: 0.216, blue: 0.012),
-      oppCobalt: Color(red: 0.075, green: 0.196, blue: 0.388),
-      oppCobaltDeep: Color(red: 0.051, green: 0.141, blue: 0.298),
-      oppCobaltSurface: Color(red: 0.914, green: 0.929, blue: 0.957),
+      oppCobalt: Color(red: 0.035, green: 0.235, blue: 0.275),
+      oppCobaltDeep: Color(red: 0.024, green: 0.184, blue: 0.216),
+      oppCobaltSurface: Color(red: 0.902, green: 0.945, blue: 0.937),
       winEmerald: Color(red: 0.031, green: 0.310, blue: 0.135),
       loseCrimson: Color(red: 0.561, green: 0.063, blue: 0.063),
       urgentCrimson: Color(red: 0.549, green: 0.059, blue: 0.059),
@@ -719,11 +719,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       youGold: Color(red: 0.961, green: 0.765, blue: 0.373),
       youGoldDeep: Color(red: 0.988, green: 0.863, blue: 0.580),
       youGoldSurface: Color(red: 0.145, green: 0.118, blue: 0.078),
-      youOxblood: Color(red: 0.965, green: 0.588, blue: 0.596),
+      youOxblood: Color(red: 0.945, green: 0.914, blue: 0.843),
       partyBrass: Color(red: 0.945, green: 0.788, blue: 0.384),
-      oppCobalt: Color(red: 0.565, green: 0.765, blue: 1.000),
-      oppCobaltDeep: Color(red: 0.710, green: 0.855, blue: 1.000),
-      oppCobaltSurface: Color(red: 0.086, green: 0.133, blue: 0.247),
+      oppCobalt: Color(red: 0.502, green: 0.859, blue: 0.902),
+      oppCobaltDeep: Color(red: 0.659, green: 0.925, blue: 0.953),
+      oppCobaltSurface: Color(red: 0.059, green: 0.149, blue: 0.173),
       winEmerald: Color(red: 0.478, green: 0.914, blue: 0.659),
       loseCrimson: Color(red: 1.000, green: 0.635, blue: 0.635),
       urgentCrimson: Color(red: 1.000, green: 0.600, blue: 0.600),
@@ -955,8 +955,8 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       activeTitleInk: Color(red: 0.067, green: 0.071, blue: 0.082),
       lockedTitleInk: Color(red: 0.110, green: 0.118, blue: 0.137),
       metaInk: Color(red: 0.157, green: 0.169, blue: 0.196),
-      baseMetaInk: Color(red: 0.525, green: 0.086, blue: 0.094),
-      partyMetaInk: Color(red: 0.369, green: 0.235, blue: 0.016),
+      baseMetaInk: Color(red: 0.125, green: 0.114, blue: 0.106),
+      partyMetaInk: Color(red: 0.345, green: 0.216, blue: 0.012),
       winInk: Color(red: 0.012, green: 0.192, blue: 0.082),
       loseInk: Color(red: 0.145, green: 0.118, blue: 0.098),
       castPillBackground: Color(red: 0.067, green: 0.071, blue: 0.082),
@@ -966,11 +966,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubInnerFill: Color(red: 0.988, green: 0.984, blue: 0.973),
       hubInnerStroke: Color(red: 0.353, green: 0.231, blue: 0.039),
       hubIconInk: Color(red: 0.067, green: 0.071, blue: 0.082),
-      hubHoldInk: Color(red: 0.525, green: 0.086, blue: 0.094),
+      hubHoldInk: Color(red: 0.125, green: 0.114, blue: 0.106),
       hubSparkleInk: Color(red: 0.353, green: 0.231, blue: 0.039),
-      jewelYouFill: Color(red: 0.525, green: 0.086, blue: 0.094),
-      jewelPartyFill: Color(red: 0.369, green: 0.235, blue: 0.016),
-      jewelOppFill: Color(red: 0.086, green: 0.216, blue: 0.420),
+      jewelYouFill: Color(red: 0.125, green: 0.114, blue: 0.106),
+      jewelPartyFill: Color(red: 0.345, green: 0.216, blue: 0.012),
+      jewelOppFill: Color(red: 0.043, green: 0.255, blue: 0.294),
       jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
       jewelBorder: Color(red: 1.0, green: 1.0, blue: 1.0)
     )
@@ -992,7 +992,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       activeTitleInk: Color(red: 0.086, green: 0.063, blue: 0.039),
       lockedTitleInk: Color(red: 0.114, green: 0.086, blue: 0.055),
       metaInk: Color(red: 0.176, green: 0.137, blue: 0.086),
-      baseMetaInk: Color(red: 0.502, green: 0.078, blue: 0.086),
+      baseMetaInk: Color(red: 0.125, green: 0.114, blue: 0.106),
       partyMetaInk: Color(red: 0.345, green: 0.216, blue: 0.012),
       winInk: Color(red: 0.012, green: 0.192, blue: 0.082),
       loseInk: Color(red: 0.145, green: 0.118, blue: 0.098),
@@ -1003,11 +1003,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubInnerFill: Color(red: 0.965, green: 0.922, blue: 0.816),
       hubInnerStroke: Color(red: 0.451, green: 0.306, blue: 0.055),
       hubIconInk: Color(red: 0.118, green: 0.082, blue: 0.039),
-      hubHoldInk: Color(red: 0.502, green: 0.078, blue: 0.086),
+      hubHoldInk: Color(red: 0.125, green: 0.114, blue: 0.106),
       hubSparkleInk: Color(red: 0.420, green: 0.282, blue: 0.047),
-      jewelYouFill: Color(red: 0.525, green: 0.086, blue: 0.094),
+      jewelYouFill: Color(red: 0.125, green: 0.114, blue: 0.106),
       jewelPartyFill: Color(red: 0.345, green: 0.216, blue: 0.012),
-      jewelOppFill: Color(red: 0.075, green: 0.196, blue: 0.388),
+      jewelOppFill: Color(red: 0.035, green: 0.235, blue: 0.275),
       jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
       jewelBorder: Color(red: 0.992, green: 0.969, blue: 0.910)
     )
@@ -1029,10 +1029,10 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       activeTitleInk: Color(red: 0.984, green: 0.965, blue: 0.918),
       lockedTitleInk: Color(red: 0.863, green: 0.855, blue: 0.894),
       metaInk: Color(red: 0.922, green: 0.886, blue: 0.816),
-      baseMetaInk: Color(red: 0.992, green: 0.725, blue: 0.729),
-      partyMetaInk: Color(red: 0.945, green: 0.788, blue: 0.384),
+      baseMetaInk: Color(red: 0.965, green: 0.941, blue: 0.886),
+      partyMetaInk: Color(red: 0.961, green: 0.824, blue: 0.451),
       winInk: Color(red: 0.643, green: 0.965, blue: 0.773),
-      loseInk: Color(red: 0.855, green: 0.824, blue: 0.776),
+      loseInk: Color(red: 0.875, green: 0.847, blue: 0.804),
       castPillBackground: Color(red: 0.941, green: 0.792, blue: 0.435),
       castPillInk: Color(red: 0.055, green: 0.063, blue: 0.106),
       hubOuterFill: Color(red: 0.094, green: 0.110, blue: 0.196),
@@ -1040,14 +1040,47 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubInnerFill: Color(red: 0.157, green: 0.133, blue: 0.106),
       hubInnerStroke: Color(red: 0.941, green: 0.784, blue: 0.412),
       hubIconInk: Color(red: 0.984, green: 0.965, blue: 0.918),
-      hubHoldInk: Color(red: 0.992, green: 0.725, blue: 0.729),
+      hubHoldInk: Color(red: 0.945, green: 0.914, blue: 0.843),
       hubSparkleInk: Color(red: 0.969, green: 0.835, blue: 0.494),
-      jewelYouFill: Color(red: 0.965, green: 0.588, blue: 0.596),
+      jewelYouFill: Color(red: 0.945, green: 0.914, blue: 0.843),
       jewelPartyFill: Color(red: 0.945, green: 0.788, blue: 0.384),
-      jewelOppFill: Color(red: 0.565, green: 0.765, blue: 1.000),
+      jewelOppFill: Color(red: 0.502, green: 0.859, blue: 0.902),
       jewelInk: Color(red: 0.055, green: 0.063, blue: 0.106),
       jewelBorder: Color(red: 0.145, green: 0.173, blue: 0.294)
     )
+
+    /// Newsprint ideology wash for lit (open) and selected (focused/locked-in) wedges.
+    /// Liberal/Radical = light blue -> deeper blue; Moderate = light purple;
+    /// Conservative/Reactionary = light red -> deeper red (dark opera uses nocturnal equivalents).
+    /// Every shade maintains strict WCAG AAA (>= 7.0:1) against all active wedge inks.
+    public func wedgeFill(for ideology: Ideology, isSelected: Bool) -> Color {
+      if isDarkDial {
+        return switch (ideology, isSelected) {
+        case (.radical, false): Color(red: 0.082, green: 0.137, blue: 0.259)
+        case (.radical, true): Color(red: 0.114, green: 0.188, blue: 0.341)
+        case (.liberal, false): Color(red: 0.098, green: 0.176, blue: 0.275)
+        case (.liberal, true): Color(red: 0.129, green: 0.227, blue: 0.345)
+        case (.moderate, false): Color(red: 0.165, green: 0.114, blue: 0.255)
+        case (.moderate, true): Color(red: 0.216, green: 0.149, blue: 0.325)
+        case (.conservative, false): Color(red: 0.243, green: 0.106, blue: 0.129)
+        case (.conservative, true): Color(red: 0.306, green: 0.133, blue: 0.161)
+        case (.reactionary, false): Color(red: 0.278, green: 0.082, blue: 0.106)
+        case (.reactionary, true): Color(red: 0.341, green: 0.102, blue: 0.133)
+        }
+      }
+      return switch (ideology, isSelected) {
+      case (.radical, false): Color(red: 0.835, green: 0.894, blue: 0.969)
+      case (.radical, true): Color(red: 0.757, green: 0.843, blue: 0.949)
+      case (.liberal, false): Color(red: 0.906, green: 0.949, blue: 0.988)
+      case (.liberal, true): Color(red: 0.831, green: 0.906, blue: 0.973)
+      case (.moderate, false): Color(red: 0.918, green: 0.886, blue: 0.973)
+      case (.moderate, true): Color(red: 0.859, green: 0.812, blue: 0.945)
+      case (.conservative, false): Color(red: 0.980, green: 0.902, blue: 0.898)
+      case (.conservative, true): Color(red: 0.957, green: 0.839, blue: 0.831)
+      case (.reactionary, false): Color(red: 0.953, green: 0.851, blue: 0.855)
+      case (.reactionary, true): Color(red: 0.929, green: 0.796, blue: 0.804)
+      }
+    }
   }
 
   public struct Typography: Equatable, Sendable {

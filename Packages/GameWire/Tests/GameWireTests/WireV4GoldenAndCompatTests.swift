@@ -457,11 +457,64 @@ struct WireV4GoldenAndCompatTests {
       seat: .playerOne,
       yourLook: .boarMagnate,
       opponentLook: .vultureSenator,
+      opponentUserId: UUID(),
       opponentIsComputer: true,
       opponentComputerDifficulty: .hard,
       opponentReportCard: fullCard
     )
     #expect(computerSetup.opponentReportCard == nil)
+    #expect(computerSetup.opponentUserId == nil)
+
+    // Defense-in-depth: mismatched hasEnoughData == true with < 10 matches still strips tendencies
+    let mismatchedCard = WirePlayerReportCard(
+      completedHumanMatches: 5,
+      minimumMatchesRequired: 10,
+      hasEnoughData: true,
+      wins: 3,
+      losses: 2,
+      draws: 0,
+      recentForm: [.you],
+      strongestCategory: .monetarySurrealism,
+      weakestCategory: .publicSpectacle,
+      loyaltyRateBps: 8_000,
+      holdRateBps: 6_000,
+      averagePickMilliseconds: 2_000,
+      postWinHoldRateBps: 7_000,
+      postLossShiftRateBps: 4_000,
+      comebackWins: 1
+    )
+    #expect(mismatchedCard.hasEnoughData == false)
+    #expect(mismatchedCard.strongestCategory == nil)
+    #expect(mismatchedCard.loyaltyRateBps == nil)
+
+    // Human setup preserves opponentUserId for report/block/profile actions
+    let oppId = UUID()
+    let humanWithId = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator,
+      opponentUserId: oppId,
+      opponentIsComputer: false
+    )
+    #expect(humanWithId.opponentUserId == oppId)
+
+    // BlockedPlayersResponse with named WireBlockedPlayer profiles round-trips cleanly
+    let blockedPayload = BlockedPlayersResponse(
+      blockedUserIds: [oppId],
+      blockedPlayers: [
+        WireBlockedPlayer(
+          userId: oppId,
+          username: "Rival_One",
+          blockedAt: Date(timeIntervalSince1970: 1_775_001_600)
+        )
+      ]
+    )
+    let decodedBlocked = try WireJSON.makeDecoder().decode(
+      BlockedPlayersResponse.self,
+      from: try WireJSON.makeEncoder().encode(blockedPayload)
+    )
+    #expect(decodedBlocked == blockedPayload)
 
     // v4 progress includes auto-pick telemetry; legacy v3 omits it.
     let v4Progress = WireProjector.progress(state: state, seat: .playerOne)

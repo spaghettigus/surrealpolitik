@@ -25,6 +25,7 @@ public struct ClientSeasonBadge: Equatable, Hashable, Sendable {
 
 public struct ClientSeasonStandingEntry: Equatable, Hashable, Sendable {
   public let rank: Int
+  public let userId: UUID?
   public let username: String
   public let currentSeasonElo: Int
   public let lifetimeBestElo: Int
@@ -34,6 +35,7 @@ public struct ClientSeasonStandingEntry: Equatable, Hashable, Sendable {
 
   public init(
     rank: Int,
+    userId: UUID? = nil,
     username: String,
     currentSeasonElo: Int,
     lifetimeBestElo: Int,
@@ -42,6 +44,7 @@ public struct ClientSeasonStandingEntry: Equatable, Hashable, Sendable {
     stageLook: StageLook? = nil
   ) {
     self.rank = rank
+    self.userId = userId
     self.username = username
     self.currentSeasonElo = currentSeasonElo
     self.lifetimeBestElo = lifetimeBestElo
@@ -106,6 +109,7 @@ public enum ClientHallOfFameStatus: Equatable, Hashable, Sendable {
 
 public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
   public let rank: Int
+  public let userId: UUID?
   public let displayName: String
   public let isFormerCandidate: Bool
   public let finalElo: Int?
@@ -115,6 +119,7 @@ public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
 
   public init(
     rank: Int,
+    userId: UUID? = nil,
     displayName: String,
     isFormerCandidate: Bool,
     finalElo: Int? = nil,
@@ -123,6 +128,7 @@ public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
     badge: ClientBadgeTier? = nil
   ) {
     self.rank = rank
+    self.userId = userId
     self.displayName = displayName
     self.isFormerCandidate = isFormerCandidate
     self.finalElo = finalElo
@@ -289,6 +295,7 @@ extension ClientSeasonStandingEntry {
   internal init(wire: SeasonStandingEntry) {
     self.init(
       rank: wire.rank,
+      userId: wire.userId,
       username: wire.username,
       currentSeasonElo: wire.currentSeasonElo,
       lifetimeBestElo: wire.lifetimeBestElo,
@@ -338,6 +345,7 @@ extension ClientHallOfFameEntry {
   internal init(wire: HallOfFameEntry) {
     self.init(
       rank: wire.rank,
+      userId: wire.userId,
       displayName: wire.displayName,
       isFormerCandidate: wire.isFormerCandidate,
       finalElo: wire.finalElo,

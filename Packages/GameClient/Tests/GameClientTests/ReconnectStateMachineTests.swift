@@ -294,7 +294,7 @@ struct ReconnectStateMachineTests {
     #expect(sm.state == .idle)
     #expect(unavailableEffects.contains(.closeSocket(sendLeaveQueue: false)))
 
-    // 3. userLeft in rematchWindow sends declineRematch and closes socket
+    // 3. userLeft in rematchWindow emits atomic sendDeclineAndCloseSocket(nonBlocking: false)
     _ = sm.reduce(event: .requestMatch)
     _ = sm.reduce(event: .sessionConfirmed)
     _ = sm.reduce(event: .matchFinishedWithRematchWindow)
@@ -302,10 +302,9 @@ struct ReconnectStateMachineTests {
     #expect(sm.desired == .none)
     #expect(sm.openSocketCount == 0)
     #expect(sm.state == .idle)
-    #expect(leaveEffects.contains(.sendDeclineRematch))
-    #expect(leaveEffects.contains(.closeSocket(sendLeaveQueue: false)))
+    #expect(leaveEffects.contains(.sendDeclineAndCloseSocket(nonBlocking: false)))
 
-    // 4. appBackgrounded in rematchWindow does NOT suspend; sends declineRematch and closes
+    // 4. appBackgrounded in rematchWindow does NOT suspend; emits atomic non-blocking decline+close
     _ = sm.reduce(event: .requestMatch)
     _ = sm.reduce(event: .sessionConfirmed)
     _ = sm.reduce(event: .matchFinishedWithRematchWindow)
@@ -313,8 +312,7 @@ struct ReconnectStateMachineTests {
     #expect(sm.desired == .none)
     #expect(sm.openSocketCount == 0)
     #expect(sm.state == .idle)
-    #expect(bgEffects.contains(.sendDeclineRematch))
-    #expect(bgEffects.contains(.closeSocket(sendLeaveQueue: false)))
+    #expect(bgEffects.contains(.sendDeclineAndCloseSocket(nonBlocking: true)))
 
     // 5. networkDrop or 4001/4002 in rematchWindow does NOT retry-loop
     _ = sm.reduce(event: .requestMatch)
@@ -325,6 +323,15 @@ struct ReconnectStateMachineTests {
     #expect(sm.openSocketCount == 0)
     #expect(sm.state == .idle)
     #expect(!dropEffects.contains(.openSocket))
+
+    // 6. matchFinishedWithRematchWindow when desired != .match closes cleanly instead of entering window
+    var idleSM = ReconnectStateMachine()
+    _ = idleSM.reduce(event: .requestQueue)
+    _ = idleSM.reduce(event: .sessionConfirmed)
+    let unexpectedWindow = idleSM.reduce(event: .matchFinishedWithRematchWindow)
+    #expect(idleSM.desired == .none)
+    #expect(idleSM.openSocketCount == 0)
+    #expect(unexpectedWindow.contains(.closeSocket(sendLeaveQueue: false)))
   }
 
   @Test("Idle zero-socket invariant holds across 600 randomized event sequences")
@@ -355,7 +362,7 @@ struct ReconnectStateMachineTests {
           switch effect {
           case .openSocket:
             observedOpenSockets += 1
-          case .closeSocket:
+          case .closeSocket, .sendDeclineAndCloseSocket:
             observedOpenSockets = max(0, observedOpenSockets - 1)
           default:
             break

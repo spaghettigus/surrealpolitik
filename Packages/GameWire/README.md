@@ -60,7 +60,10 @@ ends encode and decode with the same code.
 
 ## What a player may see
 
-- Messages say "you" and "opponent". They never name a seat or a user ID.
+- Messages say "you" and "opponent" and never name a seat (`playerOne`/`playerTwo`). An optional
+  opaque `opponentUserId` / `userId` may accompany human matches and league entries strictly to
+  drive profile showcases and Apple Guideline 1.2 report/block endpoints (omitted for computer
+  matches and deleted accounts).
 - `opponentHasLocked` says that the opponent has picked. No field can hold what they picked until
   the turn has resolved.
 - Only the bases for the scheduled categories are sent. The others stay on the server.

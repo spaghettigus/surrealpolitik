@@ -238,6 +238,7 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
   public let opponentBases: [TopicCategory: Ideology]
   public let yourUsername: String?
   public let opponentUsername: String?
+  public let opponentUserId: UUID?
   public let stage: WireMatchStage?
   public let opponentIsComputer: Bool?
   public let opponentComputerDifficulty: WireComputerDifficulty?
@@ -254,6 +255,7 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
     opponentBases: [TopicCategory: Ideology],
     yourUsername: String? = nil,
     opponentUsername: String? = nil,
+    opponentUserId: UUID? = nil,
     stage: WireMatchStage? = nil,
     opponentIsComputer: Bool? = nil,
     opponentComputerDifficulty: WireComputerDifficulty? = nil,
@@ -269,6 +271,7 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
     self.opponentBases = opponentBases
     self.yourUsername = yourUsername
     self.opponentUsername = opponentUsername
+    self.opponentUserId = opponentUserId
     self.stage = stage
     self.opponentIsComputer = opponentIsComputer
     self.opponentComputerDifficulty = opponentComputerDifficulty

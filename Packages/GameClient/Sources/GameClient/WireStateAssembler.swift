@@ -28,6 +28,7 @@ internal struct WireStateAssembler: Sendable {
     receivedAt: ContinuousClock.Instant
   ) -> ClientMatchBoard {
     self.setup = setup
+    self.opponentConnected = true
     let assembledHistory = history.map {
       Self.visibleTurnResolution(from: $0, schedule: setup.schedule)
     }
@@ -65,6 +66,7 @@ internal struct WireStateAssembler: Sendable {
       opponentLook: setup.opponentLook,
       yourUsername: setup.yourUsername,
       opponentUsername: setup.opponentUsername,
+      opponentUserId: setup.opponentUserId,
       deadline: deadline,
       opponentConnected: opponentConnected,
       opponentHasLocked: progress.opponentHasLocked,
@@ -109,6 +111,7 @@ internal struct WireStateAssembler: Sendable {
       opponentLook: setup.opponentLook,
       yourUsername: setup.yourUsername,
       opponentUsername: setup.opponentUsername,
+      opponentUserId: setup.opponentUserId,
       deadline: deadline,
       opponentConnected: opponentConnected,
       opponentHasLocked: turnResolved.progress.opponentHasLocked,
@@ -166,6 +169,7 @@ internal struct WireStateAssembler: Sendable {
       opponentLook: existing.opponentLook,
       yourUsername: existing.yourUsername,
       opponentUsername: existing.opponentUsername,
+      opponentUserId: existing.opponentUserId,
       deadline: nil,
       opponentConnected: opponentConnected,
       opponentHasLocked: false,
@@ -216,6 +220,7 @@ internal struct WireStateAssembler: Sendable {
       opponentLook: existing.opponentLook,
       yourUsername: existing.yourUsername,
       opponentUsername: existing.opponentUsername,
+      opponentUserId: existing.opponentUserId,
       deadline: existing.deadline,
       opponentConnected: opponentConnected,
       opponentHasLocked: true,
@@ -266,6 +271,7 @@ internal struct WireStateAssembler: Sendable {
       opponentLook: existing.opponentLook,
       yourUsername: existing.yourUsername,
       opponentUsername: existing.opponentUsername,
+      opponentUserId: existing.opponentUserId,
       deadline: existing.deadline,
       opponentConnected: opponentConnected,
       opponentHasLocked: existing.opponentHasLocked,
@@ -289,6 +295,7 @@ internal struct WireStateAssembler: Sendable {
       opponentLook: existing.opponentLook,
       yourUsername: existing.yourUsername,
       opponentUsername: existing.opponentUsername,
+      opponentUserId: existing.opponentUserId,
       deadline: existing.deadline,
       opponentConnected: isConnected,
       opponentHasLocked: existing.opponentHasLocked,

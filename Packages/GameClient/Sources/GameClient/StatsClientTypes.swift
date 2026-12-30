@@ -318,6 +318,28 @@ extension ClientPlayerProfile {
   }
 }
 
+public struct ClientBlockedPlayer: Equatable, Hashable, Sendable {
+  public let userId: UUID
+  public let username: String?
+  public let blockedAt: Date
+
+  public init(userId: UUID, username: String?, blockedAt: Date) {
+    self.userId = userId
+    self.username = username
+    self.blockedAt = blockedAt
+  }
+}
+
+extension ClientBlockedPlayer {
+  internal init(wire: WireBlockedPlayer) {
+    self.init(
+      userId: wire.userId,
+      username: wire.username,
+      blockedAt: wire.blockedAt
+    )
+  }
+}
+
 extension ClientReportReason {
   internal var wireReason: WireReportReason {
     switch self {

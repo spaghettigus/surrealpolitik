@@ -37,14 +37,16 @@ public struct WirePlayerReportCard: Codable, Hashable, Sendable {
     postLossShiftRateBps: Int? = nil,
     comebackWins: Int
   ) {
+    let effectiveHasEnoughData =
+      hasEnoughData && completedHumanMatches >= minimumMatchesRequired
     self.completedHumanMatches = completedHumanMatches
     self.minimumMatchesRequired = minimumMatchesRequired
-    self.hasEnoughData = hasEnoughData
+    self.hasEnoughData = effectiveHasEnoughData
     self.wins = wins
     self.losses = losses
     self.draws = draws
     self.recentForm = recentForm
-    if hasEnoughData {
+    if effectiveHasEnoughData {
       self.strongestCategory = strongestCategory
       self.weakestCategory = weakestCategory
       self.loyaltyRateBps = loyaltyRateBps
@@ -269,11 +271,26 @@ public struct BlockPlayerRequest: Codable, Hashable, Sendable {
   }
 }
 
+/// One blocked player entry returned by `GET /v1/moderation/blocks` for the Unblock UI.
+public struct WireBlockedPlayer: Codable, Hashable, Sendable {
+  public let userId: UUID
+  public let username: String?
+  public let blockedAt: Date
+
+  public init(userId: UUID, username: String?, blockedAt: Date) {
+    self.userId = userId
+    self.username = username
+    self.blockedAt = WireJSON.truncateToWholeSecond(blockedAt)
+  }
+}
+
 /// Response from `GET /v1/moderation/blocks`.
 public struct BlockedPlayersResponse: Codable, Hashable, Sendable {
   public let blockedUserIds: [UUID]
+  public let blockedPlayers: [WireBlockedPlayer]?
 
-  public init(blockedUserIds: [UUID]) {
+  public init(blockedUserIds: [UUID], blockedPlayers: [WireBlockedPlayer]? = nil) {
     self.blockedUserIds = blockedUserIds
+    self.blockedPlayers = blockedPlayers
   }
 }

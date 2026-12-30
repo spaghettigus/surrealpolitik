@@ -58,6 +58,7 @@ public actor GameClient {
   private var budgetTimerTask: Task<Void, Never>?
   private var accountFetchTask: Task<Void, Never>?
   private var quitTimeoutTask: Task<Void, Never>?
+  private var rematchWindowTimerTask: Task<Void, Never>?
 
   private var nextClientSeq: Int = 1
   private var lastServerSeq: Int = 0
@@ -93,6 +94,7 @@ public actor GameClient {
     budgetTimerTask?.cancel()
     accountFetchTask?.cancel()
     quitTimeoutTask?.cancel()
+    rematchWindowTimerTask?.cancel()
     continuation.finish()
     if let existing = connection {
       Task {
@@ -124,16 +126,38 @@ public actor GameClient {
     look: CandidateLook,
     stageLook: StageLook? = nil
   ) async {
+    let previousRematchMatchId: UUID? =
+      machine.desired == .rematchWindow ? rematchMatchId : nil
+    let shouldDeclineLiveRematch = machine.desired == .rematchWindow && connection != nil
+    let declineText: String? =
+      if shouldDeclineLiveRematch {
+        encodeEnvelopeText(.declineRematch, matchIdOverride: previousRematchMatchId)
+      } else {
+        nil
+      }
+    let existingConnection = shouldDeclineLiveRematch ? connection : nil
+
     queuedIntent = QueuedIntent(bases: bases, look: look, stageLook: stageLook)
     pendingPick = nil
     isQuittingMatch = false
     quitTimeoutTask?.cancel()
     quitTimeoutTask = nil
+    rematchWindowTimerTask?.cancel()
+    rematchWindowTimerTask = nil
     activeMatchId = nil
     rematchMatchId = nil
     awaitingResultForMatchId = nil
     awaitingUnknownMatchResult = false
     assembler.reset()
+
+    if let existingConnection, let declineText {
+      do {
+        try await existingConnection.send(text: declineText)
+      } catch {
+        // Best-effort decline before re-queuing on the live socket.
+      }
+    }
+
     let effects = machine.reduce(event: .requestQueue)
     await execute(effects)
   }
@@ -163,6 +187,8 @@ public actor GameClient {
 
   public func declineRematch() async {
     guard machine.desired == .rematchWindow else { return }
+    rematchWindowTimerTask?.cancel()
+    rematchWindowTimerTask = nil
     let effects = machine.reduce(event: .userLeft)
     await execute(effects)
     rematchMatchId = nil
@@ -245,6 +271,8 @@ public actor GameClient {
     isQuittingMatch = false
     quitTimeoutTask?.cancel()
     quitTimeoutTask = nil
+    rematchWindowTimerTask?.cancel()
+    rematchWindowTimerTask = nil
     let effects = machine.reduce(event: .appBackgrounded)
     await execute(effects)
     rematchMatchId = nil
@@ -264,6 +292,8 @@ public actor GameClient {
     budgetTimerTask = nil
     quitTimeoutTask?.cancel()
     quitTimeoutTask = nil
+    rematchWindowTimerTask?.cancel()
+    rematchWindowTimerTask = nil
     isQuittingMatch = false
     queuedIntent = nil
     pendingPick = nil
@@ -313,11 +343,37 @@ public actor GameClient {
           _ = await sendEnvelope(.joinQueue(payload))
         }
 
-      case .sendDeclineRematch:
-        if connection != nil {
-          _ = await sendEnvelope(.declineRematch, matchIdOverride: rematchMatchId)
-        }
+      case .sendDeclineAndCloseSocket(let nonBlocking):
+        // Synchronously detach the socket and clear rematch state BEFORE any await so a
+        // concurrent `joinQueue()` can never have its new socket closed by a slow decline,
+        // and send errors never trigger reconnect/4004 handling on an already-closing socket.
+        connectionID &+= 1
+        receiveLoopTask?.cancel()
+        receiveLoopTask = nil
+        livenessTask?.cancel()
+        livenessTask = nil
+        rematchWindowTimerTask?.cancel()
+        rematchWindowTimerTask = nil
+        let closing = connection
+        connection = nil
+        let declineMatchId = rematchMatchId
         rematchMatchId = nil
+        let declineText = encodeEnvelopeText(.declineRematch, matchIdOverride: declineMatchId)
+        if let closing {
+          if nonBlocking {
+            Task {
+              if let declineText {
+                do { try await closing.send(text: declineText) } catch {}
+              }
+              await closing.close(code: 1000, reason: "rematchDeclined")
+            }
+          } else {
+            if let declineText {
+              do { try await closing.send(text: declineText) } catch {}
+            }
+            await closing.close(code: 1000, reason: "rematchDeclined")
+          }
+        }
 
       case .fetchAccount:
         startAccountCheck()
@@ -692,13 +748,28 @@ public actor GameClient {
       }
     }
 
-    if let matchId = envelope.matchId {
+    if let matchId = envelope.matchId, Self.isActiveMatchMessage(envelope.message) {
       activeMatchId = matchId
       awaitingResultForMatchId = matchId
       awaitingUnknownMatchResult = false
     }
 
     await handleServerMessage(envelope.message, receivedAt: receivedAt)
+  }
+
+  private static func isActiveMatchMessage(_ message: ServerMessage) -> Bool {
+    switch message {
+    case .matchSnapshot(let snapshot):
+      if case .finished = snapshot.progress.phase {
+        return false
+      }
+      return true
+    case .matchFound, .moveAccepted, .moveRejected,
+      .opponentLocked, .opponentPresence, .turnResolved, .matchFinished:
+      return true
+    case .hello, .queueStatus, .queueLeft, .rematchOffer, .rematchUnavailable, .error, .unknown:
+      return false
+    }
   }
 
   private func handleServerMessage(
@@ -731,6 +802,8 @@ public actor GameClient {
       queuedIntent = nil
       pendingPick = nil
       rematchMatchId = nil
+      rematchWindowTimerTask?.cancel()
+      rematchWindowTimerTask = nil
       _ = machine.reduce(event: .matchFound)
       let confirmEffects = machine.reduce(event: .sessionConfirmed)
       await execute(confirmEffects)
@@ -744,8 +817,18 @@ public actor GameClient {
 
     case .matchSnapshot(let snapshot):
       queuedIntent = nil
-      rematchMatchId = nil
-      _ = machine.reduce(event: .matchFound)
+      let isFinishedSnapshot: Bool
+      if case .finished = snapshot.progress.phase {
+        isFinishedSnapshot = true
+      } else {
+        isFinishedSnapshot = false
+      }
+      if !isFinishedSnapshot {
+        rematchMatchId = nil
+        rematchWindowTimerTask?.cancel()
+        rematchWindowTimerTask = nil
+        _ = machine.reduce(event: .matchFound)
+      }
       let confirmEffects = machine.reduce(event: .sessionConfirmed)
       await execute(confirmEffects)
       let board = assembler.assemble(
@@ -831,12 +914,19 @@ public actor GameClient {
           )
         )
       }
-      if (finished.rematchWindowMs ?? 0) > 0, finished.series?.nextAvailableStage != nil {
+      if let windowMs = finished.rematchWindowMs, windowMs > 0,
+        finished.series?.nextAvailableStage?.coreStage != nil
+      {
         rematchMatchId = finishedMatchId
         let effects = machine.reduce(event: .matchFinishedWithRematchWindow)
         await execute(effects)
+        if machine.desired == .rematchWindow {
+          scheduleRematchWindowTimer(duration: .milliseconds(windowMs) + .seconds(2))
+        }
       } else {
         rematchMatchId = nil
+        rematchWindowTimerTask?.cancel()
+        rematchWindowTimerTask = nil
         let effects = machine.reduce(event: .matchFinished)
         await execute(effects)
       }
@@ -846,6 +936,10 @@ public actor GameClient {
 
     case .rematchUnavailable(let unavailable):
       rematchMatchId = nil
+      activeMatchId = nil
+      awaitingResultForMatchId = nil
+      rematchWindowTimerTask?.cancel()
+      rematchWindowTimerTask = nil
       continuation.yield(
         .rematchUnavailable(ClientRematchUnavailableReason(wire: unavailable.reason))
       )
@@ -862,7 +956,16 @@ public actor GameClient {
           )
         )
       )
-      if wireError.code == .notInMatch {
+      if machine.desired == .rematchWindow,
+        wireError.code == .rematchUnavailable || wireError.code == .notInMatch
+      {
+        rematchMatchId = nil
+        rematchWindowTimerTask?.cancel()
+        rematchWindowTimerTask = nil
+        continuation.yield(.rematchUnavailable(.expired))
+        let effects = machine.reduce(event: .rematchUnavailable)
+        await execute(effects)
+      } else if wireError.code == .notInMatch {
         let effects = machine.reduce(event: .serverNotInMatch)
         await execute(effects)
       }
@@ -960,6 +1063,47 @@ public actor GameClient {
       )
       await execute(effects)
       return false
+    }
+  }
+
+  private func scheduleRematchWindowTimer(duration: Duration) {
+    rematchWindowTimerTask?.cancel()
+    let clock = self.clock
+    rematchWindowTimerTask = Task { [weak self] in
+      do {
+        try await clock.sleep(for: duration)
+      } catch {
+        return
+      }
+      guard !Task.isCancelled, let self else { return }
+      await self.handleRematchWindowExpired()
+    }
+  }
+
+  private func handleRematchWindowExpired() async {
+    guard machine.desired == .rematchWindow else { return }
+    rematchMatchId = nil
+    rematchWindowTimerTask = nil
+    continuation.yield(.rematchUnavailable(.expired))
+    let effects = machine.reduce(event: .rematchUnavailable)
+    await execute(effects)
+  }
+
+  private func encodeEnvelopeText(
+    _ message: ClientMessage,
+    matchIdOverride: UUID? = nil,
+    seq: Int? = nil
+  ) -> String? {
+    let envelope = WireEnvelope(
+      matchId: matchIdOverride ?? activeMatchId,
+      seq: seq ?? allocateClientSeq(),
+      message: message
+    )
+    do {
+      let data = try WireJSON.makeEncoder().encode(envelope)
+      return String(data: data, encoding: .utf8)
+    } catch {
+      return nil
     }
   }
 

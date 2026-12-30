@@ -21,11 +21,23 @@ private final class V4MockWSConnection: WebSocketConnection, @unchecked Sendable
     initialState: []
   )
   private let closeCountLock = OSAllocatedUnfairLock<Int>(initialState: 0)
+  private let sendHookLock = OSAllocatedUnfairLock<
+    (@Sendable (WireEnvelope<ClientMessage>) async throws -> Void)?
+  >(initialState: nil)
 
-  init() {
+  init(
+    sendHook: (@Sendable (WireEnvelope<ClientMessage>) async throws -> Void)? = nil
+  ) {
     let (stream, cont) = AsyncStream.makeStream(of: WebSocketInboundEvent.self)
     self.inbound = stream
     self.continuation = cont
+    sendHookLock.withLock { $0 = sendHook }
+  }
+
+  func setSendHook(
+    _ hook: (@Sendable (WireEnvelope<ClientMessage>) async throws -> Void)?
+  ) {
+    sendHookLock.withLock { $0 = hook }
   }
 
   func send(text: String) async throws {
@@ -33,6 +45,9 @@ private final class V4MockWSConnection: WebSocketConnection, @unchecked Sendable
       WireEnvelope<ClientMessage>.self,
       from: Data(text.utf8)
     )
+    if let hook = sendHookLock.withLock({ $0 }) {
+      try await hook(envelope)
+    }
     sentEnvelopesLock.withLock { $0.append(envelope) }
   }
 
@@ -399,19 +414,23 @@ struct GameClientV4Tests {
     #expect(await client.currentLinkState == .idle)
     #expect(conn1.sentEnvelopes.contains { $0.matchId == matchId && $0.message == .declineRematch })
 
-    // Case 2: rematchUnavailable closes immediately to 0 sockets
+    // Case 2: rematchUnavailable stamped with matchId closes to 0 sockets AND does not
+    // re-populate awaitingResultForMatchId (so a failing foreground fetchAccount stays .idle!)
     await client.joinQueue(bases: .uniform(.radical), look: .boarMagnate)
     let conn2 = try #require(transport.connections.last)
+    let matchId2 = UUID()
     try conn2.emitServer(
       WireEnvelope(
-        matchId: UUID(), seq: 1, message: .matchFound(MatchFound(setup: setup, progress: progress)))
+        matchId: matchId2, seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress)))
     )
     try conn2.emitServer(
-      WireEnvelope(matchId: UUID(), seq: 2, message: .matchFinished(finishedWithWindow))
+      WireEnvelope(matchId: matchId2, seq: 2, message: .matchFinished(finishedWithWindow))
     )
     try conn2.emitServer(
       WireEnvelope(
-        matchId: nil, seq: 3, message: .rematchUnavailable(RematchUnavailable(reason: .expired)))
+        matchId: matchId2, seq: 3,
+        message: .rematchUnavailable(RematchUnavailable(reason: .expired)))
     )
     _ = await Self.collectUntil(client.events) {
       if case .rematchUnavailable(.expired) = $0 { return true }
@@ -419,8 +438,11 @@ struct GameClientV4Tests {
     }
     #expect(await client.openSocketCount == 0)
     #expect(await client.currentLinkState == .idle)
+    await client.handleAppForeground()
+    await client.waitForPendingAccountFetch()
+    #expect(await client.currentLinkState == .idle)
 
-    // Case 3: appBackgrounded sends declineRematch and closes immediately to idle (not suspended)
+    // Case 3: appBackgrounded sends declineRematch non-blockingly and closes immediately to idle
     await client.joinQueue(bases: .uniform(.radical), look: .boarMagnate)
     let conn3 = try #require(transport.connections.last)
     let matchId3 = UUID()
@@ -439,18 +461,24 @@ struct GameClientV4Tests {
     await client.handleAppBackground()
     #expect(await client.openSocketCount == 0)
     #expect(await client.currentLinkState == .idle)
+    // Wait briefly for detached non-blocking decline+close task to finish on mock connection
+    for _ in 0..<20 where conn3.closeCount == 0 {
+      try await Task.sleep(for: .milliseconds(5))
+    }
     #expect(
       conn3.sentEnvelopes.contains { $0.matchId == matchId3 && $0.message == .declineRematch })
 
     // Case 4: networkDrop during rematchWindow closes immediately with no retry
     await client.joinQueue(bases: .uniform(.radical), look: .boarMagnate)
     let conn4 = try #require(transport.connections.last)
+    let matchId4 = UUID()
     try conn4.emitServer(
       WireEnvelope(
-        matchId: UUID(), seq: 1, message: .matchFound(MatchFound(setup: setup, progress: progress)))
+        matchId: matchId4, seq: 1,
+        message: .matchFound(MatchFound(setup: setup, progress: progress)))
     )
     try conn4.emitServer(
-      WireEnvelope(matchId: UUID(), seq: 2, message: .matchFinished(finishedWithWindow))
+      WireEnvelope(matchId: matchId4, seq: 2, message: .matchFinished(finishedWithWindow))
     )
     _ = await Self.collectUntil(client.events) {
       if case .finished = $0 { return true }
@@ -639,7 +667,12 @@ struct GameClientV4Tests {
         return HTTPResponse(statusCode: 204, body: Data())
 
       case ("GET", "/v1/moderation/blocks"):
-        let wire = BlockedPlayersResponse(blockedUserIds: [targetUserId])
+        let wire = BlockedPlayersResponse(
+          blockedUserIds: [targetUserId],
+          blockedPlayers: [
+            WireBlockedPlayer(userId: targetUserId, username: "Ada", blockedAt: fixedDate)
+          ]
+        )
         return HTTPResponse(statusCode: 200, body: try WireJSON.makeEncoder().encode(wire))
 
       default:
@@ -674,5 +707,299 @@ struct GameClientV4Tests {
     try await client.unblockPlayer(userId: targetUserId)
     let blocked = try await client.fetchBlockedPlayers()
     #expect(blocked == [targetUserId])
+
+    let blockedProfiles = try await client.fetchBlockedPlayerProfiles()
+    #expect(blockedProfiles.count == 1)
+    #expect(blockedProfiles.first?.userId == targetUserId)
+    #expect(blockedProfiles.first?.username == "Ada")
+  }
+
+  @Test(
+    "Audit regressions: unknown rematch stage, slow decline race, joinQueue from window, error/timer expiry, finished snapshot, and 401/error HTTP mapping",
+    .timeLimit(.minutes(1))
+  )
+  func auditRegressionSuite() async throws {
+    let transport = V4MockWSTransport()
+    let tokenStore = InMemoryTokenStore(initialToken: "tok")
+    let httpClient = AccountHTTPClient(
+      baseURL: try #require(URL(string: "https://api.example.com")),
+      transport: V4MockHTTPTransport { _ in
+        HTTPResponse(statusCode: 500, body: Data())
+      },
+      tokenStore: tokenStore
+    )
+    let client = GameClient(
+      websocketURL: try #require(URL(string: "wss://api.example.com/v1/ws")),
+      wsTransport: transport,
+      accountClient: httpClient,
+      tokenStore: tokenStore
+    )
+    let oppId = UUID()
+    let (rawSetup, progress) = Self.makeV4SetupAndProgress()
+    let setupWithOppId = WireMatchSetup(
+      rules: rawSetup.rules,
+      schedule: rawSetup.schedule,
+      yourLook: rawSetup.yourLook,
+      opponentLook: rawSetup.opponentLook,
+      yourBases: rawSetup.yourBases,
+      opponentBases: rawSetup.opponentBases,
+      yourUsername: rawSetup.yourUsername,
+      opponentUsername: rawSetup.opponentUsername,
+      opponentUserId: oppId,
+      stage: rawSetup.stage
+    )
+
+    // 1. Unknown nextAvailableStage closes immediately (0 sockets) & opponentUserId propagates
+    let unknownFinish = MatchFinished(
+      outcome: .youWon,
+      reason: .completed,
+      forfeitedBy: nil,
+      yourTotalHalfPoints: 24,
+      opponentTotalHalfPoints: 16,
+      series: WireRematchSeries(
+        seriesId: "ser-unk",
+        stage: .opening,
+        gameNumber: 1,
+        stakesMultiplier: 1,
+        yourWins: 1,
+        opponentWins: 0,
+        draws: 0,
+        nextAvailableStage: .unknown("quadrupleDown")
+      ),
+      rematchWindowMs: 15_000,
+      opponentIsComputer: false
+    )
+    await client.joinQueue(bases: .uniform(.radical), look: .boarMagnate)
+    let conn1 = try #require(transport.connections.last)
+    let m1 = UUID()
+    try conn1.emitServer(
+      WireEnvelope(
+        matchId: m1, seq: 1,
+        message: .matchFound(MatchFound(setup: setupWithOppId, progress: progress)))
+    )
+    _ = await Self.collectUntil(client.events) {
+      if case .started(let b) = $0 {
+        #expect(b.opponentUserId == oppId)
+        return true
+      }
+      return false
+    }
+    try conn1.emitServer(WireEnvelope(matchId: m1, seq: 2, message: .matchFinished(unknownFinish)))
+    _ = await Self.collectUntil(client.events) {
+      if case .linkChanged(.idle) = $0 { return true }
+      return false
+    }
+    #expect(await client.openSocketCount == 0)
+
+    // 2. Slow/throwing declineRematch raced with joinQueue never clobbers new socket or wipes token
+    let validFinish = MatchFinished(
+      outcome: .youWon,
+      reason: .completed,
+      forfeitedBy: nil,
+      yourTotalHalfPoints: 24,
+      opponentTotalHalfPoints: 16,
+      series: WireRematchSeries(
+        seriesId: "ser-race",
+        stage: .opening,
+        gameNumber: 1,
+        stakesMultiplier: 1,
+        yourWins: 1,
+        opponentWins: 0,
+        draws: 0,
+        nextAvailableStage: .doubleDown
+      ),
+      rematchWindowMs: 30_000,
+      opponentIsComputer: false
+    )
+    await client.joinQueue(bases: .uniform(.radical), look: .boarMagnate)
+    let conn2 = try #require(transport.connections.last)
+    let m2 = UUID()
+    try conn2.emitServer(
+      WireEnvelope(
+        matchId: m2, seq: 1,
+        message: .matchFound(MatchFound(setup: setupWithOppId, progress: progress)))
+    )
+    try conn2.emitServer(WireEnvelope(matchId: m2, seq: 2, message: .matchFinished(validFinish)))
+    _ = await Self.collectUntil(client.events) {
+      if case .finished = $0 { return true }
+      return false
+    }
+    // Make conn2.send(.declineRematch) suspend briefly then throw .unauthorized!
+    conn2.setSendHook { env in
+      if env.message == .declineRematch {
+        try await Task.sleep(for: .milliseconds(30))
+        throw WebSocketTransportError.unauthorized
+      }
+    }
+    async let declining: Void = client.declineRematch()
+    try await Task.sleep(for: .milliseconds(5))
+    await client.joinQueue(bases: .uniform(.radical), look: .boarMagnate)
+    _ = await declining
+    // New queue socket must stay open and token must NOT be wiped!
+    #expect(await client.openSocketCount == 1)
+    #expect(await tokenStore.loadToken() == "tok")
+    let conn3 = try #require(transport.connections.last)
+    #expect(conn3 !== conn2)
+    #expect(conn3.closeCount == 0)
+
+    // 3. joinQueue from .rematchWindow sends declineRematch with old matchId before joinQueue
+    let m3 = UUID()
+    try conn3.emitServer(
+      WireEnvelope(
+        matchId: m3, seq: 1,
+        message: .matchFound(MatchFound(setup: setupWithOppId, progress: progress)))
+    )
+    try conn3.emitServer(WireEnvelope(matchId: m3, seq: 2, message: .matchFinished(validFinish)))
+    _ = await Self.collectUntil(client.events) {
+      if case .finished = $0 { return true }
+      return false
+    }
+    await client.joinQueue(bases: .uniform(.radical), look: .boarMagnate)
+    let declineIdx = conn3.sentEnvelopes.firstIndex {
+      $0.matchId == m3 && $0.message == .declineRematch
+    }
+    let rejoinIdx = conn3.sentEnvelopes.lastIndex {
+      if case .joinQueue = $0.message { return true }
+      return false
+    }
+    #expect(declineIdx != nil)
+    #expect(rejoinIdx != nil)
+    if let d = declineIdx, let r = rejoinIdx {
+      #expect(d < r)
+    }
+
+    // 4. Finished matchSnapshot during rematchWindow preserves window; error(.rematchUnavailable) closes it
+    let m4 = UUID()
+    try conn3.emitServer(
+      WireEnvelope(
+        matchId: m4, seq: 3,
+        message: .matchFound(MatchFound(setup: setupWithOppId, progress: progress)))
+    )
+    try conn3.emitServer(WireEnvelope(matchId: m4, seq: 4, message: .matchFinished(validFinish)))
+    _ = await Self.collectUntil(client.events) {
+      if case .finished = $0 { return true }
+      return false
+    }
+    let finishedProgress = WireMatchProgress(
+      phase: .finished(outcome: .youWon, reason: .completed),
+      currentCategory: .monetarySurrealism,
+      currentPromptId: nil,
+      yourAnchor: .radical,
+      opponentAnchor: .conservative,
+      yourOptions: [.reactionary, .radical, .liberal],
+      opponentOptions: [.moderate, .conservative, .reactionary],
+      yourTotalHalfPoints: 24,
+      opponentTotalHalfPoints: 16,
+      yourPendingMove: nil,
+      opponentHasLocked: false,
+      yourConsecutiveMisses: 0,
+      opponentConsecutiveMisses: 0,
+      timer: nil
+    )
+    try conn3.emitServer(
+      WireEnvelope(
+        matchId: m4, seq: 5,
+        message: .matchSnapshot(
+          MatchSnapshot(setup: setupWithOppId, progress: finishedProgress, history: [])))
+    )
+    _ = await Self.collectUntil(client.events) {
+      if case .synced = $0 { return true }
+      return false
+    }
+    // Window must STILL be open so offerRematch sends cleanly with m4!
+    await client.offerRematch()
+    #expect(conn3.sentEnvelopes.contains { $0.matchId == m4 && $0.message == .offerRematch })
+
+    // Server replies error(.rematchUnavailable) -> closes window immediately to 0 sockets!
+    try conn3.emitServer(
+      WireEnvelope(
+        matchId: m4, seq: 6,
+        message: .error(WireError(code: .rematchUnavailable)))
+    )
+    _ = await Self.collectUntil(client.events) {
+      if case .rematchUnavailable = $0 { return true }
+      return false
+    }
+    #expect(await client.openSocketCount == 0)
+    #expect(await client.currentLinkState == .idle)
+
+    // 5. Client-side rematchWindowMs expiry closes socket if server never sends rematchUnavailable
+    let shortWindowFinish = MatchFinished(
+      outcome: .youWon,
+      reason: .completed,
+      forfeitedBy: nil,
+      yourTotalHalfPoints: 24,
+      opponentTotalHalfPoints: 16,
+      series: WireRematchSeries(
+        seriesId: "ser-exp",
+        stage: .opening,
+        gameNumber: 1,
+        stakesMultiplier: 1,
+        yourWins: 1,
+        opponentWins: 0,
+        draws: 0,
+        nextAvailableStage: .doubleDown
+      ),
+      rematchWindowMs: 20,
+      opponentIsComputer: false
+    )
+    await client.joinQueue(bases: .uniform(.radical), look: .boarMagnate)
+    let conn5 = try #require(transport.connections.last)
+    let m5 = UUID()
+    try conn5.emitServer(
+      WireEnvelope(
+        matchId: m5, seq: 1,
+        message: .matchFound(MatchFound(setup: setupWithOppId, progress: progress)))
+    )
+    try conn5.emitServer(
+      WireEnvelope(matchId: m5, seq: 2, message: .matchFinished(shortWindowFinish)))
+    _ = await Self.collectUntil(client.events) {
+      if case .rematchUnavailable(.expired) = $0 { return true }
+      return false
+    }
+    #expect(await client.openSocketCount == 0)
+
+    await client.close()
+
+    // 6. HTTP 401 token wipe & structured error mapping on v4 endpoints
+    let wipeStore = InMemoryTokenStore(initialToken: "secret-tok")
+    let errorHTTP = AccountHTTPClient(
+      baseURL: try #require(URL(string: "https://api.example.com")),
+      transport: V4MockHTTPTransport { req in
+        if req.url?.path == "/v1/stats/me" {
+          return HTTPResponse(statusCode: 401, body: Data())
+        }
+        let errBody = try WireJSON.makeEncoder().encode(
+          HTTPErrorResponse(code: .userBlocked, message: "Blocked"))
+        return HTTPResponse(statusCode: 403, body: errBody)
+      },
+      tokenStore: wipeStore
+    )
+    do {
+      _ = try await errorHTTP.fetchYourStats()
+      Issue.record("Expected 401 unauthorized")
+    } catch {
+      if case .unexpectedStatus(let status, _) = error {
+        #expect(status == 401)
+      } else if case .server(let status, _, _, _) = error {
+        #expect(status == 401)
+      } else {
+        Issue.record("Unexpected error: \(error)")
+      }
+      #expect(await wipeStore.loadToken() == nil)
+    }
+
+    await wipeStore.saveToken("fresh-tok")
+    do {
+      _ = try await errorHTTP.fetchPlayerProfile(userId: UUID())
+      Issue.record("Expected .server(.userBlocked)")
+    } catch {
+      if case .server(let status, let code, _, _) = error {
+        #expect(status == 403)
+        #expect(code == .userBlocked)
+      } else {
+        Issue.record("Unexpected error: \(error)")
+      }
+    }
   }
 }

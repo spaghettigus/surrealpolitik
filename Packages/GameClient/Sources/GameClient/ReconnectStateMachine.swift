@@ -62,7 +62,7 @@ public enum ReconnectEffect: Equatable, Hashable, Sendable {
   case startBudgetTimer(duration: Duration)
   case cancelBudgetTimer
   case sendJoinQueue
-  case sendDeclineRematch
+  case sendDeclineAndCloseSocket(nonBlocking: Bool)
   case fetchAccount
   case wipeToken
   case emitLinkState(ClientLinkState)
@@ -171,6 +171,14 @@ public struct ReconnectStateMachine: Equatable, Sendable {
       transition(to: .idle, into: &effects)
 
     case .matchFinishedWithRematchWindow:
+      guard desired == .match else {
+        desired = .none
+        resetRetryCounters(into: &effects)
+        effects.append(.cancelReconnectTimer)
+        closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
+        transition(to: .idle, into: &effects)
+        break
+      }
       desired = .rematchWindow
       resetRetryCounters(into: &effects)
       effects.append(.cancelReconnectTimer)
@@ -226,12 +234,12 @@ public struct ReconnectStateMachine: Equatable, Sendable {
         closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
         transition(to: .suspended, into: &effects)
       case .rematchWindow:
-        if openSocketCount > 0 {
-          effects.append(.sendDeclineRematch)
-        }
         desired = .none
         resetRetryCounters(into: &effects)
-        closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
+        if openSocketCount > 0 {
+          openSocketCount = 0
+          effects.append(.sendDeclineAndCloseSocket(nonBlocking: true))
+        }
         transition(to: .idle, into: &effects)
       case .none:
         closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
@@ -293,13 +301,17 @@ public struct ReconnectStateMachine: Equatable, Sendable {
     case .userLeft:
       let shouldLeaveQueue = desired == .queue
       let shouldDeclineRematch = desired == .rematchWindow
-      if shouldDeclineRematch && openSocketCount > 0 {
-        effects.append(.sendDeclineRematch)
-      }
       desired = .none
       resetRetryCounters(into: &effects)
       effects.append(.cancelReconnectTimer)
-      closeSocketIfOpen(sendLeaveQueue: shouldLeaveQueue, into: &effects)
+      if shouldDeclineRematch {
+        if openSocketCount > 0 {
+          openSocketCount = 0
+          effects.append(.sendDeclineAndCloseSocket(nonBlocking: false))
+        }
+      } else {
+        closeSocketIfOpen(sendLeaveQueue: shouldLeaveQueue, into: &effects)
+      }
       transition(to: .idle, into: &effects)
     }
 

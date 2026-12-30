@@ -289,6 +289,21 @@ public struct AccountHTTPClient: Sendable {
     return wire.blockedUserIds
   }
 
+  public func fetchBlockedPlayerProfiles() async throws(ClientHTTPError) -> [ClientBlockedPlayer] {
+    let response = try await perform(
+      method: "GET",
+      path: "/v1/moderation/blocks",
+      requiresAuth: true
+    )
+    let wire: BlockedPlayersResponse = try decode(response.body)
+    if let players = wire.blockedPlayers {
+      return players.map(ClientBlockedPlayer.init(wire:))
+    }
+    return wire.blockedUserIds.map {
+      ClientBlockedPlayer(userId: $0, username: nil, blockedAt: Date(timeIntervalSince1970: 0))
+    }
+  }
+
   // MARK: - Internal Helpers
 
   internal func loadStoredToken() async throws(ClientHTTPError) -> String? {

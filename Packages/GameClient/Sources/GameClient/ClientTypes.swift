@@ -261,6 +261,7 @@ public struct ClientMatchBoard: Equatable, Sendable {
   public let opponentLook: CandidateLook
   public let yourUsername: String?
   public let opponentUsername: String?
+  public let opponentUserId: UUID?
   public let deadline: ClientTurnDeadline?
   public let opponentConnected: Bool
   public let opponentHasLocked: Bool
@@ -277,6 +278,7 @@ public struct ClientMatchBoard: Equatable, Sendable {
     opponentLook: CandidateLook,
     yourUsername: String? = nil,
     opponentUsername: String? = nil,
+    opponentUserId: UUID? = nil,
     deadline: ClientTurnDeadline? = nil,
     opponentConnected: Bool = true,
     opponentHasLocked: Bool = false,
@@ -292,6 +294,7 @@ public struct ClientMatchBoard: Equatable, Sendable {
     self.opponentLook = opponentLook
     self.yourUsername = yourUsername
     self.opponentUsername = opponentUsername
+    self.opponentUserId = opponentUserId
     self.deadline = deadline
     self.opponentConnected = opponentConnected
     self.opponentHasLocked = opponentHasLocked

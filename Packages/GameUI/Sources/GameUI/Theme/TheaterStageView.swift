@@ -1275,30 +1275,6 @@ public struct PlaybillMarqueeHeader<Leading: View, Center: View, Trailing: View>
   }
 }
 
-/// Reusable pure-white floating editorial pill styling for top-bar chrome across all screens.
-public struct EditorialPillStyle: ViewModifier {
-  @Environment(\.surrealpolitikTheme) private var theme
-  let isCircle: Bool
-
-  public init(isCircle: Bool = false) {
-    self.isCircle = isCircle
-  }
-
-  public func body(content: Content) -> some View {
-    if isCircle {
-      content
-        .background(theme.palette.vellumElevated, in: Circle())
-        .overlay(Circle().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth))
-        .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
-    } else {
-      content
-        .background(theme.palette.vellumElevated, in: Capsule())
-        .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth))
-        .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
-    }
-  }
-}
-
 extension View {
   /// Applies the shared Fine Cotton Broadsheet double-rule paper sheet surface.
   public func editorialPaperSheet(
@@ -1306,11 +1282,6 @@ extension View {
     shadowRadius: CGFloat = 14
   ) -> some View {
     modifier(EditorialPaperSheetModifier(shadowOpacity: shadowOpacity, shadowRadius: shadowRadius))
-  }
-
-  /// Applies the shared pure-white floating editorial paper pill chrome.
-  public func editorialFloatingPill(isCircle: Bool = false) -> some View {
-    modifier(EditorialPillStyle(isCircle: isCircle))
   }
 }
 

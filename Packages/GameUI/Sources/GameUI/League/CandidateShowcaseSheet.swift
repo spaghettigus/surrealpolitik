@@ -242,14 +242,15 @@ public struct CandidateShowcaseSheet: View {
             }
           }
 
-          // Wrapping Front-Page Gazette Stage & UI kit stamps (zero horizontal clipping at 375pt/390pt)
+          // Wrapping Front-Page Gazette Stage & UI kit stamps (zero duplicates, zero horizontal clipping)
           GazetteWrapLayout(spacing: 6, rowSpacing: 6) {
             gearChip(icon: "theatermasks.fill", label: stageTheme.shortLabel, theme: theme)
             gearChip(icon: "signpost.right.fill", label: stageSignStyle.shortLabel, theme: theme)
             if let stageCurtainRGB {
               curtainGearChip(rgb: stageCurtainRGB, theme: theme)
             }
-            gearChip(icon: "doc.richtext", label: stageChrome.shortLabel, theme: theme)
+            gearChip(
+              icon: "doc.richtext", label: showcaseChromeLabel(stageChrome), theme: theme)
             gearChip(icon: "dial.medium.fill", label: stagePinwheel.shortLabel, theme: theme)
             gearChip(icon: "mic.fill", label: stagePodium.shortLabel, theme: theme)
             gearChip(icon: "sun.max.fill", label: stageLighting.shortLabel, theme: theme)
@@ -371,6 +372,15 @@ public struct CandidateShowcaseSheet: View {
         lineWidth: 1.0
       )
     )
+  }
+
+  private func showcaseChromeLabel(_ chrome: StageChromeItem) -> String {
+    switch chrome.id {
+    case StageCatalog.fineCottonChromeId: "Fine Cotton"
+    case StageCatalog.parchmentGildedChromeId: "Gilded Parchment"
+    case StageCatalog.velvetPlaybillChromeId: "Velvet Playbill"
+    default: chrome.displayName
+    }
   }
 
   private func badgeShortLabel(_ tier: ClientBadgeTier) -> String {

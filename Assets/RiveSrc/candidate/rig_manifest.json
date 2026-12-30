@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "artboard": {
     "name": "Candidate",
     "stateMachine": "CandidateSM",
@@ -165,6 +165,55 @@
       "tintPolygons": [
         [[-26, -56], [26, -56], [24, -40], [16, -2], [22, 26], [16, 54], [-16, 54], [-22, 26], [-16, -2], [-24, -40]]
       ]
+    },
+    {
+      "slot": "hat",
+      "id": "press_fedora",
+      "label": "Press Pass Fedora",
+      "assetName": "pass1_press_fedora",
+      "assetFile": "assets/pass1_press_fedora.webp",
+      "x": 2.0,
+      "y": -14.0,
+      "rotation": -0.05,
+      "scaleX": 0.94,
+      "scaleY": 0.94,
+      "tintOpacity": 0.78,
+      "tintPolygons": [
+        [[-104, 34], [-68, -4], [-48, -68], [24, -72], [68, -46], [108, -2], [96, 30], [28, 66], [-48, 72], [-102, 56]]
+      ]
+    },
+    {
+      "slot": "hat",
+      "id": "filibuster_laurel",
+      "label": "Filibuster Laurel",
+      "assetName": "pass1_filibuster_laurel",
+      "assetFile": "assets/pass1_filibuster_laurel.webp",
+      "x": 0.0,
+      "y": -4.0,
+      "rotation": -0.02,
+      "scaleX": 0.92,
+      "scaleY": 0.92,
+      "tintOpacity": 0.80,
+      "tintPolygons": [
+        [[-108, -8], [-82, -52], [-14, -56], [-14, -22], [-58, -14], [-68, 12], [-34, 28], [0, 34], [0, 56], [-68, 48], [-98, 24]],
+        [[14, -56], [82, -52], [108, -8], [98, 24], [68, 48], [0, 56], [0, 34], [34, 28], [68, 12], [58, -14], [14, -22]]
+      ]
+    },
+    {
+      "slot": "lapel",
+      "id": "presidential_sash",
+      "label": "Presidential Sash",
+      "assetName": "pass1_presidential_sash",
+      "assetFile": "assets/pass1_presidential_sash.webp",
+      "x": -26.0,
+      "y": 28.0,
+      "rotation": -0.06,
+      "scaleX": 0.96,
+      "scaleY": 0.96,
+      "tintOpacity": 0.80,
+      "tintPolygons": [
+        [[22, -102], [60, -90], [48, -28], [16, 18], [-16, 98], [-52, 92], [-42, 38], [-20, -24], [4, -70]]
+      ]
     }
   ],
   "extraEmotes": [
@@ -187,6 +236,16 @@
       "duration": 84,
       "stateX": 1060,
       "stateY": 540
+    },
+    {
+      "slot": "celebration",
+      "id": "inaugural_salute",
+      "label": "Inaugural Salute",
+      "animName": "celeb_inaugural_salute",
+      "pose": "victorious",
+      "duration": 84,
+      "stateX": 1060,
+      "stateY": 720
     },
     {
       "slot": "reaction",

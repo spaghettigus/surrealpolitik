@@ -187,4 +187,21 @@ struct StageCatalogTests {
     }
     #expect((160...240).contains(p1Count), "Expected ~50/50 coin flip, got \(p1Count)/400")
   }
+
+  @Test("Stage presets expose distinct short labels across theme, podium, lighting, and pinwheel")
+  func stagePresetsHaveDistinctShortLabels() {
+    for preset in StageCatalog.allPresets {
+      let look = preset.look
+      let labels = [
+        look.resolvedThemeForRendering.shortLabel,
+        look.resolvedPodiumForRendering.shortLabel,
+        look.resolvedLightingForRendering.shortLabel,
+        look.resolvedPinwheelForRendering.shortLabel,
+      ].map { $0.lowercased() }
+      #expect(
+        Set(labels).count == labels.count,
+        "Preset \(preset.id) has duplicate stage short labels: \(labels)"
+      )
+    }
+  }
 }

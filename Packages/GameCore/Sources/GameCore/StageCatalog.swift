@@ -255,7 +255,7 @@ public enum StageCatalog {
     StagePodiumItem(
       id: speakeasyPodiumId,
       displayName: "Speakeasy Brass Podium",
-      shortLabel: "Speakeasy",
+      shortLabel: "Brass Podium",
       subtitle: "Fluted emerald lacquer lectern, hammered brass trim & jazz ribbon mic",
       unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 5)
     ),
@@ -363,7 +363,7 @@ public enum StageCatalog {
     StagePinwheelItem(
       id: gildedOperaPinwheelId,
       displayName: "Midnight Opera Wheel",
-      shortLabel: "Grand Opera",
+      shortLabel: "Opera Dial",
       subtitle: "Lacquered midnight-indigo dial with champagne gold filigree spokes",
       unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 11),
       isDarkDial: true

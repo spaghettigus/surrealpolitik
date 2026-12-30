@@ -133,8 +133,12 @@ public final class RiveAvatarController {
   @ObservationIgnored private var loadTask: Task<Void, Never>?
   @ObservationIgnored private let loader: RiveAvatarLoader
 
-  public init(loader: RiveAvatarLoader = .shared) {
+  public init(
+    loader: RiveAvatarLoader = .shared,
+    initiallyPaused: Bool = false
+  ) {
     self.loader = loader
+    self.isPaused = initiallyPaused
   }
 
   public func loadIfNeeded(
@@ -206,7 +210,7 @@ public final class RiveAvatarController {
 
   @discardableResult
   public func fireReaction(_ reaction: CandidateReaction, reduceMotion: Bool) -> Bool {
-    guard !reduceMotion, let viewModelInstance else { return false }
+    guard !reduceMotion, !isPaused, let viewModelInstance else { return false }
     viewModelInstance.fire(trigger: TriggerProperty(path: reaction.rawValue))
     faceViewModelInstance?.fire(trigger: TriggerProperty(path: reaction.rawValue))
     return true
@@ -214,7 +218,7 @@ public final class RiveAvatarController {
 
   @discardableResult
   public func fireBlink(reduceMotion: Bool) -> Bool {
-    guard !reduceMotion, let faceViewModelInstance else { return false }
+    guard !reduceMotion, !isPaused, let faceViewModelInstance else { return false }
     faceViewModelInstance.fire(
       trigger: TriggerProperty(path: RiveRigSchema.FacePropertyPath.blinkNow)
     )
@@ -383,10 +387,15 @@ extension RiveAvatarController: RiveUIViewDelegate {
 
 struct RiveAvatarPlayerView: View {
   let controller: RiveAvatarController
+  let isPaused: Bool
+
+  func representable() -> RiveUIViewRepresentable {
+    RiveUIViewRepresentable(rive: controller.player, delegate: controller)
+      .paused(controller.isPaused || isPaused)
+  }
 
   var body: some View {
-    RiveUIViewRepresentable(rive: controller.player, delegate: controller)
-      .paused(controller.isPaused)
+    representable()
       .allowsHitTesting(false)
       .accessibilityHidden(true)
   }

@@ -326,4 +326,30 @@ struct CandidateLookTests {
       CosmeticCatalog.item(slot: .lapel, id: "brass_monocle_fob")?.supportsCustomColor == true
     )
   }
+
+  @Test(
+    "Presidential & 1920s Election wearables and Inaugural Salute validate with custom colors and Pass levels"
+  )
+  func electionCosmeticsAndInauguralSaluteCatalog() {
+    var look = CandidateLook.elephantPomp
+    look.hat = "press_fedora"
+    look.lapel = "presidential_sash"
+    look.celebration = "inaugural_salute"
+    look.setTintRGB(0x2855C7, for: .hat)
+    look.setTintRGB(0x7A388C, for: .lapel)
+    #expect(look.isValid)
+    #expect(Set(look.lockedPassItems.map(\.id)) == ["press_fedora", "presidential_sash"])
+    #expect(Set(look.lockedPassEmotes.map(\.id)) == ["inaugural_salute"])
+
+    look.hat = "filibuster_laurel"
+    look.setTintRGB(0x2F855A, for: .hat)
+    #expect(look.isValid)
+    #expect(Set(look.lockedPassItems.map(\.id)) == ["filibuster_laurel", "presidential_sash"])
+    #expect(CosmeticCatalog.item(slot: .hat, id: "press_fedora")?.supportsCustomColor == true)
+    #expect(CosmeticCatalog.item(slot: .hat, id: "filibuster_laurel")?.supportsCustomColor == true)
+    #expect(CosmeticCatalog.item(slot: .hat, id: "filibuster_laurel")?.unlock.isCapstone == true)
+    #expect(
+      CosmeticCatalog.item(slot: .lapel, id: "presidential_sash")?.supportsCustomColor == true
+    )
+  }
 }

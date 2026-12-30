@@ -47,8 +47,14 @@ SCENE_PATH = RIG_DIR / "scene.rml"
 GEN_ARTBOARD_NAMES = {"LooneyEyesComponent", "CartoonFXComponent"}
 GEN_VM_NAMES = {"LooneyFaceVM"}
 GEN_CONVERTER_NAMES = {"GazeXToPixels", "GazeYToPixels"}
-GEN_LAYER_NAMES = {"LooneyHeadLayer", "LooneyAccessoryLayer", "VaudevilleCaneLayer"}
-GEN_ANIM_PREFIXES = ("looney_head_", "looney_acc_", "cane_")
+GEN_LAYER_NAMES = {
+    "LooneyHeadLayer",
+    "LooneyAccessoryLayer",
+    "VaudevilleCaneLayer",
+    "CampaignGavelLayer",
+    "SpeciesIdleLayer",
+}
+GEN_ANIM_PREFIXES = ("looney_head_", "looney_acc_", "cane_", "gavel_", "species_idle_")
 GEN_ID_FLOOR = 60000
 SMOOTHED_EMOTE_ANIMS = (
     "dance_ragtime_strut",
@@ -157,7 +163,7 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
     for node in [
         el
         for el in candidate_ab.iter("Node")
-        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset", "VaudevilleCaneProp")
+        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset", "VaudevilleCaneProp", "CampaignGavelProp")
     ]:
         parent = find_parent(candidate_ab, node)
         parent.remove(node)
@@ -2128,6 +2134,32 @@ def wire_extra_emotes(
             },
             [(0, "victorious"), (16, "smug"), (26, "victorious"), (44, "speaking"), (58, "victorious"), (74, "smug")],
         ),
+        # 2b. Inaugural Salute (84f loop): crisp presidential brow salute + double gavel-pounding triumph bow!
+        "celeb_inaugural_salute": (
+            {
+                ("BodyRoot", "x"): [(0, 0.0), (18, 6.0), (36, -12.0), (54, 8.0), (70, -6.0), (84, 0.0)],
+                ("BodyRoot", "y"): [(0, 796.0), (14, 782.0), (28, 804.0), (42, 784.0), (56, 806.0), (70, 786.0), (84, 796.0)],
+                ("BodyRoot", "scaleX"): [(0, 1.00), (14, 0.94), (28, 1.07), (42, 0.94), (56, 1.08), (70, 0.95), (84, 1.00)],
+                ("BodyRoot", "scaleY"): [(0, 1.00), (14, 1.07), (28, 0.93), (42, 1.07), (56, 0.92), (70, 1.06), (84, 1.00)],
+                ("TorsoPivot", "y"): [(0, -328.0), (14, -336.0), (28, -318.0), (42, -335.0), (56, -314.0), (84, -328.0)],
+                ("TorsoPivot", "rotation"): [(0, 0.06), (16, 0.14), (28, -0.20), (44, 0.16), (56, -0.24), (72, 0.10), (84, 0.06)],
+                # Trailing coat-tail flourish on each gavel pound & inaugural bow!
+                ("TorsoTailsBackPivot", "y"): [(0, -328.0), (20, -335.0), (34, -320.0), (48, -335.0), (62, -316.0), (84, -328.0)],
+                ("TorsoTailsBackPivot", "rotation"): [(0, -0.06), (20, -0.22), (34, 0.32), (48, -0.24), (62, 0.38), (84, -0.06)],
+                ("HeadPivot", "rotation"): [(0, 0.05), (16, 0.14), (28, -0.14), (44, 0.15), (56, -0.16), (72, 0.08), (84, 0.05)],
+                ("HatPivot", "y"): [(0, -90.0), (16, -118.0), (30, -92.0), (46, -122.0), (60, -90.0), (84, -90.0)],
+                ("HatPivot", "rotation"): [(0, 0.04), (16, 0.22), (30, -0.16), (46, 0.26), (60, -0.18), (84, 0.04)],
+                # Left arm snaps up into a crisp presidential campaign salute / wave!
+                ("L_Shoulder", "rotation"): [(0, 2.85), (14, 3.42), (28, 2.65), (44, 3.48), (60, 2.40), (84, 2.85)],
+                ("L_ElbowA", "rotation"): [(0, -0.55), (14, -1.05), (28, -0.35), (44, -1.10), (60, -0.40), (84, -0.55)],
+                # Right arm raises the campaign gavel high and pounds down TWICE!
+                ("R_Shoulder", "rotation"): [(0, -0.42), (14, -0.95), (28, 0.88), (44, -0.98), (56, 0.96), (72, -0.35), (84, -0.42)],
+                ("R_ElbowA", "rotation"): [(0, 0.25), (14, 0.65), (28, -0.52), (44, 0.68), (56, -0.58), (72, 0.20), (84, 0.25)],
+                ("L_Hip", "rotation"): [(0, 1.62), (28, 1.84), (56, 1.90), (84, 1.62)],
+                ("R_Hip", "rotation"): [(0, 1.52), (28, 1.34), (56, 1.28), (84, 1.52)],
+            },
+            [(0, "victorious"), (14, "speaking"), (28, "victorious"), (44, "smug"), (56, "victorious"), (72, "speaking")],
+        ),
         # 3. Teakettle Blowoff (60f loop): boiling crouch -> furious quiver -> explosive vertical rocket launch!
         "react_steam_kettle": (
             {
@@ -3148,9 +3180,351 @@ def main() -> None:
             tr_hide_c = make_transition(st_cane_show, st_cane_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
             make_vm_cond(tr_hide_c, f"{cand_vm_id}-{cand_celeb_prop}", ids, enum_val_id=other_cid)
 
+    # 10. Hand-inked 1920s Campaign Gavel prop on `R_Wrist` + disjoint `CampaignGavelLayer`
+    gavel_node_id = ids.next()
+    gavel_node = ET.SubElement(
+        r_wrist,
+        "Node",
+        {
+            "x": "24.0",
+            "y": "0.0",
+            "rotation": "1.95",
+            "opacity": "0.0",
+            "name": "CampaignGavelProp",
+            "id": gavel_node_id,
+        },
+    )
+    # Crisp 4-point brass sparkle star above gavel head (earlier XML sibling = drawn IN FRONT in Rive!)
+    add_polygon_shape(
+        gavel_node,
+        "GavelSparkStar",
+        [
+            (40.0, -120.0), (43.5, -110.5), (53.0, -107.0), (43.5, -103.5),
+            (40.0, -94.0), (36.5, -103.5), (27.0, -107.0), (36.5, -110.5),
+        ],
+        ids,
+        fill_color="FFFFF0A4",
+        stroke_color="FF140D09",
+        stroke_width=2.2,
+    )
+    # Warm specular shine strip across mallet top (drawn IN FRONT of mallet barrel)
+    add_polygon_shape(
+        gavel_node,
+        "GavelHeadGlint",
+        [(-18.0, -89.0), (18.0, -89.0), (18.0, -82.0), (-18.0, -82.0)],
+        ids,
+        fill_color="FFA6653E",
+        stroke_color=None,
+    )
+    # Twin gleaming burnished brass strike bands on mallet ends (drawn IN FRONT of mallet barrel)
+    add_polygon_shape(
+        gavel_node,
+        "GavelBandL",
+        [(-38.0, -97.0), (-23.0, -97.0), (-23.0, -63.0), (-38.0, -63.0)],
+        ids,
+        fill_color="FFF4C858",
+        stroke_color="FF140D09",
+        stroke_width=3.0,
+    )
+    add_polygon_shape(
+        gavel_node,
+        "GavelBandR",
+        [(23.0, -97.0), (38.0, -97.0), (38.0, -63.0), (23.0, -63.0)],
+        ids,
+        fill_color="FFF4C858",
+        stroke_color="FF140D09",
+        stroke_width=3.0,
+    )
+    # Heavy walnut gavel mallet barrel projecting boldly above the raised hand
+    add_polygon_shape(
+        gavel_node,
+        "GavelHead",
+        [(-44.0, -96.0), (44.0, -96.0), (48.0, -80.0), (44.0, -64.0), (-44.0, -64.0), (-48.0, -80.0)],
+        ids,
+        fill_color="FF663218",
+        stroke_color="FF140D09",
+        stroke_width=3.8,
+    )
+    # Brass pommel cap & wood highlight (drawn IN FRONT of handle)
+    add_polygon_shape(
+        gavel_node,
+        "GavelPommel",
+        [(-7.5, 30.0), (7.5, 30.0), (6.5, 42.0), (-6.5, 42.0)],
+        ids,
+        fill_color="FFF0C04E",
+        stroke_color="FF140D09",
+        stroke_width=3.0,
+    )
+    add_polygon_shape(
+        gavel_node,
+        "GavelHandleHighlight",
+        [(-2.0, 28.0), (1.0, 28.0), (0.6, -60.0), (-1.6, -60.0)],
+        ids,
+        fill_color="FF8F5230",
+        stroke_color=None,
+    )
+    # Turned mahogany gavel handle (gripped near y=0, mallet head projecting OUTWARD along -y -> upward in world!)
+    add_polygon_shape(
+        gavel_node,
+        "GavelHandle",
+        [(-5.5, 36.0), (5.5, 36.0), (4.8, -68.0), (-4.8, -68.0)],
+        ids,
+        fill_color="FF522814",
+        stroke_color="FF140D09",
+        stroke_width=3.5,
+    )
+
+    gavel_hidden_id = ids.next()
+    gavel_hidden = ET.SubElement(
+        candidate_ab,
+        "LinearAnimation",
+        {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "gavel_hidden", "id": gavel_hidden_id},
+    )
+    add_double_track(gavel_hidden, gavel_node_id, 18, [(0, 0.0, "hold", None)], ids)
+    add_double_track(gavel_hidden, gavel_node_id, 15, [(0, 1.95, "hold", None)], ids)
+
+    gavel_shown_id = ids.next()
+    gavel_shown = ET.SubElement(
+        candidate_ab,
+        "LinearAnimation",
+        {"fps": "60", "duration": "84", "loopValue": "loop", "name": "gavel_shown", "id": gavel_shown_id},
+    )
+    add_double_track(gavel_shown, gavel_node_id, 18, [(0, 1.0, "hold", None), (84, 1.0, "hold", None)], ids)
+    add_double_track(
+        gavel_shown,
+        gavel_node_id,
+        15,
+        [
+            (0, 1.95, "cubic", (0.2, 0, 0.4, 1)),
+            (14, 1.35, "cubic", (0.2, 0, 0.35, 1)),
+            (28, 2.55, "cubic", (0.2, 0, 0.4, 1)),
+            (44, 1.30, "cubic", (0.2, 0, 0.35, 1)),
+            (56, 2.65, "cubic", (0.2, 0, 0.4, 1)),
+            (72, 1.75, "cubic", (0.3, 0, 0.5, 1)),
+            (84, 1.95, "linear", None),
+        ],
+        ids,
+    )
+
+    assert "inaugural_salute" in celeb_val_ids
+    gavel_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "CampaignGavelLayer", "id": ids.next()})
+    gavel_entry = ET.SubElement(gavel_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    ET.SubElement(gavel_layer, "AnyState", {"x": "0", "y": "-140", "id": ids.next()})
+    ET.SubElement(gavel_layer, "ExitState", {"x": "520", "y": "-140", "id": ids.next()})
+
+    st_gavel_hide = ET.SubElement(
+        gavel_layer, "AnimationState", {"x": "220", "y": "0", "animationId": gavel_hidden_id, "id": ids.next()}
+    )
+    st_gavel_show = ET.SubElement(
+        gavel_layer, "AnimationState", {"x": "480", "y": "0", "animationId": gavel_shown_id, "id": ids.next()}
+    )
+    make_transition(gavel_entry, st_gavel_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+
+    tr_g_show = make_transition(st_gavel_hide, st_gavel_show.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_g_show, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["victorious"])
+    make_vm_cond(
+        tr_g_show,
+        f"{cand_vm_id}-{cand_celeb_prop}",
+        ids,
+        enum_val_id=celeb_val_ids["inaugural_salute"],
+    )
+    for other_pose, other_pid in pose_value_ids.items():
+        if other_pose != "victorious":
+            tr_gh_p = make_transition(st_gavel_show, st_gavel_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+            make_vm_cond(tr_gh_p, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=other_pid)
+    for other_celeb, other_cid in celeb_val_ids.items():
+        if other_celeb != "inaugural_salute":
+            tr_gh_c = make_transition(st_gavel_show, st_gavel_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+            make_vm_cond(tr_gh_c, f"{cand_vm_id}-{cand_celeb_prop}", ids, enum_val_id=other_cid)
+
+    # 11. Alive-on-Stage Species-Specific Idle Micro-Life (`SpeciesIdleLayer` — active ONLY when
+    #     `pose == idle && reduceMotion == false`; zero override on speaking/dancing/shocked/reduced!)
+    node_ids = {
+        nm: find_by_name(candidate_ab, tag, nm).get("id")
+        for tag, nm in (
+            ("Node", "BodyRoot"),
+            ("Node", "TorsoPivot"),
+            ("Node", "TorsoTailsBackPivot"),
+            ("Node", "HeadPivot"),
+            ("Node", "HatPivot"),
+            ("RootBone", "L_Shoulder"),
+            ("Bone", "L_ElbowA"),
+            ("Bone", "L_ElbowB"),
+            ("Bone", "L_Wrist"),
+            ("RootBone", "R_Shoulder"),
+            ("Bone", "R_ElbowA"),
+            ("Bone", "R_ElbowB"),
+            ("Bone", "R_Wrist"),
+            ("RootBone", "L_Hip"),
+            ("Bone", "L_KneeA"),
+            ("RootBone", "R_Hip"),
+            ("Bone", "R_KneeA"),
+        )
+    }
+    prop_key_map = {"x": 13, "y": 14, "rotation": 15, "scaleX": 16, "scaleY": 17}
+
+    def make_species_idle_anim(
+        name: str,
+        dur: int,
+        tracks: dict[tuple[str, str], list[tuple[int, float]]],
+    ) -> ET.Element:
+        a = ET.SubElement(
+            candidate_ab,
+            "LinearAnimation",
+            {"fps": "60", "duration": str(dur), "loopValue": "loop", "name": name, "id": ids.next()},
+        )
+        for (nm, prop), pts in tracks.items():
+            oid = node_ids[nm]
+            assert oid
+            pk = prop_key_map[prop]
+            formatted = [
+                (f, v, "linear" if i == len(pts) - 1 else "cubic", None if i == len(pts) - 1 else (0.36, 0.0, 0.64, 1.0))
+                for i, (f, v) in enumerate(pts)
+            ]
+            add_double_track(a, oid, pk, formatted, ids)
+        return a
+
+    # Empty neutral animation: contributes ZERO override when pose != idle or reduceMotion == true!
+    sp_idle_off = ET.SubElement(
+        candidate_ab,
+        "LinearAnimation",
+        {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "species_idle_off", "id": ids.next()},
+    )
+
+    # Boar Magnate (216f / 3.6s): sturdy weight shift, proud tusk-chin nod, subtle claw-knuckle fidget!
+    sp_idle_boar = make_species_idle_anim(
+        "species_idle_boar",
+        216,
+        {
+            ("BodyRoot", "x"): [(0, 0.0), (54, -4.5), (108, 0.0), (162, 4.0), (216, 0.0)],
+            ("BodyRoot", "y"): [(0, 796.2), (54, 799.5), (108, 794.5), (162, 798.5), (216, 796.2)],
+            ("TorsoPivot", "rotation"): [(0, 0.0), (54, -0.028), (108, 0.015), (162, 0.030), (216, 0.0)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (62, 0.042), (116, -0.025), (170, -0.040), (216, 0.0)],
+            ("HeadPivot", "rotation"): [(0, 0.0), (42, 0.048), (62, -0.022), (82, 0.032), (144, -0.045), (216, 0.0)],
+            ("HatPivot", "rotation"): [(0, 0.06), (48, 0.025), (150, 0.095), (216, 0.06)],
+            ("L_Shoulder", "rotation"): [(0, 1.88), (54, 1.98), (108, 1.82), (162, 1.94), (216, 1.88)],
+            ("L_ElbowA", "rotation"): [(0, 0.0), (48, -0.14), (72, 0.04), (156, -0.08), (216, 0.0)],
+            ("L_Wrist", "rotation"): [(0, 0.0), (52, 0.16), (76, -0.06), (160, 0.10), (216, 0.0)],
+            ("R_Shoulder", "rotation"): [(0, 1.26), (54, 1.18), (108, 1.32), (162, 1.20), (216, 1.26)],
+            ("R_ElbowA", "rotation"): [(0, 0.0), (108, 0.12), (140, -0.05), (216, 0.0)],
+            ("L_Hip", "rotation"): [(0, 1.57), (54, 1.61), (108, 1.55), (162, 1.54), (216, 1.57)],
+            ("R_Hip", "rotation"): [(0, 1.57), (54, 1.54), (108, 1.59), (162, 1.60), (216, 1.57)],
+        },
+    )
+
+    # Vulture Senator (228f / 3.8s): alert predatory head-cock + quick feather-wing shoulder ruffle!
+    sp_idle_vulture = make_species_idle_anim(
+        "species_idle_vulture",
+        228,
+        {
+            ("BodyRoot", "x"): [(0, 0.0), (57, 3.5), (114, -4.0), (171, 2.5), (228, 0.0)],
+            ("BodyRoot", "y"): [(0, 796.2), (48, 793.5), (114, 799.0), (176, 794.5), (228, 796.2)],
+            ("TorsoPivot", "rotation"): [(0, 0.0), (57, 0.036), (114, -0.032), (171, 0.024), (228, 0.0)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (65, -0.050), (122, 0.048), (179, -0.035), (228, 0.0)],
+            # Signature alert predatory head-cock left -> inquisitive snap right -> settle!
+            ("HeadPivot", "rotation"): [(0, 0.0), (36, -0.085), (56, -0.075), (96, 0.095), (118, 0.085), (168, -0.042), (228, 0.0)],
+            ("HatPivot", "rotation"): [(0, 0.06), (42, 0.115), (102, 0.015), (174, 0.090), (228, 0.06)],
+            # Quick subtle wing-feather ruffle beat around frames 120-156!
+            ("L_Shoulder", "rotation"): [(0, 1.88), (118, 1.92), (130, 2.16), (140, 1.96), (150, 2.10), (168, 1.88), (228, 1.88)],
+            ("L_ElbowA", "rotation"): [(0, 0.0), (130, -0.18), (144, 0.08), (164, 0.0), (228, 0.0)],
+            ("L_Wrist", "rotation"): [(0, 0.0), (134, 0.22), (148, -0.10), (168, 0.0), (228, 0.0)],
+            ("R_Shoulder", "rotation"): [(0, 1.26), (118, 1.22), (130, 0.98), (140, 1.18), (150, 1.04), (168, 1.26), (228, 1.26)],
+            ("R_ElbowA", "rotation"): [(0, 0.0), (130, 0.18), (144, -0.08), (164, 0.0), (228, 0.0)],
+            ("R_Wrist", "rotation"): [(0, 0.0), (134, -0.22), (148, 0.10), (168, 0.0), (228, 0.0)],
+            ("L_Hip", "rotation"): [(0, 1.57), (57, 1.54), (114, 1.60), (228, 1.57)],
+            ("R_Hip", "rotation"): [(0, 1.57), (57, 1.60), (114, 1.54), (228, 1.57)],
+        },
+    )
+
+    # Octopus Diva (240f / 4.0s): hypnotic phase-lagged 4-bone tentacle ripple + graceful buoyant sway!
+    sp_idle_octopus = make_species_idle_anim(
+        "species_idle_octopus",
+        240,
+        {
+            ("BodyRoot", "x"): [(0, 0.0), (60, -5.5), (120, 0.0), (180, 5.5), (240, 0.0)],
+            ("BodyRoot", "y"): [(0, 796.2), (60, 792.8), (120, 798.5), (180, 792.8), (240, 796.2)],
+            ("TorsoPivot", "rotation"): [(0, 0.0), (60, -0.042), (120, 0.0), (180, 0.042), (240, 0.0)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (70, 0.068), (130, 0.0), (190, -0.068), (240, 0.0)],
+            ("HeadPivot", "rotation"): [(0, 0.0), (60, 0.048), (120, 0.0), (180, -0.048), (240, 0.0)],
+            ("HatPivot", "rotation"): [(0, 0.06), (68, 0.015), (128, 0.06), (188, 0.105), (240, 0.06)],
+            # Smooth progressive phase-lagged tentacle undulation (Shoulder -> ElbowA -> ElbowB -> Wrist)!
+            ("L_Shoulder", "rotation"): [(0, 1.88), (60, 2.04), (120, 1.88), (180, 1.74), (240, 1.88)],
+            ("L_ElbowA", "rotation"): [(0, -0.06), (40, 0.14), (100, -0.16), (160, 0.14), (220, -0.12), (240, -0.06)],
+            ("L_ElbowB", "rotation"): [(0, 0.10), (70, -0.18), (130, 0.20), (190, -0.18), (240, 0.10)],
+            ("L_Wrist", "rotation"): [(0, -0.14), (30, 0.22), (90, -0.24), (150, 0.22), (210, -0.20), (240, -0.14)],
+            ("R_Shoulder", "rotation"): [(0, 1.26), (60, 1.12), (120, 1.26), (180, 1.40), (240, 1.26)],
+            ("R_ElbowA", "rotation"): [(0, 0.06), (40, -0.14), (100, 0.16), (160, -0.14), (220, 0.12), (240, 0.06)],
+            ("R_ElbowB", "rotation"): [(0, -0.10), (70, 0.18), (130, -0.20), (190, 0.18), (240, -0.10)],
+            ("R_Wrist", "rotation"): [(0, 0.14), (30, -0.22), (90, 0.24), (150, -0.22), (210, 0.20), (240, 0.14)],
+            ("L_Hip", "rotation"): [(0, 1.57), (60, 1.61), (180, 1.53), (240, 1.57)],
+            ("R_Hip", "rotation"): [(0, 1.57), (60, 1.53), (180, 1.61), (240, 1.57)],
+        },
+    )
+
+    # Elephant Pomp (252f / 4.2s): regal heavy breathing weight transfer + stately trunk-bob!
+    sp_idle_elephant = make_species_idle_anim(
+        "species_idle_elephant",
+        252,
+        {
+            ("BodyRoot", "x"): [(0, 0.0), (63, -5.0), (126, 0.0), (189, 5.0), (252, 0.0)],
+            ("BodyRoot", "y"): [(0, 796.2), (63, 801.0), (126, 794.0), (189, 800.5), (252, 796.2)],
+            ("BodyRoot", "scaleX"): [(0, 1.00), (63, 1.018), (126, 0.988), (189, 1.016), (252, 1.00)],
+            ("BodyRoot", "scaleY"): [(0, 1.00), (63, 0.984), (126, 1.014), (189, 0.986), (252, 1.00)],
+            ("TorsoPivot", "rotation"): [(0, 0.0), (63, -0.032), (126, 0.0), (189, 0.032), (252, 0.0)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (72, 0.045), (135, 0.0), (198, -0.045), (252, 0.0)],
+            ("HeadPivot", "y"): [(0, -198.0), (63, -193.5), (126, -201.5), (189, -194.5), (252, -198.0)],
+            ("HeadPivot", "rotation"): [(0, 0.0), (58, 0.055), (126, -0.038), (192, -0.052), (252, 0.0)],
+            ("HatPivot", "rotation"): [(0, 0.06), (66, 0.025), (198, 0.095), (252, 0.06)],
+            ("L_Shoulder", "rotation"): [(0, 1.88), (63, 1.97), (126, 1.84), (189, 1.94), (252, 1.88)],
+            ("L_ElbowA", "rotation"): [(0, 0.0), (63, -0.10), (189, 0.06), (252, 0.0)],
+            ("R_Shoulder", "rotation"): [(0, 1.26), (63, 1.18), (126, 1.30), (189, 1.20), (252, 1.26)],
+            ("R_ElbowA", "rotation"): [(0, 0.0), (63, 0.10), (189, -0.06), (252, 0.0)],
+            ("L_Hip", "rotation"): [(0, 1.57), (63, 1.62), (189, 1.53), (252, 1.57)],
+            ("L_KneeA", "rotation"): [(0, 0.0), (63, -0.08), (189, 0.04), (252, 0.0)],
+            ("R_Hip", "rotation"): [(0, 1.57), (63, 1.53), (189, 1.62), (252, 1.57)],
+            ("R_KneeA", "rotation"): [(0, 0.0), (63, 0.04), (189, -0.08), (252, 0.0)],
+        },
+    )
+
+    head_enum = find_by_name(root, "DataEnumCustom", "HeadKind")
+    head_val_ids = {
+        v.get("key"): v.get("id")
+        for v in head_enum.findall("DataEnumValue")
+        if v.get("key") and v.get("id")
+    }
+    cand_head_prop = find_by_name(cand_vm, "ViewModelPropertyEnumCustom", "head").get("id")
+    assert cand_head_prop
+
+    sp_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "SpeciesIdleLayer", "id": ids.next()})
+    sp_entry = ET.SubElement(sp_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    sp_any = ET.SubElement(sp_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
+    ET.SubElement(sp_layer, "ExitState", {"x": "960", "y": "-180", "id": ids.next()})
+
+    st_sp_off = ET.SubElement(sp_layer, "AnimationState", {"x": "200", "y": "0", "animationId": sp_idle_off.get("id"), "id": ids.next()})
+    st_sp_map = {
+        "boar": ET.SubElement(sp_layer, "AnimationState", {"x": "420", "y": "0", "animationId": sp_idle_boar.get("id"), "id": ids.next()}),
+        "vulture": ET.SubElement(sp_layer, "AnimationState", {"x": "640", "y": "0", "animationId": sp_idle_vulture.get("id"), "id": ids.next()}),
+        "octopus": ET.SubElement(sp_layer, "AnimationState", {"x": "420", "y": "160", "animationId": sp_idle_octopus.get("id"), "id": ids.next()}),
+        "elephant": ET.SubElement(sp_layer, "AnimationState", {"x": "640", "y": "160", "animationId": sp_idle_elephant.get("id"), "id": ids.next()}),
+    }
+    make_transition(sp_entry, st_sp_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
+
+    for sp_key, st_sp in st_sp_map.items():
+        tr_in = make_transition(sp_any, st_sp.get("id"), ids, duration=160)  # type: ignore[arg-type]
+        make_vm_cond(tr_in, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["idle"])
+        make_vm_cond(tr_in, f"{cand_vm_id}-{cand_head_prop}", ids, enum_val_id=head_val_ids[sp_key])
+        make_vm_cond(tr_in, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+
+    tr_sp_rm = make_transition(sp_any, st_sp_off.get("id"), ids, duration=80)  # type: ignore[arg-type]
+    make_vm_cond(tr_sp_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+    for non_idle_pose, pid in pose_value_ids.items():
+        if non_idle_pose != "idle":
+            tr_sp_out = make_transition(sp_any, st_sp_off.get("id"), ids, duration=90)  # type: ignore[arg-type]
+            make_vm_cond(tr_sp_out, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pid)
+
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)
-    print(f"Compiled modular Looney Tunes rig v4 into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
+    print(f"Compiled modular Looney Tunes rig v5 into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":

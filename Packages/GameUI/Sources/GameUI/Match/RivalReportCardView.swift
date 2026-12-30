@@ -8,6 +8,7 @@ public struct RivalReportCardView: View {
   public let card: PlayerReportCard
   public let rivalName: String?
   public let compact: Bool
+  public let maxHeight: CGFloat?
   public let onReport: (() -> Void)?
   public let onBlock: (() -> Void)?
   public let onDismiss: (() -> Void)?
@@ -18,6 +19,7 @@ public struct RivalReportCardView: View {
     card: PlayerReportCard,
     rivalName: String? = nil,
     compact: Bool = false,
+    maxHeight: CGFloat? = nil,
     onReport: (() -> Void)? = nil,
     onBlock: (() -> Void)? = nil,
     onDismiss: (() -> Void)? = nil
@@ -25,6 +27,7 @@ public struct RivalReportCardView: View {
     self.card = card
     self.rivalName = rivalName
     self.compact = compact
+    self.maxHeight = maxHeight
     self.onReport = onReport
     self.onBlock = onBlock
     self.onDismiss = onDismiss
@@ -71,6 +74,32 @@ public struct RivalReportCardView: View {
         }
       }
 
+      if let maxHeight {
+        ScrollView {
+          cardDetailContent
+        }
+        .scrollIndicators(.visible)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: max(76, maxHeight - 64))
+      } else {
+        cardDetailContent
+      }
+    }
+    .padding(compact ? 10 : 16)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 16))
+    .overlay(
+      RoundedRectangle(cornerRadius: 16)
+        .stroke(theme.palette.doubleRule, lineWidth: 1.2)
+    )
+    .shadow(color: .black.opacity(compact ? 0.16 : 0.06), radius: compact ? 10 : 4, y: 3)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("rival.reportCard")
+  }
+
+  @ViewBuilder
+  private var cardDetailContent: some View {
+    VStack(alignment: .leading, spacing: compact ? 8 : 12) {
       if !card.hasEnoughData {
         insufficientDataView
       } else {
@@ -119,16 +148,6 @@ public struct RivalReportCardView: View {
         }
       }
     }
-    .padding(compact ? 12 : 16)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 16))
-    .overlay(
-      RoundedRectangle(cornerRadius: 16)
-        .stroke(theme.palette.doubleRule, lineWidth: 1.2)
-    )
-    .shadow(color: .black.opacity(compact ? 0.16 : 0.06), radius: compact ? 10 : 4, y: 3)
-    .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("rival.reportCard")
   }
 
   private var recentFormDots: some View {

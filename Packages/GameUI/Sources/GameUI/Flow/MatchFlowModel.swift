@@ -1762,14 +1762,14 @@ public final class MatchFlowModel {
           gameplayErrorMessage = "Left the online debate."
           screen = .home
         }
-        if screen == .result {
+        if screen == .result || matchEnding != nil {
           closeRematchWindowOnDisconnect()
         }
       }
       if case .stopped(let reason) = status {
         isSearchingOnline = false
         queueProgress = nil
-        if screen == .result {
+        if screen == .result || matchEnding != nil {
           closeRematchWindowOnDisconnect()
         }
         if isOnlineMatch && screen == .debate {

@@ -547,7 +547,7 @@ extension PostgresSuite {
         """
         INSERT INTO users (id, username, bases_consent_version, bases_consent_at,
                            created_at, updated_at)
-        VALUES (\(bind: id), \(bind: username), 1, now(), now(), now())
+        VALUES (\(bind: id), \(bind: username), \(bind: Int16(GameWire.currentConsentVersion)), now(), now(), now())
         """
       ).run()
       return id
@@ -720,7 +720,7 @@ extension PostgresSuite {
             """
             INSERT INTO users (id, username, bases_consent_version, bases_consent_at,
                                created_at, updated_at)
-            VALUES (\(bind: id), \(bind: username), 1, now(), now(), now())
+            VALUES (\(bind: id), \(bind: username), \(bind: Int16(GameWire.currentConsentVersion)), now(), now(), now())
             """
           ).run()
         }
@@ -950,7 +950,7 @@ extension PostgresSuite {
             """
             INSERT INTO users (id, username, bases_consent_version, bases_consent_at,
                                created_at, updated_at)
-            VALUES (\(bind: id), \(bind: username), 1, now(), now(), now())
+            VALUES (\(bind: id), \(bind: username), \(bind: Int16(GameWire.currentConsentVersion)), now(), now(), now())
             """
           ).run()
         }

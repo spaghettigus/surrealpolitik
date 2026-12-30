@@ -109,7 +109,7 @@ private struct RunningServer: Sendable {
     try await sql.raw(
       """
       INSERT INTO users (id, username, bases_consent_version, bases_consent_at, created_at, updated_at)
-      VALUES (\(bind: user), \(bind: username), 1, now(), now(), now())
+      VALUES (\(bind: user), \(bind: username), \(bind: Int16(GameWire.currentConsentVersion)), now(), now(), now())
       """
     ).run()
     try await sql.raw(

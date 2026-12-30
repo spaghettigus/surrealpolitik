@@ -505,7 +505,7 @@ extension PostgresSuite {
         INSERT INTO users (id, username, current_season_elo, lifetime_best_elo, look,
                            bases_consent_version, bases_consent_at, created_at, updated_at)
         VALUES (\(bind: id), \(bind: username), \(bind: elo), \(bind: bestElo ?? elo),
-                \(bind: lookJSON)::jsonb, 1, now(), now(), now())
+                \(bind: lookJSON)::jsonb, \(bind: Int16(GameWire.currentConsentVersion)), now(), now(), now())
         """
       ).run()
       return id

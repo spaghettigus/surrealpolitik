@@ -2,6 +2,7 @@ import Fluent
 import FluentPostgresDriver
 import Foundation
 import GameCore
+import GameWire
 import Synchronization
 import Testing
 import VaporTesting
@@ -128,7 +129,7 @@ func insertUser(elo: Int, on sql: any SQLDatabase) async throws -> UUID {
     INSERT INTO users (id, username, current_season_elo, lifetime_best_elo, look,
                        bases_consent_version, bases_consent_at, created_at, updated_at)
     VALUES (\(bind: id), \(bind: username), \(bind: elo), \(bind: elo), \(bind: look)::jsonb,
-            1, now(), now(), now())
+            \(bind: Int16(GameWire.currentConsentVersion)), now(), now(), now())
     """
   ).run()
   return id

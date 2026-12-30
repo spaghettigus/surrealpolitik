@@ -18,6 +18,7 @@ public struct ReportPlayerSheet: View {
   @State private var selectedReason: ClientReportReason?
   @State private var details: String = ""
   @State private var isConfirmingDiscard = false
+  @State private var measuredFormHeight: CGFloat = 290
 
   public init(
     reportedUserId: UUID,
@@ -89,17 +90,21 @@ public struct ReportPlayerSheet: View {
           .foregroundStyle(theme.palette.inkSecondary)
         }
 
-        ViewThatFits(in: .vertical) {
+        // Single ScrollView preserves TextField identity and keyboard focus when keyboard opens on SE.
+        ScrollView {
           reportFormBody
-            .fixedSize(horizontal: false, vertical: true)
-
-          ScrollView {
-            reportFormBody
-              .padding(.bottom, 4)
-          }
-          .scrollIndicators(.visible)
-          .scrollBounceBehavior(.basedOnSize)
+            .padding(.bottom, 4)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+              proxy.size.height
+            } action: { newHeight in
+              if newHeight > 0 {
+                measuredFormHeight = newHeight
+              }
+            }
         }
+        .scrollIndicators(.visible)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: min(max(180, measuredFormHeight), 340))
 
         if let errorMessage {
           Text(errorMessage)

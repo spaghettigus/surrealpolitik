@@ -994,6 +994,7 @@ public final class AccountSessionModel {
     postMatchRefreshTask?.cancel()
     postMatchRefreshTask = nil
     sessionGeneration &+= 1
+    isWorking = false
     blockedPlayers = []
     pendingOnlinePlay = false
     activeModal = nil

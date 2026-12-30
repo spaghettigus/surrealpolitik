@@ -334,12 +334,28 @@ public struct DebateView: View {
                     .allowsHitTesting(false)
                 }
 
-                // Row 3: Non-blocking Rival Report Card cleanly below timer & badges
+                // Row 3: Non-blocking Rival Report Card capped strictly above the Playbill Apron Deck
                 if model.isShowingRivalReportCard, let card = model.board?.opponentReportCard {
+                  let hasBadgeRow =
+                    model.activeSeriesBadge != nil
+                    || model.visibleState?.opponentFastForwardActive == true
+                  let reservedApronAndHeader: CGFloat =
+                    if isRegular {
+                      500
+                    } else if isCompactSE {
+                      hasBadgeRow ? 468 : 444
+                    } else {
+                      hasBadgeRow ? 536 : 512
+                    }
+                  let cardCap =
+                    model.isRevealingTurn
+                    ? (isCompactSE ? 210 : 250)
+                    : max(124, stageH - reservedApronAndHeader)
                   RivalReportCardView(
                     card: card,
                     rivalName: model.board?.opponentUsername ?? model.board?.opponentName,
                     compact: true,
+                    maxHeight: isRegular ? nil : cardCap,
                     onReport: onReportRival.map { action in
                       {
                         model.dismissRivalReportCard()
@@ -373,7 +389,7 @@ public struct DebateView: View {
                       .frame(maxWidth: contentMaxW)
                       .padding(.horizontal, 16)
                   }
-                  if let notice = accountModel?.bannerNotice {
+                  if model.isOnlineMatch, let notice = accountModel?.bannerNotice {
                     SurrealErrorBanner(
                       message: notice,
                       onDismiss: { accountModel?.dismissBannerNotice() }

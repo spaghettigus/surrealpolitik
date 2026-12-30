@@ -451,7 +451,7 @@ struct Track3UIFeaturesTests {
     let loadTask = Task {
       await account.loadBlockedPlayers()
     }
-    await Task.yield()
+    await blockedGate.waitUntilEntered()
 
     await account.signOut()
     #expect(account.isSignedIn == false)
@@ -486,7 +486,7 @@ struct Track3UIFeaturesTests {
     let toggleTask = Task {
       await league.toggleBlockInspectedPlayer()
     }
-    await Task.yield()
+    await blockGate.waitUntilEntered()
 
     league.resetOnSignOut()
     #expect(league.inspectedPlayerProfile == nil)
@@ -608,6 +608,67 @@ struct Track3UIFeaturesTests {
     }
   }
 
+  @Test("HTTP 401 during moderation calls signs out and resets isWorking to false")
+  func moderation401ResetsIsWorkingAndClearsSession() async {
+    let targetId = UUID()
+    let failModeration = Track3MutableFlag()
+    let tokenStore = InMemoryTokenStore(initialToken: "tok-exp")
+    let transport = Track3StubHTTPTransport { request in
+      let path = request.url?.path ?? ""
+      let method = request.httpMethod ?? "GET"
+      if path.hasSuffix("/v1/account") && method == "GET" {
+        let body = Data(
+          """
+          {
+            "userId": "00000000-0000-0000-0000-000000000001",
+            "username": "BaronessVex",
+            "currentSeasonElo": 1280,
+            "lifetimeBestElo": 1350,
+            "consentVersion": \(AccountHTTPClient.currentConsentVersion),
+            "requiredConsentVersion": \(AccountHTTPClient.currentConsentVersion),
+            "activeMatchId": null
+          }
+          """.utf8)
+        return HTTPResponse(statusCode: 200, body: body)
+      }
+      if await failModeration.value {
+        return HTTPResponse(
+          statusCode: 401,
+          body: Data(#"{"code":"unauthorized","message":"Session expired."}"#.utf8)
+        )
+      }
+      return HTTPResponse(statusCode: 204, body: Data())
+    }
+    let client = AccountHTTPClient(
+      baseURL: URL(string: "https://example.invalid")!,
+      transport: transport,
+      tokenStore: tokenStore
+    )
+    let account = AccountSessionModel(
+      accountClient: client,
+      tokenStore: tokenStore,
+      appleUserIDStore: InMemoryTokenStore()
+    )
+
+    await failModeration.set(true)
+    for action in [
+      { await account.loadBlockedPlayers() },
+      { await account.blockPlayer(userId: targetId) },
+      { await account.unblockPlayer(userId: targetId) },
+      {
+        await account.reportPlayer(
+          userId: targetId, reason: .cheating, details: nil)
+      },
+    ] {
+      await tokenStore.saveToken("tok-exp")
+      await account.refreshSessionOnForeground()
+      #expect(account.isSignedIn == true)
+      await action()
+      #expect(account.isSignedIn == false)
+      #expect(account.isWorking == false)
+    }
+  }
+
   private func waitUntil(
     timeoutIterations: Int = 200,
     condition: @MainActor () async -> Bool
@@ -621,12 +682,27 @@ struct Track3UIFeaturesTests {
 
 private actor Track3AsyncGate {
   private var isOpen = false
+  private var hasEntered = false
   private var waiters: [CheckedContinuation<Void, Never>] = []
+  private var enterWaiters: [CheckedContinuation<Void, Never>] = []
 
   func wait() async {
+    hasEntered = true
+    let pendingEnter = enterWaiters
+    enterWaiters.removeAll()
+    for waiter in pendingEnter {
+      waiter.resume()
+    }
     if isOpen { return }
     await withCheckedContinuation { continuation in
       waiters.append(continuation)
+    }
+  }
+
+  func waitUntilEntered() async {
+    if hasEntered { return }
+    await withCheckedContinuation { continuation in
+      enterWaiters.append(continuation)
     }
   }
 

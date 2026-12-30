@@ -128,6 +128,9 @@ public struct AvatarView: View {
     .onChange(of: reduceMotion) { _, _ in
       syncInputs()
     }
+    .onChange(of: theme) { _, _ in
+      syncInputs()
+    }
     .onChange(of: shoutTriggerCount) { _, _ in
       controller.fireReaction(.shout, reduceMotion: reduceMotion)
     }

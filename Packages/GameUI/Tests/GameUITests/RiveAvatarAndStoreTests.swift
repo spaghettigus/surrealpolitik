@@ -324,7 +324,7 @@ struct RiveAvatarAndStoreTests {
         == RiveRuntime.Color(0x00FF_FFFF)
     )
 
-    // Verify newly added Speakeasy / Opera wearables and dance emote bind cleanly with 0 rebuilds
+    // Verify newly added Speakeasy / Opera / Surrealist wearables and Looney emotes bind cleanly with 0 rebuilds
     var speakeasyLook = CandidateLook.boarMagnate
     speakeasyLook.hat = "opera_crown"
     speakeasyLook.glasses = "brass_pince_nez"
@@ -335,6 +335,22 @@ struct RiveAvatarAndStoreTests {
     #expect(try await controller.currentBoundEnumValue(path: "glasses") == "brass_pince_nez")
     #expect(try await controller.currentBoundEnumValue(path: "lapel") == "brass_key")
     #expect(try await controller.currentBoundEnumValue(path: "dance") == "speakeasy_shimmy")
+
+    var surrealLook = CandidateLook.octopusDiva
+    surrealLook.hat = "surreal_birdcage"
+    surrealLook.lapel = "brass_monocle_fob"
+    surrealLook.celebration = "victorious_cakewalk"
+    surrealLook.reaction = "steam_kettle"
+    controller.apply(look: surrealLook, pose: .victorious, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "surreal_birdcage")
+    #expect(try await controller.currentBoundEnumValue(path: "lapel") == "brass_monocle_fob")
+    #expect(
+      try await controller.currentBoundEnumValue(path: "celebration") == "victorious_cakewalk")
+    #expect(try await controller.currentBoundEnumValue(path: "reaction") == "steam_kettle")
+
+    surrealLook.hat = "jazz_cloche"
+    controller.apply(look: surrealLook, pose: .shocked, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "jazz_cloche")
 
     // One unknown future item falls back per-slot without blanking valid slots
     var futureLook = CandidateLook.octopusDiva
@@ -461,6 +477,12 @@ struct RiveAvatarAndStoreTests {
     #expect(controller.fireBlink(reduceMotion: true) == false)
     #expect(controller.fireBlink(reduceMotion: false) == true)
     #expect(controller.fireReaction(.loseWince, reduceMotion: false) == true)
+    #expect(controller.fireReaction(.winFlourish, reduceMotion: false) == true)
+    #expect(controller.fireReaction(.shout, reduceMotion: false) == true)
+    #expect(AvatarGazeTarget.contextual(for: .speaking) == .opponent)
+    #expect(AvatarGazeTarget.contextual(for: .smug) == .sideEye)
+    #expect(AvatarGazeTarget.contextual(for: .victorious) == .skyward)
+    #expect(AvatarGazeTarget.contextual(for: .idle) == .center)
     #expect(controller.playerCreationCount == 1)
   }
 }

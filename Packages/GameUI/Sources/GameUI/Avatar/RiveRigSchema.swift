@@ -28,6 +28,25 @@ public nonisolated enum AvatarGazeTarget: Equatable, Hashable, Sendable {
       (Float(min(1.0, max(-1.0, x))), Float(min(1.0, max(-1.0, y))))
     }
   }
+
+  /// Suggested Looney Tunes eye-gaze target derived from a candidate's sustained pose.
+  public static func contextual(
+    for pose: CandidatePose,
+    facingOpponent: Bool = true
+  ) -> AvatarGazeTarget {
+    switch pose {
+    case .speaking, .deadlock:
+      facingOpponent ? .opponent : .center
+    case .smug:
+      .sideEye
+    case .victorious:
+      .skyward
+    case .shocked:
+      facingOpponent ? .opponent : .center
+    case .idle, .defeated, .dancing:
+      .center
+    }
+  }
 }
 
 /// Declarative Data Binding descriptor for one modular wearable slot inside `CandidateVM`.

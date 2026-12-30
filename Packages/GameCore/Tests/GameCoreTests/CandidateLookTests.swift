@@ -294,4 +294,30 @@ struct CandidateLookTests {
     #expect(cleaned.head == "octopus")
     #expect(cleaned.hat == "opera_plume")
   }
+
+  @Test(
+    "Hand-inked surreal headwear, watch fob lapel, and Looney emotes validate with Pass ownership")
+  func surrealCosmeticsAndLooneyEmotesCatalog() {
+    var look = CandidateLook.boarMagnate
+    look.hat = "surreal_birdcage"
+    look.lapel = "brass_monocle_fob"
+    look.celebration = "victorious_cakewalk"
+    look.reaction = "steam_kettle"
+    look.setTintRGB(0x7A388C, for: .hat)
+    #expect(look.isValid)
+    #expect(
+      Set(look.lockedPassItems.map(\.id)) == ["surreal_birdcage", "brass_monocle_fob"]
+    )
+    #expect(
+      Set(look.lockedPassEmotes.map(\.id)) == ["victorious_cakewalk", "steam_kettle"]
+    )
+
+    look.hat = "jazz_cloche"
+    #expect(look.isValid)
+    #expect(CosmeticCatalog.item(slot: .hat, id: "jazz_cloche")?.supportsCustomColor == true)
+    #expect(CosmeticCatalog.item(slot: .hat, id: "surreal_birdcage")?.supportsCustomColor == true)
+    #expect(
+      CosmeticCatalog.item(slot: .lapel, id: "brass_monocle_fob")?.supportsCustomColor == true
+    )
+  }
 }

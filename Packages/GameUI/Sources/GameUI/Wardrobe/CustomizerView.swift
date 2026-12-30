@@ -1325,6 +1325,7 @@ public struct CustomizerView: View {
 
       stageSectionFooterNote(activeStage: activeStage)
     }
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("customizer.stageTray")
   }
 

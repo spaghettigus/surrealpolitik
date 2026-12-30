@@ -121,7 +121,7 @@ public struct DebateView: View {
                   podiumId: matchStage.yourPodiumId,
                   height: podiumH
                 )
-                .offset(x: isCompactSE ? -4 : -8, y: 2)
+                .offset(x: isRegular ? -6 : (isCompactSE ? 24 : 26), y: 2)
               }
               .scaleEffect(isYouWinner ? 1.05 : (isOppWinner ? 0.91 : 1.0), anchor: .bottom)
               .offset(y: isOppWinner ? 10 : 0)
@@ -144,7 +144,7 @@ public struct DebateView: View {
                   podiumId: matchStage.opponentPodiumId,
                   height: podiumH
                 )
-                .offset(x: isCompactSE ? 4 : 8, y: 2)
+                .offset(x: isRegular ? 6 : (isCompactSE ? -24 : -26), y: 2)
               }
               .scaleEffect(isOppWinner ? 1.05 : (isYouWinner ? 0.91 : 1.0), anchor: .bottom)
               .offset(y: isYouWinner ? 10 : 0)

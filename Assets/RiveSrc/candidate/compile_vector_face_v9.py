@@ -301,8 +301,9 @@ def make_brass_brad(
     make_ellipse_shape(nd, f"{name}_Bevel", diameter * 0.78, diameter * 0.78, ids, x=r * 0.08, y=r * 0.10, fill=None, stroke=BRASS_DEEP, stroke_w=max(1.1, diameter * 0.12))
     # 4. Main burnished brass dome + fine etched ink rim
     make_ellipse_shape(nd, f"{name}_Dome", diameter, diameter, ids, fill=BRASS_MAIN, stroke=INK, stroke_w=max(1.2, diameter * 0.13))
-    # 5. Subtle cast paper-pin shadow underneath
-    make_ellipse_shape(nd, f"{name}_Shadow", diameter * 1.12, diameter * 1.12, ids, x=1.2, y=1.6, fill=SHADOW_SOFT, stroke=None)
+    # 5. Layered cast paper-pin shadow + subtle paper-joint cutout overlap halo underneath!
+    make_ellipse_shape(nd, f"{name}_Shadow", diameter * 1.18, diameter * 1.18, ids, x=1.4, y=1.9, fill=SHADOW_SOFT, stroke=None)
+    make_ellipse_shape(nd, f"{name}_JointHalo", diameter * 1.56, diameter * 1.56, ids, x=1.8, y=2.6, fill="2A1C1713", stroke=None)
     return outer
 
 
@@ -1027,7 +1028,8 @@ def build_vector_mouth_rig(
     mouth_solo_id = ids.next()
     mouth_solo = ET.SubElement(mouth_pose_nd, "Solo", {"activeComponentId": "", "name": "V8MouthSolo", "id": mouth_solo_id})
 
-    jaw_drop_ids: list[str] = []
+    jaw_hinge_ids: list[str] = []
+    jaw_octo_ids: list[str] = []
     cavity_scale_ids: list[str] = []
     tongue_ids: list[str] = []
     frown_ids: list[str] = []
@@ -1044,6 +1046,51 @@ def build_vector_mouth_rig(
     def add_tint_overlay(parent: ET.Element, name: str, pts: list[tuple[float, float]]) -> None:
         make_poly_shape(parent, f"{name}_Shade", pts, ids, fill="00FFFFFF", fill_bind=shade_bind, blend="multiply", opacity=0.38)
         make_poly_shape(parent, f"{name}_Base", pts, ids, fill="00FFFFFF", fill_bind=tint_bind, blend="color", opacity=0.70)
+
+    def shift_pts(pts: list[tuple[float, float]], dx: float, dy: float = 0.0) -> list[tuple[float, float]]:
+        return [(px + dx, py + dy) for (px, py) in pts]
+
+    def expand_pts(pts: list[tuple[float, float]], pad: float) -> list[tuple[float, float]]:
+        cx = sum(p[0] for p in pts) / len(pts)
+        cy = sum(p[1] for p in pts) / len(pts)
+        out: list[tuple[float, float]] = []
+        for px, py in pts:
+            vx, vy = px - cx, py - cy
+            ln = math.hypot(vx, vy) or 1.0
+            out.append((px + (vx / ln) * pad, py + (vy / ln) * pad))
+        return out
+
+    def add_paper_chin_flap(
+        parent: ET.Element,
+        name: str,
+        chin_pts: list[tuple[float, float]],
+        fill_col: str,
+        hatch_lines: list[tuple[float, float, float, float]],
+        with_tint: bool = True,
+    ) -> None:
+        """Builds a tactile Terry-Gilliam hinged paper cutout chin-flap with copperplate crosshatching,
+        clipped archival paper grain, Option A 2px scissor-cut rim, and layered physical cast shadow!"""
+        mask_id = ids.next()
+        if with_tint:
+            add_tint_overlay(parent, f"Tint{name}", chin_pts)
+        # 1. Fine 1920s copperplate underside crosshatch lines
+        for idx_h, (hx0, hy0, hx1, hy1) in enumerate(hatch_lines):
+            make_poly_shape(parent, f"{name}_Hatch{idx_h}", [(hx0, hy0), (hx1, hy1)], ids, closed=False, stroke=INK, stroke_w=1.05)
+        # 2. Clipped archival newsprint paper grain across the hinged chin flap!
+        cx = sum(p[0] for p in chin_pts) / len(chin_pts)
+        cy = sum(p[1] for p in chin_pts) / len(chin_pts)
+        make_clipped_paper_grain(parent, f"{name}_Grain", paper_asset_id, mask_id, ids, scale=0.52, opacity=0.42, x=cx, y=cy)
+        # 3. Main engraved chin-flap body + fine etched outline
+        make_poly_shape(parent, f"{name}_Body", chin_pts, ids, corner_radius=2.6, fill=fill_col, stroke=INK, stroke_w=1.9)
+        # 4. Option A 2px faceted hand-cut paper border + layered paper cast shadow underneath!
+        rim_pts = expand_pts(chin_pts, 2.4)
+        make_poly_shape(parent, f"{name}_PaperRim", rim_pts, ids, corner_radius=1.4, fill=PAPER, stroke=SCRAP_EDGE, stroke_w=0.95)
+        make_poly_shape(parent, f"{name}_CastShadow", rim_pts, ids, x=2.2, y=3.2, corner_radius=1.4, fill="5C1C1713", stroke=None)
+        # 5. Unpainted mask source for paper grain clip
+        cmask = ET.SubElement(parent, "Shape", {"x": "0.0", "y": "0.0", "name": f"{name}_Mask", "id": mask_id})
+        cpp = ET.SubElement(cmask, "PointsPath", {"isClosed": "true", "isClockwise": "true", "name": "P", "id": ids.next()})
+        for px, py in chin_pts:
+            ET.SubElement(cpp, "StraightVertex", {"x": f"{px:.2f}", "y": f"{py:.2f}", "radius": "2.60", "id": ids.next()})
 
     mouth_node_ids: dict[str, str] = {}
 
@@ -1069,17 +1116,22 @@ def build_vector_mouth_rig(
         if mid not in ("octopus_tentacles", "cigar_smirk"):
             rest_teeth_ids.append(body.get("id"))  # type: ignore[arg-type]
 
-        # 0. TINY ANTIQUE BRASS JAW-HINGE BRAD (pins the hinged lower paper cutout jaw at the right cheek hinge!)
+        # 0. ANTIQUE BRASS JAW-HINGE BRAD (pins the hinged lower paper cutout jaw at right cheek x=+26.5!)
         if mid != "octopus_tentacles":
-            make_brass_brad(body, f"JawPin_{mid}", ids, diameter=8.4, x=26.5, y=1.5, rotation=-0.28)
+            make_brass_brad(body, f"JawPin_{mid}", ids, diameter=8.8, x=26.5, y=1.5, rotation=-0.28)
 
-        # 1. FRONT PROPS (Cigar + Smoke, Gold Sparkle, Lush Octopus Tentacles)
+        # 1. FRONT PROPS (Cigar + Cutout Billowing Smoke Puffs, Gold Sparkle, Lush Octopus Tentacles)
         if mid == "cigar_smirk":
-            for idx_s, (sx, sy, sr) in enumerate(((-46.0, -14.0, 7.5), (-52.0, -29.0, 10.0), (-44.0, -45.0, 12.0))):
-                smk = ET.SubElement(body, "Node", {"x": f"{sx:.1f}", "y": f"{sy:.1f}", "opacity": "0.68", "name": f"V9Smoke_{idx_s}", "id": ids.next()})
+            for idx_s, (sx, sy, sr) in enumerate(((-46.0, -14.0, 7.5), (-52.0, -30.0, 10.2), (-43.0, -48.0, 12.2))):
+                smk = ET.SubElement(body, "Node", {"x": f"{sx:.1f}", "y": f"{sy:.1f}", "scaleX": "0.85", "scaleY": "0.85", "opacity": "0.78", "name": f"V9Smoke_{idx_s}", "id": ids.next()})
                 smoke_puff_ids.append(smk.get("id"))  # type: ignore[arg-type]
-                make_ellipse_shape(smk, f"SmkBlobA_{idx_s}", sr * 2.0, sr * 1.35, ids, fill=SMOKE, stroke=INK, stroke_w=1.1)
-                make_ellipse_shape(smk, f"SmkBlobB_{idx_s}", sr * 1.25, sr * 1.0, ids, x=sr * 0.55, y=-sr * 0.25, fill=SMOKE, stroke=None)
+                # Crosshatched 1920s cutout cigar smoke puff + Option A 2px paper border + shadow
+                make_poly_shape(smk, f"SmkHatchA_{idx_s}", [(-sr * 0.45, sr * 0.20), (sr * 0.15, -sr * 0.15)], ids, closed=False, stroke=INK, stroke_w=0.95)
+                make_poly_shape(smk, f"SmkHatchB_{idx_s}", [(-sr * 0.15, sr * 0.35), (sr * 0.45, sr * 0.02)], ids, closed=False, stroke=INK, stroke_w=0.95)
+                make_ellipse_shape(smk, f"SmkBlobA_{idx_s}", sr * 2.0, sr * 1.38, ids, fill=PAPER, stroke=INK, stroke_w=1.35)
+                make_ellipse_shape(smk, f"SmkBlobB_{idx_s}", sr * 1.3, sr * 1.02, ids, x=sr * 0.55, y=-sr * 0.28, fill=PAPER, stroke=INK, stroke_w=1.15)
+                make_ellipse_shape(smk, f"SmkRim_{idx_s}", sr * 2.32, sr * 1.68, ids, fill=RANSOM_SCRAP, stroke=SCRAP_EDGE, stroke_w=0.85)
+                make_ellipse_shape(smk, f"SmkShd_{idx_s}", sr * 2.32, sr * 1.68, ids, x=1.6, y=2.2, fill="441C1713", stroke=None)
 
             cigar_nd = ET.SubElement(body, "Node", {"x": "-14.0", "y": "2.0", "rotation": "0.14", "name": "V9CigarPivot", "id": ids.next()})
             cigar_bob_ids.append(cigar_nd.get("id"))  # type: ignore[arg-type]
@@ -1171,55 +1223,70 @@ def build_vector_mouth_rig(
         elif mid == "octopus_tentacles":
             make_ellipse_shape(body, "OctoMouthRim", 17.0, 13.0, ids, y=5.0, fill=None, stroke=INK, stroke_w=1.9)
 
-        # 3. HINGED LOWER JAW CUTOUT (Cleanly covers bottom of throat cavity — ZERO black ring leak!)
-        lower_jaw = ET.SubElement(body, "Node", {"x": "0.0", "y": "2.0", "rotation": "0.0", "name": f"V9LowerJaw_{mid}", "id": ids.next()})
-        jaw_drop_ids.append(lower_jaw.get("id"))  # type: ignore[arg-type]
+        # 3. HINGED TERRY-GILLIAM LOWER JAW CUTOUT FLAP (pivots directly around the brass brad at x=+26.5!)
+        if mid == "octopus_tentacles":
+            lower_jaw = ET.SubElement(body, "Node", {"x": "0.0", "y": "2.0", "rotation": "0.0", "name": f"V9LowerJaw_{mid}", "id": ids.next()})
+            jaw_octo_ids.append(lower_jaw.get("id"))  # type: ignore[arg-type]
+            make_poly_shape(lower_jaw, "OctoLowerLip", [(-9.5, 6.5), (0.0, 11.5), (9.5, 6.5)], ids, closed=False, stroke=INK, stroke_w=2.0)
+        else:
+            HINGE_X = 26.5
+            lower_jaw = ET.SubElement(body, "Node", {"x": f"{HINGE_X:.1f}", "y": "1.5", "rotation": "0.0", "name": f"V9LowerJaw_{mid}", "id": ids.next()})
+            jaw_hinge_ids.append(lower_jaw.get("id"))  # type: ignore[arg-type]
 
-        if mid == "boar_tusks":
-            tusk_l = [(-17.0, 4.0), (-30.0, -3.0), (-37.0, -20.0), (-31.0, -28.0), (-25.0, -13.0), (-14.0, -1.0)]
-            tusk_r = [(17.0, 4.0), (30.0, -3.0), (37.0, -20.0), (31.0, -28.0), (25.0, -13.0), (14.0, -1.0)]
-            make_poly_shape(lower_jaw, "TuskL", tusk_l, ids, corner_radius=2.2, fill=PAPER, stroke=INK, stroke_w=1.9)
-            make_poly_shape(lower_jaw, "TuskR", tusk_r, ids, corner_radius=2.2, fill=PAPER, stroke=INK, stroke_w=1.9)
-            lt_pts = _smile_band_pts(20.0, 1.5, -2.0, 8.8, 3.8, steps=6)
-            for tx in (-9.0, 0.0, 9.0):
-                make_poly_shape(lower_jaw, f"BLT_{int(tx)}", [(tx, 1.8), (tx, 7.8)], ids, closed=False, stroke=INK, stroke_w=1.2)
-            make_poly_shape(lower_jaw, "BoarLowerTeeth", lt_pts, ids, corner_radius=2.0, fill=PAPER, stroke=INK, stroke_w=1.9)
-            chin_card = [(-22.0, 5.0), (22.0, 5.0), (16.0, 13.5), (0.0, 15.0), (-16.0, 13.5)]
-            make_poly_shape(lower_jaw, "BoarChinCard", chin_card, ids, corner_radius=3.0, fill=PAPER_SHADE, stroke=INK, stroke_w=1.8)
-        elif mid == "donkey_buck":
-            chin_pts = [(-18.5, 2.0), (18.5, 2.0), (14.0, 11.5), (0.0, 13.5), (-14.0, 11.5)]
-            add_tint_overlay(lower_jaw, "TintChin_buck", chin_pts)
-            make_poly_shape(lower_jaw, "BuckLowerLip", chin_pts, ids, corner_radius=3.0, fill=RANSOM_SCRAP, stroke=INK, stroke_w=1.9)
-        elif mid == "octopus_tentacles":
-            make_poly_shape(lower_jaw, "OctoLowerLip", [(-9.0, 6.5), (0.0, 11.0), (9.0, 6.5)], ids, closed=False, stroke=INK, stroke_w=1.9)
-        elif mid in ("gold_smirk", "cigar_smirk"):
-            chin_pts = [(-20.0, 1.5), (0.0, 3.5), (20.0, -2.0), (15.5, 9.5), (0.0, 12.5), (-15.5, 9.5)]
-            add_tint_overlay(lower_jaw, f"TintChin_{mid}", chin_pts)
-            make_poly_shape(lower_jaw, f"CurvedLowerLip_{mid}", chin_pts, ids, corner_radius=3.0, fill=RANSOM_SCRAP, stroke=INK, stroke_w=1.9)
-        else:  # magnate_grin
-            lt_pts = _smile_band_pts(22.5, 2.0, -3.5, 9.0, 2.0, steps=8)
-            for tx in (-12.0, -4.0, 4.0, 12.0):
-                t = tx / 22.5
-                c = t * t
-                ty = 2.0 + (-3.5 - 2.0) * c
-                by = 9.0 + (2.0 - 9.0) * c
-                make_poly_shape(lower_jaw, f"LTLine_mag_{int(tx)}", [(tx, ty + 0.6), (tx, by - 0.6)], ids, closed=False, stroke=INK, stroke_w=1.1)
-            make_poly_shape(lower_jaw, "LowerTeeth_magnate", lt_pts, ids, corner_radius=2.0, fill=PAPER, stroke=INK, stroke_w=1.9)
-            chin_card = [(-24.0, 5.5), (24.0, 5.5), (18.0, 14.5), (0.0, 16.0), (-18.0, 14.5)]
-            make_poly_shape(lower_jaw, "MagChinCard", chin_card, ids, corner_radius=3.0, fill=RANSOM_SCRAP, stroke=INK, stroke_w=1.7)
+            if mid == "boar_tusks":
+                tusk_l = shift_pts([(-17.0, 4.0), (-30.0, -3.0), (-37.0, -20.0), (-31.0, -28.0), (-25.0, -13.0), (-14.0, -1.0)], -HINGE_X)
+                tusk_r = shift_pts([(17.0, 4.0), (30.0, -3.0), (37.0, -20.0), (31.0, -28.0), (25.0, -13.0), (14.0, -1.0)], -HINGE_X)
+                make_poly_shape(lower_jaw, "TuskL", tusk_l, ids, corner_radius=2.2, fill=PAPER, stroke=INK, stroke_w=1.9)
+                make_poly_shape(lower_jaw, "TuskR", tusk_r, ids, corner_radius=2.2, fill=PAPER, stroke=INK, stroke_w=1.9)
+                lt_pts = shift_pts(_smile_band_pts(20.0, 1.5, -2.0, 8.8, 3.8, steps=6), -HINGE_X)
+                for tx in (-9.0, 0.0, 9.0):
+                    make_poly_shape(lower_jaw, f"BLT_{int(tx)}", [(tx - HINGE_X, 1.8), (tx - HINGE_X, 7.8)], ids, closed=False, stroke=INK, stroke_w=1.2)
+                make_poly_shape(lower_jaw, "BoarLowerTeeth", lt_pts, ids, corner_radius=2.0, fill=PAPER, stroke=INK, stroke_w=1.9)
+                chin_card = shift_pts([(-24.0, 5.0), (25.0, 3.5), (22.0, 15.5), (0.0, 18.5), (-19.0, 15.5)], -HINGE_X)
+                add_paper_chin_flap(
+                    lower_jaw, "BoarChinFlap", chin_card, PAPER_SHADE,
+                    [(-16.0 - HINGE_X, 13.5, -10.0 - HINGE_X, 8.0), (-6.0 - HINGE_X, 15.5, 0.0 - HINGE_X, 9.5), (4.0 - HINGE_X, 15.5, 10.0 - HINGE_X, 9.5), (14.0 - HINGE_X, 13.5, 19.0 - HINGE_X, 8.0)],
+                )
+            elif mid == "donkey_buck":
+                chin_pts = shift_pts([(-21.5, 2.5), (25.5, 1.0), (22.0, 13.5), (0.0, 16.5), (-17.5, 13.5)], -HINGE_X)
+                add_paper_chin_flap(
+                    lower_jaw, "BuckChinFlap", chin_pts, PAPER_SHADE,
+                    [(-13.0 - HINGE_X, 12.0, -7.0 - HINGE_X, 6.5), (-3.0 - HINGE_X, 13.8, 3.0 - HINGE_X, 8.0), (7.0 - HINGE_X, 13.2, 13.0 - HINGE_X, 7.5), (15.0 - HINGE_X, 11.2, 20.0 - HINGE_X, 6.0)],
+                )
+            elif mid in ("gold_smirk", "cigar_smirk"):
+                chin_pts = shift_pts([(-21.5, 1.8), (0.0, 3.8), (25.5, -1.5), (21.5, 11.5), (0.0, 15.5), (-17.5, 11.5)], -HINGE_X)
+                add_paper_chin_flap(
+                    lower_jaw, f"SmirkChinFlap_{mid}", chin_pts, PAPER_SHADE,
+                    [(-13.0 - HINGE_X, 10.5, -7.0 - HINGE_X, 5.5), (-3.0 - HINGE_X, 12.8, 3.0 - HINGE_X, 7.2), (7.0 - HINGE_X, 12.0, 13.0 - HINGE_X, 6.5), (15.0 - HINGE_X, 9.8, 20.0 - HINGE_X, 4.5)],
+                )
+            else:  # magnate_grin
+                lt_pts = shift_pts(_smile_band_pts(22.5, 2.0, -3.5, 9.0, 2.0, steps=8), -HINGE_X)
+                for tx in (-12.0, -4.0, 4.0, 12.0):
+                    t = tx / 22.5
+                    c = t * t
+                    ty = 2.0 + (-3.5 - 2.0) * c
+                    by = 9.0 + (2.0 - 9.0) * c
+                    make_poly_shape(lower_jaw, f"LTLine_mag_{int(tx)}", [(tx - HINGE_X, ty + 0.6), (tx - HINGE_X, by - 0.6)], ids, closed=False, stroke=INK, stroke_w=1.1)
+                make_poly_shape(lower_jaw, "LowerTeeth_magnate", lt_pts, ids, corner_radius=2.0, fill=PAPER, stroke=INK, stroke_w=1.9)
+                chin_card = shift_pts([(-25.0, 5.5), (26.0, 2.5), (22.5, 16.0), (0.0, 19.0), (-20.0, 16.0)], -HINGE_X)
+                add_paper_chin_flap(
+                    lower_jaw, "MagChinFlap", chin_card, PAPER_SHADE,
+                    [(-17.0 - HINGE_X, 14.5, -10.5 - HINGE_X, 8.8), (-6.5 - HINGE_X, 16.8, -0.5 - HINGE_X, 10.5), (4.0 - HINGE_X, 16.5, 10.0 - HINGE_X, 10.2), (14.5 - HINGE_X, 14.0, 20.0 - HINGE_X, 8.0)],
+                )
 
-        # 4. ANIMATED CURVED TONGUE (nested cleanly inside opening!)
-        tongue_nd = ET.SubElement(body, "Node", {"x": "0.0", "y": "8.5", "scaleX": "0.9", "scaleY": "0.1", "opacity": "0.0", "name": f"V9Tongue_{mid}", "id": ids.next()})
+        # 4. ANIMATED CURVED TONGUE (nested cleanly inside lower opening behind teeth!)
+        tongue_nd = ET.SubElement(body, "Node", {"x": "-2.0", "y": "13.5", "scaleX": "0.9", "scaleY": "0.1", "opacity": "0.0", "name": f"V9Tongue_{mid}", "id": ids.next()})
         tongue_ids.append(tongue_nd.get("id"))  # type: ignore[arg-type]
-        tw = 12.0 if mid == "octopus_tentacles" else 21.0
+        tw = 12.0 if mid == "octopus_tentacles" else 22.0
         make_ellipse_shape(tongue_nd, f"TongueHi_{mid}", tw * 0.55, 5.0, ids, y=-1.5, fill=TONGUE_HI, stroke=None)
         make_ellipse_shape(tongue_nd, f"TongueMain_{mid}", tw, 11.5, ids, fill=TONGUE, stroke=INK, stroke_w=1.5)
 
-        # 5. TOP-ANCHORED DARK THROAT CAVITY (`originY="0.0"`, strictly bounded from y=0 down to LowerJaw — ZERO LEAK!)
-        cav_nd = ET.SubElement(body, "Node", {"x": "0.0", "y": "0.0", "scaleX": "1.0", "scaleY": "0.08", "name": f"V9Cavity_{mid}", "id": ids.next()})
+        # 5. TOP-ANCHORED DARK THROAT CAVITY (`y = -7.5`, `originY = 0.0`, strictly tucked behind upper lip/buck teeth — ZERO floating teeth!)
+        cav_y = -2.0 if mid == "octopus_tentacles" else -7.5
+        cav_nd = ET.SubElement(body, "Node", {"x": "-1.0", "y": f"{cav_y:.1f}", "scaleX": "1.0", "scaleY": "0.05", "opacity": "0.0", "name": f"V9Cavity_{mid}", "id": ids.next()})
         cavity_scale_ids.append(cav_nd.get("id"))  # type: ignore[arg-type]
-        cw = 16.0 if mid == "octopus_tentacles" else 40.0
-        make_rect_shape(cav_nd, f"CavityFill_{mid}", cw, 22.0, ids, x=0.0, y=0.0, origin_y=0.0, radius=7.0, fill=THROAT, stroke=INK, stroke_w=1.8)
+        cw = 16.0 if mid == "octopus_tentacles" else 44.0
+        make_rect_shape(cav_nd, f"CavityFill_{mid}", cw, 31.0, ids, x=0.0, y=0.0, origin_y=0.0, radius=8.5, fill=THROAT, stroke=INK, stroke_w=1.9)
 
         # 6. SCULPTURAL HAND-SNIPPED NEWSPAPER MARGIN (tight smile-hugging cutout, zero nose overlap!)
         show_mscrap = (paper_mode == "ransom") or (mid == "magnate_grin")
@@ -1262,42 +1329,57 @@ def build_vector_mouth_rig(
     def make_mouth_anim(name: str, dur: int, loop: str) -> ET.Element:
         return ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": str(dur), "speed": "1", "loopValue": loop, "name": name, "id": ids.next()})
 
+    def add_smoke_tracks(anim: ET.Element, dur: int, active_boost: float = 1.0) -> None:
+        """Continuous staggered billowing 1920s cutout cigar smoke puffs rising & drifting upward!"""
+        base_xs = (-46.0, -52.0, -43.0)
+        base_ys = (-14.0, -30.0, -48.0)
+        for idx_s, sid in enumerate(smoke_puff_ids):
+            bx, by = base_xs[idx_s], base_ys[idx_s]
+            mid_f = dur // 2
+            add_double_track(anim, sid, 13, [(0, bx, "cubic", (0.25, 0, 0.55, 1)), (mid_f, bx - 4.5 * active_boost, "cubic", (0.25, 0, 0.55, 1)), (dur, bx + 2.0, "linear", None)], ids)
+            add_double_track(anim, sid, 14, [(0, by, "cubic", (0.22, 0, 0.58, 1)), (dur, by - 16.0 * active_boost, "linear", None)], ids)
+            add_double_track(anim, sid, 16, [(0, 0.62, "cubic", (0.25, 0, 0.55, 1)), (int(dur * 0.7), 1.18 * active_boost, "cubic", (0.3, 0, 0.6, 1)), (dur, 0.62, "hold", None)], ids)
+            add_double_track(anim, sid, 17, [(0, 0.62, "cubic", (0.25, 0, 0.55, 1)), (int(dur * 0.7), 1.18 * active_boost, "cubic", (0.3, 0, 0.6, 1)), (dur, 0.62, "hold", None)], ids)
+            add_double_track(anim, sid, 18, [(0, 0.88, "cubic", (0.35, 0, 0.65, 1)), (int(dur * 0.75), 0.22, "cubic", (0.35, 0, 0.65, 1)), (dur, 0.88, "hold", None)], ids)
+
     ma_idle = make_mouth_anim("v8_mouthspeech_rest", 90, "loop")
     add_double_track(ma_idle, mouth_pose_id, 15, [(0, 0.0, "hold", None)], ids)
     add_double_track(ma_idle, mouth_pose_id, 16, [(0, 1.0, "hold", None)], ids)
     add_double_track(ma_idle, mouth_pose_id, 17, [(0, 1.0, "hold", None)], ids)
     set_many(ma_idle, frown_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_idle, rest_teeth_ids, 18, [(0, 1.0, "hold", None)])
-    set_many(ma_idle, jaw_drop_ids, 14, [(0, 1.5, "hold", None)])
-    set_many(ma_idle, jaw_drop_ids, 15, [(0, 0.0, "hold", None)])
-    set_many(ma_idle, cavity_scale_ids, 17, [(0, 0.08, "hold", None)])
+    set_many(ma_idle, jaw_hinge_ids, 14, [(0, 1.5, "hold", None)])
+    set_many(ma_idle, jaw_hinge_ids, 15, [(0, 0.0, "hold", None)])
+    set_many(ma_idle, jaw_octo_ids, 14, [(0, 2.0, "hold", None)])
+    set_many(ma_idle, cavity_scale_ids, 17, [(0, 0.05, "hold", None)])
+    set_many(ma_idle, cavity_scale_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_idle, tongue_ids, 18, [(0, 0.0, "hold", None)])
-    set_many(ma_idle, cigar_bob_ids, 15, [(0, 0.14, "cubic", (0.4, 0, 0.6, 1)), (45, 0.19, "cubic", (0.4, 0, 0.6, 1)), (90, 0.14, "linear", None)])
+    set_many(ma_idle, cigar_bob_ids, 15, [(0, 0.14, "cubic", (0.4, 0, 0.6, 1)), (45, 0.21, "cubic", (0.4, 0, 0.6, 1)), (90, 0.14, "linear", None)])
     set_many(ma_idle, gold_glint_ids, 16, [(0, 0.72, "cubic", (0.4, 0, 0.6, 1)), (20, 1.22, "cubic", (0.4, 0, 0.6, 1)), (40, 0.72, "hold", None), (90, 0.72, "hold", None)])
     set_many(ma_idle, gold_glint_ids, 17, [(0, 0.72, "cubic", (0.4, 0, 0.6, 1)), (20, 1.22, "cubic", (0.4, 0, 0.6, 1)), (40, 0.72, "hold", None), (90, 0.72, "hold", None)])
     set_many(ma_idle, gold_glint_ids, 15, [(0, 0.0, "linear", None), (40, 1.57, "hold", None), (90, 1.57, "hold", None)])
     set_many(ma_idle, tentacle_l_ids, 15, [(0, 0.0, "cubic", (0.4, 0, 0.6, 1)), (45, 0.09, "cubic", (0.4, 0, 0.6, 1)), (90, 0.0, "linear", None)])
     set_many(ma_idle, tentacle_r_ids, 15, [(0, 0.0, "cubic", (0.4, 0, 0.6, 1)), (45, -0.09, "cubic", (0.4, 0, 0.6, 1)), (90, 0.0, "linear", None)])
-    for idx_s, sid in enumerate(smoke_puff_ids):
-        base_y = -14.0 - idx_s * 15.0
-        add_double_track(ma_idle, sid, 14, [(0, base_y, "cubic", (0.3, 0, 0.7, 1)), (90, base_y - 12.0, "linear", None)], ids)
-        add_double_track(ma_idle, sid, 18, [(0, 0.74, "cubic", (0.4, 0, 0.6, 1)), (75, 0.16, "cubic", (0.4, 0, 0.6, 1)), (90, 0.74, "hold", None)], ids)
+    add_smoke_tracks(ma_idle, 90, active_boost=1.0)
 
-    # SPEAKING: Snappy Terry Gilliam hinged jaw chatter (cavity height = jaw_y / 20 -> strictly bounded!)
+    # SPEAKING: Snappy Terry-Gilliam Hinged Cutout-Flap Jaw Swing around the brass brad!
     ma_talk = make_mouth_anim("v8_mouthspeech_talk", 48, "loop")
-    add_double_track(ma_talk, mouth_pose_id, 15, [(0, -0.03, "cubic", (0.14, 0, 0.24, 1)), (24, 0.03, "cubic", (0.14, 0, 0.24, 1)), (48, -0.03, "linear", None)], ids)
-    add_double_track(ma_talk, mouth_pose_id, 16, [(0, 0.96, "cubic", (0.14, 0, 0.24, 1)), (12, 1.05, "cubic", (0.14, 0, 0.24, 1)), (24, 0.92, "cubic", (0.14, 0, 0.24, 1)), (36, 1.04, "cubic", (0.14, 0, 0.24, 1)), (48, 0.96, "linear", None)], ids)
-    add_double_track(ma_talk, mouth_pose_id, 17, [(0, 1.04, "cubic", (0.14, 0, 0.24, 1)), (12, 0.95, "cubic", (0.14, 0, 0.24, 1)), (24, 1.08, "cubic", (0.14, 0, 0.24, 1)), (36, 0.96, "cubic", (0.14, 0, 0.24, 1)), (48, 1.04, "linear", None)], ids)
+    add_double_track(ma_talk, mouth_pose_id, 15, [(0, -0.03, "cubic", (0.10, 0, 0.20, 1)), (24, 0.03, "cubic", (0.10, 0, 0.20, 1)), (48, -0.03, "linear", None)], ids)
+    add_double_track(ma_talk, mouth_pose_id, 16, [(0, 0.96, "cubic", (0.10, 0, 0.20, 1)), (12, 1.05, "cubic", (0.10, 0, 0.20, 1)), (24, 0.92, "cubic", (0.10, 0, 0.20, 1)), (36, 1.04, "cubic", (0.10, 0, 0.20, 1)), (48, 0.96, "linear", None)], ids)
+    add_double_track(ma_talk, mouth_pose_id, 17, [(0, 1.04, "cubic", (0.10, 0, 0.20, 1)), (12, 0.95, "cubic", (0.10, 0, 0.20, 1)), (24, 1.08, "cubic", (0.10, 0, 0.20, 1)), (36, 0.96, "cubic", (0.10, 0, 0.20, 1)), (48, 1.04, "linear", None)], ids)
     set_many(ma_talk, frown_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_talk, rest_teeth_ids, 18, [(0, 1.0, "hold", None)])
-    set_many(ma_talk, jaw_drop_ids, 14, [(0, 14.5, "cubic", (0.14, 0, 0.24, 1)), (10, 2.0, "cubic", (0.14, 0, 0.24, 1)), (20, 18.5, "cubic", (0.14, 0, 0.24, 1)), (32, 2.5, "cubic", (0.14, 0, 0.24, 1)), (40, 12.0, "cubic", (0.14, 0, 0.24, 1)), (48, 14.5, "linear", None)])
-    set_many(ma_talk, jaw_drop_ids, 15, [(0, -0.05, "cubic", (0.16, 0, 0.26, 1)), (10, 0.01, "cubic", (0.16, 0, 0.26, 1)), (20, 0.06, "cubic", (0.16, 0, 0.26, 1)), (32, 0.0, "cubic", (0.16, 0, 0.26, 1)), (48, -0.05, "linear", None)])
-    set_many(ma_talk, cavity_scale_ids, 17, [(0, 0.72, "cubic", (0.14, 0, 0.24, 1)), (10, 0.12, "cubic", (0.14, 0, 0.24, 1)), (20, 0.90, "cubic", (0.14, 0, 0.24, 1)), (32, 0.14, "cubic", (0.14, 0, 0.24, 1)), (40, 0.60, "cubic", (0.14, 0, 0.24, 1)), (48, 0.72, "linear", None)])
+    set_many(ma_talk, jaw_hinge_ids, 14, [(0, 8.5, "cubic", (0.10, 0, 0.20, 1)), (10, 1.5, "cubic", (0.10, 0, 0.20, 1)), (20, 11.5, "cubic", (0.10, 0, 0.20, 1)), (32, 2.0, "cubic", (0.10, 0, 0.20, 1)), (40, 7.5, "cubic", (0.10, 0, 0.20, 1)), (48, 8.5, "linear", None)])
+    set_many(ma_talk, jaw_hinge_ids, 15, [(0, -0.32, "cubic", (0.10, 0, 0.20, 1)), (10, -0.02, "cubic", (0.10, 0, 0.20, 1)), (20, -0.44, "cubic", (0.10, 0, 0.20, 1)), (32, -0.03, "cubic", (0.10, 0, 0.20, 1)), (40, -0.26, "cubic", (0.10, 0, 0.20, 1)), (48, -0.32, "linear", None)])
+    set_many(ma_talk, jaw_octo_ids, 14, [(0, 13.0, "cubic", (0.10, 0, 0.20, 1)), (10, 2.0, "cubic", (0.10, 0, 0.20, 1)), (20, 16.5, "cubic", (0.10, 0, 0.20, 1)), (32, 2.5, "cubic", (0.10, 0, 0.20, 1)), (40, 11.0, "cubic", (0.10, 0, 0.20, 1)), (48, 13.0, "linear", None)])
+    set_many(ma_talk, cavity_scale_ids, 17, [(0, 0.80, "cubic", (0.10, 0, 0.20, 1)), (10, 0.12, "cubic", (0.10, 0, 0.20, 1)), (20, 0.98, "cubic", (0.10, 0, 0.20, 1)), (32, 0.14, "cubic", (0.10, 0, 0.20, 1)), (40, 0.68, "cubic", (0.10, 0, 0.20, 1)), (48, 0.80, "linear", None)])
+    set_many(ma_talk, cavity_scale_ids, 18, [(0, 1.0, "hold", None), (9, 0.0, "hold", None), (16, 1.0, "hold", None), (30, 0.0, "hold", None), (37, 1.0, "hold", None), (48, 1.0, "hold", None)])
     set_many(ma_talk, tongue_ids, 18, [(0, 1.0, "hold", None), (9, 0.0, "hold", None), (16, 1.0, "hold", None), (30, 0.0, "hold", None), (37, 1.0, "hold", None), (48, 1.0, "hold", None)])
-    set_many(ma_talk, tongue_ids, 17, [(0, 0.85, "cubic", (0.16, 0, 0.26, 1)), (20, 1.02, "cubic", (0.16, 0, 0.26, 1)), (48, 0.85, "linear", None)])
-    set_many(ma_talk, cigar_bob_ids, 15, [(0, -0.04, "cubic", (0.14, 0, 0.24, 1)), (12, 0.28, "cubic", (0.14, 0, 0.24, 1)), (24, -0.08, "cubic", (0.14, 0, 0.24, 1)), (36, 0.26, "cubic", (0.14, 0, 0.24, 1)), (48, -0.04, "linear", None)])
-    set_many(ma_talk, tentacle_l_ids, 15, [(0, -0.18, "cubic", (0.16, 0, 0.26, 1)), (12, 0.14, "cubic", (0.16, 0, 0.26, 1)), (24, -0.22, "cubic", (0.16, 0, 0.26, 1)), (36, 0.12, "cubic", (0.16, 0, 0.26, 1)), (48, -0.18, "linear", None)])
-    set_many(ma_talk, tentacle_r_ids, 15, [(0, 0.18, "cubic", (0.16, 0, 0.26, 1)), (12, -0.14, "cubic", (0.16, 0, 0.26, 1)), (24, 0.22, "cubic", (0.16, 0, 0.26, 1)), (36, -0.12, "cubic", (0.16, 0, 0.26, 1)), (48, 0.18, "linear", None)])
+    set_many(ma_talk, tongue_ids, 17, [(0, 0.85, "cubic", (0.14, 0, 0.24, 1)), (20, 1.02, "cubic", (0.14, 0, 0.24, 1)), (48, 0.85, "linear", None)])
+    set_many(ma_talk, cigar_bob_ids, 15, [(0, -0.06, "cubic", (0.10, 0, 0.20, 1)), (12, 0.30, "cubic", (0.10, 0, 0.20, 1)), (24, -0.10, "cubic", (0.10, 0, 0.20, 1)), (36, 0.28, "cubic", (0.10, 0, 0.20, 1)), (48, -0.06, "linear", None)])
+    set_many(ma_talk, tentacle_l_ids, 15, [(0, -0.18, "cubic", (0.14, 0, 0.24, 1)), (12, 0.14, "cubic", (0.14, 0, 0.24, 1)), (24, -0.22, "cubic", (0.14, 0, 0.24, 1)), (36, 0.12, "cubic", (0.14, 0, 0.24, 1)), (48, -0.18, "linear", None)])
+    set_many(ma_talk, tentacle_r_ids, 15, [(0, 0.18, "cubic", (0.14, 0, 0.24, 1)), (12, -0.14, "cubic", (0.14, 0, 0.24, 1)), (24, 0.22, "cubic", (0.14, 0, 0.24, 1)), (36, -0.12, "cubic", (0.14, 0, 0.24, 1)), (48, 0.18, "linear", None)])
+    add_smoke_tracks(ma_talk, 48, active_boost=1.25)
 
     # SMUG
     ma_smug = make_mouth_anim("v8_mouthspeech_smug", 64, "loop")
@@ -1306,31 +1388,37 @@ def build_vector_mouth_rig(
     add_double_track(ma_smug, mouth_pose_id, 17, [(0, 0.96, "hold", None)], ids)
     set_many(ma_smug, frown_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_smug, rest_teeth_ids, 18, [(0, 1.0, "hold", None)])
-    set_many(ma_smug, jaw_drop_ids, 14, [(0, 1.5, "hold", None)])
-    set_many(ma_smug, jaw_drop_ids, 15, [(0, -0.04, "hold", None)])
-    set_many(ma_smug, cavity_scale_ids, 17, [(0, 0.08, "hold", None)])
+    set_many(ma_smug, jaw_hinge_ids, 14, [(0, 1.5, "hold", None)])
+    set_many(ma_smug, jaw_hinge_ids, 15, [(0, -0.04, "hold", None)])
+    set_many(ma_smug, jaw_octo_ids, 14, [(0, 2.0, "hold", None)])
+    set_many(ma_smug, cavity_scale_ids, 17, [(0, 0.05, "hold", None)])
+    set_many(ma_smug, cavity_scale_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_smug, tongue_ids, 18, [(0, 0.0, "hold", None)])
-    set_many(ma_smug, cigar_bob_ids, 15, [(0, -0.16, "cubic", (0.25, 0, 0.45, 1)), (32, -0.24, "cubic", (0.25, 0, 0.45, 1)), (64, -0.16, "linear", None)])
+    set_many(ma_smug, cigar_bob_ids, 15, [(0, -0.16, "cubic", (0.25, 0, 0.45, 1)), (32, -0.26, "cubic", (0.25, 0, 0.45, 1)), (64, -0.16, "linear", None)])
     set_many(ma_smug, gold_glint_ids, 16, [(0, 0.8, "cubic", (0.2, 0, 0.35, 1)), (16, 1.5, "elastic", (1, 0.9, 0.3)), (40, 0.8, "hold", None), (64, 0.8, "hold", None)])
     set_many(ma_smug, gold_glint_ids, 17, [(0, 0.8, "cubic", (0.2, 0, 0.35, 1)), (16, 1.5, "elastic", (1, 0.9, 0.3)), (40, 0.8, "hold", None), (64, 0.8, "hold", None)])
     set_many(ma_smug, tentacle_l_ids, 15, [(0, 0.22, "hold", None)])
     set_many(ma_smug, tentacle_r_ids, 15, [(0, -0.26, "hold", None)])
+    add_smoke_tracks(ma_smug, 64, active_boost=1.35)
 
-    # SHOCKED
+    # SHOCKED (Deep wide-open throat cavity behind buck teeth + big hinged jaw drop!)
     ma_gasp = make_mouth_anim("v8_mouthspeech_gasp", 24, "loop")
     add_double_track(ma_gasp, mouth_pose_id, 15, [(0, 0.0, "hold", None)], ids)
-    add_double_track(ma_gasp, mouth_pose_id, 16, [(0, 0.90, "cubic", (0.16, 0, 0.28, 1)), (12, 0.96, "cubic", (0.16, 0, 0.28, 1)), (24, 0.90, "linear", None)], ids)
-    add_double_track(ma_gasp, mouth_pose_id, 17, [(0, 1.18, "cubic", (0.16, 0, 0.28, 1)), (12, 1.10, "cubic", (0.16, 0, 0.28, 1)), (24, 1.18, "linear", None)], ids)
+    add_double_track(ma_gasp, mouth_pose_id, 16, [(0, 0.92, "cubic", (0.12, 0, 0.22, 1)), (12, 0.98, "cubic", (0.12, 0, 0.22, 1)), (24, 0.92, "linear", None)], ids)
+    add_double_track(ma_gasp, mouth_pose_id, 17, [(0, 1.16, "cubic", (0.12, 0, 0.22, 1)), (12, 1.08, "cubic", (0.12, 0, 0.22, 1)), (24, 1.16, "linear", None)], ids)
     set_many(ma_gasp, frown_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_gasp, rest_teeth_ids, 18, [(0, 1.0, "hold", None)])
-    set_many(ma_gasp, jaw_drop_ids, 14, [(0, 23.0, "cubic", (0.16, 0, 0.28, 1)), (12, 19.5, "cubic", (0.16, 0, 0.28, 1)), (24, 23.0, "linear", None)])
-    set_many(ma_gasp, jaw_drop_ids, 15, [(0, 0.0, "hold", None)])
-    set_many(ma_gasp, cavity_scale_ids, 17, [(0, 1.12, "cubic", (0.16, 0, 0.28, 1)), (12, 0.96, "cubic", (0.16, 0, 0.28, 1)), (24, 1.12, "linear", None)])
+    set_many(ma_gasp, jaw_hinge_ids, 14, [(0, 14.5, "cubic", (0.12, 0, 0.22, 1)), (12, 12.0, "cubic", (0.12, 0, 0.22, 1)), (24, 14.5, "linear", None)])
+    set_many(ma_gasp, jaw_hinge_ids, 15, [(0, -0.46, "cubic", (0.12, 0, 0.22, 1)), (12, -0.38, "cubic", (0.12, 0, 0.22, 1)), (24, -0.46, "linear", None)])
+    set_many(ma_gasp, jaw_octo_ids, 14, [(0, 21.0, "cubic", (0.12, 0, 0.22, 1)), (12, 17.5, "cubic", (0.12, 0, 0.22, 1)), (24, 21.0, "linear", None)])
+    set_many(ma_gasp, cavity_scale_ids, 17, [(0, 1.16, "cubic", (0.12, 0, 0.22, 1)), (12, 1.02, "cubic", (0.12, 0, 0.22, 1)), (24, 1.16, "linear", None)])
+    set_many(ma_gasp, cavity_scale_ids, 18, [(0, 1.0, "hold", None)])
     set_many(ma_gasp, tongue_ids, 18, [(0, 1.0, "hold", None)])
-    set_many(ma_gasp, tongue_ids, 17, [(0, 1.05, "hold", None)])
-    set_many(ma_gasp, cigar_bob_ids, 15, [(0, 0.55, "cubic", (0.16, 0, 0.28, 1)), (12, 0.45, "cubic", (0.16, 0, 0.28, 1)), (24, 0.55, "linear", None)])
+    set_many(ma_gasp, tongue_ids, 17, [(0, 1.02, "hold", None)])
+    set_many(ma_gasp, cigar_bob_ids, 15, [(0, 0.55, "cubic", (0.12, 0, 0.22, 1)), (12, 0.45, "cubic", (0.12, 0, 0.22, 1)), (24, 0.55, "linear", None)])
     set_many(ma_gasp, tentacle_l_ids, 15, [(0, -0.32, "hold", None)])
     set_many(ma_gasp, tentacle_r_ids, 15, [(0, 0.32, "hold", None)])
+    add_smoke_tracks(ma_gasp, 24, active_boost=1.40)
 
     # DEADLOCK
     ma_dlk = make_mouth_anim("v8_mouthspeech_deadlock", 16, "loop")
@@ -1339,31 +1427,37 @@ def build_vector_mouth_rig(
     add_double_track(ma_dlk, mouth_pose_id, 17, [(0, 0.88, "hold", None)], ids)
     set_many(ma_dlk, frown_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_dlk, rest_teeth_ids, 18, [(0, 1.0, "hold", None)])
-    set_many(ma_dlk, jaw_drop_ids, 14, [(0, 0.5, "hold", None)])
-    set_many(ma_dlk, jaw_drop_ids, 15, [(0, 0.0, "hold", None)])
+    set_many(ma_dlk, jaw_hinge_ids, 14, [(0, 0.8, "hold", None)])
+    set_many(ma_dlk, jaw_hinge_ids, 15, [(0, 0.02, "linear", None), (8, -0.03, "linear", None), (16, 0.02, "linear", None)])
+    set_many(ma_dlk, jaw_octo_ids, 14, [(0, 0.8, "hold", None)])
     set_many(ma_dlk, cavity_scale_ids, 17, [(0, 0.05, "hold", None)])
+    set_many(ma_dlk, cavity_scale_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_dlk, tongue_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_dlk, cigar_bob_ids, 15, [(0, 0.02, "linear", None), (8, -0.04, "linear", None), (16, 0.02, "linear", None)])
     set_many(ma_dlk, tentacle_l_ids, 15, [(0, -0.22, "hold", None)])
     set_many(ma_dlk, tentacle_r_ids, 15, [(0, 0.22, "hold", None)])
+    add_smoke_tracks(ma_dlk, 16, active_boost=1.45)
 
-    # VICTORIOUS & DANCING (Snappy 120 BPM Vaudeville laugh/belt with exact cavity tracking!)
+    # VICTORIOUS & DANCING (Snappy 120 BPM hinged-flap vaudeville laugh!)
     ma_joy = make_mouth_anim("v8_mouthspeech_joy", 60, "loop")
-    add_double_track(ma_joy, mouth_pose_id, 15, [(0, -0.06, "cubic", (0.14, 0, 0.24, 1)), (30, 0.06, "cubic", (0.14, 0, 0.24, 1)), (60, -0.06, "linear", None)], ids)
-    add_double_track(ma_joy, mouth_pose_id, 16, [(0, 1.06, "cubic", (0.14, 0, 0.24, 1)), (15, 0.99, "cubic", (0.14, 0, 0.24, 1)), (30, 1.08, "cubic", (0.14, 0, 0.24, 1)), (45, 0.99, "cubic", (0.14, 0, 0.24, 1)), (60, 1.06, "linear", None)], ids)
-    add_double_track(ma_joy, mouth_pose_id, 17, [(0, 1.06, "cubic", (0.14, 0, 0.24, 1)), (15, 0.98, "cubic", (0.14, 0, 0.24, 1)), (30, 1.10, "cubic", (0.14, 0, 0.24, 1)), (45, 0.98, "cubic", (0.14, 0, 0.24, 1)), (60, 1.06, "linear", None)], ids)
+    add_double_track(ma_joy, mouth_pose_id, 15, [(0, -0.06, "cubic", (0.10, 0, 0.20, 1)), (30, 0.06, "cubic", (0.10, 0, 0.20, 1)), (60, -0.06, "linear", None)], ids)
+    add_double_track(ma_joy, mouth_pose_id, 16, [(0, 1.06, "cubic", (0.10, 0, 0.20, 1)), (15, 0.99, "cubic", (0.10, 0, 0.20, 1)), (30, 1.08, "cubic", (0.10, 0, 0.20, 1)), (45, 0.99, "cubic", (0.10, 0, 0.20, 1)), (60, 1.06, "linear", None)], ids)
+    add_double_track(ma_joy, mouth_pose_id, 17, [(0, 1.06, "cubic", (0.10, 0, 0.20, 1)), (15, 0.98, "cubic", (0.10, 0, 0.20, 1)), (30, 1.10, "cubic", (0.10, 0, 0.20, 1)), (45, 0.98, "cubic", (0.10, 0, 0.20, 1)), (60, 1.06, "linear", None)], ids)
     set_many(ma_joy, frown_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_joy, rest_teeth_ids, 18, [(0, 1.0, "hold", None)])
-    set_many(ma_joy, jaw_drop_ids, 14, [(0, 16.5, "cubic", (0.14, 0, 0.24, 1)), (15, 7.0, "cubic", (0.14, 0, 0.24, 1)), (30, 19.0, "cubic", (0.14, 0, 0.24, 1)), (45, 6.5, "cubic", (0.14, 0, 0.24, 1)), (60, 16.5, "linear", None)])
-    set_many(ma_joy, jaw_drop_ids, 15, [(0, 0.0, "hold", None)])
-    set_many(ma_joy, cavity_scale_ids, 17, [(0, 0.80, "cubic", (0.14, 0, 0.24, 1)), (15, 0.34, "cubic", (0.14, 0, 0.24, 1)), (30, 0.92, "cubic", (0.14, 0, 0.24, 1)), (45, 0.32, "cubic", (0.14, 0, 0.24, 1)), (60, 0.80, "linear", None)])
+    set_many(ma_joy, jaw_hinge_ids, 14, [(0, 10.5, "cubic", (0.10, 0, 0.20, 1)), (15, 4.5, "cubic", (0.10, 0, 0.20, 1)), (30, 12.0, "cubic", (0.10, 0, 0.20, 1)), (45, 4.5, "cubic", (0.10, 0, 0.20, 1)), (60, 10.5, "linear", None)])
+    set_many(ma_joy, jaw_hinge_ids, 15, [(0, -0.36, "cubic", (0.10, 0, 0.20, 1)), (15, -0.14, "cubic", (0.10, 0, 0.20, 1)), (30, -0.42, "cubic", (0.10, 0, 0.20, 1)), (45, -0.14, "cubic", (0.10, 0, 0.20, 1)), (60, -0.36, "linear", None)])
+    set_many(ma_joy, jaw_octo_ids, 14, [(0, 15.0, "cubic", (0.10, 0, 0.20, 1)), (15, 6.5, "cubic", (0.10, 0, 0.20, 1)), (30, 17.5, "cubic", (0.10, 0, 0.20, 1)), (45, 6.5, "cubic", (0.10, 0, 0.20, 1)), (60, 15.0, "linear", None)])
+    set_many(ma_joy, cavity_scale_ids, 17, [(0, 0.88, "cubic", (0.10, 0, 0.20, 1)), (15, 0.42, "cubic", (0.10, 0, 0.20, 1)), (30, 0.98, "cubic", (0.10, 0, 0.20, 1)), (45, 0.40, "cubic", (0.10, 0, 0.20, 1)), (60, 0.88, "linear", None)])
+    set_many(ma_joy, cavity_scale_ids, 18, [(0, 1.0, "hold", None)])
     set_many(ma_joy, tongue_ids, 18, [(0, 1.0, "hold", None)])
-    set_many(ma_joy, tongue_ids, 17, [(0, 0.96, "cubic", (0.16, 0, 0.28, 1)), (15, 0.72, "cubic", (0.16, 0, 0.28, 1)), (30, 1.04, "cubic", (0.16, 0, 0.28, 1)), (60, 0.96, "linear", None)])
-    set_many(ma_joy, cigar_bob_ids, 15, [(0, -0.18, "cubic", (0.14, 0, 0.24, 1)), (15, 0.08, "cubic", (0.14, 0, 0.24, 1)), (30, -0.22, "cubic", (0.14, 0, 0.24, 1)), (45, 0.06, "cubic", (0.14, 0, 0.24, 1)), (60, -0.18, "linear", None)])
+    set_many(ma_joy, tongue_ids, 17, [(0, 0.96, "cubic", (0.14, 0, 0.24, 1)), (15, 0.72, "cubic", (0.14, 0, 0.24, 1)), (30, 1.04, "cubic", (0.14, 0, 0.24, 1)), (60, 0.96, "linear", None)])
+    set_many(ma_joy, cigar_bob_ids, 15, [(0, -0.18, "cubic", (0.10, 0, 0.20, 1)), (15, 0.08, "cubic", (0.10, 0, 0.20, 1)), (30, -0.22, "cubic", (0.10, 0, 0.20, 1)), (45, 0.06, "cubic", (0.10, 0, 0.20, 1)), (60, -0.18, "linear", None)])
     set_many(ma_joy, gold_glint_ids, 16, [(0, 1.05, "cubic", (0.2, 0, 0.35, 1)), (30, 1.45, "cubic", (0.2, 0, 0.35, 1)), (60, 1.05, "linear", None)])
     set_many(ma_joy, gold_glint_ids, 17, [(0, 1.05, "cubic", (0.2, 0, 0.35, 1)), (30, 1.45, "cubic", (0.2, 0, 0.35, 1)), (60, 1.05, "linear", None)])
-    set_many(ma_joy, tentacle_l_ids, 15, [(0, 0.24, "cubic", (0.16, 0, 0.28, 1)), (15, 0.05, "cubic", (0.16, 0, 0.28, 1)), (30, 0.28, "cubic", (0.16, 0, 0.28, 1)), (45, 0.05, "cubic", (0.16, 0, 0.28, 1)), (60, 0.24, "linear", None)])
-    set_many(ma_joy, tentacle_r_ids, 15, [(0, -0.24, "cubic", (0.16, 0, 0.28, 1)), (15, -0.05, "cubic", (0.16, 0, 0.28, 1)), (30, -0.28, "cubic", (0.16, 0, 0.28, 1)), (45, -0.05, "cubic", (0.16, 0, 0.28, 1)), (60, -0.24, "linear", None)])
+    set_many(ma_joy, tentacle_l_ids, 15, [(0, 0.24, "cubic", (0.14, 0, 0.24, 1)), (15, 0.05, "cubic", (0.14, 0, 0.24, 1)), (30, 0.28, "cubic", (0.14, 0, 0.24, 1)), (45, 0.05, "cubic", (0.14, 0, 0.24, 1)), (60, 0.24, "linear", None)])
+    set_many(ma_joy, tentacle_r_ids, 15, [(0, -0.24, "cubic", (0.14, 0, 0.24, 1)), (15, -0.05, "cubic", (0.14, 0, 0.24, 1)), (30, -0.28, "cubic", (0.14, 0, 0.24, 1)), (45, -0.05, "cubic", (0.14, 0, 0.24, 1)), (60, -0.24, "linear", None)])
+    add_smoke_tracks(ma_joy, 60, active_boost=1.20)
 
     # DEFEATED
     ma_def = make_mouth_anim("v8_mouthspeech_defeated", 48, "loop")
@@ -1372,12 +1466,16 @@ def build_vector_mouth_rig(
     add_double_track(ma_def, mouth_pose_id, 17, [(0, 0.96, "hold", None)], ids)
     set_many(ma_def, frown_ids, 18, [(0, 1.0, "hold", None)])
     set_many(ma_def, rest_teeth_ids, 18, [(0, 0.0, "hold", None)])
-    set_many(ma_def, jaw_drop_ids, 14, [(0, 1.5, "hold", None)])
-    set_many(ma_def, cavity_scale_ids, 17, [(0, 0.06, "hold", None)])
+    set_many(ma_def, jaw_hinge_ids, 14, [(0, 1.5, "hold", None)])
+    set_many(ma_def, jaw_hinge_ids, 15, [(0, 0.0, "hold", None)])
+    set_many(ma_def, jaw_octo_ids, 14, [(0, 2.0, "hold", None)])
+    set_many(ma_def, cavity_scale_ids, 17, [(0, 0.05, "hold", None)])
+    set_many(ma_def, cavity_scale_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_def, tongue_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_def, cigar_bob_ids, 15, [(0, 0.44, "cubic", (0.4, 0, 0.6, 1)), (24, 0.52, "cubic", (0.4, 0, 0.6, 1)), (48, 0.44, "linear", None)])
     set_many(ma_def, tentacle_l_ids, 15, [(0, -0.42, "cubic", (0.4, 0, 0.6, 1)), (24, -0.48, "cubic", (0.4, 0, 0.6, 1)), (48, -0.42, "linear", None)])
     set_many(ma_def, tentacle_r_ids, 15, [(0, 0.42, "cubic", (0.4, 0, 0.6, 1)), (24, 0.48, "cubic", (0.4, 0, 0.6, 1)), (48, 0.42, "linear", None)])
+    add_smoke_tracks(ma_def, 48, active_boost=0.65)
 
     ms_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "MouthSpeechLayer", "id": ids.next()})
     ms_entry = ET.SubElement(ms_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
@@ -1620,17 +1718,18 @@ def mount_brass_pin_marionette_joints(
                 make_brass_brad(pin_grp, f"BrassPin_{prefix}_{suffix}", ids, diameter=diam, rotation=rot, target_bone_id=bid)
         leg_rig.insert(0, pin_grp)
 
-    # 4. Neck Collar Hinge Pin — pinned right at the neck-to-collar pivot on HeadBreath (behind mouth/nose, in front of dome neck!)
+    # 4. Neck Collar Hinge Pin + Layered Cutout Collar Cast Shadow!
     head_breath = find_by_name(candidate_ab, "Node", "HeadBreath")
     hss = find_by_name(head_breath, "Solo", "HeadSpeciesSolo")
     neck_pin_grp = ET.Element("Node", {"name": "V9BrassPinOverlay_Neck", "id": ids.next()})
     make_brass_brad(neck_pin_grp, "BrassPin_Neck", ids, diameter=12.5, x=-4.0, y=74.0, rotation=0.18)
+    make_ellipse_shape(neck_pin_grp, "NeckCollarPaperShadow", 66.0, 15.0, ids, x=-4.0, y=80.0, fill="461C1713", stroke=None)
     head_breath.insert(list(head_breath).index(hss), neck_pin_grp)
 
 
 def apply_pin_pivot_marionette_motion(candidate_ab: ET.Element) -> None:
     """Tunes bone rotation CubicEaseInterpolators in Dance/Emote/Pose animations to crisp
-    paper-marionette pin-pivot snaps (punchy attack + decisive cardboard hold!)."""
+    paper-marionette stop-motion cardboard pivot snaps (punchy attack + decisive settle!)."""
     target_anims = {
         "pose_speaking", "pose_smug", "pose_shocked", "pose_victorious", "pose_deadlock",
         "dance_charleston", "dance_ragtime_strut", "dance_speakeasy_shimmy",
@@ -1660,8 +1759,8 @@ def apply_pin_pivot_marionette_motion(candidate_ab: ET.Element) -> None:
                     for kf in kp.findall("KeyFrameDouble"):
                         interp = kf.find("CubicEaseInterpolator")
                         if interp is not None:
-                            # Crisp snappy paper-cutout pivot curve (fast snap around brass pin, clean settle!)
-                            interp.set("x1", "0.14")
+                            # Crisp stop-motion paper-cutout pivot snap around brass pin!
+                            interp.set("x1", "0.10")
                             interp.set("y1", "0.00")
-                            interp.set("x2", "0.24")
+                            interp.set("x2", "0.20")
                             interp.set("y2", "1.00")

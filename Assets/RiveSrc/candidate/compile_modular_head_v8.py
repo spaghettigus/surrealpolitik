@@ -186,6 +186,7 @@ V8_LAYER_NAMES = {
     "MouthSpeechLayer",
     "BeakSpeechLayer",
     "EarLifeLayer",
+    "NoseLifeLayer",
 }
 
 V8_ANIM_PREFIXES = (
@@ -196,6 +197,8 @@ V8_ANIM_PREFIXES = (
     "v8_mouthspeech_",
     "v8_beakspeech_",
     "v8_earlife_",
+    "v8_noselife_",
+    "v8_spidle_",
 )
 
 V8_NODE_NAMES = {
@@ -669,9 +672,16 @@ def apply_v8_modular_head(
     )
     nose_off_id = nose_off.get("id")
     assert nose_off_id
+    nose_life_piv = ET.SubElement(
+        nose_off,
+        "Node",
+        {"x": "0.0", "y": "0.0", "rotation": "0.0", "scaleX": "1.0", "scaleY": "1.0", "name": "V9NoseLifePivot", "id": ids.next()},
+    )
+    nose_life_piv_id = nose_life_piv.get("id")
+    assert nose_life_piv_id
     sm = find_by_name(candidate_ab, "StateMachine", "CandidateSM")
     nose_solo_id = ids.next()
-    nose_solo = ET.SubElement(nose_off, "Solo", {"activeComponentId": "", "name": "V8NoseSolo", "id": nose_solo_id})
+    nose_solo = ET.SubElement(nose_life_piv, "Solo", {"activeComponentId": "", "name": "V8NoseSolo", "id": nose_solo_id})
     nose_node_ids: dict[str, str] = {}
     for nid, _, nsc, nx, ny in V8_NOSES:
         nn = ET.SubElement(nose_solo, "Node", {"name": f"V8Nose_{nid}", "id": ids.next()})
@@ -815,23 +825,73 @@ def apply_v8_modular_head(
         tr = make_transition(head_any, st.get("id"), ids, duration=0)
         make_vm_cond(tr, f"{cand_vm_id}-{head_prop_id}", ids, enum_val_id=head_enum_val_ids[did])
 
-    # Wire Human & Equine into SpeciesIdleLayer too (borrowing boar/vulture stately idle micro-life!)
+    # Wire bespoke idle micro-life animations for Human (pompous Tammany chin-lift & lapel pat)
+    # and Equine (spirited firebrand donkey/horse head-toss snort & swagger) into SpeciesIdleLayer!
     sp_layer = find_by_name(sm, "StateMachineLayer", "SpeciesIdleLayer")
     sp_any = sp_layer.find("AnyState")
-    sp_boar_anim_id = find_by_name(candidate_ab, "LinearAnimation", "species_idle_boar").get("id")
-    sp_vult_anim_id = find_by_name(candidate_ab, "LinearAnimation", "species_idle_vulture").get("id")
-    if sp_any is not None and sp_boar_anim_id and sp_vult_anim_id:
-        for st in sp_layer.findall("AnimationState"):
-            if st.get("animationId") == sp_boar_anim_id:
-                tr_h = make_transition(sp_any, st.get("id"), ids, duration=160)
-                make_vm_cond(tr_h, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["idle"])
-                make_vm_cond(tr_h, f"{cand_vm_id}-{head_prop_id}", ids, enum_val_id=head_enum_val_ids["human"])
-                make_vm_cond(tr_h, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
-            elif st.get("animationId") == sp_vult_anim_id:
-                tr_e = make_transition(sp_any, st.get("id"), ids, duration=160)
-                make_vm_cond(tr_e, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["idle"])
-                make_vm_cond(tr_e, f"{cand_vm_id}-{head_prop_id}", ids, enum_val_id=head_enum_val_ids["equine"])
-                make_vm_cond(tr_e, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+    if sp_any is not None:
+        sp_node_ids = {
+            nm: find_by_name(candidate_ab, tag, nm).get("id")
+            for tag, nm in (
+                ("Node", "BodyRoot"), ("Node", "TorsoPivot"), ("Node", "TorsoTailsBackPivot"),
+                ("Node", "HeadPivot"), ("Node", "HatPivot"),
+                ("RootBone", "L_Shoulder"), ("Bone", "L_ElbowA"), ("Bone", "L_Wrist"),
+                ("RootBone", "R_Shoulder"), ("Bone", "R_ElbowA"), ("Bone", "R_Wrist"),
+                ("RootBone", "L_Hip"), ("RootBone", "R_Hip"),
+            )
+        }
+        sp_prop_map = {"x": 13, "y": 14, "rotation": 15, "scaleX": 16, "scaleY": 17}
+
+        def make_v8_spidle(name: str, dur: int, tracks: dict[tuple[str, str], list[tuple[int, float]]]) -> ET.Element:
+            an = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": str(dur), "loopValue": "loop", "name": name, "id": ids.next()})
+            for (nm, prop), pts in tracks.items():
+                oid = sp_node_ids[nm]
+                assert oid
+                fmt = [(f, v, "linear" if i == len(pts) - 1 else "cubic", None if i == len(pts) - 1 else (0.34, 0.0, 0.66, 1.0)) for i, (f, v) in enumerate(pts)]
+                add_double_track(an, oid, sp_prop_map[prop], fmt, ids)
+            return an
+
+        # Human Caricature (220f / 3.67s): pompous Tammany chin-lift, stately chest swell, right-hand lapel pat!
+        sp_human = make_v8_spidle("v8_spidle_human", 220, {
+            ("BodyRoot", "x"): [(0, 0.0), (55, 3.0), (110, 0.0), (165, -3.5), (220, 0.0)],
+            ("BodyRoot", "y"): [(0, 796.2), (55, 793.2), (110, 797.5), (165, 793.8), (220, 796.2)],
+            ("TorsoPivot", "rotation"): [(0, 0.0), (55, 0.045), (110, 0.010), (165, -0.025), (220, 0.0)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (63, -0.058), (118, -0.015), (173, 0.038), (220, 0.0)],
+            ("HeadPivot", "rotation"): [(0, 0.0), (42, -0.068), (80, -0.052), (132, 0.055), (182, -0.022), (220, 0.0)],
+            ("HatPivot", "rotation"): [(0, 0.02), (48, 0.060), (138, -0.025), (220, 0.02)],
+            ("L_Shoulder", "rotation"): [(0, 1.88), (55, 2.02), (110, 1.88), (165, 1.94), (220, 1.88)],
+            ("L_ElbowA", "rotation"): [(0, 0.0), (55, -0.22), (110, 0.0), (220, 0.0)],
+            ("R_Shoulder", "rotation"): [(0, 1.26), (92, 1.22), (114, 0.96), (132, 1.12), (148, 0.98), (172, 1.26), (220, 1.26)],
+            ("R_ElbowA", "rotation"): [(0, 0.0), (114, 0.34), (132, 0.16), (148, 0.30), (172, 0.0), (220, 0.0)],
+            ("R_Wrist", "rotation"): [(0, 0.0), (118, -0.24), (136, 0.10), (152, -0.20), (176, 0.0), (220, 0.0)],
+            ("L_Hip", "rotation"): [(0, 1.57), (55, 1.54), (165, 1.60), (220, 1.57)],
+            ("R_Hip", "rotation"): [(0, 1.57), (55, 1.60), (165, 1.54), (220, 1.57)],
+        })
+
+        # Equine Firebrand (204f / 3.40s): spirited donkey/horse head-toss snort beat + jaunty swagger!
+        sp_equine = make_v8_spidle("v8_spidle_equine", 204, {
+            ("BodyRoot", "x"): [(0, 0.0), (51, -5.0), (102, 2.0), (153, 5.0), (204, 0.0)],
+            ("BodyRoot", "y"): [(0, 796.2), (68, 799.5), (84, 790.5), (102, 798.0), (153, 794.0), (204, 796.2)],
+            ("TorsoPivot", "rotation"): [(0, 0.0), (68, -0.040), (84, 0.055), (104, -0.025), (156, 0.032), (204, 0.0)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (74, 0.065), (92, -0.080), (162, -0.045), (204, 0.0)],
+            ("HeadPivot", "rotation"): [(0, 0.0), (66, 0.055), (80, -0.115), (94, 0.065), (110, -0.030), (160, 0.035), (204, 0.0)],
+            ("HatPivot", "y"): [(0, -94.0), (78, -94.0), (86, -102.0), (98, -94.0), (204, -94.0)],
+            ("HatPivot", "rotation"): [(0, 0.02), (82, 0.095), (98, -0.035), (204, 0.02)],
+            ("L_Shoulder", "rotation"): [(0, 1.88), (82, 2.12), (104, 1.84), (156, 1.98), (204, 1.88)],
+            ("L_ElbowA", "rotation"): [(0, 0.0), (82, -0.24), (108, 0.04), (204, 0.0)],
+            ("R_Shoulder", "rotation"): [(0, 1.26), (82, 1.02), (104, 1.32), (156, 1.16), (204, 1.26)],
+            ("R_ElbowA", "rotation"): [(0, 0.0), (82, 0.24), (108, -0.04), (204, 0.0)],
+            ("L_Hip", "rotation"): [(0, 1.57), (82, 1.64), (153, 1.53), (204, 1.57)],
+            ("R_Hip", "rotation"): [(0, 1.57), (82, 1.50), (153, 1.61), (204, 1.57)],
+        })
+
+        st_sp_human = ET.SubElement(sp_layer, "AnimationState", {"x": "860", "y": "0", "animationId": sp_human.get("id"), "id": ids.next()})
+        st_sp_equine = ET.SubElement(sp_layer, "AnimationState", {"x": "860", "y": "160", "animationId": sp_equine.get("id"), "id": ids.next()})
+        for hkey, st_sp in (("human", st_sp_human), ("equine", st_sp_equine)):
+            tr_in = make_transition(sp_any, st_sp.get("id"), ids, duration=150)
+            make_vm_cond(tr_in, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["idle"])
+            make_vm_cond(tr_in, f"{cand_vm_id}-{head_prop_id}", ids, enum_val_id=head_enum_val_ids[hkey])
+            make_vm_cond(tr_in, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
 
     # 8. Build Disjoint State Machine Layers
     def build_solo_layer(
@@ -869,53 +929,184 @@ def apply_v8_modular_head(
     build_solo_layer("NoseLayer", "v8_nose_", nose_prop_id, nose_vals, [(nose_solo_id, nose_node_ids)], [n[0] for n in V8_NOSES])
     build_solo_layer("MouthLayer", "v8_mouth_", mouth_prop_id, mouth_vals, [(mouth_solo_id, mouth_node_ids)], [m[0] for m in V8_MOUTHS])
 
-    # 8e. EarLifeLayer (perks & bounces joyfully on victorious, shocked, AND dancing!)
-    def make_ear_anim(name: str, dur: int, loop: str, k_l: list, k_r: list) -> ET.Element:
+    # 8e. 6-State Reaction-Driven EarLifeLayer across ALL 8 EarsSolo pairs!
+    #     (Positive L / Negative R = PERK UPWARD; Negative L / Positive R = PIN BACK / DROOP!)
+    def make_ear_anim(name: str, dur: int, loop: str, k_l: list, k_r: list, y_l: list | None = None, y_r: list | None = None) -> ET.Element:
         an = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": str(dur), "speed": "1", "loopValue": loop, "name": name, "id": ids.next()})
         add_double_track(an, ear_l_piv_id, 15, k_l, ids)
         add_double_track(an, ear_r_piv_id, 15, k_r, ids)
+        add_double_track(an, ear_l_piv_id, 14, y_l or [(0, 0.0, "hold", None)], ids)
+        add_double_track(an, ear_r_piv_id, 14, y_r or [(0, 0.0, "hold", None)], ids)
         return an
 
     el_still = make_ear_anim("v8_earlife_still", 6, "oneShot", [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)])
     el_idle = make_ear_anim(
         "v8_earlife_idle", 180, "loop",
-        [(0, 0.0, "cubic", (0.4, 0, 0.6, 1)), (72, 0.0, "cubic", (0.4, 0, 0.6, 1)), (84, -0.07, "cubic", (0.4, 0, 0.6, 1)), (98, 0.03, "cubic", (0.4, 0, 0.6, 1)), (112, 0.0, "linear", None), (180, 0.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.4, 0, 0.6, 1)), (72, 0.0, "cubic", (0.4, 0, 0.6, 1)), (86, 0.08, "cubic", (0.4, 0, 0.6, 1)), (100, -0.03, "cubic", (0.4, 0, 0.6, 1)), (114, 0.0, "linear", None), (180, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.3, 0, 0.5, 1)), (68, 0.0, "cubic", (0.2, 0, 0.35, 1)), (80, 0.12, "cubic", (0.2, 0, 0.35, 1)), (92, -0.04, "cubic", (0.3, 0, 0.5, 1)), (106, 0.0, "linear", None), (180, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.3, 0, 0.5, 1)), (72, 0.0, "cubic", (0.2, 0, 0.35, 1)), (84, -0.14, "cubic", (0.2, 0, 0.35, 1)), (96, 0.04, "cubic", (0.3, 0, 0.5, 1)), (110, 0.0, "linear", None), (180, 0.0, "linear", None)],
     )
+    # Shocked: sharp rabbit-alert upright perk + nervous tremble!
+    el_shock = make_ear_anim(
+        "v8_earlife_shock", 24, "loop",
+        [(0, 0.28, "cubic", (0.10, 0, 0.20, 1)), (6, 0.34, "cubic", (0.10, 0, 0.20, 1)), (12, 0.24, "cubic", (0.10, 0, 0.20, 1)), (18, 0.32, "cubic", (0.10, 0, 0.20, 1)), (24, 0.28, "linear", None)],
+        [(0, -0.28, "cubic", (0.10, 0, 0.20, 1)), (6, -0.34, "cubic", (0.10, 0, 0.20, 1)), (12, -0.24, "cubic", (0.10, 0, 0.20, 1)), (18, -0.32, "cubic", (0.10, 0, 0.20, 1)), (24, -0.28, "linear", None)],
+        [(0, -8.5, "hold", None)], [(0, -8.5, "hold", None)],
+    )
+    # Deadlock: ears slammed angrily flat/pinned back with rapid furious quiver!
+    el_pinback = make_ear_anim(
+        "v8_earlife_pinback", 16, "loop",
+        [(0, -0.36, "linear", None), (4, -0.44, "linear", None), (8, -0.34, "linear", None), (12, -0.42, "linear", None), (16, -0.36, "linear", None)],
+        [(0, 0.36, "linear", None), (4, 0.44, "linear", None), (8, 0.34, "linear", None), (12, 0.42, "linear", None), (16, 0.36, "linear", None)],
+        [(0, 6.5, "hold", None)], [(0, 6.5, "hold", None)],
+    )
+    # Victorious: proud jaunty upright celebratory perk!
     el_perk = make_ear_anim(
         "v8_earlife_perk", 48, "loop",
-        [(0, 0.10, "cubic", (0.4, 0, 0.6, 1)), (24, 0.18, "cubic", (0.4, 0, 0.6, 1)), (48, 0.10, "linear", None)],
-        [(0, -0.10, "cubic", (0.4, 0, 0.6, 1)), (24, -0.18, "cubic", (0.4, 0, 0.6, 1)), (48, -0.10, "linear", None)],
+        [(0, 0.14, "cubic", (0.14, 0, 0.24, 1)), (24, 0.24, "cubic", (0.14, 0, 0.24, 1)), (48, 0.14, "linear", None)],
+        [(0, -0.14, "cubic", (0.14, 0, 0.24, 1)), (24, -0.24, "cubic", (0.14, 0, 0.24, 1)), (48, -0.14, "linear", None)],
+        [(0, -4.5, "cubic", (0.14, 0, 0.24, 1)), (24, -8.0, "cubic", (0.14, 0, 0.24, 1)), (48, -4.5, "linear", None)],
+        [(0, -4.5, "cubic", (0.14, 0, 0.24, 1)), (24, -8.0, "cubic", (0.14, 0, 0.24, 1)), (48, -4.5, "linear", None)],
     )
+    # Defeated: heavy sad downward flop!
     el_droop = make_ear_anim(
         "v8_earlife_droop", 60, "loop",
-        [(0, -0.24, "cubic", (0.4, 0, 0.6, 1)), (30, -0.28, "cubic", (0.4, 0, 0.6, 1)), (60, -0.24, "linear", None)],
-        [(0, 0.24, "cubic", (0.4, 0, 0.6, 1)), (30, 0.28, "cubic", (0.4, 0, 0.6, 1)), (60, 0.24, "linear", None)],
+        [(0, -0.32, "cubic", (0.4, 0, 0.6, 1)), (30, -0.40, "cubic", (0.4, 0, 0.6, 1)), (60, -0.32, "linear", None)],
+        [(0, 0.32, "cubic", (0.4, 0, 0.6, 1)), (30, 0.40, "cubic", (0.4, 0, 0.6, 1)), (60, 0.32, "linear", None)],
+        [(0, 9.0, "cubic", (0.4, 0, 0.6, 1)), (30, 12.0, "cubic", (0.4, 0, 0.6, 1)), (60, 9.0, "linear", None)],
+        [(0, 9.0, "cubic", (0.4, 0, 0.6, 1)), (30, 12.0, "cubic", (0.4, 0, 0.6, 1)), (60, 9.0, "linear", None)],
+    )
+    # Dancing: joyful 120 BPM alternating flip-flop bounce!
+    el_dance = make_ear_anim(
+        "v8_earlife_dance", 60, "loop",
+        [(0, 0.24, "cubic", (0.10, 0, 0.20, 1)), (15, -0.14, "cubic", (0.10, 0, 0.20, 1)), (30, 0.26, "cubic", (0.10, 0, 0.20, 1)), (45, -0.14, "cubic", (0.10, 0, 0.20, 1)), (60, 0.24, "linear", None)],
+        [(0, 0.14, "cubic", (0.10, 0, 0.20, 1)), (15, -0.26, "cubic", (0.10, 0, 0.20, 1)), (30, 0.14, "cubic", (0.10, 0, 0.20, 1)), (45, -0.24, "cubic", (0.10, 0, 0.20, 1)), (60, 0.14, "linear", None)],
+        [(0, -6.0, "cubic", (0.10, 0, 0.20, 1)), (15, 3.0, "cubic", (0.10, 0, 0.20, 1)), (30, -6.5, "cubic", (0.10, 0, 0.20, 1)), (45, 3.0, "cubic", (0.10, 0, 0.20, 1)), (60, -6.0, "linear", None)],
+        [(0, 3.0, "cubic", (0.10, 0, 0.20, 1)), (15, -6.5, "cubic", (0.10, 0, 0.20, 1)), (30, 3.0, "cubic", (0.10, 0, 0.20, 1)), (45, -6.0, "cubic", (0.10, 0, 0.20, 1)), (60, 3.0, "linear", None)],
     )
 
     el_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "EarLifeLayer", "id": ids.next()})
     el_entry = ET.SubElement(el_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
     el_any = ET.SubElement(el_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
-    ET.SubElement(el_layer, "ExitState", {"x": "960", "y": "-180", "id": ids.next()})
+    ET.SubElement(el_layer, "ExitState", {"x": "1160", "y": "-180", "id": ids.next()})
     st_el_still = ET.SubElement(el_layer, "AnimationState", {"x": "180", "y": "0", "animationId": el_still.get("id"), "id": ids.next()})
     st_el_idle = ET.SubElement(el_layer, "AnimationState", {"x": "380", "y": "0", "animationId": el_idle.get("id"), "id": ids.next()})
-    st_el_perk = ET.SubElement(el_layer, "AnimationState", {"x": "580", "y": "0", "animationId": el_perk.get("id"), "id": ids.next()})
-    st_el_droop = ET.SubElement(el_layer, "AnimationState", {"x": "780", "y": "0", "animationId": el_droop.get("id"), "id": ids.next()})
+    st_el_shock = ET.SubElement(el_layer, "AnimationState", {"x": "580", "y": "0", "animationId": el_shock.get("id"), "id": ids.next()})
+    st_el_pin = ET.SubElement(el_layer, "AnimationState", {"x": "780", "y": "0", "animationId": el_pinback.get("id"), "id": ids.next()})
+    st_el_perk = ET.SubElement(el_layer, "AnimationState", {"x": "380", "y": "160", "animationId": el_perk.get("id"), "id": ids.next()})
+    st_el_droop = ET.SubElement(el_layer, "AnimationState", {"x": "580", "y": "160", "animationId": el_droop.get("id"), "id": ids.next()})
+    st_el_dance = ET.SubElement(el_layer, "AnimationState", {"x": "780", "y": "160", "animationId": el_dance.get("id"), "id": ids.next()})
     make_transition(el_entry, st_el_idle.get("id"), ids, duration=0)
 
     tr_erm = make_transition(el_any, st_el_still.get("id"), ids, duration=0)
     make_vm_cond(tr_erm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
-    for p in ("idle", "speaking", "smug", "deadlock"):
-        tr = make_transition(el_any, st_el_idle.get("id"), ids, duration=120)
+    for p in ("idle", "speaking", "smug"):
+        tr = make_transition(el_any, st_el_idle.get("id"), ids, duration=110)
         make_vm_cond(tr, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[p])
         make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
-    for p in ("victorious", "shocked", "dancing"):
-        tr = make_transition(el_any, st_el_perk.get("id"), ids, duration=90)
+    for p, st_t, dur_ms in (
+        ("shocked", st_el_shock, 55),
+        ("deadlock", st_el_pin, 65),
+        ("victorious", st_el_perk, 80),
+        ("defeated", st_el_droop, 140),
+        ("dancing", st_el_dance, 70),
+    ):
+        tr = make_transition(el_any, st_t.get("id"), ids, duration=dur_ms)
         make_vm_cond(tr, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[p])
         make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
-    tr_ed = make_transition(el_any, st_el_droop.get("id"), ids, duration=160)
-    make_vm_cond(tr_ed, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["defeated"])
-    make_vm_cond(tr_ed, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+
+    # 8f. Disjoint NoseLifeLayer (Trunk curl & lift, Gramophone megaphone rattle, and Snout sniff twitch!)
+    def make_nose_anim(name: str, dur: int, loop: str, ky: list, krot: list, ksx: list, ksy: list) -> ET.Element:
+        an = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": str(dur), "speed": "1", "loopValue": loop, "name": name, "id": ids.next()})
+        add_double_track(an, nose_life_piv_id, 14, ky, ids)
+        add_double_track(an, nose_life_piv_id, 15, krot, ids)
+        add_double_track(an, nose_life_piv_id, 16, ksx, ids)
+        add_double_track(an, nose_life_piv_id, 17, ksy, ids)
+        return an
+
+    nl_still = make_nose_anim("v8_noselife_still", 6, "oneShot", [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)], [(0, 1.0, "hold", None)], [(0, 1.0, "hold", None)])
+    nl_trunk_idle = make_nose_anim(
+        "v8_noselife_trunk_idle", 120, "loop",
+        [(0, 0.0, "cubic", (0.35, 0, 0.65, 1)), (60, -3.5, "cubic", (0.35, 0, 0.65, 1)), (120, 0.0, "linear", None)],
+        [(0, -0.05, "cubic", (0.35, 0, 0.65, 1)), (60, 0.10, "cubic", (0.35, 0, 0.65, 1)), (120, -0.05, "linear", None)],
+        [(0, 1.0, "hold", None)],
+        [(0, 0.98, "cubic", (0.35, 0, 0.65, 1)), (60, 1.04, "cubic", (0.35, 0, 0.65, 1)), (120, 0.98, "linear", None)],
+    )
+    nl_trunk_curl = make_nose_anim(
+        "v8_noselife_trunk_curl", 48, "loop",
+        [(0, -4.0, "cubic", (0.10, 0, 0.20, 1)), (20, -10.5, "cubic", (0.10, 0, 0.20, 1)), (36, -2.0, "cubic", (0.10, 0, 0.20, 1)), (48, -4.0, "linear", None)],
+        [(0, 0.14, "cubic", (0.10, 0, 0.20, 1)), (20, 0.30, "cubic", (0.10, 0, 0.20, 1)), (36, -0.06, "cubic", (0.10, 0, 0.20, 1)), (48, 0.14, "linear", None)],
+        [(0, 0.96, "cubic", (0.10, 0, 0.20, 1)), (20, 1.06, "cubic", (0.10, 0, 0.20, 1)), (48, 0.96, "linear", None)],
+        [(0, 1.05, "cubic", (0.10, 0, 0.20, 1)), (20, 0.94, "cubic", (0.10, 0, 0.20, 1)), (48, 1.05, "linear", None)],
+    )
+    nl_trunk_droop = make_nose_anim(
+        "v8_noselife_trunk_droop", 60, "loop",
+        [(0, 5.5, "cubic", (0.4, 0, 0.6, 1)), (30, 8.0, "cubic", (0.4, 0, 0.6, 1)), (60, 5.5, "linear", None)],
+        [(0, -0.22, "cubic", (0.4, 0, 0.6, 1)), (30, -0.28, "cubic", (0.4, 0, 0.6, 1)), (60, -0.22, "linear", None)],
+        [(0, 0.96, "hold", None)], [(0, 1.04, "hold", None)],
+    )
+    nl_horn_rattle = make_nose_anim(
+        "v8_noselife_horn_rattle", 20, "loop",
+        [(0, -1.5, "linear", None), (5, 2.0, "linear", None), (10, -2.5, "linear", None), (15, 1.5, "linear", None), (20, -1.5, "linear", None)],
+        [(0, -0.08, "cubic", (0.10, 0, 0.20, 1)), (5, 0.11, "cubic", (0.10, 0, 0.20, 1)), (10, -0.10, "cubic", (0.10, 0, 0.20, 1)), (15, 0.09, "cubic", (0.10, 0, 0.20, 1)), (20, -0.08, "linear", None)],
+        [(0, 1.12, "cubic", (0.10, 0, 0.20, 1)), (5, 0.94, "cubic", (0.10, 0, 0.20, 1)), (10, 1.15, "cubic", (0.10, 0, 0.20, 1)), (15, 0.95, "cubic", (0.10, 0, 0.20, 1)), (20, 1.12, "linear", None)],
+        [(0, 0.92, "cubic", (0.10, 0, 0.20, 1)), (5, 1.10, "cubic", (0.10, 0, 0.20, 1)), (10, 0.90, "cubic", (0.10, 0, 0.20, 1)), (15, 1.08, "cubic", (0.10, 0, 0.20, 1)), (20, 0.92, "linear", None)],
+    )
+    nl_snout_twitch = make_nose_anim(
+        "v8_noselife_snout_twitch", 120, "loop",
+        [(0, 0.0, "hold", None), (44, 0.0, "cubic", (0.15, 0, 0.25, 1)), (50, -3.5, "cubic", (0.15, 0, 0.25, 1)), (56, 0.0, "cubic", (0.15, 0, 0.25, 1)), (62, -2.5, "cubic", (0.15, 0, 0.25, 1)), (68, 0.0, "hold", None), (120, 0.0, "hold", None)],
+        [(0, 0.0, "hold", None)],
+        [(0, 1.0, "hold", None), (44, 1.0, "cubic", (0.15, 0, 0.25, 1)), (50, 1.06, "cubic", (0.15, 0, 0.25, 1)), (56, 1.0, "hold", None), (120, 1.0, "hold", None)],
+        [(0, 1.0, "hold", None), (44, 1.0, "cubic", (0.15, 0, 0.25, 1)), (50, 0.95, "cubic", (0.15, 0, 0.25, 1)), (56, 1.0, "hold", None), (120, 1.0, "hold", None)],
+    )
+
+    nl_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "NoseLifeLayer", "id": ids.next()})
+    nl_entry = ET.SubElement(nl_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    nl_any = ET.SubElement(nl_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
+    ET.SubElement(nl_layer, "ExitState", {"x": "1160", "y": "-180", "id": ids.next()})
+    st_nl_still = ET.SubElement(nl_layer, "AnimationState", {"x": "180", "y": "0", "animationId": nl_still.get("id"), "id": ids.next()})
+    st_nl_tidle = ET.SubElement(nl_layer, "AnimationState", {"x": "380", "y": "0", "animationId": nl_trunk_idle.get("id"), "id": ids.next()})
+    st_nl_tcurl = ET.SubElement(nl_layer, "AnimationState", {"x": "580", "y": "0", "animationId": nl_trunk_curl.get("id"), "id": ids.next()})
+    st_nl_tdrp = ET.SubElement(nl_layer, "AnimationState", {"x": "780", "y": "0", "animationId": nl_trunk_droop.get("id"), "id": ids.next()})
+    st_nl_horn = ET.SubElement(nl_layer, "AnimationState", {"x": "380", "y": "160", "animationId": nl_horn_rattle.get("id"), "id": ids.next()})
+    st_nl_snout = ET.SubElement(nl_layer, "AnimationState", {"x": "580", "y": "160", "animationId": nl_snout_twitch.get("id"), "id": ids.next()})
+    make_transition(nl_entry, st_nl_still.get("id"), ids, duration=0)
+
+    tr_nrm = make_transition(nl_any, st_nl_still.get("id"), ids, duration=0)
+    make_vm_cond(tr_nrm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+    tr_nbk = make_transition(nl_any, st_nl_still.get("id"), ids, duration=0)
+    make_vm_cond(tr_nbk, f"{cand_vm_id}-{nose_prop_id}", ids, enum_val_id=nose_vals["vulture_beak"])
+
+    for p in ("idle", "smug"):
+        tr = make_transition(nl_any, st_nl_tidle.get("id"), ids, duration=100)
+        make_vm_cond(tr, f"{cand_vm_id}-{nose_prop_id}", ids, enum_val_id=nose_vals["elephant_trunk"])
+        make_vm_cond(tr, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[p])
+        make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+    for p in ("speaking", "victorious", "dancing", "shocked"):
+        tr = make_transition(nl_any, st_nl_tcurl.get("id"), ids, duration=65)
+        make_vm_cond(tr, f"{cand_vm_id}-{nose_prop_id}", ids, enum_val_id=nose_vals["elephant_trunk"])
+        make_vm_cond(tr, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[p])
+        make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+    for p in ("defeated", "deadlock"):
+        tr = make_transition(nl_any, st_nl_tdrp.get("id"), ids, duration=110)
+        make_vm_cond(tr, f"{cand_vm_id}-{nose_prop_id}", ids, enum_val_id=nose_vals["elephant_trunk"])
+        make_vm_cond(tr, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[p])
+        make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+
+    for p in ("speaking", "deadlock", "shocked", "victorious", "dancing"):
+        tr = make_transition(nl_any, st_nl_horn.get("id"), ids, duration=45)
+        make_vm_cond(tr, f"{cand_vm_id}-{nose_prop_id}", ids, enum_val_id=nose_vals["gramophone_horn"])
+        make_vm_cond(tr, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[p])
+        make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+    for p in ("idle", "smug", "defeated"):
+        tr = make_transition(nl_any, st_nl_still.get("id"), ids, duration=80)
+        make_vm_cond(tr, f"{cand_vm_id}-{nose_prop_id}", ids, enum_val_id=nose_vals["gramophone_horn"])
+        make_vm_cond(tr, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[p])
+        make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+
+    for snout_key in ("boar_snout", "bear_snout", "equine_nostrils", "human_bulbous", "octopus_snub"):
+        tr = make_transition(nl_any, st_nl_snout.get("id"), ids, duration=80)
+        make_vm_cond(tr, f"{cand_vm_id}-{nose_prop_id}", ids, enum_val_id=nose_vals[snout_key])
+        make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
 
     # 9. Antique Brass Split-Pin Marionette Hardware + Snappy Rigid Pin-Pivot Motion Pass
     v9face.mount_brass_pin_marionette_joints(candidate_ab, ids, find_by_name, find_parent)

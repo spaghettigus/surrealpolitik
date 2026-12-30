@@ -266,8 +266,10 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
             for kp in ko.findall("KeyedProperty"):
                 for kf in kp.findall("KeyFrameDouble"):
                     for ci in list(kf.findall("CubicEaseInterpolator")):
-                        if (ci.get("x1") == "0.34" and ci.get("x2") == "0.66") or (
-                            ci.get("x1") == "0.14" and ci.get("x2") == "0.24"
+                        if (
+                            (ci.get("x1") == "0.34" and ci.get("x2") == "0.66")
+                            or (ci.get("x1") == "0.14" and ci.get("x2") == "0.24")
+                            or (ci.get("x1") == "0.10" and ci.get("x2") == "0.20")
                         ):
                             kf.remove(ci)
                             kf.set("interpolationType", "linear")
@@ -677,7 +679,51 @@ def build_cartoon_fx_component(
     ET.SubElement(ab, "LayoutComponentStyle", {"id": style_id})
     ET.SubElement(root, "ComponentAsset", {"artboardId": ab_id, "name": cfg["name"], "id": ids.next()})
 
-    # 1. Speaking Rhetoric Ticks (double-stroked ivory-over-ink for light & dark stages)
+    # 1920s Broadsheet Cutout CartoonFX palette & paper-scrap helper (Option A 2px rims + crosshatching + cast shadows!)
+    FX_INK = "FF1C1713"
+    FX_PAPER = "FFF5EDDA"
+    FX_PAPER_RIM = "FFFAF2DE"
+    FX_SCRAP_EDGE = "FF4E4235"
+    FX_SHADOW = "561C1713"
+    FX_GOLD = "FFE0AE3E"
+    FX_GOLD_HI = "FFF7DF8A"
+    FX_VERMILION = "FFC63A2B"
+    FX_SLATE_BLUE = "FF7BAAC2"
+    FX_TEAL = "FF367767"
+    FX_CLOUD = "FFF2E8D0"
+
+    def expand_poly_fx(pts: list[tuple[float, float]], pad: float = 2.6) -> list[tuple[float, float]]:
+        cx_p = sum(p[0] for p in pts) / len(pts)
+        cy_p = sum(p[1] for p in pts) / len(pts)
+        out: list[tuple[float, float]] = []
+        for px, py in pts:
+            vx, vy = px - cx_p, py - cy_p
+            ln = math.hypot(vx, vy) or 1.0
+            out.append((px + (vx / ln) * pad, py + (vy / ln) * pad))
+        return out
+
+    def add_cutout_fx_poly(
+        parent: ET.Element,
+        name: str,
+        pts: list[tuple[float, float]],
+        fill_color: str,
+        x: float = 0.0,
+        y: float = 0.0,
+        stroke_w: float = 1.9,
+        rim_pad: float = 2.6,
+        hatches: list[tuple[float, float, float, float]] | None = None,
+    ) -> None:
+        """Draws one tactile 1920s broadsheet cutout FX scrap (front-to-back):
+        copperplate crosshatch ticks -> fine-inked engraved shape -> 2px Option A paper rim -> cast shadow."""
+        if hatches:
+            for hi, (hx0, hy0, hx1, hy1) in enumerate(hatches):
+                add_polygon_shape(parent, f"{name}_H{hi}", [(hx0, hy0), (hx1, hy1)], ids, stroke_color=FX_INK, stroke_width=1.05, closed=False, x=x, y=y)
+        add_polygon_shape(parent, name, pts, ids, fill_color=fill_color, stroke_color=FX_INK, stroke_width=stroke_w, x=x, y=y)
+        rim = expand_poly_fx(pts, rim_pad)
+        add_polygon_shape(parent, f"{name}_Rim", rim, ids, fill_color=FX_PAPER_RIM, stroke_color=FX_SCRAP_EDGE, stroke_width=0.95, x=x, y=y)
+        add_polygon_shape(parent, f"{name}_Shd", rim, ids, fill_color=FX_SHADOW, stroke_color=None, x=x + 2.2, y=y + 2.8)
+
+    # 1. Speaking Rhetoric Shards (hand-cut broadsheet speech-wedge scraps with Option A 2px rims & cast shadows!)
     speak_root = ET.SubElement(
         ab,
         "Node",
@@ -685,19 +731,14 @@ def build_cartoon_fx_component(
     )
     speak_id = speak_root.get("id")
     assert speak_id
-    for idx, pts in enumerate([
-        [(0.0, -10.0), (-20.0, -20.0)],
-        [(-4.0, 2.0), (-26.0, 3.0)],
-        [(0.0, 14.0), (-19.0, 24.0)],
+    for idx, wedge in enumerate([
+        [(1.0, -9.0), (-21.0, -23.0), (-24.0, -17.0), (-2.0, -5.0)],
+        [(-3.0, 0.0), (-28.0, 0.5), (-27.0, 6.5), (-3.0, 4.5)],
+        [(1.0, 12.0), (-21.0, 22.0), (-18.0, 27.5), (3.0, 16.0)],
     ]):
-        add_polygon_shape(
-            speak_root, f"SpeakRayCore_{idx}", pts, ids, stroke_color="FFFFF0C4", stroke_width=2.6, closed=False
-        )
-        add_polygon_shape(
-            speak_root, f"SpeakRay_{idx}", pts, ids, stroke_color="FF1E1714", stroke_width=5.6, closed=False
-        )
+        add_cutout_fx_poly(speak_root, f"SpeakShard_{idx}", wedge, FX_GOLD_HI, stroke_w=1.7, rim_pad=2.2)
 
-    # 2. Explosive Comic Shout Burst + Megaphone Sound-Wave Arcs
+    # 2. Explosive Broadsheet Shout Burst + Crosshatched Megaphone Sound-Wave Cutouts
     shout_root = ET.SubElement(
         ab,
         "Node",
@@ -705,39 +746,24 @@ def build_cartoon_fx_component(
     )
     shout_id = shout_root.get("id")
     assert shout_id
-    for idx, pts in enumerate([
-        [(-4.0, -22.0), (-36.0, -44.0)],
-        [(-10.0, -10.0), (-46.0, -18.0)],
-        [(-12.0, 4.0), (-52.0, 6.0)],
-        [(-10.0, 18.0), (-44.0, 28.0)],
-        [(-4.0, 30.0), (-34.0, 50.0)],
+    for idx, shard in enumerate([
+        [(-3.0, -20.0), (-36.0, -47.0), (-41.0, -41.0), (-7.0, -16.0)],
+        [(-9.0, -9.0), (-47.0, -21.0), (-49.0, -14.0), (-11.0, -4.0)],
+        [(-11.0, 2.0), (-54.0, 3.0), (-53.0, 10.0), (-11.0, 7.5)],
+        [(-9.0, 16.0), (-46.0, 25.0), (-42.0, 32.0), (-6.0, 21.0)],
+        [(-3.0, 28.0), (-35.0, 48.0), (-30.0, 53.0), (0.0, 32.0)],
     ]):
-        add_polygon_shape(
-            shout_root, f"ShoutRayCore_{idx}", pts, ids, stroke_color="FFFFF3CC", stroke_width=2.8, closed=False
-        )
-        add_polygon_shape(
-            shout_root, f"ShoutRay_{idx}", pts, ids, stroke_color="FF1E1714", stroke_width=6.2, closed=False
-        )
-    add_polygon_shape(
+        add_cutout_fx_poly(shout_root, f"ShoutShard_{idx}", shard, FX_GOLD_HI if idx % 2 == 0 else FX_VERMILION, stroke_w=1.8, rim_pad=2.3)
+    add_cutout_fx_poly(
         shout_root,
         "ShoutWaveInner",
-        [(-26.0, -24.0), (-36.0, -8.0), (-38.0, 6.0), (-34.0, 20.0), (-24.0, 30.0)],
-        ids,
-        stroke_color="FFD4532A",
-        stroke_width=3.4,
-        closed=False,
-    )
-    add_polygon_shape(
-        shout_root,
-        "ShoutWaveOuter",
-        [(-42.0, -34.0), (-56.0, -12.0), (-58.0, 6.0), (-52.0, 26.0), (-40.0, 42.0)],
-        ids,
-        stroke_color="FFF2BA3A",
-        stroke_width=3.0,
-        closed=False,
+        [(-24.0, -24.0), (-36.0, -8.0), (-38.0, 6.0), (-33.0, 20.0), (-22.0, 30.0), (-27.0, 24.0), (-32.0, 6.0), (-30.0, -8.0)],
+        FX_VERMILION,
+        stroke_w=1.6,
+        rim_pad=2.0,
     )
 
-    # 3. Smug Playful Diamond Sparkle Gleam
+    # 3. Smug Crosshatched Brass-Foil Engraving Star Cutout
     smug_root = ET.SubElement(
         ab,
         "Node",
@@ -745,28 +771,15 @@ def build_cartoon_fx_component(
     )
     smug_id = smug_root.get("id")
     assert smug_id
-    add_polygon_shape(
-        smug_root,
-        "SmugStarBig",
-        star4_points(outer_r=17.0, inner_r=4.2),
-        ids,
-        fill_color="FFFFF3C4",
-        stroke_color="FF1E1714",
-        stroke_width=2.2,
+    add_cutout_fx_poly(
+        smug_root, "SmugStarBig", star4_points(outer_r=17.5, inner_r=4.6), FX_GOLD_HI, stroke_w=1.8, rim_pad=2.4,
+        hatches=[(-4.0, -2.0, 4.0, -2.0), (-3.0, 2.0, 3.0, 2.0)],
     )
-    add_polygon_shape(
-        smug_root,
-        "SmugStarSmall",
-        star4_points(outer_r=8.5, inner_r=2.4),
-        ids,
-        fill_color="FFF4C23F",
-        stroke_color="FF1E1714",
-        stroke_width=1.6,
-        x=20.0,
-        y=-18.0,
+    add_cutout_fx_poly(
+        smug_root, "SmugStarSmall", star4_points(outer_r=9.0, inner_r=2.6), FX_GOLD, x=21.0, y=-19.0, stroke_w=1.5, rim_pad=2.0
     )
 
-    # 4. Tex Avery Shock FX: Twin Lightning Bolts + Sweat Arc + Double-Stroked Hat-Pop Speed Lines
+    # 4. Tex Avery Broadsheet Shock FX: Crosshatched Lightning Cutouts + Engraved Sweat Drops + Paper Speed Strips
     shock_root = ET.SubElement(
         ab,
         "Node",
@@ -780,46 +793,30 @@ def build_cartoon_fx_component(
     sweat_id = sweat_node.get("id")
     assert sweat_id
     drop_pts = [(0.0, -16.0), (9.0, 2.0), (7.0, 12.0), (0.0, 15.0), (-7.0, 12.0), (-9.0, 2.0)]
-    add_polygon_shape(
-        sweat_node, "SweatDropMain", drop_pts, ids, fill_color="FF94D8F8", stroke_color="FF1E1714", stroke_width=2.6
+    add_ellipse_shape(sweat_node, "SweatShine", 3.2, 6.2, ids, x=-2.8, y=2.0, fill_color=FX_PAPER)
+    add_cutout_fx_poly(
+        sweat_node, "SweatDropMain", drop_pts, FX_SLATE_BLUE, stroke_w=1.9, rim_pad=2.4,
+        hatches=[(2.0, 3.0, 6.5, 6.5), (0.5, 7.5, 5.5, 10.5)],
     )
-    add_ellipse_shape(sweat_node, "SweatShine", 3.5, 6.5, ids, x=-2.5, y=2.5, fill_color="FFFFFFFF")
-    mini_drop = [(0.0, -7.0), (4.5, 1.0), (3.2, 6.0), (0.0, 7.5), (-3.2, 6.0), (-4.5, 1.0)]
-    add_polygon_shape(
-        sweat_node, "SweatMini1", mini_drop, ids, fill_color="FF94D8F8", stroke_color="FF1E1714", stroke_width=2.0, x=22.0, y=-18.0
-    )
-    add_polygon_shape(
-        sweat_node, "SweatMini2", mini_drop, ids, fill_color="FF94D8F8", stroke_color="FF1E1714", stroke_width=1.8, x=28.0, y=12.0
-    )
-    bolt_main = [(76.0, -52.0), (102.0, -86.0), (90.0, -80.0), (118.0, -118.0), (88.0, -90.0), (100.0, -90.0)]
-    add_polygon_shape(
-        shock_root, "ShockBoltMain", bolt_main, ids, fill_color="FFF6CC44", stroke_color="FF1E1714", stroke_width=2.6
-    )
-    bolt_side = [(-78.0, -48.0), (-102.0, -78.0), (-90.0, -74.0), (-112.0, -104.0), (-86.0, -80.0), (-96.0, -80.0)]
-    add_polygon_shape(
-        shock_root, "ShockBoltLeft", bolt_side, ids, fill_color="FFF6CC44", stroke_color="FF1E1714", stroke_width=2.4
-    )
-    for idx, (lx, ly0, ly1) in enumerate([(-28.0, -54.0, -86.0), (6.0, -60.0, -96.0), (36.0, -52.0, -84.0)]):
-        add_polygon_shape(
-            shock_root,
-            f"HatPopSpeedCore_{idx}",
-            [(lx, ly0), (lx + 2.0, ly1)],
-            ids,
-            stroke_color="FFFFF0C2",
-            stroke_width=2.4,
-            closed=False,
-        )
-        add_polygon_shape(
-            shock_root,
-            f"HatPopSpeedLine_{idx}",
-            [(lx, ly0), (lx + 2.0, ly1)],
-            ids,
-            stroke_color="FF1E1714",
-            stroke_width=5.4,
-            closed=False,
-        )
+    mini_drop = [(0.0, -7.5), (4.8, 1.0), (3.4, 6.2), (0.0, 7.8), (-3.4, 6.2), (-4.8, 1.0)]
+    add_cutout_fx_poly(sweat_node, "SweatMini1", mini_drop, FX_SLATE_BLUE, x=22.0, y=-18.0, stroke_w=1.6, rim_pad=2.0)
+    add_cutout_fx_poly(sweat_node, "SweatMini2", mini_drop, FX_SLATE_BLUE, x=28.0, y=12.0, stroke_w=1.5, rim_pad=2.0)
 
-    # 5. Deadlock Teakettle Fury: Crimson Anger Vein + Twin Billowing Steam Clouds from BOTH ears!
+    bolt_main = [(76.0, -52.0), (104.0, -86.0), (91.0, -80.0), (120.0, -120.0), (88.0, -90.0), (101.0, -90.0)]
+    add_cutout_fx_poly(
+        shock_root, "ShockBoltMain", bolt_main, FX_GOLD, stroke_w=1.9, rim_pad=2.6,
+        hatches=[(88.0, -72.0, 96.0, -76.0), (94.0, -86.0, 104.0, -92.0)],
+    )
+    bolt_side = [(-78.0, -48.0), (-104.0, -78.0), (-91.0, -74.0), (-114.0, -106.0), (-86.0, -80.0), (-97.0, -80.0)]
+    add_cutout_fx_poly(
+        shock_root, "ShockBoltLeft", bolt_side, FX_GOLD, stroke_w=1.8, rim_pad=2.5,
+        hatches=[(-92.0, -68.0, -84.0, -72.0), (-100.0, -84.0, -92.0, -88.0)],
+    )
+    for idx, (lx, ly0, ly1) in enumerate([(-28.0, -54.0, -88.0), (6.0, -60.0, -98.0), (36.0, -52.0, -86.0)]):
+        strip = [(lx - 2.2, ly0), (lx + 0.2, ly1), (lx + 4.0, ly1), (lx + 2.2, ly0)]
+        add_cutout_fx_poly(shock_root, f"HatPopStrip_{idx}", strip, FX_PAPER, stroke_w=1.5, rim_pad=1.8)
+
+    # 5. Deadlock Broadsheet Fury: Vermilion Woodcut Vein Stamp + Twin Crosshatched Newsprint Steam-Cloud Cutouts!
     anger_root = ET.SubElement(
         ab,
         "Node",
@@ -833,45 +830,41 @@ def build_cartoon_fx_component(
     vein_id = vein_node.get("id")
     assert vein_id
     for idx, pts in enumerate([
-        [(-14.0, -4.5), (-4.5, -4.5), (-4.5, -14.0)],
-        [(14.0, -4.5), (4.5, -4.5), (4.5, -14.0)],
-        [(-14.0, 4.5), (-4.5, 4.5), (-4.5, 14.0)],
-        [(14.0, 4.5), (4.5, 4.5), (4.5, 14.0)],
+        [(-13.5, -4.2), (-4.2, -4.2), (-4.2, -13.5)],
+        [(13.5, -4.2), (4.2, -4.2), (4.2, -13.5)],
+        [(-13.5, 4.2), (-4.2, 4.2), (-4.2, 13.5)],
+        [(13.5, 4.2), (4.2, 4.2), (4.2, 13.5)],
     ]):
-        add_polygon_shape(
-            vein_node, f"VeinArm_{idx}", pts, ids, stroke_color="FFD13026", stroke_width=4.0, closed=False
-        )
+        add_polygon_shape(vein_node, f"VeinArm_{idx}", pts, ids, stroke_color=FX_VERMILION, stroke_width=3.6, closed=False)
+    # Faceted Option A paper scrap & cast shadow backing the vermilion woodcut anger stamp!
+    vein_scrap = [(-17.5, -16.0), (1.0, -18.5), (17.5, -15.0), (18.5, 2.0), (16.5, 17.5), (-2.0, 18.5), (-18.0, 15.5), (-19.0, -1.0)]
+    add_polygon_shape(vein_node, "VeinScrapPaper", vein_scrap, ids, fill_color=FX_PAPER_RIM, stroke_color=FX_SCRAP_EDGE, stroke_width=1.0)
+    add_polygon_shape(vein_node, "VeinScrapShadow", vein_scrap, ids, fill_color=FX_SHADOW, stroke_color=None, x=2.2, y=2.8)
+
+    cloud_big = cloud_puff_points(25.0, 18.0)
+    cloud_small = cloud_puff_points(15.5, 11.5)
+    cloud_hatches_l = [(-14.0, 6.0, -6.0, 12.0), (-6.0, 8.0, 2.0, 14.0), (2.0, 8.0, 10.0, 13.0), (10.0, 6.0, 17.0, 10.5)]
+    cloud_hatches_r = [(-17.0, 6.0, -10.0, 10.5), (-10.0, 8.0, -2.0, 13.0), (-2.0, 8.0, 6.0, 14.0), (6.0, 6.0, 14.0, 12.0)]
+
     steam_l = ET.SubElement(
         anger_root, "Node", {"x": "-92.0", "y": "-18.0", "scaleX": "0.7", "scaleY": "0.7", "name": "SteamLeftNode", "id": ids.next()}
     )
     steam_l_id = steam_l.get("id")
     assert steam_l_id
-    add_polygon_shape(
-        steam_l, "SteamPuffL1", cloud_puff_points(24.0, 17.0), ids, fill_color="FFFFFCF5", stroke_color="FF1E1714", stroke_width=2.8, x=-18.0, y=-12.0
-    )
-    add_polygon_shape(
-        steam_l, "SteamPuffL2", cloud_puff_points(15.0, 11.0), ids, fill_color="FFFFF8EA", stroke_color="FF1E1714", stroke_width=2.4, x=8.0, y=4.0
-    )
-    add_polygon_shape(
-        steam_l, "SteamJetL", [(20.0, 10.0), (4.0, 2.0)], ids, stroke_color="FF1E1714", stroke_width=2.4, closed=False
-    )
+    add_cutout_fx_poly(steam_l, "SteamPuffL1", cloud_big, FX_CLOUD, x=-18.0, y=-12.0, stroke_w=2.0, rim_pad=2.6, hatches=cloud_hatches_l)
+    add_cutout_fx_poly(steam_l, "SteamPuffL2", cloud_small, FX_PAPER, x=8.0, y=4.0, stroke_w=1.8, rim_pad=2.2, hatches=[(-6.0, 4.0, 0.0, 8.0), (1.0, 4.0, 7.0, 7.5)])
+    add_polygon_shape(steam_l, "SteamJetL", [(20.0, 10.0), (4.0, 2.0)], ids, stroke_color=FX_INK, stroke_width=2.0, closed=False)
 
     steam_r = ET.SubElement(
         anger_root, "Node", {"x": "94.0", "y": "-12.0", "scaleX": "0.7", "scaleY": "0.7", "name": "SteamRightNode", "id": ids.next()}
     )
     steam_r_id = steam_r.get("id")
     assert steam_r_id
-    add_polygon_shape(
-        steam_r, "SteamPuffR1", cloud_puff_points(24.0, 17.0), ids, fill_color="FFFFFCF5", stroke_color="FF1E1714", stroke_width=2.8, x=20.0, y=-14.0
-    )
-    add_polygon_shape(
-        steam_r, "SteamPuffR2", cloud_puff_points(15.0, 11.0), ids, fill_color="FFFFF8EA", stroke_color="FF1E1714", stroke_width=2.4, x=-6.0, y=4.0
-    )
-    add_polygon_shape(
-        steam_r, "SteamJetR", [(-18.0, 10.0), (-2.0, 2.0)], ids, stroke_color="FF1E1714", stroke_width=2.4, closed=False
-    )
+    add_cutout_fx_poly(steam_r, "SteamPuffR1", cloud_big, FX_CLOUD, x=20.0, y=-14.0, stroke_w=2.0, rim_pad=2.6, hatches=cloud_hatches_r)
+    add_cutout_fx_poly(steam_r, "SteamPuffR2", cloud_small, FX_PAPER, x=-6.0, y=4.0, stroke_w=1.8, rim_pad=2.2, hatches=[(-7.0, 4.0, -1.0, 7.5), (0.0, 4.0, 6.0, 8.0)])
+    add_polygon_shape(steam_r, "SteamJetR", [(-18.0, 10.0), (-2.0, 2.0)], ids, stroke_color=FX_INK, stroke_width=2.0, closed=False)
 
-    # 6. Defeated Looney Tunes Orbiting 3-Star Dizzy Halo
+    # 6. Defeated Broadsheet Cutout Orbiting 3-Star Dizzy Halo
     dizzy_fx_root = ET.SubElement(
         ab,
         "Node",
@@ -879,47 +872,25 @@ def build_cartoon_fx_component(
     )
     dizzy_fx_id = dizzy_fx_root.get("id")
     assert dizzy_fx_id
-    add_ellipse_shape(
-        dizzy_fx_root,
-        "DizzyOrbitRingCore",
-        142.0,
-        34.0,
-        ids,
-        stroke_color="FFF6D26A",
-        stroke_width=1.8,
-        opacity=0.68,
-    )
-    add_ellipse_shape(
-        dizzy_fx_root,
-        "DizzyOrbitRing",
-        142.0,
-        34.0,
-        ids,
-        stroke_color="FF231A15",
-        stroke_width=3.8,
-        opacity=0.55,
-    )
     halo_star_ids: list[str] = []
     for idx, (r_out, r_in, col) in enumerate([
-        (14.5, 6.2, "FFF6C942"),
-        (12.0, 5.0, "FFFFE899"),
-        (11.0, 4.6, "FFE89B35"),
+        (15.0, 6.4, FX_GOLD),
+        (12.5, 5.2, FX_GOLD_HI),
+        (11.5, 4.8, FX_PAPER),
     ]):
         sn = ET.SubElement(
             dizzy_fx_root, "Node", {"x": "0", "y": "0", "name": f"HaloStar_{idx}", "id": ids.next()}
         )
         halo_star_ids.append(sn.get("id"))  # type: ignore[arg-type]
-        add_polygon_shape(
-            sn,
-            f"HaloStarShape_{idx}",
-            star5_points(outer_r=r_out, inner_r=r_in),
-            ids,
-            fill_color=col,
-            stroke_color="FF1E1714",
-            stroke_width=2.1,
+        add_cutout_fx_poly(
+            sn, f"HaloStarShape_{idx}", star5_points(outer_r=r_out, inner_r=r_in), col, stroke_w=1.8, rim_pad=2.4,
+            hatches=[(-4.0, -1.5, 4.0, 2.5), (-3.0, 3.0, 3.5, -1.5)],
         )
+    # Fine etched double-rule engraving orbit behind the orbiting paper star cutouts
+    add_ellipse_shape(dizzy_fx_root, "DizzyOrbitRingCore", 142.0, 34.0, ids, stroke_color=FX_PAPER, stroke_width=1.4, opacity=0.72)
+    add_ellipse_shape(dizzy_fx_root, "DizzyOrbitRing", 142.0, 34.0, ids, stroke_color=FX_INK, stroke_width=2.6, opacity=0.65)
 
-    # 7. Victorious Crown Sparkles + Celebratory Confetti Arc
+    # 7. Victorious Broadsheet Cutout Crown Stars + Snipped Confetti Scraps
     spark_root = ET.SubElement(
         ab,
         "Node",
@@ -928,29 +899,18 @@ def build_cartoon_fx_component(
     spark_id = spark_root.get("id")
     assert spark_id
     for idx, (sx, sy, rad) in enumerate([
-        (-88.0, 26.0, 14.0),
-        (-36.0, -14.0, 17.5),
-        (36.0, -18.0, 15.5),
-        (92.0, 22.0, 13.5),
+        (-88.0, 26.0, 14.5),
+        (-36.0, -14.0, 18.0),
+        (36.0, -18.0, 16.0),
+        (92.0, 22.0, 14.0),
     ]):
-        add_polygon_shape(
-            spark_root,
-            f"CrownStar_{idx}",
-            star4_points(outer_r=rad, inner_r=rad * 0.30),
-            ids,
-            fill_color="FFF4C23F",
-            stroke_color="FF1E1714",
-            stroke_width=2.1,
-            x=sx,
-            y=sy,
+        add_cutout_fx_poly(
+            spark_root, f"CrownStar_{idx}", star4_points(outer_r=rad, inner_r=rad * 0.32), FX_GOLD if idx % 2 == 0 else FX_GOLD_HI,
+            x=sx, y=sy, stroke_w=1.8, rim_pad=2.4, hatches=[(-3.5, -1.0, 3.5, 1.5)],
         )
-    diamond = [(0.0, -8.0), (6.0, 0.0), (0.0, 8.0), (-6.0, 0.0)]
-    add_polygon_shape(
-        spark_root, "ConfettiRuby", diamond, ids, fill_color="FFD43832", stroke_color="FF1E1714", stroke_width=1.8, x=-64.0, y=-6.0
-    )
-    add_polygon_shape(
-        spark_root, "ConfettiTeal", diamond, ids, fill_color="FF2F947E", stroke_color="FF1E1714", stroke_width=1.8, x=68.0, y=-8.0
-    )
+    diamond = [(0.0, -9.0), (7.0, 0.0), (0.0, 9.0), (-7.0, 0.0)]
+    add_cutout_fx_poly(spark_root, "ConfettiRuby", diamond, FX_VERMILION, x=-64.0, y=-6.0, stroke_w=1.6, rim_pad=2.2)
+    add_cutout_fx_poly(spark_root, "ConfettiTeal", diamond, FX_TEAL, x=68.0, y=-8.0, stroke_w=1.6, rim_pad=2.2)
 
     all_fx = (
         ("speak", speak_id),
@@ -1536,54 +1496,119 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
     from robotic linear triangles to bouncy cubic squash-and-stretch with delayed coat-tail & hat
     follow-through; and tunes PoseLayer cross-fade easing."""
 
-    # 1. pose_speaking (108f loop): 4-shape expressive syllable cycle + persuasive debate gestures!
+    # 1. pose_speaking (108f loop): Big waist-up rhetorical podium gestures clearing the lectern rail!
     pose_spk = find_by_name(candidate_ab, "LinearAnimation", "pose_speaking")
     rewrite_anim_tracks(
         pose_spk,
         candidate_ab,
         108,
         {
-            ("BodyRoot", "y"): [(0, 796.0), (18, 791.0), (36, 798.0), (54, 790.0), (72, 798.0), (90, 791.0), (108, 796.0)],
-            ("BodyRoot", "scaleX"): [(0, 1.02), (18, 0.98), (36, 1.03), (54, 0.97), (72, 1.03), (90, 0.98), (108, 1.02)],
-            ("BodyRoot", "scaleY"): [(0, 0.98), (18, 1.03), (36, 0.97), (54, 1.04), (72, 0.97), (90, 1.03), (108, 0.98)],
-            ("TorsoPivot", "rotation"): [(0, -0.06), (27, 0.06), (54, -0.08), (81, 0.07), (108, -0.06)],
-            ("TorsoTailsBackPivot", "rotation"): [(0, 0.09), (33, -0.09), (60, 0.12), (87, -0.10), (108, 0.09)],
-            ("HeadPivot", "rotation"): [(0, -0.05), (24, 0.08), (48, -0.09), (76, 0.07), (108, -0.05)],
-            ("HatPivot", "rotation"): [(0, 0.06), (30, -0.09), (54, 0.10), (82, -0.08), (108, 0.06)],
-            ("L_Shoulder", "rotation"): [(0, 2.75), (24, 2.25), (48, 2.95), (78, 2.35), (108, 2.75)],
-            ("R_Shoulder", "rotation"): [(0, 0.65), (28, 1.05), (56, 0.42), (84, 0.98), (108, 0.65)],
+            ("BodyRoot", "y"): [(0, 796.0), (18, 788.0), (36, 799.0), (54, 787.0), (72, 799.0), (90, 789.0), (108, 796.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.03), (18, 0.96), (36, 1.04), (54, 0.96), (72, 1.04), (90, 0.97), (108, 1.03)],
+            ("BodyRoot", "scaleY"): [(0, 0.97), (18, 1.04), (36, 0.96), (54, 1.05), (72, 0.96), (90, 1.04), (108, 0.97)],
+            ("TorsoPivot", "rotation"): [(0, -0.10), (27, 0.09), (54, -0.12), (81, 0.10), (108, -0.10)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.14), (33, -0.14), (60, 0.18), (87, -0.15), (108, 0.14)],
+            ("HeadPivot", "rotation"): [(0, -0.09), (24, 0.12), (48, -0.13), (76, 0.11), (108, -0.09)],
+            ("HatPivot", "rotation"): [(0, 0.10), (30, -0.13), (54, 0.14), (82, -0.12), (108, 0.10)],
+            # Emphatic waist-up orator arms chopping & gesturing UPWARD clearly above the debate podium!
+            ("L_Shoulder", "rotation"): [(0, 3.12), (24, 2.52), (48, 3.28), (78, 2.58), (108, 3.12)],
+            ("L_ElbowA", "rotation"): [(0, 0.54), (24, 0.16), (48, 0.68), (78, 0.22), (108, 0.54)],
+            ("L_ElbowB", "rotation"): [(0, 0.44), (24, 0.14), (48, 0.54), (78, 0.18), (108, 0.44)],
+            ("R_Shoulder", "rotation"): [(0, 0.14), (28, 0.72), (56, -0.08), (84, 0.66), (108, 0.14)],
+            ("R_ElbowA", "rotation"): [(0, -0.48), (28, -0.16), (56, -0.64), (84, -0.20), (108, -0.48)],
+            ("R_ElbowB", "rotation"): [(0, -0.40), (28, -0.12), (56, -0.52), (84, -0.16), (108, -0.40)],
         },
         ids,
         mouth_chatter=[
-            (0, "speaking"),    # Wide O-shout vowel (open!)
-            (9, "smug"),        # Clipped consonant pinch (closed!)
-            (18, "shocked"),    # Exclamatory wide open O!
-            (27, "smug"),       # Clipped consonant pinch (closed!)
-            (36, "victorious"), # Dramatic emphatic cackle (open!)
-            (45, "idle"),       # Snappy closed toothy grin
-            (54, "speaking"),   # Wide O-shout vowel (open!)
-            (63, "smug"),       # Clipped consonant pinch (closed!)
-            (72, "shocked"),    # Exclamatory wide open O!
-            (81, "idle"),       # Closed grin beat
-            (90, "victorious"), # Emphatic closing cackle (open!)
-            (99, "smug"),       # Tight closing pinch before loop
+            (0, "speaking"),
+            (9, "smug"),
+            (18, "shocked"),
+            (27, "smug"),
+            (36, "victorious"),
+            (45, "idle"),
+            (54, "speaking"),
+            (63, "smug"),
+            (72, "shocked"),
+            (81, "idle"),
+            (90, "victorious"),
+            (99, "smug"),
         ],
     )
 
-    # 2. pose_victorious (96f loop): 3-shape laughing cackle + triumphant arm-pump & coat-tail swing!
+    # 1b. pose_smug (72f loop — upgraded from 1f static!): aristocratic waist-up swagger — right hand akimbo on hip, left hand dismissive wave!
+    pose_smg = find_by_name(candidate_ab, "LinearAnimation", "pose_smug")
+    rewrite_anim_tracks(
+        pose_smg,
+        candidate_ab,
+        72,
+        {
+            ("BodyRoot", "x"): [(0, 2.0), (36, 8.0), (72, 2.0)],
+            ("BodyRoot", "y"): [(0, 796.0), (36, 792.0), (72, 796.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.02), (36, 1.05), (72, 1.02)],
+            ("BodyRoot", "scaleY"): [(0, 0.99), (36, 0.97), (72, 0.99)],
+            ("TorsoPivot", "rotation"): [(0, 0.10), (36, 0.16), (72, 0.10)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, -0.13), (42, -0.20), (72, -0.13)],
+            ("HeadPivot", "rotation"): [(0, -0.09), (36, -0.15), (72, -0.09)],
+            ("HatPivot", "y"): [(0, -95.0), (36, -96.5), (72, -95.0)],
+            ("HatPivot", "rotation"): [(0, 0.05), (40, 0.12), (72, 0.05)],
+            # Left arm raised in jaunty "oh please" aristocratic flourish; right arm neatly cocked akimbo on hip!
+            ("L_Shoulder", "rotation"): [(0, 2.86), (36, 3.06), (72, 2.86)],
+            ("L_ElbowA", "rotation"): [(0, 0.56), (36, 0.78), (72, 0.56)],
+            ("L_ElbowB", "rotation"): [(0, 0.46), (36, 0.64), (72, 0.46)],
+            ("R_Shoulder", "rotation"): [(0, 0.60), (36, 0.50), (72, 0.60)],
+            ("R_ElbowA", "rotation"): [(0, 0.70), (36, 0.78), (72, 0.70)],
+            ("R_ElbowB", "rotation"): [(0, 0.66), (36, 0.74), (72, 0.66)],
+        },
+        ids,
+        cubic=(0.28, 0.0, 0.62, 1.0),
+    )
+
+    # 1c. pose_shocked (48f loop — upgraded from 1f static!): classic silent-film hands-up recoil, keeping hat & claws cleanly inside artboard!
+    pose_shk = find_by_name(candidate_ab, "LinearAnimation", "pose_shocked")
+    rewrite_anim_tracks(
+        pose_shk,
+        candidate_ab,
+        48,
+        {
+            ("BodyRoot", "x"): [(0, -14.0), (12, -20.0), (24, -10.0), (36, -18.0), (48, -14.0)],
+            ("BodyRoot", "y"): [(0, 806.0), (12, 796.0), (24, 808.0), (36, 798.0), (48, 806.0)],
+            ("BodyRoot", "scaleX"): [(0, 0.96), (12, 0.93), (24, 0.98), (36, 0.94), (48, 0.96)],
+            ("BodyRoot", "scaleY"): [(0, 1.04), (12, 1.07), (24, 1.02), (36, 1.06), (48, 1.04)],
+            ("TorsoPivot", "rotation"): [(0, 0.10), (12, 0.15), (24, 0.08), (36, 0.13), (48, 0.10)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, -0.18), (16, -0.26), (30, -0.14), (48, -0.18)],
+            ("HeadPivot", "rotation"): [(0, 0.08), (12, 0.13), (24, 0.05), (36, 0.11), (48, 0.08)],
+            ("HatPivot", "y"): [(0, -110.0), (12, -116.0), (24, -108.0), (36, -114.0), (48, -110.0)],
+            ("HatPivot", "rotation"): [(0, 0.14), (12, 0.22), (24, 0.12), (36, 0.20), (48, 0.14)],
+            # BOTH arms bent UP beside the cheeks ("MY WORD!") — huge waist-up readability & zero edge clip!
+            ("L_Shoulder", "rotation"): [(0, 3.04), (12, 3.20), (24, 2.96), (36, 3.16), (48, 3.04)],
+            ("L_ElbowA", "rotation"): [(0, 0.72), (12, 0.84), (24, 0.64), (36, 0.80), (48, 0.72)],
+            ("L_ElbowB", "rotation"): [(0, 0.62), (12, 0.72), (24, 0.54), (36, 0.68), (48, 0.62)],
+            ("R_Shoulder", "rotation"): [(0, 0.10), (12, -0.06), (24, 0.18), (36, -0.02), (48, 0.10)],
+            ("R_ElbowA", "rotation"): [(0, -0.72), (12, -0.84), (24, -0.64), (36, -0.80), (48, -0.72)],
+            ("R_ElbowB", "rotation"): [(0, -0.62), (12, -0.72), (24, -0.54), (36, -0.68), (48, -0.62)],
+        },
+        ids,
+        cubic=(0.14, 0.0, 0.26, 1.0),
+    )
+
+    # 2. pose_victorious (96f loop): triumphant waist-up sky-high arm pumps & proud chest bounce!
     pose_vic = find_by_name(candidate_ab, "LinearAnimation", "pose_victorious")
     rewrite_anim_tracks(
         pose_vic,
         candidate_ab,
         96,
         {
-            ("BodyRoot", "y"): [(0, 796.0), (16, 784.0), (32, 798.0), (48, 782.0), (64, 798.0), (80, 785.0), (96, 796.0)],
-            ("BodyRoot", "scaleX"): [(0, 1.04), (16, 0.95), (32, 1.05), (48, 0.94), (64, 1.05), (80, 0.95), (96, 1.04)],
+            ("BodyRoot", "y"): [(0, 796.0), (16, 782.0), (32, 799.0), (48, 780.0), (64, 799.0), (80, 783.0), (96, 796.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.04), (16, 0.94), (32, 1.05), (48, 0.93), (64, 1.05), (80, 0.94), (96, 1.04)],
             ("BodyRoot", "scaleY"): [(0, 0.96), (16, 1.06), (32, 0.95), (48, 1.07), (64, 0.95), (80, 1.06), (96, 0.96)],
-            ("TorsoPivot", "rotation"): [(0, -0.08), (24, 0.08), (48, -0.10), (72, 0.09), (96, -0.08)],
-            ("TorsoTailsBackPivot", "rotation"): [(0, 0.14), (30, -0.14), (54, 0.18), (78, -0.16), (96, 0.14)],
-            ("L_Shoulder", "rotation"): [(0, 3.15), (24, 2.82), (48, 3.24), (72, 2.86), (96, 3.15)],
-            ("R_Shoulder", "rotation"): [(0, -0.25), (24, 0.18), (48, -0.34), (72, 0.15), (96, -0.25)],
+            ("TorsoPivot", "rotation"): [(0, -0.09), (24, 0.09), (48, -0.12), (72, 0.10), (96, -0.09)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.16), (30, -0.16), (54, 0.20), (78, -0.18), (96, 0.16)],
+            ("L_Shoulder", "rotation"): [(0, 3.24), (24, 2.94), (48, 3.36), (72, 2.96), (96, 3.24)],
+            ("L_ElbowA", "rotation"): [(0, 0.56), (24, 0.72), (48, 0.48), (72, 0.68), (96, 0.56)],
+            ("L_ElbowB", "rotation"): [(0, 0.48), (24, 0.62), (48, 0.42), (72, 0.58), (96, 0.48)],
+            ("R_Shoulder", "rotation"): [(0, -0.14), (24, 0.18), (48, -0.26), (72, 0.16), (96, -0.14)],
+            ("R_ElbowA", "rotation"): [(0, -0.56), (24, -0.72), (48, -0.48), (72, -0.68), (96, -0.56)],
+            ("R_ElbowB", "rotation"): [(0, -0.48), (24, -0.62), (48, -0.42), (72, -0.58), (96, -0.48)],
         },
         ids,
         mouth_chatter=[
@@ -1597,21 +1622,26 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
         ],
     )
 
-    # 3. pose_deadlock (48f loop): boiling clenched-teeth grimace + furious trembling chest puff!
+    # 3. pose_deadlock (48f loop): boiling waist-up teakettle fury — clenched akimbo shoulders shaking!
     pose_dlk = find_by_name(candidate_ab, "LinearAnimation", "pose_deadlock")
     rewrite_anim_tracks(
         pose_dlk,
         candidate_ab,
         48,
         {
-            ("BodyRoot", "y"): [(0, 810.0), (12, 815.0), (24, 807.0), (36, 814.0), (48, 810.0)],
-            ("BodyRoot", "scaleX"): [(0, 1.04), (12, 1.08), (24, 1.01), (36, 1.07), (48, 1.04)],
-            ("BodyRoot", "scaleY"): [(0, 0.97), (12, 0.93), (24, 1.01), (36, 0.94), (48, 0.97)],
-            ("TorsoPivot", "rotation"): [(0, -0.05), (8, 0.04), (16, -0.06), (24, 0.05), (32, -0.06), (40, 0.04), (48, -0.05)],
-            ("TorsoTailsBackPivot", "rotation"): [(0, 0.07), (12, -0.06), (24, 0.09), (36, -0.07), (48, 0.07)],
-            ("HeadPivot", "rotation"): [(0, 0.05), (12, -0.04), (24, 0.06), (36, -0.05), (48, 0.05)],
-            ("L_Shoulder", "rotation"): [(0, 2.63), (12, 2.52), (24, 2.70), (36, 2.54), (48, 2.63)],
-            ("R_Shoulder", "rotation"): [(0, 0.51), (12, 0.62), (24, 0.44), (36, 0.60), (48, 0.51)],
+            ("BodyRoot", "y"): [(0, 808.0), (12, 814.0), (24, 805.0), (36, 813.0), (48, 808.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.07), (12, 1.12), (24, 1.04), (36, 1.11), (48, 1.07)],
+            ("BodyRoot", "scaleY"): [(0, 0.94), (12, 0.90), (24, 0.98), (36, 0.91), (48, 0.94)],
+            ("TorsoPivot", "rotation"): [(0, -0.09), (8, 0.07), (16, -0.10), (24, 0.08), (32, -0.10), (40, 0.07), (48, -0.09)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.12), (12, -0.10), (24, 0.14), (36, -0.11), (48, 0.12)],
+            ("HeadPivot", "rotation"): [(0, 0.08), (12, -0.07), (24, 0.09), (36, -0.08), (48, 0.08)],
+            # Iconic boiling fists-on-hips shaking furiously above the debate podium rail!
+            ("L_Shoulder", "rotation"): [(0, 2.74), (12, 2.58), (24, 2.84), (36, 2.60), (48, 2.74)],
+            ("L_ElbowA", "rotation"): [(0, -0.76), (12, -0.84), (24, -0.72), (36, -0.82), (48, -0.76)],
+            ("L_ElbowB", "rotation"): [(0, -0.74), (12, -0.80), (24, -0.70), (36, -0.78), (48, -0.74)],
+            ("R_Shoulder", "rotation"): [(0, 0.42), (12, 0.58), (24, 0.32), (36, 0.56), (48, 0.42)],
+            ("R_ElbowA", "rotation"): [(0, 0.76), (12, 0.84), (24, 0.72), (36, 0.82), (48, 0.76)],
+            ("R_ElbowB", "rotation"): [(0, 0.74), (12, 0.80), (24, 0.70), (36, 0.78), (48, 0.74)],
         },
         ids,
         mouth_chatter=[(0, "deadlock"), (20, "deadlock"), (24, "deadlock"), (48, "deadlock")],
@@ -2053,11 +2083,10 @@ def main(paper_mode: str = "subtle") -> None:
 
     hat_pivot_pose_targets: dict[str, dict[str, list[tuple[int, float]]]] = {
         "pose_idle": {"x": [(0, 0.0)], "y": [(0, -94.0)], "rotation": [(0, 0.020)]},
-        "pose_smug": {"x": [(0, 2.0)], "y": [(0, -95.0)], "rotation": [(0, 0.040)]},
         "pose_victorious": {"x": [(0, 0.0), (96, 0.0)], "y": [(0, -98.0), (96, -98.0)], "rotation": [(0, 0.050), (96, 0.050)]},
         "pose_deadlock": {"x": [(0, 0.0), (48, 0.0)], "y": [(0, -96.0), (48, -96.0)], "rotation": [(0, 0.020), (48, 0.020)]},
         "pose_defeated": {"x": [(0, -4.0), (96, -4.0)], "y": [(0, -92.0), (52, -88.0), (96, -92.0)], "rotation": [(0, -0.090), (52, -0.140), (96, -0.090)]},
-        "pose_shocked": {"x": [(0, 8.0)], "y": [(0, -152.0)], "rotation": [(0, -0.220)]},
+        "pose_shocked": {"x": [(0, 4.0), (48, 4.0)], "y": [(0, -110.0), (12, -116.0), (24, -108.0), (36, -114.0), (48, -110.0)], "rotation": [(0, 0.140), (12, 0.220), (24, 0.120), (36, 0.200), (48, 0.140)]},
     }
     for pname, prop_tracks in hat_pivot_pose_targets.items():
         pa = find_by_name(candidate_ab, "LinearAnimation", pname)
@@ -2253,25 +2282,25 @@ def main(paper_mode: str = "subtle") -> None:
         [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
         [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
     )
-    # Sustained shocked pose: hat & glasses leap UP (-52px / -76px) cleanly ABOVE bulging eyes & brows!
+    # Sustained shocked pose: hat hovers cleanly inside artboard & glasses leap cleanly ABOVE brows/eyes (even tilted pince-nez + dangling chain!)
     acc_shocked_hold = make_acc_anim(
         "looney_acc_shocked", 42, "oneShot",
-        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -56.0, "cubic", (0.4, 0, 0.6, 1)), (16, -50.0, "cubic", (0.7, 0, 0.9, 1)), (26, -32.0, "elastic", (1, 1.05, 0.34)), (42, -32.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.28, "cubic", (0.4, 0, 0.6, 1)), (16, 0.24, "cubic", (0.6, 0, 0.8, 1)), (26, 0.16, "elastic", (1, 0.95, 0.34)), (42, 0.16, "linear", None)],
-        [(0, 0.86, "cubic", (0.1, 0, 0.2, 1)), (10, 1.16, "cubic", (0.4, 0, 0.6, 1)), (26, 1.02, "elastic", (1, 1.0, 0.34)), (42, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -78.0, "cubic", (0.1, 0, 0.2, 1)), (16, -74.0, "cubic", (0.4, 0, 0.6, 1)), (28, -68.0, "elastic", (1, 1.05, 0.34)), (42, -68.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.26, "cubic", (0.4, 0, 0.6, 1)), (16, 0.22, "cubic", (0.6, 0, 0.8, 1)), (28, 0.18, "elastic", (1, 0.95, 0.34)), (42, 0.18, "linear", None)],
+        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -54.0, "cubic", (0.4, 0, 0.6, 1)), (16, -48.0, "cubic", (0.7, 0, 0.9, 1)), (26, -38.0, "elastic", (1, 1.05, 0.34)), (42, -38.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.22, "cubic", (0.4, 0, 0.6, 1)), (16, 0.18, "cubic", (0.6, 0, 0.8, 1)), (26, 0.14, "elastic", (1, 0.95, 0.34)), (42, 0.14, "linear", None)],
+        [(0, 0.88, "cubic", (0.1, 0, 0.2, 1)), (10, 1.12, "cubic", (0.4, 0, 0.6, 1)), (26, 1.02, "elastic", (1, 1.0, 0.34)), (42, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -152.0, "cubic", (0.1, 0, 0.2, 1)), (16, -146.0, "cubic", (0.4, 0, 0.6, 1)), (28, -140.0, "elastic", (1, 1.05, 0.34)), (42, -140.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.26, "cubic", (0.4, 0, 0.6, 1)), (16, -0.22, "cubic", (0.6, 0, 0.8, 1)), (28, -0.20, "elastic", (1, 0.95, 0.34)), (42, -0.20, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -9.0, "elastic", (1, 1.1, 0.30)), (32, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.16, "elastic", (1, 1.0, 0.30)), (32, 0.0, "linear", None)],
     )
-    # One-shot loseWince trigger: pops hat & glasses UP (-56px / -78px) and snaps back cleanly to neutral!
+    # One-shot loseWince trigger: pops hat & glasses cleanly ABOVE brows and snaps back to neutral!
     acc_pop = make_acc_anim(
         "looney_acc_pop", 42, "oneShot",
-        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -56.0, "cubic", (0.4, 0, 0.6, 1)), (16, -50.0, "cubic", (0.7, 0, 0.9, 1)), (24, 5.0, "elastic", (1, 1.15, 0.30)), (42, 0.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.28, "cubic", (0.4, 0, 0.6, 1)), (16, 0.24, "cubic", (0.6, 0, 0.8, 1)), (24, -0.08, "elastic", (1, 1.0, 0.32)), (42, 0.0, "linear", None)],
-        [(0, 0.86, "cubic", (0.1, 0, 0.2, 1)), (10, 1.16, "cubic", (0.4, 0, 0.6, 1)), (24, 0.84, "elastic", (1, 1.1, 0.32)), (42, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -78.0, "cubic", (0.1, 0, 0.2, 1)), (16, -74.0, "cubic", (0.4, 0, 0.6, 1)), (26, 3.0, "elastic", (1, 1.05, 0.34)), (42, 0.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.26, "cubic", (0.4, 0, 0.6, 1)), (16, 0.22, "cubic", (0.6, 0, 0.8, 1)), (26, -0.06, "elastic", (1, 0.95, 0.34)), (42, 0.0, "linear", None)],
+        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -54.0, "cubic", (0.4, 0, 0.6, 1)), (16, -48.0, "cubic", (0.7, 0, 0.9, 1)), (24, 5.0, "elastic", (1, 1.15, 0.30)), (42, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.22, "cubic", (0.4, 0, 0.6, 1)), (16, 0.18, "cubic", (0.6, 0, 0.8, 1)), (24, -0.08, "elastic", (1, 1.0, 0.32)), (42, 0.0, "linear", None)],
+        [(0, 0.88, "cubic", (0.1, 0, 0.2, 1)), (10, 1.12, "cubic", (0.4, 0, 0.6, 1)), (24, 0.84, "elastic", (1, 1.1, 0.32)), (42, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -152.0, "cubic", (0.1, 0, 0.2, 1)), (16, -146.0, "cubic", (0.4, 0, 0.6, 1)), (26, 3.0, "elastic", (1, 1.05, 0.34)), (42, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.26, "cubic", (0.4, 0, 0.6, 1)), (16, -0.22, "cubic", (0.6, 0, 0.8, 1)), (26, 0.06, "elastic", (1, 0.95, 0.34)), (42, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -9.0, "elastic", (1, 1.1, 0.30)), (32, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.16, "elastic", (1, 1.0, 0.30)), (32, 0.0, "linear", None)],
     )

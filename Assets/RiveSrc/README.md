@@ -9,7 +9,7 @@ mouths**, 9 body/wearable slots, eroded Moore-neighbor concave dual Base + Shadi
 unified tactile broadsheet newsprint finish (`Option A / subtle`), live `<TransformConstraint>`
 antique brass split-pin joint hardware, Pass #1 items, alive-on-stage idle micro-life, and a
 reusable Looney Tunes cartoon face & FX engine inside a single `< 5 MB` file (`candidate.riv`,
-~1.50 MB):
+~1.54 MB):
 
 - `candidate/rig_manifest.json` (schema v9), `candidate/apply_broadsheet_finish.py`,
   `candidate/compile_modular_head_v8.py`, and `candidate/compile_vector_face_v9.py` declare and
@@ -32,24 +32,30 @@ reusable Looney Tunes cartoon face & FX engine inside a single `< 5 MB` file (`c
     sclera masks, live `gazeX`/`gazeY` pupils, squash-and-stretch blink lids, multi-stroke editorial
     brows, smug half-lids, shocked pinprick double-take, deadlock rage glare, victorious spinning
     golden stars, defeated rolling teardrop, and 120 BPM dancing cheeky wink.
-  - `MouthSpeechLayer`, `MouthClearanceLayer`, `BeakSpeechLayer`, and `EarLifeLayer`: drive clipped
-    Terry-Gilliam split-jaw vector mouths (top-anchored bounded throat cavities with zero leak +
-    antique brass jaw-hinge pins), automatically hide standalone mouths when a `full_beak`
-    (`vulture_beak`) is equipped while pivoting its paper-grained crosshatched lower mandible around
-    a brass beak-hinge brad, and give all 8 L/R ear pairs behind-skull idle twitches, victorious
-    perk-ups, and defeated droops without breaking hat brims.
+  - `MouthSpeechLayer`, `MouthClearanceLayer`, `BeakSpeechLayer`, `EarLifeLayer`, and
+    `NoseLifeLayer`: drive clipped Terry-Gilliam split-jaw vector mouths (top-anchored bounded
+    throat cavities with zero leak + hinged crosshatched paper chin-flaps pivoting around antique
+    brass cheek brads + rising 1920s cutout cigar smoke puffs), automatically hide standalone mouths
+    when a `full_beak` (`vulture_beak`) is equipped while pivoting its paper-grained crosshatched
+    lower mandible around a brass beak-hinge brad, drive 7-state reaction ears across all 8 L/R ear
+    pairs (`still`, `idle`, `shock` perk, `pinback` deadlock fury, `perk` victorious, `droop`
+    defeated, `dance` 120 BPM flip-flop bounce), and animate independent nose flourishes
+    (`elephant_trunk` curl/lift, `gramophone_horn` rattle, snout sniff twitch).
   - Live Antique Brass Split-Pin Hardware & Rigid Pin-Pivot Motion: 12 antique brass split-pin brads
     mounted directly onto live arm/leg bones (`R/L_Shoulder`, `ElbowA`, `Wrist`, `Hip`, `KneeA`,
     `Ankle`) via `<TransformConstraint targetId="..." strength="1.0"/>` plus neck collar, jaw hinge,
-    and beak hinge pins, paired with snappy rigid-cardboard rotational easings (`0.14, 0, 0.24, 1`).
-  - `CartoonFXComponent`: front-of-hat `FXSpeciesOffset` comic FX (`fx_speaking`, `fx_shout`,
-    `fx_smug`, `fx_shock`, `fx_anger` twin teakettle steam clouds, `fx_dizzy` orbiting 3-star halo,
-    `fx_spark` crown confetti).
+    and beak hinge pins with layered paper-joint cast shadows, paired with snappy cardboard
+    stop-motion rotational easings (`0.10, 0, 0.20, 1`).
+  - `CartoonFXComponent`: front-of-hat `FXSpeciesOffset` 1920s broadsheet cutout comic FX
+    (`fx_speaking`, `fx_shout`, `fx_smug`, `fx_shock`, `fx_anger` crosshatched newsprint steam
+    clouds & woodcut vein scrap, `fx_dizzy` crosshatched orbiting 3-star halo, `fx_spark` broadsheet
+    confetti crown) with 2px Option A paper rims and cast shadows.
   - `SpeciesIdleLayer`: disjoint alive-on-stage idle micro-life active strictly when
-    `pose == idle && reduceMotion == false` (Boar breathing weight shift & claw fidget, Vulture
-    inquisitive head-cock & wing-feather ruffle, Octopus 4-bone progressive S-curve tentacle
-    undulation, Elephant regal sway & trunk bob), cleanly halted via an empty neutral state on
-    non-idle poses or Reduce Motion.
+    `pose == idle && reduceMotion == false` across all 6 head domes (Boar breathing weight shift &
+    claw fidget, Vulture inquisitive head-cock & wing-feather ruffle, Octopus 4-bone progressive
+    S-curve tentacle undulation, Elephant regal sway & trunk bob, Human pompous chin-lift & lapel
+    pat, Equine spirited head-toss snort), cleanly halted via an empty neutral state on non-idle
+    poses or Reduce Motion.
   - Profile-driven composable conditional clearance layers (`EyewearClearanceLayer`,
     `HatBrimClearanceLayer`, `HairHatFitLayer`, `FXHatClearanceLayer`): opaque shades slide down
     on `smug` for peek-over side-eye, push up onto the forehead on `victorious`/`deadlock` to
@@ -63,8 +69,9 @@ reusable Looney Tunes cartoon face & FX engine inside a single `< 5 MB` file (`c
     `VaudevilleCaneLayer`, `CampaignGavelProp` / `CampaignGavelLayer`), plus smooth 165ms/95ms
     `PoseLayer` cross-fade transitions across all 15 customizable emotes.
 - `candidate/scene.rml` holds the full compiled RML (3 artboards: `Candidate` host + reusable
-  `LooneyEyesComponent` + reusable `CartoonFXComponent`, 30 disjoint state machine layers, shared
-  5-bone limb chains, eroded concave inset custom color tinting, and 15 customizable emotes).
+  `LooneyEyesComponent` + reusable `CartoonFXComponent`, 31 disjoint state machine layers, shared
+  5-bone limb chains, eroded concave inset custom color tinting, waist-up theatrical debate poses,
+  and 15 customizable emotes).
 - `candidate/assets/` holds the 94 deduplicated Option A broadsheet-finished WebP sprites (including
   `v9_paper_grain.webp`).
 - `candidate/rive.yaml` names the artboard and Studio workspace file binding.

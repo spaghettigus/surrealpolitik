@@ -244,16 +244,17 @@ public struct PassHubView: View {
               .padding(.horizontal, isCompactSE ? 10 : 12)
               .frame(minHeight: theme.metrics.minTapTarget)
               .background(
-                isViewed ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
+                isViewed ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
                 in: RoundedRectangle(cornerRadius: 12)
               )
               .overlay {
                 RoundedRectangle(cornerRadius: 12)
                   .stroke(
-                    isViewed ? theme.palette.hudEspresso : theme.palette.hairline,
-                    lineWidth: isViewed ? 1.6 : 1
+                    isViewed ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+                    lineWidth: isViewed ? 2.0 : 1
                   )
               }
+              .shadow(color: .black.opacity(isViewed ? 0.12 : 0.0), radius: 3, y: 1.5)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("pass.library.\(seasonId)")

@@ -162,9 +162,10 @@ public struct CustomizerView: View {
               )
 
               ZStack(alignment: .bottom) {
+                // Full-width stage apron IN FRONT OF the tucked-back curtains so floorboards & podiums ground cleanly
                 StageFloorBand(
-                  height: isRegular ? 58 : 42,
-                  horizontalInset: theme.curtainWidth(for: .customizer, containerWidth: w),
+                  height: isRegular ? 58 : 44,
+                  horizontalInset: 0,
                   stageThemeId: activeStage.resolvedThemeForRendering.id,
                   isFootlightsEnabled: activeStage.resolvedLightingForRendering.id
                     == StageCatalog.gildedFootlightsId,
@@ -191,10 +192,10 @@ public struct CustomizerView: View {
                 if selectedSection == .stage {
                   StagePodiumView(
                     podiumId: activeStage.resolvedPodiumForRendering.id,
-                    height: max(68, avatarH * 0.36)
+                    height: max(84, avatarH * 0.42)
                   )
-                  .padding(.trailing, isRegular ? 54 : (isCompactSE ? 18 : 26))
-                  .padding(.bottom, isRegular ? 14 : 6)
+                  .padding(.trailing, isRegular ? 48 : (isCompactSE ? 14 : 20))
+                  .padding(.bottom, isRegular ? 12 : 4)
                   .transition(.opacity)
                 }
               }
@@ -386,20 +387,24 @@ public struct CustomizerView: View {
         } label: {
           Text(section.title)
             .font(theme.typography.sliceMeta)
-            .foregroundStyle(isSelected ? theme.palette.inkOnDark : theme.palette.inkPrimary)
+            .foregroundStyle(
+              isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
+            )
             .lineLimit(1)
             .minimumScaleFactor(0.82)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
             .background(
-              isSelected ? theme.palette.hudEspresso : theme.palette.vellumElevated,
+              isSelected
+                ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
               in: Capsule()
             )
             .overlay {
               Capsule().stroke(
-                isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-                lineWidth: theme.metrics.hairlineWidth
+                isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+                lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
               )
             }
+            .shadow(color: .black.opacity(isSelected ? 0.14 : 0.0), radius: 4, y: 2)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("customizer.tab.\(section.rawValue)")
@@ -428,7 +433,9 @@ public struct CustomizerView: View {
               HStack(spacing: 5) {
                 Text(LeagueViewModel.slotDisplayName(slot))
                   .font(theme.typography.jewelBadge)
-                  .foregroundStyle(isSelected ? theme.palette.inkOnDark : theme.palette.inkPrimary)
+                  .foregroundStyle(
+                    isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
+                  )
                   .lineLimit(1)
 
                 if let customRGB {
@@ -437,7 +444,8 @@ public struct CustomizerView: View {
                     .frame(width: 8, height: 8)
                     .overlay(
                       Circle().stroke(
-                        isSelected ? theme.palette.inkOnDark : theme.palette.hairline,
+                        isSelected
+                          ? theme.palette.controlSelectedTabInk : theme.palette.hairline,
                         lineWidth: 1
                       )
                     )
@@ -447,15 +455,17 @@ public struct CustomizerView: View {
               .padding(.horizontal, 12)
               .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
               .background(
-                isSelected ? theme.palette.hudEspresso : theme.palette.vellumElevated,
+                isSelected
+                  ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
                 in: Capsule()
               )
               .overlay {
                 Capsule().stroke(
-                  isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-                  lineWidth: theme.metrics.hairlineWidth
+                  isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+                  lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
                 )
               }
+              .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
               .overlay(alignment: .topTrailing) {
                 if hasLockedPreview {
                   Circle()
@@ -565,16 +575,17 @@ public struct CustomizerView: View {
       .padding(.bottom, 4)
       .frame(maxWidth: .infinity, minHeight: 54)
       .background(
-        isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
+        isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
         in: RoundedRectangle(cornerRadius: 12)
       )
       .overlay {
         RoundedRectangle(cornerRadius: 12)
           .stroke(
-            isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-            lineWidth: isSelected ? 1.8 : theme.metrics.hairlineWidth
+            isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+            lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
           )
       }
+      .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
       .overlay(alignment: .topTrailing) {
         if let badgeText {
           Text(badgeText)
@@ -900,19 +911,23 @@ public struct CustomizerView: View {
         } label: {
           Text(LeagueViewModel.emoteSlotDisplayName(slot))
             .font(theme.typography.jewelBadge)
-            .foregroundStyle(isSelected ? theme.palette.inkOnDark : theme.palette.inkPrimary)
+            .foregroundStyle(
+              isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
+            )
             .lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
             .background(
-              isSelected ? theme.palette.hudEspresso : theme.palette.vellumElevated,
+              isSelected
+                ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
               in: Capsule()
             )
             .overlay {
               Capsule().stroke(
-                isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-                lineWidth: theme.metrics.hairlineWidth
+                isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+                lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
               )
             }
+            .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
             .overlay(alignment: .topTrailing) {
               if hasLockedPreview {
                 Circle()
@@ -983,16 +998,17 @@ public struct CustomizerView: View {
       .padding(.bottom, 8)
       .frame(maxWidth: .infinity, minHeight: 74)
       .background(
-        isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
+        isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
         in: RoundedRectangle(cornerRadius: 12)
       )
       .overlay {
         RoundedRectangle(cornerRadius: 12)
           .stroke(
-            isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-            lineWidth: isSelected ? 1.8 : theme.metrics.hairlineWidth
+            isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+            lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
           )
       }
+      .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
       .overlay(alignment: .topTrailing) {
         if let badgeText {
           Text(badgeText)
@@ -1137,16 +1153,18 @@ public struct CustomizerView: View {
               .padding(.bottom, 4)
               .frame(maxWidth: .infinity, minHeight: 50)
               .background(
-                isExactMatch ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
+                isExactMatch
+                  ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
                 in: RoundedRectangle(cornerRadius: 12)
               )
               .overlay {
                 RoundedRectangle(cornerRadius: 12)
                   .stroke(
-                    isExactMatch ? theme.palette.hudEspresso : theme.palette.hairline,
-                    lineWidth: isExactMatch ? 1.8 : theme.metrics.hairlineWidth
+                    isExactMatch ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+                    lineWidth: isExactMatch ? 2.0 : theme.metrics.hairlineWidth
                   )
               }
+              .shadow(color: .black.opacity(isExactMatch ? 0.12 : 0.0), radius: 3, y: 1.5)
               .overlay(alignment: .topTrailing) {
                 if let badgeText {
                   Text(badgeText)
@@ -1476,19 +1494,22 @@ public struct CustomizerView: View {
     } label: {
       Text(title)
         .font(theme.typography.jewelBadge)
-        .foregroundStyle(isSelected ? theme.palette.inkOnDark : theme.palette.inkPrimary)
+        .foregroundStyle(
+          isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
+        )
         .lineLimit(1)
         .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
         .background(
-          isSelected ? theme.palette.hudEspresso : theme.palette.vellumSheet,
+          isSelected ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
           in: Capsule()
         )
         .overlay(
           Capsule().stroke(
-            isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-            lineWidth: theme.metrics.hairlineWidth
+            isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+            lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
           )
         )
+        .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier(
@@ -1556,16 +1577,17 @@ public struct CustomizerView: View {
               .padding(.bottom, 4)
               .frame(maxWidth: .infinity, minHeight: 50)
               .background(
-                isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
+                isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
                 in: RoundedRectangle(cornerRadius: 12)
               )
               .overlay {
                 RoundedRectangle(cornerRadius: 12)
                   .stroke(
-                    isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-                    lineWidth: isSelected ? 1.8 : theme.metrics.hairlineWidth
+                    isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+                    lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
                   )
               }
+              .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
               .overlay(alignment: .topTrailing) {
                 if let badgeText {
                   Text(badgeText)
@@ -1683,16 +1705,17 @@ public struct CustomizerView: View {
               }
             }
             .background(
-              isSelected ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
+              isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill,
               in: RoundedRectangle(cornerRadius: 12)
             )
             .overlay {
               RoundedRectangle(cornerRadius: 12)
                 .stroke(
-                  isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-                  lineWidth: isSelected ? 1.8 : theme.metrics.hairlineWidth
+                  isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+                  lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
                 )
             }
+            .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
             .overlay(alignment: .topTrailing) {
               if useCornerMark, let badgeText {
                 Text(badgeText)

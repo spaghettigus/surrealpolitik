@@ -61,6 +61,13 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let gaslightBeamEmerald: Color
     public let gaslightMoteChampagne: Color
 
+    // Interactive control elevation tokens: quiet recessed inactive -> bright lifted selected (strict WCAG AAA)
+    public let controlInactiveFill: Color
+    public let controlSelectedFill: Color
+    public let controlSelectedTabFill: Color
+    public let controlSelectedTabInk: Color
+    public let controlSelectedBorder: Color
+
     // Editorial iOS chrome (headers, sheets, pills, primary CTAs, typography)
     public let vellumSheet: Color
     public let vellumElevated: Color
@@ -102,7 +109,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       oppCobalt: Color(red: 0.082, green: 0.247, blue: 0.722),
       oppCobaltDeep: Color(red: 0.063, green: 0.180, blue: 0.541),
       oppCobaltSurface: Color(red: 0.933, green: 0.957, blue: 1.0),
-      winEmerald: Color(red: 0.043, green: 0.353, blue: 0.165),
+      winEmerald: Color(red: 0.035, green: 0.335, blue: 0.145),
       loseCrimson: Color(red: 0.612, green: 0.086, blue: 0.086),
       urgentCrimson: Color(red: 0.565, green: 0.082, blue: 0.082),
       curtainRed: Color(red: 0.918, green: 0.910, blue: 0.882),
@@ -131,6 +138,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       speakeasyBottom: Color(red: 0.075, green: 0.212, blue: 0.149),
       gaslightBeamEmerald: Color(red: 0.565, green: 0.894, blue: 0.682),
       gaslightMoteChampagne: Color(red: 0.984, green: 0.914, blue: 0.659),
+      controlInactiveFill: Color(red: 0.918, green: 0.910, blue: 0.886),
+      controlSelectedFill: Color(red: 1.0, green: 1.0, blue: 1.0),
+      controlSelectedTabFill: Color(red: 1.0, green: 1.0, blue: 1.0),
+      controlSelectedTabInk: Color(red: 0.078, green: 0.082, blue: 0.094),
+      controlSelectedBorder: Color(red: 0.451, green: 0.161, blue: 0.024),
       vellumSheet: Color(red: 0.988, green: 0.984, blue: 0.973),
       vellumElevated: Color(red: 1.0, green: 1.0, blue: 1.0),
       lockedStone: Color(red: 0.945, green: 0.941, blue: 0.925),
@@ -139,7 +151,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       brassAccent: Color(red: 0.188, green: 0.196, blue: 0.220),
       brassSoft: Color(red: 0.910, green: 0.902, blue: 0.875),
       inkPrimary: Color(red: 0.078, green: 0.082, blue: 0.094),
-      inkSecondary: Color(red: 0.235, green: 0.247, blue: 0.275),
+      inkSecondary: Color(red: 0.215, green: 0.227, blue: 0.255),
       inkMuted: Color(red: 0.298, green: 0.314, blue: 0.341),
       inkOnDark: Color(red: 1.0, green: 1.0, blue: 1.0),
       hairline: Color(red: 0.839, green: 0.831, blue: 0.808),
@@ -170,7 +182,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       oppCobalt: Color(red: 0.078, green: 0.224, blue: 0.631),
       oppCobaltDeep: Color(red: 0.055, green: 0.165, blue: 0.490),
       oppCobaltSurface: Color(red: 0.918, green: 0.941, blue: 0.984),
-      winEmerald: Color(red: 0.039, green: 0.329, blue: 0.153),
+      winEmerald: Color(red: 0.031, green: 0.310, blue: 0.135),
       loseCrimson: Color(red: 0.580, green: 0.086, blue: 0.086),
       urgentCrimson: Color(red: 0.541, green: 0.078, blue: 0.078),
       curtainRed: Color(red: 0.918, green: 0.910, blue: 0.882),
@@ -199,6 +211,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       speakeasyBottom: Color(red: 0.075, green: 0.212, blue: 0.149),
       gaslightBeamEmerald: Color(red: 0.565, green: 0.894, blue: 0.682),
       gaslightMoteChampagne: Color(red: 0.984, green: 0.914, blue: 0.659),
+      controlInactiveFill: Color(red: 0.902, green: 0.863, blue: 0.784),
+      controlSelectedFill: Color(red: 1.0, green: 0.992, blue: 0.965),
+      controlSelectedTabFill: Color(red: 1.0, green: 0.992, blue: 0.965),
+      controlSelectedTabInk: Color(red: 0.118, green: 0.086, blue: 0.059),
+      controlSelectedBorder: Color(red: 0.420, green: 0.161, blue: 0.020),
       vellumSheet: Color(red: 0.969, green: 0.941, blue: 0.882),
       vellumElevated: Color(red: 0.992, green: 0.973, blue: 0.925),
       lockedStone: Color(red: 0.918, green: 0.882, blue: 0.808),
@@ -207,7 +224,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       brassAccent: Color(red: 0.486, green: 0.345, blue: 0.094),
       brassSoft: Color(red: 0.937, green: 0.882, blue: 0.741),
       inkPrimary: Color(red: 0.118, green: 0.086, blue: 0.059),
-      inkSecondary: Color(red: 0.251, green: 0.196, blue: 0.137),
+      inkSecondary: Color(red: 0.220, green: 0.172, blue: 0.120),
       inkMuted: Color(red: 0.314, green: 0.251, blue: 0.184),
       inkOnDark: Color(red: 0.996, green: 0.980, blue: 0.941),
       hairline: Color(red: 0.788, green: 0.698, blue: 0.510),
@@ -267,6 +284,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       speakeasyBottom: Color(red: 0.075, green: 0.212, blue: 0.149),
       gaslightBeamEmerald: Color(red: 0.565, green: 0.894, blue: 0.682),
       gaslightMoteChampagne: Color(red: 0.984, green: 0.914, blue: 0.659),
+      controlInactiveFill: Color(red: 0.067, green: 0.078, blue: 0.141),
+      controlSelectedFill: Color(red: 0.196, green: 0.227, blue: 0.365),
+      controlSelectedTabFill: Color(red: 0.886, green: 0.725, blue: 0.353),
+      controlSelectedTabInk: Color(red: 0.067, green: 0.075, blue: 0.125),
+      controlSelectedBorder: Color(red: 0.941, green: 0.788, blue: 0.420),
       vellumSheet: Color(red: 0.071, green: 0.082, blue: 0.149),
       vellumElevated: Color(red: 0.106, green: 0.125, blue: 0.220),
       lockedStone: Color(red: 0.137, green: 0.157, blue: 0.259),
@@ -274,7 +296,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hudBorder: Color(red: 0.314, green: 0.286, blue: 0.388),
       brassAccent: Color(red: 0.886, green: 0.725, blue: 0.353),
       brassSoft: Color(red: 0.220, green: 0.188, blue: 0.141),
-      inkPrimary: Color(red: 0.969, green: 0.945, blue: 0.890),
+      inkPrimary: Color(red: 0.980, green: 0.961, blue: 0.914),
       inkSecondary: Color(red: 0.855, green: 0.808, blue: 0.718),
       inkMuted: Color(red: 0.769, green: 0.729, blue: 0.659),
       inkOnDark: Color(red: 0.067, green: 0.075, blue: 0.125),

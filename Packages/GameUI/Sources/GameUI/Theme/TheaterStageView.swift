@@ -489,8 +489,14 @@ public struct TheaterStageBackdrop: View {
       let isRegular = horizontalSizeClass == .regular
       let archAspect: CGFloat = 570.0 / 1436.0
       let archHeight: CGFloat = isRegular ? min(w * archAspect, h * 0.28) : w * archAspect
-      let curtainW: CGFloat = isRegular ? min(w * 0.225, 196) : w * 0.225
-      let curtainHeight: CGFloat = max(h * 0.72, h - archHeight * 0.42)
+      // Slimmer wing drapes tucked cleanly into the outer proscenium wings BEHIND the stage apron & avatars
+      let curtainW: CGFloat = isRegular ? min(w * 0.165, 152) : w * 0.175
+      let resolvedFloorH = floorHeight ?? max(180, h * 0.24)
+      let curtainTopOffset = archHeight * 0.56
+      let curtainHeight: CGFloat =
+        showBoardFloor
+        ? max(h * 0.48, h - resolvedFloorH - curtainTopOffset + 32)
+        : max(h * 0.56, h * 0.64)
       let curtainFallbackW = theme.curtainWidth(for: route, containerWidth: w)
       let isDark = resolvedTheme.isDarkBackdrop
       let isSpeakeasy = resolvedTheme.id == StageCatalog.parlorEmeraldId
@@ -546,21 +552,7 @@ public struct TheaterStageBackdrop: View {
           isActive: isActive
         )
 
-        // 4. Engraved perspective floorboards at the stage base (when enabled on backdrop)
-        if showBoardFloor {
-          VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            StageFloorBand(
-              height: floorHeight ?? max(180, h * 0.24),
-              stageThemeId: resolvedTheme.id,
-              isFootlightsEnabled: stageLook.resolvedLightingForRendering.id
-                == StageCatalog.gildedFootlightsId,
-              lightingId: stageLook.resolvedLightingForRendering.id
-            )
-          }
-        }
-
-        // 5. Full-bleed modular curtains flanking left & right edges (tinted by AAA curtainColor when set)
+        // 4. Tucked-back wing curtains flanking left & right edges BEHIND the stage floor apron & avatars
         HStack(alignment: .top, spacing: 0) {
           modularCurtain(
             asset: StageArtAsset.curtainLeft(for: resolvedTheme.id),
@@ -582,28 +574,73 @@ public struct TheaterStageBackdrop: View {
             curtainDyeRGB: curtainDyeRGB
           )
         }
-        .padding(.top, archHeight * 0.62)
+        .padding(.top, curtainTopOffset)
         .allowsHitTesting(false)
 
-        // 6. Full-bleed hand-etched Art Deco proscenium arch with hanging crescent moon & stars
+        // 5. Hand-etched Art Deco proscenium arch with cohesive outer-wing dye glaze (center moon/stars stay clean!)
         if let arch = StageArtAsset.image(for: StageArtAsset.arch(for: resolvedTheme.id)) {
-          Image(uiImage: arch)
+          let archImage = Image(uiImage: arch)
             .resizable()
             .frame(width: w, height: archHeight, alignment: .top)
-            .mask {
-              LinearGradient(
-                stops: [
-                  .init(
-                    color: .black.opacity(ignoresTopSafeArea ? (isRegular ? 0.35 : 0.72) : 1.0),
-                    location: 0.0),
-                  .init(color: .black, location: isRegular ? 0.16 : 0.10),
-                  .init(color: .black, location: 1.0),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-              )
+
+          Group {
+            if let curtainDyeRGB {
+              let dye = theme.palette.color(forRGB: curtainDyeRGB)
+              let isDarkDye = TintGamut.curtainUsesLightInk(for: curtainDyeRGB)
+              ZStack {
+                archImage
+                // Seamless matching watercolor glaze on outer left/right arch swags only (center moon stays bright)
+                dye
+                  .frame(width: w, height: archHeight)
+                  .opacity(isDark ? (isDarkDye ? 0.56 : 0.42) : (isDarkDye ? 0.72 : 0.55))
+                  .blendMode(isDark && !isDarkDye ? .softLight : .multiply)
+                  .mask {
+                    HStack(spacing: 0) {
+                      LinearGradient(
+                        stops: [
+                          .init(color: .black, location: 0.0),
+                          .init(color: .black.opacity(0.85), location: 0.55),
+                          .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                      )
+                      .frame(width: w * 0.30)
+                      Spacer(minLength: 0)
+                      LinearGradient(
+                        stops: [
+                          .init(color: .clear, location: 0.0),
+                          .init(color: .black.opacity(0.85), location: 0.45),
+                          .init(color: .black, location: 1.0),
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                      )
+                      .frame(width: w * 0.30)
+                    }
+                    .frame(width: w, height: archHeight)
+                  }
+                  .mask(archImage)
+              }
+              .compositingGroup()
+            } else {
+              archImage
             }
-            .allowsHitTesting(false)
+          }
+          .mask {
+            LinearGradient(
+              stops: [
+                .init(
+                  color: .black.opacity(ignoresTopSafeArea ? (isRegular ? 0.35 : 0.72) : 1.0),
+                  location: 0.0),
+                .init(color: .black, location: isRegular ? 0.16 : 0.10),
+                .init(color: .black, location: 1.0),
+              ],
+              startPoint: .top,
+              endPoint: .bottom
+            )
+          }
+          .allowsHitTesting(false)
         } else {
           Rectangle()
             .fill(
@@ -615,6 +652,21 @@ public struct TheaterStageBackdrop: View {
                 .fill(theme.palette.hairline)
                 .frame(height: theme.metrics.hairlineWidth)
             }
+        }
+
+        // 6. Full-bleed engraved stage floorboards IN FRONT OF the tucked-back curtains (when enabled on backdrop)
+        if showBoardFloor {
+          VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            StageFloorBand(
+              height: resolvedFloorH,
+              horizontalInset: 0,
+              stageThemeId: resolvedTheme.id,
+              isFootlightsEnabled: stageLook.resolvedLightingForRendering.id
+                == StageCatalog.gildedFootlightsId,
+              lightingId: stageLook.resolvedLightingForRendering.id
+            )
+          }
         }
 
         // 7. Compact rival Debate Sign Style showcase preview inside CandidateShowcaseSheet
@@ -668,37 +720,97 @@ public struct TheaterStageBackdrop: View {
           let dye = theme.palette.color(forRGB: curtainDyeRGB)
           let isDarkDye = TintGamut.curtainUsesLightInk(for: curtainDyeRGB)
           ZStack {
+            // Preserve crisp hand-inked creases while gently lifting dark velvet so gouache dye reads rich & clean
             baseCurtain
-              .saturation(0.10)
-              .brightness(isDarkBase ? (isDarkDye ? 0.24 : 0.44) : 0.0)
-              .contrast(isDarkBase ? 1.12 : 1.0)
+              .saturation(0.14)
+              .brightness(isDarkBase ? (isDarkDye ? 0.22 : 0.42) : 0.02)
+              .contrast(isDarkBase ? 1.12 : 1.04)
 
+            // Painterly watercolor/velvet dye glaze preserving paper highlights & linework
             dye
               .frame(width: width, height: height)
+              .opacity(isDarkDye ? 0.84 : 0.74)
               .blendMode(.multiply)
               .mask(baseCurtain)
+
+            // 3D cylindrical theatrical fold shading: deeper wing shadow, warm highlight crest, recessed inner tuck
+            LinearGradient(
+              stops: isLeft
+                ? [
+                  .init(color: Color.black.opacity(0.28), location: 0.0),
+                  .init(color: Color.white.opacity(isDarkDye ? 0.14 : 0.10), location: 0.42),
+                  .init(color: Color.black.opacity(0.18), location: 0.82),
+                  .init(color: Color.black.opacity(0.0), location: 1.0),
+                ]
+                : [
+                  .init(color: Color.black.opacity(0.0), location: 0.0),
+                  .init(color: Color.black.opacity(0.18), location: 0.18),
+                  .init(color: Color.white.opacity(isDarkDye ? 0.14 : 0.10), location: 0.58),
+                  .init(color: Color.black.opacity(0.28), location: 1.0),
+                ],
+              startPoint: .leading,
+              endPoint: .trailing
+            )
+            .frame(width: width, height: height)
+            .blendMode(.softLight)
+            .mask(baseCurtain)
           }
           .compositingGroup()
         } else {
-          baseCurtain
+          ZStack {
+            baseCurtain
+            // Subtle 3D wing depth gradient so even native drapes curve naturally behind the stage apron
+            LinearGradient(
+              stops: isLeft
+                ? [
+                  .init(color: Color.black.opacity(isDarkBase ? 0.22 : 0.10), location: 0.0),
+                  .init(color: Color.clear, location: 0.50),
+                  .init(color: Color.black.opacity(isDarkBase ? 0.16 : 0.06), location: 0.88),
+                  .init(color: Color.clear, location: 1.0),
+                ]
+                : [
+                  .init(color: Color.clear, location: 0.0),
+                  .init(color: Color.black.opacity(isDarkBase ? 0.16 : 0.06), location: 0.12),
+                  .init(color: Color.clear, location: 0.50),
+                  .init(color: Color.black.opacity(isDarkBase ? 0.22 : 0.10), location: 1.0),
+                ],
+              startPoint: .leading,
+              endPoint: .trailing
+            )
+            .frame(width: width, height: height)
+            .mask(baseCurtain)
+          }
+          .compositingGroup()
         }
       }
       .mask {
+        // Horizontal wing tuck + soft lower tuck fade so curtains recede cleanly behind the stage apron
         LinearGradient(
           stops: isLeft
             ? [
               .init(color: .black, location: 0.0),
-              .init(color: .black, location: 0.74),
+              .init(color: .black, location: 0.68),
               .init(color: .clear, location: 1.0),
             ]
             : [
               .init(color: .clear, location: 0.0),
-              .init(color: .black, location: 0.26),
+              .init(color: .black, location: 0.32),
               .init(color: .black, location: 1.0),
             ],
           startPoint: .leading,
           endPoint: .trailing
         )
+        .mask {
+          LinearGradient(
+            stops: [
+              .init(color: .black, location: 0.0),
+              .init(color: .black, location: 0.82),
+              .init(color: .clear, location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+          )
+        }
       }
     } else {
       Rectangle()

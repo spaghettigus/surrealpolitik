@@ -662,6 +662,29 @@ struct PassViewModelTests {
       #expect(
         contrastRatio(p.medalSlate, on: p.medalSlateSurface) >= aaaNormal,
         "\(name) medalSlate on medalSlateSurface")
+      // Interactive control elevation tokens: quiet recessed inactive -> bright lifted selected
+      #expect(
+        contrastRatio(p.inkPrimary, on: p.controlSelectedFill) >= aaaNormal,
+        "\(name) inkPrimary on controlSelectedFill")
+      #expect(
+        contrastRatio(p.inkSecondary, on: p.controlInactiveFill) >= aaaNormal,
+        "\(name) inkSecondary on controlInactiveFill")
+      #expect(
+        contrastRatio(p.controlSelectedTabInk, on: p.controlSelectedTabFill) >= aaaNormal,
+        "\(name) controlSelectedTabInk on controlSelectedTabFill")
+      #expect(
+        contrastRatio(p.winEmerald, on: p.controlInactiveFill) >= aaaNormal,
+        "\(name) winEmerald on controlInactiveFill")
+      #expect(
+        contrastRatio(p.youGoldDeep, on: p.controlSelectedFill) >= aaaNormal,
+        "\(name) youGoldDeep on controlSelectedFill")
+      // Selected surfaces must always have strictly HIGHER luminance than recessed inactive surfaces!
+      #expect(
+        relativeLuminance(p.controlSelectedFill) > relativeLuminance(p.controlInactiveFill),
+        "\(name) controlSelectedFill must pop brighter than recessed controlInactiveFill")
+      #expect(
+        relativeLuminance(p.controlSelectedTabFill) > relativeLuminance(p.controlInactiveFill),
+        "\(name) controlSelectedTabFill must pop brighter than recessed controlInactiveFill")
     }
 
     let pinwheels: [(String, SurrealpolitikTheme.PinwheelStyle)] = [

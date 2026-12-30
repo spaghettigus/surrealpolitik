@@ -1,6 +1,6 @@
 # Server
 
-Vapor 4 + Postgres 17 backend for online matches. `ServerRuntime` owns and orders the parts:
+Vapor 4 + Postgres 18 backend for online matches. `ServerRuntime` owns and orders the parts:
 
 - `Connections`: one `ClientConnectionHandler` per socket, reading its messages in one loop.
   `ConnectionTracker` keeps one live socket per user; `WebSocketLimitHandler` enforces size limits.
@@ -48,7 +48,7 @@ Sessions are stored as 32-byte SHA-256 digests in `user_sessions` and remain val
 
 ## Running
 
-The repository README shows how to start Postgres 17. From this directory:
+The repository README shows how to start Postgres 18. From this directory:
 
     swift run Run migrate
     swift run Run serve

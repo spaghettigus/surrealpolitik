@@ -1,6 +1,6 @@
 # Surrealpolitik Infrastructure (`infra/`)
 
-Terraform configuration for running the Surrealpolitik match server on Google Cloud Run (Gen2) with Cloud SQL for PostgreSQL 17, Cloud Scheduler quarterly season rollovers, Artifact Registry, and Secret Manager.
+Terraform configuration for running the Surrealpolitik match server on Google Cloud Run (Gen2) with Cloud SQL for PostgreSQL 18, Cloud Scheduler quarterly season rollovers, Artifact Registry, and Secret Manager.
 
 Secret values never enter Terraform configuration or state. Terraform creates only the Secret Manager containers; the operator populates secret versions and the PostgreSQL user directly with `gcloud`.
 
@@ -8,9 +8,9 @@ Secret values never enter Terraform configuration or state. Terraform creates on
 
 Each environment lives in its own isolated GCP project (for example `surrealpolitik-production`, and optionally `surrealpolitik-staging` once live App Store traffic warrants a dedicated rehearsal environment).
 
-Before public launch, running a single `production` project is enough: local Docker Postgres 17 and GitHub Actions CI cover pre-deploy verification, and adding `staging` later requires only creating a second GCP project and GitHub Environment with zero Terraform refactors.
+Before public launch, running a single `production` project is enough: local Docker Postgres 18 and GitHub Actions CI cover pre-deploy verification, and adding `staging` later requires only creating a second GCP project and GitHub Environment with zero Terraform refactors.
 
-Single-instance Cloud Run (`max_instance_count = 1`, 1 vCPU, 512 MiB, `cpu_idle = true`) plus zonal `db-f1-micro` PostgreSQL 17 with 10 GB PD-SSD, 7-day WAL point-in-time recovery (production), and Cloud SQL Unix domain socket (no VPC connector or Global Load Balancer required).
+Single-instance Cloud Run (`max_instance_count = 1`, 1 vCPU, 512 MiB, `cpu_idle = true`) plus zonal `db-f1-micro` PostgreSQL 18 with 10 GB PD-SSD, 7-day WAL point-in-time recovery (production), and Cloud SQL Unix domain socket (no VPC connector or Global Load Balancer required).
 
 | Traffic profile | Estimated monthly cost (USD) | Notes |
 |---|---|---|
@@ -167,7 +167,7 @@ The saved plan is kept privately in `gs://${TFSTATE_BUCKET}/surrealpolitik/<envi
 
 Bootstrap first: use `environment = production` and `deploy_stage = bootstrap` for both steps.
 
-Bootstrap creates Artifact Registry, Cloud SQL (PostgreSQL 17 + database), Secret Manager containers, and both runtime service accounts (`surrealpolitik-server` and `surrealpolitik-scheduler`) without creating Cloud Run or Cloud Scheduler yet. The workflow refuses `deploy_stage = bootstrap` or `migrate_job` if the plan would delete any existing resource.
+Bootstrap creates Artifact Registry, Cloud SQL (PostgreSQL 18 + database), Secret Manager containers, and both runtime service accounts (`surrealpolitik-server` and `surrealpolitik-scheduler`) without creating Cloud Run or Cloud Scheduler yet. The workflow refuses `deploy_stage = bootstrap` or `migrate_job` if the plan would delete any existing resource.
 
 After bootstrap completes, grant `roles/iam.serviceAccountUser` and `roles/iam.serviceAccountDeleter` on BOTH runtime service accounts (scoped to those two accounts, never project-wide). The first lets Terraform deploy Cloud Run revisions and attach the scheduler OAuth identity; the second lets it delete or replace those two accounts, which `roles/iam.serviceAccountCreator` cannot do:
 

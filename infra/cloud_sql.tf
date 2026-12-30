@@ -1,7 +1,7 @@
 resource "google_sql_database_instance" "postgres" {
   name                = local.db_instance_name
   region              = var.region
-  database_version    = "POSTGRES_17"
+  database_version    = "POSTGRES_18"
   deletion_protection = var.db_deletion_protection
 
   settings {

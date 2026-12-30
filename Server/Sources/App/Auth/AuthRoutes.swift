@@ -167,7 +167,7 @@ enum AuthRoutes {
           .badRequest, code: .reservedUsername, message: "That stage name is reserved.")
       } catch UsernameValidationError.profane {
         return try errorResponse(
-          .badRequest, code: .reservedUsername, message: "That stage name is not allowed.")
+          .badRequest, code: .inappropriateUsername, message: "That stage name is not allowed.")
       } catch UsernameValidationError.tooManyConsecutiveDigits {
         return try errorResponse(
           .badRequest, code: .invalidUsername,

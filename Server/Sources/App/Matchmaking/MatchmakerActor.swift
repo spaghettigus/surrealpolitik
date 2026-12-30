@@ -18,6 +18,8 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     let look: CandidateLook
     let stageLook: StageLook
     var rating: Int
+    var seasonComputerNetGain: Int
+    var blockedUserIds: Set<UUID>
     let joinedAt: C.Instant
     /// Orders tickets that joined at the same instant.
     let order: Int
@@ -40,6 +42,9 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
   private let store: any MatchStore
   private let registry: RoomRegistry<C>
   private let clock: C
+  private let matchRules: RuleSet
+  private let computerOfferDelay: Duration
+  private let wallNow: @Sendable () -> Date
   private let drawSchedule: @Sendable () -> TopicSchedule
   private let pickStageHost: @Sendable () -> PlayerSeat
   private let logger: Logger
@@ -47,7 +52,8 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
   private var ticketsIssued = 0
   /// Keyed by user. While a pairing is in flight that user's newer ticket is not paired.
   private var pairing: [UUID: (connectionId: UUID, departure: Departure)] = [:]
-  private var pairingTasks: [UUID: (users: (UUID, UUID), task: Task<Void, Never>)] = [:]
+  private var pairingTasks: [UUID: (users: (UUID, UUID?), task: Task<Void, Never>)] = [:]
+  private var recentOpponents: [UUID: [UUID: C.Instant]] = [:]
   private var sweepLoop: Task<Void, Never>?
   private var isDraining = false
   private var onSeasonRollingOver: (@Sendable () async -> Void)?
@@ -58,15 +64,22 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
   public init(
     store: any MatchStore, registry: RoomRegistry<C>, clock: C, logger: Logger,
-    drawSchedule: @escaping @Sendable () -> TopicSchedule = MatchmakerSchedule.random,
+    matchRules: RuleSet = .v4Online,
+    computerOfferDelay: Duration = .seconds(30),
+    wallNow: @escaping @Sendable () -> Date = { Date() },
+    drawSchedule: (@Sendable () -> TopicSchedule)? = nil,
     pickStageHost: @escaping @Sendable () -> PlayerSeat = MatchmakerStageHost.random,
     onSeasonRollingOver: (@Sendable () async -> Void)? = nil
   ) {
     self.store = store
     self.registry = registry
     self.clock = clock
+    self.matchRules = matchRules
+    self.computerOfferDelay = computerOfferDelay
+    self.wallNow = wallNow
     self.logger = logger
-    self.drawSchedule = drawSchedule
+    self.drawSchedule =
+      drawSchedule ?? { MatchmakerSchedule.random(rules: matchRules, excludedPromptIds: []) }
     self.pickStageHost = pickStageHost
     self.onSeasonRollingOver = onSeasonRollingOver
   }
@@ -129,6 +142,16 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     guard queueInfo?.consentVersion == GameWire.currentConsentVersion else {
       return await fail(channel, .consentRequired, clientSeq)
     }
+    if let cooldownUntil = queueInfo?.queueCooldownUntil {
+      let remaining = cooldownUntil.timeIntervalSince(wallNow())
+      if remaining > 0 {
+        return await channel.send(
+          .error(
+            WireError(
+              code: .queueCooldown, clientSeq: clientSeq,
+              retryAfterSeconds: max(1, Int(ceil(remaining))))))
+      }
+    }
     let entitlements = passLibrary.entitlementsBySeason
     var unowned = look.unownedPartReasons(entitlements: entitlements)
     for (slot, itemId) in stageLook.unownedStageReasons(entitlements: entitlements) {
@@ -139,12 +162,15 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
         .error(WireError(code: .unownedItem, clientSeq: clientSeq, unknownParts: unowned)))
     }
     let rating = queueInfo?.rating ?? 1_200
+    let seasonComputerNetGain = queueInfo?.seasonComputerNetGain ?? 0
+    let blockedUserIds = queueInfo?.blockedUserIds ?? []
     guard !isDraining else { return await turnAway(channel) }
 
     ticketsIssued += 1
     let ticket = Ticket(
       userId: userId, username: username, channel: channel, bases: bases, look: look,
-      stageLook: stageLook, rating: rating, joinedAt: clock.now, order: ticketsIssued,
+      stageLook: stageLook, rating: rating, seasonComputerNetGain: seasonComputerNetGain,
+      blockedUserIds: blockedUserIds, joinedAt: clock.now, order: ticketsIssued,
       clientSeq: clientSeq)
     let replaced = tickets.updateValue(ticket, forKey: userId)
     if let replaced, replaced.channel.id != channel.id {
@@ -152,8 +178,43 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
       // Paired, replaced or removed during that send: there is no queued status left to report.
       guard tickets[userId]?.order == ticket.order else { return }
     }
-    await channel.send(.queueStatus(status(waited: .zero)))
+    await channel.send(
+      .queueStatus(status(waited: .zero, seasonComputerNetGain: ticket.seasonComputerNetGain)))
     pairWaiting()
+  }
+
+  /// Accepts the server-measured 30s computer fallback offer.
+  /// Atomically removes the queued ticket BEFORE any `await` so a concurrent human pair cannot
+  /// double-pair. If a human pair already claimed the ticket, returns cleanly without error.
+  public func acceptComputerMatch(
+    userId: UUID, connectionId: UUID, difficulty: WireComputerDifficulty, clientSeq: Int
+  ) async {
+    guard !isDraining else { return }
+    // Human pair already claimed the ticket in flight: human wins cleanly without creating a 2nd match!
+    if tickets[userId] == nil, pairing[userId] != nil {
+      return
+    }
+    guard let ticket = tickets[userId], ticket.channel.id == connectionId else {
+      return
+    }
+    guard !isHeldForSeason,
+      let coreDifficulty = difficulty.coreDifficulty,
+      ticket.joinedAt.duration(to: clock.now) >= computerOfferDelay
+    else {
+      await fail(ticket.channel, .computerOfferNotReady, clientSeq)
+      return
+    }
+
+    // Atomic removal before any await!
+    tickets[userId] = nil
+    pairing[userId] = (ticket.channel.id, .none)
+
+    let id = UUID()
+    let task = Task {
+      await createComputerMatch(ticket, difficulty: coreDifficulty)
+      pairingTasks[id] = nil
+    }
+    pairingTasks[id] = (users: (ticket.userId, nil), task: task)
   }
 
   public func leaveQueue(userId: UUID, connectionId: UUID) async {
@@ -203,7 +264,7 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     Self.bracket(ticket.joinedAt.duration(to: now))
   }
 
-  /// Oldest ticket first; each takes the closest rating, then the longer wait.
+  /// Oldest ticket first; skips blocked pairs, prefers non-recent rivals, then closest rating, then longer wait.
   private func pairWaiting() {
     guard !isHeldForSeason else { return }
     let now = clock.now
@@ -213,11 +274,33 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     while !waiting.isEmpty {
       let ticket = waiting.removeFirst()
       let match = waiting.indices
-        .map { index in (index: index, gap: abs(ticket.rating - waiting[index].rating)) }
+        .filter { index in
+          let candidate = waiting[index]
+          return !ticket.blockedUserIds.contains(candidate.userId)
+            && !candidate.blockedUserIds.contains(ticket.userId)
+        }
+        .map { index in
+          let candidate = waiting[index]
+          let recentRank = hasPlayedRecently(ticket.userId, candidate.userId, at: now) ? 1 : 0
+          return (
+            index: index, recentRank: recentRank, gap: abs(ticket.rating - candidate.rating)
+          )
+        }
         .filter { $0.gap <= min(bracket(ticket, at: now), bracket(waiting[$0.index], at: now)) }
-        .min { ($0.gap, $0.index) < ($1.gap, $1.index) }
+        .min { ($0.recentRank, $0.gap, $0.index) < ($1.recentRank, $1.gap, $1.index) }
       if let match { startMatch(ticket, waiting.remove(at: match.index)) }
     }
+  }
+
+  private func hasPlayedRecently(_ a: UUID, _ b: UUID, at now: C.Instant) -> Bool {
+    guard let last = recentOpponents[a]?[b] else { return false }
+    return last.duration(to: now) < .seconds(86_400)
+  }
+
+  private func recordRecentPairing(_ a: UUID, _ b: UUID) {
+    let now = clock.now
+    recentOpponents[a, default: [:]][b] = now
+    recentOpponents[b, default: [:]][a] = now
   }
 
   private func startMatch(_ first: Ticket, _ second: Ticket) {
@@ -277,9 +360,11 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     do {
       let hostSeat = pickStageHost()
       _ = try await registry.createRoom(
+        rules: matchRules,
         schedule: drawSchedule(), playerOne: first.player, playerTwo: second.player,
         looks: (first.look, second.look), channels: (first.channel, second.channel),
         stageHostSeat: hostSeat, stageLooks: (first.stageLook, second.stageLook))
+      recordRecentPairing(first.userId, second.userId)
       for ticket in [first, second] { await settleIntoMatch(ticket) }
     } catch MatchStoreError.seasonRollingOver {
       await holdForSeason([first, second])
@@ -333,6 +418,41 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     } catch {
       logger.error("Could not create a match: \(String(reflecting: error))")
       for ticket in [first, second] { await restore(ticket, telling: .serverBusy) }
+    }
+  }
+
+  private func createComputerMatch(_ ticket: Ticket, difficulty: ComputerMatchDifficulty) async {
+    do {
+      let hostSeat = pickStageHost()
+      _ = try await registry.createComputerRoom(
+        rules: matchRules,
+        schedule: drawSchedule(),
+        human: ticket.player,
+        humanLook: ticket.look,
+        humanStageLook: ticket.stageLook,
+        humanChannel: ticket.channel,
+        difficulty: difficulty,
+        stageHostSeat: hostSeat)
+      await settleIntoMatch(ticket)
+    } catch MatchStoreError.seasonRollingOver {
+      await holdForSeason([ticket])
+    } catch MatchStoreError.userAlreadyInActiveMatch {
+      await sendToActiveMatch(ticket)
+    } catch MatchStoreError.consentRequired {
+      let departure = pairing.removeValue(forKey: ticket.userId)?.departure
+      if departure != .disconnected {
+        await fail(ticket.channel, .consentRequired, ticket.clientSeq)
+      }
+    } catch MatchStoreError.usernameRequired {
+      let departure = pairing.removeValue(forKey: ticket.userId)?.departure
+      if departure != .disconnected {
+        await fail(ticket.channel, .usernameRequired, ticket.clientSeq)
+      }
+    } catch MatchStoreError.accountNotFound {
+      pairing.removeValue(forKey: ticket.userId)
+    } catch {
+      logger.error("Could not create a computer match: \(String(reflecting: error))")
+      await restore(ticket, telling: .serverBusy)
     }
   }
 
@@ -408,7 +528,10 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     for ticket in refreshed { await restore(ticket, telling: nil) }
     for ticket in refreshed where tickets[ticket.userId]?.order == ticket.order {
       await ticket.channel.send(
-        .queueStatus(status(waited: ticket.joinedAt.duration(to: clock.now))))
+        .queueStatus(
+          status(
+            waited: ticket.joinedAt.duration(to: clock.now),
+            seasonComputerNetGain: ticket.seasonComputerNetGain)))
     }
     startSeasonHook()
   }
@@ -420,6 +543,8 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
       guard let info = try await store.loadUserQueueInfo(userId: ticket.userId) else { return nil }
       var current = ticket
       current.rating = info.rating
+      current.seasonComputerNetGain = info.seasonComputerNetGain
+      current.blockedUserIds = info.blockedUserIds
       return current
     } catch {
       logger.error("Could not refresh \(ticket.userId): \(String(reflecting: error))")
@@ -453,10 +578,31 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
   // MARK: - Messages
 
-  private func status(waited: Duration) -> QueueStatus {
-    QueueStatus(
+  private func status(waited: Duration, seasonComputerNetGain: Int) -> QueueStatus {
+    let computerOffer: WireComputerOffer?
+    if !isHeldForSeason && waited >= computerOfferDelay {
+      let cap = RatingSystem.computerSeasonNetGainCap
+      let isCapped = seasonComputerNetGain >= cap
+      let options = ComputerMatchDifficulty.allCases.map { diff in
+        WireComputerStakeOption(
+          difficulty: WireComputerDifficulty(core: diff),
+          winDelta: isCapped ? 0 : min(diff.winDelta, cap - seasonComputerNetGain),
+          lossDelta: isCapped ? 0 : diff.lossDelta
+        )
+      }
+      computerOffer = WireComputerOffer(
+        options: options,
+        isCapped: isCapped,
+        seasonNetGain: seasonComputerNetGain,
+        seasonCap: cap
+      )
+    } else {
+      computerOffer = nil
+    }
+    return QueueStatus(
       waitedMs: waited.wholeMilliseconds, ratingBracket: Self.bracket(waited),
-      hold: isHeldForSeason ? .seasonRollingOver : nil)
+      hold: isHeldForSeason ? .seasonRollingOver : nil,
+      computerOffer: computerOffer)
   }
 
   private func reportWaits() async {
@@ -464,7 +610,11 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     for ticket in tickets.values.sorted(by: { $0.order < $1.order }) {
       // Skip tickets that were paired or replaced while the last status was being sent.
       guard tickets[ticket.userId]?.order == ticket.order else { continue }
-      await ticket.channel.send(.queueStatus(status(waited: ticket.joinedAt.duration(to: now))))
+      await ticket.channel.send(
+        .queueStatus(
+          status(
+            waited: ticket.joinedAt.duration(to: now),
+            seasonComputerNetGain: ticket.seasonComputerNetGain)))
     }
   }
 
@@ -499,14 +649,21 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 }
 
 public enum MatchmakerSchedule {
-  /// Draws topics for one match with system randomness.
-  public static let random: @Sendable () -> TopicSchedule = {
+  /// Draws topics for one match with system randomness, excluding previously played prompts.
+  public static func random(
+    rules: RuleSet = .v4Online,
+    excludedPromptIds: Set<String> = []
+  ) -> TopicSchedule {
     var generator = SystemRandomNumberGenerator()
-    let rules = RuleSet.standardOnline
     return DebatePrompts.drawSchedule(
       categoriesCount: rules.categoriesPerMatch, questionsPerCategory: rules.questionsPerCategory,
       totalStandardTurns: rules.standardTurns, suddenDeathTurns: rules.maxSuddenDeathTurns,
-      using: &generator)
+      using: &generator, excludedPromptIds: excludedPromptIds)
+  }
+
+  /// Draws topics for one v4 online match with system randomness.
+  public static let random: @Sendable () -> TopicSchedule = {
+    random(rules: .v4Online, excludedPromptIds: [])
   }
 }
 

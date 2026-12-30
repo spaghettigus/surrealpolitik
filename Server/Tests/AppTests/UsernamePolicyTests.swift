@@ -131,12 +131,12 @@ extension PostgresSuite {
             HTTPErrorResponse.self, from: Data(buffer: reservedRes.body))
           #expect(reservedErr.code == .reservedUsername)
 
-          // Profane name -> 400 reservedUsername (not misleading shape error)
+          // Profane name -> 400 inappropriateUsername
           let profaneRes = try await putUsername(token: token1, name: "sh1thead")
           #expect(profaneRes.status == .badRequest)
           let profaneErr = try WireJSON.makeDecoder().decode(
             HTTPErrorResponse.self, from: Data(buffer: profaneRes.body))
-          #expect(profaneErr.code == .reservedUsername)
+          #expect(profaneErr.code == .inappropriateUsername)
 
           // First claim is free -> 200
           let claimRes = try await putUsername(token: token1, name: "BaronAda")

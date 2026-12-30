@@ -9,6 +9,7 @@ private let tables = [
   "users", "user_sessions", "seasons", "matches", "match_players", "match_turns",
   "auth_nonces", "apple_revocations", "seasonal_hall_of_fame", "user_badges",
   "user_passes", "user_active_pass", "pass_match_credits", "purchase_transactions",
+  "player_report_cards", "player_rating_history", "player_reports", "player_blocks",
 ]
 
 private let user1 = "'00000000-0000-0000-0000-000000000001'"
@@ -20,6 +21,10 @@ private let hash = "decode(repeat('ab', 32), 'hex')"
 
 private let revocation1 = "'00000000-0000-0000-0000-0000000000e1'"
 private let revocation2 = "'00000000-0000-0000-0000-0000000000e2'"
+private let ratingHist1 = "'00000000-0000-0000-0000-0000000000f1'"
+private let ratingHist2 = "'00000000-0000-0000-0000-0000000000f2'"
+private let report1 = "'00000000-0000-0000-0000-0000000000d1'"
+private let report2 = "'00000000-0000-0000-0000-0000000000d2'"
 
 /// Valid rows that every violation below starts from.
 private let seed = [
@@ -38,6 +43,10 @@ private let seed = [
   "INSERT INTO user_active_pass (user_id, active_season_id) VALUES (\(user1), '2027-s1')",
   "INSERT INTO pass_match_credits (user_id, match_id, season_id, points_awarded) VALUES (\(user1), \(match1), '2027-s1', 100)",
   "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at) VALUES ('orig-1', 'txn-1', \(user1), 'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1', 'pass', 'Production', 'active', now())",
+  "INSERT INTO player_report_cards (user_id, accumulator, updated_at) VALUES (\(user1), '{}'::jsonb, now())",
+  "INSERT INTO player_rating_history (id, user_id, season_id, match_id, rating_after, delta, stakes_multiplier, recorded_at) VALUES (\(ratingHist1), \(user1), '2026-Q4', \(match1), 1216, 16, 1, now())",
+  "INSERT INTO player_reports (id, reporter_user_id, reported_user_id, reason, details, created_at) VALUES (\(report1), \(user1), \(user2), 'cheating', 'test', now())",
+  "INSERT INTO player_blocks (blocker_user_id, blocked_user_id, created_at) VALUES (\(user1), \(user2), now())",
 ]
 
 private func place(
@@ -408,6 +417,117 @@ private let violations: [Violation] = [
     "purchase_transactions_revoked_shape",
     "INSERT INTO purchase_transactions (original_transaction_id, transaction_id, user_id, product_id, season_id, purchase_kind, environment, status, purchased_at, revoked_at) VALUES ('orig-9', 'txn-9', \(user2), 'com.surrealdente.surrealpolitik.pass.2027s1', '2027-s1', 'pass', 'Production', 'active', now(), now())"
   ),
+
+  // M16: v4 rules, computer matches, fair-play counters
+  check(
+    "matches_series_game_ck",
+    "INSERT INTO matches (id, season_id, status, room_epoch, owner_instance, rules_version, rules, schedule, reveal_ms, grace_ms, started_at, series_game) VALUES (\(other), '2026-Q4', 'in_progress', 1, \(user1), 4, '{\"version\":4}', '{}', 0, 0, now(), 4)"
+  ),
+  check(
+    "matches_stakes_multiplier_ck",
+    "INSERT INTO matches (id, season_id, status, room_epoch, owner_instance, rules_version, rules, schedule, reveal_ms, grace_ms, started_at, stakes_multiplier) VALUES (\(other), '2026-Q4', 'in_progress', 1, \(user1), 4, '{\"version\":4}', '{}', 0, 0, now(), 0)"
+  ),
+  check(
+    "match_players_computer_difficulty_ck",
+    "INSERT INTO match_players (match_id, seat, user_id, computer_difficulty, is_active, bases, half_points) VALUES (\(match1), 2, NULL, 'impossible', true, '{}', 0)"
+  ),
+  check(
+    "match_players_human_xor_computer",
+    "INSERT INTO match_players (match_id, seat, user_id, computer_difficulty, is_active, bases, half_points) VALUES (\(match1), 2, \(user2), 'hard', true, '{}', 0)"
+  ),
+  check(
+    "users_season_human_matches_ck",
+    "INSERT INTO users (id, season_human_matches, created_at, updated_at) VALUES (\(newUser), -1, now(), now())"
+  ),
+  check(
+    "users_season_human_wins_ck",
+    "INSERT INTO users (id, season_human_wins, created_at, updated_at) VALUES (\(newUser), -1, now(), now())"
+  ),
+  check(
+    "users_lifetime_human_matches_ck",
+    "INSERT INTO users (id, lifetime_human_matches, created_at, updated_at) VALUES (\(newUser), -1, now(), now())"
+  ),
+  check(
+    "users_abandon_streak_ck",
+    "INSERT INTO users (id, abandon_streak, created_at, updated_at) VALUES (\(newUser), -1, now(), now())"
+  ),
+
+  // M17: report cards, rating history, reports, blocks
+  unique(
+    "player_report_cards_pkey",
+    "INSERT INTO player_report_cards (user_id, accumulator, updated_at) VALUES (\(user1), '{}'::jsonb, now())"
+  ),
+  foreignKey(
+    "player_report_cards_user_id_fkey",
+    "INSERT INTO player_report_cards (user_id, accumulator, updated_at) VALUES (\(nobody), '{}'::jsonb, now())"
+  ),
+
+  unique(
+    "player_rating_history_pkey",
+    "INSERT INTO player_rating_history (id, user_id, season_id, match_id, rating_after, delta, stakes_multiplier, recorded_at) VALUES (\(ratingHist1), \(user2), '2026-Q4', \(match1), 1200, 0, 1, now())"
+  ),
+  foreignKey(
+    "player_rating_history_user_id_fkey",
+    "INSERT INTO player_rating_history (id, user_id, season_id, match_id, rating_after, delta, stakes_multiplier, recorded_at) VALUES (\(ratingHist2), \(nobody), '2026-Q4', \(match1), 1200, 0, 1, now())"
+  ),
+  foreignKey(
+    "player_rating_history_season_id_fkey",
+    "INSERT INTO player_rating_history (id, user_id, season_id, match_id, rating_after, delta, stakes_multiplier, recorded_at) VALUES (\(ratingHist2), \(user1), '1999-Q1', \(match1), 1200, 0, 1, now())"
+  ),
+  foreignKey(
+    "player_rating_history_match_id_fkey",
+    "INSERT INTO player_rating_history (id, user_id, season_id, match_id, rating_after, delta, stakes_multiplier, recorded_at) VALUES (\(ratingHist2), \(user1), '2026-Q4', \(other), 1200, 0, 1, now())"
+  ),
+  check(
+    "player_rating_history_rating_ck",
+    "INSERT INTO player_rating_history (id, user_id, season_id, match_id, rating_after, delta, stakes_multiplier, recorded_at) VALUES (\(ratingHist2), \(user1), '2026-Q4', \(match1), -1, -10, 1, now())"
+  ),
+  check(
+    "player_rating_history_stakes_ck",
+    "INSERT INTO player_rating_history (id, user_id, season_id, match_id, rating_after, delta, stakes_multiplier, recorded_at) VALUES (\(ratingHist2), \(user1), '2026-Q4', \(match1), 1200, 10, 4, now())"
+  ),
+
+  unique(
+    "player_reports_pkey",
+    "INSERT INTO player_reports (id, reporter_user_id, reported_user_id, reason, created_at) VALUES (\(report1), \(user2), \(user1), 'cheating', now())"
+  ),
+  foreignKey(
+    "player_reports_reporter_user_id_fkey",
+    "INSERT INTO player_reports (id, reporter_user_id, reported_user_id, reason, created_at) VALUES (\(report2), \(nobody), \(user2), 'cheating', now())"
+  ),
+  foreignKey(
+    "player_reports_reported_user_id_fkey",
+    "INSERT INTO player_reports (id, reporter_user_id, reported_user_id, reason, created_at) VALUES (\(report2), \(user1), \(nobody), 'cheating', now())"
+  ),
+  check(
+    "player_reports_reason_ck",
+    "INSERT INTO player_reports (id, reporter_user_id, reported_user_id, reason, created_at) VALUES (\(report2), \(user1), \(user2), 'spam', now())"
+  ),
+  check(
+    "player_reports_no_self",
+    "INSERT INTO player_reports (id, reporter_user_id, reported_user_id, reason, created_at) VALUES (\(report2), \(user1), \(user1), 'cheating', now())"
+  ),
+  unique(
+    "player_reports_unique_pair_reason",
+    "INSERT INTO player_reports (id, reporter_user_id, reported_user_id, reason, created_at) VALUES (\(report2), \(user1), \(user2), 'cheating', now())"
+  ),
+
+  unique(
+    "player_blocks_pkey",
+    "INSERT INTO player_blocks (blocker_user_id, blocked_user_id, created_at) VALUES (\(user1), \(user2), now())"
+  ),
+  foreignKey(
+    "player_blocks_blocker_user_id_fkey",
+    "INSERT INTO player_blocks (blocker_user_id, blocked_user_id, created_at) VALUES (\(nobody), \(user2), now())"
+  ),
+  foreignKey(
+    "player_blocks_blocked_user_id_fkey",
+    "INSERT INTO player_blocks (blocker_user_id, blocked_user_id, created_at) VALUES (\(user1), \(nobody), now())"
+  ),
+  check(
+    "player_blocks_no_self",
+    "INSERT INTO player_blocks (blocker_user_id, blocked_user_id, created_at) VALUES (\(user1), \(user1), now())"
+  ),
 ]
 
 /// Rebuilds the schema from the current migrations, so an edited statement is really exercised.
@@ -724,6 +844,73 @@ extension PostgresSuite {
         )
 
         try await m15.prepare(on: app.db(.psql))
+      }
+    }
+
+    @Test("M16 reverts only its added columns/constraints and preserves existing rows")
+    func m16RevertPreservesTables() async throws {
+      try await withFreshSchema { app, sql in
+        for statement in seed { try await sql.raw("\(unsafeRaw: statement)").run() }
+        // Computer seat is allowed when M16 is applied
+        try await sql.raw(
+          """
+          INSERT INTO match_players (match_id, seat, user_id, computer_difficulty, is_active, bases, half_points)
+          VALUES (\(unsafeRaw: match1), 2, NULL, 'hard', true, '{}'::jsonb, 0)
+          """
+        ).run()
+        // Delete computer seat before reverting to pre-M16 active_shape constraint
+        try await sql.raw(
+          "DELETE FROM match_players WHERE match_id = \(unsafeRaw: match1) AND seat = 2"
+        ).run()
+
+        let m16 = M16AddV4RulesComputerAndFairPlay()
+        try await m16.revert(on: app.db(.psql))
+
+        let matchesCount = try await sql.raw("SELECT count(*) AS n FROM matches").first()
+        #expect(try #require(matchesCount).decode(column: "n", as: Int.self) == 2)
+        let usersCount = try await sql.raw("SELECT count(*) AS n FROM users").first()
+        #expect(try #require(usersCount).decode(column: "n", as: Int.self) == 2)
+
+        let idxExists = try await sql.raw(
+          "SELECT to_regclass('matches_series_idx') IS NOT NULL AS found"
+        ).first()
+        #expect(try #require(idxExists).decode(column: "found", as: Bool.self) == false)
+
+        try await m16.prepare(on: app.db(.psql))
+        let idxRestored = try await sql.raw(
+          "SELECT to_regclass('matches_series_idx') IS NOT NULL AS found"
+        ).first()
+        #expect(try #require(idxRestored).decode(column: "found", as: Bool.self) == true)
+      }
+    }
+
+    @Test("M17 reverts only its 4 tables and re-migrates cleanly")
+    func m17RevertAndRemigrate() async throws {
+      try await withFreshSchema { app, sql in
+        for statement in seed { try await sql.raw("\(unsafeRaw: statement)").run() }
+        let m17 = M17CreateReportCardsAndModeration()
+        try await m17.revert(on: app.db(.psql))
+
+        for dropped in [
+          "player_report_cards", "player_rating_history", "player_reports", "player_blocks",
+        ] {
+          let row = try await sql.raw(
+            "SELECT to_regclass(\(bind: dropped)) IS NOT NULL AS found"
+          ).first()
+          #expect(try #require(row).decode(column: "found", as: Bool.self) == false)
+        }
+        let usersCount = try await sql.raw("SELECT count(*) AS n FROM users").first()
+        #expect(try #require(usersCount).decode(column: "n", as: Int.self) == 2)
+
+        try await m17.prepare(on: app.db(.psql))
+        for restored in [
+          "player_report_cards", "player_rating_history", "player_reports", "player_blocks",
+        ] {
+          let row = try await sql.raw(
+            "SELECT to_regclass(\(bind: restored)) IS NOT NULL AS found"
+          ).first()
+          #expect(try #require(row).decode(column: "found", as: Bool.self) == true)
+        }
       }
     }
   }

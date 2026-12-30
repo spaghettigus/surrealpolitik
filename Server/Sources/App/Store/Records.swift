@@ -2,7 +2,8 @@ import Foundation
 import GameCore
 
 public struct NewMatchPlayer: Sendable {
-  public var userId: UUID
+  public var userId: UUID?
+  public var computerDifficulty: ComputerMatchDifficulty?
   /// May hold all five categories; only the scheduled ones are stored.
   public var bases: CategoryBaseProfile
   public var look: CandidateLook?
@@ -13,10 +14,12 @@ public struct NewMatchPlayer: Sendable {
   public var username: String?
 
   public init(
-    userId: UUID, bases: CategoryBaseProfile, look: CandidateLook?, eloBefore: Int?,
-    username: String? = nil, stageLook: StageLook? = nil
+    userId: UUID?, bases: CategoryBaseProfile, look: CandidateLook?, eloBefore: Int?,
+    username: String? = nil, stageLook: StageLook? = nil,
+    computerDifficulty: ComputerMatchDifficulty? = nil
   ) {
     self.userId = userId
+    self.computerDifficulty = computerDifficulty
     self.bases = bases
     self.look = look
     self.stageLook = stageLook
@@ -34,6 +37,10 @@ public struct NewMatchInput: Sendable {
   public var playerTwo: NewMatchPlayer
   /// Server-chosen 50/50 Home/Away host seat (persisted so reconnects never re-flip).
   public var stageHostSeat: PlayerSeat?
+  public var seriesId: UUID?
+  public var seriesGame: Int
+  public var stakesMultiplier: Int
+  public var isComputerMatch: Bool
   /// Delay before turn 0 opens.
   public var introMs: Int
   /// Delay before every later turn opens.
@@ -44,6 +51,10 @@ public struct NewMatchInput: Sendable {
     matchId: UUID, ownerInstance: UUID, rules: RuleSet, schedule: TopicSchedule,
     playerOne: NewMatchPlayer, playerTwo: NewMatchPlayer,
     stageHostSeat: PlayerSeat? = nil,
+    seriesId: UUID? = nil,
+    seriesGame: Int = 1,
+    stakesMultiplier: Int = 1,
+    isComputerMatch: Bool = false,
     introMs: Int = 6_000, revealMs: Int = 4_000, graceMs: Int = 750
   ) {
     self.matchId = matchId
@@ -53,6 +64,10 @@ public struct NewMatchInput: Sendable {
     self.playerOne = playerOne
     self.playerTwo = playerTwo
     self.stageHostSeat = stageHostSeat
+    self.seriesId = seriesId
+    self.seriesGame = seriesGame
+    self.stakesMultiplier = stakesMultiplier
+    self.isComputerMatch = isComputerMatch
     self.introMs = introMs
     self.revealMs = revealMs
     self.graceMs = graceMs
@@ -82,6 +97,7 @@ public enum PersistedMatchStatus: Sendable {
 public struct PersistedMatchPlayer: Sendable, Equatable {
   public var seat: PlayerSeat
   public var userId: UUID?
+  public var computerDifficulty: ComputerMatchDifficulty?
   public var isActive: Bool
   public var bases: CategoryBaseProfile?
   public var look: CandidateLook?
@@ -94,10 +110,12 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
   public init(
     seat: PlayerSeat, userId: UUID?, isActive: Bool, bases: CategoryBaseProfile?,
     look: CandidateLook?, halfPoints: Int, eloBefore: Int?, eloAfter: Int? = nil,
-    username: String? = nil, stageLook: StageLook? = nil
+    username: String? = nil, stageLook: StageLook? = nil,
+    computerDifficulty: ComputerMatchDifficulty? = nil
   ) {
     self.seat = seat
     self.userId = userId
+    self.computerDifficulty = computerDifficulty
     self.isActive = isActive
     self.bases = bases
     self.look = look
@@ -129,10 +147,35 @@ public struct PersistedMatchTurn: Sendable, Equatable {
   public var deadlineAt: Date
   public var p1Move: Ideology?
   public var p2Move: Ideology?
+  public var p1IsAutoPick: Bool
+  public var p2IsAutoPick: Bool
   public var p1LatencyMs: Int?
   public var p2LatencyMs: Int?
   /// `nil` while the turn is open.
   public var result: PersistedTurnResult?
+
+  public init(
+    turnIndex: Int, isSuddenDeath: Bool, category: TopicCategory, promptId: String?,
+    openedEpoch: Int, openedAt: Date, deadlineAt: Date,
+    p1Move: Ideology?, p2Move: Ideology?,
+    p1IsAutoPick: Bool = false, p2IsAutoPick: Bool = false,
+    p1LatencyMs: Int?, p2LatencyMs: Int?, result: PersistedTurnResult?
+  ) {
+    self.turnIndex = turnIndex
+    self.isSuddenDeath = isSuddenDeath
+    self.category = category
+    self.promptId = promptId
+    self.openedEpoch = openedEpoch
+    self.openedAt = openedAt
+    self.deadlineAt = deadlineAt
+    self.p1Move = p1Move
+    self.p2Move = p2Move
+    self.p1IsAutoPick = p1IsAutoPick
+    self.p2IsAutoPick = p2IsAutoPick
+    self.p1LatencyMs = p1LatencyMs
+    self.p2LatencyMs = p2LatencyMs
+    self.result = result
+  }
 }
 
 public struct PersistedMatchBundle: Sendable, Equatable {
@@ -146,10 +189,43 @@ public struct PersistedMatchBundle: Sendable, Equatable {
   public var revealMs: Int
   public var graceMs: Int
   public var stageHostSeat: PlayerSeat?
+  public var seriesId: UUID?
+  public var seriesGame: Int
+  public var stakesMultiplier: Int
+  public var isComputerMatch: Bool
   public var outcome: MatchOutcome?
   public var endReason: MatchEndReason?
   public var players: [PersistedMatchPlayer]
   public var turns: [PersistedMatchTurn]
+
+  public init(
+    matchId: UUID, seasonId: String, status: PersistedMatchStatus, roomEpoch: Int,
+    ownerInstance: UUID, rules: RuleSet, schedule: TopicSchedule, revealMs: Int, graceMs: Int,
+    stageHostSeat: PlayerSeat?,
+    seriesId: UUID? = nil, seriesGame: Int = 1, stakesMultiplier: Int = 1,
+    isComputerMatch: Bool = false,
+    outcome: MatchOutcome?, endReason: MatchEndReason?,
+    players: [PersistedMatchPlayer], turns: [PersistedMatchTurn]
+  ) {
+    self.matchId = matchId
+    self.seasonId = seasonId
+    self.status = status
+    self.roomEpoch = roomEpoch
+    self.ownerInstance = ownerInstance
+    self.rules = rules
+    self.schedule = schedule
+    self.revealMs = revealMs
+    self.graceMs = graceMs
+    self.stageHostSeat = stageHostSeat
+    self.seriesId = seriesId
+    self.seriesGame = seriesGame
+    self.stakesMultiplier = stakesMultiplier
+    self.isComputerMatch = isComputerMatch
+    self.outcome = outcome
+    self.endReason = endReason
+    self.players = players
+    self.turns = turns
+  }
 }
 
 public struct FirstPickWrite: Sendable {
@@ -290,11 +366,24 @@ public struct UserQueueInfo: Sendable, Equatable {
   public let username: String?
   public let consentVersion: Int?
   public let rating: Int
+  public let seasonComputerNetGain: Int
+  public let queueCooldownUntil: Date?
+  public let blockedUserIds: Set<UUID>
 
-  public init(username: String?, consentVersion: Int?, rating: Int) {
+  public init(
+    username: String?,
+    consentVersion: Int?,
+    rating: Int,
+    seasonComputerNetGain: Int = 0,
+    queueCooldownUntil: Date? = nil,
+    blockedUserIds: Set<UUID> = []
+  ) {
     self.username = username
     self.consentVersion = consentVersion
     self.rating = rating
+    self.seasonComputerNetGain = seasonComputerNetGain
+    self.queueCooldownUntil = queueCooldownUntil
+    self.blockedUserIds = blockedUserIds
   }
 }
 

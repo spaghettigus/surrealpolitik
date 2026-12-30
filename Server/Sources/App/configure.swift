@@ -205,6 +205,7 @@ private func routes<C: Clock>(
       notificationRateLimiter: notificationRateLimiter)
   }
   LeagueRoutes.register(on: app, sessions: sessions, cache: leagueCache)
+  StatsAndModerationRoutes.register(on: app, sessions: sessions, store: runtime.store)
   PassRoutes.register(
     on: app,
     sessions: sessions,

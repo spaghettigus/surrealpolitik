@@ -1099,6 +1099,41 @@ extension PostgresSuite {
               id: id, nextAttemptDelaySeconds: nextAttemptDelaySeconds,
               incrementAttempts: incrementAttempts)
           }
+          func loadPlayerReportCard(userId: UUID) async throws -> PlayerReportCard {
+            try await base.loadPlayerReportCard(userId: userId)
+          }
+          func loadYourStats(userId: UUID) async throws -> WireYourStatsResponse {
+            try await base.loadYourStats(userId: userId)
+          }
+          func loadPlayerProfile(targetUserId: UUID, viewerUserId: UUID) async throws
+            -> WirePlayerProfileResponse?
+          {
+            try await base.loadPlayerProfile(targetUserId: targetUserId, viewerUserId: viewerUserId)
+          }
+          func submitPlayerReport(
+            reporterId: UUID, reportedId: UUID, reason: WireReportReason, details: String?
+          ) async throws -> UUID {
+            try await base.submitPlayerReport(
+              reporterId: reporterId, reportedId: reportedId, reason: reason, details: details)
+          }
+          func blockPlayer(blockerId: UUID, blockedId: UUID) async throws {
+            try await base.blockPlayer(blockerId: blockerId, blockedId: blockedId)
+          }
+          func unblockPlayer(blockerId: UUID, blockedId: UUID) async throws {
+            try await base.unblockPlayer(blockerId: blockerId, blockedId: blockedId)
+          }
+          func loadBlockedPlayers(userId: UUID) async throws -> BlockedPlayersResponse {
+            try await base.loadBlockedPlayers(userId: userId)
+          }
+          func areUsersBlocked(_ a: UUID, _ b: UUID) async throws -> Bool {
+            try await base.areUsersBlocked(a, b)
+          }
+          func countPriorRatedSeriesLast24h(between a: UUID, and b: UUID, excludingSeriesId: UUID?)
+            async throws -> Int
+          {
+            try await base.countPriorRatedSeriesLast24h(
+              between: a, and: b, excludingSeriesId: excludingSeriesId)
+          }
           #if DEBUG
             func createDebugTestSession(
               handle: String, withConsent: Bool, sessionTokenHash: Data, sessionLifetimeDays: Int

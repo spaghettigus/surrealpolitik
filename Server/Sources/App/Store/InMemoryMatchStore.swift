@@ -38,6 +38,21 @@ public actor InMemoryMatchStore: MatchStore {
     var lifetimeBestElo: Int
     var consentVersion: Int?
     var consentAt: Date?
+    var seasonComputerNetGain: Int = 0
+    var seasonHumanMatches: Int = 0
+    var seasonHumanWins: Int = 0
+    var lifetimeHumanMatches: Int = 0
+    var abandonStreak: Int = 0
+    var queueCooldownUntil: Date? = nil
+  }
+
+  private struct PlayerReportRow {
+    var id: UUID
+    var reporterId: UUID?
+    var reportedId: UUID
+    var reason: String
+    var details: String?
+    var createdAt: Date
   }
 
   private let now: @Sendable () -> Date
@@ -73,6 +88,10 @@ public actor InMemoryMatchStore: MatchStore {
   private var userActivePass: [UUID: String] = [:]
   private var passMatchCredits: Set<String> = []
   private var purchaseTransactions: [String: PurchaseRow] = [:]
+  private var reportCards: [UUID: PlayerStatsAccumulator] = [:]
+  private var ratingHistory: [UUID: [WireRatingHistoryPoint]] = [:]
+  private var playerReports: [PlayerReportRow] = []
+  private var playerBlocks: [UUID: [UUID: Date]] = [:]
 
   public init(now: @escaping @Sendable () -> Date = { Date() }) {
     self.now = now
@@ -176,8 +195,6 @@ public actor InMemoryMatchStore: MatchStore {
     guard matches[input.matchId] == nil else {
       throw MatchStoreError.turnStateConflict("match \(input.matchId) already exists")
     }
-    let first = input.playerOne.userId
-    let second = input.playerTwo.userId
     let txnNow = now()
     let seasonId = Self.seasonId(for: txnNow)
     if seasons[seasonId] == nil {
@@ -187,22 +204,33 @@ public actor InMemoryMatchStore: MatchStore {
     guard seasons[seasonId]?.resetCompletedAt == nil, !isUnreset else {
       throw MatchStoreError.seasonRollingOver
     }
-    for userId in [first, second] {
-      guard let user = users[userId] else {
-        throw MatchStoreError.accountNotFound
-      }
-      guard let username = user.username, !username.isEmpty else {
-        throw MatchStoreError.usernameRequired(userId: userId)
-      }
-      guard user.consentVersion == GameWire.currentConsentVersion else {
-        throw MatchStoreError.consentRequired(userId: userId)
+    for player in [input.playerOne, input.playerTwo] {
+      if let userId = player.userId {
+        guard player.computerDifficulty == nil else {
+          throw MatchStoreError.invalidRules("seat cannot be both human and computer")
+        }
+        guard let user = users[userId] else {
+          throw MatchStoreError.accountNotFound
+        }
+        guard let username = user.username, !username.isEmpty else {
+          throw MatchStoreError.usernameRequired(userId: userId)
+        }
+        guard user.consentVersion == GameWire.currentConsentVersion else {
+          throw MatchStoreError.consentRequired(userId: userId)
+        }
+      } else {
+        guard player.computerDifficulty != nil else {
+          throw MatchStoreError.invalidRules("active seat must have userId or computerDifficulty")
+        }
       }
     }
-    if activeMatch(for: first) != nil {
+    if let first = input.playerOne.userId, activeMatch(for: first) != nil {
       throw MatchStoreError.userAlreadyInActiveMatch(userId: first)
     }
-    if first == second || activeMatch(for: second) != nil {
-      throw MatchStoreError.userAlreadyInActiveMatch(userId: second)
+    if let second = input.playerTwo.userId {
+      if input.playerOne.userId == second || activeMatch(for: second) != nil {
+        throw MatchStoreError.userAlreadyInActiveMatch(userId: second)
+      }
     }
     let openedAt = txnNow.addingMilliseconds(input.introMs)
     let deadlineAt = openedAt.addingMilliseconds(plan.turn.windowMs)
@@ -210,16 +238,24 @@ public actor InMemoryMatchStore: MatchStore {
       (PlayerSeat.playerOne, input.playerOne, plan.p1Bases),
       (.playerTwo, input.playerTwo, plan.p2Bases),
     ].map { seat, player, bases in
-      PersistedMatchPlayer(
+      let resolvedName: String? =
+        if let diff = player.computerDifficulty {
+          MatchStatsHelper.computerStageName(for: diff)
+        } else {
+          player.username ?? player.userId.flatMap { users[$0]?.username }
+        }
+      return PersistedMatchPlayer(
         seat: seat, userId: player.userId, isActive: true, bases: bases, look: player.look,
-        halfPoints: 0, eloBefore: users[player.userId]?.currentSeasonElo,
-        username: player.username ?? users[player.userId]?.username,
-        stageLook: player.stageLook)
+        halfPoints: 0, eloBefore: player.userId.flatMap { users[$0]?.currentSeasonElo },
+        username: resolvedName, stageLook: player.stageLook,
+        computerDifficulty: player.computerDifficulty)
     }
     matches[input.matchId] = PersistedMatchBundle(
       matchId: input.matchId, seasonId: seasonId, status: .inProgress, roomEpoch: 1,
       ownerInstance: input.ownerInstance, rules: input.rules, schedule: input.schedule,
       revealMs: input.revealMs, graceMs: input.graceMs, stageHostSeat: input.stageHostSeat,
+      seriesId: input.seriesId, seriesGame: input.seriesGame,
+      stakesMultiplier: input.stakesMultiplier, isComputerMatch: input.isComputerMatch,
       outcome: nil, endReason: nil, players: players,
       turns: [Self.openTurn(plan.turn, epoch: 1, openedAt: openedAt, deadlineAt: deadlineAt)])
     return CreatedMatchRecord(
@@ -261,6 +297,8 @@ public actor InMemoryMatchStore: MatchStore {
     let txnNow = now()
     match.turns[index].p1Move = turn.p1Move
     match.turns[index].p2Move = turn.p2Move
+    match.turns[index].p1IsAutoPick = turn.p1IsAutoPick
+    match.turns[index].p2IsAutoPick = turn.p2IsAutoPick
     match.turns[index].p1LatencyMs = write.p1LatencyMs ?? match.turns[index].p1LatencyMs
     match.turns[index].p2LatencyMs = write.p2LatencyMs ?? match.turns[index].p2LatencyMs
     match.turns[index].result = PersistedTurnResult(
@@ -325,6 +363,9 @@ public actor InMemoryMatchStore: MatchStore {
       if let rating = users[userId]?.currentSeasonElo {
         users[userId]?.currentSeasonElo = Elo.compress(rating)
       }
+      users[userId]?.seasonComputerNetGain = 0
+      users[userId]?.seasonHumanMatches = 0
+      users[userId]?.seasonHumanWins = 0
     }
     seasons[seasonId]?.resetCompletedAt = current
     return .completed(seasonId: seasonId, rankedCount: rankedCount)
@@ -337,14 +378,14 @@ public actor InMemoryMatchStore: MatchStore {
     // Newest first, so the first look seen for a player is the one from their latest match.
     let counted =
       inSeason
-      .filter { $0.status == .finished && $0.endReason != .doubleForfeit }
+      .filter { $0.status == .finished && !$0.isComputerMatch && $0.endReason != .doubleForfeit }
       .compactMap { match in matchFinishedAt[match.matchId].map { (match, $0) } }
       .sorted {
         $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.matchId.uuidString < $1.0.matchId.uuidString
       }
     var played: [UUID: (matches: Int, look: CandidateLook?, stageLook: StageLook?)] = [:]
     for (match, _) in counted {
-      for player in match.players where player.eloAfter != nil {
+      for player in match.players where player.eloAfter != nil && player.computerDifficulty == nil {
         guard let userId = player.userId else { continue }
         played[userId, default: (0, player.look, player.stageLook)].matches += 1
       }
@@ -495,8 +536,17 @@ public actor InMemoryMatchStore: MatchStore {
 
   public func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo? {
     guard let user = users[userId] else { return nil }
+    var blocked = Set((playerBlocks[userId] ?? [:]).keys)
+    for (blockerId, map) in playerBlocks where map[userId] != nil {
+      blocked.insert(blockerId)
+    }
     return UserQueueInfo(
-      username: user.username, consentVersion: user.consentVersion, rating: user.currentSeasonElo)
+      username: user.username,
+      consentVersion: user.consentVersion,
+      rating: user.currentSeasonElo,
+      seasonComputerNetGain: user.seasonComputerNetGain,
+      queueCooldownUntil: user.queueCooldownUntil,
+      blockedUserIds: blocked)
   }
 
   public func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date {
@@ -724,6 +774,16 @@ public actor InMemoryMatchStore: MatchStore {
     }
     badges.removeValue(forKey: userId)
     badgeAwardedAt.removeValue(forKey: userId)
+    reportCards.removeValue(forKey: userId)
+    ratingHistory.removeValue(forKey: userId)
+    playerBlocks.removeValue(forKey: userId)
+    for blockerId in Array(playerBlocks.keys) {
+      playerBlocks[blockerId]?.removeValue(forKey: userId)
+    }
+    playerReports.removeAll { $0.reportedId == userId }
+    for idx in playerReports.indices where playerReports[idx].reporterId == userId {
+      playerReports[idx].reporterId = nil
+    }
     userPasses.removeValue(forKey: userId)
     userActivePass.removeValue(forKey: userId)
     let userPrefix = "\(userId.uuidString):"
@@ -1101,9 +1161,13 @@ public actor InMemoryMatchStore: MatchStore {
         nil
       }
     let oppUsername: String? =
-      opp.userId == nil
-      ? "Former Candidate"
-      : (opp.userId.flatMap { users[$0]?.username } ?? opp.username)
+      if let diff = opp.computerDifficulty {
+        MatchStatsHelper.computerStageName(for: diff)
+      } else if opp.userId == nil {
+        "Former Candidate"
+      } else {
+        opp.userId.flatMap { users[$0]?.username } ?? opp.username
+      }
     return LastMatchSummary(
       matchId: match.matchId,
       outcome: wireOutcome,
@@ -1147,21 +1211,186 @@ public actor InMemoryMatchStore: MatchStore {
     match.status = .finished
     match.outcome = finish.outcome
     match.endReason = finish.endReason
+    let current = now()
 
-    let p1Id = match.players.first { $0.seat == .playerOne }?.userId
-    let p2Id = match.players.first { $0.seat == .playerTwo }?.userId
+    let p1Seat = match.players.first { $0.seat == .playerOne }
+    let p2Seat = match.players.first { $0.seat == .playerTwo }
+
+    if match.isComputerMatch {
+      let humanSeat: PlayerSeat
+      let humanId: UUID
+      let difficulty: ComputerMatchDifficulty
+      if let uid = p1Seat?.userId, let diff = p2Seat?.computerDifficulty {
+        humanSeat = .playerOne
+        humanId = uid
+        difficulty = diff
+      } else if let uid = p2Seat?.userId, let diff = p1Seat?.computerDifficulty {
+        humanSeat = .playerTwo
+        humanId = uid
+        difficulty = diff
+      } else {
+        for index in match.players.indices {
+          match.players[index].isActive = false
+        }
+        return nil
+      }
+
+      guard var human = users[humanId] else { return nil }
+      let snapshot = RatingPlayerSnapshot(
+        rating: human.currentSeasonElo,
+        seasonComputerNetGain: human.seasonComputerNetGain)
+      let visibleOutcome = MatchStatsHelper.visibleOutcome(finish.outcome, for: humanSeat)
+      let resolved = RatingSystem.resolveComputerMatch(
+        human: snapshot,
+        difficulty: difficulty,
+        isQueueFallback: true,
+        outcome: visibleOutcome,
+        endReason: finish.endReason
+      )
+      human.currentSeasonElo = resolved.change.after
+      human.seasonComputerNetGain = resolved.seasonComputerNetGainAfter
+      users[humanId] = human
+
+      ratingHistory[humanId, default: []].append(
+        WireRatingHistoryPoint(
+          recordedAt: current,
+          rating: resolved.change.after,
+          delta: resolved.change.delta,
+          stakesMultiplier: 1))
+
+      for index in match.players.indices {
+        match.players[index].isActive = false
+        if match.players[index].seat == humanSeat {
+          match.players[index].eloAfter = resolved.change.after
+        }
+        if let uid = match.players[index].userId, users[uid]?.consentVersion == nil {
+          match.players[index].bases = nil
+        }
+      }
+
+      let humanWire = WireRatingChange(before: resolved.change.before, after: resolved.change.after)
+      let zeroWire = WireRatingChange(before: 0, after: 0)
+      return humanSeat == .playerOne
+        ? MatchRatingChanges(playerOne: humanWire, playerTwo: zeroWire)
+        : MatchRatingChanges(playerOne: zeroWire, playerTwo: humanWire)
+    }
+
+    let p1Id = p1Seat?.userId
+    let p2Id = p2Seat?.userId
     var ratingChanges: MatchRatingChanges?
     if let p1Id, let p2Id, var p1 = users[p1Id], var p2 = users[p2Id] {
-      let changes = Elo.resolve(
-        p1Before: p1.currentSeasonElo, p2Before: p2.currentSeasonElo,
-        outcome: finish.outcome, reason: finish.endReason)
-      p1.currentSeasonElo = changes.playerOne.after
-      p1.lifetimeBestElo = max(p1.lifetimeBestElo, changes.playerOne.after)
-      p2.currentSeasonElo = changes.playerTwo.after
-      p2.lifetimeBestElo = max(p2.lifetimeBestElo, changes.playerTwo.after)
+      let priorSeries = priorRatedSeriesCountLast24h(
+        between: p1Id, and: p2Id, excludingSeriesId: match.seriesId,
+        excludingMatchId: match.matchId)
+      let resolved = RatingSystem.resolveHumanMatch(
+        p1: RatingPlayerSnapshot(
+          rating: p1.currentSeasonElo,
+          completedHumanMatches: p1.lifetimeHumanMatches,
+          seasonHumanMatches: p1.seasonHumanMatches,
+          seasonHumanWins: p1.seasonHumanWins,
+          seasonComputerNetGain: p1.seasonComputerNetGain),
+        p2: RatingPlayerSnapshot(
+          rating: p2.currentSeasonElo,
+          completedHumanMatches: p2.lifetimeHumanMatches,
+          seasonHumanMatches: p2.seasonHumanMatches,
+          seasonHumanWins: p2.seasonHumanWins,
+          seasonComputerNetGain: p2.seasonComputerNetGain),
+        outcome: finish.outcome,
+        endReason: finish.endReason,
+        p1HalfPoints: p1Seat?.halfPoints ?? 0,
+        p2HalfPoints: p2Seat?.halfPoints ?? 0,
+        p1Bases: p1Seat?.bases,
+        p2Bases: p2Seat?.bases,
+        categories: match.schedule.blocks.map(\.category),
+        stakesMultiplier: match.stakesMultiplier,
+        priorRatedSeriesWithOpponentLast24h: priorSeries
+      )
+
+      let countsAsMatch = finish.endReason != .doubleForfeit
+      p1.currentSeasonElo = resolved.playerOne.after
+      p1.lifetimeBestElo = max(p1.lifetimeBestElo, resolved.playerOne.after)
+      p2.currentSeasonElo = resolved.playerTwo.after
+      p2.lifetimeBestElo = max(p2.lifetimeBestElo, resolved.playerTwo.after)
+      if countsAsMatch {
+        p1.seasonHumanMatches += 1
+        p1.lifetimeHumanMatches += 1
+        p2.seasonHumanMatches += 1
+        p2.lifetimeHumanMatches += 1
+        if finish.outcome == .winner(.playerOne) { p1.seasonHumanWins += 1 }
+        if finish.outcome == .winner(.playerTwo) { p2.seasonHumanWins += 1 }
+      }
+
+      func updateAbandon(_ user: inout UserRecord, seat: PlayerSeat) {
+        switch finish.endReason {
+        case .completed:
+          user.abandonStreak = 0
+          user.queueCooldownUntil = nil
+        case .forfeitQuit, .forfeitMissedTurns:
+          let isOffender: Bool =
+            switch finish.outcome {
+            case .winner(let winner): winner != seat
+            case .draw: true
+            }
+          if isOffender {
+            user.abandonStreak += 1
+            if let sec = MatchStatsHelper.cooldownSeconds(forAbandonStreak: user.abandonStreak) {
+              user.queueCooldownUntil = current.addingTimeInterval(Double(sec))
+            }
+          } else {
+            user.abandonStreak = 0
+            user.queueCooldownUntil = nil
+          }
+        case .doubleForfeit:
+          user.abandonStreak += 1
+          if let sec = MatchStatsHelper.cooldownSeconds(forAbandonStreak: user.abandonStreak) {
+            user.queueCooldownUntil = current.addingTimeInterval(Double(sec))
+          }
+        }
+      }
+
+      updateAbandon(&p1, seat: .playerOne)
+      updateAbandon(&p2, seat: .playerTwo)
       users[p1Id] = p1
       users[p2Id] = p2
-      ratingChanges = changes
+
+      ratingHistory[p1Id, default: []].append(
+        WireRatingHistoryPoint(
+          recordedAt: current,
+          rating: resolved.playerOne.after,
+          delta: resolved.playerOne.delta,
+          stakesMultiplier: match.stakesMultiplier))
+      ratingHistory[p2Id, default: []].append(
+        WireRatingHistoryPoint(
+          recordedAt: current,
+          rating: resolved.playerTwo.after,
+          delta: resolved.playerTwo.delta,
+          stakesMultiplier: match.stakesMultiplier))
+
+      if finish.endReason == .completed, let p1Bases = p1Seat?.bases, let p2Bases = p2Seat?.bases {
+        for (seat, uid) in [(PlayerSeat.playerOne, p1Id), (.playerTwo, p2Id)] {
+          let record = MatchStatsHelper.buildCompletedHumanMatchRecord(
+            seat: seat,
+            outcome: finish.outcome,
+            endReason: finish.endReason,
+            stakesMultiplier: match.stakesMultiplier,
+            p1Bases: p1Bases,
+            p2Bases: p2Bases,
+            p1HalfPoints: p1Seat?.halfPoints ?? 0,
+            p2HalfPoints: p2Seat?.halfPoints ?? 0,
+            schedule: match.schedule,
+            turns: match.turns
+          )
+          var acc = reportCards[uid] ?? PlayerStatsAccumulator()
+          acc.record(record)
+          reportCards[uid] = acc
+        }
+      }
+
+      ratingChanges = MatchRatingChanges(
+        playerOne: WireRatingChange(
+          before: resolved.playerOne.before, after: resolved.playerOne.after),
+        playerTwo: WireRatingChange(
+          before: resolved.playerTwo.before, after: resolved.playerTwo.after))
     }
 
     for player in match.players.indices {
@@ -1177,6 +1406,141 @@ public actor InMemoryMatchStore: MatchStore {
       creditPassProgress(match: match, p1Id: p1Id, p2Id: p2Id, finish: finish)
     }
     return ratingChanges
+  }
+
+  // MARK: - Stats, Report Cards & Moderation
+
+  public func loadPlayerReportCard(userId: UUID) async throws -> PlayerReportCard {
+    (reportCards[userId] ?? PlayerStatsAccumulator()).reportCard()
+  }
+
+  public func loadYourStats(userId: UUID) async throws -> WireYourStatsResponse {
+    guard let user = users[userId] else { throw MatchStoreError.accountNotFound }
+    let acc = reportCards[userId] ?? PlayerStatsAccumulator()
+    let history = Array((ratingHistory[userId] ?? []).suffix(50))
+    let latestStageLook = latestPlayerLookAndStage(for: userId).stageLook ?? .standardBroadsheet
+    return WireYourStatsResponse(
+      summary: acc.summary(),
+      ratingHistory: history,
+      seasonComputerNetGain: user.seasonComputerNetGain,
+      seasonComputerNetGainCap: RatingSystem.computerSeasonNetGainCap,
+      stageLook: latestStageLook)
+  }
+
+  public func loadPlayerProfile(
+    targetUserId: UUID, viewerUserId: UUID
+  ) async throws -> WirePlayerProfileResponse? {
+    guard let user = users[targetUserId] else { return nil }
+    let current = now()
+    let latest = latestPlayerLookAndStage(for: targetUserId)
+    let userBadges = (badges[targetUserId] ?? [:]).keys.sorted(by: >).compactMap {
+      seasonId -> WireSeasonBadge? in
+      guard let raw = badges[targetUserId]?[seasonId] else { return nil }
+      let awardedAt = badgeAwardedAt[targetUserId]?[seasonId] ?? current
+      return WireSeasonBadge(
+        seasonId: seasonId, badge: WireBadgeTier(rawValue: raw), awardedAt: awardedAt)
+    }
+    let acc = reportCards[targetUserId] ?? PlayerStatsAccumulator()
+    let isBlocked = playerBlocks[viewerUserId]?[targetUserId] != nil
+    return WirePlayerProfileResponse(
+      userId: user.id,
+      username: user.username,
+      currentSeasonElo: user.currentSeasonElo,
+      lifetimeBestElo: user.lifetimeBestElo,
+      look: latest.look ?? .boarMagnate,
+      stageLook: latest.stageLook ?? .standardBroadsheet,
+      badges: userBadges,
+      reportCard: WirePlayerReportCard(from: acc.reportCard()),
+      isBlocked: isBlocked)
+  }
+
+  public func submitPlayerReport(
+    reporterId: UUID, reportedId: UUID, reason: WireReportReason, details: String?
+  ) async throws -> UUID {
+    guard reporterId != reportedId else { throw MatchStoreError.cannotReportSelf }
+    guard let reasonSQL = MatchStatsHelper.reportReasonSQL(reason) else {
+      throw MatchStoreError.invalidStoredData("unsupported report reason")
+    }
+    guard users[reportedId] != nil else { throw MatchStoreError.playerNotFound }
+    if playerReports.contains(where: {
+      $0.reporterId == reporterId && $0.reportedId == reportedId && $0.reason == reasonSQL
+    }) {
+      throw MatchStoreError.reportAlreadySubmitted
+    }
+    let id = UUID()
+    playerReports.append(
+      PlayerReportRow(
+        id: id, reporterId: reporterId, reportedId: reportedId, reason: reasonSQL,
+        details: details, createdAt: now()))
+    return id
+  }
+
+  public func blockPlayer(blockerId: UUID, blockedId: UUID) async throws {
+    guard blockerId != blockedId else { throw MatchStoreError.cannotReportSelf }
+    guard users[blockedId] != nil else { throw MatchStoreError.playerNotFound }
+    if playerBlocks[blockerId]?[blockedId] == nil {
+      playerBlocks[blockerId, default: [:]][blockedId] = now()
+    }
+  }
+
+  public func unblockPlayer(blockerId: UUID, blockedId: UUID) async throws {
+    playerBlocks[blockerId]?.removeValue(forKey: blockedId)
+  }
+
+  public func loadBlockedPlayers(userId: UUID) async throws -> BlockedPlayersResponse {
+    let entries = (playerBlocks[userId] ?? [:])
+      .sorted { $0.value > $1.value }
+      .compactMap { blockedId, blockedAt -> WireBlockedPlayer? in
+        guard let target = users[blockedId] else { return nil }
+        return WireBlockedPlayer(userId: blockedId, username: target.username, blockedAt: blockedAt)
+      }
+    return BlockedPlayersResponse(
+      blockedUserIds: entries.map(\.userId), blockedPlayers: entries)
+  }
+
+  public func areUsersBlocked(_ a: UUID, _ b: UUID) async throws -> Bool {
+    playerBlocks[a]?[b] != nil || playerBlocks[b]?[a] != nil
+  }
+
+  public func countPriorRatedSeriesLast24h(
+    between a: UUID, and b: UUID, excludingSeriesId: UUID?
+  ) async throws -> Int {
+    priorRatedSeriesCountLast24h(
+      between: a, and: b, excludingSeriesId: excludingSeriesId, excludingMatchId: nil)
+  }
+
+  private func priorRatedSeriesCountLast24h(
+    between a: UUID, and b: UUID, excludingSeriesId: UUID?, excludingMatchId: UUID?
+  ) -> Int {
+    let cutoff = now().addingTimeInterval(-86_400)
+    var seenSeries = Set<UUID>()
+    for match in matches.values {
+      guard match.status == .finished, !match.isComputerMatch,
+        match.endReason != .doubleForfeit, match.endReason != nil,
+        let finishedAt = matchFinishedAt[match.matchId], finishedAt >= cutoff
+      else { continue }
+      if let excludingMatchId, match.matchId == excludingMatchId { continue }
+      if let excludingSeriesId, match.seriesId == excludingSeriesId { continue }
+      let userIds = Set(match.players.compactMap(\.userId))
+      guard userIds.contains(a) && userIds.contains(b) else { continue }
+      seenSeries.insert(match.seriesId ?? match.matchId)
+    }
+    return seenSeries.count
+  }
+
+  private func latestPlayerLookAndStage(for userId: UUID) -> (
+    look: CandidateLook?, stageLook: StageLook?
+  ) {
+    let candidate = matches.values
+      .compactMap { match -> (PersistedMatchPlayer, Date)? in
+        guard let player = match.players.first(where: { $0.userId == userId }),
+          player.look != nil || player.stageLook != nil
+        else { return nil }
+        let ts = matchFinishedAt[match.matchId] ?? match.turns.first?.openedAt ?? .distantPast
+        return (player, ts)
+      }
+      .max { $0.1 < $1.1 }
+    return (candidate?.0.look, candidate?.0.stageLook)
   }
 
   private func creditPassProgress(

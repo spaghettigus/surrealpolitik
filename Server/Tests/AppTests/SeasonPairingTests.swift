@@ -102,7 +102,13 @@ struct SeasonPairingTests {
     await engine.matchmaker.start()
     try await engine.clock.waitForSleeper(at: .seconds(1))
     engine.clock.advance(by: .seconds(39))
-    #expect(try await a.next() == status(39_000, held: false, bracket: 250))
+    guard case .queueStatus(let waitedStatus) = try await a.next() else {
+      throw UnexpectedMessage()
+    }
+    #expect(waitedStatus.waitedMs == 39_000)
+    #expect(waitedStatus.hold == nil)
+    #expect(waitedStatus.ratingBracket == 250)
+    #expect(waitedStatus.computerOffer != nil)
     #expect(await a.count("matchFound") == 0)
     try await engine.clock.waitForSleeper(at: .seconds(40))
     engine.clock.advance(by: .seconds(1))

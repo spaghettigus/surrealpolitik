@@ -27,8 +27,10 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
           JOIN match_players mp ON mp.match_id = m.id
           WHERE m.season_id = \(bind: season.id)
             AND m.status = 'finished'
+            AND m.is_computer_match = false
             AND m.end_reason <> 'double_forfeit'
             AND mp.user_id IS NOT NULL
+            AND mp.computer_difficulty IS NULL
             AND mp.elo_after IS NOT NULL
           GROUP BY mp.user_id
           HAVING count(*) >= \(bind: minimumMatches)
@@ -60,10 +62,12 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         let stageLook: StageLook? = stageLookText.flatMap {
           try? StoredValues.decode(StageLook.self, from: $0)
         }
+        let userId = try row.decode(column: "id", as: UUID.self)
         return RankedLeaderboardRow(
-          userId: try row.decode(column: "id", as: UUID.self),
+          userId: userId,
           entry: SeasonStandingEntry(
             rank: try row.decode(column: "rank", as: Int.self),
+            userId: userId,
             username: try row.decode(column: "username", as: String.self),
             currentSeasonElo: try row.decode(column: "current_season_elo", as: Int.self),
             lifetimeBestElo: try row.decode(column: "lifetime_best_elo", as: Int.self),
@@ -96,8 +100,10 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
                  JOIN match_players mp ON mp.match_id = m.id
                  WHERE m.season_id = \(bind: seasonId)
                    AND m.status = 'finished'
+                   AND m.is_computer_match = false
                    AND m.end_reason <> 'double_forfeit'
                    AND mp.user_id = u.id
+                   AND mp.computer_difficulty IS NULL
                    AND mp.elo_after IS NOT NULL
                ) AS matches_played
         FROM users u
@@ -171,6 +177,7 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
       let rows = try await sql.raw(
         """
         SELECT h.rank,
+               h.user_id,
                COALESCE(u.username, 'Former Candidate') AS display_name,
                (h.user_id IS NULL) AS is_former_candidate,
                h.final_elo,
@@ -212,8 +219,10 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         } else {
           badge = nil
         }
+        let hofUserId = isFormerCandidate ? nil : try row.decode(column: "user_id", as: UUID?.self)
         return HallOfFameEntry(
           rank: rank,
+          userId: hofUserId,
           displayName: try row.decode(column: "display_name", as: String.self),
           isFormerCandidate: isFormerCandidate,
           finalElo: try row.decode(column: "final_elo", as: Int?.self),
@@ -258,8 +267,10 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         JOIN match_players mp ON mp.match_id = m.id
         WHERE m.season_id = \(bind: resolvedId)
           AND m.status = 'finished'
+          AND m.is_computer_match = false
           AND m.end_reason IS DISTINCT FROM 'voided'
           AND mp.user_id IS NOT NULL
+          AND mp.computer_difficulty IS NULL
         """
       ).first()
       let distinctPlayers = try playerRow?.decode(column: "players", as: Int.self) ?? 0
@@ -313,8 +324,11 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
         (t.p2_move, t.p1_move, t.p2_delta_half_points, 'p2_win')) AS s(pick, opp, delta, win)
       WHERE m.season_id = \(bind: seasonId)
         AND m.status = 'finished'
+        AND m.is_computer_match = false
         AND m.end_reason IS DISTINCT FROM 'voided'
         AND t.resolved_at IS NOT NULL
+        AND NOT t.p1_is_auto_pick
+        AND NOT t.p2_is_auto_pick
         AND num_nonnulls(t.p1_move, t.p2_move) = 2
       GROUP BY s.pick, s.opp)
     SELECT r.pick, c.opp, COALESCE(x.picks, 0) AS picks, COALESCE(x.turn_wins, 0) AS turn_wins,
@@ -347,9 +361,13 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
       JOIN match_players mp ON mp.match_id = m.id AND mp.seat = s.seat
       WHERE m.season_id = \(bind: seasonId)
         AND m.status = 'finished'
+        AND m.is_computer_match = false
         AND m.end_reason IS DISTINCT FROM 'voided'
         AND t.resolved_at IS NOT NULL
+        AND NOT t.p1_is_auto_pick
+        AND NOT t.p2_is_auto_pick
         AND num_nonnulls(t.p1_move, t.p2_move) = 2
+        AND mp.computer_difficulty IS NULL
         AND mp.bases IS NOT NULL
         AND (mp.bases->'bases'->>t.category) IS NOT NULL
       GROUP BY 1
@@ -371,11 +389,16 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
     SELECT CASE WHEN s.ms = 0 THEN -1 ELSE LEAST(s.ms / 1000, 15) END AS second_bucket,
            count(*) AS picks
     FROM matches m JOIN match_turns t ON t.match_id = m.id
-    CROSS JOIN LATERAL (VALUES (t.p1_latency_ms), (t.p2_latency_ms)) AS s(ms)
+    CROSS JOIN LATERAL (VALUES
+      (t.p1_latency_ms, t.p1_is_auto_pick),
+      (t.p2_latency_ms, t.p2_is_auto_pick)
+    ) AS s(ms, is_auto)
     WHERE m.season_id = \(bind: seasonId)
       AND m.status = 'finished'
+      AND m.is_computer_match = false
       AND m.end_reason IS DISTINCT FROM 'voided'
       AND t.resolved_at IS NOT NULL
+      AND NOT s.is_auto
       AND s.ms IS NOT NULL
     GROUP BY 1 ORDER BY 1
     """
@@ -407,7 +430,9 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
     ) AS part(slot, value)
     WHERE m.season_id = \(bind: seasonId)
       AND m.status = 'finished'
+      AND m.is_computer_match = false
       AND m.end_reason IS DISTINCT FROM 'voided'
+      AND mp.computer_difficulty IS NULL
       AND mp.look IS NOT NULL
       AND part.value IS NOT NULL
       AND part.slot IN ('head','arms','legs','body','outfit','hair','hat','glasses','lapel','celebration','reaction','dance','silkColor')

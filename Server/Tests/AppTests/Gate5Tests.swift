@@ -20,7 +20,10 @@ import VaporTesting
 struct Reference {
   private(set) var state: MatchState
 
-  init(p1: CategoryBaseProfile, p2: CategoryBaseProfile, schedule: TopicSchedule) {
+  init(
+    p1: CategoryBaseProfile, p2: CategoryBaseProfile,
+    rules: RuleSet = .legacyV3Online, schedule: TopicSchedule
+  ) {
     let scheduled = schedule.blocks.map(\.category) + [schedule.suddenDeathCategory]
     func pruned(_ profile: CategoryBaseProfile) -> CategoryBaseProfile {
       CategoryBaseProfile(
@@ -28,7 +31,7 @@ struct Reference {
           scheduled.map { ($0, profile.base(for: $0)) }, uniquingKeysWith: { first, _ in first }))
     }
     state = MatchState(
-      p1Bases: pruned(p1), p2Bases: pruned(p2), rules: .standardOnline, schedule: schedule)
+      p1Bases: pruned(p1), p2Bases: pruned(p2), rules: rules, schedule: schedule)
   }
 
   @discardableResult
@@ -67,7 +70,8 @@ private func received(_ turn: TurnResolution, by seat: PlayerSeat) -> WireTurnRe
 
 /// The ending one seat should receive.
 private func ending(
-  _ state: MatchState, for seat: PlayerSeat, p1Before: Int = 1_200, p2Before: Int = 1_200
+  _ state: MatchState, for seat: PlayerSeat, p1Before: Int = 1_200, p2Before: Int = 1_200,
+  series: WireRematchSeries? = nil
 ) throws -> MatchFinished {
   guard case .finished(let outcome) = state.phase else { throw UnexpectedMessage() }
   let visibleOutcome: WireMatchOutcome =
@@ -83,15 +87,26 @@ private func ending(
     case .forfeitMissedTurns: .forfeitMissedTurns
     case .doubleForfeit: .doubleForfeit
     }
-  let ratingChanges = Elo.resolve(
-    p1Before: p1Before, p2Before: p2Before, outcome: outcome, reason: coreReason)
+  let resolved = RatingSystem.resolveHumanMatch(
+    p1: RatingPlayerSnapshot(rating: p1Before),
+    p2: RatingPlayerSnapshot(rating: p2Before),
+    outcome: outcome,
+    endReason: coreReason,
+    p1HalfPoints: state.p1HalfPoints,
+    p2HalfPoints: state.p2HalfPoints,
+    p1Bases: state.p1Bases,
+    p2Bases: state.p2Bases,
+    categories: state.schedule.blocks.map(\.category)
+  )
+  let change = seat == .playerOne ? resolved.playerOne : resolved.playerTwo
   let first = seat == .playerOne
   return MatchFinished(
     outcome: visibleOutcome, reason: reason,
     forfeitedBy: state.forfeitedBy.map { $0 == seat ? .you : .opponent },
     yourTotalHalfPoints: first ? state.p1HalfPoints : state.p2HalfPoints,
     opponentTotalHalfPoints: first ? state.p2HalfPoints : state.p1HalfPoints,
-    yourRating: ratingChanges.rating(for: seat))
+    yourRating: WireRatingChange(before: change.before, after: change.after),
+    series: series)
 }
 
 /// Sorted-key JSON, so equal values are equal bytes.
@@ -276,6 +291,7 @@ private struct PostgresEngine: Sendable {
       store: store, clock: clock, config: config, instanceId: UUID(), logger: logger)
     matchmaker = MatchmakerActor(
       store: store, registry: registry, clock: clock, logger: logger,
+      matchRules: .legacyV3Online,
       drawSchedule: { [next] in next.schedule })
   }
 
@@ -537,8 +553,11 @@ private func playScript(
   }
 
   for (seat, channel) in zip(PlayerSeat.allCases, channels) {
-    let expected = try ending(reference.state, for: seat)
-    #expect(try await channel.next("matchFinished") == .matchFinished(expected), label)
+    guard case .matchFinished(let actual) = try await channel.next("matchFinished") else {
+      throw UnexpectedMessage()
+    }
+    let expected = try ending(reference.state, for: seat, series: actual.series)
+    #expect(actual == expected, label)
   }
   // The finished room still holds its state. Ask it for snapshots, then read the private `state`
   // by reflection, which is safe now that the room is idle.
@@ -723,7 +742,8 @@ struct Interrupted {
     let envelope = try await a.inbox.nextEnvelope()
     guard case .matchFound(let found) = envelope.message else { throw UnexpectedMessage() }
     _ = try await b.next("matchFound")
-    var reference = Reference(p1: bases, p2: bases, schedule: found.setup.schedule)
+    var reference = Reference(
+      p1: bases, p2: bases, rules: found.setup.rules.ruleSet, schedule: found.setup.schedule)
 
     if turn == 1 {
       try await a.pick(.liberal, turn: 0, seq: 2)
@@ -756,6 +776,7 @@ struct Interrupted {
     let state = reference.state
     let yourName = seat == .playerOne ? Self.p1Username : Self.p2Username
     let opponentName = seat == .playerOne ? Self.p2Username : Self.p1Username
+    let limitMs = state.rules.turnTimeLimitMilliseconds ?? 20_000
     return MatchSnapshot(
       setup: WireProjector.setup(
         state: state, seat: seat, yourLook: .boarMagnate, opponentLook: .boarMagnate,
@@ -766,7 +787,7 @@ struct Interrupted {
       progress: WireProjector.progress(
         state: state, seat: seat,
         timer: WireTurnTimer(
-          turnIndex: turn, opensInMs: 5_000, remainingMs: 15_000, limitMs: 15_000)),
+          turnIndex: turn, opensInMs: 5_000, remainingMs: limitMs, limitMs: limitMs)),
       history: state.history.map { received($0, by: seat) })
   }
 
@@ -780,7 +801,16 @@ struct Interrupted {
         case .matchSnapshot(let snapshot) = try await client.next("matchSnapshot")
       else { throw UnexpectedMessage() }
       #expect(hello.hasActiveMatch)
-      #expect(try canonical(snapshot) == canonical(self.snapshot(for: seat)))
+      let expected = self.snapshot(for: seat)
+      #expect(try canonical(snapshot.progress) == canonical(expected.progress))
+      #expect(try canonical(snapshot.history) == canonical(expected.history))
+      #expect(snapshot.setup.rules == expected.setup.rules)
+      #expect(snapshot.setup.schedule == expected.setup.schedule)
+      #expect(snapshot.setup.yourBases == expected.setup.yourBases)
+      #expect(snapshot.setup.opponentBases == expected.setup.opponentBases)
+      #expect(snapshot.setup.yourUsername == expected.setup.yourUsername)
+      #expect(snapshot.setup.opponentUsername == expected.setup.opponentUsername)
+      #expect(snapshot.setup.stage == expected.setup.stage)
     }
     #expect(self.snapshot(for: .playerOne).progress.yourPendingMove == pick)
     #expect(self.snapshot(for: .playerTwo).progress.opponentHasLocked)
@@ -809,8 +839,18 @@ struct Interrupted {
       _ = try await b.next("turnResolved")
     }
     for (seat, client) in [(PlayerSeat.playerOne, a), (.playerTwo, b)] {
-      let expected = try ending(reference.state, for: seat)
-      #expect(try await client.next("matchFinished") == .matchFinished(expected))
+      guard case .matchFinished(let actual) = try await client.next("matchFinished") else {
+        throw UnexpectedMessage()
+      }
+      let expected = try ending(reference.state, for: seat, series: actual.series)
+      #expect(actual.outcome == expected.outcome)
+      #expect(actual.reason == expected.reason)
+      #expect(actual.forfeitedBy == expected.forfeitedBy)
+      #expect(actual.yourTotalHalfPoints == expected.yourTotalHalfPoints)
+      #expect(actual.opponentTotalHalfPoints == expected.opponentTotalHalfPoints)
+      #expect(actual.yourRating == expected.yourRating)
+      #expect(actual.series?.nextAvailableStage == .doubleDown)
+      #expect(actual.rematchWindowMs == 30_000)
     }
     try await expectStored(matchId, equals: reference, sql, "after the takeover")
     let app = server.app
@@ -977,6 +1017,41 @@ private final class SlowTakeoverStore: MatchStore {
       id: id, nextAttemptDelaySeconds: nextAttemptDelaySeconds,
       incrementAttempts: incrementAttempts)
   }
+  func loadPlayerReportCard(userId: UUID) async throws -> PlayerReportCard {
+    try await base.loadPlayerReportCard(userId: userId)
+  }
+  func loadYourStats(userId: UUID) async throws -> WireYourStatsResponse {
+    try await base.loadYourStats(userId: userId)
+  }
+  func loadPlayerProfile(targetUserId: UUID, viewerUserId: UUID) async throws
+    -> WirePlayerProfileResponse?
+  {
+    try await base.loadPlayerProfile(targetUserId: targetUserId, viewerUserId: viewerUserId)
+  }
+  func submitPlayerReport(
+    reporterId: UUID, reportedId: UUID, reason: WireReportReason, details: String?
+  ) async throws -> UUID {
+    try await base.submitPlayerReport(
+      reporterId: reporterId, reportedId: reportedId, reason: reason, details: details)
+  }
+  func blockPlayer(blockerId: UUID, blockedId: UUID) async throws {
+    try await base.blockPlayer(blockerId: blockerId, blockedId: blockedId)
+  }
+  func unblockPlayer(blockerId: UUID, blockedId: UUID) async throws {
+    try await base.unblockPlayer(blockerId: blockerId, blockedId: blockedId)
+  }
+  func loadBlockedPlayers(userId: UUID) async throws -> BlockedPlayersResponse {
+    try await base.loadBlockedPlayers(userId: userId)
+  }
+  func areUsersBlocked(_ a: UUID, _ b: UUID) async throws -> Bool {
+    try await base.areUsersBlocked(a, b)
+  }
+  func countPriorRatedSeriesLast24h(between a: UUID, and b: UUID, excludingSeriesId: UUID?)
+    async throws -> Int
+  {
+    try await base.countPriorRatedSeriesLast24h(
+      between: a, and: b, excludingSeriesId: excludingSeriesId)
+  }
   #if DEBUG
     func createDebugTestSession(
       handle: String, withConsent: Bool, sessionTokenHash: Data, sessionLifetimeDays: Int
@@ -1030,11 +1105,21 @@ extension PostgresSuite {
           try await match.p2.send(.requestSnapshot, seq: 2)
           _ = try await match.p2.channel.next("matchSnapshot")
           let id = match.matchId.uuidString
-          /// The frame as sent, but for the random match id.
+          let p1IdStr = match.p1User.uuidString
+          let p2IdStr = match.p2User.uuidString
+          let storedSeriesId = try await engine.store.loadMatch(matchId: match.matchId).seriesId?
+            .uuidString.lowercased()
+          /// The frame as sent, normalizing per-match / per-user random UUIDs.
           func frame(_ envelope: WireEnvelope<ServerMessage>) throws -> Data {
-            Data(
-              String(decoding: try canonical(envelope), as: UTF8.self)
-                .replacingOccurrences(of: id, with: "00000000-0000-0000-0000-000000000000").utf8)
+            var text = String(decoding: try canonical(envelope), as: UTF8.self)
+              .replacingOccurrences(of: id, with: "00000000-0000-0000-0000-000000000000")
+              .replacingOccurrences(of: p1IdStr, with: "11111111-1111-1111-1111-111111111111")
+              .replacingOccurrences(of: p2IdStr, with: "22222222-2222-2222-2222-222222222222")
+            if let storedSeriesId {
+              text = text.replacingOccurrences(
+                of: storedSeriesId, with: "33333333-3333-3333-3333-333333333333")
+            }
+            return Data(text.utf8)
           }
           let before = try await match.p2.channel.sent.map(frame)
           try await match.p2.pick(.moderate, turn: 0, seq: 3)
@@ -1141,9 +1226,13 @@ extension PostgresSuite {
             state: state, seat: .playerOne, yourLook: WiredMatch.p1Look,
             opponentLook: WiredMatch.p2Look, yourUsername: WiredMatch.p1Username,
             opponentUsername: WiredMatch.p2Username,
+            opponentUserId: match.p2User,
             stage: WireProjector.stage(
               hostSeat: match.stageHostSeat, p1Stage: .standardBroadsheet,
-              p2Stage: .standardBroadsheet, viewer: .playerOne)),
+              p2Stage: .standardBroadsheet, viewer: .playerOne),
+            series: snapshot.setup.series,
+            opponentReportCard: snapshot.setup.opponentReportCard,
+            opponentStageLook: .standardBroadsheet),
           progress: WireProjector.progress(
             state: state, seat: .playerOne,
             timer: WireTurnTimer(

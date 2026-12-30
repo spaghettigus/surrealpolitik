@@ -192,6 +192,7 @@ public struct LeagueView: View {
           spotlightSide: .balanced,
           stageLook: playerStageLook,
           isActive: isActive && model.inspectedShowcase == nil
+            && model.inspectedPlayerProfile == nil
         )
 
         VStack(spacing: isCompactSE ? 8 : 12) {
@@ -213,6 +214,11 @@ public struct LeagueView: View {
                   playerStageLook: playerStageLook,
                   isCompactSE: isCompactSE,
                   isRegular: isRegular
+                )
+              case .stats:
+                YourStatsTabView(
+                  model: model,
+                  isCompactSE: isCompactSE
                 )
               case .hallOfFame:
                 HallOfFameTabView(
@@ -236,18 +242,50 @@ public struct LeagueView: View {
           .editorialPaperSheet()
         }
         .frame(width: w, height: h)
-        .disabled(model.inspectedShowcase != nil)
-        .accessibilityHidden(model.inspectedShowcase != nil)
+        .disabled(model.inspectedShowcase != nil || model.inspectedPlayerProfile != nil)
+        .accessibilityHidden(model.inspectedShowcase != nil || model.inspectedPlayerProfile != nil)
 
-        if let error = model.errorMessage {
-          VStack(spacing: 0) {
+        if model.errorMessage != nil || accountModel?.bannerNotice != nil {
+          VStack(spacing: 6) {
             Spacer(minLength: 0)
-            SurrealErrorBanner(message: error, onDismiss: { model.dismissError() })
+            if let error = model.errorMessage {
+              SurrealErrorBanner(message: error, onDismiss: { model.dismissError() })
+                .frame(maxWidth: contentMaxW)
+                .padding(.horizontal, 16)
+            }
+            if let notice = accountModel?.bannerNotice {
+              SurrealErrorBanner(
+                message: notice,
+                onDismiss: { accountModel?.dismissBannerNotice() }
+              )
               .frame(maxWidth: contentMaxW)
               .padding(.horizontal, 16)
-              .padding(.bottom, 16)
+              .accessibilityIdentifier("league.accountNoticeBanner")
+            }
+          }
+          .padding(.bottom, 16)
+          .frame(width: w, height: h)
+        }
+
+        if model.isLoadingPlayerProfile && model.inspectedPlayerProfile == nil {
+          VStack {
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+              ProgressView()
+                .controlSize(.small)
+                .tint(theme.palette.inkPrimary)
+              Text("Loading profile…")
+                .font(theme.typography.caption)
+                .foregroundStyle(theme.palette.inkPrimary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .editorialFloatingPill()
+            Spacer(minLength: 0)
           }
           .frame(width: w, height: h)
+          .allowsHitTesting(false)
+          .zIndex(24)
         }
 
         if let showcase = model.inspectedShowcase {
@@ -258,10 +296,36 @@ public struct LeagueView: View {
           .transition(.opacity)
           .zIndex(25)
         }
+
+        if let profile = model.inspectedPlayerProfile {
+          let isSelf = accountModel?.account?.userId == profile.userId
+          PlayerProfileSheet(
+            profile: profile,
+            isSelf: isSelf,
+            isBusy: model.isLoadingProfile,
+            errorMessage: model.profileActionError,
+            noticeMessage: model.profileActionNotice,
+            onReport: {
+              let userId = profile.userId
+              let username = profile.username
+              model.dismissPlayerProfile()
+              accountModel?.openReportPlayer(userId: userId, username: username)
+            },
+            onToggleBlock: {
+              Task {
+                await model.toggleBlockInspectedPlayer()
+              }
+            },
+            onDismiss: { model.dismissPlayerProfile() }
+          )
+          .transition(.opacity)
+          .zIndex(26)
+        }
       }
     }
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: model.activeTab)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.inspectedShowcase)
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.inspectedPlayerProfile)
     .task {
       await model.loadInitialIfNeeded()
     }
@@ -300,7 +364,7 @@ public struct LeagueView: View {
   }
 
   private func tabBar(isCompactSE: Bool) -> some View {
-    HStack(spacing: 6) {
+    HStack(spacing: isCompactSE ? 4 : 6) {
       ForEach(LeagueTab.allCases, id: \.self) { tab in
         let isSelected = model.activeTab == tab
         Button {
@@ -308,19 +372,22 @@ public struct LeagueView: View {
         } label: {
           Text(tab.title)
             .font(theme.typography.sliceMeta)
-            .foregroundStyle(isSelected ? theme.palette.inkOnDark : theme.palette.inkPrimary)
+            .foregroundStyle(
+              isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkPrimary
+            )
             .lineLimit(1)
-            .minimumScaleFactor(0.76)
-            .padding(.horizontal, isCompactSE ? 6 : 10)
+            .minimumScaleFactor(0.74)
+            .padding(.horizontal, isCompactSE ? 5 : 8)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
             .background(
-              isSelected ? theme.palette.hudEspresso : theme.palette.vellumElevated,
+              isSelected
+                ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
               in: Capsule()
             )
             .overlay(
               Capsule().stroke(
-                isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-                lineWidth: theme.metrics.hairlineWidth
+                isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+                lineWidth: isSelected ? 1.4 : theme.metrics.hairlineWidth
               )
             )
         }
@@ -329,6 +396,6 @@ public struct LeagueView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
       }
     }
-    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    .dynamicTypeSize(...DynamicTypeSize.large)
   }
 }

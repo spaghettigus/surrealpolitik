@@ -1,3 +1,4 @@
+import Foundation
 import GameClient
 import GameCore
 
@@ -30,6 +31,8 @@ public nonisolated struct MatchRequest: Sendable, Equatable {
   public let rules: RuleSet
   /// Restarts the driver's randomness from this seed; `nil` continues its current random stream.
   public let seed: UInt64?
+  /// Optional rematch series state for offline Practice Double Down / REALPOLITIK chains.
+  public let series: RematchSeriesState?
 
   public init(
     playerBases: CategoryBaseProfile,
@@ -37,7 +40,8 @@ public nonisolated struct MatchRequest: Sendable, Equatable {
     playerStageLook: StageLook = .standardBroadsheet,
     opponentStrategy: ComputerStrategy,
     rules: RuleSet,
-    seed: UInt64? = nil
+    seed: UInt64? = nil,
+    series: RematchSeriesState? = nil
   ) {
     self.playerBases = playerBases
     self.playerLook = playerLook
@@ -45,6 +49,7 @@ public nonisolated struct MatchRequest: Sendable, Equatable {
     self.opponentStrategy = opponentStrategy
     self.rules = rules
     self.seed = seed
+    self.series = series
   }
 }
 
@@ -59,6 +64,12 @@ public nonisolated struct MatchBoard: Sendable, Equatable {
   public let deadline: TurnDeadline?
   public let isOnline: Bool
   public let stage: ClientMatchStage
+  public let opponentUserId: UUID?
+  public let opponentIsComputer: Bool
+  public let opponentComputerDifficulty: ComputerMatchDifficulty?
+  public let series: VisibleRematchSeries?
+  public let opponentReportCard: PlayerReportCard?
+  public let opponentStageLook: StageLook?
 
   public init(
     visibleState: PlayerVisibleMatchState,
@@ -69,7 +80,13 @@ public nonisolated struct MatchBoard: Sendable, Equatable {
     opponentUsername: String? = nil,
     deadline: TurnDeadline? = nil,
     isOnline: Bool = false,
-    stage: ClientMatchStage = ClientMatchStage()
+    stage: ClientMatchStage = ClientMatchStage(),
+    opponentUserId: UUID? = nil,
+    opponentIsComputer: Bool = false,
+    opponentComputerDifficulty: ComputerMatchDifficulty? = nil,
+    series: VisibleRematchSeries? = nil,
+    opponentReportCard: PlayerReportCard? = nil,
+    opponentStageLook: StageLook? = nil
   ) {
     self.visibleState = visibleState
     self.rules = rules
@@ -80,6 +97,12 @@ public nonisolated struct MatchBoard: Sendable, Equatable {
     self.deadline = deadline
     self.isOnline = isOnline
     self.stage = stage
+    self.opponentUserId = opponentUserId
+    self.opponentIsComputer = opponentIsComputer
+    self.opponentComputerDifficulty = opponentComputerDifficulty
+    self.series = series
+    self.opponentReportCard = opponentReportCard
+    self.opponentStageLook = opponentStageLook
   }
 }
 
@@ -87,11 +110,18 @@ public nonisolated struct QueueProgress: Sendable, Equatable {
   public let waitedMs: Int
   public let ratingBracket: Int
   public let hold: ClientQueueHoldReason?
+  public let computerOffer: ClientComputerOffer?
 
-  public init(waitedMs: Int, ratingBracket: Int, hold: ClientQueueHoldReason? = nil) {
+  public init(
+    waitedMs: Int,
+    ratingBracket: Int,
+    hold: ClientQueueHoldReason? = nil,
+    computerOffer: ClientComputerOffer? = nil
+  ) {
     self.waitedMs = waitedMs
     self.ratingBracket = ratingBracket
     self.hold = hold
+    self.computerOffer = computerOffer
   }
 }
 
@@ -107,6 +137,9 @@ public nonisolated struct MatchEnding: Sendable, Equatable {
   public let yourRating: ClientRatingChange?
   /// Player's lifetime best Elo captured before applying `yourRating`, used to detect a new career best.
   public let previousLifetimeBestElo: Int?
+  public let series: VisibleRematchSeries?
+  public let rematchWindowMs: Int?
+  public let opponentIsComputer: Bool
 
   public init(
     outcome: VisibleMatchOutcome,
@@ -115,7 +148,10 @@ public nonisolated struct MatchEnding: Sendable, Equatable {
     opponentTotalHalfPoints: Int,
     summaryMessage: String? = nil,
     yourRating: ClientRatingChange? = nil,
-    previousLifetimeBestElo: Int? = nil
+    previousLifetimeBestElo: Int? = nil,
+    series: VisibleRematchSeries? = nil,
+    rematchWindowMs: Int? = nil,
+    opponentIsComputer: Bool = false
   ) {
     self.outcome = outcome
     self.endReason = endReason
@@ -124,6 +160,9 @@ public nonisolated struct MatchEnding: Sendable, Equatable {
     self.summaryMessage = summaryMessage
     self.yourRating = yourRating
     self.previousLifetimeBestElo = previousLifetimeBestElo
+    self.series = series
+    self.rematchWindowMs = rematchWindowMs
+    self.opponentIsComputer = opponentIsComputer
   }
 }
 
@@ -158,6 +197,8 @@ public nonisolated enum MatchUpdate: Sendable, Equatable {
   case resolved(VisibleTurnResolution, MatchBoard)
   /// Follows the last `resolved` or `synced` of every match, and may arrive alone on a forfeit.
   case finished(MatchEnding)
+  case rematchOffer(ClientRematchOffer)
+  case rematchUnavailable(ClientRematchUnavailableReason)
   case rejected(MoveProblem)
   case link(LinkStatus)
 }

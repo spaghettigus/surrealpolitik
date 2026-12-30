@@ -6,12 +6,23 @@ public nonisolated protocol OnlineMatchClient: Sendable {
   nonisolated var events: AsyncStream<ClientMatchEvent> { get }
   func joinQueue(bases: CategoryBaseProfile, look: CandidateLook, stageLook: StageLook?) async
   func leaveQueue() async
+  func acceptComputerMatch(difficulty: ComputerMatchDifficulty) async
+  func offerRematch() async
+  func acceptRematch() async
+  func declineRematch() async
   func submitMove(turnIndex: Int, ideology: Ideology) async
   func quitMatch() async
   func reconnectToActiveMatch() async
   func handleAppBackground() async
   func handleAppForeground() async
   func close() async
+}
+
+extension OnlineMatchClient {
+  public func acceptComputerMatch(difficulty: ComputerMatchDifficulty) async {}
+  public func offerRematch() async {}
+  public func acceptRematch() async {}
+  public func declineRematch() async {}
 }
 
 extension GameClient: OnlineMatchClient {}
@@ -113,6 +124,37 @@ public final class OnlineMatchDriver: MatchDriving {
     }
   }
 
+  public func acceptComputerMatch(difficulty: ComputerMatchDifficulty) {
+    guard let client = activeClient else {
+      sink?(.rejected(.transportError("Not connected to matchmaking.")))
+      return
+    }
+    Task {
+      await client.acceptComputerMatch(difficulty: difficulty)
+    }
+  }
+
+  public func offerRematch() {
+    guard let client = activeClient else { return }
+    Task {
+      await client.offerRematch()
+    }
+  }
+
+  public func acceptRematch() {
+    guard let client = activeClient else { return }
+    Task {
+      await client.acceptRematch()
+    }
+  }
+
+  public func declineRematch() {
+    guard let client = activeClient else { return }
+    Task {
+      await client.declineRematch()
+    }
+  }
+
   public func reconnectToActiveMatch() {
     let client = ensureClientAndListener()
     Task {
@@ -165,7 +207,8 @@ public final class OnlineMatchDriver: MatchDriving {
           QueueProgress(
             waitedMs: progress.waitedMs,
             ratingBracket: progress.ratingWindow,
-            hold: progress.hold
+            hold: progress.hold,
+            computerOffer: progress.computerOffer
           )
         )
       )
@@ -191,8 +234,11 @@ public final class OnlineMatchDriver: MatchDriving {
     case .finished(let finished):
       sink?(.finished(Self.mapEnding(finished)))
 
-    case .rematchOffer, .rematchUnavailable:
-      break
+    case .rematchOffer(let offer):
+      sink?(.rematchOffer(offer))
+
+    case .rematchUnavailable(let reason):
+      sink?(.rematchUnavailable(reason))
 
     case .rejected(let rejection):
       sink?(.rejected(Self.mapRejection(rejection)))
@@ -273,7 +319,13 @@ public final class OnlineMatchDriver: MatchDriving {
       opponentUsername: board.opponentUsername,
       deadline: deadline,
       isOnline: true,
-      stage: board.stage
+      stage: board.stage,
+      opponentUserId: board.opponentUserId,
+      opponentIsComputer: board.opponentIsComputer,
+      opponentComputerDifficulty: board.opponentComputerDifficulty,
+      series: board.series?.visibleSeries,
+      opponentReportCard: board.opponentReportCard,
+      opponentStageLook: board.opponentStageLook
     )
   }
 
@@ -308,7 +360,10 @@ public final class OnlineMatchDriver: MatchDriving {
       yourTotalHalfPoints: finished.yourTotalHalfPoints,
       opponentTotalHalfPoints: finished.opponentTotalHalfPoints,
       summaryMessage: summary,
-      yourRating: finished.yourRating
+      yourRating: finished.yourRating,
+      series: finished.series?.visibleSeries,
+      rematchWindowMs: finished.rematchWindowMs,
+      opponentIsComputer: finished.opponentIsComputer
     )
   }
 

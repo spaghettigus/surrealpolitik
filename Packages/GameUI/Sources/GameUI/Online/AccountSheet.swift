@@ -167,6 +167,27 @@ public struct AccountSheet: View {
             .accessibilityIdentifier("account.withdrawConsentButton")
           }
         }
+
+        // Blocked Players row (Apple Guideline 1.2)
+        accountRow(
+          title: "Blocked Players",
+          subtitle: "Manage candidates you have blocked"
+        ) {
+          Button {
+            model.openBlockedPlayers()
+          } label: {
+            Text("Manage")
+              .font(theme.typography.sliceMeta)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .padding(.horizontal, 14)
+              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+              .background(theme.palette.vellumElevated, in: Capsule())
+              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+          }
+          .buttonStyle(.plain)
+          .disabled(model.isWorking)
+          .accessibilityIdentifier("account.blockedPlayersButton")
+        }
       } else {
         // Offline retry row
         accountRow(

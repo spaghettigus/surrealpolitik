@@ -2,11 +2,48 @@ import Foundation
 import GameClient
 import GameCore
 
-/// Narrow networking abstraction for League standings, Hall of Fame, and Meta Reports.
+/// Narrow networking abstraction for League standings, Hall of Fame, Meta Reports,
+/// personal stats, rival profiles, and Apple 1.2 moderation actions.
 public nonisolated protocol LeagueDataFetching: Sendable {
   func fetchLeaderboard() async throws(ClientHTTPError) -> ClientLeaderboard
   func fetchHallOfFame(seasonId: String?) async throws(ClientHTTPError) -> ClientHallOfFame
   func fetchMetaReports(seasonId: String?) async throws(ClientHTTPError) -> ClientMetaReports
+  func fetchYourStats() async throws(ClientHTTPError) -> ClientYourStats
+  func fetchPlayerProfile(userId: UUID) async throws(ClientHTTPError) -> ClientPlayerProfile
+  func reportPlayer(
+    userId: UUID,
+    reason: ClientReportReason,
+    details: String?
+  ) async throws(ClientHTTPError) -> UUID
+  func blockPlayer(userId: UUID) async throws(ClientHTTPError)
+  func unblockPlayer(userId: UUID) async throws(ClientHTTPError)
+  func fetchBlockedPlayerProfiles() async throws(ClientHTTPError) -> [ClientBlockedPlayer]
+}
+
+extension LeagueDataFetching {
+  public func fetchYourStats() async throws(ClientHTTPError) -> ClientYourStats {
+    throw .missingSessionToken
+  }
+  public func fetchPlayerProfile(userId: UUID) async throws(ClientHTTPError) -> ClientPlayerProfile
+  {
+    throw .missingSessionToken
+  }
+  public func reportPlayer(
+    userId: UUID,
+    reason: ClientReportReason,
+    details: String?
+  ) async throws(ClientHTTPError) -> UUID {
+    throw .missingSessionToken
+  }
+  public func blockPlayer(userId: UUID) async throws(ClientHTTPError) {
+    throw .missingSessionToken
+  }
+  public func unblockPlayer(userId: UUID) async throws(ClientHTTPError) {
+    throw .missingSessionToken
+  }
+  public func fetchBlockedPlayerProfiles() async throws(ClientHTTPError) -> [ClientBlockedPlayer] {
+    throw .missingSessionToken
+  }
 }
 
 extension AccountHTTPClient: LeagueDataFetching {}
@@ -18,23 +55,55 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
   public var defaultHallOfFameResult: Result<ClientHallOfFame, ClientHTTPError>
   public var metaReportsResults: [String?: Result<ClientMetaReports, ClientHTTPError>]
   public var defaultMetaReportsResult: Result<ClientMetaReports, ClientHTTPError>
+  public var yourStatsResult: Result<ClientYourStats, ClientHTTPError>
+  public var playerProfileResults: [UUID: Result<ClientPlayerProfile, ClientHTTPError>]
+  public var defaultPlayerProfileResult: Result<ClientPlayerProfile, ClientHTTPError>
+  public var blockedPlayersResult: Result<[ClientBlockedPlayer], ClientHTTPError>
 
   public private(set) var leaderboardCallCount: Int = 0
   public private(set) var hallOfFameRequests: [String?] = []
   public private(set) var metaReportsRequests: [String?] = []
+  public private(set) var yourStatsCallCount: Int = 0
+  public private(set) var playerProfileRequests: [UUID] = []
+  public private(set) var reportedPlayers: [(UUID, ClientReportReason, String?)] = []
+  public private(set) var blockedUserIds: [UUID] = []
+  public private(set) var unblockedUserIds: [UUID] = []
 
   public init(
     leaderboard: Result<ClientLeaderboard, ClientHTTPError> = .failure(.missingSessionToken),
     hallOfFame: Result<ClientHallOfFame, ClientHTTPError> = .failure(.missingSessionToken),
     hallOfFameBySeason: [String?: Result<ClientHallOfFame, ClientHTTPError>] = [:],
     metaReports: Result<ClientMetaReports, ClientHTTPError> = .failure(.missingSessionToken),
-    metaReportsBySeason: [String?: Result<ClientMetaReports, ClientHTTPError>] = [:]
+    metaReportsBySeason: [String?: Result<ClientMetaReports, ClientHTTPError>] = [:],
+    yourStats: Result<ClientYourStats, ClientHTTPError> = .failure(.missingSessionToken),
+    playerProfile: Result<ClientPlayerProfile, ClientHTTPError> = .failure(.missingSessionToken),
+    playerProfilesById: [UUID: Result<ClientPlayerProfile, ClientHTTPError>] = [:],
+    blockedPlayers: Result<[ClientBlockedPlayer], ClientHTTPError> = .success([])
   ) {
     self.leaderboardResult = leaderboard
     self.defaultHallOfFameResult = hallOfFame
     self.hallOfFameResults = hallOfFameBySeason
     self.defaultMetaReportsResult = metaReports
     self.metaReportsResults = metaReportsBySeason
+    self.yourStatsResult = yourStats
+    self.defaultPlayerProfileResult = playerProfile
+    self.playerProfileResults = playerProfilesById
+    self.blockedPlayersResult = blockedPlayers
+  }
+
+  public func setYourStatsResult(_ result: Result<ClientYourStats, ClientHTTPError>) {
+    yourStatsResult = result
+  }
+
+  public func setPlayerProfileResult(
+    _ result: Result<ClientPlayerProfile, ClientHTTPError>,
+    for userId: UUID? = nil
+  ) {
+    if let userId {
+      playerProfileResults[userId] = result
+    } else {
+      defaultPlayerProfileResult = result
+    }
   }
 
   public func setLeaderboardResult(_ result: Result<ClientLeaderboard, ClientHTTPError>) {
@@ -79,6 +148,39 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
     metaReportsRequests.append(seasonId)
     let result = metaReportsResults[seasonId] ?? defaultMetaReportsResult
     return try result.get()
+  }
+
+  public func fetchYourStats() async throws(ClientHTTPError) -> ClientYourStats {
+    yourStatsCallCount += 1
+    return try yourStatsResult.get()
+  }
+
+  public func fetchPlayerProfile(userId: UUID) async throws(ClientHTTPError) -> ClientPlayerProfile
+  {
+    playerProfileRequests.append(userId)
+    let result = playerProfileResults[userId] ?? defaultPlayerProfileResult
+    return try result.get()
+  }
+
+  public func reportPlayer(
+    userId: UUID,
+    reason: ClientReportReason,
+    details: String?
+  ) async throws(ClientHTTPError) -> UUID {
+    reportedPlayers.append((userId, reason, details))
+    return UUID()
+  }
+
+  public func blockPlayer(userId: UUID) async throws(ClientHTTPError) {
+    blockedUserIds.append(userId)
+  }
+
+  public func unblockPlayer(userId: UUID) async throws(ClientHTTPError) {
+    unblockedUserIds.append(userId)
+  }
+
+  public func fetchBlockedPlayerProfiles() async throws(ClientHTTPError) -> [ClientBlockedPlayer] {
+    try blockedPlayersResult.get()
   }
 }
 
@@ -410,6 +512,128 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
       baseLoyalty: [],
       pickSpeed: [],
       popularParts: []
+    )
+
+    public static let sampleReportCard = PlayerReportCard(
+      completedHumanMatches: 24,
+      minimumMatchesRequired: 10,
+      hasEnoughData: true,
+      wins: 15,
+      losses: 7,
+      draws: 2,
+      recentForm: [.you, .you, .opponent, .you, .none],
+      strongestCategory: .monetarySurrealism,
+      weakestCategory: .celestialCustoms,
+      loyaltyRateBps: 6_400,
+      holdRateBps: 3_800,
+      averagePickMilliseconds: 4_800,
+      postWinHoldRateBps: 5_200,
+      postLossShiftRateBps: 7_400,
+      comebackWins: 4
+    )
+
+    public static let yourStats: ClientYourStats = {
+      let summary = YourStatsSummary(
+        completedHumanMatches: 24,
+        wins: 15,
+        losses: 7,
+        draws: 2,
+        recentForm: [.you, .you, .opponent, .you, .none],
+        totalManualTurns: 312,
+        actualHalfPointsScored: 492,
+        expectedHalfPointsScored: 454,
+        halfPointsAboveExpected: 38,
+        loyaltyRateBps: 6_400,
+        holdRateBps: 3_800,
+        shiftLeftRateBps: 3_300,
+        shiftRightRateBps: 2_900,
+        favoritePick: .liberal,
+        postWinHoldRateBps: 5_200,
+        postLossShiftRateBps: 7_400,
+        averagePickMilliseconds: 4_800,
+        closeMatches: 9,
+        closeMatchWins: 6,
+        comebackWins: 4,
+        categoryStats: [
+          CategoryStatLine(
+            category: .monetarySurrealism, turnsPlayed: 68, turnsWon: 39, turnsLost: 20,
+            turnsTied: 9, halfPointsScored: 118, halfPointsConceded: 62, winRateBps: 5_735),
+          CategoryStatLine(
+            category: .impossibleTransit, turnsPlayed: 64, turnsWon: 34, turnsLost: 22,
+            turnsTied: 8, halfPointsScored: 102, halfPointsConceded: 70, winRateBps: 5_313),
+          CategoryStatLine(
+            category: .publicSpectacle, turnsPlayed: 60, turnsWon: 31, turnsLost: 21,
+            turnsTied: 8, halfPointsScored: 96, halfPointsConceded: 68, winRateBps: 5_167),
+          CategoryStatLine(
+            category: .parlorBureaucracy, turnsPlayed: 62, turnsWon: 30, turnsLost: 24,
+            turnsTied: 8, halfPointsScored: 92, halfPointsConceded: 74, winRateBps: 4_839),
+          CategoryStatLine(
+            category: .celestialCustoms, turnsPlayed: 58, turnsWon: 25, turnsLost: 26,
+            turnsTied: 7, halfPointsScored: 84, halfPointsConceded: 82, winRateBps: 4_310),
+        ],
+        baseMatchupStats: [
+          BaseMatchupStatLine(
+            gap: 0, turnsPlayed: 58, turnsWon: 30, halfPointsScored: 96, halfPointsConceded: 88,
+            winRateBps: 5_172),
+          BaseMatchupStatLine(
+            gap: 1, turnsPlayed: 132, turnsWon: 71, halfPointsScored: 214, halfPointsConceded: 178,
+            winRateBps: 5_379),
+          BaseMatchupStatLine(
+            gap: 2, turnsPlayed: 122, turnsWon: 58, halfPointsScored: 182, halfPointsConceded: 168,
+            winRateBps: 4_754),
+        ],
+        speedBucketStats: [
+          SpeedBucketStatLine(
+            bucket: .lightning, turnsPlayed: 112, turnsWon: 62, halfPointsScored: 188,
+            winRateBps: 5_536),
+          SpeedBucketStatLine(
+            bucket: .measured, turnsPlayed: 148, turnsWon: 74, halfPointsScored: 224,
+            winRateBps: 5_000),
+          SpeedBucketStatLine(
+            bucket: .deliberate, turnsPlayed: 52, turnsWon: 23, halfPointsScored: 80,
+            winRateBps: 4_423),
+        ],
+        reportCard: sampleReportCard
+      )
+
+      let baseTime: TimeInterval = 1_795_000_000
+      let ratings = [1_200, 1_218, 1_209, 1_232, 1_264, 1_252, 1_284, 1_316]
+      let multipliers = [1, 1, 1, 1, 2, 1, 2, 3]
+      let history: [ClientRatingHistoryPoint] = ratings.enumerated().map { idx, elo in
+        let prev = idx > 0 ? ratings[idx - 1] : 1_200
+        return ClientRatingHistoryPoint(
+          recordedAt: Date(timeIntervalSince1970: baseTime + Double(idx) * 86_400),
+          rating: elo,
+          delta: elo - prev,
+          stakesMultiplier: multipliers[idx]
+        )
+      }
+
+      return ClientYourStats(
+        summary: summary,
+        ratingHistory: history,
+        seasonComputerNetGain: 14,
+        seasonComputerNetGainCap: 30,
+        stageLook: .standardBroadsheet
+      )
+    }()
+
+    public static let samplePlayerProfile = ClientPlayerProfile(
+      userId: UUID(uuidString: "BBBBBBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF")!,
+      username: "MadameVelvet",
+      currentSeasonElo: 1_492,
+      lifetimeBestElo: 1_518,
+      look: sampleEntries[0].look ?? .octopusDiva,
+      stageLook: .midnightGrandOpera,
+      badges: [
+        ClientSeasonBadge(
+          seasonId: "2026-Q3",
+          badge: .seasonChampion,
+          awardedAt: Date(timeIntervalSince1970: 1_790_812_800)
+        )
+      ],
+      reportCard: sampleReportCard,
+      isBlocked: false
     )
   }
 #endif

@@ -118,19 +118,19 @@ public struct ConsentSheet: View {
       disclosureCard(
         title: "Saved with each debate",
         detail:
-          "Your candidate's stance on that debate's 3 topics, your candidate's look, your stage name, and the moves you play."
+          "Your candidate's stances on the 5 debate topics, your candidate's look, your stage name, and the moves you play."
       )
 
       disclosureCard(
         title: "Shared with your rival",
         detail:
-          "Your candidate's look, your 3 stances for the debate's topics, and your stage name are visible to your opponent during the debate."
+          "Your candidate's look, your 5 topic stances, and your stage name are visible to your rival during the debate."
       )
 
       disclosureCard(
-        title: "Sent only to pair, not saved",
+        title: "Rival report cards",
         detail:
-          "Your stances on the other 2 topics are sent to set up the debate and dropped when it starts."
+          "After 10 completed human debates, high-level play habits (strongest topic, loyalty, hold rate, pace, and recent form, excluding computer matches and auto-picks) appear on your rival report card. Raw past stances are never shown."
       )
 
       disclosureCard(

@@ -67,7 +67,7 @@ private nonisolated struct StubAccountPayload: Encodable, Sendable {
     userId: String = "00000000-0000-0000-0000-000000000001",
     username: String? = nil,
     consentVersion: Int? = nil,
-    requiredConsentVersion: Int = 1,
+    requiredConsentVersion: Int = AccountHTTPClient.currentConsentVersion,
     activeMatchId: String? = nil
   ) {
     self.userId = userId
@@ -147,7 +147,9 @@ struct AccountSessionModelTests {
       jsonResponse(StubAccountPayload(username: "GildedBoar", consentVersion: nil))
     }
     await transport.stub(method: "PUT", path: "/v1/account/consent") { _ in
-      jsonResponse(StubAccountPayload(username: "GildedBoar", consentVersion: 1))
+      jsonResponse(
+        StubAccountPayload(
+          username: "GildedBoar", consentVersion: AccountHTTPClient.currentConsentVersion))
     }
 
     let client = AccountHTTPClient(baseURL: baseURL, transport: transport, tokenStore: tokenStore)
@@ -206,7 +208,9 @@ struct AccountSessionModelTests {
     let appleStore = InMemoryTokenStore(initialToken: "apple-1")
 
     await transport.stub(method: "GET", path: "/v1/account") { _ in
-      jsonResponse(StubAccountPayload(username: "GildedBoar", consentVersion: 1))
+      jsonResponse(
+        StubAccountPayload(
+          username: "GildedBoar", consentVersion: AccountHTTPClient.currentConsentVersion))
     }
     await transport.stub(method: "DELETE", path: "/v1/account") { _ in
       HTTPResponse(statusCode: 500, body: Data())
@@ -313,7 +317,9 @@ struct AccountSessionModelTests {
     let appleStore = InMemoryTokenStore(initialToken: "apple-1")
 
     await transport.stub(method: "GET", path: "/v1/account") { _ in
-      jsonResponse(StubAccountPayload(username: "GildedBoar", consentVersion: 1))
+      jsonResponse(
+        StubAccountPayload(
+          username: "GildedBoar", consentVersion: AccountHTTPClient.currentConsentVersion))
     }
     await transport.stub(method: "DELETE", path: "/v1/account") { _ in
       jsonResponse(StubErrorPayload(code: "unauthorized", message: "Expired"), statusCode: 401)
@@ -344,7 +350,9 @@ struct AccountSessionModelTests {
     let appleStore = FailingClearTokenStore(initialToken: "apple-1")
 
     await transport.stub(method: "GET", path: "/v1/account") { _ in
-      jsonResponse(StubAccountPayload(username: "GildedBoar", consentVersion: 1))
+      jsonResponse(
+        StubAccountPayload(
+          username: "GildedBoar", consentVersion: AccountHTTPClient.currentConsentVersion))
     }
     await transport.stub(method: "DELETE", path: "/v1/account") { _ in
       HTTPResponse(statusCode: 204, body: Data())
@@ -411,7 +419,8 @@ struct AccountSessionModelTests {
         StubAuthSessionPayload(
           sessionToken: "tok-retry-ok",
           expiresAt: "2027-03-28T23:00:00Z",
-          account: StubAccountPayload(username: "GildedBoar", consentVersion: 1)
+          account: StubAccountPayload(
+            username: "GildedBoar", consentVersion: AccountHTTPClient.currentConsentVersion)
         )
       )
     }
@@ -459,7 +468,9 @@ struct AccountSessionModelTests {
     let appleStore = InMemoryTokenStore(initialToken: "apple-1")
 
     await transport.stub(method: "GET", path: "/v1/account") { _ in
-      jsonResponse(StubAccountPayload(username: "GildedBoar", consentVersion: 1))
+      jsonResponse(
+        StubAccountPayload(
+          username: "GildedBoar", consentVersion: AccountHTTPClient.currentConsentVersion))
     }
     await transport.stub(method: "POST", path: "/v1/auth/signout") { _ in
       HTTPResponse(statusCode: 204, body: Data())

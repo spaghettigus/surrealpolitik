@@ -16,6 +16,8 @@ public nonisolated enum AccountModal: Equatable, Sendable {
   case username
   case consent
   case account
+  case blockedPlayers
+  case reportPlayer(userId: UUID, username: String?)
   case deleteConfirm
   case deleting
   case deleteReceipt
@@ -111,6 +113,7 @@ public final class AccountSessionModel {
   public private(set) var bannerNotice: String?
   public private(set) var pendingOnlinePlay: Bool = false
   public private(set) var pendingLeagueOpen: Bool = false
+  public private(set) var blockedPlayers: [ClientBlockedPlayer] = []
 
   private let accountClient: AccountHTTPClient
   private let tokenStore: any TokenStoring
@@ -120,6 +123,7 @@ public final class AccountSessionModel {
 
   private var pendingNonce: String?
   private var challengeGeneration: UInt64 = 0
+  private var sessionGeneration: UInt64 = 0
   private var challengeTask: Task<Void, Never>?
   private var postMatchRefreshTask: Task<Void, Never>?
 
@@ -286,6 +290,114 @@ public final class AccountSessionModel {
     guard isSignedIn else { return }
     modalErrorMessage = nil
     activeModal = .deleteConfirm
+  }
+
+  public func openBlockedPlayers() {
+    guard isSignedIn else { return }
+    modalErrorMessage = nil
+    activeModal = .blockedPlayers
+    Task { [weak self] in
+      await self?.loadBlockedPlayers()
+    }
+  }
+
+  public func openReportPlayer(userId: UUID, username: String?) {
+    guard isSignedIn else { return }
+    modalErrorMessage = nil
+    activeModal = .reportPlayer(userId: userId, username: username)
+  }
+
+  public func loadBlockedPlayers() async {
+    guard isSignedIn else { return }
+    let generation = sessionGeneration
+    isWorking = true
+    modalErrorMessage = nil
+    defer {
+      if generation == sessionGeneration {
+        isWorking = false
+      }
+    }
+    do {
+      let fetched = try await accountClient.fetchBlockedPlayerProfiles()
+      guard generation == sessionGeneration else { return }
+      blockedPlayers = fetched
+    } catch {
+      guard generation == sessionGeneration else { return }
+      await handleAccountMutationError(error)
+    }
+  }
+
+  public func unblockPlayer(userId: UUID) async {
+    guard isSignedIn else { return }
+    let generation = sessionGeneration
+    isWorking = true
+    modalErrorMessage = nil
+    defer {
+      if generation == sessionGeneration {
+        isWorking = false
+      }
+    }
+    do {
+      try await accountClient.unblockPlayer(userId: userId)
+      guard generation == sessionGeneration else { return }
+      blockedPlayers.removeAll { $0.userId == userId }
+      bannerNotice = "Candidate unblocked."
+    } catch {
+      guard generation == sessionGeneration else { return }
+      await handleAccountMutationError(error)
+    }
+  }
+
+  public func blockPlayer(userId: UUID) async {
+    guard isSignedIn else { return }
+    let generation = sessionGeneration
+    isWorking = true
+    modalErrorMessage = nil
+    defer {
+      if generation == sessionGeneration {
+        isWorking = false
+      }
+    }
+    do {
+      try await accountClient.blockPlayer(userId: userId)
+      guard generation == sessionGeneration else { return }
+      bannerNotice = "Candidate blocked."
+    } catch {
+      guard generation == sessionGeneration else { return }
+      await handleAccountMutationError(error)
+      if activeModal == nil, let modalError = modalErrorMessage {
+        bannerNotice = modalError
+      }
+    }
+  }
+
+  public func reportPlayer(
+    userId: UUID,
+    reason: ClientReportReason,
+    details: String?
+  ) async {
+    guard isSignedIn else { return }
+    let generation = sessionGeneration
+    isWorking = true
+    modalErrorMessage = nil
+    defer {
+      if generation == sessionGeneration {
+        isWorking = false
+      }
+    }
+    do {
+      _ = try await accountClient.reportPlayer(
+        userId: userId,
+        reason: reason,
+        details: details
+      )
+      guard generation == sessionGeneration else { return }
+      activeModal = nil
+      bannerNotice = "Report submitted. Thank you for keeping the chamber civil."
+    } catch {
+      guard generation == sessionGeneration else { return }
+      await handleAccountMutationError(error)
+    }
   }
 
   public func dismissModal() {
@@ -580,6 +692,8 @@ public final class AccountSessionModel {
 
     postMatchRefreshTask?.cancel()
     postMatchRefreshTask = nil
+    sessionGeneration &+= 1
+    blockedPlayers = []
     hasOfflineStoredSession = false
     pendingOnlinePlay = false
     pendingLeagueOpen = false
@@ -635,6 +749,8 @@ public final class AccountSessionModel {
 
     postMatchRefreshTask?.cancel()
     postMatchRefreshTask = nil
+    sessionGeneration &+= 1
+    blockedPlayers = []
     hasOfflineStoredSession = false
     pendingOnlinePlay = false
     pendingLeagueOpen = false
@@ -702,14 +818,15 @@ public final class AccountSessionModel {
 
     /// Deterministic debug-only visual stage setup for full-route simulator screenshot review.
     public func applyDebugVisualStage(_ stage: String) {
+      let currentConsent = AccountHTTPClient.currentConsentVersion
       let sampleSignedInNoBadges = ClientAccount(
         userId: UUID(),
         username: "BaronessVex",
         usernameNextChangeAt: nil,
         currentSeasonElo: 1_284,
         lifetimeBestElo: 1_512,
-        consentVersion: 1,
-        requiredConsentVersion: 1,
+        consentVersion: currentConsent,
+        requiredConsentVersion: currentConsent,
         activeMatchId: nil,
         lastMatch: nil,
         badges: []
@@ -720,8 +837,8 @@ public final class AccountSessionModel {
         usernameNextChangeAt: nil,
         currentSeasonElo: 1_284,
         lifetimeBestElo: 1_512,
-        consentVersion: 1,
-        requiredConsentVersion: 1,
+        consentVersion: currentConsent,
+        requiredConsentVersion: currentConsent,
         activeMatchId: nil,
         lastMatch: nil,
         badges: [
@@ -749,7 +866,7 @@ public final class AccountSessionModel {
         currentSeasonElo: 1_200,
         lifetimeBestElo: 1_200,
         consentVersion: nil,
-        requiredConsentVersion: 1,
+        requiredConsentVersion: currentConsent,
         activeMatchId: nil,
         lastMatch: nil
       )
@@ -760,7 +877,7 @@ public final class AccountSessionModel {
         currentSeasonElo: 1_240,
         lifetimeBestElo: 1_512,
         consentVersion: nil,
-        requiredConsentVersion: 1,
+        requiredConsentVersion: currentConsent,
         activeMatchId: nil,
         lastMatch: nil
       )
@@ -770,13 +887,35 @@ public final class AccountSessionModel {
       hasOfflineStoredSession = false
 
       switch stage {
-      case "online-home", "online-queue", "online-queue-closing", "online-debate",
-        "online-reconnecting", "online-forfeit-confirm", "online-result-forfeit",
-        "online-result-elo", "league-standings", "league-unranked", "league-hall",
-        "league-hall-closing", "league-matrix", "league-loyalty", "league-parts",
-        "league-privacy-gate":
+      case "online-home", "online-queue", "online-queue-closing", "online-queue-computer",
+        "online-debate", "online-reconnecting", "online-forfeit-confirm",
+        "online-result-forfeit", "online-result-elo", "online-result-rematch",
+        "debate-v4-stakes", "debate-rival-card", "league-standings", "league-unranked",
+        "league-hall", "league-hall-closing", "league-matrix", "league-loyalty",
+        "league-parts", "league-privacy-gate", "league-stats", "league-player-profile":
         sessionState = .signedIn(sampleSignedIn)
         activeModal = nil
+      case "online-report-player":
+        sessionState = .signedIn(sampleSignedIn)
+        activeModal = .reportPlayer(
+          userId: UUID(uuidString: "BBBBBBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF")!,
+          username: "LordOctavius"
+        )
+      case "online-blocked-players":
+        sessionState = .signedIn(sampleSignedIn)
+        blockedPlayers = [
+          ClientBlockedPlayer(
+            userId: UUID(uuidString: "11111111-2222-3333-4444-555555555555")!,
+            username: "DukeHeckler",
+            blockedAt: Date(timeIntervalSince1970: 1_795_000_000)
+          ),
+          ClientBlockedPlayer(
+            userId: UUID(uuidString: "22222222-3333-4444-5555-666666666666")!,
+            username: "SirFilibuster",
+            blockedAt: Date(timeIntervalSince1970: 1_794_500_000)
+          ),
+        ]
+        activeModal = .blockedPlayers
       case "online-signin":
         sessionState = .signedOut
         signInHashedNonce = "debug-preview-nonce"
@@ -854,6 +993,9 @@ public final class AccountSessionModel {
 
     postMatchRefreshTask?.cancel()
     postMatchRefreshTask = nil
+    sessionGeneration &+= 1
+    isWorking = false
+    blockedPlayers = []
     pendingOnlinePlay = false
     activeModal = nil
     if tokenClearFailed {
@@ -917,7 +1059,7 @@ public final class AccountSessionModel {
       case .purchaseRevoked:
         return "That App Store purchase was refunded or revoked."
       case .inappropriateUsername:
-        return "That stage name isn't allowed. Please choose another."
+        return "That stage name isn't allowed. Pick a different name."
       case .playerNotFound:
         return "That candidate profile could not be found."
       case .cannotReportSelf:

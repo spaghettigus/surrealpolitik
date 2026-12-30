@@ -1,5 +1,6 @@
 import GameCore
 import SwiftUI
+import UIKit
 
 /// Fine Cotton Broadsheet Option A Home screen: live full-body Rive candidate center stage,
 /// editorial white-paper top pills (Brand, Account/Sign In, Mute), primary Play Online CTA,
@@ -182,7 +183,7 @@ public struct HomeView: View {
           )
           .foregroundStyle(theme.palette.inkPrimary)
 
-        Text("3 surreal topics · 9 turns · outspin your rival's wheel")
+        Text("5 surreal topics · 15 turns · first to 12.0 wins")
           .font(theme.typography.questionDetail)
           .foregroundStyle(theme.palette.inkSecondary)
           .multilineTextAlignment(.center)
@@ -214,7 +215,10 @@ public struct HomeView: View {
       // Secondary row: Practice + Strategy menu pill
       HStack(spacing: 10) {
         Button {
-          model.startMatch()
+          model.startMatch(
+            assistiveTimer: UIAccessibility.isVoiceOverRunning
+              || UIAccessibility.isSwitchControlRunning
+          )
         } label: {
           Text("Practice")
             .font(theme.typography.actionButton)

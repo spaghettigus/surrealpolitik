@@ -244,7 +244,7 @@ func addPlayer(
     """
     INSERT INTO users (id, username, current_season_elo, bases_consent_version, bases_consent_at,
                        created_at, updated_at)
-    VALUES (\(bind: user), \(bind: name), \(bind: rating), 1, now(), now(), now())
+    VALUES (\(bind: user), \(bind: name), \(bind: rating), \(bind: Int16(GameWire.currentConsentVersion)), now(), now(), now())
     """
   ).run()
   try await addSession(sql, user: user, token: token)

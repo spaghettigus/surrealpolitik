@@ -41,7 +41,7 @@ ends encode and decode with the same code.
 ## HTTP models and JSON dates
 
 - Auth, account, consent and last-match HTTP payloads live in `HTTPModels.swift`.
-- `GameWire.currentConsentVersion` pins the consent version shared by the server and the app.
+- `GameWire.currentConsentVersion` (`2`) pins the consent version shared by the server and the app (v4 5-of-5 topics & 10-match Rival Report Cards).
 - Always encode and decode HTTP payloads with `WireJSON.makeEncoder()` and
   `WireJSON.makeDecoder()`, which configure `.iso8601` dates and `.withoutEscapingSlashes` so Vapor
   and iOS `URLSession` never disagree on date encoding.

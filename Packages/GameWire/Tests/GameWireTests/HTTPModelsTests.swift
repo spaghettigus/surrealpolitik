@@ -26,9 +26,9 @@ struct HTTPModelsTests {
     try WireJSON.makeDecoder().decode(type, from: Data(json.utf8))
   }
 
-  @Test("GameWire.currentConsentVersion is pinned to 1")
+  @Test("GameWire.currentConsentVersion is pinned to 2")
   func currentConsentVersion() {
-    #expect(GameWire.currentConsentVersion == 1)
+    #expect(GameWire.currentConsentVersion == 2)
   }
 
   @Test("WireJSON configures ISO-8601 dates and unescaped slashes")
@@ -123,13 +123,13 @@ struct HTTPModelsTests {
       lastMatch: nil
     )
     let expectedMinimal =
-      #"{"badges":[],"currentSeasonElo":1200,"lifetimeBestElo":1200,"requiredConsentVersion":1,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"}"#
+      #"{"badges":[],"currentSeasonElo":1200,"lifetimeBestElo":1200,"requiredConsentVersion":2,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"}"#
     #expect(try Self.encodeJSON(minimal) == expectedMinimal)
     #expect(try Self.decodeJSON(expectedMinimal, as: AccountProfile.self) == minimal)
 
     // Legacy JSON without `"badges"` still decodes cleanly to an empty array.
     let legacyMinimal =
-      #"{"currentSeasonElo":1200,"lifetimeBestElo":1200,"requiredConsentVersion":1,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"}"#
+      #"{"currentSeasonElo":1200,"lifetimeBestElo":1200,"requiredConsentVersion":2,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"}"#
     #expect(try Self.decodeJSON(legacyMinimal, as: AccountProfile.self) == minimal)
 
     let lastMatch = LastMatchSummary(

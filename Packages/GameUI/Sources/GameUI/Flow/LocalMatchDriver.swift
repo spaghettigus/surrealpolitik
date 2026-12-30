@@ -1,3 +1,4 @@
+import Foundation
 import GameClient
 import GameCore
 
@@ -19,6 +20,8 @@ public final class LocalMatchDriver: MatchDriving {
   private var strategy: ComputerStrategy = .strategist
   private var opponentLook: CandidateLook = .vultureSenator
   private var activeStage: ClientMatchStage = ClientMatchStage()
+  private var currentSeries: RematchSeriesState?
+  private var activeOpponentBases: CategoryBaseProfile = .uniform(.conservative)
 
   public init(
     seed: UInt64 = .random(in: 1...UInt64.max),
@@ -53,20 +56,54 @@ public final class LocalMatchDriver: MatchDriving {
     )
 
     // Draw order (look, bases, schedule) is what makes a seed replay the same match.
-    let rivals: [CandidateLook] = [
-      .vultureSenator, .octopusDiva, .elephantPomp, .boarMagnate,
-    ].filter { $0.head != request.playerLook.head }
-    opponentLook = rivals.randomElement(using: &rng) ?? .vultureSenator
-    let opponentBases = makeOpponentBases(&rng)
+    let isRematch = request.series != nil && (request.series?.gameNumber ?? 1) > 1
+    let opponentBases: CategoryBaseProfile
+    if isRematch {
+      opponentBases = activeOpponentBases
+      currentSeries = request.series
+    } else {
+      let rivals: [CandidateLook] = [
+        .vultureSenator, .octopusDiva, .elephantPomp, .boarMagnate,
+      ].filter { $0.head != request.playerLook.head }
+      opponentLook = rivals.randomElement(using: &rng) ?? .vultureSenator
+      opponentBases = makeOpponentBases(&rng)
+      activeOpponentBases = opponentBases
+      currentSeries =
+        request.series
+        ?? (request.rules.targetHalfPoints != nil
+          ? RematchSeriesState.start(seriesId: "practice-series") : nil)
+    }
+    let excludedPrompts = Set(currentSeries?.usedPromptIds ?? [])
     let state = MatchState.start(
       p1Bases: request.playerBases,
       p2Bases: opponentBases,
       rules: request.rules,
       using: &rng,
-      promptPool: promptPool
+      promptPool: promptPool,
+      excludedPromptIds: excludedPrompts
     )
     matchState = state
     sink?(.started(board(for: state)))
+  }
+
+  /// Advances the current offline Practice series to Game 2 (Double Down) or Game 3 (REALPOLITIK)
+  /// with non-repeating prompts and the same rival.
+  public func nextPracticeSeriesState() -> RematchSeriesState? {
+    guard let state = matchState,
+      let series = currentSeries,
+      case .finished(let outcome) = state.phase,
+      let endReason = state.endReason
+    else {
+      return nil
+    }
+    let playedPromptIds = state.history.compactMap { $0.prompt?.id }
+    return series.advancing(
+      after: outcome,
+      endReason: endReason,
+      playedPromptIds: playedPromptIds,
+      isComputerMatch: true,
+      allowPracticeRematch: true
+    )
   }
 
   public func submit(turnIndex: Int, ideology: Ideology) {
@@ -82,7 +119,7 @@ public final class LocalMatchDriver: MatchDriving {
         turnIndex, playerPick: ideology, opponentPick: opponentPick, in: state)
       matchState = next
       sink?(.resolved(resolution, board(for: next)))
-      if let ending = Self.ending(of: next) {
+      if let ending = ending(of: next) {
         sink?(.finished(ending))
       }
     } catch {
@@ -92,6 +129,7 @@ public final class LocalMatchDriver: MatchDriving {
 
   public func leave() {
     matchState = nil
+    currentSeries = nil
     sink?(.link(.idle))
   }
 
@@ -154,22 +192,56 @@ public final class LocalMatchDriver: MatchDriving {
   }
 
   private func board(for state: MatchState) -> MatchBoard {
-    MatchBoard(
+    let visibleSeries = currentSeries?.visible(for: .playerOne)
+    return MatchBoard(
       visibleState: state.visibleState(for: .playerOne),
       rules: state.rules,
       opponentLook: opponentLook,
       opponentName: Self.opponentName(for: opponentLook),
-      stage: activeStage
+      stage: activeStage,
+      opponentIsComputer: currentSeries != nil,
+      series: visibleSeries
     )
   }
 
-  private static func ending(of state: MatchState) -> MatchEnding? {
-    guard case .finished(let outcome) = state.phase.visible(for: .playerOne) else { return nil }
+  private func ending(of state: MatchState) -> MatchEnding? {
+    guard case .finished(let outcome) = state.phase,
+      case .finished(let visibleOutcome) = state.phase.visible(for: .playerOne)
+    else { return nil }
+    let nextStage =
+      currentSeries?.nextAvailableStage(
+        after: outcome,
+        endReason: state.endReason ?? .completed,
+        isComputerMatch: true,
+        allowPracticeRematch: true
+      )
+    let projectedSeries: VisibleRematchSeries? = currentSeries.map { series in
+      var p1Wins = series.p1Wins
+      var p2Wins = series.p2Wins
+      var draws = series.draws
+      switch outcome {
+      case .winner(.playerOne): p1Wins += 1
+      case .winner(.playerTwo): p2Wins += 1
+      case .draw: draws += 1
+      }
+      return VisibleRematchSeries(
+        seriesId: series.seriesId,
+        stage: series.stage,
+        gameNumber: series.gameNumber,
+        stakesMultiplier: series.stakesMultiplier,
+        yourWins: p1Wins,
+        opponentWins: p2Wins,
+        draws: draws,
+        nextAvailableStage: nextStage
+      )
+    }
     return MatchEnding(
-      outcome: outcome,
+      outcome: visibleOutcome,
       endReason: state.endReason,
       yourTotalHalfPoints: state.p1HalfPoints,
-      opponentTotalHalfPoints: state.p2HalfPoints
+      opponentTotalHalfPoints: state.p2HalfPoints,
+      series: projectedSeries,
+      opponentIsComputer: currentSeries != nil
     )
   }
 

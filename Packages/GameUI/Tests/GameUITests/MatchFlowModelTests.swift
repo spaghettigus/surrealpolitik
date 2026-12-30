@@ -640,13 +640,22 @@ struct MatchFlowModelTests {
         "\(name) jewelOpp")
     }
 
-    // Verify 5-slot StageLook theme resolution defaults to Concept B hangingSign with matching curtains
+    // Verify StageLook theme resolution honors signStyleId and custom curtainColor
     let broadsheetTheme = SurrealpolitikTheme.resolve(for: .standardBroadsheet)
     #expect(broadsheetTheme.debateArena.topPresentation == .hangingSign)
     #expect(broadsheetTheme.debateArena.curtainPalette == .archivalLinen)
 
     let operaTheme = SurrealpolitikTheme.resolve(for: .midnightGrandOpera)
-    #expect(operaTheme.debateArena.topPresentation == .hangingSign)
+    #expect(operaTheme.debateArena.topPresentation == .marqueeBanner)
     #expect(operaTheme.debateArena.curtainPalette == .operaCrimson)
+
+    let customStage = StageLook(
+      themeId: StageCatalog.parlorEmeraldId,
+      curtainColor: 0x1A5E3A,
+      signStyleId: StageCatalog.expandingCurtainSignId
+    )
+    let customTheme = SurrealpolitikTheme.resolve(for: customStage)
+    #expect(customTheme.debateArena.topPresentation == .expandingCurtain)
+    #expect(customTheme.debateArena.curtainPalette == DebateCurtainPalette.fromRGB(0x1A5E3A))
   }
 }

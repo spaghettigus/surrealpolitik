@@ -2,12 +2,13 @@ import GameCore
 import SwiftUI
 
 /// Unified Light Surreal matte-cream Debate Roadmap sheet.
-/// Shows all 3 match topic categories, their 3 prompts (completed struck through, current bold),
+/// Shows all match topic categories, their prompts (completed struck through, current bold),
 /// both `★ YOU 2×` & `★ OPP 2×` bases per category, and exact wheel-step distance from your
 /// current anchor so you can plan transitions 2–3 turns ahead.
 public struct TopicRoadmapSheet: View {
   public let state: PlayerVisibleMatchState
   public let currentAnchor: Ideology
+  public let rules: RuleSet
   public let onDismiss: () -> Void
 
   @Environment(\.surrealpolitikTheme) private var theme
@@ -15,10 +16,12 @@ public struct TopicRoadmapSheet: View {
   public init(
     state: PlayerVisibleMatchState,
     currentAnchor: Ideology,
+    rules: RuleSet = .v4Offline,
     onDismiss: @escaping () -> Void
   ) {
     self.state = state
     self.currentAnchor = currentAnchor
+    self.rules = rules
     self.onDismiss = onDismiss
   }
 
@@ -33,12 +36,26 @@ public struct TopicRoadmapSheet: View {
     VStack(spacing: 0) {
       // Single clean dialog header: leading Dismiss control only (dialog-row compliant, no duplicate X!)
       ZStack {
-        Text("Debate Roadmap")
-          .font(theme.typography.stageTitle)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.8)
-          .padding(.horizontal, 92)
+        VStack(spacing: 2) {
+          Text("Debate Roadmap")
+            .font(theme.typography.stageTitle)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+
+          if let target = rules.targetHalfPoints {
+            Text(
+              "FIRST TO \(HalfPointFormatter.formatScore(target)) · \(rules.standardTurns) TURNS"
+            )
+            .font(theme.typography.jewelBadge)
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.youGoldDeep)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityIdentifier("roadmap.targetSubtitle")
+          }
+        }
+        .padding(.horizontal, 92)
 
         HStack {
           Button {

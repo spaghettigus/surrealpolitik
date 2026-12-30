@@ -42,10 +42,7 @@ public struct SurrealpolitikRootView: View {
     switch model.screen {
     case .league, .quiz:
       return model.currentStageLook.resolvedThemeForRendering.isDarkBackdrop
-    case .debate:
-      return model.debugArenaPresetOverride?.curtainPalette.isDarkFabric
-        ?? activeTheme.debateArena.curtainPalette.isDarkFabric
-    case .home, .customizer, .result, .passHub:
+    case .home, .customizer, .debate, .result, .passHub:
       return activeTheme.isDarkChrome
     }
   }
@@ -63,9 +60,21 @@ public struct SurrealpolitikRootView: View {
         case .customizer:
           CustomizerView(model: model, isActive: !hasActiveOverlay)
         case .debate:
-          DebateView(model: model, isActive: !hasActiveOverlay)
+          DebateView(
+            model: model,
+            accountModel: accountModel,
+            isActive: !hasActiveOverlay,
+            onReportRival: reportActiveRivalAction,
+            onBlockRival: blockActiveRivalAction
+          )
         case .result:
-          MatchResultView(model: model, accountModel: accountModel, isActive: !hasActiveOverlay)
+          MatchResultView(
+            model: model,
+            accountModel: accountModel,
+            isActive: !hasActiveOverlay,
+            onReportRival: reportActiveRivalAction,
+            onBlockRival: blockActiveRivalAction
+          )
         case .league:
           LeagueView(
             model: leagueModel,
@@ -91,6 +100,7 @@ public struct SurrealpolitikRootView: View {
       if model.isSearchingOnline {
         MatchmakingQueueSheet(
           progress: model.queueProgress,
+          onAcceptComputer: { model.acceptOnlineComputerMatch(difficulty: $0) },
           onCancel: { model.cancelOnlineQueue() }
         )
         .transition(.opacity)
@@ -136,6 +146,35 @@ public struct SurrealpolitikRootView: View {
     model.isSearchingOnline || accountModel?.activeModal != nil || passModel.isShowingPurchaseSheet
   }
 
+  private var reportActiveRivalAction: (() -> Void)? {
+    guard let accountModel,
+      accountModel.isSignedIn,
+      let rivalId = model.board?.opponentUserId,
+      !model.isOpponentComputer
+    else {
+      return nil
+    }
+    let rivalName = model.board?.opponentUsername ?? model.board?.opponentName
+    return {
+      accountModel.openReportPlayer(userId: rivalId, username: rivalName)
+    }
+  }
+
+  private var blockActiveRivalAction: (() -> Void)? {
+    guard let accountModel,
+      accountModel.isSignedIn,
+      let rivalId = model.board?.opponentUserId,
+      !model.isOpponentComputer
+    else {
+      return nil
+    }
+    return {
+      Task {
+        await accountModel.blockPlayer(userId: rivalId)
+      }
+    }
+  }
+
   @ViewBuilder
   private func accountModalView(
     _ modal: AccountModal,
@@ -150,6 +189,21 @@ public struct SurrealpolitikRootView: View {
       ConsentSheet(model: accountModel)
     case .account:
       AccountSheet(model: accountModel)
+    case .blockedPlayers:
+      BlockedPlayersSheet(model: accountModel)
+    case .reportPlayer(let userId, let username):
+      ReportPlayerSheet(
+        reportedUserId: userId,
+        reportedUsername: username,
+        isWorking: accountModel.isWorking,
+        errorMessage: accountModel.modalErrorMessage,
+        onSubmit: { reason, details in
+          Task {
+            await accountModel.reportPlayer(userId: userId, reason: reason, details: details)
+          }
+        },
+        onCancel: { accountModel.dismissModal() }
+      )
     case .deleteConfirm:
       DeleteAccountConfirmDialog(model: accountModel)
     case .deleting:

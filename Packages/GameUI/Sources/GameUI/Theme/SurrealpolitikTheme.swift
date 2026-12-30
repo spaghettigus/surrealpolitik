@@ -367,11 +367,14 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     self.revealBubbleStyle = revealBubbleStyle
   }
 
-  /// Returns a copy tinted with any customizable theater curtain palette.
-  public func withCurtainPalette(_ palette: DebateCurtainPalette) -> DebateArenaMetrics {
+  /// Returns a copy tinted with any customizable theater curtain palette and optional top presentation.
+  public func withCurtainPalette(
+    _ palette: DebateCurtainPalette,
+    topPresentation: TopCurtainPresentation? = nil
+  ) -> DebateArenaMetrics {
     DebateArenaMetrics(
       curtainStyle: palette.isDarkFabric ? .velvetCurtain : curtainStyle,
-      topPresentation: topPresentation,
+      topPresentation: topPresentation ?? self.topPresentation,
       curtainPalette: palette,
       trayBackgroundOpacity: palette.isDarkFabric ? 0.80 : 0.82,
       trayMaterialOpacity: palette.isDarkFabric ? 0.22 : 0.26,
@@ -1202,13 +1205,27 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       }
 
     let curtainPalette: DebateCurtainPalette =
-      switch chrome.id {
-      case StageCatalog.parchmentGildedChromeId: .gildedParchment
-      case StageCatalog.velvetPlaybillChromeId: .operaCrimson
-      default: .archivalLinen
+      if let customRGB = stageLook.resolvedCurtainRGB {
+        DebateCurtainPalette.fromRGB(customRGB)
+      } else {
+        switch chrome.id {
+        case StageCatalog.parchmentGildedChromeId: .gildedParchment
+        case StageCatalog.velvetPlaybillChromeId: .operaCrimson
+        default: .archivalLinen
+        }
       }
 
-    let arena = DebateArenaMetrics.hangingLinenSign.withCurtainPalette(curtainPalette)
+    let topPresentation: DebateArenaMetrics.TopCurtainPresentation =
+      switch stageLook.resolvedSignStyleForRendering.id {
+      case StageCatalog.expandingCurtainSignId: .expandingCurtain
+      case StageCatalog.marqueeBannerSignId: .marqueeBanner
+      default: .hangingSign
+      }
+
+    let arena = DebateArenaMetrics.hangingLinenSign.withCurtainPalette(
+      curtainPalette,
+      topPresentation: topPresentation
+    )
 
     return SurrealpolitikTheme(
       palette: palette,

@@ -18,7 +18,10 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(accountBtn.waitForExistence(timeout: 3))
     accountBtn.tap()
     let signInCancel = app.buttons["signin.cancelButton"]
-    XCTAssertTrue(signInCancel.waitForExistence(timeout: 4))
+    XCTAssertTrue(
+      signInCancel.waitForExistence(timeout: 3),
+      "Expected Sign In sheet when launching signed-out home stage"
+    )
     signInCancel.tap()
 
     // 1. Home -> Alignment Quiz -> verify all 5 ideologies including Conservative/Reactionary exist -> Back
@@ -121,7 +124,7 @@ final class SurrealpolitikUITests: XCTestCase {
     let resultTitle = app.staticTexts["result.outcomeTitle"]
 
     var turn = 0
-    while !resultTitle.exists && turn < 12 {
+    while !resultTitle.exists && turn < 19 {
       let targetSlice = turn.isMultiple(of: 2) ? leftSlice : centerSlice
       XCTAssertTrue(
         targetSlice.waitForExistence(timeout: 4), "Missing pinwheel slice on turn \(turn)")
@@ -143,13 +146,17 @@ final class SurrealpolitikUITests: XCTestCase {
       turn += 1
     }
 
-    // 5. Verify Match Result screen and Play Again loop
+    // 5. Verify Match Result screen and explicit Double Down 2x Rematch loop
     XCTAssertTrue(
       resultTitle.waitForExistence(timeout: 4), "Expected Match Result screen after full match")
-    let playAgainBtn = app.buttons["result.playAgainButton"]
-    XCTAssertTrue(playAgainBtn.waitForExistence(timeout: 3))
-    playAgainBtn.tap()
+    let rematchBtn = app.buttons["result.rematchButton"]
+    XCTAssertTrue(
+      rematchBtn.waitForExistence(timeout: 3),
+      "Expected Double Down 2x rematch button on Practice Match Result"
+    )
+    rematchBtn.tap()
     XCTAssertTrue(app.staticTexts["debate.promptHeadline"].waitForExistence(timeout: 4))
+    XCTAssertTrue(app.staticTexts["debate.seriesBadge"].waitForExistence(timeout: 3))
   }
 
   func testPlaytestAllStrategiesFullMatches() throws {
@@ -352,7 +359,7 @@ final class SurrealpolitikUITests: XCTestCase {
     let result = app.staticTexts["result.outcomeTitle"]
 
     var turn = 0
-    while !result.exists && turn < 13 {
+    while !result.exists && turn < 19 {
       let slice = slices[turn % slices.count]
       XCTAssertTrue(slice.waitForExistence(timeout: 4), "Missing pinwheel slice on turn \(turn)")
       slice.tap()

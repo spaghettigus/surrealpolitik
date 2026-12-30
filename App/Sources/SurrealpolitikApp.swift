@@ -25,9 +25,7 @@ struct SurrealpolitikApp: App {
           composition.flowModel.handleAppBackground()
         case .active:
           #if DEBUG
-            if let stage = MatchLaunchConfiguration.fromProcessArguments().initialStage,
-              stage.hasPrefix("online-") || stage.hasPrefix("league-") || stage.hasPrefix("pass-")
-            {
+            if MatchLaunchConfiguration.fromProcessArguments().initialStage != nil {
               return
             }
           #endif
@@ -42,6 +40,13 @@ struct SurrealpolitikApp: App {
       }
     }
   }
+
+  #if DEBUG
+    fileprivate static func isStaticDebugVisualStage(_ stage: String) -> Bool {
+      stage.hasPrefix("online-") || stage.hasPrefix("league-") || stage.hasPrefix("pass-")
+        || stage == "debate-v4-stakes" || stage == "debate-rival-card"
+    }
+  #endif
 }
 
 @MainActor
@@ -81,9 +86,13 @@ private final class AppComposition {
     #if DEBUG
       let initialStageForStore = MatchLaunchConfiguration.fromProcessArguments().initialStage
       let store: any TokenStoring =
-        initialStageForStore?.hasPrefix("league-") == true
-        ? InMemoryTokenStore(initialToken: "debug-league-stage-token")
-        : KeychainTokenStore()
+        if let initialStageForStore {
+          initialStageForStore.hasPrefix("league-")
+            ? InMemoryTokenStore(initialToken: "debug-league-stage-token")
+            : InMemoryTokenStore()
+        } else {
+          KeychainTokenStore()
+        }
     #else
       let store: any TokenStoring = KeychainTokenStore()
     #endif
@@ -187,11 +196,8 @@ private final class AppComposition {
 
     #if DEBUG
       let initialStage = MatchLaunchConfiguration.fromProcessArguments().initialStage
-      if let initialStage,
-        initialStage.hasPrefix("online-") || initialStage.hasPrefix("league-")
-          || initialStage.hasPrefix("pass-")
-      {
-        if initialStage.hasPrefix("online-") || initialStage.hasPrefix("league-") {
+      if let initialStage, SurrealpolitikApp.isStaticDebugVisualStage(initialStage) {
+        if !initialStage.hasPrefix("pass-") {
           account.applyDebugVisualStage(initialStage)
         }
         if initialStage.hasPrefix("league-") {
@@ -206,10 +212,7 @@ private final class AppComposition {
 
   func bootstrapOnLaunch() async {
     #if DEBUG
-      let stage = MatchLaunchConfiguration.fromProcessArguments().initialStage
-      if let stage,
-        stage.hasPrefix("online-") || stage.hasPrefix("league-") || stage.hasPrefix("pass-")
-      {
+      if MatchLaunchConfiguration.fromProcessArguments().initialStage != nil {
         return
       }
       let debugArgs = DebugTestLaunchArguments.fromProcessArguments()

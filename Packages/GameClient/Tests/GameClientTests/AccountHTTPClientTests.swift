@@ -144,8 +144,8 @@ struct AccountHTTPClientTests {
     let renamed = try await client.updateUsername("Babbage")
     #expect(renamed.username == "Babbage")
 
-    let consented = try await client.acceptConsent(version: 1)
-    #expect(consented.consentVersion == 1)
+    let consented = try await client.acceptConsent()
+    #expect(consented.consentVersion == AccountHTTPClient.currentConsentVersion)
 
     let withdrawn = try await client.withdrawConsent()
     #expect(withdrawn.consentVersion == nil)

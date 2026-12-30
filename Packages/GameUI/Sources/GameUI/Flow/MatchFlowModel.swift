@@ -161,6 +161,18 @@ public nonisolated enum HalfPointFormatter {
     }
     return "\(whole).5×"
   }
+
+  /// Exact integer-rounded average points per turn from integer half-points and turn count.
+  public static func formatAveragePoints(halfPoints: Int, turns: Int) -> String {
+    guard turns > 0 else { return "0.00" }
+    let isNegative = halfPoints < 0
+    let mag = abs(halfPoints)
+    let hundredths = (mag * 100 + turns) / (2 * turns)
+    let whole = hundredths / 100
+    let frac = hundredths % 100
+    let formatted = "\(whole).\(frac < 10 ? "0" : "")\(frac)"
+    return isNegative ? "-\(formatted)" : formatted
+  }
 }
 
 /// Screen state for the whole Surrealpolitik experience. A `MatchDriving` runs the match itself and
@@ -274,6 +286,15 @@ public final class MatchFlowModel {
   public private(set) var lockedTurnIndex: Int?
   public private(set) var opponentLockedTurnIndex: Int?
 
+  // v4 Rematch series & Rival Report Card state
+  public private(set) var rematchSeries: VisibleRematchSeries?
+  public private(set) var rematchWindowDeadline: ContinuousClock.Instant?
+  public private(set) var incomingRematchOffer: ClientRematchOffer?
+  public private(set) var didSendRematchOffer: Bool = false
+  public private(set) var rematchStatusNotice: String?
+  public private(set) var isRematchUnavailable: Bool = false
+  public private(set) var isShowingRivalReportCard: Bool = false
+
   // Monotonic VoiceOver announcement trigger (posted by SwiftUI views via AccessibilityNotification)
   public private(set) var accessibilityAnnouncementCount: Int = 0
   public private(set) var accessibilityAnnouncementText: String = ""
@@ -327,7 +348,7 @@ public final class MatchFlowModel {
   /// An injected `driver` should share `seed`: rematches are seeded from it, so a `LocalMatchDriver`
   /// built with another seed replays its first match but not its rematches.
   public init(
-    rules: RuleSet = .standardOffline,
+    rules: RuleSet = .v4Offline,
     seed: UInt64? = nil,
     accountKey: String = ProfileAccountKey.guest,
     profileStore: any CandidateProfileStoring = UserDefaultsCandidateProfileStore(),
@@ -455,15 +476,22 @@ public final class MatchFlowModel {
     return DebatePrompts.all[0]
   }
 
-  /// Compact HUD pill label matching the approved Option 1 mockup (`MONETARY · 2/3`).
+  /// Compact HUD pill label (`MONETARY · 1/15` for v4, `MONETARY · 1/3` for legacy 9-turn rules).
   public var compactCategoryProgressLabel: String {
+    let usesOverallProgress = rules.targetHalfPoints != nil || rules.standardTurns >= 15
     guard let state = visibleState else {
-      return "\(currentCategory.shortName.uppercased()) · 1/3"
+      return usesOverallProgress
+        ? "\(currentCategory.shortName.uppercased()) · 1/\(rules.standardTurns)"
+        : "\(currentCategory.shortName.uppercased()) · 1/3"
     }
     if let resolution = lastResolution {
       if resolution.isSuddenDeath {
         let sd = resolution.turnIndex - rules.standardTurns + 1
         return "SUDDEN DEATH · \(sd)/\(rules.maxSuddenDeathTurns)"
+      }
+      if usesOverallProgress {
+        return
+          "\(resolution.category.shortName.uppercased()) · \(resolution.turnIndex + 1)/\(rules.standardTurns)"
       }
       if let pos = state.schedule.questionPosition(forTurn: resolution.turnIndex) {
         return
@@ -476,6 +504,10 @@ public final class MatchFlowModel {
         let sd = turnIndex - rules.standardTurns + 1
         return "SUDDEN DEATH · \(sd)/\(rules.maxSuddenDeathTurns)"
       }
+      if usesOverallProgress {
+        return
+          "\(state.currentCategory.shortName.uppercased()) · \(turnIndex + 1)/\(rules.standardTurns)"
+      }
       if let pos = state.schedule.questionPosition(forTurn: turnIndex) {
         return
           "\(state.currentCategory.shortName.uppercased()) · \(pos.questionIndex + 1)/\(pos.questionsInBlock)"
@@ -485,6 +517,78 @@ public final class MatchFlowModel {
     case .finished:
       return "FINAL TALLY"
     }
+  }
+
+  public var targetScoreLabel: String? {
+    guard let target = rules.targetHalfPoints else { return nil }
+    return "TO \(HalfPointFormatter.formatScore(target))"
+  }
+
+  public var activeSeriesBadge: String? {
+    guard let series = rematchSeries ?? board?.series else { return nil }
+    switch series.stage {
+    case .opening: return nil
+    case .doubleDown: return "DOUBLE DOWN · 2×"
+    case .realpolitik: return "REALPOLITIK · 3×"
+    }
+  }
+
+  public var isOpponentComputer: Bool {
+    board?.opponentIsComputer ?? matchEnding?.opponentIsComputer ?? false
+  }
+
+  public var opponentComputerLabel: String? {
+    guard isOpponentComputer else { return nil }
+    if let difficulty = board?.opponentComputerDifficulty {
+      return "AUTOMATON · \(difficulty.displayName.uppercased())"
+    }
+    return nil
+  }
+
+  public var canOfferRematch: Bool {
+    guard !isRematchUnavailable else { return false }
+    let nextStage = rematchSeries?.nextAvailableStage ?? incomingRematchOffer?.nextStage.coreStage
+    guard nextStage != nil else { return false }
+    if isOnlineSession || isOnlineMatch {
+      guard !isOpponentComputer,
+        rematchWindowDeadline != nil,
+        !isRematchWindowExpired(),
+        linkStatus == .live
+      else {
+        return false
+      }
+      return true
+    }
+    return (driver as? LocalMatchDriver)?.nextPracticeSeriesState() != nil
+  }
+
+  public var rematchButtonTitle: String {
+    if didSendRematchOffer && incomingRematchOffer == nil {
+      return "Waiting…"
+    }
+    let nextStage = incomingRematchOffer?.nextStage.coreStage ?? rematchSeries?.nextAvailableStage
+    if incomingRematchOffer != nil {
+      return nextStage == .realpolitik ? "Accept 3×" : "Accept 2×"
+    }
+    return nextStage == .realpolitik ? "REALPOLITIK 3×" : "Double Down 2×"
+  }
+
+  public func remainingRematchSeconds(at now: ContinuousClock.Instant? = nil) -> Int? {
+    guard isOnlineSession || isOnlineMatch, let deadline = rematchWindowDeadline else { return nil }
+    let current = now ?? nowProvider()
+    let remaining = current.duration(to: deadline)
+    if remaining <= .zero { return 0 }
+    let comps = remaining.components
+    let extra = comps.attoseconds > 0 ? 1 : 0
+    return max(0, Int(comps.seconds) + extra)
+  }
+
+  public func isRematchWindowExpired(at now: ContinuousClock.Instant? = nil) -> Bool {
+    guard isOnlineSession || isOnlineMatch, let deadline = rematchWindowDeadline else {
+      return false
+    }
+    let current = now ?? nowProvider()
+    return current >= deadline
   }
 
   public var playerScoreText: String {
@@ -1146,6 +1250,7 @@ public final class MatchFlowModel {
 
   public func openRoadmap() {
     guard board != nil else { return }
+    isShowingRivalReportCard = false
     isShowingRoadmap = true
     soundPlayer.play(.paperRustle)
   }
@@ -1155,19 +1260,76 @@ public final class MatchFlowModel {
     soundPlayer.play(.buttonTick)
   }
 
+  public func toggleRivalReportCard() {
+    guard isOnlineMatch, !isOpponentComputer, board?.opponentReportCard != nil else { return }
+    isShowingRivalReportCard.toggle()
+    soundPlayer.play(.buttonTick)
+  }
+
+  public func dismissRivalReportCard() {
+    guard isShowingRivalReportCard else { return }
+    isShowingRivalReportCard = false
+  }
+
   // MARK: - Match Intents
 
-  public func startMatch(playSound: Bool = true) {
+  public func startMatch(playSound: Bool = true, assistiveTimer: Bool = false) {
     isOnlineSession = false
     onlineDriver?.leave()
     isSearchingOnline = false
     isShowingForfeitConfirm = false
     isForfeitingOnlineMatch = false
     connectionStoppedNotice = nil
-    beginMatch(seed: nil)
+    clearRematchState()
+    let matchRules: RuleSet =
+      (assistiveTimer && defaultRules.targetHalfPoints != nil)
+      ? .v4PracticeAccessible
+      : defaultRules
+    beginMatch(seed: nil, rulesOverride: matchRules)
     if playSound {
       soundPlayer.play(.paperRustle)
     }
+  }
+
+  public func acceptOnlineComputerMatch(difficulty: ComputerMatchDifficulty) {
+    guard isSearchingOnline, let online = onlineDriver as? OnlineMatchDriver else { return }
+    soundPlayer.play(.confirmChime)
+    online.acceptComputerMatch(difficulty: difficulty)
+  }
+
+  public func requestRematch() {
+    guard canOfferRematch else { return }
+    if isOnlineSession || isOnlineMatch {
+      guard let online = onlineDriver as? OnlineMatchDriver else { return }
+      if incomingRematchOffer != nil {
+        soundPlayer.play(.confirmChime)
+        online.acceptRematch()
+      } else if !didSendRematchOffer {
+        didSendRematchOffer = true
+        rematchStatusNotice = "Offer sent · Waiting for rival…"
+        soundPlayer.play(.confirmChime)
+        online.offerRematch()
+      }
+      return
+    }
+
+    guard let localDriver = driver as? LocalMatchDriver,
+      let nextSeries = localDriver.nextPracticeSeriesState()
+    else { return }
+    clearRematchState()
+    matchCounter &+= 1
+    localDriver.begin(
+      MatchRequest(
+        playerBases: playerBases,
+        playerLook: playerLook,
+        playerStageLook: playerStageLook,
+        opponentStrategy: selectedStrategy,
+        rules: board?.rules ?? defaultRules,
+        seed: Self.matchSeed(from: baseSeed, matchIndex: matchCounter),
+        series: nextSeries
+      )
+    )
+    soundPlayer.play(.victoryFanfare)
   }
 
   public func startOnlineMatch() {
@@ -1290,14 +1452,14 @@ public final class MatchFlowModel {
     screen = .home
   }
 
-  private func beginMatch(seed: UInt64?) {
+  private func beginMatch(seed: UInt64?, rulesOverride: RuleSet? = nil) {
     driver.begin(
       MatchRequest(
         playerBases: playerBases,
         playerLook: playerLook,
         playerStageLook: playerStageLook,
         opponentStrategy: selectedStrategy,
-        rules: defaultRules,
+        rules: rulesOverride ?? defaultRules,
         seed: seed
       )
     )
@@ -1349,6 +1511,7 @@ public final class MatchFlowModel {
     {
       return
     }
+    isShowingRivalReportCard = false
     let turnIndex =
       switch state.phase {
       case .awaitingMoves(let turnIndex, _): turnIndex
@@ -1385,15 +1548,22 @@ public final class MatchFlowModel {
 
   public func playAgain() {
     if isOnlineSession || isOnlineMatch {
+      clearRematchState()
       startOnlineMatch()
       return
     }
+    clearRematchState()
     matchCounter &+= 1
     beginMatch(seed: Self.matchSeed(from: baseSeed, matchIndex: matchCounter))
     soundPlayer.play(.paperRustle)
   }
 
   public func returnToHome() {
+    if isOnlineSession && rematchWindowDeadline != nil && !isRematchUnavailable,
+      let online = onlineDriver as? OnlineMatchDriver
+    {
+      online.declineRematch()
+    }
     let driverToLeave = activeDriver
     isOnlineSession = false
     driverToLeave.leave()
@@ -1403,6 +1573,7 @@ public final class MatchFlowModel {
     connectionStoppedNotice = nil
     board = nil
     clearMatchProgress()
+    clearRematchState()
     isShowingRoadmap = false
     gameplayErrorMessage = nil
     soundPlayer.play(.paperRustle)
@@ -1427,16 +1598,24 @@ public final class MatchFlowModel {
       isForfeitingOnlineMatch = false
       connectionStoppedNotice = nil
       clearMatchProgress()
+      clearRematchState()
       isOpponentConnected = true
+      rematchSeries = newBoard.series
       replaceBoard(with: newBoard)
       isShowingRoadmap = false
       screen = .debate
+      if (newBoard.series?.gameNumber ?? 1) > 1 {
+        soundPlayer.play(.victoryFanfare)
+      }
 
     case .synced(let newBoard):
       isSearchingOnline = false
       isForfeitingOnlineMatch = false
       connectionStoppedNotice = nil
       clearMatchProgress()
+      if newBoard.series != nil {
+        rematchSeries = newBoard.series
+      }
       replaceBoard(with: newBoard)
       screen = .debate
 
@@ -1473,8 +1652,18 @@ public final class MatchFlowModel {
         opponentTotalHalfPoints: ending.opponentTotalHalfPoints,
         summaryMessage: ending.summaryMessage,
         yourRating: ending.yourRating,
-        previousLifetimeBestElo: previousBest
+        previousLifetimeBestElo: previousBest,
+        series: ending.series,
+        rematchWindowMs: ending.rematchWindowMs,
+        opponentIsComputer: ending.opponentIsComputer
       )
+      rematchSeries = ending.series ?? rematchSeries
+      if let windowMs = ending.rematchWindowMs, windowMs > 0 {
+        rematchWindowDeadline = nowProvider() + .milliseconds(windowMs)
+        isRematchUnavailable = false
+      } else {
+        rematchWindowDeadline = nil
+      }
       if isFromOnlineDriver, let ratingChange = ending.yourRating {
         onOnlineMatchFinished?(ratingChange)
       }
@@ -1487,6 +1676,37 @@ public final class MatchFlowModel {
         lastFocusChangedAt = nil
         isShowingRoadmap = false
         presentResult()
+      }
+
+    case .rematchOffer(let offer):
+      if offer.offeredByOpponent {
+        incomingRematchOffer = offer
+        rematchWindowDeadline = nowProvider() + .milliseconds(max(0, offer.expiresInMs))
+        isRematchUnavailable = false
+        let stageTitle =
+          offer.nextStage == .realpolitik ? "REALPOLITIK 3×" : "Double Down 2×"
+        rematchStatusNotice = "Rival challenged you to \(stageTitle)!"
+        soundPlayer.play(.confirmChime)
+        announce("Rival offered \(stageTitle) rematch.")
+      } else {
+        didSendRematchOffer = true
+        rematchWindowDeadline = nowProvider() + .milliseconds(max(0, offer.expiresInMs))
+      }
+
+    case .rematchUnavailable(let reason):
+      isRematchUnavailable = true
+      incomingRematchOffer = nil
+      didSendRematchOffer = false
+      rematchWindowDeadline = nil
+      switch reason {
+      case .opponentLeft:
+        rematchStatusNotice = "Rival left the chamber."
+      case .opponentDeclined:
+        rematchStatusNotice = "Rival declined the rematch."
+      case .expired:
+        rematchStatusNotice = "Rematch window closed."
+      case .notEligible, .rateLimited, .unknown:
+        rematchStatusNotice = "Rematch unavailable."
       }
 
     case .rejected(let problem):
@@ -1542,10 +1762,16 @@ public final class MatchFlowModel {
           gameplayErrorMessage = "Left the online debate."
           screen = .home
         }
+        if screen == .result || matchEnding != nil {
+          closeRematchWindowOnDisconnect()
+        }
       }
       if case .stopped(let reason) = status {
         isSearchingOnline = false
         queueProgress = nil
+        if screen == .result || matchEnding != nil {
+          closeRematchWindowOnDisconnect()
+        }
         if isOnlineMatch && screen == .debate {
           let canRetry = reason != OnlineMatchDriver.matchAbandonedMessage
           connectionStoppedNotice = ConnectionStoppedNotice(message: reason, canRetry: canRetry)
@@ -1584,6 +1810,28 @@ public final class MatchFlowModel {
     lockedTurnIndex = nil
     opponentLockedTurnIndex = nil
     isPerformingVictoryEncore = false
+    isShowingRivalReportCard = false
+  }
+
+  private func clearRematchState() {
+    rematchSeries = nil
+    rematchWindowDeadline = nil
+    incomingRematchOffer = nil
+    didSendRematchOffer = false
+    rematchStatusNotice = nil
+    isRematchUnavailable = false
+  }
+
+  private func closeRematchWindowOnDisconnect() {
+    let hadOpenWindow =
+      rematchWindowDeadline != nil || incomingRematchOffer != nil || didSendRematchOffer
+    rematchWindowDeadline = nil
+    incomingRematchOffer = nil
+    didSendRematchOffer = false
+    isRematchUnavailable = true
+    if hadOpenWindow {
+      rematchStatusNotice = "Rematch window closed."
+    }
   }
 
   private func reveal(_ resolution: VisibleTurnResolution) {
@@ -1591,6 +1839,7 @@ public final class MatchFlowModel {
     focusedIdeology = nil
     lastFocusChangedAt = nil
     gameplayErrorMessage = nil
+    isShowingRivalReportCard = false
     ballotCastHapticCount += 1
 
     switch resolution.winner {
@@ -1880,11 +2129,12 @@ public final class MatchFlowModel {
     #if DEBUG
       case "online-home", "online-signin", "online-username", "online-consent",
         "online-account", "online-account-badges", "online-delete-confirm",
-        "online-delete-receipt", "online-session-moved":
+        "online-delete-receipt", "online-session-moved", "online-report-player",
+        "online-blocked-players":
         screen = .home
       case "league-standings", "league-showcase", "league-unranked", "league-hall",
         "league-hall-closing", "league-matrix", "league-loyalty", "league-parts",
-        "league-privacy-gate":
+        "league-privacy-gate", "league-stats", "league-player-profile":
         screen = .league
       case "pass-hub", "pass-purchase":
         screen = .passHub
@@ -1904,8 +2154,28 @@ public final class MatchFlowModel {
           ratingBracket: 150,
           hold: .seasonRollingOver
         )
+      case "online-queue-computer":
+        screen = .home
+        isOnlineSession = true
+        isSearchingOnline = true
+        linkStatus = .live
+        queueProgress = QueueProgress(
+          waitedMs: 32_000,
+          ratingBracket: 250,
+          computerOffer: ClientComputerOffer(
+            options: [
+              ClientComputerStakeOption(difficulty: .easy, winDelta: 1, lossDelta: -4),
+              ClientComputerStakeOption(difficulty: .medium, winDelta: 3, lossDelta: -5),
+              ClientComputerStakeOption(difficulty: .hard, winDelta: 6, lossDelta: -6),
+            ],
+            isCapped: false,
+            seasonNetGain: 12,
+            seasonCap: 30
+          )
+        )
       case "online-debate", "online-reconnecting", "online-forfeit-confirm",
-        "online-result-forfeit", "online-result-elo":
+        "online-result-forfeit", "online-result-elo", "debate-v4-stakes",
+        "debate-rival-card", "online-result-rematch":
         stageDebugOnlineDebate(stage)
     #endif
     default:
@@ -2024,6 +2294,97 @@ public final class MatchFlowModel {
           yourRating: ClientRatingChange(before: 1_268, after: 1_284),
           previousLifetimeBestElo: 1_512
         )
+      case "debate-v4-stakes", "debate-rival-card":
+        var v4Rng = SeededRandomNumberGenerator(seed: 1928)
+        let v4State = MatchState.start(
+          p1Bases: playerBases,
+          p2Bases: .uniform(.conservative),
+          rules: .v4Online,
+          using: &v4Rng
+        )
+        let sampleSeries = VisibleRematchSeries(
+          seriesId: "debug-series-v4",
+          stage: .doubleDown,
+          gameNumber: 2,
+          stakesMultiplier: 2,
+          yourWins: 1,
+          opponentWins: 0,
+          draws: 0,
+          nextAvailableStage: nil
+        )
+        let sampleCard = PlayerReportCard(
+          completedHumanMatches: 24,
+          minimumMatchesRequired: 10,
+          hasEnoughData: true,
+          wins: 15,
+          losses: 7,
+          draws: 2,
+          recentForm: [.you, .you, .opponent, .you, .none],
+          strongestCategory: .monetarySurrealism,
+          weakestCategory: .celestialCustoms,
+          loyaltyRateBps: 6_400,
+          holdRateBps: 3_800,
+          averagePickMilliseconds: 4_800,
+          postWinHoldRateBps: 5_200,
+          postLossShiftRateBps: 7_400,
+          comebackWins: 4
+        )
+        let v4Board = MatchBoard(
+          visibleState: v4State.visibleState(for: .playerOne),
+          rules: .v4Online,
+          opponentLook: .vultureSenator,
+          opponentName: "LordOctavius",
+          yourUsername: "BaronessVex",
+          opponentUsername: "LordOctavius",
+          deadline: deadline,
+          isOnline: true,
+          opponentUserId: UUID(uuidString: "BBBBBBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF")!,
+          series: stage == "debate-v4-stakes" ? sampleSeries : nil,
+          opponentReportCard: sampleCard
+        )
+        rematchSeries = v4Board.series
+        replaceBoard(with: v4Board)
+        screen = .debate
+        linkStatus = .live
+        isOpponentConnected = true
+        isShowingRivalReportCard = (stage == "debate-rival-card")
+
+      case "online-result-rematch":
+        let seriesTied = VisibleRematchSeries(
+          seriesId: "debug-series-tied",
+          stage: .doubleDown,
+          gameNumber: 2,
+          stakesMultiplier: 2,
+          yourWins: 1,
+          opponentWins: 1,
+          draws: 0,
+          nextAvailableStage: .realpolitik
+        )
+        rematchSeries = seriesTied
+        rematchWindowDeadline = now + .seconds(24)
+        incomingRematchOffer = ClientRematchOffer(
+          seriesId: "debug-series-tied",
+          nextStage: .realpolitik,
+          stakesMultiplier: 3,
+          offeredByOpponent: true,
+          expiresInMs: 24_000
+        )
+        rematchStatusNotice = "Rival challenged you to REALPOLITIK 3×!"
+        screen = .result
+        linkStatus = .live
+        matchEnding = MatchEnding(
+          outcome: .youWon,
+          endReason: .completed,
+          yourTotalHalfPoints: 24,
+          opponentTotalHalfPoints: 21,
+          summaryMessage: nil,
+          yourRating: ClientRatingChange(before: 1_284, after: 1_316),
+          previousLifetimeBestElo: 1_512,
+          series: seriesTied,
+          rematchWindowMs: 30_000,
+          opponentIsComputer: false
+        )
+
       default:
         break
       }

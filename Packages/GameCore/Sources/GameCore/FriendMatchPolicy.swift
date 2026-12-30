@@ -1,54 +1,60 @@
 /// How much a friend match still counts toward Elo and Party Votes this week.
-public enum FriendMatchEfficiencyTier: String, Codable, Hashable, Sendable {
+public enum FriendMatchEfficiencyTier: String, Codable, Hashable, Sendable, CaseIterable {
   case full
   case reduced
-  case friendlyOnly
+  case salonExhibition
 }
 
-/// Tunable limits for friend invite matches. All ratios are basis points (`1000 == 1.00×`).
+/// Tunable limits for friend invite matches. All ratios are basis points (`10_000 == 1.00×`).
 public struct FriendMatchConfig: Codable, Hashable, Sendable {
   public var weeklyFullMatchesGlobal: Int
-  public var weeklyFullMatchesPerPair: Int?
+  public var weeklyHardCapGlobal: Int
+  public var weeklyFullMatchesPerPair: Int
+  public var weeklyHardCapPerPair: Int
   public var reducedEfficiencyBps: Int
-  public var weeklyHardCapPerPair: Int?
-  public var weeklyHardCapGlobal: Int?
-  public var countsTowardPublicStandingsGate: Bool
+  public var favoriteLeadTaperStartElo: Int
+  public var favoriteLeadTaperZeroElo: Int
+  public var maxFriendMatchesTowardFiveGameStandings: Int
   public var inviteExpirationSeconds: Int
 
   public init(
     weeklyFullMatchesGlobal: Int = 10,
-    weeklyFullMatchesPerPair: Int? = 3,
-    reducedEfficiencyBps: Int = 330,
-    weeklyHardCapPerPair: Int? = 10,
-    weeklyHardCapGlobal: Int? = 25,
-    countsTowardPublicStandingsGate: Bool = false,
-    inviteExpirationSeconds: Int = 600
+    weeklyHardCapGlobal: Int = 22,
+    weeklyFullMatchesPerPair: Int = 3,
+    weeklyHardCapPerPair: Int = 6,
+    reducedEfficiencyBps: Int = 3_333,
+    favoriteLeadTaperStartElo: Int = 250,
+    favoriteLeadTaperZeroElo: Int = 350,
+    maxFriendMatchesTowardFiveGameStandings: Int = 2,
+    inviteExpirationSeconds: Int = 900
   ) {
     self.weeklyFullMatchesGlobal = weeklyFullMatchesGlobal
-    self.weeklyFullMatchesPerPair = weeklyFullMatchesPerPair
-    self.reducedEfficiencyBps = reducedEfficiencyBps
-    self.weeklyHardCapPerPair = weeklyHardCapPerPair
     self.weeklyHardCapGlobal = weeklyHardCapGlobal
-    self.countsTowardPublicStandingsGate = countsTowardPublicStandingsGate
+    self.weeklyFullMatchesPerPair = weeklyFullMatchesPerPair
+    self.weeklyHardCapPerPair = weeklyHardCapPerPair
+    self.reducedEfficiencyBps = reducedEfficiencyBps
+    self.favoriteLeadTaperStartElo = favoriteLeadTaperStartElo
+    self.favoriteLeadTaperZeroElo = favoriteLeadTaperZeroElo
+    self.maxFriendMatchesTowardFiveGameStandings = maxFriendMatchesTowardFiveGameStandings
     self.inviteExpirationSeconds = inviteExpirationSeconds
   }
 
-  public static let proposedV1 = FriendMatchConfig()
+  public static let v1 = FriendMatchConfig()
 }
 
 public struct FriendMatchEfficiencyResult: Codable, Hashable, Sendable {
   public let efficiencyBps: Int
   public let tier: FriendMatchEfficiencyTier
-  /// Full-efficiency matches left this week once this one is counted.
+  /// Full-efficiency matches left this week for the binding player once this one is counted.
   public let remainingFullGlobalAfter: Int
-  /// Same, against this opponent. `nil` when there is no per-pair budget.
-  public let remainingFullPairAfter: Int?
+  /// Full-efficiency matches left this week against this opponent once this one is counted.
+  public let remainingFullPairAfter: Int
 
   public init(
     efficiencyBps: Int,
     tier: FriendMatchEfficiencyTier,
     remainingFullGlobalAfter: Int,
-    remainingFullPairAfter: Int?
+    remainingFullPairAfter: Int
   ) {
     self.efficiencyBps = efficiencyBps
     self.tier = tier
@@ -58,84 +64,112 @@ public struct FriendMatchEfficiencyResult: Codable, Hashable, Sendable {
 }
 
 public enum FriendMatchPolicy {
-  /// Rates the next friend match from the counts of those already played this week.
+  /// Evaluates the next friend match using symmetric weekly caps (`max(gA, gB)`) and an optional
+  /// asymmetric favorite-lead Elo taper (`+250..+350` -> `0 bps`).
   public static func evaluate(
-    priorGlobalMatchesThisWeek: Int,
+    priorGlobalMatchesPlayerA: Int,
+    priorGlobalMatchesPlayerB: Int,
     priorPairMatchesThisWeek: Int,
-    config: FriendMatchConfig = .proposedV1
+    winnerPriorElo: Int? = nil,
+    loserPriorElo: Int? = nil,
+    config: FriendMatchConfig = .v1
   ) -> FriendMatchEfficiencyResult {
-    let priorGlobal = max(0, priorGlobalMatchesThisWeek)
+    let effectiveGlobal = max(max(0, priorGlobalMatchesPlayerA), max(0, priorGlobalMatchesPlayerB))
     let priorPair = max(0, priorPairMatchesThisWeek)
+
     let fullGlobal = max(0, config.weeklyFullMatchesGlobal)
-    let fullPair = config.weeklyFullMatchesPerPair.map { max(0, $0) }
-    let hardCapGlobal = config.weeklyHardCapGlobal.map { max(0, $0) }
-    let hardCapPair = config.weeklyHardCapPerPair.map { max(0, $0) }
-    let reducedBps = max(0, config.reducedEfficiencyBps)
+    let hardCapGlobal = max(0, config.weeklyHardCapGlobal)
+    let fullPair = max(0, config.weeklyFullMatchesPerPair)
+    let hardCapPair = max(0, config.weeklyHardCapPerPair)
+    let reducedBps = min(10_000, max(0, config.reducedEfficiencyBps))
 
-    let hitHardCap =
-      (hardCapGlobal.map { priorGlobal >= $0 } ?? false)
-      || (hardCapPair.map { priorPair >= $0 } ?? false)
-    let withinFullBudget =
-      priorGlobal < fullGlobal && (fullPair.map { priorPair < $0 } ?? true)
-
-    let efficiencyBps: Int
-    let tier: FriendMatchEfficiencyTier
-    if hitHardCap {
-      efficiencyBps = 0
-      tier = .friendlyOnly
-    } else if withinFullBudget {
-      efficiencyBps = 1_000
-      tier = .full
-    } else if reducedBps == 0 {
-      efficiencyBps = 0
-      tier = .friendlyOnly
+    let baseBps: Int
+    if priorPair >= hardCapPair || effectiveGlobal >= hardCapGlobal {
+      baseBps = 0
+    } else if priorPair < fullPair && effectiveGlobal < fullGlobal {
+      baseBps = 10_000
     } else {
-      efficiencyBps = reducedBps
+      baseBps = reducedBps
+    }
+
+    let finalBps: Int
+    if baseBps > 0, let winnerElo = winnerPriorElo, let loserElo = loserPriorElo {
+      let lead = Int64(winnerElo) - Int64(loserElo)
+      let taperStart = Int64(config.favoriteLeadTaperStartElo)
+      let taperZero = Int64(config.favoriteLeadTaperZeroElo)
+      if lead <= taperStart {
+        finalBps = baseBps
+      } else if lead >= taperZero || taperZero <= taperStart {
+        finalBps = 0
+      } else {
+        let span = UInt64(taperZero - taperStart)
+        let remaining = UInt64(taperZero - lead)
+        let product = UInt64(baseBps).multipliedFullWidth(by: remaining)
+        if product.high >= span {
+          finalBps = baseBps
+        } else {
+          let (quotient, _) = span.dividingFullWidth(product)
+          finalBps = min(baseBps, Int(quotient))
+        }
+      }
+    } else {
+      finalBps = baseBps
+    }
+
+    let tier: FriendMatchEfficiencyTier
+    if finalBps <= 0 {
+      tier = .salonExhibition
+    } else if finalBps >= 10_000 {
+      tier = .full
+    } else {
       tier = .reduced
     }
 
-    let remainingGlobal = priorGlobal < fullGlobal ? (fullGlobal - 1 - priorGlobal) : 0
-    let remainingPair = fullPair.map { cap in priorPair < cap ? (cap - 1 - priorPair) : 0 }
+    let remainingGlobal = effectiveGlobal < fullGlobal ? (fullGlobal - 1 - effectiveGlobal) : 0
+    let remainingPair = priorPair < fullPair ? (fullPair - 1 - priorPair) : 0
 
     return FriendMatchEfficiencyResult(
-      efficiencyBps: efficiencyBps,
+      efficiencyBps: finalBps,
       tier: tier,
       remainingFullGlobalAfter: remainingGlobal,
       remainingFullPairAfter: remainingPair
     )
   }
 
-  /// Scales a rating or vote delta. A reduced but non-zero efficiency never rounds a delta to zero.
+  /// Scales a rating or vote delta against `10_000` bps. A reduced but non-zero efficiency never
+  /// rounds a non-zero delta to zero.
   public static func applyEfficiency(delta: Int, efficiencyBps: Int) -> Int {
     guard delta != 0, efficiencyBps > 0 else { return 0 }
     let isNegative = delta < 0
-    let absDelta: UInt = delta == Int.min ? UInt(Int.max) + 1 : UInt(abs(delta))
-    let product = absDelta.multipliedFullWidth(by: UInt(efficiencyBps))
-    let scaledMag: UInt
-    if product.high >= 1_000 {
-      scaledMag = UInt(Int.max)
+    let absDelta: UInt64 = delta == Int.min ? UInt64(Int.max) + 1 : UInt64(abs(delta))
+    let product = absDelta.multipliedFullWidth(by: UInt64(efficiencyBps))
+    let denom: UInt64 = 10_000
+    let scaledMag: UInt64
+    if product.high >= denom {
+      scaledMag = UInt64(Int.max)
     } else {
-      let (q, _) = UInt(1_000).dividingFullWidth(product)
+      let (q, _) = denom.dividingFullWidth(product)
       scaledMag = q
     }
-    if efficiencyBps < 1_000 && scaledMag == 0 {
+    if efficiencyBps < 10_000 && scaledMag == 0 {
       return isNegative ? -1 : 1
     }
     if isNegative {
-      return scaledMag >= UInt(Int.max) ? -Int.max : -Int(scaledMag)
+      return scaledMag >= UInt64(Int.max) ? -Int.max : -Int(scaledMag)
     }
-    return scaledMag >= UInt(Int.max) ? Int.max : Int(scaledMag)
+    return scaledMag >= UInt64(Int.max) ? Int.max : Int(scaledMag)
   }
 }
 
-/// A six-character challenge code that avoids lookalike characters (`0/O`, `1/I/L`).
+/// A six-character challenge code using a 27-character vowel-free unambiguous alphabet
+/// (omits `0/O`, `1/I/L`, and vowels `A/E/I/O/U/Y`).
 public struct FriendInviteCode: Codable, Hashable, Sendable {
-  public static let alphabet: [Character] = Array("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
+  public static let alphabet: [Character] = Array("23456789BCDFGHJKMNPQRSTVWXZ")
   public static let codeLength: Int = 6
 
   public let value: String
 
-  /// Accepts what a player types or pastes: any case, with spaces or hyphens.
+  /// Accepts what a player types or pastes: any ASCII case, with spaces or hyphens.
   public init?(normalizing raw: String) {
     var normalized = ""
     for scalar in raw.unicodeScalars {
@@ -169,7 +203,7 @@ public struct FriendInviteCode: Codable, Hashable, Sendable {
     let raw = try container.decode(String.self, forKey: .value)
     guard let code = FriendInviteCode(normalizing: raw) else {
       throw DecodingError.dataCorruptedError(
-        forKey: .value, in: container, debugDescription: "Not a friend invite code.")
+        forKey: .value, in: container, debugDescription: "Not a valid friend invite code.")
     }
     self = code
   }

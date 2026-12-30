@@ -107,7 +107,7 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
     currentSeasonElo: Int,
     lifetimeBestElo: Int,
     consentVersion: Int? = nil,
-    requiredConsentVersion: Int = 1,
+    requiredConsentVersion: Int = AccountHTTPClient.currentConsentVersion,
     activeMatchId: UUID? = nil,
     lastMatch: ClientLastMatch? = nil,
     badges: [ClientSeasonBadge] = []

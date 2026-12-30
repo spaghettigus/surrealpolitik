@@ -34,7 +34,7 @@ struct LeagueModelsTests {
       ]
     )
     let expected =
-      #"{"badges":[{"awardedAt":"2026-04-01T00:01:00Z","badge":"season_champion","seasonId":"2026-Q1"},{"awardedAt":"2026-04-01T00:01:00Z","badge":"season_podium","seasonId":"2025-Q4"}],"consentVersion":1,"currentSeasonElo":1410,"lifetimeBestElo":1500,"requiredConsentVersion":1,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","username":"Duke_Surreal"}"#
+      #"{"badges":[{"awardedAt":"2026-04-01T00:01:00Z","badge":"season_champion","seasonId":"2026-Q1"},{"awardedAt":"2026-04-01T00:01:00Z","badge":"season_podium","seasonId":"2025-Q4"}],"consentVersion":1,"currentSeasonElo":1410,"lifetimeBestElo":1500,"requiredConsentVersion":2,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","username":"Duke_Surreal"}"#
     #expect(try Self.encodeJSON(profile) == expected)
     #expect(try Self.decodeJSON(expected, as: AccountProfile.self) == profile)
   }

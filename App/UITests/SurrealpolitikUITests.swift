@@ -18,8 +18,13 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(accountBtn.waitForExistence(timeout: 3))
     accountBtn.tap()
     let signInCancel = app.buttons["signin.cancelButton"]
-    XCTAssertTrue(signInCancel.waitForExistence(timeout: 4))
-    signInCancel.tap()
+    let accountClose = app.buttons["account.closeButton"]
+    if signInCancel.waitForExistence(timeout: 3) {
+      signInCancel.tap()
+    } else {
+      XCTAssertTrue(accountClose.waitForExistence(timeout: 3))
+      accountClose.tap()
+    }
 
     // 1. Home -> Alignment Quiz -> verify all 5 ideologies including Conservative/Reactionary exist -> Back
     let quizBtn = app.buttons["home.quizButton"]
@@ -121,7 +126,7 @@ final class SurrealpolitikUITests: XCTestCase {
     let resultTitle = app.staticTexts["result.outcomeTitle"]
 
     var turn = 0
-    while !resultTitle.exists && turn < 12 {
+    while !resultTitle.exists && turn < 19 {
       let targetSlice = turn.isMultiple(of: 2) ? leftSlice : centerSlice
       XCTAssertTrue(
         targetSlice.waitForExistence(timeout: 4), "Missing pinwheel slice on turn \(turn)")
@@ -143,12 +148,17 @@ final class SurrealpolitikUITests: XCTestCase {
       turn += 1
     }
 
-    // 5. Verify Match Result screen and Play Again loop
+    // 5. Verify Match Result screen and Rematch / Play Again loop
     XCTAssertTrue(
       resultTitle.waitForExistence(timeout: 4), "Expected Match Result screen after full match")
+    let rematchBtn = app.buttons["result.rematchButton"]
     let playAgainBtn = app.buttons["result.playAgainButton"]
-    XCTAssertTrue(playAgainBtn.waitForExistence(timeout: 3))
-    playAgainBtn.tap()
+    if rematchBtn.waitForExistence(timeout: 2) {
+      rematchBtn.tap()
+    } else {
+      XCTAssertTrue(playAgainBtn.waitForExistence(timeout: 3))
+      playAgainBtn.tap()
+    }
     XCTAssertTrue(app.staticTexts["debate.promptHeadline"].waitForExistence(timeout: 4))
   }
 
@@ -352,7 +362,7 @@ final class SurrealpolitikUITests: XCTestCase {
     let result = app.staticTexts["result.outcomeTitle"]
 
     var turn = 0
-    while !result.exists && turn < 13 {
+    while !result.exists && turn < 19 {
       let slice = slices[turn % slices.count]
       XCTAssertTrue(slice.waitForExistence(timeout: 4), "Missing pinwheel slice on turn \(turn)")
       slice.tap()

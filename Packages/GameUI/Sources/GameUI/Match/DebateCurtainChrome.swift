@@ -373,95 +373,84 @@ struct TopValanceFringeOverlay: View {
   }
 }
 
-/// Sculptural 3D vertical drapery folds shared by both top and bottom theater curtains.
-struct PleatedDraperyCanvas: View {
+/// Hand-inked 1920s broadsheet paper/velvet rule & Art Deco corner bracket overlay
+/// (replaces synthetic 3D cylinder pleat gradients across top banners and the orchestra apron deck).
+struct BroadsheetStagecraftOverlay: View {
   let palette: DebateCurtainPalette
-  let pleatCount: Int
-  let topShadowHeight: CGFloat
-  let bottomHemOffset: CGFloat?
+  let inset: CGFloat
+  let showCornerBrackets: Bool
+
+  init(
+    palette: DebateCurtainPalette,
+    inset: CGFloat = 8,
+    showCornerBrackets: Bool = true
+  ) {
+    self.palette = palette
+    self.inset = inset
+    self.showCornerBrackets = showCornerBrackets
+  }
 
   var body: some View {
     Canvas { ctx, size in
-      let pleatW = size.width / CGFloat(max(4, pleatCount))
-      for i in 0..<max(4, pleatCount) {
-        let x = CGFloat(i) * pleatW
-        let rect = CGRect(x: x, y: 0, width: pleatW, height: size.height)
-        let shade =
-          if palette.isDarkFabric {
-            GraphicsContext.Shading.linearGradient(
-              Gradient(stops: [
-                .init(color: palette.fabricDeep.opacity(0.62), location: 0.0),
-                .init(color: palette.fabricBase.opacity(0.08), location: 0.34),
-                .init(color: palette.fabricHighlight.opacity(0.18), location: 0.50),
-                .init(color: palette.fabricPleat.opacity(0.30), location: 0.76),
-                .init(color: palette.fabricDeep.opacity(0.56), location: 1.0),
-              ]),
-              startPoint: CGPoint(x: x, y: 0),
-              endPoint: CGPoint(x: x + pleatW, y: 0)
-            )
-          } else {
-            GraphicsContext.Shading.linearGradient(
-              Gradient(stops: [
-                .init(color: palette.fabricPleat.opacity(0.56), location: 0.0),
-                .init(color: palette.fabricHighlight.opacity(0.34), location: 0.38),
-                .init(color: palette.fabricBase.opacity(0.10), location: 0.64),
-                .init(color: palette.fabricPleat.opacity(0.50), location: 1.0),
-              ]),
-              startPoint: CGPoint(x: x, y: 0),
-              endPoint: CGPoint(x: x + pleatW, y: 0)
-            )
-          }
-        ctx.fill(Path(rect), with: shade)
+      let ruleColor = (palette.isDarkFabric ? palette.trimBright : palette.trimDeep)
+        .opacity(palette.isDarkFabric ? 0.34 : 0.24)
+      let rect = CGRect(
+        x: inset,
+        y: inset,
+        width: max(0, size.width - inset * 2),
+        height: max(0, size.height - inset * 2)
+      )
+      guard rect.width > 16, rect.height > 12 else { return }
 
-        var crease = Path()
-        crease.move(to: CGPoint(x: x, y: 0))
-        crease.addLine(to: CGPoint(x: x, y: size.height))
+      // Subtle inner broadsheet side rules
+      var sides = Path()
+      sides.move(to: CGPoint(x: rect.minX, y: rect.minY))
+      sides.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+      sides.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+      sides.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+      ctx.stroke(sides, with: .color(ruleColor), lineWidth: 0.85)
+
+      if showCornerBrackets {
+        let arm: CGFloat = 11
+        let bracketColor = (palette.isDarkFabric ? palette.trimBright : palette.trimMid)
+          .opacity(palette.isDarkFabric ? 0.72 : 0.65)
+        var brackets = Path()
+        // Top-left
+        brackets.move(to: CGPoint(x: rect.minX, y: rect.minY + arm))
+        brackets.addLine(to: CGPoint(x: rect.minX, y: rect.minY))
+        brackets.addLine(to: CGPoint(x: rect.minX + arm, y: rect.minY))
+        // Top-right
+        brackets.move(to: CGPoint(x: rect.maxX - arm, y: rect.minY))
+        brackets.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        brackets.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + arm))
         ctx.stroke(
-          crease,
-          with: .color(
-            palette.isDarkFabric
-              ? palette.fabricDeep.opacity(0.45)
-              : palette.trimDeep.opacity(0.11)
-          ),
-          lineWidth: 0.9
+          brackets,
+          with: .color(bracketColor),
+          style: StrokeStyle(lineWidth: 1.5, lineCap: .square)
         )
-      }
 
-      if topShadowHeight > 0 {
-        ctx.fill(
-          Path(CGRect(x: 0, y: 0, width: size.width, height: topShadowHeight)),
-          with: .linearGradient(
-            Gradient(colors: [
-              .black.opacity(palette.isDarkFabric ? 0.32 : 0.12),
-              .clear,
-            ]),
-            startPoint: CGPoint(x: 0, y: 0),
-            endPoint: CGPoint(x: 0, y: topShadowHeight)
-          )
-        )
-      }
-
-      if let bottomHemOffset {
-        let hemY = max(32, size.height - bottomHemOffset)
-        var hemRule = Path()
-        hemRule.move(to: CGPoint(x: 0, y: hemY))
-        hemRule.addLine(to: CGPoint(x: size.width, y: hemY))
-        ctx.stroke(
-          hemRule,
-          with: .color(
-            (palette.isDarkFabric ? palette.trimMid : palette.trimDeep)
-              .opacity(palette.isDarkFabric ? 0.36 : 0.22)
-          ),
-          lineWidth: 1.0
-        )
+        // Miniature brass corner diamonds
+        for pt in [
+          CGPoint(x: rect.minX + 4.5, y: rect.minY + 4.5),
+          CGPoint(x: rect.maxX - 4.5, y: rect.minY + 4.5),
+        ] {
+          var diamond = Path()
+          diamond.move(to: CGPoint(x: pt.x, y: pt.y - 2.3))
+          diamond.addLine(to: CGPoint(x: pt.x + 2.3, y: pt.y))
+          diamond.addLine(to: CGPoint(x: pt.x, y: pt.y + 2.3))
+          diamond.addLine(to: CGPoint(x: pt.x - 2.3, y: pt.y))
+          diamond.closeSubpath()
+          ctx.fill(diamond, with: .color(bracketColor))
+        }
       }
     }
     .allowsHitTesting(false)
   }
 }
 
-/// Tactile pleated 1920s theatrical lower curtain background with customizable fabric color,
-/// midpoint translucency, sculptural drapery folds, paper grain, and scalloped brass pelmet.
+/// Tucked-below, flat-beveled 1920s Orchestra-Pit / Playbill Apron Deck.
+/// Sits cleanly beneath both candidates and their podiums with a flat horizontal engraved brass
+/// double-rule, Art Deco corner brackets, cotton-grain translucency, and zero upward arch clipping.
 struct TheaterCurtainSurface: View {
   let arena: DebateArenaMetrics
   let bottomSafeInset: CGFloat
@@ -471,29 +460,22 @@ struct TheaterCurtainSurface: View {
 
   var body: some View {
     let palette = arena.curtainPalette
-    let archLift: CGFloat = 12
-    let scallopDepth: CGFloat = 5
-    let scallopCount = 7
-    let shape = ScallopedCurtainTopShape(
-      archLift: archLift,
-      scallopDepth: scallopDepth,
-      scallopCount: scallopCount
-    )
+    let deckShape = Rectangle()
 
-    ZStack {
+    ZStack(alignment: .top) {
       if arena.trayUsesMaterialBlur && arena.trayMaterialOpacity > 0 {
-        shape
+        deckShape
           .fill(palette.isDarkFabric ? .thinMaterial : .ultraThinMaterial)
           .opacity(arena.trayMaterialOpacity)
-          .shadow(color: .black.opacity(shadowOpacity), radius: 16, y: -5)
+          .shadow(color: .black.opacity(shadowOpacity), radius: 12, y: -3)
       }
 
-      shape
+      deckShape
         .fill(
           LinearGradient(
             colors: [
-              palette.fabricBase.opacity(arena.trayBackgroundOpacity),
-              palette.fabricDeep.opacity(min(0.94, arena.trayBackgroundOpacity + 0.06)),
+              palette.fabricBase.opacity(min(0.96, arena.trayBackgroundOpacity + 0.08)),
+              palette.fabricDeep.opacity(min(0.98, arena.trayBackgroundOpacity + 0.12)),
             ],
             startPoint: .top,
             endPoint: .bottom
@@ -503,188 +485,200 @@ struct TheaterCurtainSurface: View {
           color: .black.opacity(
             arena.trayUsesMaterialBlur && arena.trayMaterialOpacity > 0 ? 0 : shadowOpacity
           ),
-          radius: 16,
-          y: -5
+          radius: 12,
+          y: -3
         )
-
-      PleatedDraperyCanvas(
-        palette: palette,
-        pleatCount: 9,
-        topShadowHeight: 28,
-        bottomHemOffset: bottomSafeInset + 12
-      )
-      .clipShape(shape)
-
-      // Subtle upper text-readability linen/velvet veil behind the rebuttal quote
-      LinearGradient(
-        colors: [
-          palette.fabricBase.opacity(palette.isDarkFabric ? 0.22 : 0.26),
-          .clear,
-        ],
-        startPoint: .top,
-        endPoint: .center
-      )
-      .clipShape(shape)
-      .allowsHitTesting(false)
 
       if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
         Image(uiImage: grain)
           .resizable(resizingMode: .tile)
           .opacity(palette.isDarkFabric ? 0.09 : theme.palette.paperGrainOpacity * 0.65)
-          .clipShape(shape)
           .allowsHitTesting(false)
       }
 
-      CurtainPelmetTrimOverlay(
+      BroadsheetStagecraftOverlay(
         palette: palette,
-        archLift: archLift,
-        scallopDepth: scallopDepth,
-        scallopCount: scallopCount
+        inset: 7,
+        showCornerBrackets: true
       )
+
+      // Flat engraved brass double-rule along the top bevel of the Orchestra-Pit Apron Deck
+      VStack(spacing: 2.5) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [
+                palette.trimDeep,
+                palette.trimBright,
+                palette.trimMid,
+                palette.trimBright,
+                palette.trimDeep,
+              ],
+              startPoint: .leading,
+              endPoint: .trailing
+            )
+          )
+          .frame(height: 2.2)
+
+        Rectangle()
+          .fill(
+            (palette.isDarkFabric ? palette.trimBright : palette.trimDeep)
+              .opacity(palette.isDarkFabric ? 0.48 : 0.36)
+          )
+          .frame(height: 0.9)
+      }
+      .allowsHitTesting(false)
     }
     .padding(.bottom, -(bottomSafeInset + 4))
     .ignoresSafeArea(edges: .bottom)
   }
 }
 
-/// Unified Top Proscenium Curtain Assembly:
-/// - Base level always holds the HUD widgets (`Quit`, `Topic 1/3`, `YOU / OPP` score & swing bar)
-///   beneath a gilded brass rod so the iOS status bar stays crisp on light archival paper.
-/// - During an active Turn, smoothly unfurls according to `arena.topPresentation`:
-///   1. `.expandingCurtain`: the pleated top curtain itself expands downward to carry the prompt.
-///   2. `.hangingSign`: two braided brass stage ropes lower a 1920s notched vaudeville placard.
-///   3. `.marqueeBanner`: a swallowtail broadsheet marquee ribbon unfurls below the top valance.
-/// - On Reveal, the prompt retracts cleanly back up while the HUD widgets remain rock-steady.
-struct TopProsceniumCurtainView<HUDContent: View>: View {
-  let arena: DebateArenaMetrics
+/// Unfurling hand-inked 1920s Expanding Playbill Banner suspended directly beneath `PlaybillMarqueeHeader`.
+struct ExpandingPlaybillBannerView: View {
   let promptHeadline: String
-  let isExpanded: Bool
-  let contentMaxW: CGFloat
-  let topSafeInset: CGFloat
+  let palette: DebateCurtainPalette
+  let typeScale: UnifiedDebateTypeScale
   let isCompactSE: Bool
   let isRegular: Bool
-  let typeScale: UnifiedDebateTypeScale
-  @ViewBuilder let hudContent: () -> HUDContent
 
   @Environment(\.surrealpolitikTheme) private var theme
 
   var body: some View {
-    let palette = arena.curtainPalette
-    let scallopDepth: CGFloat = 6
-    let scallopCount = isRegular ? 11 : 7
-    let shape = ScallopedValanceBottomShape(
-      scallopDepth: scallopDepth,
-      scallopCount: scallopCount
+    let bannerShape = UnevenRoundedRectangle(
+      topLeadingRadius: 0,
+      bottomLeadingRadius: 12,
+      bottomTrailingRadius: 12,
+      topTrailingRadius: 0
     )
 
-    VStack(spacing: 0) {
-      // Seamless edge-to-edge pleated top proscenium curtain extending cleanly under the status bar
-      VStack(spacing: 0) {
-        hudContent()
-          .frame(maxWidth: contentMaxW)
-          .padding(.horizontal, isCompactSE ? 12 : 16)
-          .padding(.top, isCompactSE ? 5 : 7)
-          .padding(.bottom, isExpanded && arena.topPresentation == .expandingCurtain ? 6 : 11)
+    VStack(spacing: isCompactSE ? 4 : 6) {
+      ArtDecoDiamondRule(
+        color: (palette.isDarkFabric ? palette.trimBright : palette.trimMid).opacity(0.78)
+      )
+      .frame(maxWidth: 320)
+      .padding(.horizontal, 24)
+      .padding(.top, isCompactSE ? 6 : 8)
 
-        if isExpanded && arena.topPresentation == .expandingCurtain {
-          VStack(spacing: isCompactSE ? 4 : 6) {
-            ArtDecoDiamondRule(
-              color: (palette.isDarkFabric ? palette.trimBright : palette.trimMid).opacity(0.75)
+      Text(promptHeadline)
+        .font(typeScale.promptFont)
+        .foregroundStyle(palette.inkPrimary)
+        .multilineTextAlignment(.center)
+        .lineLimit(3)
+        .minimumScaleFactor(0.78)
+        .frame(
+          maxWidth: .infinity,
+          minHeight: isRegular ? 34 : typeScale.promptSlotHeight,
+          maxHeight: isRegular ? 52 : typeScale.promptSlotHeight + 6,
+          alignment: .center
+        )
+        .padding(.horizontal, isCompactSE ? 16 : 22)
+        .padding(.bottom, isCompactSE ? 10 : 12)
+        .accessibilityIdentifier("debate.promptHeadline")
+    }
+    .background {
+      ZStack {
+        bannerShape
+          .fill(
+            LinearGradient(
+              colors: [
+                palette.fabricHighlight.opacity(0.97),
+                palette.fabricBase.opacity(0.95),
+              ],
+              startPoint: .top,
+              endPoint: .bottom
             )
-            .frame(maxWidth: min(contentMaxW, 340))
-            .padding(.horizontal, 28)
+          )
+          .shadow(color: .black.opacity(palette.isDarkFabric ? 0.24 : 0.14), radius: 8, y: 4)
 
-            Text(promptHeadline)
-              .font(typeScale.promptFont)
-              .foregroundStyle(palette.inkPrimary)
-              .multilineTextAlignment(.center)
-              .lineLimit(3)
-              .minimumScaleFactor(0.78)
-              .frame(
-                maxWidth: contentMaxW,
-                minHeight: isRegular ? 34 : typeScale.promptSlotHeight,
-                maxHeight: isRegular ? 52 : typeScale.promptSlotHeight + 6,
-                alignment: .center
-              )
-              .padding(.horizontal, isCompactSE ? 16 : 24)
-              .padding(.bottom, isCompactSE ? 12 : 14)
-              .accessibilityIdentifier("debate.promptHeadline")
-          }
+        if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
+          Image(uiImage: grain)
+            .resizable(resizingMode: .tile)
+            .opacity(palette.isDarkFabric ? 0.08 : theme.palette.paperGrainOpacity * 0.60)
+            .clipShape(bannerShape)
+            .allowsHitTesting(false)
+        }
+
+        BroadsheetStagecraftOverlay(
+          palette: palette,
+          inset: 5,
+          showCornerBrackets: true
+        )
+        .clipShape(bannerShape)
+
+        bannerShape
+          .stroke(
+            LinearGradient(
+              colors: [
+                palette.trimDeep,
+                palette.trimBright,
+                palette.trimMid,
+                palette.trimBright,
+                palette.trimDeep,
+              ],
+              startPoint: .leading,
+              endPoint: .trailing
+            ),
+            lineWidth: 2.0
+          )
+      }
+    }
+  }
+}
+
+/// Suspends the player's equipped 1920s Debate Sign cleanly beneath `PlaybillMarqueeHeader`
+/// during active turns, retracting smoothly on reveal so the candidates and proscenium shine.
+struct DebateSignSuspensionView: View {
+  let arena: DebateArenaMetrics
+  let promptHeadline: String
+  let isExpanded: Bool
+  let contentMaxW: CGFloat
+  let isCompactSE: Bool
+  let isRegular: Bool
+  let typeScale: UnifiedDebateTypeScale
+
+  var body: some View {
+    let palette = arena.curtainPalette
+
+    Group {
+      if isExpanded {
+        switch arena.topPresentation {
+        case .expandingCurtain:
+          ExpandingPlaybillBannerView(
+            promptHeadline: promptHeadline,
+            palette: palette,
+            typeScale: typeScale,
+            isCompactSE: isCompactSE,
+            isRegular: isRegular
+          )
+          .frame(maxWidth: min(contentMaxW, isRegular ? 540 : 356))
+          .padding(.horizontal, isCompactSE ? 14 : 18)
           .transition(.move(edge: .top).combined(with: .opacity))
-        }
-      }
-      .frame(maxWidth: .infinity)
-      .background {
-        ZStack {
-          if arena.trayUsesMaterialBlur && arena.trayMaterialOpacity > 0 {
-            shape
-              .fill(palette.isDarkFabric ? .thinMaterial : .ultraThinMaterial)
-              .opacity(arena.trayMaterialOpacity)
-              .shadow(color: .black.opacity(palette.isDarkFabric ? 0.24 : 0.12), radius: 10, y: 4)
-          }
-
-          shape
-            .fill(
-              LinearGradient(
-                colors: [
-                  palette.fabricDeep.opacity(min(0.97, arena.trayBackgroundOpacity + 0.12)),
-                  palette.fabricBase.opacity(min(0.94, arena.trayBackgroundOpacity + 0.06)),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-              )
-            )
-
-          PleatedDraperyCanvas(
+        case .hangingSign:
+          HangingVaudevilleSignView(
+            promptHeadline: promptHeadline,
             palette: palette,
-            pleatCount: isRegular ? 13 : 9,
-            topShadowHeight: 16,
-            bottomHemOffset: nil
+            typeScale: typeScale,
+            isCompactSE: isCompactSE,
+            isRegular: isRegular
           )
-          .clipShape(shape)
-
-          if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
-            Image(uiImage: grain)
-              .resizable(resizingMode: .tile)
-              .opacity(palette.isDarkFabric ? 0.08 : theme.palette.paperGrainOpacity * 0.55)
-              .clipShape(shape)
-              .allowsHitTesting(false)
-          }
-
-          TopValanceFringeOverlay(
+          .frame(maxWidth: min(contentMaxW, isRegular ? 520 : 352))
+          .padding(.horizontal, isCompactSE ? 18 : 22)
+          .transition(.move(edge: .top).combined(with: .opacity))
+        case .marqueeBanner:
+          SwallowtailMarqueeBannerView(
+            promptHeadline: promptHeadline,
             palette: palette,
-            scallopDepth: scallopDepth,
-            scallopCount: scallopCount
+            typeScale: typeScale,
+            isCompactSE: isCompactSE,
+            isRegular: isRegular
           )
+          .frame(maxWidth: min(contentMaxW, isRegular ? 560 : 370))
+          .padding(.horizontal, isCompactSE ? 10 : 12)
+          .transition(.move(edge: .top).combined(with: .opacity))
+        case .lowerCurtainOnly:
+          EmptyView()
         }
-        .ignoresSafeArea(edges: .top)
-      }
-
-      // Suspended Sign or Swallowtail Marquee Ribbon hanging cleanly from the base curtain's hem
-      if isExpanded && arena.topPresentation == .hangingSign {
-        HangingVaudevilleSignView(
-          promptHeadline: promptHeadline,
-          palette: palette,
-          typeScale: typeScale,
-          isCompactSE: isCompactSE,
-          isRegular: isRegular
-        )
-        .frame(maxWidth: min(contentMaxW, isRegular ? 520 : 352))
-        .padding(.horizontal, isCompactSE ? 18 : 22)
-        .padding(.top, -3)
-        .transition(.move(edge: .top).combined(with: .opacity))
-      } else if isExpanded && arena.topPresentation == .marqueeBanner {
-        SwallowtailMarqueeBannerView(
-          promptHeadline: promptHeadline,
-          palette: palette,
-          typeScale: typeScale,
-          isCompactSE: isCompactSE,
-          isRegular: isRegular
-        )
-        .frame(maxWidth: min(contentMaxW, isRegular ? 560 : 370))
-        .padding(.horizontal, isCompactSE ? 10 : 12)
-        .padding(.top, -2)
-        .transition(.move(edge: .top).combined(with: .opacity))
       }
     }
     .dynamicTypeSize(...typeScale.dynamicTypeCap)

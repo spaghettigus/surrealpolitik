@@ -192,6 +192,7 @@ public struct LeagueView: View {
           spotlightSide: .balanced,
           stageLook: playerStageLook,
           isActive: isActive && model.inspectedShowcase == nil
+            && model.inspectedPlayerProfile == nil
         )
 
         VStack(spacing: isCompactSE ? 8 : 12) {
@@ -213,6 +214,11 @@ public struct LeagueView: View {
                   playerStageLook: playerStageLook,
                   isCompactSE: isCompactSE,
                   isRegular: isRegular
+                )
+              case .stats:
+                YourStatsTabView(
+                  model: model,
+                  isCompactSE: isCompactSE
                 )
               case .hallOfFame:
                 HallOfFameTabView(
@@ -236,8 +242,8 @@ public struct LeagueView: View {
           .editorialPaperSheet()
         }
         .frame(width: w, height: h)
-        .disabled(model.inspectedShowcase != nil)
-        .accessibilityHidden(model.inspectedShowcase != nil)
+        .disabled(model.inspectedShowcase != nil || model.inspectedPlayerProfile != nil)
+        .accessibilityHidden(model.inspectedShowcase != nil || model.inspectedPlayerProfile != nil)
 
         if let error = model.errorMessage {
           VStack(spacing: 0) {
@@ -258,10 +264,34 @@ public struct LeagueView: View {
           .transition(.opacity)
           .zIndex(25)
         }
+
+        if let profile = model.inspectedPlayerProfile {
+          let isSelf = accountModel?.account?.userId == profile.userId
+          PlayerProfileSheet(
+            profile: profile,
+            isSelf: isSelf,
+            isBusy: model.isLoadingProfile,
+            onReport: {
+              let userId = profile.userId
+              let username = profile.username
+              model.dismissPlayerProfile()
+              accountModel?.openReportPlayer(userId: userId, username: username)
+            },
+            onToggleBlock: {
+              Task {
+                await model.toggleBlockInspectedPlayer()
+              }
+            },
+            onDismiss: { model.dismissPlayerProfile() }
+          )
+          .transition(.opacity)
+          .zIndex(26)
+        }
       }
     }
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: model.activeTab)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.inspectedShowcase)
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.inspectedPlayerProfile)
     .task {
       await model.loadInitialIfNeeded()
     }
@@ -300,7 +330,7 @@ public struct LeagueView: View {
   }
 
   private func tabBar(isCompactSE: Bool) -> some View {
-    HStack(spacing: 6) {
+    HStack(spacing: isCompactSE ? 4 : 6) {
       ForEach(LeagueTab.allCases, id: \.self) { tab in
         let isSelected = model.activeTab == tab
         Button {
@@ -308,19 +338,22 @@ public struct LeagueView: View {
         } label: {
           Text(tab.title)
             .font(theme.typography.sliceMeta)
-            .foregroundStyle(isSelected ? theme.palette.inkOnDark : theme.palette.inkPrimary)
+            .foregroundStyle(
+              isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkPrimary
+            )
             .lineLimit(1)
-            .minimumScaleFactor(0.76)
-            .padding(.horizontal, isCompactSE ? 6 : 10)
+            .minimumScaleFactor(0.74)
+            .padding(.horizontal, isCompactSE ? 5 : 8)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
             .background(
-              isSelected ? theme.palette.hudEspresso : theme.palette.vellumElevated,
+              isSelected
+                ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
               in: Capsule()
             )
             .overlay(
               Capsule().stroke(
-                isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-                lineWidth: theme.metrics.hairlineWidth
+                isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+                lineWidth: isSelected ? 1.4 : theme.metrics.hairlineWidth
               )
             )
         }
@@ -329,6 +362,6 @@ public struct LeagueView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
       }
     }
-    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    .dynamicTypeSize(...DynamicTypeSize.large)
   }
 }

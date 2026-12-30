@@ -526,7 +526,8 @@ extension PostgresSuite {
         }
         #expect(
           try await naming() == [
-            "match_players", "seasonal_hall_of_fame", "user_badges", "user_sessions", "users",
+            "match_players", "pass_match_credits", "seasonal_hall_of_fame", "user_badges",
+            "user_sessions", "users",
           ])
 
         _ = try await store.deleteAccount(userId: champion, enqueueRevocation: false)

@@ -66,6 +66,10 @@ jobs:
       TF_VAR_apple_private_key_secret_version: ${{ vars.APPLE_PRIVATE_KEY_SECRET_VERSION || '1' }}
       TF_VAR_apple_token_key_secret_version: ${{ vars.APPLE_TOKEN_KEY_SECRET_VERSION || '1' }}
       TF_VAR_apple_token_previous_keys_secret_version: ${{ vars.APPLE_TOKEN_PREVIOUS_KEYS_SECRET_VERSION || '1' }}
+      TF_VAR_purchases_enabled: ${{ vars.PURCHASES_ENABLED || 'false' }}
+      TF_VAR_allow_sandbox_iap: ${{ vars.ALLOW_SANDBOX_IAP || 'true' }}
+      TF_VAR_apple_root_ca_pems_enabled: ${{ vars.APPLE_ROOT_CA_PEMS_ENABLED || 'false' }}
+      TF_VAR_apple_root_ca_pems_secret_version: ${{ vars.APPLE_ROOT_CA_PEMS_SECRET_VERSION || '1' }}
       TF_VAR_min_instances: ${{ vars.MIN_INSTANCES || '0' }}
       TF_VAR_db_deletion_protection: ${{ vars.DB_DELETION_PROTECTION || (inputs.environment == 'production' && 'true' || 'false') }}
       TF_VAR_db_point_in_time_recovery_enabled: ${{ vars.DB_PITR_ENABLED || (inputs.environment == 'production' && 'true' || 'false') }}

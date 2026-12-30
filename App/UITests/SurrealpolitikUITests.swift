@@ -36,18 +36,68 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(quizBackBtn.waitForExistence(timeout: 3))
     quizBackBtn.tap()
 
-    // 2. Home screen -> Wardrobe -> swap archetype & accessory -> Done
+    // 2. Home screen -> Wardrobe Option A -> swap head, arms, audition Pass #1 hat + Revert, equip free hat & cycle pose -> Done
     let wardrobeBtn = app.buttons["home.wardrobeButton"]
     XCTAssertTrue(wardrobeBtn.waitForExistence(timeout: 4))
     wardrobeBtn.tap()
 
-    let octopusBtn = app.buttons["customizer.face.octopus"]
+    let octopusBtn = app.buttons["customizer.head.octopus"]
     XCTAssertTrue(octopusBtn.waitForExistence(timeout: 3))
     octopusBtn.tap()
 
-    let topHatBtn = app.buttons["customizer.accessory.top_hat"]
+    let armsSlot = app.buttons["customizer.slot.arms"]
+    XCTAssertTrue(armsSlot.waitForExistence(timeout: 3))
+    armsSlot.tap()
+
+    let tentaclesBtn = app.buttons["customizer.arms.tentacles"]
+    XCTAssertTrue(tentaclesBtn.waitForExistence(timeout: 3))
+    tentaclesBtn.tap()
+
+    let hatSlot = app.buttons["customizer.slot.hat"]
+    if !hatSlot.isHittable {
+      let outfitSlot = app.buttons["customizer.slot.outfit"]
+      if outfitSlot.exists { outfitSlot.swipeLeft() }
+    }
+    XCTAssertTrue(hatSlot.waitForExistence(timeout: 3))
+    hatSlot.tap()
+
+    let fezBtn = app.buttons["customizer.hat.gilded_fez"]
+    XCTAssertTrue(fezBtn.waitForExistence(timeout: 3))
+    fezBtn.tap()
+
+    let revertBtn = app.buttons["customizer.revertPreviewButton"]
+    XCTAssertTrue(revertBtn.waitForExistence(timeout: 3))
+    revertBtn.tap()
+
+    let topHatBtn = app.buttons["customizer.hat.top_hat"]
     XCTAssertTrue(topHatBtn.waitForExistence(timeout: 3))
     topHatBtn.tap()
+
+    // Apply per-slot custom color + toggle inline Custom Ink Mixer
+    let cobaltColorBtn = app.buttons["customizer.color.cobalt"]
+    XCTAssertTrue(cobaltColorBtn.waitForExistence(timeout: 3))
+    cobaltColorBtn.tap()
+
+    let mixBtn = app.buttons["customizer.color.mixButton"]
+    XCTAssertTrue(mixBtn.waitForExistence(timeout: 3))
+    mixBtn.tap()
+    let mixDoneBtn = app.buttons["customizer.mixer.doneButton"]
+    XCTAssertTrue(mixDoneBtn.waitForExistence(timeout: 3))
+    mixDoneBtn.tap()
+
+    // Switch to Emotes tab, preview Season 1 Charleston dance, and revert
+    let emotesTab = app.buttons["customizer.tab.emotes"]
+    XCTAssertTrue(emotesTab.waitForExistence(timeout: 3))
+    emotesTab.tap()
+    let charlestonBtn = app.buttons["customizer.emote.dance.charleston"]
+    XCTAssertTrue(charlestonBtn.waitForExistence(timeout: 3))
+    charlestonBtn.tap()
+    XCTAssertTrue(revertBtn.waitForExistence(timeout: 3))
+    revertBtn.tap()
+
+    let poseCycleBtn = app.buttons["customizer.poseCycleButton"]
+    XCTAssertTrue(poseCycleBtn.waitForExistence(timeout: 3))
+    poseCycleBtn.tap()
 
     app.buttons["customizer.doneButton"].tap()
 
@@ -156,7 +206,7 @@ final class SurrealpolitikUITests: XCTestCase {
     wardrobe.tap()
 
     for face in ["boar", "vulture", "octopus", "elephant"] {
-      tapSelecting(app.buttons["customizer.face.\(face)"])
+      tapSelecting(app.buttons["customizer.head.\(face)"])
       // Positive control: the live avatar names its species, so the fallback query can see it.
       let avatar = app.descendants(matching: .any).matching(
         NSPredicate(format: "label BEGINSWITH %@", "\(face.capitalized) candidate wearing"))
@@ -164,17 +214,35 @@ final class SurrealpolitikUITests: XCTestCase {
       assertNoFallbacksOrErrors(app)
     }
 
-    for accessory in ["top_hat", "bowler", "slicked_part", "opera_glasses", "carnation"] {
-      tapSelecting(app.buttons["customizer.accessory.\(accessory)"])
+    let hatSlot = app.buttons["customizer.slot.hat"]
+    if !hatSlot.isHittable {
+      let outfitSlot = app.buttons["customizer.slot.outfit"]
+      if outfitSlot.exists { outfitSlot.swipeLeft() }
+    }
+    tapSelecting(hatSlot)
+    for hat in ["top_hat", "bowler", "homburg"] {
+      tapSelecting(app.buttons["customizer.hat.\(hat)"])
       assertNoFallbacksOrErrors(app)
     }
-    for color in ["vermilion", "gold", "cobalt", "emerald", "plum", "ivory"] {
+
+    for color in ["vermilion", "gold", "cobalt", "emerald"] {
       tapSelecting(app.buttons["customizer.color.\(color)"])
     }
-    for pose in ["idle", "speaking", "smug", "shocked", "victorious", "defeated", "deadlock"] {
-      tapSelecting(app.buttons["customizer.pose.\(pose)"])
+
+    // Cycle poses via top-bar pose pill
+    let poseCycle = app.buttons["customizer.poseCycleButton"]
+    XCTAssertTrue(poseCycle.waitForExistence(timeout: 3))
+    for _ in 0..<4 {
+      poseCycle.tap()
       assertNoFallbacksOrErrors(app)
     }
+
+    // Stage tab: verify 5-slot modular Stage + UI Chrome + Pinwheel Finish + Full Set preset
+    tapSelecting(app.buttons["customizer.tab.stage"])
+    tapSelecting(app.buttons["customizer.stage.preset.midnight_grand_opera"])
+    let revertBtn = app.buttons["customizer.revertPreviewButton"]
+    XCTAssertTrue(revertBtn.waitForExistence(timeout: 3))
+    revertBtn.tap()
 
     app.buttons["customizer.doneButton"].tap()
     XCTAssertTrue(app.buttons["home.startDebateButton"].waitForExistence(timeout: 4))

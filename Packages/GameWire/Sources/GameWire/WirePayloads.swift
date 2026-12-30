@@ -97,6 +97,34 @@ public struct WireTurnTimer: Codable, Hashable, Sendable {
   }
 }
 
+public struct WireMatchStage: Codable, Hashable, Sendable {
+  public let host: WireStageHost
+  public let activeThemeId: String
+  public let activeLightingId: String
+  public let activeChromeId: String?
+  public let activePinwheelId: String?
+  public let yourPodiumId: String
+  public let opponentPodiumId: String
+
+  public init(
+    host: WireStageHost = .you,
+    activeThemeId: String,
+    activeLightingId: String,
+    activeChromeId: String? = nil,
+    activePinwheelId: String? = nil,
+    yourPodiumId: String,
+    opponentPodiumId: String
+  ) {
+    self.host = host
+    self.activeThemeId = activeThemeId
+    self.activeLightingId = activeLightingId
+    self.activeChromeId = activeChromeId
+    self.activePinwheelId = activePinwheelId
+    self.yourPodiumId = yourPodiumId
+    self.opponentPodiumId = opponentPodiumId
+  }
+}
+
 public struct WireMatchSetup: Codable, Hashable, Sendable {
   public let rules: WireRules
   public let schedule: TopicSchedule
@@ -106,6 +134,7 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
   public let opponentBases: [TopicCategory: Ideology]
   public let yourUsername: String?
   public let opponentUsername: String?
+  public let stage: WireMatchStage?
 
   public init(
     rules: WireRules,
@@ -115,7 +144,8 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
     yourBases: [TopicCategory: Ideology],
     opponentBases: [TopicCategory: Ideology],
     yourUsername: String? = nil,
-    opponentUsername: String? = nil
+    opponentUsername: String? = nil,
+    stage: WireMatchStage? = nil
   ) {
     self.rules = rules
     self.schedule = schedule
@@ -125,6 +155,7 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
     self.opponentBases = opponentBases
     self.yourUsername = yourUsername
     self.opponentUsername = opponentUsername
+    self.stage = stage
   }
 }
 
@@ -234,10 +265,16 @@ public struct WireTurnResult: Codable, Hashable, Sendable {
 public struct JoinQueue: Codable, Hashable, Sendable {
   public let bases: [TopicCategory: Ideology]
   public let look: CandidateLook
+  public let stageLook: StageLook?
 
-  public init(bases: [TopicCategory: Ideology], look: CandidateLook) {
+  public init(
+    bases: [TopicCategory: Ideology],
+    look: CandidateLook,
+    stageLook: StageLook? = nil
+  ) {
     self.bases = bases
     self.look = look
+    self.stageLook = stageLook
   }
 }
 

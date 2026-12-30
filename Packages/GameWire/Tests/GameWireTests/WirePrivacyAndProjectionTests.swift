@@ -145,7 +145,7 @@ struct WirePrivacyAndProjectionTests {
       "matchId", "payload", "protocolVersion", "seq", "type",
     ]
     let expectedLookKeys: Set<String> = [
-      "accessory", "accessoryColor", "arms", "ears", "eyes", "face", "legs", "mouth", "outfit",
+      "emotes", "parts", "silkColor",
     ]
     let expectedBasesKeys: Set<String> = [
       "celestialCustoms", "impossibleTransit", "monetarySurrealism", "parlorBureaucracy",
@@ -819,9 +819,41 @@ struct WirePrivacyAndProjectionTests {
       .celestialCustoms: .reactionary,
     ]
 
-    // Valid
+    // Valid (omitted stageLook defaults to standardBroadsheet)
     let validResult = JoinQueueValidator.validate(JoinQueue(bases: fullBases, look: .boarMagnate))
-    #expect(validResult == .valid(CategoryBaseProfile(bases: fullBases), .boarMagnate))
+    #expect(
+      validResult
+        == .valid(CategoryBaseProfile(bases: fullBases), .boarMagnate, .standardBroadsheet)
+    )
+
+    // Known Pass stage IDs are preserved intact so server ownership checks catch unowned gear
+    let passStageResult = JoinQueueValidator.validate(
+      JoinQueue(bases: fullBases, look: .boarMagnate, stageLook: .midnightGrandOpera))
+    #expect(
+      passStageResult
+        == .valid(CategoryBaseProfile(bases: fullBases), .boarMagnate, .midnightGrandOpera)
+    )
+
+    // Unknown future stage IDs fall back to free defaults rather than blocking online play
+    let futureStage = StageLook(
+      themeId: "future_neon_hall",
+      podiumId: StageCatalog.grandOperaPodiumId,
+      lightingId: "future_strobe"
+    )
+    let sanitizedResult = JoinQueueValidator.validate(
+      JoinQueue(bases: fullBases, look: .boarMagnate, stageLook: futureStage))
+    #expect(
+      sanitizedResult
+        == .valid(
+          CategoryBaseProfile(bases: fullBases),
+          .boarMagnate,
+          StageLook(
+            themeId: StageCatalog.standardBroadsheetId,
+            podiumId: StageCatalog.grandOperaPodiumId,
+            lightingId: StageCatalog.parlorDaylightId
+          )
+        )
+    )
 
     // Incomplete bases (4 of 5)
     var fourBases = fullBases
@@ -830,17 +862,61 @@ struct WirePrivacyAndProjectionTests {
       JoinQueue(bases: fourBases, look: .boarMagnate))
     #expect(incompleteResult == .incompleteBases)
 
-    // Unknown look parts (never sanitized)
+    // Unknown look parts, unknown emotes, and out-of-gamut colors (never sanitized)
     var badLook = CandidateLook.boarMagnate
-    badLook.face = "kraken"
-    badLook.accessoryColor = "neon_chartreuse"
+    badLook.head = "kraken"
+    badLook.silkColor = "neon_chartreuse"
+    badLook.dance = "moonwalk"
+    badLook.setTintRGB(0x00FF00, for: .outfit)
     let invalidLookResult = JoinQueueValidator.validate(JoinQueue(bases: fullBases, look: badLook))
     #expect(
       invalidLookResult
         == .invalidLook(unknownParts: [
-          "face": "kraken",
-          "accessoryColor": "neon_chartreuse",
+          "head": "kraken",
+          "silkColor": "neon_chartreuse",
+          "dance": "moonwalk",
+          "outfit.color": "#00FF00",
         ])
     )
+  }
+
+  @Test("WireProjector.stage projects each viewer's own 5-slot stage & UI plus opponent's podium")
+  func stageProjectionAndForwardCompatibility() throws {
+    let p1Stage = StageLook.midnightGrandOpera
+    let p2Stage = StageLook.standardBroadsheet
+
+    let p1Sees = WireProjector.stage(p1Stage: p1Stage, p2Stage: p2Stage, viewer: .playerOne)
+    let p2Sees = WireProjector.stage(p1Stage: p1Stage, p2Stage: p2Stage, viewer: .playerTwo)
+
+    // P1 sees 100% Midnight Grand Opera + Velvet Chrome + Gilded Pinwheel + their Opera podium + P2's Broadsheet podium
+    #expect(p1Sees.host == .you)
+    #expect(p1Sees.activeThemeId == StageCatalog.midnightGrandOperaId)
+    #expect(p1Sees.activeLightingId == StageCatalog.gildedFootlightsId)
+    #expect(p1Sees.activeChromeId == StageCatalog.velvetPlaybillChromeId)
+    #expect(p1Sees.activePinwheelId == StageCatalog.gildedOperaPinwheelId)
+    #expect(p1Sees.yourPodiumId == StageCatalog.grandOperaPodiumId)
+    #expect(p1Sees.opponentPodiumId == StageCatalog.broadsheetLecternId)
+
+    // P2 sees 100% their own Standard Broadsheet + Fine Cotton + Classic Pinwheel + P1's Opera podium
+    #expect(p2Sees.host == .you)
+    #expect(p2Sees.activeThemeId == StageCatalog.standardBroadsheetId)
+    #expect(p2Sees.activeLightingId == StageCatalog.parlorDaylightId)
+    #expect(p2Sees.activeChromeId == StageCatalog.fineCottonChromeId)
+    #expect(p2Sees.activePinwheelId == StageCatalog.classicVellumPinwheelId)
+    #expect(p2Sees.yourPodiumId == StageCatalog.broadsheetLecternId)
+    #expect(p2Sees.opponentPodiumId == StageCatalog.grandOperaPodiumId)
+
+    // Unknown future WireStageHost decodes cleanly instead of breaking MatchFound/MatchSnapshot
+    let rawJSON = """
+      {"host":"neutralArena","activeThemeId":"midnight_grand_opera","activeLightingId":"gilded_footlights","yourPodiumId":"broadsheet_lectern","opponentPodiumId":"grand_opera_podium"}
+      """
+    let decoded = try JSONDecoder().decode(WireMatchStage.self, from: Data(rawJSON.utf8))
+    #expect(decoded.host == .unknown("neutralArena"))
+    #expect(decoded.activeThemeId == StageCatalog.midnightGrandOperaId)
+
+    // Round-trip encoding preserves known host values
+    let encoded = try JSONEncoder().encode(p1Sees)
+    let roundTripped = try JSONDecoder().decode(WireMatchStage.self, from: encoded)
+    #expect(roundTripped == p1Sees)
   }
 }

@@ -244,6 +244,69 @@ struct WireStateAssemblerTests {
     #expect(ClientMatchEndReason(wire: .unknown("futureReason")) == .unknown("futureReason"))
   }
 
+  @Test(
+    "WireStateAssembler maps stage host, omits badge on nil/unknown host, and picks host podium")
+  func stageAssemblyAndHostPodiumSelection() throws {
+    let state = try makeMultiTurnMidMatchState()
+    let now = ContinuousClock().now
+    let progress = WireProjector.progress(state: state, seat: .playerOne)
+
+    // Omitted stage (older server) -> host == nil
+    let setupNoStage = WireProjector.setup(
+      state: state, seat: .playerOne, yourLook: .boarMagnate, opponentLook: .vultureSenator)
+    var assembler = WireStateAssembler()
+    let boardNoStage = assembler.assemble(
+      setup: setupNoStage, progress: progress, history: [], receivedAt: now)
+    #expect(boardNoStage.stage.host == nil)
+    #expect(boardNoStage.stage.hostStageLook.podiumId == StageCatalog.broadsheetLecternId)
+
+    // Active viewer stage carries 5-slot theme/chrome/pinwheel + yourPodium while preserving opponent's podium
+    let customStage = WireMatchStage(
+      host: .you,
+      activeThemeId: StageCatalog.midnightGrandOperaId,
+      activeLightingId: StageCatalog.gildedFootlightsId,
+      activeChromeId: StageCatalog.velvetPlaybillChromeId,
+      activePinwheelId: StageCatalog.gildedOperaPinwheelId,
+      yourPodiumId: StageCatalog.broadsheetLecternId,
+      opponentPodiumId: StageCatalog.grandOperaPodiumId
+    )
+    let setupCustom = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator,
+      stage: customStage
+    )
+    let boardCustom = assembler.assemble(
+      setup: setupCustom, progress: progress, history: [], receivedAt: now)
+    #expect(boardCustom.stage.host == .you)
+    #expect(boardCustom.stage.activeStageLook.themeId == StageCatalog.midnightGrandOperaId)
+    #expect(boardCustom.stage.activeStageLook.chromeId == StageCatalog.velvetPlaybillChromeId)
+    #expect(boardCustom.stage.activeStageLook.pinwheelId == StageCatalog.gildedOperaPinwheelId)
+    #expect(boardCustom.stage.activeStageLook.podiumId == StageCatalog.broadsheetLecternId)
+    #expect(boardCustom.stage.opponentPodiumId == StageCatalog.grandOperaPodiumId)
+
+    // Unknown wire host -> client host == nil (neutral badge hidden)
+    let unknownHostStage = WireMatchStage(
+      host: .unknown("neutralEvent"),
+      activeThemeId: StageCatalog.midnightGrandOperaId,
+      activeLightingId: StageCatalog.parlorDaylightId,
+      yourPodiumId: StageCatalog.grandOperaPodiumId,
+      opponentPodiumId: StageCatalog.broadsheetLecternId
+    )
+    let setupUnknownHost = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator,
+      stage: unknownHostStage
+    )
+    let boardUnknownHost = assembler.assemble(
+      setup: setupUnknownHost, progress: progress, history: [], receivedAt: now)
+    #expect(boardUnknownHost.stage.host == nil)
+    #expect(boardUnknownHost.stage.activeThemeId == StageCatalog.midnightGrandOperaId)
+  }
+
   // MARK: - Scenario Builders
 
   private func sampleBasesA() -> CategoryBaseProfile {

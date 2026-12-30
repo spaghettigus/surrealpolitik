@@ -15,6 +15,7 @@ public actor GameClient {
   private struct QueuedIntent: Sendable {
     let bases: CategoryBaseProfile
     let look: CandidateLook
+    let stageLook: StageLook?
   }
 
   private struct PendingPick: Sendable {
@@ -117,8 +118,12 @@ public actor GameClient {
 
   // MARK: - Public Commands
 
-  public func joinQueue(bases: CategoryBaseProfile, look: CandidateLook) async {
-    queuedIntent = QueuedIntent(bases: bases, look: look)
+  public func joinQueue(
+    bases: CategoryBaseProfile,
+    look: CandidateLook,
+    stageLook: StageLook? = nil
+  ) async {
+    queuedIntent = QueuedIntent(bases: bases, look: look, stageLook: stageLook)
     pendingPick = nil
     isQuittingMatch = false
     quitTimeoutTask?.cancel()
@@ -273,7 +278,11 @@ public actor GameClient {
 
       case .sendJoinQueue:
         if let intent = queuedIntent {
-          let payload = JoinQueue(bases: intent.bases.bases, look: intent.look)
+          let payload = JoinQueue(
+            bases: intent.bases.bases,
+            look: intent.look,
+            stageLook: intent.stageLook
+          )
           _ = await sendEnvelope(.joinQueue(payload))
         }
 

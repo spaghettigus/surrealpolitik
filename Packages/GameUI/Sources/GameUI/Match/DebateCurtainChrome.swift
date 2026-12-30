@@ -527,7 +527,7 @@ struct TheaterCurtainSurface: View {
       .clipShape(shape)
       .allowsHitTesting(false)
 
-      if let grain = BroadsheetArtAsset.image(for: .cottonPaperGrain) {
+      if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
         Image(uiImage: grain)
           .resizable(resizingMode: .tile)
           .opacity(palette.isDarkFabric ? 0.09 : theme.palette.paperGrainOpacity * 0.65)
@@ -578,32 +578,7 @@ struct TopProsceniumCurtainView<HUDContent: View>: View {
     )
 
     VStack(spacing: 0) {
-      // Top archival status-bar cornice + burnished brass curtain rod (keeps black status bar readable!)
-      ZStack(alignment: .bottom) {
-        Rectangle()
-          .fill(theme.palette.vellumSheet.opacity(0.96))
-          .frame(height: max(0, topSafeInset) + 4)
-          .padding(.top, -max(0, topSafeInset))
-          .ignoresSafeArea(edges: .top)
-
-        Rectangle()
-          .fill(
-            LinearGradient(
-              colors: [
-                palette.trimDeep,
-                palette.trimBright,
-                palette.trimMid,
-                palette.trimBright,
-                palette.trimDeep,
-              ],
-              startPoint: .leading,
-              endPoint: .trailing
-            )
-          )
-          .frame(height: 2.5)
-      }
-
-      // Base + (in .expandingCurtain) Expanded Pleated Top Proscenium Curtain
+      // Seamless edge-to-edge pleated top proscenium curtain extending cleanly under the status bar
       VStack(spacing: 0) {
         hudContent()
           .frame(maxWidth: contentMaxW)
@@ -652,8 +627,8 @@ struct TopProsceniumCurtainView<HUDContent: View>: View {
             .fill(
               LinearGradient(
                 colors: [
-                  palette.fabricDeep.opacity(min(0.95, arena.trayBackgroundOpacity + 0.08)),
-                  palette.fabricBase.opacity(min(0.92, arena.trayBackgroundOpacity + 0.04)),
+                  palette.fabricDeep.opacity(min(0.97, arena.trayBackgroundOpacity + 0.12)),
+                  palette.fabricBase.opacity(min(0.94, arena.trayBackgroundOpacity + 0.06)),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -668,7 +643,7 @@ struct TopProsceniumCurtainView<HUDContent: View>: View {
           )
           .clipShape(shape)
 
-          if let grain = BroadsheetArtAsset.image(for: .cottonPaperGrain) {
+          if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
             Image(uiImage: grain)
               .resizable(resizingMode: .tile)
               .opacity(palette.isDarkFabric ? 0.08 : theme.palette.paperGrainOpacity * 0.55)
@@ -682,6 +657,7 @@ struct TopProsceniumCurtainView<HUDContent: View>: View {
             scallopCount: scallopCount
           )
         }
+        .ignoresSafeArea(edges: .top)
       }
 
       // Suspended Sign or Swallowtail Marquee Ribbon hanging cleanly from the base curtain's hem
@@ -743,7 +719,7 @@ struct HangingVaudevilleSignView: View {
 
       Text(promptHeadline)
         .font(typeScale.promptFont)
-        .foregroundStyle(theme.palette.inkPrimary)
+        .foregroundStyle(DebateCurtainPalette.archivalLinen.inkPrimary)
         .multilineTextAlignment(.center)
         .lineLimit(3)
         .minimumScaleFactor(0.78)
@@ -762,16 +738,16 @@ struct HangingVaudevilleSignView: View {
               .fill(
                 LinearGradient(
                   colors: [
-                    theme.palette.vellumElevated,
-                    theme.palette.curtainLinenBase,
+                    DebateCurtainPalette.archivalLinen.fabricHighlight,
+                    DebateCurtainPalette.archivalLinen.fabricBase,
                   ],
                   startPoint: .top,
                   endPoint: .bottom
                 )
               )
-              .shadow(color: .black.opacity(0.20), radius: 10, y: 5)
+              .shadow(color: .black.opacity(0.24), radius: 10, y: 5)
 
-            if let grain = BroadsheetArtAsset.image(for: .cottonPaperGrain) {
+            if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
               Image(uiImage: grain)
                 .resizable(resizingMode: .tile)
                 .opacity(theme.palette.paperGrainOpacity * 0.60)
@@ -870,7 +846,7 @@ struct SwallowtailMarqueeBannerView: View {
 
       Text(promptHeadline)
         .font(typeScale.promptFont)
-        .foregroundStyle(theme.palette.inkPrimary)
+        .foregroundStyle(DebateCurtainPalette.archivalLinen.inkPrimary)
         .multilineTextAlignment(.center)
         .lineLimit(3)
         .minimumScaleFactor(0.78)
@@ -890,16 +866,16 @@ struct SwallowtailMarqueeBannerView: View {
               .fill(
                 LinearGradient(
                   colors: [
-                    theme.palette.vellumElevated,
-                    theme.palette.curtainLinenBase,
+                    DebateCurtainPalette.archivalLinen.fabricHighlight,
+                    DebateCurtainPalette.archivalLinen.fabricBase,
                   ],
                   startPoint: .top,
                   endPoint: .bottom
                 )
               )
-              .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+              .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
 
-            if let grain = BroadsheetArtAsset.image(for: .cottonPaperGrain) {
+            if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
               Image(uiImage: grain)
                 .resizable(resizingMode: .tile)
                 .opacity(theme.palette.paperGrainOpacity * 0.55)

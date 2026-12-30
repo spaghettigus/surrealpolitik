@@ -43,13 +43,13 @@ public struct HallOfFameTabView: View {
           ScrollView {
             VStack(spacing: isCompactSE ? 10 : 12) {
               if !podium.isEmpty {
-                podiumView(entries: podium)
+                podiumView(entries: podium, seasonId: hall.seasonId)
               }
 
               if !remainder.isEmpty {
                 LazyVStack(spacing: 6) {
                   ForEach(remainder, id: \.rank) { entry in
-                    hallRow(entry)
+                    hallRow(entry, seasonId: hall.seasonId)
                   }
                 }
               }
@@ -223,7 +223,7 @@ public struct HallOfFameTabView: View {
     )
   }
 
-  private func podiumView(entries: [ClientHallOfFameEntry]) -> some View {
+  private func podiumView(entries: [ClientHallOfFameEntry], seasonId: String) -> some View {
     let first = entries.first { $0.rank == 1 }
     let second = entries.first { $0.rank == 2 }
     let third = entries.first { $0.rank == 3 }
@@ -231,13 +231,18 @@ public struct HallOfFameTabView: View {
 
     return HStack(alignment: .bottom, spacing: isCompactSE ? 6 : 10) {
       ForEach(ordered, id: \.rank) { entry in
-        podiumCard(entry: entry, isChampion: entry.rank == 1)
+        podiumCard(entry: entry, seasonId: seasonId, isChampion: entry.rank == 1)
+          .id("\(seasonId).\(entry.rank)")
       }
     }
     .accessibilityIdentifier("league.hallPodium")
   }
 
-  private func podiumCard(entry: ClientHallOfFameEntry, isChampion: Bool) -> some View {
+  private func podiumCard(
+    entry: ClientHallOfFameEntry,
+    seasonId: String,
+    isChampion: Bool
+  ) -> some View {
     let portraitSize: CGFloat =
       isRegular
       ? (isChampion ? 76 : 64)
@@ -251,37 +256,43 @@ public struct HallOfFameTabView: View {
     let titleLabel = entry.rank == 1 ? "Champion" : "Podium"
     let eloText = entry.finalElo.map(LeagueViewModel.formatElo) ?? "--"
 
-    return VStack(spacing: isCompactSE ? 4 : 6) {
-      RankSealBadge(rank: entry.rank)
+    return Button {
+      model.inspectHallEntry(entry, seasonId: seasonId)
+    } label: {
+      VStack(spacing: isCompactSE ? 4 : 6) {
+        RankSealBadge(rank: entry.rank)
 
-      portraitMedallion(entry: entry, size: portraitSize, ringColor: ringColor)
+        portraitMedallion(entry: entry, size: portraitSize, ringColor: ringColor)
 
-      Text(entry.isFormerCandidate ? "Former Candidate" : entry.displayName)
-        .font(theme.typography.sliceMeta)
-        .foregroundStyle(
-          entry.isFormerCandidate ? theme.palette.inkMuted : theme.palette.inkPrimary
-        )
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
+        Text(entry.isFormerCandidate ? "Former Candidate" : entry.displayName)
+          .font(theme.typography.sliceMeta)
+          .foregroundStyle(
+            entry.isFormerCandidate ? theme.palette.inkMuted : theme.palette.inkPrimary
+          )
+          .lineLimit(1)
+          .minimumScaleFactor(0.75)
 
-      Text(eloText)
-        .font(.system(.subheadline, design: .serif, weight: .bold))
-        .monospacedDigit()
-        .foregroundStyle(theme.palette.inkPrimary)
+        Text(eloText)
+          .font(.system(.subheadline, design: .serif, weight: .bold))
+          .monospacedDigit()
+          .foregroundStyle(theme.palette.inkPrimary)
 
-      Text(titleLabel)
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(ringColor)
-        .lineLimit(1)
+        Text(titleLabel)
+          .font(.caption2.weight(.semibold))
+          .foregroundStyle(ringColor)
+          .lineLimit(1)
+      }
+      .padding(.horizontal, isCompactSE ? 6 : 8)
+      .padding(.vertical, isChampion ? (isCompactSE ? 10 : 12) : (isCompactSE ? 8 : 10))
+      .frame(maxWidth: .infinity)
+      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+      .overlay(
+        RoundedRectangle(cornerRadius: 14)
+          .stroke(ringColor.opacity(isChampion ? 0.7 : 0.45), lineWidth: isChampion ? 1.5 : 1)
+      )
     }
-    .padding(.horizontal, isCompactSE ? 6 : 8)
-    .padding(.vertical, isChampion ? (isCompactSE ? 10 : 12) : (isCompactSE ? 8 : 10))
-    .frame(maxWidth: .infinity)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
-    .overlay(
-      RoundedRectangle(cornerRadius: 14)
-        .stroke(ringColor.opacity(isChampion ? 0.7 : 0.45), lineWidth: isChampion ? 1.5 : 1)
-    )
+    .buttonStyle(.plain)
+    .disabled(entry.isFormerCandidate)
     .accessibilityElement(children: .combine)
     .accessibilityLabel(
       "Rank \(entry.rank), \(titleLabel), \(entry.isFormerCandidate ? "Former Candidate" : entry.displayName), final rating \(entry.finalElo.map(LeagueViewModel.formatElo) ?? "unavailable")"
@@ -298,10 +309,13 @@ public struct HallOfFameTabView: View {
       ZStack {
         Circle()
           .fill(theme.palette.stageSunlitBottom)
+        // Paused settled portrait eliminates 3 simultaneous 60 FPS Metal ticks while scrolling;
+        // tapping the podium opens the full live animated CandidateShowcaseSheet.
         AvatarView(
           look: look,
           pose: .idle,
-          mirrored: entry.rank == 1
+          mirrored: entry.rank == 1,
+          isActive: false
         )
         .frame(width: size * 2.25, height: size * 2.25)
         .offset(y: size * 0.44)
@@ -322,43 +336,57 @@ public struct HallOfFameTabView: View {
     }
   }
 
-  private func hallRow(_ entry: ClientHallOfFameEntry) -> some View {
+  private func hallRow(_ entry: ClientHallOfFameEntry, seasonId: String) -> some View {
     let eloText = entry.finalElo.map(LeagueViewModel.formatElo) ?? "--"
-    return HStack(spacing: 10) {
-      RankSealBadge(rank: entry.rank)
+    return Button {
+      model.inspectHallEntry(entry, seasonId: seasonId)
+    } label: {
+      HStack(spacing: 10) {
+        RankSealBadge(rank: entry.rank)
 
-      VStack(alignment: .leading, spacing: 2) {
-        Text(entry.isFormerCandidate ? "Former Candidate" : entry.displayName)
-          .font(theme.typography.sectionHeader)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(entry.isFormerCandidate ? "Former Candidate" : entry.displayName)
+            .font(theme.typography.sectionHeader)
+            .foregroundStyle(
+              entry.isFormerCandidate ? theme.palette.inkMuted : theme.palette.inkPrimary
+            )
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+
+          if let badge = entry.badge, !entry.isFormerCandidate {
+            Text(LeagueViewModel.badgeTitle(badge))
+              .font(.caption2)
+              .foregroundStyle(theme.palette.inkSecondary)
+          }
+        }
+
+        Spacer(minLength: 4)
+
+        Text(eloText)
+          .font(.system(.headline, design: .serif, weight: .bold))
+          .monospacedDigit()
           .foregroundStyle(
             entry.isFormerCandidate ? theme.palette.inkMuted : theme.palette.inkPrimary
           )
-          .lineLimit(1)
-          .minimumScaleFactor(0.8)
 
-        if let badge = entry.badge, !entry.isFormerCandidate {
-          Text(LeagueViewModel.badgeTitle(badge))
-            .font(.caption2)
-            .foregroundStyle(theme.palette.inkSecondary)
+        if !entry.isFormerCandidate {
+          Image(systemName: "chevron.right")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(theme.palette.inkMuted)
+            .accessibilityHidden(true)
         }
       }
-
-      Spacer(minLength: 4)
-
-      Text(eloText)
-        .font(.system(.headline, design: .serif, weight: .bold))
-        .monospacedDigit()
-        .foregroundStyle(
-          entry.isFormerCandidate ? theme.palette.inkMuted : theme.palette.inkPrimary
-        )
+      .padding(.horizontal, 12)
+      .padding(.vertical, isCompactSE ? 8 : 10)
+      .frame(minHeight: theme.metrics.minTapTarget)
+      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
+      .overlay(
+        RoundedRectangle(cornerRadius: 12)
+          .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+      )
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, isCompactSE ? 8 : 10)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
-    .overlay(
-      RoundedRectangle(cornerRadius: 12)
-        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-    )
+    .buttonStyle(.plain)
+    .disabled(entry.isFormerCandidate)
     .accessibilityElement(children: .combine)
     .accessibilityLabel(
       "Rank \(entry.rank), \(entry.isFormerCandidate ? "Former Candidate" : entry.displayName), final rating \(entry.finalElo.map(LeagueViewModel.formatElo) ?? "unavailable")"

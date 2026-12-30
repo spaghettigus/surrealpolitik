@@ -24,6 +24,10 @@ Vapor 4 + Postgres 17 backend for online matches. `ServerRuntime` owns and order
 | `GET /v1/seasons/:seasonId/hall-of-fame` | Authenticated. Returns the requested `YYYY-QN` season's Hall of Fame (`400 invalidSeasonId`, `404 seasonNotFound`; cached 1 h when final, 60 s while closing). |
 | `GET /v1/reports/meta` | Authenticated. Returns whole-count matchup matrix, base loyalty, pick speed, and popular parts reports for the current or `?season=YYYY-QN` season once at least 10 distinct players have finished matches (`400 invalidSeasonId`; cached 1 h for available explicit seasons, 60 s otherwise). |
 | `POST /v1/apple/notifications` | Public, rate-limited. Verifies Apple's signed RS256 Server-to-Server notification JWT against cached JWKS (`401` on invalid signature/aud/iss). Revokes all sessions and closes sockets (`4004`) on `consent-revoked`; forfeits, scrubs, and deletes the account without enqueuing `/auth/revoke` on `account-deleted`; returns `200` idempotently for unknown subjects or event types. |
+| `GET /v1/passes` | Authenticated. Returns active Content Pass season, selected non-expiring active pass, `purchasesEnabled` feature flag, and owned pass entitlements/points. |
+| `PUT /v1/passes/active` | Authenticated. Switches which owned non-expiring Content Pass receives post-match points (`403 passNotOwned` on unowned historical pass, `400 invalidPassSeason` on unknown season). |
+| `POST /v1/purchases/verify` | Authenticated, `64kb` body cap. Verifies a StoreKit 2 `x5c` ES256 JWS against pinned Apple Root CAs + Apple leaf/WWDR OID policy (`403 purchasesDisabled` while kill switch is off, `409 passNotOwned` / `purchaseBoundToAnotherAccount` / `purchaseRevoked`, `503` if verifier unconfigured). |
+| `POST /v1/apple/appstore-notifications` | Public, dedicated proxy-aware rate limiter, `64kb` body cap. Verifies App Store Server Notifications V2 `x5c` JWS (`REFUND`, `REVOKE`, `REFUND_REVERSED`), enforces monotonic `signed_at`, persists unknown pre-verify revocations, and recomputes `user_passes` while preserving `earned_points` (`401` on bad signature, `503` on store/config error so Apple retries). |
 | `POST /v1/auth/test-signin-local` | Debug builds only (`#if DEBUG`), non-production, and only when `SURREALPOLITIK_TEST_SIGNIN=1`. Issues a local test session. |
 | `WS /v1/ws` | Upgrades a request with a valid `Authorization: Bearer` token. `401` without one, `503` while draining or when too many tokens are being looked up at once. Re-verifies session activity before sending `hello`. |
 | `GET /healthz/live` | The process is up. |
@@ -71,6 +75,9 @@ listens on `--port` if given, else on `PORT` (1 to 65535, which Cloud Run sets),
 | `SURREALPOLITIK_APPLE_TOKEN_KEY_VERSION` | `1` (active AES-256-GCM key version) |
 | `SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS` | unset; comma-separated `version:base64` historical decryption keys for rotation |
 | `SURREALPOLITIK_TEST_SIGNIN` | unset; set to `1` in Debug non-production builds to enable `/v1/auth/test-signin-local` |
+| `SURREALPOLITIK_PURCHASES_ENABLED` | `false`; launch kill switch gating `POST /v1/purchases/verify` (leave `false` until Election Day 1; refund webhooks remain active whenever Apple Root CAs are configured) |
+| `SURREALPOLITIK_APPLE_ROOT_CA_PEMS` | unset (fail-closed `UnconfiguredAppStoreJWSVerifier`; required concatenated PEM root cert(s), normally Apple Root CA G3, whenever `SURREALPOLITIK_PURCHASES_ENABLED=true` in `--env production`) |
+| `SURREALPOLITIK_ALLOW_SANDBOX_IAP` | `true` (required during Apple App Review since Review tests production binaries against Sandbox; set `false` post-review to reject Sandbox receipts; production logs a warning whenever a Sandbox receipt is accepted) |
 
 `--env production` has no defaults for credentials or host, accepts TCP only with TLS `require`,
 and fails closed if Apple credentials or the token encryption key are missing when serving.
@@ -151,8 +158,10 @@ Three things run it:
 - A refused pairing on the serving instance.
 - Every serving boot, in case the schedule was missed.
 
-A Hall of Fame row has no stored name. Deleting an account empties its row's player, rating and look
-and keeps the rank. The foreign key has no `ON DELETE`, so a deletion that forgets this fails.
+A Hall of Fame row has no stored name. Rollover snapshots each placed candidate's `look` and
+5-slot `stage_look` (`M15AddHallOfFameStageLook`) so League showcases display their debate stage.
+Deleting an account empties its row's player, rating, `look`, and `stage_look` and keeps the rank.
+The foreign key has no `ON DELETE`, so a deletion that forgets this fails.
 
 ## Lock order
 
@@ -160,7 +169,7 @@ Every transaction that locks rows in more than one of these takes them in this o
 cannot deadlock:
 
 `seasons` → `matches` → `match_turns` (by match and turn) → `users` (by id) →
-`seasonal_hall_of_fame`
+`purchase_transactions` → `user_passes` → `user_active_pass` → `seasonal_hall_of_fame`
 
 ## Sockets
 

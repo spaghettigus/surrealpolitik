@@ -207,6 +207,51 @@ public struct ClientTurnDeadline: Equatable, Sendable {
   }
 }
 
+public struct ClientMatchStage: Equatable, Hashable, Sendable {
+  /// Always `.you` for active-player-owned stage presentation (`nil` on older servers omitting `stage`).
+  public let host: RelativeStageHost?
+  public let activeThemeId: String
+  public let activeLightingId: String
+  public let activeChromeId: String
+  public let activePinwheelId: String
+  public let yourPodiumId: String
+  public let opponentPodiumId: String
+
+  public init(
+    host: RelativeStageHost? = .you,
+    activeThemeId: String = StageCatalog.standardBroadsheetId,
+    activeLightingId: String = StageCatalog.parlorDaylightId,
+    activeChromeId: String = StageCatalog.fineCottonChromeId,
+    activePinwheelId: String = StageCatalog.classicVellumPinwheelId,
+    yourPodiumId: String = StageCatalog.broadsheetLecternId,
+    opponentPodiumId: String = StageCatalog.broadsheetLecternId
+  ) {
+    self.host = host
+    self.activeThemeId = activeThemeId
+    self.activeLightingId = activeLightingId
+    self.activeChromeId = activeChromeId
+    self.activePinwheelId = activePinwheelId
+    self.yourPodiumId = yourPodiumId
+    self.opponentPodiumId = opponentPodiumId
+  }
+
+  /// Complete 5-slot active-player stage & UI/UX presentation.
+  public var activeStageLook: StageLook {
+    StageLook(
+      themeId: activeThemeId,
+      podiumId: yourPodiumId,
+      lightingId: activeLightingId,
+      chromeId: activeChromeId,
+      pinwheelId: activePinwheelId
+    )
+  }
+
+  /// Legacy alias returning the active player's stage presentation.
+  public var hostStageLook: StageLook {
+    activeStageLook
+  }
+}
+
 public struct ClientMatchBoard: Equatable, Sendable {
   public let visibleState: PlayerVisibleMatchState
   public let rules: RuleSet
@@ -216,6 +261,7 @@ public struct ClientMatchBoard: Equatable, Sendable {
   public let deadline: ClientTurnDeadline?
   public let opponentConnected: Bool
   public let opponentHasLocked: Bool
+  public let stage: ClientMatchStage
 
   public init(
     visibleState: PlayerVisibleMatchState,
@@ -225,7 +271,8 @@ public struct ClientMatchBoard: Equatable, Sendable {
     opponentUsername: String? = nil,
     deadline: ClientTurnDeadline? = nil,
     opponentConnected: Bool = true,
-    opponentHasLocked: Bool = false
+    opponentHasLocked: Bool = false,
+    stage: ClientMatchStage = ClientMatchStage()
   ) {
     self.visibleState = visibleState
     self.rules = rules
@@ -235,6 +282,7 @@ public struct ClientMatchBoard: Equatable, Sendable {
     self.deadline = deadline
     self.opponentConnected = opponentConnected
     self.opponentHasLocked = opponentHasLocked
+    self.stage = stage
   }
 }
 
@@ -309,6 +357,7 @@ public enum ClientServerErrorCode: Equatable, Hashable, Sendable {
   case unsupportedProtocol
   case usernameRequired
   case consentRequired
+  case unownedItem
   case unknown(String)
 }
 
@@ -373,8 +422,35 @@ public enum ClientHTTPErrorCode: Equatable, Hashable, Sendable {
   case activeMatchInProgress
   case invalidSeasonId
   case seasonNotFound
+  case invalidPassSeason
+  case passNotOwned
+  case passAlreadyCompleted
+  case purchasesDisabled
+  case invalidPurchaseReceipt
+  case purchaseBoundToAnotherAccount
+  case purchaseRevoked
   case internalError
   case unknown(String)
+}
+
+/// Public client representation of a player's non-expiring Content Pass library and progress.
+public struct ClientPassStatus: Equatable, Hashable, Sendable {
+  public let activeSeasonId: String
+  public let selectedActivePassId: String
+  public let purchasesEnabled: Bool
+  public let entitlements: [String: PassEntitlement]
+
+  public init(
+    activeSeasonId: String = PassCatalog.activeSeasonId,
+    selectedActivePassId: String = PassCatalog.activeSeasonId,
+    purchasesEnabled: Bool = false,
+    entitlements: [String: PassEntitlement] = [:]
+  ) {
+    self.activeSeasonId = activeSeasonId
+    self.selectedActivePassId = selectedActivePassId
+    self.purchasesEnabled = purchasesEnabled
+    self.entitlements = entitlements
+  }
 }
 
 public enum ClientHTTPError: Error, Equatable, Sendable {
@@ -528,6 +604,7 @@ extension ClientServerErrorCode {
     case .unsupportedProtocol: self = .unsupportedProtocol
     case .usernameRequired: self = .usernameRequired
     case .consentRequired: self = .consentRequired
+    case .unownedItem: self = .unownedItem
     case .unknown(let raw): self = .unknown(raw)
     }
   }
@@ -548,8 +625,30 @@ extension ClientHTTPErrorCode {
     case .activeMatchInProgress: self = .activeMatchInProgress
     case .invalidSeasonId: self = .invalidSeasonId
     case .seasonNotFound: self = .seasonNotFound
+    case .invalidPassSeason: self = .invalidPassSeason
+    case .passNotOwned: self = .passNotOwned
+    case .passAlreadyCompleted: self = .passAlreadyCompleted
+    case .purchasesDisabled: self = .purchasesDisabled
+    case .invalidPurchaseReceipt: self = .invalidPurchaseReceipt
+    case .purchaseBoundToAnotherAccount: self = .purchaseBoundToAnotherAccount
+    case .purchaseRevoked: self = .purchaseRevoked
     case .internalError: self = .internalError
     case .unknown(let raw): self = .unknown(raw)
     }
+  }
+}
+
+extension ClientPassStatus {
+  internal init(wire: PassStatusResponse) {
+    var map: [String: PassEntitlement] = [:]
+    for entry in wire.entitlements {
+      map[entry.seasonId] = entry.coreEntitlement
+    }
+    self.init(
+      activeSeasonId: wire.activeSeasonId,
+      selectedActivePassId: wire.selectedActivePassId,
+      purchasesEnabled: wire.purchasesEnabled,
+      entitlements: map
+    )
   }
 }

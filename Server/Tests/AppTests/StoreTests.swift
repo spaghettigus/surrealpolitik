@@ -518,8 +518,8 @@ extension PostgresSuite {
         let store = PostgresMatchStore(database: { app.db(.psql) })
         let input = Fixtures.input(try await addUser(sql), try await addUser(sql))
         _ = try await store.createMatch(input)
-        try await sql.raw("UPDATE users SET look = '{\"face\":\"boar\"}'").run()
-        try await sql.raw("UPDATE match_players SET look = '{\"face\":\"boar\"}'").run()
+        try await sql.raw("UPDATE users SET look = '{\"parts\":123}'").run()
+        try await sql.raw("UPDATE match_players SET look = '{\"parts\":123}'").run()
         try await sql.raw(
           """
           INSERT INTO user_sessions (id, user_id, token_hash, created_at, expires_at)

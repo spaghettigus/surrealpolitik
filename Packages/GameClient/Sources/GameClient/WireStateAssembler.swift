@@ -39,6 +39,26 @@ internal struct WireStateAssembler: Sendable {
     let deadline = progress.timer.map {
       TurnDeadlineAnchor.anchor(timer: $0, receivedAt: receivedAt)
     }
+    let clientStage: ClientMatchStage =
+      if let wireStage = setup.stage {
+        ClientMatchStage(
+          host: {
+            switch wireStage.host {
+            case .you: return .you
+            case .opponent: return .opponent
+            case .unknown: return nil
+            }
+          }(),
+          activeThemeId: wireStage.activeThemeId,
+          activeLightingId: wireStage.activeLightingId,
+          activeChromeId: wireStage.activeChromeId ?? StageCatalog.fineCottonChromeId,
+          activePinwheelId: wireStage.activePinwheelId ?? StageCatalog.classicVellumPinwheelId,
+          yourPodiumId: wireStage.yourPodiumId,
+          opponentPodiumId: wireStage.opponentPodiumId
+        )
+      } else {
+        ClientMatchStage(host: nil)
+      }
     let board = ClientMatchBoard(
       visibleState: visible,
       rules: setup.rules.ruleSet,
@@ -47,7 +67,8 @@ internal struct WireStateAssembler: Sendable {
       opponentUsername: setup.opponentUsername,
       deadline: deadline,
       opponentConnected: opponentConnected,
-      opponentHasLocked: progress.opponentHasLocked
+      opponentHasLocked: progress.opponentHasLocked,
+      stage: clientStage
     )
     self.currentBoard = board
     return board
@@ -85,7 +106,8 @@ internal struct WireStateAssembler: Sendable {
       opponentUsername: setup.opponentUsername,
       deadline: deadline,
       opponentConnected: opponentConnected,
-      opponentHasLocked: turnResolved.progress.opponentHasLocked
+      opponentHasLocked: turnResolved.progress.opponentHasLocked,
+      stage: existing.stage
     )
     self.currentBoard = board
     return (resolution, board)
@@ -131,7 +153,8 @@ internal struct WireStateAssembler: Sendable {
       opponentUsername: existing.opponentUsername,
       deadline: nil,
       opponentConnected: opponentConnected,
-      opponentHasLocked: false
+      opponentHasLocked: false,
+      stage: existing.stage
     )
     self.currentBoard = board
     return board
@@ -170,7 +193,8 @@ internal struct WireStateAssembler: Sendable {
       opponentUsername: existing.opponentUsername,
       deadline: existing.deadline,
       opponentConnected: opponentConnected,
-      opponentHasLocked: true
+      opponentHasLocked: true,
+      stage: existing.stage
     )
     self.currentBoard = board
     return board
@@ -209,7 +233,8 @@ internal struct WireStateAssembler: Sendable {
       opponentUsername: existing.opponentUsername,
       deadline: existing.deadline,
       opponentConnected: opponentConnected,
-      opponentHasLocked: existing.opponentHasLocked
+      opponentHasLocked: existing.opponentHasLocked,
+      stage: existing.stage
     )
     self.currentBoard = board
     return board
@@ -226,7 +251,8 @@ internal struct WireStateAssembler: Sendable {
       opponentUsername: existing.opponentUsername,
       deadline: existing.deadline,
       opponentConnected: isConnected,
-      opponentHasLocked: existing.opponentHasLocked
+      opponentHasLocked: existing.opponentHasLocked,
+      stage: existing.stage
     )
     self.currentBoard = board
     return board

@@ -1,7 +1,7 @@
 import GameCore
 import SwiftUI
 
-/// High-level route identity for route-aware chrome across the Fine Cotton Broadsheet theater.
+/// High-level route identity for route-aware chrome across the Surrealpolitik theater.
 public nonisolated enum SurrealpolitikRoute: Equatable, Hashable, Sendable {
   case home
   case quiz
@@ -11,11 +11,12 @@ public nonisolated enum SurrealpolitikRoute: Equatable, Hashable, Sendable {
   case roadmap
   case result
   case league
+  case passHub
 }
 
 /// Customizable 1920s theater curtain & trim color system shared across top and bottom debate curtains.
-/// Mirrors the theater stage customization model so Broadsheet Linen, Midnight Grand Opera Crimson,
-/// and custom jewel-toned fabrics automatically resolve high-contrast ink, brass trim, and CTA colors.
+/// Bridges directly to 5-slot `StageLook` chrome themes and custom `TintGamut` ink colors while
+/// mathematically enforcing WCAG AAA (`>= 7.0:1`) foreground contrast across every fabric swatch.
 public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
   public let id: String
   public let isDarkFabric: Bool
@@ -79,30 +80,62 @@ public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
     self.ctaInk = ctaInk
   }
 
-  /// Warm archival cotton-linen drapery (matches the Standard Broadsheet theater stage).
+  /// Exact WCAG 2.1 sRGB relative luminance helper used to clamp custom fabrics for AAA contrast.
+  public static func relativeLuminance(red: Double, green: Double, blue: Double) -> Double {
+    func linear(_ c: Double) -> Double {
+      let v = min(1, max(0, c))
+      return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+  }
+
+  /// Warm archival cotton-linen drapery (matches `fine_cotton` Broadsheet chrome; AAA `>= 7.0:1`).
   public static let archivalLinen = DebateCurtainPalette(
     id: "linen",
     isDarkFabric: false,
-    fabricBase: Color(red: 0.973, green: 0.957, blue: 0.922),
-    fabricPleat: Color(red: 0.902, green: 0.871, blue: 0.812),
-    fabricDeep: Color(red: 0.953, green: 0.933, blue: 0.894),
+    fabricBase: Color(red: 0.976, green: 0.961, blue: 0.929),
+    fabricPleat: Color(red: 0.906, green: 0.878, blue: 0.824),
+    fabricDeep: Color(red: 0.957, green: 0.937, blue: 0.898),
     fabricHighlight: Color(red: 1.0, green: 0.996, blue: 0.984),
     trimBright: Color(red: 0.878, green: 0.741, blue: 0.412),
     trimMid: Color(red: 0.714, green: 0.545, blue: 0.204),
-    trimDeep: Color(red: 0.451, green: 0.322, blue: 0.094),
-    inkPrimary: Color(red: 0.078, green: 0.082, blue: 0.094),
-    inkMuted: Color(red: 0.353, green: 0.369, blue: 0.400),
-    inkSecondary: Color(red: 0.267, green: 0.282, blue: 0.314),
-    inkOrnament: Color(red: 0.451, green: 0.322, blue: 0.094),
-    inkAccent: Color(red: 0.486, green: 0.176, blue: 0.031),
-    inkError: Color(red: 0.725, green: 0.110, blue: 0.110),
-    inkWin: Color(red: 0.071, green: 0.447, blue: 0.212),
+    trimDeep: Color(red: 0.365, green: 0.243, blue: 0.047),
+    inkPrimary: Color(red: 0.067, green: 0.071, blue: 0.082),
+    inkMuted: Color(red: 0.227, green: 0.243, blue: 0.275),
+    inkSecondary: Color(red: 0.176, green: 0.188, blue: 0.216),
+    inkOrnament: Color(red: 0.353, green: 0.231, blue: 0.039),
+    inkAccent: Color(red: 0.420, green: 0.145, blue: 0.020),
+    inkError: Color(red: 0.525, green: 0.047, blue: 0.047),
+    inkWin: Color(red: 0.027, green: 0.294, blue: 0.122),
     ctaStart: Color(red: 0.118, green: 0.122, blue: 0.137),
-    ctaEnd: Color(red: 0.078, green: 0.082, blue: 0.094),
+    ctaEnd: Color(red: 0.067, green: 0.071, blue: 0.082),
     ctaInk: Color(red: 1.0, green: 1.0, blue: 1.0)
   )
 
-  /// Deep burgundy-crimson velvet drapery (matches the Midnight Grand Opera theater stage).
+  /// Warm antiqued broadsheet parchment drapery (matches `parchment_gilded` Pass Lv 6; AAA `>= 7.0:1`).
+  public static let gildedParchment = DebateCurtainPalette(
+    id: "parchment",
+    isDarkFabric: false,
+    fabricBase: Color(red: 0.965, green: 0.933, blue: 0.867),
+    fabricPleat: Color(red: 0.898, green: 0.855, blue: 0.776),
+    fabricDeep: Color(red: 0.941, green: 0.902, blue: 0.824),
+    fabricHighlight: Color(red: 0.996, green: 0.980, blue: 0.941),
+    trimBright: Color(red: 0.890, green: 0.745, blue: 0.384),
+    trimMid: Color(red: 0.714, green: 0.545, blue: 0.196),
+    trimDeep: Color(red: 0.345, green: 0.224, blue: 0.039),
+    inkPrimary: Color(red: 0.094, green: 0.067, blue: 0.043),
+    inkMuted: Color(red: 0.239, green: 0.196, blue: 0.145),
+    inkSecondary: Color(red: 0.188, green: 0.149, blue: 0.106),
+    inkOrnament: Color(red: 0.345, green: 0.220, blue: 0.035),
+    inkAccent: Color(red: 0.404, green: 0.141, blue: 0.016),
+    inkError: Color(red: 0.510, green: 0.043, blue: 0.043),
+    inkWin: Color(red: 0.024, green: 0.282, blue: 0.114),
+    ctaStart: Color(red: 0.157, green: 0.114, blue: 0.075),
+    ctaEnd: Color(red: 0.098, green: 0.071, blue: 0.047),
+    ctaInk: Color(red: 0.996, green: 0.980, blue: 0.941)
+  )
+
+  /// Deep burgundy-crimson opera velvet drapery (matches `velvet_playbill` Pass Lv 11; AAA `>= 7.0:1`).
   public static let operaCrimson = DebateCurtainPalette.tinted(
     id: "crimson",
     red: 0.345,
@@ -111,7 +144,7 @@ public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
     isDarkFabric: true
   )
 
-  /// Rich 1920s parlour billiard-emerald velvet drapery.
+  /// Rich 1920s parlour billiard-emerald velvet drapery (AAA `>= 7.0:1`).
   public static let parlorEmerald = DebateCurtainPalette.tinted(
     id: "emerald",
     red: 0.090,
@@ -120,7 +153,7 @@ public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
     isDarkFabric: true
   )
 
-  /// Deep midnight-cobalt royal opera velvet drapery.
+  /// Deep midnight-cobalt royal opera velvet drapery (AAA `>= 7.0:1`).
   public static let midnightCobalt = DebateCurtainPalette.tinted(
     id: "cobalt",
     red: 0.106,
@@ -129,8 +162,9 @@ public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
     isDarkFabric: true
   )
 
-  /// Derives a complete, AA-contrast theater curtain palette from any customizable fabric RGB tint.
-  /// Bridges directly to custom stage ink colors without requiring hand-authored token tables per tint.
+  /// Derives a complete, WCAG AAA (`>= 7.0:1`) theater curtain palette from any customizable RGB tint.
+  /// Automatically clamps dark fabric luminance `<= 0.052` (or lifts light fabric `>= 0.80`) so no
+  /// player-picked custom color can degrade text legibility.
   public static func tinted(
     id: String = "custom",
     red: Double,
@@ -138,56 +172,106 @@ public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
     blue: Double,
     isDarkFabric: Bool = true
   ) -> DebateCurtainPalette {
-    let r = min(1, max(0, red))
-    let g = min(1, max(0, green))
-    let b = min(1, max(0, blue))
+    var r = min(1, max(0, red))
+    var g = min(1, max(0, green))
+    var b = min(1, max(0, blue))
 
     if isDarkFabric {
+      // Scale luminance smoothly down until fabricBase luminance <= 0.040 and highlight <= 0.052
+      // so every bright editorial ink stays >= 7.0:1 AAA even across highlight drapery crests.
+      let maxDarkLuma = 0.040
+      var luma = relativeLuminance(red: r, green: g, blue: b)
+      if luma > maxDarkLuma {
+        for _ in 0..<14 where luma > maxDarkLuma {
+          let factor = max(0.35, sqrt(maxDarkLuma / max(luma, 0.0001)))
+          r *= factor
+          g *= factor
+          b *= factor
+          luma = relativeLuminance(red: r, green: g, blue: b)
+        }
+      }
+      var hr = min(1, r + 0.060)
+      var hg = min(1, g + 0.052)
+      var hb = min(1, b + 0.052)
+      let maxHighlightLuma = 0.052
+      var hLuma = relativeLuminance(red: hr, green: hg, blue: hb)
+      if hLuma > maxHighlightLuma {
+        for _ in 0..<14 where hLuma > maxHighlightLuma {
+          let factor = max(0.40, sqrt(maxHighlightLuma / max(hLuma, 0.0001)))
+          hr *= factor
+          hg *= factor
+          hb *= factor
+          hLuma = relativeLuminance(red: hr, green: hg, blue: hb)
+        }
+      }
+
       return DebateCurtainPalette(
         id: id,
         isDarkFabric: true,
         fabricBase: Color(red: r, green: g, blue: b),
-        fabricPleat: Color(red: r * 0.68, green: g * 0.68, blue: b * 0.68),
+        fabricPleat: Color(red: r * 0.66, green: g * 0.66, blue: b * 0.66),
         fabricDeep: Color(red: r * 0.42, green: g * 0.42, blue: b * 0.42),
-        fabricHighlight: Color(
-          red: min(1, r + 0.16), green: min(1, g + 0.14), blue: min(1, b + 0.14)),
-        trimBright: Color(red: 0.910, green: 0.776, blue: 0.447),
-        trimMid: Color(red: 0.745, green: 0.576, blue: 0.227),
+        fabricHighlight: Color(red: hr, green: hg, blue: hb),
+        trimBright: Color(red: 0.945, green: 0.816, blue: 0.486),
+        trimMid: Color(red: 0.769, green: 0.600, blue: 0.247),
         trimDeep: Color(red: 0.451, green: 0.322, blue: 0.094),
-        inkPrimary: Color(red: 0.980, green: 0.957, blue: 0.906),
-        inkMuted: Color(red: 0.855, green: 0.812, blue: 0.737),
-        inkSecondary: Color(red: 0.890, green: 0.851, blue: 0.784),
-        inkOrnament: Color(red: 0.945, green: 0.808, blue: 0.459),
-        inkAccent: Color(red: 0.945, green: 0.808, blue: 0.459),
-        inkError: Color(red: 0.980, green: 0.600, blue: 0.569),
-        inkWin: Color(red: 0.478, green: 0.875, blue: 0.635),
-        ctaStart: Color(red: 0.910, green: 0.776, blue: 0.447),
-        ctaEnd: Color(red: 0.745, green: 0.576, blue: 0.227),
-        ctaInk: Color(red: 0.078, green: 0.082, blue: 0.094)
+        inkPrimary: Color(red: 0.988, green: 0.969, blue: 0.929),
+        inkMuted: Color(red: 0.922, green: 0.890, blue: 0.835),
+        inkSecondary: Color(red: 0.949, green: 0.922, blue: 0.871),
+        inkOrnament: Color(red: 0.984, green: 0.886, blue: 0.616),
+        inkAccent: Color(red: 0.984, green: 0.886, blue: 0.616),
+        inkError: Color(red: 1.000, green: 0.839, blue: 0.824),
+        inkWin: Color(red: 0.678, green: 0.976, blue: 0.796),
+        ctaStart: Color(red: 0.945, green: 0.816, blue: 0.486),
+        ctaEnd: Color(red: 0.831, green: 0.675, blue: 0.322),
+        ctaInk: Color(red: 0.055, green: 0.059, blue: 0.071)
       )
+    }
+
+    // Light pastel fabric: lift smoothly toward warm cotton ivory so even darkest pleats stay >= 0.75 luma
+    let minLightLuma = 0.86
+    var luma = relativeLuminance(red: r, green: g, blue: b)
+    for _ in 0..<14 where luma < minLightLuma {
+      r = r * 0.70 + 0.988 * 0.30
+      g = g * 0.70 + 0.976 * 0.30
+      b = b * 0.70 + 0.953 * 0.30
+      luma = relativeLuminance(red: r, green: g, blue: b)
     }
 
     return DebateCurtainPalette(
       id: id,
       isDarkFabric: false,
       fabricBase: Color(red: r, green: g, blue: b),
-      fabricPleat: Color(red: r * 0.91, green: g * 0.89, blue: b * 0.86),
-      fabricDeep: Color(red: r * 0.96, green: g * 0.95, blue: b * 0.93),
+      fabricPleat: Color(red: r * 0.94, green: g * 0.925, blue: b * 0.90),
+      fabricDeep: Color(red: r * 0.97, green: g * 0.96, blue: b * 0.94),
       fabricHighlight: Color(
-        red: min(1, r + 0.05), green: min(1, g + 0.05), blue: min(1, b + 0.05)),
+        red: min(1, r + 0.04), green: min(1, g + 0.04), blue: min(1, b + 0.04)),
       trimBright: Color(red: 0.878, green: 0.741, blue: 0.412),
       trimMid: Color(red: 0.714, green: 0.545, blue: 0.204),
-      trimDeep: Color(red: 0.451, green: 0.322, blue: 0.094),
-      inkPrimary: Color(red: 0.078, green: 0.082, blue: 0.094),
-      inkMuted: Color(red: 0.353, green: 0.369, blue: 0.400),
-      inkSecondary: Color(red: 0.267, green: 0.282, blue: 0.314),
-      inkOrnament: Color(red: 0.451, green: 0.322, blue: 0.094),
-      inkAccent: Color(red: 0.486, green: 0.176, blue: 0.031),
-      inkError: Color(red: 0.725, green: 0.110, blue: 0.110),
-      inkWin: Color(red: 0.071, green: 0.447, blue: 0.212),
+      trimDeep: Color(red: 0.353, green: 0.231, blue: 0.039),
+      inkPrimary: Color(red: 0.067, green: 0.071, blue: 0.082),
+      inkMuted: Color(red: 0.227, green: 0.243, blue: 0.275),
+      inkSecondary: Color(red: 0.176, green: 0.188, blue: 0.216),
+      inkOrnament: Color(red: 0.353, green: 0.231, blue: 0.039),
+      inkAccent: Color(red: 0.420, green: 0.145, blue: 0.020),
+      inkError: Color(red: 0.510, green: 0.043, blue: 0.043),
+      inkWin: Color(red: 0.024, green: 0.282, blue: 0.114),
       ctaStart: Color(red: 0.118, green: 0.122, blue: 0.137),
-      ctaEnd: Color(red: 0.078, green: 0.082, blue: 0.094),
+      ctaEnd: Color(red: 0.067, green: 0.071, blue: 0.082),
       ctaInk: Color(red: 1.0, green: 1.0, blue: 1.0)
+    )
+  }
+
+  /// Derives an AAA-safe curtain palette from a 24-bit `TintGamut` RGB integer (for Wardrobe stage ink picks).
+  public static func fromRGB(_ rgb: Int, id: String = "custom") -> DebateCurtainPalette {
+    let c = TintGamut.channels(rgb)
+    let isDark = TintGamut.luma(of: rgb) <= 170
+    return tinted(
+      id: id,
+      red: Double(c.r) / 255.0,
+      green: Double(c.g) / 255.0,
+      blue: Double(c.b) / 255.0,
+      isDarkFabric: isDark
     )
   }
 }
@@ -245,9 +329,9 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
 
   public init(
     curtainStyle: CurtainStyle = .dualCurtain,
-    topPresentation: TopCurtainPresentation = .expandingCurtain,
+    topPresentation: TopCurtainPresentation = .hangingSign,
     curtainPalette: DebateCurtainPalette = .archivalLinen,
-    trayBackgroundOpacity: Double = 0.80,
+    trayBackgroundOpacity: Double = 0.82,
     trayMaterialOpacity: Double = 0.26,
     trayUsesMaterialBlur: Bool = true,
     floorHeightFraction: CGFloat = 0.50,
@@ -307,16 +391,16 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     )
   }
 
-  /// Concept A: Top pleated curtain holds the HUD at base level and unfurls downward to reveal the prompt.
-  public static let expandingCurtain = DebateArenaMetrics(
+  /// Settled Default (Concept B · Linen): Top proscenium curtain holds HUD and lowers a brass-roped vaudeville sign.
+  public static let hangingLinenSign = DebateArenaMetrics(
     curtainStyle: .dualCurtain,
-    topPresentation: .expandingCurtain,
+    topPresentation: .hangingSign,
     curtainPalette: .archivalLinen,
     trayBackgroundOpacity: 0.82,
     trayMaterialOpacity: 0.26
   )
 
-  /// Concept B: Top proscenium curtain holds HUD and lowers a brass-roped 1920s vaudeville stage placard.
+  /// Concept B · Crimson Velvet: Top crimson opera curtain holds HUD and lowers a brass-roped vaudeville placard.
   public static let hangingSign = DebateArenaMetrics(
     curtainStyle: .velvetCurtain,
     topPresentation: .hangingSign,
@@ -325,7 +409,16 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     trayMaterialOpacity: 0.22
   )
 
-  /// Concept C: Top proscenium valance holds HUD and unfurls a swallowtail broadsheet marquee ribbon.
+  /// Concept A (Unlockable): Top pleated curtain holds HUD and unfurls downward to reveal the prompt.
+  public static let expandingCurtain = DebateArenaMetrics(
+    curtainStyle: .dualCurtain,
+    topPresentation: .expandingCurtain,
+    curtainPalette: .archivalLinen,
+    trayBackgroundOpacity: 0.82,
+    trayMaterialOpacity: 0.26
+  )
+
+  /// Concept C (Unlockable): Top proscenium valance holds HUD and unfurls a swallowtail broadsheet marquee ribbon.
   public static let marqueeBanner = DebateArenaMetrics(
     curtainStyle: .velvetCurtain,
     topPresentation: .marqueeBanner,
@@ -357,16 +450,16 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     avatarStandBottomFractionPhone: 0.39
   )
 
-  public static let frostedEditorial = broadsheetCurtain
+  public static let frostedEditorial = hangingLinenSign
   public static let sheerStage = dualCurtain
   public static let belowDialFooter = velvetCurtain
 }
 
-/// Abstracted theme tokens for Surrealpolitik V2 (Fine Cotton Broadsheet Theater + Editorial Chrome).
-/// Mirrors Flutter-style injectable theme extensions via SwiftUI `EnvironmentValues`.
+/// Abstracted theme tokens for Surrealpolitik V2 (Modular Stage & UI/UX Chrome + Pinwheel Finishes + Debate Curtains).
+/// Driven cleanly via SwiftUI `EnvironmentValues` from the active player's `StageLook`.
 public struct SurrealpolitikTheme: Equatable, Sendable {
   public struct Palette: Equatable, Sendable {
-    // Global semantic color law (consistent on every screen)
+    // Global semantic color law (consistent on every screen, calibrated for WCAG AA/AAA per chrome)
     public let youGold: Color
     public let youGoldDeep: Color
     public let youGoldSurface: Color
@@ -387,7 +480,22 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let stageBoardsLine: Color
     public let spotlightWarm: Color
 
-    // Archival cotton-paper editorial iOS chrome
+    // Midnight Grand Opera dark-stage & Gilded Footlights tokens
+    public let operaNightTop: Color
+    public let operaNightMid: Color
+    public let operaNightBottom: Color
+    public let operaBrassRule: Color
+    public let operaDaylightAmbient: Color
+    public let footlightGlowMid: Color
+    public let footlightGlowBase: Color
+    public let footlightBeamGold: Color
+    public let footlightMoteGold: Color
+    public let darkStageYouSpotlight: Color
+    public let darkStageOppSpotlight: Color
+    public let darkStageSoloSpotlight: Color
+    public let darkStageRevealStar: Color
+
+    // Editorial iOS chrome (headers, sheets, pills, primary CTAs, typography)
     public let vellumSheet: Color
     public let vellumElevated: Color
     public let lockedStone: Color
@@ -421,20 +529,12 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let chartInkLight: Color
     public let chartTrack: Color
 
-    // Art Deco brass bezel & grand opera velvet curtain tokens
+    // Art Deco brass bezel & debate curtain accents
     public let brassGoldBright: Color
     public let brassGoldMid: Color
     public let brassGoldDeep: Color
     public let curtainLinenBase: Color
     public let curtainLinenPleat: Color
-    public let velvetCurtainBase: Color
-    public let velvetCurtainPleat: Color
-    public let velvetCurtainDeep: Color
-    public let creamOnVelvet: Color
-    public let creamMutedOnVelvet: Color
-    public let warmGoldOnVelvet: Color
-    public let coralOnVelvet: Color
-    public let emeraldOnVelvet: Color
 
     public static let lightSurrealTheater = Palette(
       youGold: Color(red: 0.651, green: 0.251, blue: 0.047),
@@ -443,9 +543,9 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       oppCobalt: Color(red: 0.094, green: 0.267, blue: 0.761),
       oppCobaltDeep: Color(red: 0.063, green: 0.180, blue: 0.541),
       oppCobaltSurface: Color(red: 0.933, green: 0.957, blue: 1.0),
-      winEmerald: Color(red: 0.071, green: 0.447, blue: 0.212),
-      loseCrimson: Color(red: 0.725, green: 0.110, blue: 0.110),
-      urgentCrimson: Color(red: 0.600, green: 0.106, blue: 0.106),
+      winEmerald: Color(red: 0.047, green: 0.345, blue: 0.153),
+      loseCrimson: Color(red: 0.580, green: 0.067, blue: 0.067),
+      urgentCrimson: Color(red: 0.569, green: 0.063, blue: 0.063),
       curtainRed: Color(red: 0.918, green: 0.910, blue: 0.882),
       curtainShadow: Color(red: 0.839, green: 0.827, blue: 0.788),
       stageSunlitTop: Color(red: 1.0, green: 1.0, blue: 1.0),
@@ -454,6 +554,19 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       stageBoards: Color(red: 0.957, green: 0.949, blue: 0.925),
       stageBoardsLine: Color(red: 0.784, green: 0.769, blue: 0.729),
       spotlightWarm: Color(red: 1.0, green: 0.976, blue: 0.922),
+      operaNightTop: Color(red: 0.055, green: 0.067, blue: 0.145),
+      operaNightMid: Color(red: 0.086, green: 0.098, blue: 0.200),
+      operaNightBottom: Color(red: 0.125, green: 0.114, blue: 0.192),
+      operaBrassRule: Color(red: 0.86, green: 0.68, blue: 0.30),
+      operaDaylightAmbient: Color(red: 0.64, green: 0.74, blue: 0.95),
+      footlightGlowMid: Color(red: 0.94, green: 0.74, blue: 0.34),
+      footlightGlowBase: Color(red: 0.98, green: 0.80, blue: 0.40),
+      footlightBeamGold: Color(red: 0.98, green: 0.84, blue: 0.48),
+      footlightMoteGold: Color(red: 0.99, green: 0.87, blue: 0.54),
+      darkStageYouSpotlight: Color(red: 0.96, green: 0.76, blue: 0.36),
+      darkStageOppSpotlight: Color(red: 0.45, green: 0.66, blue: 0.98),
+      darkStageSoloSpotlight: Color(red: 0.98, green: 0.85, blue: 0.52),
+      darkStageRevealStar: Color(red: 1.0, green: 0.949, blue: 0.761),
       vellumSheet: Color(red: 0.988, green: 0.984, blue: 0.973),
       vellumElevated: Color(red: 1.0, green: 1.0, blue: 1.0),
       lockedStone: Color(red: 0.945, green: 0.941, blue: 0.925),
@@ -462,8 +575,8 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       brassAccent: Color(red: 0.188, green: 0.196, blue: 0.220),
       brassSoft: Color(red: 0.910, green: 0.902, blue: 0.875),
       inkPrimary: Color(red: 0.078, green: 0.082, blue: 0.094),
-      inkSecondary: Color(red: 0.267, green: 0.282, blue: 0.314),
-      inkMuted: Color(red: 0.376, green: 0.392, blue: 0.424),
+      inkSecondary: Color(red: 0.227, green: 0.243, blue: 0.275),
+      inkMuted: Color(red: 0.298, green: 0.314, blue: 0.345),
       inkOnDark: Color(red: 1.0, green: 1.0, blue: 1.0),
       hairline: Color(red: 0.839, green: 0.831, blue: 0.808),
       doubleRule: Color(red: 0.729, green: 0.714, blue: 0.682),
@@ -484,46 +597,176 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       chartTrack: Color(red: 0.922, green: 0.918, blue: 0.902),
       brassGoldBright: Color(red: 0.878, green: 0.741, blue: 0.412),
       brassGoldMid: Color(red: 0.714, green: 0.545, blue: 0.204),
-      brassGoldDeep: Color(red: 0.451, green: 0.322, blue: 0.094),
-      curtainLinenBase: Color(red: 0.973, green: 0.957, blue: 0.922),
-      curtainLinenPleat: Color(red: 0.910, green: 0.882, blue: 0.824),
-      velvetCurtainBase: Color(red: 0.196, green: 0.094, blue: 0.118),
-      velvetCurtainPleat: Color(red: 0.133, green: 0.055, blue: 0.075),
-      velvetCurtainDeep: Color(red: 0.086, green: 0.035, blue: 0.047),
-      creamOnVelvet: Color(red: 0.976, green: 0.953, blue: 0.898),
-      creamMutedOnVelvet: Color(red: 0.831, green: 0.784, blue: 0.706),
-      warmGoldOnVelvet: Color(red: 0.933, green: 0.788, blue: 0.427),
-      coralOnVelvet: Color(red: 0.969, green: 0.553, blue: 0.525),
-      emeraldOnVelvet: Color(red: 0.459, green: 0.859, blue: 0.616)
+      brassGoldDeep: Color(red: 0.353, green: 0.231, blue: 0.039),
+      curtainLinenBase: Color(red: 0.976, green: 0.961, blue: 0.929),
+      curtainLinenPleat: Color(red: 0.906, green: 0.878, blue: 0.824)
     )
 
+    /// Warm antiqued parchment broadsheet with burnished brass double-rules (Pass Lv 6).
+    public static let parchmentGildedTheater = Palette(
+      youGold: Color(red: 0.620, green: 0.271, blue: 0.043),
+      youGoldDeep: Color(red: 0.420, green: 0.165, blue: 0.020),
+      youGoldSurface: Color(red: 0.984, green: 0.929, blue: 0.824),
+      oppCobalt: Color(red: 0.094, green: 0.255, blue: 0.690),
+      oppCobaltDeep: Color(red: 0.063, green: 0.176, blue: 0.510),
+      oppCobaltSurface: Color(red: 0.918, green: 0.941, blue: 0.984),
+      winEmerald: Color(red: 0.043, green: 0.333, blue: 0.149),
+      loseCrimson: Color(red: 0.561, green: 0.063, blue: 0.063),
+      urgentCrimson: Color(red: 0.549, green: 0.059, blue: 0.059),
+      curtainRed: Color(red: 0.918, green: 0.910, blue: 0.882),
+      curtainShadow: Color(red: 0.839, green: 0.827, blue: 0.788),
+      stageSunlitTop: Color(red: 0.992, green: 0.973, blue: 0.929),
+      stageSunlitMid: Color(red: 0.976, green: 0.949, blue: 0.894),
+      stageSunlitBottom: Color(red: 0.945, green: 0.910, blue: 0.839),
+      stageBoards: Color(red: 0.933, green: 0.898, blue: 0.824),
+      stageBoardsLine: Color(red: 0.745, green: 0.663, blue: 0.494),
+      spotlightWarm: Color(red: 1.0, green: 0.961, blue: 0.863),
+      operaNightTop: Color(red: 0.055, green: 0.067, blue: 0.145),
+      operaNightMid: Color(red: 0.086, green: 0.098, blue: 0.200),
+      operaNightBottom: Color(red: 0.125, green: 0.114, blue: 0.192),
+      operaBrassRule: Color(red: 0.86, green: 0.68, blue: 0.30),
+      operaDaylightAmbient: Color(red: 0.64, green: 0.74, blue: 0.95),
+      footlightGlowMid: Color(red: 0.94, green: 0.74, blue: 0.34),
+      footlightGlowBase: Color(red: 0.98, green: 0.80, blue: 0.40),
+      footlightBeamGold: Color(red: 0.98, green: 0.84, blue: 0.48),
+      footlightMoteGold: Color(red: 0.99, green: 0.87, blue: 0.54),
+      darkStageYouSpotlight: Color(red: 0.96, green: 0.76, blue: 0.36),
+      darkStageOppSpotlight: Color(red: 0.45, green: 0.66, blue: 0.98),
+      darkStageSoloSpotlight: Color(red: 0.98, green: 0.85, blue: 0.52),
+      darkStageRevealStar: Color(red: 1.0, green: 0.949, blue: 0.761),
+      vellumSheet: Color(red: 0.969, green: 0.941, blue: 0.882),
+      vellumElevated: Color(red: 0.992, green: 0.973, blue: 0.925),
+      lockedStone: Color(red: 0.918, green: 0.882, blue: 0.808),
+      hudEspresso: Color(red: 0.157, green: 0.114, blue: 0.075),
+      hudBorder: Color(red: 0.769, green: 0.678, blue: 0.494),
+      brassAccent: Color(red: 0.451, green: 0.314, blue: 0.075),
+      brassSoft: Color(red: 0.937, green: 0.882, blue: 0.741),
+      inkPrimary: Color(red: 0.118, green: 0.086, blue: 0.059),
+      inkSecondary: Color(red: 0.255, green: 0.200, blue: 0.141),
+      inkMuted: Color(red: 0.345, green: 0.282, blue: 0.212),
+      inkOnDark: Color(red: 0.996, green: 0.980, blue: 0.941),
+      hairline: Color(red: 0.788, green: 0.698, blue: 0.510),
+      doubleRule: Color(red: 0.698, green: 0.561, blue: 0.286),
+      paperGrainOpacity: 0.28,
+      medalGold: Color(red: 0.514, green: 0.345, blue: 0.027),
+      medalGoldSurface: Color(red: 0.980, green: 0.933, blue: 0.800),
+      medalSilver: Color(red: 0.278, green: 0.306, blue: 0.349),
+      medalSilverSurface: Color(red: 0.925, green: 0.918, blue: 0.898),
+      medalBronze: Color(red: 0.451, green: 0.329, blue: 0.173),
+      medalBronzeSurface: Color(red: 0.933, green: 0.882, blue: 0.804),
+      medalBronzeBorder: Color(red: 0.761, green: 0.659, blue: 0.494),
+      medalSlate: Color(red: 0.302, green: 0.286, blue: 0.275),
+      medalSlateSurface: Color(red: 0.918, green: 0.902, blue: 0.871),
+      medalSlateBorder: Color(red: 0.765, green: 0.729, blue: 0.659),
+      chartInkStrong: Color(red: 0.196, green: 0.153, blue: 0.106),
+      chartInkMid: Color(red: 0.376, green: 0.314, blue: 0.239),
+      chartInkLight: Color(red: 0.569, green: 0.494, blue: 0.400),
+      chartTrack: Color(red: 0.898, green: 0.859, blue: 0.780),
+      brassGoldBright: Color(red: 0.890, green: 0.745, blue: 0.384),
+      brassGoldMid: Color(red: 0.714, green: 0.545, blue: 0.196),
+      brassGoldDeep: Color(red: 0.345, green: 0.220, blue: 0.035),
+      curtainLinenBase: Color(red: 0.965, green: 0.933, blue: 0.867),
+      curtainLinenPleat: Color(red: 0.898, green: 0.855, blue: 0.776)
+    )
+
+    /// Lacquered midnight-velvet playbill chrome with champagne-gold brass CTAs (Pass Lv 11 Capstone).
+    /// Every foreground/background pair is calibrated to WCAG AAA contrast (>= 7.0:1).
+    public static let velvetPlaybillTheater = Palette(
+      youGold: Color(red: 0.941, green: 0.714, blue: 0.302),
+      youGoldDeep: Color(red: 0.976, green: 0.835, blue: 0.525),
+      youGoldSurface: Color(red: 0.145, green: 0.118, blue: 0.078),
+      oppCobalt: Color(red: 0.416, green: 0.639, blue: 1.000),
+      oppCobaltDeep: Color(red: 0.659, green: 0.808, blue: 1.000),
+      oppCobaltSurface: Color(red: 0.086, green: 0.133, blue: 0.247),
+      winEmerald: Color(red: 0.478, green: 0.914, blue: 0.659),
+      loseCrimson: Color(red: 1.000, green: 0.635, blue: 0.635),
+      urgentCrimson: Color(red: 1.000, green: 0.600, blue: 0.600),
+      curtainRed: Color(red: 0.196, green: 0.086, blue: 0.118),
+      curtainShadow: Color(red: 0.118, green: 0.051, blue: 0.075),
+      stageSunlitTop: Color(red: 1.0, green: 1.0, blue: 1.0),
+      stageSunlitMid: Color(red: 0.988, green: 0.984, blue: 0.973),
+      stageSunlitBottom: Color(red: 0.965, green: 0.961, blue: 0.941),
+      stageBoards: Color(red: 0.157, green: 0.125, blue: 0.118),
+      stageBoardsLine: Color(red: 0.494, green: 0.388, blue: 0.212),
+      spotlightWarm: Color(red: 1.0, green: 0.914, blue: 0.710),
+      operaNightTop: Color(red: 0.055, green: 0.067, blue: 0.145),
+      operaNightMid: Color(red: 0.086, green: 0.098, blue: 0.200),
+      operaNightBottom: Color(red: 0.125, green: 0.114, blue: 0.192),
+      operaBrassRule: Color(red: 0.86, green: 0.68, blue: 0.30),
+      operaDaylightAmbient: Color(red: 0.64, green: 0.74, blue: 0.95),
+      footlightGlowMid: Color(red: 0.94, green: 0.74, blue: 0.34),
+      footlightGlowBase: Color(red: 0.98, green: 0.80, blue: 0.40),
+      footlightBeamGold: Color(red: 0.98, green: 0.84, blue: 0.48),
+      footlightMoteGold: Color(red: 0.99, green: 0.87, blue: 0.54),
+      darkStageYouSpotlight: Color(red: 0.96, green: 0.76, blue: 0.36),
+      darkStageOppSpotlight: Color(red: 0.45, green: 0.66, blue: 0.98),
+      darkStageSoloSpotlight: Color(red: 0.98, green: 0.85, blue: 0.52),
+      darkStageRevealStar: Color(red: 1.0, green: 0.949, blue: 0.761),
+      vellumSheet: Color(red: 0.071, green: 0.082, blue: 0.149),
+      vellumElevated: Color(red: 0.106, green: 0.125, blue: 0.220),
+      lockedStone: Color(red: 0.137, green: 0.157, blue: 0.259),
+      hudEspresso: Color(red: 0.886, green: 0.725, blue: 0.353),
+      hudBorder: Color(red: 0.314, green: 0.286, blue: 0.388),
+      brassAccent: Color(red: 0.886, green: 0.725, blue: 0.353),
+      brassSoft: Color(red: 0.220, green: 0.188, blue: 0.141),
+      inkPrimary: Color(red: 0.976, green: 0.953, blue: 0.902),
+      inkSecondary: Color(red: 0.875, green: 0.831, blue: 0.749),
+      inkMuted: Color(red: 0.757, green: 0.718, blue: 0.647),
+      inkOnDark: Color(red: 0.055, green: 0.063, blue: 0.106),
+      hairline: Color(red: 0.255, green: 0.247, blue: 0.353),
+      doubleRule: Color(red: 0.722, green: 0.576, blue: 0.282),
+      paperGrainOpacity: 0.0,
+      medalGold: Color(red: 0.961, green: 0.792, blue: 0.388),
+      medalGoldSurface: Color(red: 0.180, green: 0.149, blue: 0.102),
+      medalSilver: Color(red: 0.812, green: 0.847, blue: 0.890),
+      medalSilverSurface: Color(red: 0.137, green: 0.165, blue: 0.239),
+      medalBronze: Color(red: 0.878, green: 0.659, blue: 0.451),
+      medalBronzeSurface: Color(red: 0.180, green: 0.137, blue: 0.110),
+      medalBronzeBorder: Color(red: 0.541, green: 0.396, blue: 0.263),
+      medalSlate: Color(red: 0.725, green: 0.761, blue: 0.816),
+      medalSlateSurface: Color(red: 0.137, green: 0.157, blue: 0.220),
+      medalSlateBorder: Color(red: 0.286, green: 0.322, blue: 0.400),
+      chartInkStrong: Color(red: 0.937, green: 0.906, blue: 0.839),
+      chartInkMid: Color(red: 0.722, green: 0.690, blue: 0.627),
+      chartInkLight: Color(red: 0.486, green: 0.471, blue: 0.549),
+      chartTrack: Color(red: 0.149, green: 0.169, blue: 0.271),
+      brassGoldBright: Color(red: 0.945, green: 0.816, blue: 0.486),
+      brassGoldMid: Color(red: 0.769, green: 0.600, blue: 0.247),
+      brassGoldDeep: Color(red: 0.451, green: 0.322, blue: 0.094),
+      curtainLinenBase: Color(red: 0.976, green: 0.961, blue: 0.929),
+      curtainLinenPleat: Color(red: 0.906, green: 0.878, blue: 0.824)
+    )
+
+    public func color(forRGB rgb: Int) -> Color {
+      let c = TintGamut.channels(rgb)
+      return Color(
+        red: Double(c.r) / 255.0,
+        green: Double(c.g) / 255.0,
+        blue: Double(c.b) / 255.0
+      )
+    }
+
+    public func contrastingInk(forRGB rgb: Int) -> Color {
+      TintGamut.luma(of: rgb) > 155
+        ? Color(red: 0.078, green: 0.082, blue: 0.094)
+        : Color(red: 1.0, green: 1.0, blue: 1.0)
+    }
+
     public func accessoryColor(for name: String) -> Color {
-      switch AccessoryPalette(rawValue: name) {
-      case .vermilion: Color(red: 0.85, green: 0.22, blue: 0.16)
-      case .gold: Color(red: 0.79, green: 0.60, blue: 0.18)
-      case .cobalt: Color(red: 0.13, green: 0.35, blue: 0.72)
-      case .emerald: Color(red: 0.12, green: 0.48, blue: 0.32)
-      case .plum: Color(red: 0.49, green: 0.20, blue: 0.48)
-      case .ivory: Color(red: 0.91, green: 0.86, blue: 0.76)
-      case nil: brassAccent
+      if let preset = AccessoryPalette(rawValue: name) {
+        return color(forRGB: preset.rgb)
       }
+      return brassAccent
     }
 
     public func accessoryARGB(for name: String) -> UInt32 {
-      switch AccessoryPalette(rawValue: name) {
-      case .vermilion: 0xFFD9_3829
-      case .gold: 0xFFC9_982E
-      case .cobalt: 0xFF20_58B8
-      case .emerald: 0xFF1F_7A52
-      case .plum: 0xFF7C_327A
-      case .ivory: 0xFFF2_E7D2
-      case nil: 0xFFD9_3829
-      }
+      let rgb = AccessoryPalette(rawValue: name)?.rgb ?? AccessoryPalette.vermilion.rgb
+      return 0xFF00_0000 | UInt32(rgb & 0xFF_FFFF)
     }
 
-    /// Newspaper lithograph wash for each ideology slice across active, focused, locked, and inactive states.
-    /// Spectrum runs deeper light-blue (Radical) -> light blue (Liberal) -> light purple (Moderate)
-    /// -> light red (Conservative) -> deeper light-red (Reactionary), keeping >= 7:1 ink contrast.
+    /// 5-shade lithograph wash for each ideology slice across active, focused, locked, and inactive states.
+    /// Supports both archival daylight newsprint dials AND nocturnal dark-velvet opera dials while
+    /// maintaining strict WCAG AAA (`>= 7.0:1`) foreground ink contrast.
     public nonisolated enum PinwheelSliceTintState: Equatable, Sendable {
       case active
       case focused
@@ -533,70 +776,269 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
 
     public func ideologySliceFill(
       for ideology: Ideology,
-      state: PinwheelSliceTintState
+      state: PinwheelSliceTintState,
+      isDarkDial: Bool = false
     ) -> Color {
-      switch (ideology, state) {
-      // Radical: deeper slate-indigo newsprint blue wash
+      if isDarkDial {
+        return switch (ideology, state) {
+        // Radical: deep nocturnal slate-indigo velvet
+        case (.radical, .active):
+          Color(red: 0.078, green: 0.133, blue: 0.251)
+        case (.radical, .focused):
+          Color(red: 0.106, green: 0.180, blue: 0.329)
+        case (.radical, .locked):
+          Color(red: 0.067, green: 0.086, blue: 0.145)
+        case (.radical, .inactive):
+          Color(red: 0.075, green: 0.098, blue: 0.165)
+
+        // Liberal: rich twilight sapphire
+        case (.liberal, .active):
+          Color(red: 0.098, green: 0.180, blue: 0.278)
+        case (.liberal, .focused):
+          Color(red: 0.125, green: 0.227, blue: 0.341)
+        case (.liberal, .locked):
+          Color(red: 0.078, green: 0.102, blue: 0.149)
+        case (.liberal, .inactive):
+          Color(red: 0.086, green: 0.118, blue: 0.173)
+
+        // Moderate: royal evening plum-lavender
+        case (.moderate, .active):
+          Color(red: 0.169, green: 0.118, blue: 0.263)
+        case (.moderate, .focused):
+          Color(red: 0.216, green: 0.149, blue: 0.329)
+        case (.moderate, .locked):
+          Color(red: 0.102, green: 0.082, blue: 0.153)
+        case (.moderate, .inactive):
+          Color(red: 0.118, green: 0.094, blue: 0.176)
+
+        // Conservative: warm opera garnet-burgundy
+        case (.conservative, .active):
+          Color(red: 0.247, green: 0.106, blue: 0.129)
+        case (.conservative, .focused):
+          Color(red: 0.314, green: 0.133, blue: 0.161)
+        case (.conservative, .locked):
+          Color(red: 0.137, green: 0.078, blue: 0.094)
+        case (.conservative, .inactive):
+          Color(red: 0.157, green: 0.090, blue: 0.106)
+
+        // Reactionary: deep antique oxblood crimson
+        case (.reactionary, .active):
+          Color(red: 0.282, green: 0.078, blue: 0.106)
+        case (.reactionary, .focused):
+          Color(red: 0.349, green: 0.102, blue: 0.133)
+        case (.reactionary, .locked):
+          Color(red: 0.149, green: 0.067, blue: 0.082)
+        case (.reactionary, .inactive):
+          Color(red: 0.169, green: 0.078, blue: 0.094)
+        }
+      }
+
+      return switch (ideology, state) {
+      // Radical: deeper slate-indigo newsprint blue wash (L >= 0.56 -> >= 9:1 ink contrast)
       case (.radical, .active):
-        Color(red: 0.725, green: 0.824, blue: 0.937)
+        Color(red: 0.761, green: 0.847, blue: 0.949)
       case (.radical, .focused):
-        Color(red: 0.620, green: 0.745, blue: 0.902)
+        Color(red: 0.678, green: 0.788, blue: 0.925)
       case (.radical, .locked):
-        Color(red: 0.835, green: 0.875, blue: 0.918)
+        Color(red: 0.855, green: 0.890, blue: 0.929)
       case (.radical, .inactive):
-        Color(red: 0.859, green: 0.894, blue: 0.929)
+        Color(red: 0.875, green: 0.906, blue: 0.937)
 
       // Liberal: airy powder sky-blue newsprint wash
       case (.liberal, .active):
-        Color(red: 0.875, green: 0.933, blue: 0.984)
+        Color(red: 0.882, green: 0.937, blue: 0.984)
       case (.liberal, .focused):
-        Color(red: 0.784, green: 0.878, blue: 0.969)
+        Color(red: 0.808, green: 0.894, blue: 0.973)
       case (.liberal, .locked):
-        Color(red: 0.894, green: 0.922, blue: 0.945)
+        Color(red: 0.902, green: 0.929, blue: 0.953)
       case (.liberal, .inactive):
-        Color(red: 0.910, green: 0.933, blue: 0.953)
+        Color(red: 0.918, green: 0.937, blue: 0.957)
 
       // Moderate: crisp soft lavender-purple newsprint wash
       case (.moderate, .active):
-        Color(red: 0.894, green: 0.847, blue: 0.965)
+        Color(red: 0.902, green: 0.859, blue: 0.969)
       case (.moderate, .focused):
-        Color(red: 0.816, green: 0.749, blue: 0.937)
+        Color(red: 0.835, green: 0.776, blue: 0.945)
       case (.moderate, .locked):
-        Color(red: 0.902, green: 0.882, blue: 0.933)
+        Color(red: 0.910, green: 0.890, blue: 0.937)
       case (.moderate, .inactive):
-        Color(red: 0.918, green: 0.902, blue: 0.941)
+        Color(red: 0.922, green: 0.906, blue: 0.945)
 
       // Conservative: warm light terracotta-coral red newsprint wash
       case (.conservative, .active):
-        Color(red: 0.976, green: 0.871, blue: 0.863)
+        Color(red: 0.976, green: 0.878, blue: 0.871)
       case (.conservative, .focused):
-        Color(red: 0.953, green: 0.788, blue: 0.776)
+        Color(red: 0.957, green: 0.808, blue: 0.796)
       case (.conservative, .locked):
-        Color(red: 0.937, green: 0.894, blue: 0.890)
+        Color(red: 0.941, green: 0.902, blue: 0.898)
       case (.conservative, .inactive):
-        Color(red: 0.949, green: 0.914, blue: 0.910)
+        Color(red: 0.953, green: 0.918, blue: 0.914)
 
-      // Reactionary: deeper antique rose-crimson newsprint wash
+      // Reactionary: deeper antique rose-crimson newsprint wash (L >= 0.56 -> >= 7.1:1 with AAA meta inks)
       case (.reactionary, .active):
-        Color(red: 0.918, green: 0.745, blue: 0.757)
+        Color(red: 0.933, green: 0.788, blue: 0.796)
       case (.reactionary, .focused):
-        Color(red: 0.867, green: 0.643, blue: 0.659)
+        Color(red: 0.898, green: 0.714, blue: 0.725)
       case (.reactionary, .locked):
-        Color(red: 0.902, green: 0.835, blue: 0.839)
+        Color(red: 0.914, green: 0.855, blue: 0.859)
       case (.reactionary, .inactive):
-        Color(red: 0.918, green: 0.863, blue: 0.867)
+        Color(red: 0.925, green: 0.878, blue: 0.882)
       }
     }
 
-    public func ideologySliceAccent(for ideology: Ideology) -> Color {
-      switch ideology {
-      case .radical: Color(red: 0.145, green: 0.310, blue: 0.518)
-      case .liberal: Color(red: 0.184, green: 0.388, blue: 0.620)
-      case .moderate: Color(red: 0.365, green: 0.251, blue: 0.545)
-      case .conservative: Color(red: 0.643, green: 0.220, blue: 0.227)
-      case .reactionary: Color(red: 0.537, green: 0.133, blue: 0.161)
+    public func ideologySliceAccent(for ideology: Ideology, isDarkDial: Bool = false) -> Color {
+      if isDarkDial {
+        return switch ideology {
+        case .radical: Color(red: 0.565, green: 0.765, blue: 0.992)
+        case .liberal: Color(red: 0.541, green: 0.824, blue: 0.980)
+        case .moderate: Color(red: 0.804, green: 0.678, blue: 0.984)
+        case .conservative: Color(red: 0.980, green: 0.678, blue: 0.643)
+        case .reactionary: Color(red: 0.984, green: 0.588, blue: 0.616)
+        }
+      } else {
+        return switch ideology {
+        case .radical: Color(red: 0.145, green: 0.310, blue: 0.518)
+        case .liberal: Color(red: 0.184, green: 0.388, blue: 0.620)
+        case .moderate: Color(red: 0.365, green: 0.251, blue: 0.545)
+        case .conservative: Color(red: 0.643, green: 0.220, blue: 0.227)
+        case .reactionary: Color(red: 0.537, green: 0.133, blue: 0.161)
+        }
       }
     }
+  }
+
+  /// Independent visual finish for the Brass Pinwheel dial so players can mix & match any
+  /// Pinwheel Finish with any UI Chrome while keeping WCAG AAA legibility guaranteed.
+  public struct PinwheelStyle: Equatable, Sendable {
+    public let id: String
+    public let isDarkDial: Bool
+    public let activeWedgeFill: Color
+    public let baseWedgeFill: Color
+    public let focusedWedgeFill: Color
+    public let lockedWedgeFill: Color
+    public let spokeStroke: Color
+    public let focusedStroke: Color
+    public let outerRimStroke: Color
+    public let innerFiligreeStroke: Color
+    public let activeArcStroke: Color
+    public let activeTitleInk: Color
+    public let lockedTitleInk: Color
+    public let metaInk: Color
+    public let baseMetaInk: Color
+    public let winInk: Color
+    public let loseInk: Color
+    public let castPillBackground: Color
+    public let castPillInk: Color
+    public let hubOuterFill: Color
+    public let hubOuterStroke: Color
+    public let hubInnerFill: Color
+    public let hubInnerStroke: Color
+    public let hubIconInk: Color
+    public let hubHoldInk: Color
+    public let hubSparkleInk: Color
+    public let jewelYouFill: Color
+    public let jewelOppFill: Color
+    public let jewelInk: Color
+    public let jewelBorder: Color
+
+    public static let classicVellum = PinwheelStyle(
+      id: StageCatalog.classicVellumPinwheelId,
+      isDarkDial: false,
+      activeWedgeFill: Color(red: 1.0, green: 1.0, blue: 1.0),
+      baseWedgeFill: Color(red: 0.996, green: 0.965, blue: 0.933),
+      focusedWedgeFill: Color(red: 0.996, green: 0.953, blue: 0.918),
+      lockedWedgeFill: Color(red: 0.945, green: 0.941, blue: 0.925),
+      spokeStroke: Color(red: 0.267, green: 0.282, blue: 0.314).opacity(0.5),
+      focusedStroke: Color(red: 0.420, green: 0.145, blue: 0.020),
+      outerRimStroke: Color(red: 0.267, green: 0.282, blue: 0.314).opacity(0.55),
+      innerFiligreeStroke: Color(red: 0.729, green: 0.714, blue: 0.682).opacity(0.75),
+      activeArcStroke: Color(red: 0.078, green: 0.082, blue: 0.094),
+      activeTitleInk: Color(red: 0.067, green: 0.071, blue: 0.082),
+      lockedTitleInk: Color(red: 0.184, green: 0.196, blue: 0.224),
+      metaInk: Color(red: 0.157, green: 0.169, blue: 0.196),
+      baseMetaInk: Color(red: 0.384, green: 0.125, blue: 0.016),
+      winInk: Color(red: 0.020, green: 0.275, blue: 0.110),
+      loseInk: Color(red: 0.486, green: 0.039, blue: 0.039),
+      castPillBackground: Color(red: 0.067, green: 0.071, blue: 0.082),
+      castPillInk: Color(red: 1.0, green: 1.0, blue: 1.0),
+      hubOuterFill: Color(red: 1.0, green: 1.0, blue: 1.0),
+      hubOuterStroke: Color(red: 0.078, green: 0.082, blue: 0.094).opacity(0.78),
+      hubInnerFill: Color(red: 0.988, green: 0.984, blue: 0.973),
+      hubInnerStroke: Color(red: 0.353, green: 0.231, blue: 0.039),
+      hubIconInk: Color(red: 0.067, green: 0.071, blue: 0.082),
+      hubHoldInk: Color(red: 0.384, green: 0.125, blue: 0.016),
+      hubSparkleInk: Color(red: 0.353, green: 0.231, blue: 0.039),
+      jewelYouFill: Color(red: 0.541, green: 0.196, blue: 0.027),
+      jewelOppFill: Color(red: 0.071, green: 0.220, blue: 0.659),
+      jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
+      jewelBorder: Color(red: 1.0, green: 1.0, blue: 1.0)
+    )
+
+    public static let brassFiligree = PinwheelStyle(
+      id: StageCatalog.brassFiligreePinwheelId,
+      isDarkDial: false,
+      activeWedgeFill: Color(red: 0.992, green: 0.969, blue: 0.910),
+      baseWedgeFill: Color(red: 0.980, green: 0.922, blue: 0.788),
+      focusedWedgeFill: Color(red: 0.969, green: 0.890, blue: 0.714),
+      lockedWedgeFill: Color(red: 0.910, green: 0.867, blue: 0.776),
+      spokeStroke: Color(red: 0.569, green: 0.424, blue: 0.165).opacity(0.70),
+      focusedStroke: Color(red: 0.404, green: 0.141, blue: 0.016),
+      outerRimStroke: Color(red: 0.569, green: 0.424, blue: 0.165),
+      innerFiligreeStroke: Color(red: 0.745, green: 0.576, blue: 0.243),
+      activeArcStroke: Color(red: 0.420, green: 0.282, blue: 0.047),
+      activeTitleInk: Color(red: 0.086, green: 0.063, blue: 0.039),
+      lockedTitleInk: Color(red: 0.208, green: 0.165, blue: 0.106),
+      metaInk: Color(red: 0.176, green: 0.137, blue: 0.086),
+      baseMetaInk: Color(red: 0.376, green: 0.125, blue: 0.016),
+      winInk: Color(red: 0.020, green: 0.275, blue: 0.110),
+      loseInk: Color(red: 0.486, green: 0.039, blue: 0.039),
+      castPillBackground: Color(red: 0.141, green: 0.098, blue: 0.051),
+      castPillInk: Color(red: 0.996, green: 0.976, blue: 0.918),
+      hubOuterFill: Color(red: 0.980, green: 0.941, blue: 0.843),
+      hubOuterStroke: Color(red: 0.451, green: 0.306, blue: 0.055),
+      hubInnerFill: Color(red: 0.965, green: 0.922, blue: 0.816),
+      hubInnerStroke: Color(red: 0.451, green: 0.306, blue: 0.055),
+      hubIconInk: Color(red: 0.118, green: 0.082, blue: 0.039),
+      hubHoldInk: Color(red: 0.376, green: 0.125, blue: 0.016),
+      hubSparkleInk: Color(red: 0.420, green: 0.282, blue: 0.047),
+      jewelYouFill: Color(red: 0.525, green: 0.192, blue: 0.024),
+      jewelOppFill: Color(red: 0.071, green: 0.212, blue: 0.620),
+      jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
+      jewelBorder: Color(red: 0.992, green: 0.969, blue: 0.910)
+    )
+
+    public static let gildedOpera = PinwheelStyle(
+      id: StageCatalog.gildedOperaPinwheelId,
+      isDarkDial: true,
+      activeWedgeFill: Color(red: 0.106, green: 0.125, blue: 0.224),
+      baseWedgeFill: Color(red: 0.161, green: 0.141, blue: 0.114),
+      focusedWedgeFill: Color(red: 0.208, green: 0.165, blue: 0.098),
+      lockedWedgeFill: Color(red: 0.071, green: 0.082, blue: 0.153),
+      spokeStroke: Color(red: 0.784, green: 0.624, blue: 0.298).opacity(0.65),
+      focusedStroke: Color(red: 0.969, green: 0.808, blue: 0.427),
+      outerRimStroke: Color(red: 0.847, green: 0.678, blue: 0.322),
+      innerFiligreeStroke: Color(red: 0.941, green: 0.788, blue: 0.443).opacity(0.75),
+      activeArcStroke: Color(red: 0.957, green: 0.788, blue: 0.400),
+      activeTitleInk: Color(red: 0.984, green: 0.965, blue: 0.918),
+      lockedTitleInk: Color(red: 0.824, green: 0.816, blue: 0.859),
+      metaInk: Color(red: 0.922, green: 0.886, blue: 0.816),
+      baseMetaInk: Color(red: 0.984, green: 0.875, blue: 0.588),
+      winInk: Color(red: 0.643, green: 0.965, blue: 0.773),
+      loseInk: Color(red: 1.000, green: 0.796, blue: 0.784),
+      castPillBackground: Color(red: 0.941, green: 0.792, blue: 0.435),
+      castPillInk: Color(red: 0.055, green: 0.063, blue: 0.106),
+      hubOuterFill: Color(red: 0.094, green: 0.110, blue: 0.196),
+      hubOuterStroke: Color(red: 0.886, green: 0.725, blue: 0.353),
+      hubInnerFill: Color(red: 0.157, green: 0.133, blue: 0.106),
+      hubInnerStroke: Color(red: 0.941, green: 0.784, blue: 0.412),
+      hubIconInk: Color(red: 0.984, green: 0.965, blue: 0.918),
+      hubHoldInk: Color(red: 0.984, green: 0.875, blue: 0.588),
+      hubSparkleInk: Color(red: 0.969, green: 0.835, blue: 0.494),
+      jewelYouFill: Color(red: 0.922, green: 0.737, blue: 0.337),
+      jewelOppFill: Color(red: 0.541, green: 0.745, blue: 1.000),
+      jewelInk: Color(red: 0.055, green: 0.063, blue: 0.106),
+      jewelBorder: Color(red: 0.106, green: 0.125, blue: 0.224)
+    )
   }
 
   public struct Typography: Equatable, Sendable {
@@ -646,23 +1088,82 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
   }
 
   public let palette: Palette
+  public let pinwheel: PinwheelStyle
   public let typography: Typography
   public let metrics: Metrics
+  public let isDarkChrome: Bool
   public let debateArena: DebateArenaMetrics
+
+  public init(
+    palette: Palette,
+    pinwheel: PinwheelStyle = .classicVellum,
+    typography: Typography = .editorial,
+    metrics: Metrics = .standard,
+    isDarkChrome: Bool = false,
+    debateArena: DebateArenaMetrics = .hangingLinenSign
+  ) {
+    self.palette = palette
+    self.pinwheel = pinwheel
+    self.typography = typography
+    self.metrics = metrics
+    self.isDarkChrome = isDarkChrome
+    self.debateArena = debateArena
+  }
 
   public static let lightSurreal = SurrealpolitikTheme(
     palette: .lightSurrealTheater,
+    pinwheel: .classicVellum,
     typography: .editorial,
     metrics: .standard,
-    debateArena: .frostedEditorial
+    isDarkChrome: false,
+    debateArena: .hangingLinenSign
   )
 
   /// Returns a theme copy applying an alternate debate arena preset (used for staging presets).
   public func withDebateArena(_ arena: DebateArenaMetrics) -> SurrealpolitikTheme {
     SurrealpolitikTheme(
       palette: palette,
+      pinwheel: pinwheel,
       typography: typography,
       metrics: metrics,
+      isDarkChrome: isDarkChrome,
+      debateArena: arena
+    )
+  }
+
+  /// Resolves the complete injectable theme (UI Chrome palette, independent Pinwheel finish, and
+  /// customizable Debate Proscenium Curtain palette) from any player's 5-slot `StageLook`.
+  public static func resolve(for stageLook: StageLook) -> SurrealpolitikTheme {
+    let chrome = stageLook.resolvedChromeForRendering
+    let palette: Palette =
+      switch chrome.id {
+      case StageCatalog.parchmentGildedChromeId: .parchmentGildedTheater
+      case StageCatalog.velvetPlaybillChromeId: .velvetPlaybillTheater
+      default: .lightSurrealTheater
+      }
+
+    let pinwheel: PinwheelStyle =
+      switch stageLook.resolvedPinwheelForRendering.id {
+      case StageCatalog.brassFiligreePinwheelId: .brassFiligree
+      case StageCatalog.gildedOperaPinwheelId: .gildedOpera
+      default: .classicVellum
+      }
+
+    let curtainPalette: DebateCurtainPalette =
+      switch chrome.id {
+      case StageCatalog.parchmentGildedChromeId: .gildedParchment
+      case StageCatalog.velvetPlaybillChromeId: .operaCrimson
+      default: .archivalLinen
+      }
+
+    let arena = DebateArenaMetrics.hangingLinenSign.withCurtainPalette(curtainPalette)
+
+    return SurrealpolitikTheme(
+      palette: palette,
+      pinwheel: pinwheel,
+      typography: .editorial,
+      metrics: .standard,
+      isDarkChrome: chrome.isDarkChrome,
       debateArena: arena
     )
   }
@@ -673,7 +1174,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     switch route {
     case .debate, .reveal, .quiz, .home, .customizer, .result:
       return base
-    case .roadmap, .league:
+    case .roadmap, .league, .passHub:
       return base * 0.85
     }
   }

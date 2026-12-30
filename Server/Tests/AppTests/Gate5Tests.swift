@@ -330,6 +330,7 @@ private struct WiredMatch {
   let p2: Wire
   let p1User: UUID
   let p2User: UUID
+  let stageHostSeat: PlayerSeat
   var reference: Reference
 
   static let p1Look = CandidateLook.boarMagnate
@@ -357,8 +358,11 @@ private struct WiredMatch {
       .joinQueue(
         JoinQueue(bases: CategoryBaseProfile.uniform(.moderate).bases, look: Self.p2Look)),
       seq: 1)
-    _ = try await p1.channel.next("matchFound")
+    guard case .matchFound(let found) = try await p1.channel.next("matchFound") else {
+      throw UnexpectedMessage()
+    }
     _ = try await p2.channel.next("matchFound")
+    stageHostSeat = found.setup.stage?.host == .opponent ? .playerTwo : .playerOne
     matchId = try #require(try await engine.store.findActiveMatch(for: p1User))
     reference = Reference(
       p1: .uniform(p1Base), p2: .uniform(.moderate), schedule: engine.next.schedule)
@@ -693,6 +697,7 @@ struct Interrupted {
   let tokens: [String]
   /// The turn holding seat 1's pick: 0, or 1 after turn 0 was played out.
   let turn: Int
+  let stageHostSeat: PlayerSeat
   var reference: Reference
   var pick: Ideology { turn == 0 ? .liberal : .radical }
 
@@ -731,8 +736,11 @@ struct Interrupted {
     }
 
     let matchId = try #require(envelope.matchId)
+    let stageHostSeat: PlayerSeat =
+      found.setup.stage?.host == .opponent ? .playerTwo : .playerOne
     var interrupted = Interrupted(
-      matchId: matchId, tokens: tokens, turn: turn, reference: reference)
+      matchId: matchId, tokens: tokens, turn: turn, stageHostSeat: stageHostSeat,
+      reference: reference)
     try await a.pick(interrupted.pick, turn: turn, seq: 3)
     _ = try await a.next("moveAccepted")
     try interrupted.reference.apply(
@@ -751,7 +759,10 @@ struct Interrupted {
     return MatchSnapshot(
       setup: WireProjector.setup(
         state: state, seat: seat, yourLook: .boarMagnate, opponentLook: .boarMagnate,
-        yourUsername: yourName, opponentUsername: opponentName),
+        yourUsername: yourName, opponentUsername: opponentName,
+        stage: WireProjector.stage(
+          hostSeat: stageHostSeat, p1Stage: .standardBroadsheet, p2Stage: .standardBroadsheet,
+          viewer: seat)),
       progress: WireProjector.progress(
         state: state, seat: seat,
         timer: WireTurnTimer(
@@ -873,6 +884,37 @@ private final class SlowTakeoverStore: MatchStore {
   }
   func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo? {
     try await base.loadUserQueueInfo(userId: userId)
+  }
+  func loadUserPassLibrary(userId: UUID) async throws -> UserPassLibrary {
+    try await base.loadUserPassLibrary(userId: userId)
+  }
+  func setActivePass(userId: UUID, seasonId: String) async throws -> UserPassLibrary {
+    try await base.setActivePass(userId: userId, seasonId: seasonId)
+  }
+  func grantPassEntitlement(
+    userId: UUID, seasonId: String, ownsPass: Bool, ownsCompletion: Bool
+  ) async throws -> UserPassLibrary {
+    try await base.grantPassEntitlement(
+      userId: userId, seasonId: seasonId, ownsPass: ownsPass, ownsCompletion: ownsCompletion)
+  }
+  func recordVerifiedPurchase(
+    userId: UUID, transaction: VerifiedAppStoreTransaction, seasonId: String, kind: PurchaseKind
+  ) async throws -> UserPassLibrary {
+    try await base.recordVerifiedPurchase(
+      userId: userId, transaction: transaction, seasonId: seasonId, kind: kind)
+  }
+  @discardableResult
+  func applyPurchaseRevocation(
+    transaction: VerifiedAppStoreTransaction, seasonId: String, kind: PurchaseKind, revokedAt: Date
+  ) async throws -> UUID? {
+    try await base.applyPurchaseRevocation(
+      transaction: transaction, seasonId: seasonId, kind: kind, revokedAt: revokedAt)
+  }
+  @discardableResult
+  func applyPurchaseReversal(
+    transaction: VerifiedAppStoreTransaction, seasonId: String, kind: PurchaseKind
+  ) async throws -> UUID? {
+    try await base.applyPurchaseReversal(transaction: transaction, seasonId: seasonId, kind: kind)
   }
   func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date {
     try await base.storeAuthNonce(hash: hash, ttlSeconds: ttlSeconds)
@@ -1098,7 +1140,10 @@ extension PostgresSuite {
           setup: WireProjector.setup(
             state: state, seat: .playerOne, yourLook: WiredMatch.p1Look,
             opponentLook: WiredMatch.p2Look, yourUsername: WiredMatch.p1Username,
-            opponentUsername: WiredMatch.p2Username),
+            opponentUsername: WiredMatch.p2Username,
+            stage: WireProjector.stage(
+              hostSeat: match.stageHostSeat, p1Stage: .standardBroadsheet,
+              p2Stage: .standardBroadsheet, viewer: .playerOne)),
           progress: WireProjector.progress(
             state: state, seat: .playerOne,
             timer: WireTurnTimer(
@@ -1316,7 +1361,9 @@ extension PostgresSuite {
           let client = try await RemotePlayer.connect(server.port, token: player.token)
           #expect(
             try await client.next("hello")
-              == .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false)))
+              == .hello(
+                Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: false))
+          )
         }
       }
     }

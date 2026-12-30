@@ -29,19 +29,25 @@ public struct ClientSeasonStandingEntry: Equatable, Hashable, Sendable {
   public let currentSeasonElo: Int
   public let lifetimeBestElo: Int
   public let matchesPlayed: Int
+  public let look: CandidateLook?
+  public let stageLook: StageLook?
 
   public init(
     rank: Int,
     username: String,
     currentSeasonElo: Int,
     lifetimeBestElo: Int,
-    matchesPlayed: Int
+    matchesPlayed: Int,
+    look: CandidateLook? = nil,
+    stageLook: StageLook? = nil
   ) {
     self.rank = rank
     self.username = username
     self.currentSeasonElo = currentSeasonElo
     self.lifetimeBestElo = lifetimeBestElo
     self.matchesPlayed = matchesPlayed
+    self.look = look
+    self.stageLook = stageLook
   }
 }
 
@@ -104,6 +110,7 @@ public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
   public let isFormerCandidate: Bool
   public let finalElo: Int?
   public let look: CandidateLook?
+  public let stageLook: StageLook?
   public let badge: ClientBadgeTier?
 
   public init(
@@ -112,6 +119,7 @@ public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
     isFormerCandidate: Bool,
     finalElo: Int? = nil,
     look: CandidateLook? = nil,
+    stageLook: StageLook? = nil,
     badge: ClientBadgeTier? = nil
   ) {
     self.rank = rank
@@ -119,6 +127,7 @@ public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
     self.isFormerCandidate = isFormerCandidate
     self.finalElo = finalElo
     self.look = look
+    self.stageLook = stageLook
     self.badge = badge
   }
 }
@@ -283,7 +292,9 @@ extension ClientSeasonStandingEntry {
       username: wire.username,
       currentSeasonElo: wire.currentSeasonElo,
       lifetimeBestElo: wire.lifetimeBestElo,
-      matchesPlayed: wire.matchesPlayed
+      matchesPlayed: wire.matchesPlayed,
+      look: wire.look,
+      stageLook: wire.stageLook
     )
   }
 }
@@ -331,6 +342,7 @@ extension ClientHallOfFameEntry {
       isFormerCandidate: wire.isFormerCandidate,
       finalElo: wire.finalElo,
       look: wire.look,
+      stageLook: wire.stageLook,
       badge: wire.badge.map(ClientBadgeTier.init(wire:))
     )
   }

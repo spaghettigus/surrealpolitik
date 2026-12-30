@@ -11,10 +11,16 @@ public struct RoomSeats: Sendable {
   public var p2Look: CandidateLook
   public var p1Username: String?
   public var p2Username: String?
+  public var stageHostSeat: PlayerSeat?
+  public var p1StageLook: StageLook
+  public var p2StageLook: StageLook
 
   public init(
     p1UserId: UUID?, p2UserId: UUID?, p1Look: CandidateLook, p2Look: CandidateLook,
-    p1Username: String? = nil, p2Username: String? = nil
+    p1Username: String? = nil, p2Username: String? = nil,
+    stageHostSeat: PlayerSeat? = nil,
+    p1StageLook: StageLook = .standardBroadsheet,
+    p2StageLook: StageLook = .standardBroadsheet
   ) {
     self.p1UserId = p1UserId
     self.p2UserId = p2UserId
@@ -22,6 +28,9 @@ public struct RoomSeats: Sendable {
     self.p2Look = p2Look
     self.p1Username = p1Username
     self.p2Username = p2Username
+    self.stageHostSeat = stageHostSeat
+    self.p1StageLook = p1StageLook
+    self.p2StageLook = p2StageLook
   }
 
   func seat(of userId: UUID) -> PlayerSeat? {
@@ -522,11 +531,20 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
   }
 
   private func setup(for seat: PlayerSeat) -> WireMatchSetup {
-    WireProjector.setup(
+    let stage = seats.stageHostSeat.map { hostSeat in
+      WireProjector.stage(
+        hostSeat: hostSeat,
+        p1Stage: seats.p1StageLook,
+        p2Stage: seats.p2StageLook,
+        viewer: seat
+      )
+    }
+    return WireProjector.setup(
       state: state, seat: seat, yourLook: seats.look(for: seat),
       opponentLook: seats.look(for: seat.opponent),
       yourUsername: seats.username(for: seat),
-      opponentUsername: seats.username(for: seat.opponent))
+      opponentUsername: seats.username(for: seat.opponent),
+      stage: stage)
   }
 
   private func progress(for seat: PlayerSeat, _ timer: WireTurnTimer?) -> WireMatchProgress {

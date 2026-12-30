@@ -5,13 +5,15 @@ import SwiftUI
 /// across all 5 ideologies to calibrate the player's per-category 2× bases through `GameCore`.
 public struct AlignmentQuizView: View {
   public let model: MatchFlowModel
+  public let isActive: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  public init(model: MatchFlowModel) {
+  public init(model: MatchFlowModel, isActive: Bool = true) {
     self.model = model
+    self.isActive = isActive
   }
 
   public var body: some View {
@@ -21,13 +23,16 @@ public struct AlignmentQuizView: View {
       let isCompactSE = h < 700 || w < 380
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
+      let activeStageLook = model.playerStageLook
 
       ZStack(alignment: .top) {
         TheaterStageBackdrop(
           route: .quiz,
           showBoardFloor: false,
           dimmed: false,
-          spotlightSide: .centerSolo
+          spotlightSide: .centerSolo,
+          stageLook: activeStageLook,
+          isActive: isActive
         )
 
         VStack(spacing: 0) {
@@ -44,14 +49,19 @@ public struct AlignmentQuizView: View {
             ZStack(alignment: .bottom) {
               StageFloorBand(
                 height: isRegular ? 52 : 30,
-                horizontalInset: theme.curtainWidth(for: .quiz, containerWidth: w)
+                horizontalInset: theme.curtainWidth(for: .quiz, containerWidth: w),
+                stageThemeId: activeStageLook.resolvedThemeForRendering.id,
+                isFootlightsEnabled: activeStageLook.resolvedLightingForRendering.id
+                  == StageCatalog.gildedFootlightsId
               )
 
               AvatarView(
                 look: model.playerLook,
                 pose: model.playerPose,
                 mirrored: true,
-                shoutTriggerCount: model.playerShoutCount
+                gaze: .pinwheel,
+                shoutTriggerCount: model.playerShoutCount,
+                isActive: isActive
               )
               .frame(height: avatarH)
               .padding(.bottom, isRegular ? 10 : 2)

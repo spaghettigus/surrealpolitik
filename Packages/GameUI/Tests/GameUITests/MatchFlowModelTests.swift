@@ -1,7 +1,9 @@
 import Foundation
 import GameCore
 import GameUI
+import SwiftUI
 import Testing
+import UIKit
 
 @MainActor
 @Suite("V2 MatchFlowModel")
@@ -122,7 +124,7 @@ struct MatchFlowModelTests {
   func invalidLookPreservedAndErrorsSurvive() throws {
     let store = InMemoryCandidateProfileStore()
     var invalidLook = CandidateLook.boarMagnate
-    invalidLook.accessory = "mystery_monocle_v99"
+    invalidLook.hat = "mystery_monocle_v99"
     try store.saveLook(invalidLook, accountKey: ProfileAccountKey.guest)
     var customMap = CategoryBaseProfile.defaultSurrealProfile.bases
     customMap[.monetarySurrealism] = .reactionary
@@ -136,7 +138,7 @@ struct MatchFlowModelTests {
     )
 
     #expect(!model.playerLook.isValid)
-    #expect(model.playerLook.accessory == "mystery_monocle_v99")
+    #expect(model.playerLook.hat == "mystery_monocle_v99")
     #expect(model.playerBases.base(for: .monetarySurrealism) == .reactionary)
     #expect(model.errorMessage != nil)
 
@@ -221,8 +223,10 @@ struct MatchFlowModelTests {
     }
   }
 
-  @Test("Wardrobe customizer persists archetype, accessory, and silk tint")
-  func customizerPersistsLook() throws {
+  @Test(
+    "Wardrobe Option A persists free 9-slot mixes, previews Pass #1 live, and reverts locked preview on Done"
+  )
+  func customizerPersistsLookAndHandlesPassPreview() throws {
     let store = InMemoryCandidateProfileStore()
     let model = MatchFlowModel(
       seed: 7,
@@ -231,16 +235,76 @@ struct MatchFlowModelTests {
     )
 
     model.openCustomizer()
-    model.selectArchetype(face: "octopus")
-    model.selectAccessory("top_hat")
-    model.selectAccessoryColor("cobalt")
+    model.selectPart("octopus", for: .head)
+    model.selectPart("tentacles", for: .arms)
+    model.selectPart("talons", for: .legs)
+    model.selectPart("carnation", for: .lapel)
+    model.selectSilkColor("cobalt")
+    #expect(!model.isPreviewingLockedPassItems)
+
+    // Audition Pass #1 items live on stage without polluting owned playerLook
+    model.selectPart("gilded_fez", for: .hat)
+    model.selectPart("cat_eye", for: .glasses)
+    #expect(model.isPreviewingLockedPassItems)
+    #expect(model.previewedLockedPassItems.count == 2)
+    #expect(model.activeWardrobeLook.hat == "gilded_fez")
+    #expect(model.activeWardrobeLook.glasses == "cat_eye")
+    #expect(model.playerLook.hat == "top_hat")
+    #expect(model.playerLook.glasses == "none")
+
+    // Picking a free base item during a Pass preview updates BOTH owned playerLook AND live preview
+    model.selectPart("pistons", for: .legs)
+    model.selectSilkColor("emerald")
+    #expect(model.playerLook.legs == "pistons")
+    #expect(model.activeWardrobeLook.legs == "pistons")
+    #expect(model.activeWardrobeLook.silkColor == "emerald")
+    #expect(model.activeWardrobeLook.hat == "gilded_fez")
+    #expect(model.isPreviewingLockedPassItems)
+
+    // Explicit Revert restores owned look on stage immediately without losing the free picks
+    model.revertLockedWardrobePreview()
+    #expect(!model.isPreviewingLockedPassItems)
+    #expect(model.activeWardrobeLook.hat == "top_hat")
+    #expect(model.activeWardrobeLook.glasses == "none")
+    #expect(model.activeWardrobeLook.legs == "pistons")
+
+    // Custom per-element coloring clamps via TintGamut and persists across slots
+    model.selectSlotColor(0x00FF00, for: .head)  // raw neon green -> clamped into TintGamut!
+    let clampedHead = try #require(model.playerLook.tintRGB(for: .head))
+    #expect(TintGamut.isAllowed(clampedHead))
+    #expect(clampedHead != 0x00FF00)
+    model.selectSlotColor(0x993440, for: .outfit)
+    #expect(model.playerLook.tintRGB(for: .outfit) == 0x993440)
+
+    // Auditioning a Season 1 Dance emote previews live (.dancing pose) without overwriting saved dance
+    model.selectEmote("charleston", for: .dance)
+    #expect(model.customizerPreviewPose == .dancing)
+    #expect(model.isPreviewingLockedPassItems)
+    #expect(model.activeWardrobeLook.dance == "charleston")
+    #expect(model.playerLook.dance == "gentle_sway")
+
+    // Re-enter Pass preview, cycle pose, and verify Done reverts locked items & emotes while saving owned mix & colors
+    model.selectPart("gilded_fez", for: .hat)
+    #expect(model.isPreviewingLockedPassItems)
+    model.setCustomizerPreviewPose(.idle)
+    model.cycleCustomizerPreviewPose()
+    #expect(model.customizerPreviewPose == .speaking)
+
     model.closeCustomizer()
 
     #expect(model.screen == .home)
+    #expect(!model.isPreviewingLockedPassItems)
     let persisted = try store.loadLook(accountKey: ProfileAccountKey.guest)
-    #expect(persisted?.face == "octopus")
-    #expect(persisted?.accessory == "top_hat")
-    #expect(persisted?.accessoryColor == "cobalt")
+    #expect(persisted?.head == "octopus")
+    #expect(persisted?.arms == "tentacles")
+    #expect(persisted?.legs == "pistons")
+    #expect(persisted?.lapel == "carnation")
+    #expect(persisted?.hat == "top_hat")
+    #expect(persisted?.glasses == "none")
+    #expect(persisted?.silkColor == "emerald")
+    #expect(persisted?.dance == "gentle_sway")
+    #expect(persisted?.tintRGB(for: .outfit) == 0x993440)
+    #expect(persisted?.tintRGB(for: .head) == clampedHead)
   }
 
   @Test(
@@ -454,5 +518,135 @@ struct MatchFlowModelTests {
     #expect(model.revealTitle == "Tie: Deadlock (0.0)")
     #expect(model.revealSubtitle == "Both lecterns missed the bell.")
     #expect(model.revealPunchline?.line.lowercased().contains("silent") == true)
+  }
+
+  @Test("Debate curtains, custom tints, and 5-shade pinwheels meet strict WCAG AAA (>= 7.0:1)")
+  func debateCurtainsAndPinwheelsMeetWCAGAAA() {
+    func relativeLuminance(_ color: SwiftUI.Color) -> Double {
+      var r: CGFloat = 0
+      var g: CGFloat = 0
+      var b: CGFloat = 0
+      var a: CGFloat = 0
+      UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+      return DebateCurtainPalette.relativeLuminance(
+        red: Double(r), green: Double(g), blue: Double(b)
+      )
+    }
+
+    func contrastRatio(_ fg: SwiftUI.Color, on bg: SwiftUI.Color) -> Double {
+      let l1 = relativeLuminance(fg)
+      let l2 = relativeLuminance(bg)
+      return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+    }
+
+    let curtainPalettes: [(String, DebateCurtainPalette)] = [
+      ("archivalLinen", .archivalLinen),
+      ("gildedParchment", .gildedParchment),
+      ("operaCrimson", .operaCrimson),
+      ("parlorEmerald", .parlorEmerald),
+      ("midnightCobalt", .midnightCobalt),
+      (
+        "customBrightRedDark",
+        .tinted(id: "brightRed", red: 1.0, green: 0.15, blue: 0.15, isDarkFabric: true)
+      ),
+      (
+        "customBrightMintDark",
+        .tinted(id: "brightMint", red: 0.25, green: 0.95, blue: 0.65, isDarkFabric: true)
+      ),
+      (
+        "customMidGreyLight",
+        .tinted(id: "midGrey", red: 0.45, green: 0.45, blue: 0.48, isDarkFabric: false)
+      ),
+      ("customTintGamutGold", .fromRGB(AccessoryPalette.gold.rgb, id: "gamutGold")),
+      ("customTintGamutPlum", .fromRGB(AccessoryPalette.plum.rgb, id: "gamutPlum")),
+      ("customTintGamutIvory", .fromRGB(AccessoryPalette.ivory.rgb, id: "gamutIvory")),
+    ]
+
+    for (name, p) in curtainPalettes {
+      let worstSurface = p.isDarkFabric ? p.fabricHighlight : p.fabricPleat
+      for (surfaceName, bg) in [("base", p.fabricBase), ("worstFold", worstSurface)] {
+        #expect(
+          contrastRatio(p.inkPrimary, on: bg) >= 7.0,
+          "\(name) inkPrimary on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkSecondary, on: bg) >= 7.0,
+          "\(name) inkSecondary on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkMuted, on: bg) >= 7.0,
+          "\(name) inkMuted on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkOrnament, on: bg) >= 7.0,
+          "\(name) inkOrnament on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkAccent, on: bg) >= 7.0,
+          "\(name) inkAccent on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkError, on: bg) >= 7.0,
+          "\(name) inkError on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkWin, on: bg) >= 7.0,
+          "\(name) inkWin on \(surfaceName)")
+      }
+      #expect(contrastRatio(p.ctaInk, on: p.ctaStart) >= 7.0, "\(name) ctaInk on ctaStart")
+      #expect(contrastRatio(p.ctaInk, on: p.ctaEnd) >= 7.0, "\(name) ctaInk on ctaEnd")
+    }
+
+    // Verify every 5-shade lithograph wedge across all 3 PinwheelStyle finishes meets AAA >= 7.0:1
+    let pinwheelFinishes:
+      [(String, SurrealpolitikTheme.Palette, SurrealpolitikTheme.PinwheelStyle)] = [
+        ("classicVellum", .lightSurrealTheater, .classicVellum),
+        ("brassFiligree", .parchmentGildedTheater, .brassFiligree),
+        ("gildedOpera", .velvetPlaybillTheater, .gildedOpera),
+      ]
+    for (name, palette, pw) in pinwheelFinishes {
+      for ideology in Ideology.allCases {
+        let activeFill = palette.ideologySliceFill(
+          for: ideology, state: .active, isDarkDial: pw.isDarkDial)
+        let focusedFill = palette.ideologySliceFill(
+          for: ideology, state: .focused, isDarkDial: pw.isDarkDial)
+        let lockedFill = palette.ideologySliceFill(
+          for: ideology, state: .locked, isDarkDial: pw.isDarkDial)
+
+        #expect(
+          contrastRatio(pw.activeTitleInk, on: activeFill) >= 7.0,
+          "\(name) \(ideology) activeTitleInk")
+        #expect(
+          contrastRatio(pw.activeTitleInk, on: focusedFill) >= 7.0,
+          "\(name) \(ideology) focusedTitleInk")
+        #expect(
+          contrastRatio(pw.lockedTitleInk, on: lockedFill) >= 7.0,
+          "\(name) \(ideology) lockedTitleInk")
+        #expect(
+          contrastRatio(pw.metaInk, on: activeFill) >= 7.0,
+          "\(name) \(ideology) metaInk")
+        #expect(
+          contrastRatio(pw.baseMetaInk, on: activeFill) >= 7.0,
+          "\(name) \(ideology) baseMetaInk")
+        #expect(
+          contrastRatio(pw.winInk, on: activeFill) >= 7.0,
+          "\(name) \(ideology) winInk")
+        #expect(
+          contrastRatio(pw.loseInk, on: activeFill) >= 7.0,
+          "\(name) \(ideology) loseInk")
+      }
+      #expect(
+        contrastRatio(pw.castPillInk, on: pw.castPillBackground) >= 7.0,
+        "\(name) castPill")
+      #expect(
+        contrastRatio(pw.jewelInk, on: pw.jewelYouFill) >= 7.0,
+        "\(name) jewelYou")
+      #expect(
+        contrastRatio(pw.jewelInk, on: pw.jewelOppFill) >= 7.0,
+        "\(name) jewelOpp")
+    }
+
+    // Verify 5-slot StageLook theme resolution defaults to Concept B hangingSign with matching curtains
+    let broadsheetTheme = SurrealpolitikTheme.resolve(for: .standardBroadsheet)
+    #expect(broadsheetTheme.debateArena.topPresentation == .hangingSign)
+    #expect(broadsheetTheme.debateArena.curtainPalette == .archivalLinen)
+
+    let operaTheme = SurrealpolitikTheme.resolve(for: .midnightGrandOpera)
+    #expect(operaTheme.debateArena.topPresentation == .hangingSign)
+    #expect(operaTheme.debateArena.curtainPalette == .operaCrimson)
   }
 }

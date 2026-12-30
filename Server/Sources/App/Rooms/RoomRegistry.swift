@@ -41,15 +41,18 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
   public func createRoom(
     schedule: TopicSchedule, playerOne: NewMatchPlayer, playerTwo: NewMatchPlayer,
     looks: (CandidateLook, CandidateLook),
-    channels: (any OutboundChannel, any OutboundChannel)
+    channels: (any OutboundChannel, any OutboundChannel),
+    stageHostSeat: PlayerSeat? = nil,
+    stageLooks: (StageLook, StageLook) = (.standardBroadsheet, .standardBroadsheet)
   ) async throws -> Room {
     let input = NewMatchInput(
       matchId: UUID(), ownerInstance: instanceId, rules: .standardOnline, schedule: schedule,
-      playerOne: playerOne, playerTwo: playerTwo, introMs: config.introMs,
-      revealMs: config.revealMs, graceMs: config.graceMs)
+      playerOne: playerOne, playerTwo: playerTwo, stageHostSeat: stageHostSeat,
+      introMs: config.introMs, revealMs: config.revealMs, graceMs: config.graceMs)
     let seats = RoomSeats(
       p1UserId: playerOne.userId, p2UserId: playerTwo.userId, p1Look: looks.0, p2Look: looks.1,
-      p1Username: playerOne.username, p2Username: playerTwo.username)
+      p1Username: playerOne.username, p2Username: playerTwo.username,
+      stageHostSeat: stageHostSeat, p1StageLook: stageLooks.0, p2StageLook: stageLooks.1)
     return try await run(input.matchId) { [self] in
       let created = try await store.createMatch(input)
       let room = try makeRoom(
@@ -133,7 +136,10 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
     return RoomSeats(
       p1UserId: first?.userId, p2UserId: second?.userId,
       p1Look: first?.look ?? .boarMagnate, p2Look: second?.look ?? .vultureSenator,
-      p1Username: first?.username, p2Username: second?.username)
+      p1Username: first?.username, p2Username: second?.username,
+      stageHostSeat: bundle.stageHostSeat,
+      p1StageLook: first?.stageLook ?? .standardBroadsheet,
+      p2StageLook: second?.stageLook ?? .standardBroadsheet)
   }
 
   public func roomFinished(_ matchId: UUID) {

@@ -1,15 +1,13 @@
 import GameCore
 import SwiftUI
 
-/// Production Option 1 Clean 5-Wedge Brass Pinwheel.
-/// - Top 3 slices (10:00, 12:00 anchor, 2:00) are active in luminous warm ivory.
-/// - Bottom 2 slices (4:30, 7:30) are locked in flat matte stone with a small lock icon.
-/// - Upright outer-rim jewels mark `★ YOU 2×` (Gold), `★ OPP 2×` (Cobalt), or split `★ BOTH 2×`.
-/// - Neutral Idle displays `Win +2` / `Win +1`; focusing an active wedge turns it Gold with the
-///   sole solid `CAST +N` button and shows crisp Emerald `✓ Win` / Crimson `✕ Lose` across the
-///   other 4 wedges (zero pill soup!).
-/// - Uses exact polar centroid buttons (for crisp VoiceOver & UI-test geometry) PLUS full-wedge
-///   polar hit testing so tapping anywhere inside a wedge responds immediately.
+/// Production 5-Wedge Brass Pinwheel with 40-tick engraved brass bezel, 5-shade lithograph ideology
+/// washes, mechanical shutter-plate locked hatching, and full 3-finish `PinwheelStyle` theming.
+/// - Top 3 slices (10:00, 12:00 anchor, 2:00) are active in distinct lithograph washes (daylight or nocturnal).
+/// - Bottom 2 slices (4:30, 7:30) are locked with subtle mechanical cross-hatching and lock icon.
+/// - Asymmetric framing hugs the non-clickable bottom arc tightly above the bottom safe area.
+/// - Uses exact 44x44 polar centroid buttons (for crisp VoiceOver & UI-test geometry) PLUS full-wedge
+///   polar hit testing so tapping anywhere inside an active wedge responds immediately.
 public struct BrassPinwheelView: View {
   public let anchor: Ideology
   public let playerBase: Ideology
@@ -81,6 +79,7 @@ public struct BrassPinwheelView: View {
   public var body: some View {
     let radius = diameter * 0.5
     let hubDiameter = diameter * 0.24
+    let isDarkDial = theme.pinwheel.isDarkDial
     // Asymmetric framing hugs the non-clickable bottom arc tightly above the bottom safe area,
     // while preserving crisp clearance for the 12:00 YOU 2x jewel and bottom brass bezel on SE.
     let topPad: CGFloat = 24
@@ -89,7 +88,7 @@ public struct BrassPinwheelView: View {
     let centerYOffset = (topPad - bottomPad) * 0.5
 
     ZStack {
-      // 1. Heirloom 1920s Brass Bezel + 5-Wedge Lithograph Newsprint Disc
+      // 1. Heirloom 1920s Brass Bezel + 5-Wedge Lithograph Disc
       ZStack {
         // Burnished antique brass outer bezel with 40 engraved mechanical ticks
         Circle()
@@ -108,16 +107,17 @@ public struct BrassPinwheelView: View {
             )
           )
           .frame(width: diameter + 10, height: diameter + 10)
-          .shadow(color: .black.opacity(0.18), radius: 7, y: 3)
+          .shadow(color: .black.opacity(isDarkDial ? 0.34 : 0.18), radius: 7, y: 3)
 
         Circle()
-          .stroke(theme.palette.inkPrimary.opacity(0.75), lineWidth: 1.2)
+          .stroke(theme.pinwheel.outerRimStroke, lineWidth: 1.2)
           .frame(width: diameter + 10, height: diameter + 10)
 
         Canvas { ctx, size in
           let c = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
           let rOuter = (diameter + 9) * 0.5
           let rInner = (diameter + 1) * 0.5
+          let tickInk = isDarkDial ? theme.pinwheel.hubOuterFill : theme.palette.inkPrimary
           for i in 0..<40 {
             let angle = (Double(i) * 9.0) * .pi / 180.0
             let isMajor = i.isMultiple(of: 8)
@@ -136,7 +136,7 @@ public struct BrassPinwheelView: View {
             )
             ctx.stroke(
               tick,
-              with: .color(theme.palette.inkPrimary.opacity(isMajor ? 0.65 : 0.32)),
+              with: .color(tickInk.opacity(isMajor ? 0.65 : 0.32)),
               lineWidth: isMajor ? 1.4 : 0.8
             )
           }
@@ -145,27 +145,34 @@ public struct BrassPinwheelView: View {
         .allowsHitTesting(false)
 
         ForEach(slots) { slot in
-          wedgeVisual(for: slot)
+          wedgeVisual(for: slot, isDarkDial: isDarkDial)
         }
 
-        // Subtle archival newsprint grain across the entire pinwheel disc
-        if let grain = BroadsheetArtAsset.image(for: .cottonPaperGrain) {
+        // Subtle archival newsprint grain across daylight pinwheel finishes
+        if !isDarkDial, let grain = StageArtAsset.image(for: .cottonPaperGrain) {
           Image(uiImage: grain)
             .resizable(resizingMode: .tile)
-            .opacity(theme.palette.paperGrainOpacity * 0.72)
+            .opacity(max(0.14, theme.palette.paperGrainOpacity * 0.72))
             .clipShape(Circle())
             .frame(width: diameter, height: diameter)
             .allowsHitTesting(false)
         }
 
         Circle()
-          .stroke(theme.palette.inkPrimary.opacity(0.75), lineWidth: 1.5)
+          .stroke(theme.pinwheel.outerRimStroke, lineWidth: 1.4)
+          .frame(width: diameter, height: diameter)
+
+        Circle()
+          .inset(by: 3)
+          .stroke(theme.pinwheel.innerFiligreeStroke, lineWidth: 0.75)
           .frame(width: diameter, height: diameter)
 
         ActiveTopArcShape()
           .stroke(
-            isEnabled ? theme.palette.inkPrimary : theme.palette.inkMuted.opacity(0.55),
-            style: StrokeStyle(lineWidth: 3.8, lineCap: .round)
+            isEnabled
+              ? theme.pinwheel.activeArcStroke
+              : theme.pinwheel.lockedTitleInk.opacity(0.60),
+            style: StrokeStyle(lineWidth: 3.6, lineCap: .round)
           )
           .frame(width: diameter + 2, height: diameter + 2)
       }
@@ -200,7 +207,7 @@ public struct BrassPinwheelView: View {
       ForEach(slots) { slot in
         if let jewel = jewelKind(for: slot.ideology) {
           outerRimJewel(kind: jewel, slot: slot, radius: radius)
-            .opacity(isEnabled ? 1.0 : 0.72)
+            .opacity(isEnabled ? 1.0 : 0.74)
             .offset(y: centerYOffset)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -236,7 +243,7 @@ public struct BrassPinwheelView: View {
 
   // MARK: - Wedge Visual & Centroid Button
 
-  private func wedgeVisual(for slot: SliceSlot) -> some View {
+  private func wedgeVisual(for slot: SliceSlot, isDarkDial: Bool) -> some View {
     let isFocused = focused == slot.ideology
     let isLockedIn = lockedInPick == slot.ideology
     let isInactiveWheel = !isEnabled && !isLockedIn
@@ -255,8 +262,15 @@ public struct BrassPinwheelView: View {
         .active
       }
 
-    let fillColor = theme.palette.ideologySliceFill(for: slot.ideology, state: tintState)
-    let accentStroke = theme.palette.ideologySliceAccent(for: slot.ideology)
+    let fillColor = theme.palette.ideologySliceFill(
+      for: slot.ideology,
+      state: tintState,
+      isDarkDial: isDarkDial
+    )
+    let accentStroke = theme.palette.ideologySliceAccent(
+      for: slot.ideology,
+      isDarkDial: isDarkDial
+    )
 
     return
       shape
@@ -276,10 +290,17 @@ public struct BrassPinwheelView: View {
               hatch2.addLine(to: CGPoint(x: offset, y: size.height))
               offset += step
             }
+            let hatchInk = isDarkDial ? theme.pinwheel.outerRimStroke : theme.palette.inkPrimary
             ctx.stroke(
-              hatch1, with: .color(theme.palette.inkPrimary.opacity(0.075)), lineWidth: 0.85)
+              hatch1,
+              with: .color(hatchInk.opacity(isDarkDial ? 0.14 : 0.075)),
+              lineWidth: 0.85
+            )
             ctx.stroke(
-              hatch2, with: .color(theme.palette.inkPrimary.opacity(0.035)), lineWidth: 0.65)
+              hatch2,
+              with: .color(hatchInk.opacity(isDarkDial ? 0.07 : 0.035)),
+              lineWidth: 0.65
+            )
           }
           .clipShape(shape)
           .allowsHitTesting(false)
@@ -293,10 +314,8 @@ public struct BrassPinwheelView: View {
       .overlay {
         shape.stroke(
           isFocused || isLockedIn
-            ? theme.palette.brassGoldMid
-            : (slot.isActive
-              ? theme.palette.inkSecondary.opacity(0.55)
-              : theme.palette.inkMuted.opacity(0.45)),
+            ? theme.pinwheel.focusedStroke
+            : theme.pinwheel.spokeStroke,
           lineWidth: isFocused || isLockedIn ? 2.0 : 1.1
         )
       }
@@ -339,7 +358,7 @@ public struct BrassPinwheelView: View {
       if !slot.isActive {
         Image(systemName: "lock.fill")
           .font(.system(size: 10, weight: .bold))
-          .foregroundStyle(theme.palette.inkSecondary.opacity(0.75))
+          .foregroundStyle(theme.pinwheel.lockedTitleInk)
       }
 
       Text(slot.ideology.displayName.uppercased())
@@ -347,10 +366,10 @@ public struct BrassPinwheelView: View {
         .tracking(-0.35)
         .foregroundStyle(
           !slot.isActive
-            ? theme.palette.inkSecondary.opacity(0.80)
+            ? theme.pinwheel.lockedTitleInk
             : (isDimmedInactive
-              ? theme.palette.inkPrimary.opacity(0.76)
-              : theme.palette.inkPrimary)
+              ? theme.pinwheel.activeTitleInk.opacity(0.84)
+              : theme.pinwheel.activeTitleInk)
         )
         .lineLimit(1)
         .minimumScaleFactor(0.72)
@@ -363,32 +382,32 @@ public struct BrassPinwheelView: View {
           Text("LOCKED")
         }
         .font(theme.typography.jewelBadge)
-        .foregroundStyle(theme.palette.inkOnDark)
+        .foregroundStyle(theme.pinwheel.jewelInk)
         .lineLimit(1)
         .minimumScaleFactor(0.76)
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
-        .background(theme.palette.youGold, in: Capsule())
+        .background(theme.pinwheel.jewelYouFill, in: Capsule())
       } else if isFocused {
         Text("CAST \(compactWin)")
           .font(theme.typography.jewelBadge)
           .monospacedDigit()
-          .foregroundStyle(theme.palette.inkOnDark)
+          .foregroundStyle(theme.pinwheel.castPillInk)
           .lineLimit(1)
           .minimumScaleFactor(0.76)
           .padding(.horizontal, 10)
           .padding(.vertical, 4.5)
-          .background(theme.palette.hudEspresso, in: Capsule())
+          .background(theme.pinwheel.castPillBackground, in: Capsule())
       } else if let focused {
         if focused.defeats(slot.ideology) {
           Text("✓ Wins")
             .font(.system(size: uniformMetaSize, weight: .bold))
-            .foregroundStyle(theme.palette.winEmerald)
+            .foregroundStyle(theme.pinwheel.winInk)
             .lineLimit(1)
         } else {
           Text("✕ Loses")
             .font(.system(size: uniformMetaSize, weight: .bold))
-            .foregroundStyle(theme.palette.loseCrimson)
+            .foregroundStyle(theme.pinwheel.loseInk)
             .lineLimit(1)
         }
       } else if slot.isActive {
@@ -397,17 +416,17 @@ public struct BrassPinwheelView: View {
           .monospacedDigit()
           .foregroundStyle(
             !isEnabled
-              ? theme.palette.inkSecondary.opacity(0.68)
+              ? theme.pinwheel.metaInk.opacity(0.82)
               : (slot.ideology == playerBase
-                ? theme.palette.youGoldDeep
-                : theme.palette.inkSecondary)
+                ? theme.pinwheel.baseMetaInk
+                : theme.pinwheel.metaInk)
           )
           .lineLimit(1)
       } else {
         Text("LOCKED")
           .font(.system(size: 8.5, weight: .bold))
           .tracking(0.4)
-          .foregroundStyle(theme.palette.inkSecondary.opacity(0.72))
+          .foregroundStyle(theme.pinwheel.lockedTitleInk)
           .lineLimit(1)
       }
     }
@@ -460,16 +479,16 @@ public struct BrassPinwheelView: View {
             endPoint: .bottomTrailing
           )
         )
-        .overlay(Circle().stroke(theme.palette.inkPrimary.opacity(0.80), lineWidth: 1.5))
-        .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+        .overlay(Circle().stroke(theme.pinwheel.hubOuterStroke, lineWidth: 1.5))
+        .shadow(color: .black.opacity(0.20), radius: 3, y: 1)
 
       Circle()
         .inset(by: 4.5)
-        .fill(theme.palette.vellumElevated)
+        .fill(theme.pinwheel.hubInnerFill)
         .overlay(
           Circle()
             .inset(by: 4.5)
-            .stroke(theme.palette.brassGoldDeep.opacity(0.75), lineWidth: 1.2)
+            .stroke(theme.pinwheel.hubInnerStroke, lineWidth: 1.3)
         )
 
       Group {
@@ -477,19 +496,19 @@ public struct BrassPinwheelView: View {
         case .left:
           Image(systemName: "arrow.clockwise")
             .font(.system(size: diameter * 0.34, weight: .bold))
-            .foregroundStyle(theme.palette.inkPrimary)
+            .foregroundStyle(theme.pinwheel.hubIconInk)
         case .right:
           Image(systemName: "arrow.counterclockwise")
             .font(.system(size: diameter * 0.34, weight: .bold))
-            .foregroundStyle(theme.palette.inkPrimary)
+            .foregroundStyle(theme.pinwheel.hubIconInk)
         case .hold:
           Image(systemName: "scope")
             .font(.system(size: diameter * 0.32, weight: .bold))
-            .foregroundStyle(theme.palette.youGoldDeep)
+            .foregroundStyle(theme.pinwheel.hubHoldInk)
         case nil:
           Image(systemName: "sparkle")
             .font(.system(size: diameter * 0.34, weight: .bold))
-            .foregroundStyle(theme.palette.brassGoldDeep)
+            .foregroundStyle(theme.pinwheel.hubSparkleInk)
         }
       }
     }
@@ -519,8 +538,7 @@ public struct BrassPinwheelView: View {
     radius: CGFloat
   ) -> some View {
     // Anchor top jewel at 12:00 crest, side jewels at upper shoulders, and bottom-locked jewels
-    // along the lower-outer flanks (instead of dangling below the bottom tangent) so the wheel
-    // hugs the bottom safe area tightly with zero clipping.
+    // cleanly outside the lower-outer brass rim so the wheel hugs the bottom safe area with zero overlap.
     let x: CGFloat
     let y: CGFloat
     switch slot.offset {
@@ -546,40 +564,40 @@ public struct BrassPinwheelView: View {
       case .you:
         Text("★ YOU 2×")
           .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkOnDark)
+          .foregroundStyle(theme.pinwheel.jewelInk)
           .padding(.horizontal, 8)
           .padding(.vertical, 3.5)
-          .background(theme.palette.youGold, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.vellumElevated, lineWidth: 2))
+          .background(theme.pinwheel.jewelYouFill, in: Capsule())
+          .overlay(Capsule().stroke(theme.pinwheel.jewelBorder, lineWidth: 2))
           .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
 
       case .opp:
         Text("★ OPP 2×")
           .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkOnDark)
+          .foregroundStyle(theme.pinwheel.jewelInk)
           .padding(.horizontal, 8)
           .padding(.vertical, 3.5)
-          .background(theme.palette.oppCobalt, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.vellumElevated, lineWidth: 2))
+          .background(theme.pinwheel.jewelOppFill, in: Capsule())
+          .overlay(Capsule().stroke(theme.pinwheel.jewelBorder, lineWidth: 2))
           .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
 
       case .both:
         HStack(spacing: 0) {
           Text("★ BOTH")
             .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.inkOnDark)
+            .foregroundStyle(theme.pinwheel.jewelInk)
             .padding(.horizontal, 6.5)
             .padding(.vertical, 3.5)
-            .background(theme.palette.youGold)
+            .background(theme.pinwheel.jewelYouFill)
           Text("2×")
             .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.inkOnDark)
+            .foregroundStyle(theme.pinwheel.jewelInk)
             .padding(.horizontal, 6.5)
             .padding(.vertical, 3.5)
-            .background(theme.palette.oppCobalt)
+            .background(theme.pinwheel.jewelOppFill)
         }
         .clipShape(Capsule())
-        .overlay(Capsule().stroke(theme.palette.vellumElevated, lineWidth: 2))
+        .overlay(Capsule().stroke(theme.pinwheel.jewelBorder, lineWidth: 2))
         .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
       }
     }

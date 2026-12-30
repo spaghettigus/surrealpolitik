@@ -1,10 +1,13 @@
 import GameClient
+import GameCore
 import SwiftUI
 
-/// Seasonal Top 100 Standings tab with unified AA rank seals, sticky Your Standing card
-/// (or 5-pip qualification progress card), and two-column iPad Regular split.
+/// Seasonal Top 100 Standings tab with unified AA rank seals, tappable Candidate Stage Showcases,
+/// sticky Your Standing card (or 5-pip qualification progress card), and two-column iPad Regular split.
 public struct StandingsTabView: View {
   public let model: LeagueViewModel
+  public let playerLook: CandidateLook
+  public let playerStageLook: StageLook
   public let isCompactSE: Bool
   public let isRegular: Bool
 
@@ -12,10 +15,14 @@ public struct StandingsTabView: View {
 
   public init(
     model: LeagueViewModel,
+    playerLook: CandidateLook = .boarMagnate,
+    playerStageLook: StageLook = .standardBroadsheet,
     isCompactSE: Bool,
     isRegular: Bool
   ) {
     self.model = model
+    self.playerLook = playerLook
+    self.playerStageLook = playerStageLook
     self.isCompactSE = isCompactSE
     self.isRegular = isRegular
   }
@@ -98,7 +105,7 @@ public struct StandingsTabView: View {
         ScrollView {
           LazyVStack(spacing: 6) {
             ForEach(leaderboard.entries, id: \.rank) { entry in
-              standingRow(entry)
+              standingRow(entry, seasonId: leaderboard.seasonId)
             }
           }
           .padding(.bottom, 18)
@@ -121,51 +128,67 @@ public struct StandingsTabView: View {
     .accessibilityIdentifier("league.standingsList")
   }
 
-  private func standingRow(_ entry: ClientSeasonStandingEntry) -> some View {
+  private func standingRow(_ entry: ClientSeasonStandingEntry, seasonId: String) -> some View {
     let tier = LeagueViewModel.standingTierLabel(for: entry.rank)
     let eloText = LeagueViewModel.formatElo(entry.currentSeasonElo)
     let peakText = LeagueViewModel.formatElo(entry.lifetimeBestElo)
-    return HStack(spacing: 10) {
-      RankSealBadge(rank: entry.rank)
+    let stageName = entry.stageLook?.resolvedThemeForRendering.shortLabel
+    return Button {
+      model.inspectStanding(entry, seasonId: seasonId)
+    } label: {
+      HStack(spacing: 10) {
+        RankSealBadge(rank: entry.rank)
 
-      VStack(alignment: .leading, spacing: 2) {
-        Text(entry.username)
-          .font(theme.typography.sectionHeader)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.8)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(entry.username)
+            .font(theme.typography.sectionHeader)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
 
-        Text("Peak \(peakText) · \(tier)")
+          Text(
+            stageName.map { "Peak \(peakText) · \($0)" }
+              ?? "Peak \(peakText) · \(tier)"
+          )
           .font(theme.typography.questionDetail)
           .monospacedDigit()
           .foregroundStyle(theme.palette.inkSecondary)
           .lineLimit(1)
           .minimumScaleFactor(0.82)
-      }
+        }
 
-      Spacer(minLength: 4)
+        Spacer(minLength: 4)
 
-      VStack(alignment: .trailing, spacing: 1) {
-        Text(eloText)
-          .font(.system(.headline, design: .serif, weight: .bold))
-          .monospacedDigit()
-          .foregroundStyle(theme.palette.inkPrimary)
-        Text("\(entry.matchesPlayed) rated")
-          .font(.caption2)
-          .monospacedDigit()
+        VStack(alignment: .trailing, spacing: 1) {
+          Text(eloText)
+            .font(.system(.headline, design: .serif, weight: .bold))
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.inkPrimary)
+          Text("\(entry.matchesPlayed) rated")
+            .font(.caption2)
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.inkMuted)
+        }
+
+        Image(systemName: "chevron.right")
+          .font(.caption2.weight(.semibold))
           .foregroundStyle(theme.palette.inkMuted)
+          .accessibilityHidden(true)
       }
+      .padding(.horizontal, 12)
+      .padding(.vertical, isCompactSE ? 8 : 10)
+      .frame(minHeight: theme.metrics.minTapTarget)
+      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
+      .overlay(
+        RoundedRectangle(cornerRadius: 12)
+          .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+      )
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, isCompactSE ? 8 : 10)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
-    .overlay(
-      RoundedRectangle(cornerRadius: 12)
-        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-    )
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("league.standingRow.\(entry.rank)")
     .accessibilityElement(children: .combine)
     .accessibilityLabel(
-      "Rank \(entry.rank), \(entry.username), rating \(eloText), peak \(peakText), \(tier)"
+      "Rank \(entry.rank), \(entry.username), rating \(eloText), peak \(peakText), \(tier), tap to view stage showcase"
     )
   }
 
@@ -175,54 +198,64 @@ public struct StandingsTabView: View {
     let eloText = LeagueViewModel.formatElo(standing.currentSeasonElo)
     let peakText = LeagueViewModel.formatElo(standing.lifetimeBestElo)
     if model.isQualifiedForStandings {
-      // Sticky Burnt Sienna "Your Standing" archival card
-      VStack(alignment: .leading, spacing: 6) {
-        HStack {
-          Text("YOUR STANDING")
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.youGoldDeep)
-          Spacer()
-          Text(standing.rank.map { "RANK #\($0)" } ?? "RANKED")
-            .font(theme.typography.jewelBadge)
-            .monospacedDigit()
-            .foregroundStyle(theme.palette.inkOnDark)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(theme.palette.youGold, in: Capsule())
-        }
-
-        HStack(alignment: .firstTextBaseline) {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(standing.username ?? "Your Candidate")
-              .font(theme.typography.sectionHeader)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-            Text(
-              "Peak \(peakText) · \(standing.matchesPlayed) rated \(standing.matchesPlayed == 1 ? "debate" : "debates")"
-            )
-            .font(theme.typography.questionDetail)
-            .monospacedDigit()
-            .foregroundStyle(theme.palette.inkSecondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.82)
+      // Sticky Burnt Sienna "Your Standing" archival card (tappable to preview your own Stage Showcase)
+      Button {
+        model.inspectYourStanding(
+          standing,
+          seasonId: leaderboard.seasonId,
+          look: playerLook,
+          stageLook: playerStageLook
+        )
+      } label: {
+        VStack(alignment: .leading, spacing: 6) {
+          HStack {
+            Text("YOUR STANDING")
+              .font(theme.typography.jewelBadge)
+              .foregroundStyle(theme.palette.youGoldDeep)
+            Spacer()
+            Text(standing.rank.map { "RANK #\($0)" } ?? "RANKED")
+              .font(theme.typography.jewelBadge)
+              .monospacedDigit()
+              .foregroundStyle(theme.palette.inkOnDark)
+              .padding(.horizontal, 8)
+              .padding(.vertical, 3)
+              .background(theme.palette.youGold, in: Capsule())
           }
 
-          Spacer(minLength: 8)
+          HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(standing.username ?? "Your Candidate")
+                .font(theme.typography.sectionHeader)
+                .foregroundStyle(theme.palette.inkPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+              Text(
+                "Peak \(peakText) · \(standing.matchesPlayed) rated \(standing.matchesPlayed == 1 ? "debate" : "debates")"
+              )
+              .font(theme.typography.questionDetail)
+              .monospacedDigit()
+              .foregroundStyle(theme.palette.inkSecondary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.82)
+            }
 
-          Text(eloText)
-            .font(.system(.title3, design: .serif, weight: .bold))
-            .monospacedDigit()
-            .foregroundStyle(theme.palette.youGoldDeep)
+            Spacer(minLength: 8)
+
+            Text(eloText)
+              .font(.system(.title3, design: .serif, weight: .bold))
+              .monospacedDigit()
+              .foregroundStyle(theme.palette.youGoldDeep)
+          }
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, isCompactSE ? 10 : 12)
+        .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(
+          RoundedRectangle(cornerRadius: 14)
+            .stroke(theme.palette.youGold.opacity(0.65), lineWidth: 1.2)
+        )
       }
-      .padding(.horizontal, 14)
-      .padding(.vertical, isCompactSE ? 10 : 12)
-      .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 14))
-      .overlay(
-        RoundedRectangle(cornerRadius: 14)
-          .stroke(theme.palette.youGold.opacity(0.65), lineWidth: 1.2)
-      )
+      .buttonStyle(.plain)
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("league.yourStandingCard")
     } else {

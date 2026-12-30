@@ -31,7 +31,8 @@ struct GameClientTests {
     try conn.emitServer(
       WireEnvelope(
         matchId: nil, seq: 1,
-        message: .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false)))
+        message: .hello(
+          Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: false)))
     )
     // seq 2: matchFound
     try conn.emitServer(
@@ -81,7 +82,8 @@ struct GameClientTests {
     try conn.emitServer(
       WireEnvelope(
         matchId: nil, seq: 1,
-        message: .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false))))
+        message: .hello(
+          Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: false))))
     let holds: [WireQueueHoldReason?] = [nil, .seasonRollingOver, .unknown, nil]
     for (index, hold) in holds.enumerated() {
       try conn.emitServer(
@@ -325,7 +327,8 @@ struct GameClientTests {
         WireEnvelope(
           matchId: nil,
           seq: 1,
-          message: .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: true))
+          message: .hello(
+            Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: true))
         )
       )
       conn.emitClosed(code: 4001, reason: "roomMoved")
@@ -337,7 +340,8 @@ struct GameClientTests {
       WireEnvelope(
         matchId: nil,
         seq: 1,
-        message: .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: true))
+        message: .hello(
+          Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: true))
       )
     )
     conn3.emitClosed(code: 4001, reason: "roomMoved")
@@ -697,7 +701,8 @@ struct GameClientTests {
       WireEnvelope(
         matchId: nil,
         seq: 1,
-        message: .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false))
+        message: .hello(
+          Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: false))
       )
     )
 
@@ -935,7 +940,8 @@ struct GameClientTests {
       WireEnvelope(
         matchId: nil,
         seq: 1,
-        message: .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false))
+        message: .hello(
+          Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: false))
       )
     )
 
@@ -1096,7 +1102,8 @@ struct GameClientTests {
       WireEnvelope(
         matchId: nil,
         seq: 1,
-        message: .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: true))
+        message: .hello(
+          Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: true))
       )
     )
     try conn.emitServer(

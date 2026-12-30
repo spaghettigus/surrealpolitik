@@ -7,13 +7,19 @@ import SwiftUI
 public struct MatchResultView: View {
   public let model: MatchFlowModel
   public let accountModel: AccountSessionModel?
+  public let isActive: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-  public init(model: MatchFlowModel, accountModel: AccountSessionModel? = nil) {
+  public init(
+    model: MatchFlowModel,
+    accountModel: AccountSessionModel? = nil,
+    isActive: Bool = true
+  ) {
     self.model = model
     self.accountModel = accountModel
+    self.isActive = isActive
   }
 
   public var body: some View {
@@ -23,66 +29,144 @@ public struct MatchResultView: View {
       let isCompactSE = h < 700 || w < 380
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
+      let activeStageLook = model.playerStageLook
+      let matchStage = model.activeMatchStage
+      let canEncore = resultSpotlight == .leftWinner
 
-      ZStack(alignment: .top) {
-        TheaterStageBackdrop(
-          route: .result,
-          showBoardFloor: false,
-          dimmed: false,
-          spotlightSide: resultSpotlight
-        )
-
-        VStack(spacing: 0) {
-          HStack {
-            Text("FINAL TALLY")
-              .font(.system(.subheadline, design: .serif, weight: .bold))
-              .tracking(1.8)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .padding(.horizontal, 14)
-              .frame(minHeight: theme.metrics.minTapTarget)
-              .editorialFloatingPill()
-              .accessibilityAddTraits(.isHeader)
-            Spacer()
-          }
-          .frame(maxWidth: contentMaxW)
-          .padding(.horizontal, 16)
-          .padding(.top, isCompactSE ? 4 : 8)
-          .dynamicTypeSize(...DynamicTypeSize.large)
-
-          GeometryReader { stageProxy in
-            let stageH = stageProxy.size.height
-            let avatarH = min(max(130, stageH - 22), isRegular ? 490 : 325)
-
-            ZStack(alignment: .bottom) {
-              StageFloorBand(
-                height: isRegular ? 56 : (isCompactSE ? 32 : 40),
-                horizontalInset: theme.curtainWidth(for: .result, containerWidth: w)
-              )
-
-              HStack(alignment: .bottom, spacing: -14) {
-                AvatarView(look: model.playerLook, pose: model.playerPose, mirrored: true)
-                  .frame(height: avatarH, alignment: .bottom)
-                AvatarView(look: model.opponentLook, pose: model.opponentPose, mirrored: false)
-                  .frame(height: avatarH, alignment: .bottom)
+      VStack(spacing: 0) {
+        PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
+          Color.clear.frame(width: theme.metrics.minTapTarget, height: 1)
+        } center: {
+          Text("FINAL TALLY")
+            .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
+            .tracking(1.6)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
+        } trailing: {
+          if canEncore {
+            Button {
+              model.toggleVictoryEncore()
+            } label: {
+              HStack(spacing: 4) {
+                Image(systemName: model.isPerformingVictoryEncore ? "sparkles" : "music.note")
+                  .font(.caption2.weight(.bold))
+                Text("Encore")
+                  .font(theme.typography.hudPill)
               }
-              .padding(.bottom, isRegular ? 10 : 4)
+              .foregroundStyle(
+                model.isPerformingVictoryEncore
+                  ? theme.palette.inkOnDark : theme.palette.inkPrimary
+              )
+              .padding(.horizontal, 11)
+              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+              .background(
+                model.isPerformingVictoryEncore
+                  ? theme.palette.hudEspresso : theme.palette.vellumElevated,
+                in: Capsule()
+              )
+              .overlay(
+                Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+              )
             }
-            .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("result.encoreButton")
+            .accessibilityLabel(
+              model.isPerformingVictoryEncore
+                ? "Victory dance encore playing, tap to switch to victory flourish"
+                : "Play equipped victory dance encore"
+            )
+          } else {
+            Color.clear.frame(width: theme.metrics.minTapTarget, height: 1)
+          }
+        }
+        .zIndex(2)
+
+        ZStack(alignment: .top) {
+          TheaterStageBackdrop(
+            route: .result,
+            showBoardFloor: false,
+            dimmed: false,
+            spotlightSide: resultSpotlight,
+            ignoresTopSafeArea: false,
+            stageLook: activeStageLook,
+            isActive: isActive
+          )
+
+          VStack(spacing: 0) {
+            GeometryReader { stageProxy in
+              let stageH = stageProxy.size.height
+              let avatarH = min(max(130, stageH - 22), isRegular ? 490 : 325)
+              let podiumH = max(56, avatarH * 0.30)
+
+              ZStack(alignment: .bottom) {
+                StageFloorBand(
+                  height: isRegular ? 56 : (isCompactSE ? 32 : 40),
+                  horizontalInset: theme.curtainWidth(for: .result, containerWidth: w),
+                  stageThemeId: activeStageLook.resolvedThemeForRendering.id,
+                  isFootlightsEnabled: activeStageLook.resolvedLightingForRendering.id
+                    == StageCatalog.gildedFootlightsId
+                )
+
+                HStack(alignment: .bottom, spacing: isCompactSE ? -22 : -14) {
+                  ZStack(alignment: .bottomLeading) {
+                    AvatarView(
+                      look: model.playerLook,
+                      pose: model.playerPose,
+                      mirrored: true,
+                      gaze: resultSpotlight == .leftWinner
+                        ? .skyward : (resultSpotlight == .rightWinner ? .pinwheel : .opponent),
+                      isActive: isActive
+                    )
+                    .frame(height: avatarH, alignment: .bottom)
+
+                    StagePodiumView(
+                      podiumId: matchStage.yourPodiumId,
+                      height: podiumH
+                    )
+                    .offset(x: isCompactSE ? -10 : -14, y: 2)
+                  }
+
+                  ZStack(alignment: .bottomTrailing) {
+                    AvatarView(
+                      look: model.opponentLook,
+                      pose: model.opponentPose,
+                      mirrored: false,
+                      gaze: resultSpotlight == .rightWinner
+                        ? .skyward : (resultSpotlight == .leftWinner ? .pinwheel : .opponent),
+                      isActive: isActive
+                    )
+                    .frame(height: avatarH, alignment: .bottom)
+
+                    StagePodiumView(
+                      podiumId: matchStage.opponentPodiumId,
+                      height: podiumH
+                    )
+                    .offset(x: isCompactSE ? 10 : 14, y: 2)
+                  }
+                }
+                .padding(.horizontal, isCompactSE ? 14 : 24)
+                .padding(.bottom, isRegular ? 10 : 4)
+              }
+              .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            resultSheet(isCompactSE: isCompactSE)
+              .frame(maxWidth: contentMaxW)
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-          resultSheet(isCompactSE: isCompactSE)
-            .frame(maxWidth: contentMaxW)
+          if let errorMessage = model.errorMessage {
+            SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+              .frame(maxWidth: contentMaxW)
+              .padding(.horizontal, 16)
+              .padding(.top, 8)
+          }
         }
-        .frame(width: w, height: h)
-
-        if let errorMessage = model.errorMessage {
-          SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
-            .frame(maxWidth: contentMaxW)
-            .padding(.horizontal, 16)
-            .padding(.top, isCompactSE ? 58 : 70)
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
+      .frame(width: w, height: h)
     }
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
   }

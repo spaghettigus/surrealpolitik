@@ -1,3 +1,4 @@
+import GameClient
 import GameCore
 import GameUI
 import Testing
@@ -69,7 +70,11 @@ struct LocalMatchDriverTests {
     )
     func board() -> MatchBoard {
       MatchBoard(
-        visibleState: state.visibleState(for: .playerOne), opponentLook: look, opponentName: name)
+        visibleState: state.visibleState(for: .playerOne),
+        opponentLook: look,
+        opponentName: name,
+        stage: ClientMatchStage(host: .you)
+      )
     }
 
     var updates: [MatchUpdate] = [.started(board())]

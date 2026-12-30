@@ -1,18 +1,22 @@
+import GameClient
 import GameCore
 import SwiftUI
 
 /// Non-scrolling Debate & Reveal arena.
-/// A full-height theater stage keeps both candidates 100% stationary between Turn and Reveal
-/// while a frosted translucent editorial tray floats over the lower stage during picks.
+/// A full-height modular theater stage (`StageLook`, dual personal podiums, lighting, and Looney gaze)
+/// keeps both candidates 100% stationary between Turn and Reveal while the top proscenium curtain
+/// expands/drops the question sign and the lower pleated curtain rises and falls over the footlights.
 public struct DebateView: View {
   public let model: MatchFlowModel
+  public let isActive: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  public init(model: MatchFlowModel) {
+  public init(model: MatchFlowModel, isActive: Bool = true) {
     self.model = model
+    self.isActive = isActive
   }
 
   public var body: some View {
@@ -37,10 +41,13 @@ public struct DebateView: View {
       let hasDebateModal =
         model.isShowingRoadmap || model.isShowingForfeitConfirm
         || model.connectionStoppedNotice != nil
+      let matchStage = model.activeMatchStage
+      let activeStageLook = matchStage.activeStageLook
+      let stageActive = isActive && !hasDebateModal
+      let isDarkBackdrop = activeStageLook.resolvedThemeForRendering.isDarkBackdrop
 
-      // Perspective stage floor sweeps across the lower ~43% so candidates stand tall in the upper
-      // stage while their knees, shoes, and oak boards softly ghost through the frosted overlay tray.
-      // Neither height nor vertical position changes between Turn and Reveal (zero jump!).
+      // Full-height modular stage keeps candidates and their personal podiums 100% stationary
+      // across Turn <-> Reveal while the midpoint-translucent lower curtain rises and drops.
       let floorFraction: CGFloat = isRegular ? 0.38 : arena.floorHeightFraction
       let floorH = max(210, h * floorFraction)
       let avatarFraction: CGFloat =
@@ -61,23 +68,25 @@ public struct DebateView: View {
         }
       let avatarH = min(
         max(255, h * avatarFraction),
-        isRegular ? 560 : 410
+        isRegular ? 540 : 400
       )
-      // Explicitly size AvatarView to its 680:880 artboard aspect ratio so two side-by-side
-      // candidates grow dramatically larger instead of getting width-clamped by HStack.
       let avatarW = avatarH * (680.0 / 880.0)
       let avatarOverlap = -avatarW * arena.avatarOverlapFraction
       let avatarBottomPadding = h * standFraction
+      let podiumH = max(62, avatarH * 0.31)
       let isYouWinner = model.lastResolution?.winner == .you
       let isOppWinner = model.lastResolution?.winner == .opponent
 
       ZStack(alignment: .bottom) {
-        // Layer 1: Unified Light Surreal 1920s Theater backdrop
+        // Layer 1: Active-player's 5-slot Modular 1920s Theater backdrop (Broadsheet, Opera, etc.)
         TheaterStageBackdrop(
           route: model.activeRoute,
           showBoardFloor: false,
           dimmed: model.isShowingRoadmap,
-          spotlightSide: spotlightSide
+          spotlightSide: spotlightSide,
+          ignoresTopSafeArea: !hasTopProscenium,
+          stageLook: activeStageLook,
+          isActive: stageActive
         )
 
         // Layer 2: Fixed Full-Height Stage Layer (100% stationary across Turn <-> Reveal)
@@ -85,35 +94,58 @@ public struct DebateView: View {
           StageFloorBand(
             height: floorH,
             horizontalInset: effectiveTheme.curtainWidth(
-              for: model.activeRoute, containerWidth: w)
+              for: model.activeRoute, containerWidth: w),
+            stageThemeId: activeStageLook.resolvedThemeForRendering.id,
+            isFootlightsEnabled: activeStageLook.resolvedLightingForRendering.id
+              == StageCatalog.gildedFootlightsId
           )
 
           ZStack(alignment: .bottom) {
             HStack(alignment: .bottom, spacing: avatarOverlap) {
-              AvatarView(
-                look: model.playerLook,
-                pose: model.playerPose,
-                mirrored: true,
-                shoutTriggerCount: model.playerShoutCount,
-                winTriggerCount: model.playerWinCount,
-                loseTriggerCount: model.playerLoseCount,
-                isActive: !hasDebateModal
-              )
-              .frame(width: avatarW, height: avatarH, alignment: .bottom)
+              ZStack(alignment: .bottomLeading) {
+                AvatarView(
+                  look: model.playerLook,
+                  pose: model.playerPose,
+                  mirrored: true,
+                  gaze: isYouWinner
+                    ? .skyward
+                    : (model.focusedIdeology != nil ? .pinwheel : .opponent),
+                  shoutTriggerCount: model.playerShoutCount,
+                  winTriggerCount: model.playerWinCount,
+                  loseTriggerCount: model.playerLoseCount,
+                  isActive: stageActive
+                )
+                .frame(width: avatarW, height: avatarH, alignment: .bottom)
+
+                StagePodiumView(
+                  podiumId: matchStage.yourPodiumId,
+                  height: podiumH
+                )
+                .offset(x: isCompactSE ? -4 : -8, y: 2)
+              }
               .scaleEffect(isYouWinner ? 1.05 : (isOppWinner ? 0.91 : 1.0), anchor: .bottom)
               .offset(y: isOppWinner ? 10 : 0)
               .zIndex(isYouWinner ? 2 : 1)
 
-              AvatarView(
-                look: model.opponentLook,
-                pose: model.opponentPose,
-                mirrored: false,
-                shoutTriggerCount: model.opponentShoutCount,
-                winTriggerCount: model.opponentWinCount,
-                loseTriggerCount: model.opponentLoseCount,
-                isActive: !hasDebateModal
-              )
-              .frame(width: avatarW, height: avatarH, alignment: .bottom)
+              ZStack(alignment: .bottomTrailing) {
+                AvatarView(
+                  look: model.opponentLook,
+                  pose: model.opponentPose,
+                  mirrored: false,
+                  gaze: isOppWinner ? .skyward : .opponent,
+                  shoutTriggerCount: model.opponentShoutCount,
+                  winTriggerCount: model.opponentWinCount,
+                  loseTriggerCount: model.opponentLoseCount,
+                  isActive: stageActive
+                )
+                .frame(width: avatarW, height: avatarH, alignment: .bottom)
+
+                StagePodiumView(
+                  podiumId: matchStage.opponentPodiumId,
+                  height: podiumH
+                )
+                .offset(x: isCompactSE ? 4 : 8, y: 2)
+              }
               .scaleEffect(isOppWinner ? 1.05 : (isYouWinner ? 0.91 : 1.0), anchor: .bottom)
               .offset(y: isYouWinner ? 10 : 0)
               .zIndex(isOppWinner ? 2 : 1)
@@ -134,7 +166,8 @@ public struct DebateView: View {
               RevealSurrealOverlay(
                 winner: resolution.winner,
                 deltaText: deltaVal,
-                avatarHeight: avatarH * (resolution.winner == .none ? 0.88 : 0.62)
+                avatarHeight: avatarH * (resolution.winner == .none ? 0.88 : 0.62),
+                isDarkBackdrop: isDarkBackdrop
               )
               .offset(x: burstShiftX, y: -12)
               .padding(.bottom, avatarBottomPadding)
@@ -143,7 +176,7 @@ public struct DebateView: View {
           }
           .frame(width: min(w, contentMaxW), height: h, alignment: .bottom)
 
-          // Online stage overlays (compact flanking nameplates + countdown/reconnecting row)
+          // Online stage overlays (single-row flanking nameplates + countdown/locked pill)
           if model.isOnlineMatch {
             onlineStageOverlay(
               stageW: min(w, contentMaxW),
@@ -177,7 +210,7 @@ public struct DebateView: View {
         .disabled(hasDebateModal)
         .accessibilityHidden(hasDebateModal)
 
-        // Top HUD / Expanding Proscenium Curtain Assembly
+        // Layer 3A: Top Proscenium Curtain + Brass-Roped Hanging Sign / Expanding Curtain / Ribbon
         VStack(spacing: 0) {
           if hasTopProscenium {
             TopProsceniumCurtainView(
@@ -205,7 +238,7 @@ public struct DebateView: View {
         .disabled(hasDebateModal)
         .accessibilityHidden(hasDebateModal)
 
-        // Layer 3: Rising/Falling 1920s Theater Debate Curtain / Reveal Curtain + Stage Comic Bubble
+        // Layer 3B: Rising/Falling 1920s Theater Debate Curtain / Reveal Curtain + Stage Comic Bubble
         VStack(spacing: 0) {
           Spacer(minLength: 0)
           if model.isRevealingTurn {
@@ -255,21 +288,21 @@ public struct DebateView: View {
         .disabled(hasDebateModal)
         .accessibilityHidden(hasDebateModal)
 
-        // 4. Floating non-shifting error banner overlay (motion-presence compliant!)
+        // Layer 4: Floating non-shifting error banner overlay (motion-presence compliant!)
         if let errorMessage = model.errorMessage, !hasDebateModal {
           VStack {
             SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
               .frame(maxWidth: contentMaxW)
               .padding(.horizontal, 16)
-              .padding(.top, isCompactSE ? 58 : 70)
+              .padding(.top, isCompactSE ? 64 : 74)
             Spacer(minLength: 0)
           }
           .zIndex(15)
         }
 
-        // 5. Modal matte-cream Topic Roadmap overlay sheet with tap-to-dismiss scrim
+        // Layer 5: Modal Topic Roadmap overlay sheet with tap-to-dismiss scrim
         if model.isShowingRoadmap, let state = model.visibleState {
-          Color.black.opacity(0.001)
+          Color.black.opacity(0.24)
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture { model.closeRoadmap() }
@@ -286,7 +319,7 @@ public struct DebateView: View {
           .zIndex(20)
         }
 
-        // 6. Online Forfeit Confirmation Dialog
+        // Layer 6: Online Forfeit Confirmation Dialog
         if model.isShowingForfeitConfirm {
           ForfeitConfirmDialog(
             onStay: { model.dismissForfeitConfirmation() },
@@ -295,7 +328,7 @@ public struct DebateView: View {
           .zIndex(25)
         }
 
-        // 7. Online Connection Stopped Dialog (explicit Home & Retry)
+        // Layer 7: Online Connection Stopped Dialog (explicit Home & Retry)
         if let stopped = model.connectionStoppedNotice {
           ConnectionStoppedDialog(
             message: stopped.message,
@@ -306,6 +339,7 @@ public struct DebateView: View {
           .zIndex(26)
         }
       }
+      .frame(width: w, height: h)
       .animation(
         reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86),
         value: model.isRevealingTurn
@@ -333,7 +367,7 @@ public struct DebateView: View {
     }
   }
 
-  // MARK: - Top HUD Row
+  // MARK: - Top HUD Row (anchored steadily inside the base level of TopProsceniumCurtainView)
 
   private func topHUDRow(isCompactSE: Bool) -> some View {
     HStack(spacing: isCompactSE ? 6 : 8) {
@@ -365,7 +399,7 @@ public struct DebateView: View {
             .minimumScaleFactor(0.75)
 
           Image(systemName: "chevron.down")
-            .font(.system(size: 10, weight: .bold))
+            .font(.caption2.weight(.bold))
             .foregroundStyle(theme.palette.youGold)
         }
         .padding(.horizontal, isCompactSE ? 9 : 13)
@@ -443,7 +477,7 @@ public struct DebateView: View {
     .accessibilityHidden(true)
   }
 
-  // MARK: - Online Stage Overlays (Nameplates under HUD, Countdown, Reconnect, Opponent Locked)
+  // MARK: - Online Stage Overlays (Single-Row Nameplates, Countdown, Reconnect, Opponent Locked)
 
   private func onlineStageOverlay(
     stageW: CGFloat,
@@ -829,16 +863,22 @@ public struct DebateView: View {
       case .none: .center
       }
 
+    // Speech bubble always uses crisp archival daylight parchment so it reads like a 1920s print comic
+    // over BOTH light Broadsheet and dark Midnight Grand Opera stages (AAA >= 13:1 ink contrast!).
+    let paperTop = DebateCurtainPalette.archivalLinen.fabricHighlight
+    let paperBottom = DebateCurtainPalette.archivalLinen.fabricBase
+    let paperInk = DebateCurtainPalette.archivalLinen.inkPrimary
+    let betrayalInk = DebateCurtainPalette.archivalLinen.inkError
+
     return HStack(spacing: 0) {
       if punchline.speaker == .opponent {
         Spacer(minLength: 24)
       }
 
       VStack(alignment: pointerAlignment, spacing: 0) {
-        // Crisp upward comic speech-bubble tail pointing directly up toward the winning candidate
         if punchline.speaker != .none {
           SpeechBubbleTailShape(pointsLeft: punchline.speaker == .you)
-            .fill(theme.palette.curtainLinenBase.opacity(0.98))
+            .fill(paperTop)
             .overlay(
               SpeechBubbleTailShape(pointsLeft: punchline.speaker == .you)
                 .stroke(borderColor, lineWidth: 1.8)
@@ -857,14 +897,14 @@ public struct DebateView: View {
             Text(tier.badgeLabel)
               .font(typeScale.stampFont)
               .tracking(0.5)
-              .foregroundStyle(theme.palette.loseCrimson)
+              .foregroundStyle(betrayalInk)
               .lineLimit(1)
               .minimumScaleFactor(0.80)
           }
 
           Text("\u{201C}\(punchline.line)\u{201D}")
             .font(typeScale.rebuttalFont)
-            .foregroundStyle(theme.palette.inkPrimary)
+            .foregroundStyle(paperInk)
             .multilineTextAlignment(punchline.speaker == .none ? .center : .leading)
             .lineLimit(3)
             .minimumScaleFactor(0.80)
@@ -873,10 +913,7 @@ public struct DebateView: View {
         .padding(.vertical, isCompactSE ? 8 : 10)
         .background(
           LinearGradient(
-            colors: [
-              theme.palette.vellumElevated.opacity(0.98),
-              theme.palette.curtainLinenBase.opacity(0.96),
-            ],
+            colors: [paperTop, paperBottom],
             startPoint: .top,
             endPoint: .bottom
           ),
@@ -891,7 +928,7 @@ public struct DebateView: View {
             .stroke(theme.palette.brassGoldMid.opacity(0.42), lineWidth: 0.8)
             .padding(3)
         )
-        .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
+        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
       }
       .frame(maxWidth: isCompactSE ? 268 : 316)
 

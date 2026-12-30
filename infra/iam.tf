@@ -25,6 +25,7 @@ resource "google_secret_manager_secret_iam_member" "server_secret_accessor" {
     apple_private_key         = google_secret_manager_secret.apple_private_key.secret_id
     apple_token_key           = google_secret_manager_secret.apple_token_key.secret_id
     apple_token_previous_keys = google_secret_manager_secret.apple_token_previous_keys.secret_id
+    apple_root_ca_pems        = google_secret_manager_secret.apple_root_ca_pems.secret_id
   }
 
   project   = var.project_id

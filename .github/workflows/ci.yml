@@ -101,7 +101,7 @@ jobs:
   app-ios:
     name: App (iOS)
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -185,6 +185,7 @@ jobs:
             -scheme Surrealpolitik \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -derivedDataPath /tmp/ci-debug-dd \
+            -clonedSourcePackagesDirPath /tmp/ci-spm-cache \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Verify test-signin-local is stripped from Release iOS app binary
@@ -195,7 +196,10 @@ jobs:
             -scheme Surrealpolitik \
             -configuration Release \
             -sdk iphonesimulator \
+            -arch arm64 \
+            ONLY_ACTIVE_ARCH=YES \
             -derivedDataPath /tmp/ci-release-dd \
+            -clonedSourcePackagesDirPath /tmp/ci-spm-cache \
             CODE_SIGNING_ALLOWED=NO
           DEBUG_APP="/tmp/ci-debug-dd/Build/Products/Debug-iphonesimulator/Surrealpolitik.app"
           RELEASE_APP="/tmp/ci-release-dd/Build/Products/Release-iphonesimulator/Surrealpolitik.app"

@@ -271,6 +271,7 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
   public let opponentPartyId: String?
   public let yourPartyBases: [TopicCategory: Ideology]?
   public let opponentPartyBases: [TopicCategory: Ideology]?
+  public let electionBanner: WireMatchElectionBanner?
 
   public init(
     rules: WireRules,
@@ -291,7 +292,8 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
     yourPartyId: String? = nil,
     opponentPartyId: String? = nil,
     yourPartyBases: [TopicCategory: Ideology]? = nil,
-    opponentPartyBases: [TopicCategory: Ideology]? = nil
+    opponentPartyBases: [TopicCategory: Ideology]? = nil,
+    electionBanner: WireMatchElectionBanner? = nil
   ) {
     self.rules = rules
     self.schedule = schedule
@@ -312,6 +314,7 @@ public struct WireMatchSetup: Codable, Hashable, Sendable {
     self.opponentPartyId = opponentPartyId
     self.yourPartyBases = yourPartyBases
     self.opponentPartyBases = opponentPartyBases
+    self.electionBanner = electionBanner
   }
 }
 
@@ -621,6 +624,7 @@ public struct MatchFinished: Codable, Hashable, Sendable {
   public let series: WireRematchSeries?
   public let rematchWindowMs: Int?
   public let opponentIsComputer: Bool?
+  public let electionResult: WireMatchElectionResult?
 
   public init(
     outcome: WireMatchOutcome,
@@ -631,7 +635,8 @@ public struct MatchFinished: Codable, Hashable, Sendable {
     yourRating: WireRatingChange? = nil,
     series: WireRematchSeries? = nil,
     rematchWindowMs: Int? = nil,
-    opponentIsComputer: Bool? = nil
+    opponentIsComputer: Bool? = nil,
+    electionResult: WireMatchElectionResult? = nil
   ) {
     self.outcome = outcome
     self.reason = reason
@@ -642,6 +647,7 @@ public struct MatchFinished: Codable, Hashable, Sendable {
     self.series = series
     self.rematchWindowMs = rematchWindowMs
     self.opponentIsComputer = opponentIsComputer
+    self.electionResult = electionResult
   }
 }
 

@@ -268,3 +268,23 @@ public enum JoinQueueValidator {
     return .valid(profile, join.look, stageLook, party)
   }
 }
+
+/// Holds a friend challenge to exactly the `joinQueue` checks: all seven categories, a valid look,
+/// and a party the bases qualify for.
+public enum FriendChallengeRequestValidator {
+  public static func validate(_ request: CreateFriendChallengeRequest) -> JoinQueueValidationResult
+  {
+    JoinQueueValidator.validate(
+      JoinQueue(
+        bases: request.bases, look: request.look, stageLook: request.stageLook,
+        partyId: request.partyId))
+  }
+
+  public static func validate(_ request: AcceptFriendChallengeRequest) -> JoinQueueValidationResult
+  {
+    JoinQueueValidator.validate(
+      JoinQueue(
+        bases: request.bases, look: request.look, stageLook: request.stageLook,
+        partyId: request.partyId))
+  }
+}

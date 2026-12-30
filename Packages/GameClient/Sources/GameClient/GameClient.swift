@@ -928,7 +928,8 @@ public actor GameClient {
               yourRating: finished.yourRating.map(ClientRatingChange.init(wire:)),
               series: finished.series.map(ClientRematchSeries.init(wire:)),
               rematchWindowMs: finished.rematchWindowMs,
-              opponentIsComputer: finished.opponentIsComputer ?? false
+              opponentIsComputer: finished.opponentIsComputer ?? false,
+              electionResult: finished.electionResult.map(ClientMatchElectionResult.init(wire:))
             )
           )
         )

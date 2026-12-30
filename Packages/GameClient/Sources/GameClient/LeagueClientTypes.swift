@@ -120,6 +120,8 @@ public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
   public let stageLook: StageLook?
   public let badge: ClientBadgeTier?
   public let partyId: String?
+  public let cabinetRole: ClientCabinetRole?
+  public let cabinetScore: Int?
 
   public init(
     rank: Int,
@@ -130,7 +132,9 @@ public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
     look: CandidateLook? = nil,
     stageLook: StageLook? = nil,
     badge: ClientBadgeTier? = nil,
-    partyId: String? = nil
+    partyId: String? = nil,
+    cabinetRole: ClientCabinetRole? = nil,
+    cabinetScore: Int? = nil
   ) {
     self.rank = rank
     self.userId = userId
@@ -141,6 +145,8 @@ public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
     self.stageLook = stageLook
     self.badge = badge
     self.partyId = partyId
+    self.cabinetRole = cabinetRole
+    self.cabinetScore = cabinetScore
   }
 }
 
@@ -149,17 +155,20 @@ public struct ClientHallOfFame: Equatable, Hashable, Sendable {
   public let status: ClientHallOfFameStatus
   public let availableSeasons: [String]
   public let entries: [ClientHallOfFameEntry]
+  public let winningPartyId: String?
 
   public init(
     seasonId: String,
     status: ClientHallOfFameStatus,
     availableSeasons: [String],
-    entries: [ClientHallOfFameEntry]
+    entries: [ClientHallOfFameEntry],
+    winningPartyId: String? = nil
   ) {
     self.seasonId = seasonId
     self.status = status
     self.availableSeasons = availableSeasons
     self.entries = entries
+    self.winningPartyId = winningPartyId
   }
 }
 
@@ -359,7 +368,9 @@ extension ClientHallOfFameEntry {
       look: wire.look,
       stageLook: wire.stageLook,
       badge: wire.badge.map(ClientBadgeTier.init(wire:)),
-      partyId: wire.partyId
+      partyId: wire.partyId,
+      cabinetRole: wire.cabinetRole.map(ClientCabinetRole.init(wire:)),
+      cabinetScore: wire.cabinetScore
     )
   }
 }
@@ -370,7 +381,8 @@ extension ClientHallOfFame {
       seasonId: wire.seasonId,
       status: ClientHallOfFameStatus(wire: wire.status),
       availableSeasons: wire.availableSeasons,
-      entries: wire.entries.map(ClientHallOfFameEntry.init(wire:))
+      entries: wire.entries.map(ClientHallOfFameEntry.init(wire:)),
+      winningPartyId: wire.winningPartyId
     )
   }
 }

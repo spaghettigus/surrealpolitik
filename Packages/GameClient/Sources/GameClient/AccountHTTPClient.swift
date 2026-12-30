@@ -1,4 +1,5 @@
 import Foundation
+import GameCore
 internal import GameWire
 
 /// HTTP client for authentication, account profile, username, consent, and account deletion.
@@ -304,7 +305,118 @@ public struct AccountHTTPClient: Sendable {
     }
   }
 
+  // MARK: - Party Elections
+
+  public func fetchElectionStandings(seasonId: String? = nil) async throws(ClientHTTPError)
+    -> ClientElectionStandings
+  {
+    var components = URLComponents()
+    components.path = "/v1/elections/standings"
+    if let seasonId {
+      components.queryItems = [URLQueryItem(name: "season", value: seasonId)]
+    }
+    let response = try await perform(
+      method: "GET",
+      path: components.string ?? components.path,
+      requiresAuth: true
+    )
+    let wire: ElectionStandingsResponse = try decode(response.body)
+    return ClientElectionStandings(wire: wire)
+  }
+
+  public func switchParty(
+    partyId: String,
+    bases: CategoryBaseProfile
+  ) async throws(ClientHTTPError) -> ClientSwitchPartyResult {
+    let body = try encode(SwitchPartyRequest(partyId: partyId, bases: bases.normalized().bases))
+    let response = try await perform(
+      method: "PUT",
+      path: "/v1/account/party",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: SwitchPartyResponse = try decode(response.body)
+    return ClientSwitchPartyResult(wire: wire)
+  }
+
+  // MARK: - Friend Challenges
+
+  public func createFriendChallenge(
+    bases: CategoryBaseProfile,
+    partyId: String,
+    look: CandidateLook,
+    stageLook: StageLook?
+  ) async throws(ClientHTTPError) -> ClientCreatedFriendChallenge {
+    let body = try encode(
+      CreateFriendChallengeRequest(
+        bases: bases.normalized().bases, partyId: partyId, look: look, stageLook: stageLook))
+    let response = try await perform(
+      method: "POST",
+      path: "/v1/challenges",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: CreateFriendChallengeResponse = try decode(response.body)
+    return ClientCreatedFriendChallenge(wire: wire)
+  }
+
+  /// Pass the `etag` of the last `.updated` result as `ifNoneMatch` to poll cheaply.
+  public func fetchFriendChallengeStatus(
+    code: String,
+    ifNoneMatch: String? = nil
+  ) async throws(ClientHTTPError) -> ClientFriendChallengePollResult {
+    let response = try await perform(
+      method: "GET",
+      path: challengePath(code),
+      requiresAuth: true,
+      ifNoneMatch: ifNoneMatch
+    )
+    if response.statusCode == 304 {
+      return .notModified
+    }
+    let wire: FriendChallengeStatusResponse = try decode(response.body)
+    let etag = response.headers.first { $0.key.caseInsensitiveCompare("ETag") == .orderedSame }
+    return .updated(ClientFriendChallengeStatusSnapshot(wire: wire), etag: etag?.value)
+  }
+
+  public func acceptFriendChallenge(
+    code: String,
+    bases: CategoryBaseProfile,
+    partyId: String,
+    look: CandidateLook,
+    stageLook: StageLook?
+  ) async throws(ClientHTTPError) -> ClientAcceptedFriendChallenge {
+    let body = try encode(
+      AcceptFriendChallengeRequest(
+        bases: bases.normalized().bases, partyId: partyId, look: look, stageLook: stageLook))
+    let response = try await perform(
+      method: "POST",
+      path: "\(challengePath(code))/accept",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: AcceptFriendChallengeResponse = try decode(response.body)
+    return ClientAcceptedFriendChallenge(wire: wire)
+  }
+
+  public func cancelFriendChallenge(code: String) async throws(ClientHTTPError) {
+    _ = try await perform(
+      method: "DELETE",
+      path: challengePath(code),
+      requiresAuth: true
+    )
+  }
+
   // MARK: - Internal Helpers
+
+  /// Sends a typed or pasted code in its canonical form. Anything else is escaped into one path
+  /// segment, so the server answers it as an unknown challenge.
+  private func challengePath(_ code: String) -> String {
+    let segment =
+      FriendInviteCode(normalizing: code)?.value
+      ?? code.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+    return "/v1/challenges/\(segment)"
+  }
 
   internal func loadStoredToken() async throws(ClientHTTPError) -> String? {
     do {
@@ -334,7 +446,8 @@ public struct AccountHTTPClient: Sendable {
     method: String,
     path: String,
     body: Data? = nil,
-    requiresAuth: Bool
+    requiresAuth: Bool,
+    ifNoneMatch: String? = nil
   ) async throws(ClientHTTPError) -> HTTPResponse {
     var request = URLRequest(url: endpointURL(path: path))
     request.httpMethod = method
@@ -343,6 +456,12 @@ public struct AccountHTTPClient: Sendable {
     if let body {
       request.httpBody = body
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    }
+
+    if let ifNoneMatch {
+      request.setValue(ifNoneMatch, forHTTPHeaderField: "If-None-Match")
+      // The caller holds the cached copy, so a 304 must reach it rather than URLSession's cache.
+      request.cachePolicy = .reloadIgnoringLocalCacheData
     }
 
     var attachedToken: String?
@@ -391,7 +510,8 @@ public struct AccountHTTPClient: Sendable {
       )
     }
 
-    guard (200...299).contains(response.statusCode) else {
+    let isExpectedNotModified = response.statusCode == 304 && ifNoneMatch != nil
+    guard (200...299).contains(response.statusCode) || isExpectedNotModified else {
       if let wireError = try? WireJSON.makeDecoder().decode(
         HTTPErrorResponse.self,
         from: response.body

@@ -178,6 +178,8 @@ public struct HallOfFameEntry: Codable, Hashable, Sendable {
   public let stageLook: StageLook?
   public let badge: WireBadgeTier?
   public let partyId: String?
+  public let cabinetRole: WireCabinetRole?
+  public let cabinetScore: Int?
 
   public init(
     rank: Int,
@@ -188,7 +190,9 @@ public struct HallOfFameEntry: Codable, Hashable, Sendable {
     look: CandidateLook? = nil,
     stageLook: StageLook? = nil,
     badge: WireBadgeTier? = nil,
-    partyId: String? = nil
+    partyId: String? = nil,
+    cabinetRole: WireCabinetRole? = nil,
+    cabinetScore: Int? = nil
   ) {
     self.rank = rank
     self.userId = userId
@@ -199,6 +203,8 @@ public struct HallOfFameEntry: Codable, Hashable, Sendable {
     self.stageLook = stageLook
     self.badge = badge
     self.partyId = partyId
+    self.cabinetRole = cabinetRole
+    self.cabinetScore = cabinetScore
   }
 }
 
@@ -208,17 +214,20 @@ public struct HallOfFameResponse: Codable, Hashable, Sendable {
   public let status: WireHallOfFameStatus
   public let availableSeasons: [String]
   public let entries: [HallOfFameEntry]
+  public let winningPartyId: String?
 
   public init(
     seasonId: String,
     status: WireHallOfFameStatus,
     availableSeasons: [String],
-    entries: [HallOfFameEntry]
+    entries: [HallOfFameEntry],
+    winningPartyId: String? = nil
   ) {
     self.seasonId = seasonId
     self.status = status
     self.availableSeasons = availableSeasons
     self.entries = entries
+    self.winningPartyId = winningPartyId
   }
 }
 

@@ -355,6 +355,33 @@ struct MatchFlowModelTests {
     ])
     #expect(velvetConfig.resolvedArenaMetrics == .velvetCurtain)
 
+    let expandingCrimson = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "expandingCurtain",
+      "--surrealpolitik-curtain-tint", "crimson",
+    ])
+    #expect(
+      expandingCrimson.resolvedArenaMetrics
+        == DebateArenaMetrics.expandingCurtain.withCurtainPalette(.operaCrimson)
+    )
+
+    let hangingCobalt = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "hangingSign",
+      "--surrealpolitik-curtain-tint", "cobalt",
+    ])
+    #expect(
+      hangingCobalt.resolvedArenaMetrics
+        == DebateArenaMetrics.hangingSign.withCurtainPalette(.midnightCobalt)
+    )
+
+    let marqueeEmerald = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "marqueeBanner",
+      "--surrealpolitik-curtain-tint", "emerald",
+    ])
+    #expect(
+      marqueeEmerald.resolvedArenaMetrics
+        == DebateArenaMetrics.marqueeBanner.withCurtainPalette(.parlorEmerald)
+    )
+
     let defaultModel = MatchFlowModel(
       seed: 1,
       profileStore: InMemoryCandidateProfileStore(),

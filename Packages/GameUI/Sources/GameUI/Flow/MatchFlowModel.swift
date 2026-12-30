@@ -29,28 +29,50 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
   public let initialSeed: UInt64?
   public let initialStage: String?
   public let arenaPreset: String?
+  public let curtainTint: String?
 
   public init(
     initialSeed: UInt64? = nil,
     initialStage: String? = nil,
-    arenaPreset: String? = nil
+    arenaPreset: String? = nil,
+    curtainTint: String? = nil
   ) {
     self.initialSeed = initialSeed
     self.initialStage = initialStage
     self.arenaPreset = arenaPreset
+    self.curtainTint = curtainTint
   }
 
   public var resolvedArenaMetrics: DebateArenaMetrics {
     #if DEBUG
-      switch arenaPreset {
-      case "broadsheetCurtain", "frosted", nil:
-        return .broadsheetCurtain
-      case "dualCurtain", "sheer":
-        return .dualCurtain
-      case "velvetCurtain", "belowDial":
-        return .velvetCurtain
+      let base: DebateArenaMetrics =
+        switch arenaPreset {
+        case "expandingCurtain":
+          .expandingCurtain
+        case "hangingSign":
+          .hangingSign
+        case "marqueeBanner":
+          .marqueeBanner
+        case "broadsheetCurtain", "frosted", nil:
+          .broadsheetCurtain
+        case "dualCurtain", "sheer":
+          .dualCurtain
+        case "velvetCurtain", "belowDial":
+          .velvetCurtain
+        default:
+          .broadsheetCurtain
+        }
+      switch curtainTint {
+      case "linen":
+        return base.withCurtainPalette(.archivalLinen)
+      case "crimson":
+        return base.withCurtainPalette(.operaCrimson)
+      case "emerald":
+        return base.withCurtainPalette(.parlorEmerald)
+      case "cobalt":
+        return base.withCurtainPalette(.midnightCobalt)
       default:
-        return .broadsheetCurtain
+        return base
       }
     #else
       return .broadsheetCurtain
@@ -63,6 +85,7 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
     var seed: UInt64?
     var stage: String?
     var preset: String?
+    var tint: String?
 
     var index = 0
     while index < arguments.count {
@@ -78,6 +101,11 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
           preset = arguments[index + 1]
         #endif
         index += 2
+      } else if arg == "--surrealpolitik-curtain-tint", index + 1 < arguments.count {
+        #if DEBUG
+          tint = arguments[index + 1]
+        #endif
+        index += 2
       } else {
         index += 1
       }
@@ -86,7 +114,8 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
     return MatchLaunchConfiguration(
       initialSeed: seed,
       initialStage: stage,
-      arenaPreset: preset
+      arenaPreset: preset,
+      curtainTint: tint
     )
   }
 }
@@ -242,7 +271,9 @@ public final class MatchFlowModel {
   ) {
     self.defaultRules = rules
     self.debugArenaPresetOverride =
-      launchConfiguration?.arenaPreset != nil ? launchConfiguration?.resolvedArenaMetrics : nil
+      (launchConfiguration?.arenaPreset != nil || launchConfiguration?.curtainTint != nil)
+      ? launchConfiguration?.resolvedArenaMetrics
+      : nil
     let resolvedSeed =
       launchConfiguration?.initialSeed ?? seed ?? UInt64.random(in: 1...UInt64.max)
     self.baseSeed = resolvedSeed

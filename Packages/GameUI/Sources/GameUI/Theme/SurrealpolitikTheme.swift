@@ -13,14 +13,204 @@ public nonisolated enum SurrealpolitikRoute: Equatable, Hashable, Sendable {
   case league
 }
 
-/// Tunable layout, curtain style, and translucency tokens for the Debate arena stage.
+/// Customizable 1920s theater curtain & trim color system shared across top and bottom debate curtains.
+/// Mirrors the theater stage customization model so Broadsheet Linen, Midnight Grand Opera Crimson,
+/// and custom jewel-toned fabrics automatically resolve high-contrast ink, brass trim, and CTA colors.
+public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
+  public let id: String
+  public let isDarkFabric: Bool
+  public let fabricBase: Color
+  public let fabricPleat: Color
+  public let fabricDeep: Color
+  public let fabricHighlight: Color
+  public let trimBright: Color
+  public let trimMid: Color
+  public let trimDeep: Color
+  public let inkPrimary: Color
+  public let inkMuted: Color
+  public let inkSecondary: Color
+  public let inkOrnament: Color
+  public let inkAccent: Color
+  public let inkError: Color
+  public let inkWin: Color
+  public let ctaStart: Color
+  public let ctaEnd: Color
+  public let ctaInk: Color
+
+  public init(
+    id: String,
+    isDarkFabric: Bool,
+    fabricBase: Color,
+    fabricPleat: Color,
+    fabricDeep: Color,
+    fabricHighlight: Color,
+    trimBright: Color,
+    trimMid: Color,
+    trimDeep: Color,
+    inkPrimary: Color,
+    inkMuted: Color,
+    inkSecondary: Color,
+    inkOrnament: Color,
+    inkAccent: Color,
+    inkError: Color,
+    inkWin: Color,
+    ctaStart: Color,
+    ctaEnd: Color,
+    ctaInk: Color
+  ) {
+    self.id = id
+    self.isDarkFabric = isDarkFabric
+    self.fabricBase = fabricBase
+    self.fabricPleat = fabricPleat
+    self.fabricDeep = fabricDeep
+    self.fabricHighlight = fabricHighlight
+    self.trimBright = trimBright
+    self.trimMid = trimMid
+    self.trimDeep = trimDeep
+    self.inkPrimary = inkPrimary
+    self.inkMuted = inkMuted
+    self.inkSecondary = inkSecondary
+    self.inkOrnament = inkOrnament
+    self.inkAccent = inkAccent
+    self.inkError = inkError
+    self.inkWin = inkWin
+    self.ctaStart = ctaStart
+    self.ctaEnd = ctaEnd
+    self.ctaInk = ctaInk
+  }
+
+  /// Warm archival cotton-linen drapery (matches the Standard Broadsheet theater stage).
+  public static let archivalLinen = DebateCurtainPalette(
+    id: "linen",
+    isDarkFabric: false,
+    fabricBase: Color(red: 0.973, green: 0.957, blue: 0.922),
+    fabricPleat: Color(red: 0.902, green: 0.871, blue: 0.812),
+    fabricDeep: Color(red: 0.953, green: 0.933, blue: 0.894),
+    fabricHighlight: Color(red: 1.0, green: 0.996, blue: 0.984),
+    trimBright: Color(red: 0.878, green: 0.741, blue: 0.412),
+    trimMid: Color(red: 0.714, green: 0.545, blue: 0.204),
+    trimDeep: Color(red: 0.451, green: 0.322, blue: 0.094),
+    inkPrimary: Color(red: 0.078, green: 0.082, blue: 0.094),
+    inkMuted: Color(red: 0.353, green: 0.369, blue: 0.400),
+    inkSecondary: Color(red: 0.267, green: 0.282, blue: 0.314),
+    inkOrnament: Color(red: 0.451, green: 0.322, blue: 0.094),
+    inkAccent: Color(red: 0.486, green: 0.176, blue: 0.031),
+    inkError: Color(red: 0.725, green: 0.110, blue: 0.110),
+    inkWin: Color(red: 0.071, green: 0.447, blue: 0.212),
+    ctaStart: Color(red: 0.118, green: 0.122, blue: 0.137),
+    ctaEnd: Color(red: 0.078, green: 0.082, blue: 0.094),
+    ctaInk: Color(red: 1.0, green: 1.0, blue: 1.0)
+  )
+
+  /// Deep burgundy-crimson velvet drapery (matches the Midnight Grand Opera theater stage).
+  public static let operaCrimson = DebateCurtainPalette.tinted(
+    id: "crimson",
+    red: 0.345,
+    green: 0.098,
+    blue: 0.141,
+    isDarkFabric: true
+  )
+
+  /// Rich 1920s parlour billiard-emerald velvet drapery.
+  public static let parlorEmerald = DebateCurtainPalette.tinted(
+    id: "emerald",
+    red: 0.090,
+    green: 0.251,
+    blue: 0.204,
+    isDarkFabric: true
+  )
+
+  /// Deep midnight-cobalt royal opera velvet drapery.
+  public static let midnightCobalt = DebateCurtainPalette.tinted(
+    id: "cobalt",
+    red: 0.106,
+    green: 0.173,
+    blue: 0.314,
+    isDarkFabric: true
+  )
+
+  /// Derives a complete, AA-contrast theater curtain palette from any customizable fabric RGB tint.
+  /// Bridges directly to custom stage ink colors without requiring hand-authored token tables per tint.
+  public static func tinted(
+    id: String = "custom",
+    red: Double,
+    green: Double,
+    blue: Double,
+    isDarkFabric: Bool = true
+  ) -> DebateCurtainPalette {
+    let r = min(1, max(0, red))
+    let g = min(1, max(0, green))
+    let b = min(1, max(0, blue))
+
+    if isDarkFabric {
+      return DebateCurtainPalette(
+        id: id,
+        isDarkFabric: true,
+        fabricBase: Color(red: r, green: g, blue: b),
+        fabricPleat: Color(red: r * 0.68, green: g * 0.68, blue: b * 0.68),
+        fabricDeep: Color(red: r * 0.42, green: g * 0.42, blue: b * 0.42),
+        fabricHighlight: Color(
+          red: min(1, r + 0.16), green: min(1, g + 0.14), blue: min(1, b + 0.14)),
+        trimBright: Color(red: 0.910, green: 0.776, blue: 0.447),
+        trimMid: Color(red: 0.745, green: 0.576, blue: 0.227),
+        trimDeep: Color(red: 0.451, green: 0.322, blue: 0.094),
+        inkPrimary: Color(red: 0.980, green: 0.957, blue: 0.906),
+        inkMuted: Color(red: 0.855, green: 0.812, blue: 0.737),
+        inkSecondary: Color(red: 0.890, green: 0.851, blue: 0.784),
+        inkOrnament: Color(red: 0.945, green: 0.808, blue: 0.459),
+        inkAccent: Color(red: 0.945, green: 0.808, blue: 0.459),
+        inkError: Color(red: 0.980, green: 0.600, blue: 0.569),
+        inkWin: Color(red: 0.478, green: 0.875, blue: 0.635),
+        ctaStart: Color(red: 0.910, green: 0.776, blue: 0.447),
+        ctaEnd: Color(red: 0.745, green: 0.576, blue: 0.227),
+        ctaInk: Color(red: 0.078, green: 0.082, blue: 0.094)
+      )
+    }
+
+    return DebateCurtainPalette(
+      id: id,
+      isDarkFabric: false,
+      fabricBase: Color(red: r, green: g, blue: b),
+      fabricPleat: Color(red: r * 0.91, green: g * 0.89, blue: b * 0.86),
+      fabricDeep: Color(red: r * 0.96, green: g * 0.95, blue: b * 0.93),
+      fabricHighlight: Color(
+        red: min(1, r + 0.05), green: min(1, g + 0.05), blue: min(1, b + 0.05)),
+      trimBright: Color(red: 0.878, green: 0.741, blue: 0.412),
+      trimMid: Color(red: 0.714, green: 0.545, blue: 0.204),
+      trimDeep: Color(red: 0.451, green: 0.322, blue: 0.094),
+      inkPrimary: Color(red: 0.078, green: 0.082, blue: 0.094),
+      inkMuted: Color(red: 0.353, green: 0.369, blue: 0.400),
+      inkSecondary: Color(red: 0.267, green: 0.282, blue: 0.314),
+      inkOrnament: Color(red: 0.451, green: 0.322, blue: 0.094),
+      inkAccent: Color(red: 0.486, green: 0.176, blue: 0.031),
+      inkError: Color(red: 0.725, green: 0.110, blue: 0.110),
+      inkWin: Color(red: 0.071, green: 0.447, blue: 0.212),
+      ctaStart: Color(red: 0.118, green: 0.122, blue: 0.137),
+      ctaEnd: Color(red: 0.078, green: 0.082, blue: 0.094),
+      ctaInk: Color(red: 1.0, green: 1.0, blue: 1.0)
+    )
+  }
+}
+
+/// Tunable layout, proscenium curtain structure, and customizable fabric tokens for the Debate arena.
 public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
+  public nonisolated enum TopCurtainPresentation: String, Equatable, Sendable {
+    /// Base top pleated curtain holds the HUD and smoothly unfurls downward to reveal the prompt.
+    case expandingCurtain
+    /// Base top proscenium curtain holds the HUD and lowers a brass-roped 1920s vaudeville placard.
+    case hangingSign
+    /// Base top proscenium curtain holds the HUD and unfurls a swallowtail broadsheet marquee ribbon.
+    case marqueeBanner
+    /// Prompt stays inside the lower rising curtain while top HUD floats separately.
+    case lowerCurtainOnly
+  }
+
   public nonisolated enum CurtainStyle: String, Equatable, Sendable {
     /// Scalloped engraved-linen broadsheet curtain rising from the bottom with brass pelmet.
     case broadsheetCurtain
-    /// Dual rising/falling theater curtains: top question valance + compact lower lectern apron.
+    /// Dual rising/falling theater curtains: top proscenium curtain/sign + compact lower apron.
     case dualCurtain
-    /// Deep burgundy-espresso pleated velvet opera curtain with burnished gold trim & cream type.
+    /// Deep jewel-toned pleated velvet opera curtain with burnished gold trim & cream type.
     case velvetCurtain
   }
 
@@ -35,6 +225,8 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
   }
 
   public let curtainStyle: CurtainStyle
+  public let topPresentation: TopCurtainPresentation
+  public let curtainPalette: DebateCurtainPalette
   public let trayBackgroundOpacity: Double
   public let trayMaterialOpacity: Double
   public let trayUsesMaterialBlur: Bool
@@ -52,24 +244,28 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
   public let revealBubbleStyle: RevealBubbleStyle
 
   public init(
-    curtainStyle: CurtainStyle = .broadsheetCurtain,
+    curtainStyle: CurtainStyle = .dualCurtain,
+    topPresentation: TopCurtainPresentation = .expandingCurtain,
+    curtainPalette: DebateCurtainPalette = .archivalLinen,
     trayBackgroundOpacity: Double = 0.80,
-    trayMaterialOpacity: Double = 0.28,
+    trayMaterialOpacity: Double = 0.26,
     trayUsesMaterialBlur: Bool = true,
-    floorHeightFraction: CGFloat = 0.52,
+    floorHeightFraction: CGFloat = 0.50,
     avatarHeightFractionSE: CGFloat = 0.42,
-    avatarHeightFractionPhone: CGFloat = 0.46,
-    avatarHeightFractionRegular: CGFloat = 0.47,
-    avatarStandBottomFractionSE: CGFloat = 0.37,
-    avatarStandBottomFractionPhone: CGFloat = 0.39,
-    avatarStandBottomFractionRegular: CGFloat = 0.27,
+    avatarHeightFractionPhone: CGFloat = 0.45,
+    avatarHeightFractionRegular: CGFloat = 0.46,
+    avatarStandBottomFractionSE: CGFloat = 0.34,
+    avatarStandBottomFractionPhone: CGFloat = 0.33,
+    avatarStandBottomFractionRegular: CGFloat = 0.26,
     avatarOverlapFraction: CGFloat = 0.30,
-    wheelMaxDiameterPhone: CGFloat = 262,
+    wheelMaxDiameterPhone: CGFloat = 260,
     wheelMaxDiameterRegular: CGFloat = 306,
     quotePlacement: QuotePlacement = .aboveDial,
     revealBubbleStyle: RevealBubbleStyle = .winnerOnStage
   ) {
     self.curtainStyle = curtainStyle
+    self.topPresentation = topPresentation
+    self.curtainPalette = curtainPalette
     self.trayBackgroundOpacity = trayBackgroundOpacity
     self.trayMaterialOpacity = trayMaterialOpacity
     self.trayUsesMaterialBlur = trayUsesMaterialBlur
@@ -87,35 +283,80 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     self.revealBubbleStyle = revealBubbleStyle
   }
 
-  /// Concept 1: Rising/falling archival engraved-linen broadsheet curtain with scalloped brass pelmet.
+  /// Returns a copy tinted with any customizable theater curtain palette.
+  public func withCurtainPalette(_ palette: DebateCurtainPalette) -> DebateArenaMetrics {
+    DebateArenaMetrics(
+      curtainStyle: palette.isDarkFabric ? .velvetCurtain : curtainStyle,
+      topPresentation: topPresentation,
+      curtainPalette: palette,
+      trayBackgroundOpacity: palette.isDarkFabric ? 0.80 : 0.82,
+      trayMaterialOpacity: palette.isDarkFabric ? 0.22 : 0.26,
+      trayUsesMaterialBlur: trayUsesMaterialBlur,
+      floorHeightFraction: floorHeightFraction,
+      avatarHeightFractionSE: avatarHeightFractionSE,
+      avatarHeightFractionPhone: avatarHeightFractionPhone,
+      avatarHeightFractionRegular: avatarHeightFractionRegular,
+      avatarStandBottomFractionSE: avatarStandBottomFractionSE,
+      avatarStandBottomFractionPhone: avatarStandBottomFractionPhone,
+      avatarStandBottomFractionRegular: avatarStandBottomFractionRegular,
+      avatarOverlapFraction: avatarOverlapFraction,
+      wheelMaxDiameterPhone: wheelMaxDiameterPhone,
+      wheelMaxDiameterRegular: wheelMaxDiameterRegular,
+      quotePlacement: quotePlacement,
+      revealBubbleStyle: revealBubbleStyle
+    )
+  }
+
+  /// Concept A: Top pleated curtain holds the HUD at base level and unfurls downward to reveal the prompt.
+  public static let expandingCurtain = DebateArenaMetrics(
+    curtainStyle: .dualCurtain,
+    topPresentation: .expandingCurtain,
+    curtainPalette: .archivalLinen,
+    trayBackgroundOpacity: 0.82,
+    trayMaterialOpacity: 0.26
+  )
+
+  /// Concept B: Top proscenium curtain holds HUD and lowers a brass-roped 1920s vaudeville stage placard.
+  public static let hangingSign = DebateArenaMetrics(
+    curtainStyle: .velvetCurtain,
+    topPresentation: .hangingSign,
+    curtainPalette: .operaCrimson,
+    trayBackgroundOpacity: 0.80,
+    trayMaterialOpacity: 0.22
+  )
+
+  /// Concept C: Top proscenium valance holds HUD and unfurls a swallowtail broadsheet marquee ribbon.
+  public static let marqueeBanner = DebateArenaMetrics(
+    curtainStyle: .velvetCurtain,
+    topPresentation: .marqueeBanner,
+    curtainPalette: .parlorEmerald,
+    trayBackgroundOpacity: 0.80,
+    trayMaterialOpacity: 0.22
+  )
+
+  /// Compatibility presets preserved for existing tests & staging harnesses.
   public static let broadsheetCurtain = DebateArenaMetrics(
     curtainStyle: .broadsheetCurtain,
+    topPresentation: .lowerCurtainOnly,
+    curtainPalette: .archivalLinen,
     trayBackgroundOpacity: 0.82,
     trayMaterialOpacity: 0.28,
-    trayUsesMaterialBlur: true
+    avatarStandBottomFractionSE: 0.37,
+    avatarStandBottomFractionPhone: 0.39
   )
 
-  /// Concept 2: Top scalloped question valance rises up + compact lower rebuttal apron drops down.
-  public static let dualCurtain = DebateArenaMetrics(
-    curtainStyle: .dualCurtain,
-    trayBackgroundOpacity: 0.82,
-    trayMaterialOpacity: 0.28,
-    trayUsesMaterialBlur: true,
-    avatarHeightFractionSE: 0.41,
-    avatarHeightFractionPhone: 0.45,
-    avatarStandBottomFractionSE: 0.33,
-    avatarStandBottomFractionPhone: 0.32
-  )
+  public static let dualCurtain = expandingCurtain
 
-  /// Concept 3: Dramatic deep burgundy-espresso pleated velvet opera curtain with antique gold filigree.
   public static let velvetCurtain = DebateArenaMetrics(
     curtainStyle: .velvetCurtain,
+    topPresentation: .lowerCurtainOnly,
+    curtainPalette: .operaCrimson,
     trayBackgroundOpacity: 0.78,
     trayMaterialOpacity: 0.24,
-    trayUsesMaterialBlur: true
+    avatarStandBottomFractionSE: 0.37,
+    avatarStandBottomFractionPhone: 0.39
   )
 
-  // Compatibility aliases preserved for existing tests
   public static let frostedEditorial = broadsheetCurtain
   public static let sheerStage = dualCurtain
   public static let belowDialFooter = velvetCurtain

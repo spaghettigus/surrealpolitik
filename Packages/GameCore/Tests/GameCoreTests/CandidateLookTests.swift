@@ -4,10 +4,12 @@ import Testing
 
 @Suite("CandidateLook, CosmeticCatalog, TintGamut & PassProgress")
 struct CandidateLookTests {
-  @Test("All 10 live wearable/silk slots and 3 emote slots expose unique allowed values")
+  @Test("All 14 live wearable/silk slots and 3 emote slots expose unique allowed values")
   func canonicalPartsAndEmotes() {
-    #expect(CandidatePartSlot.allCases.count == 10)
-    #expect(CandidatePartSlot.wearableSlots.count == 9)
+    #expect(CandidatePartSlot.allCases.count == 14)
+    #expect(CandidatePartSlot.wearableSlots.count == 13)
+    #expect(CandidatePartSlot.faceSlots.count == 8)
+    #expect(CandidatePartSlot.bodySlots.count == 5)
     #expect(CandidateEmoteSlot.allCases == [.celebration, .reaction, .dance])
     #expect(
       AccessoryPalette.allCases.map(\.rawValue)
@@ -28,9 +30,9 @@ struct CandidateLookTests {
     }
   }
 
-  @Test("Every non-'none' wearable item supports custom color by default")
+  @Test("Every non-'none' wearable item (except archival eyes) supports custom color by default")
   func customColorDefaultOnAllElements() {
-    for item in CosmeticCatalog.allItems where item.id != "none" {
+    for item in CosmeticCatalog.allItems where item.id != "none" && item.slot != .eyes {
       #expect(
         item.supportsCustomColor,
         "Expected \(item.slot.rawValue).\(item.id) to support custom color")
@@ -351,5 +353,68 @@ struct CandidateLookTests {
     #expect(
       CosmeticCatalog.item(slot: .lapel, id: "presidential_sash")?.supportsCustomColor == true
     )
+  }
+
+  @Test(
+    "Modular 5-socket head slots, 8 archetype presets, 3 artist defaults, shading & Full Beak validate cleanly"
+  )
+  func modularHeadAndDefaultPalettes() throws {
+    #expect(CandidateLook.archetypePresets.count == 8)
+    for preset in CandidateLook.archetypePresets {
+      #expect(preset.look.isValid, "Preset \(preset.id) must be valid")
+      #expect(preset.look.lockedPassCount() == 0, "Preset \(preset.id) must be 100% free base")
+    }
+
+    // Classic looks inherit species-matched sub-features without inflating legacy serialized parts keys!
+    #expect(CandidateLook.boarMagnate.parts.count == 9)
+    #expect(CandidateLook.boarMagnate.ears == "boar_ears")
+    #expect(CandidateLook.boarMagnate.eyes == "tammany_schemer")
+    #expect(CandidateLook.boarMagnate.nose == "boar_snout")
+    #expect(CandidateLook.boarMagnate.mouth == "boar_tusks")
+
+    #expect(CandidateLook.vultureSenator.nose == "vulture_beak")
+    #expect(CosmeticCatalog.isFullBeak(noseId: CandidateLook.vultureSenator.nose))
+    #expect(!CosmeticCatalog.isFullBeak(noseId: CandidateLook.octopusDiva.nose))
+    #expect(CandidateLook.octopusDiva.nose == "octopus_snub")
+    #expect(CandidateLook.octopusDiva.mouth == "octopus_tentacles")
+
+    // Unhinged cross-species modular head + custom base & shading round-trips cleanly
+    var unhinged = CandidateLook.humanMayor
+    unhinged.ears = "bear_ears"
+    unhinged.eyes = "unhinged_dada"
+    unhinged.nose = "elephant_trunk"
+    unhinged.mouth = "donkey_buck"
+    unhinged.setTintRGB(0x2855C7, for: .head)
+    unhinged.setShadingTintRGB(0xCF387A, for: .head)
+    #expect(unhinged.isValid)
+    #expect(unhinged.shadingTintRGB(for: .head) == 0xCF387A)
+
+    let data = try JSONEncoder().encode(unhinged)
+    let roundTripped = try JSONDecoder().decode(CandidateLook.self, from: data)
+    #expect(roundTripped == unhinged)
+
+    // Every single curated default palette across every wearable item stays strictly inside TintGamut
+    for item in CosmeticCatalog.allItems where item.supportsCustomColor {
+      let palettes = CosmeticCatalog.defaultPalettes(for: item.slot, itemId: item.id)
+      #expect(
+        palettes.count == 3, "Expected 3 artist defaults for \(item.slot.rawValue).\(item.id)")
+      for p in palettes {
+        if let primary = p.primaryRGB {
+          #expect(TintGamut.isAllowed(primary), "Invalid default primary for \(item.id).\(p.id)")
+          #expect(TintGamut.isAllowed(TintGamut.harmonizedShadingRGB(forBaseRGB: primary)))
+        }
+        if let shade = p.shadingRGB {
+          #expect(TintGamut.isAllowed(shade), "Invalid default shading for \(item.id).\(p.id)")
+        }
+      }
+    }
+
+    // Seeded Unhinged Randomize always produces valid, 100%-owned free looks
+    var rng = SeededRandomNumberGenerator(seed: 1924)
+    for _ in 0..<12 {
+      let chaotic = CandidateLook.unhingedRandom(using: &rng)
+      #expect(chaotic.isValid)
+      #expect(chaotic.lockedPassCount() == 0)
+    }
   }
 }

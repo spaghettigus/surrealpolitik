@@ -40,6 +40,8 @@ import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import compile_modular_head_v8 as v8head
+
 RIG_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = RIG_DIR / "rig_manifest.json"
 SCENE_PATH = RIG_DIR / "scene.rml"
@@ -59,6 +61,7 @@ GEN_LAYER_NAMES = {
     "HatBrimClearanceLayer",
     "HairHatFitLayer",
     "FXHatClearanceLayer",
+    "ElephantEarSyncLayer",
 }
 GEN_ANIM_PREFIXES = (
     "looney_head_",
@@ -70,6 +73,7 @@ GEN_ANIM_PREFIXES = (
     "hat_brim_",
     "hat_hair_",
     "fx_hat_",
+    "ear_sync_",
 )
 GEN_ID_FLOOR = 60000
 SMOOTHED_EMOTE_ANIMS = (
@@ -119,9 +123,10 @@ def find_parent(root: ET.Element, target: ET.Element) -> ET.Element:
 
 def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, manifest: dict) -> None:
     """Makes this compiler 100% idempotent by cleanly unwrapping & removing prior outputs."""
+    v8head.strip_v8_blocks(root, candidate_ab, find_by_name, find_parent)
     extra_wearables = manifest.get("extraWearables", [])
     extra_emotes = manifest.get("extraEmotes", [])
-    extra_asset_names = {w["assetName"] for w in extra_wearables}
+    extra_asset_names = {w["assetName"] for w in extra_wearables} | {"boar_ears_front", "elephant_ears_front"}
 
     for child in list(root):
         nm = child.get("name", "")
@@ -186,13 +191,14 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
 
     offset_ids = {
         el.get("id")
-        for el in candidate_ab.iter("Node")
-        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset") and el.get("id")
+        for el in candidate_ab.iter()
+        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset", "HeadEarsFrontSolo", "HeadEarsFrontOffset", "ElephantEarsPoseOffset")
+        and el.get("id")
     }
     for node in [
         el
         for el in candidate_ab.iter("Node")
-        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset", "VaudevilleCaneProp", "CampaignGavelProp")
+        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset", "HeadEarsFrontOffset", "VaudevilleCaneProp", "CampaignGavelProp")
     ]:
         parent = find_parent(candidate_ab, node)
         parent.remove(node)
@@ -1862,7 +1868,8 @@ def rewrite_solo_mouth_track(
     frame_exprs: list[tuple[int, str]],
     ids: IdGen,
 ) -> None:
-    species_list = ("boar", "vulture", "octopus", "elephant")
+    # v8 drives live open-mouth & open-beak speech via MouthSpeechLayer and BeakSpeechLayer.
+    return
     for sp in species_list:
         solo = find_by_name(candidate_ab, "Solo", f"HeadExprSolo_{sp}")
         sid = solo.get("id")
@@ -2747,7 +2754,45 @@ def main() -> None:
     ET.SubElement(na_fx, "NestedStateMachine", {"animationId": fx_sm_id, "name": "CartoonFXSMRunner", "id": ids.next()})
     head_breath.insert(0, fx_offset_node)
 
-    # 5. Drive FaceSpeciesOffset & FXSpeciesOffset automatically from `head_*` animations
+    # 5. Drive FaceSpeciesOffset, FXSpeciesOffset & normalized per-species Hat/Glasses/Hair sockets
+    hat_species_id = hat_species.get("id")
+    glasses_species_id = glasses_species.get("id")
+    hair_front_species = find_by_name(head_breath, "Node", "HairFrontSpeciesOffset")
+    hair_back_species = find_by_name(head_breath, "Node", "HairBackSpeciesOffset")
+    hair_front_id = hair_front_species.get("id")
+    hair_back_id = hair_back_species.get("id")
+    assert hat_species_id and glasses_species_id and hair_front_id and hair_back_id
+
+    def set_static_socket_tracks(anim: ET.Element, obj_id: str, cfg: dict) -> None:
+        val_map = {
+            "x": float(cfg["x"]),
+            "y": float(cfg["y"]),
+            "scaleX": float(cfg["scaleX"]),
+            "scaleY": float(cfg["scaleY"]),
+        }
+        for ko in anim.findall("KeyedObject"):
+            if ko.get("objectId") == obj_id:
+                for kp in ko.findall("KeyedProperty"):
+                    pname = kp.get("property")
+                    if pname in val_map:
+                        for ch in list(kp):
+                            kp.remove(ch)
+                        add_keyframe_double(kp, 0, val_map[pname], interp="hold", ids=ids)
+
+    # Set default boar socket transforms directly on nodes too so frame 0 matches head_boar
+    boar_sp = manifest["species"]["boar"]
+    for node_el, key in (
+        (hat_species, "hatOffset"),
+        (glasses_species, "glassesOffset"),
+        (hair_front_species, "hairFrontOffset"),
+        (hair_back_species, "hairBackOffset"),
+    ):
+        c = boar_sp[key]
+        node_el.set("x", f"{float(c['x']):.1f}")
+        node_el.set("y", f"{float(c['y']):.1f}")
+        node_el.set("scaleX", f"{float(c['scaleX']):.3f}")
+        node_el.set("scaleY", f"{float(c['scaleY']):.3f}")
+
     for sp, sp_cfg in manifest["species"].items():
         head_anim = find_by_name(candidate_ab, "LinearAnimation", f"head_{sp}")
         fo = sp_cfg["faceOffset"]
@@ -2761,6 +2806,66 @@ def main() -> None:
         add_double_track(head_anim, fx_offset_id, 14, [(0, float(fxo["y"]), "hold", None)], ids)
         add_double_track(head_anim, fx_offset_id, 16, [(0, float(fxo["scaleX"]), "hold", None)], ids)
         add_double_track(head_anim, fx_offset_id, 17, [(0, float(fxo["scaleY"]), "hold", None)], ids)
+
+        set_static_socket_tracks(head_anim, hat_species_id, sp_cfg["hatOffset"])
+        set_static_socket_tracks(head_anim, glasses_species_id, sp_cfg["glassesOffset"])
+        set_static_socket_tracks(head_anim, hair_front_id, sp_cfg["hairFrontOffset"])
+        set_static_socket_tracks(head_anim, hair_back_id, sp_cfg["hairBackOffset"])
+
+    # Normalize HatPivot base & pose anchors (eliminates rightward +10..+14px drift & crooked +0.14 tilt!)
+    hat_pivot = find_by_name(head_breath, "Node", "HatPivot")
+    hat_pivot_id = hat_pivot.get("id")
+    assert hat_pivot_id
+    hat_pivot.set("x", "0.0")
+    hat_pivot.set("y", "-94.0")
+    hat_pivot.set("rotation", "0.020")
+
+    hat_pivot_pose_targets: dict[str, dict[str, list[tuple[int, float]]]] = {
+        "pose_idle": {"x": [(0, 0.0)], "y": [(0, -94.0)], "rotation": [(0, 0.020)]},
+        "pose_smug": {"x": [(0, 2.0)], "y": [(0, -95.0)], "rotation": [(0, 0.040)]},
+        "pose_victorious": {"x": [(0, 0.0), (96, 0.0)], "y": [(0, -98.0), (96, -98.0)], "rotation": [(0, 0.050), (96, 0.050)]},
+        "pose_deadlock": {"x": [(0, 0.0), (48, 0.0)], "y": [(0, -96.0), (48, -96.0)], "rotation": [(0, 0.020), (48, 0.020)]},
+        "pose_defeated": {"x": [(0, -4.0), (96, -4.0)], "y": [(0, -92.0), (52, -88.0), (96, -92.0)], "rotation": [(0, -0.090), (52, -0.140), (96, -0.090)]},
+        "pose_shocked": {"x": [(0, 8.0)], "y": [(0, -152.0)], "rotation": [(0, -0.220)]},
+    }
+    for pname, prop_tracks in hat_pivot_pose_targets.items():
+        pa = find_by_name(candidate_ab, "LinearAnimation", pname)
+        for ko in pa.findall("KeyedObject"):
+            if ko.get("objectId") == hat_pivot_id:
+                for kp in ko.findall("KeyedProperty"):
+                    prop = kp.get("property")
+                    if prop in prop_tracks:
+                        pts = prop_tracks[prop]
+                        for ch in list(kp):
+                            kp.remove(ch)
+                        for idx_pt, (fr, val) in enumerate(pts):
+                            interp = "hold" if len(pts) == 1 else ("linear" if idx_pt == len(pts) - 1 else "cubic")
+                            add_keyframe_double(kp, fr, val, interp=interp, cubic=(0.35, 0.0, 0.65, 1.0), ids=ids)
+
+    # Apply base node placement normalizations (all 8 base hats, 2 hairs, velvet bow) & outfit lapel offset
+    for node_name, cfg in manifest.get("baseNodePlacements", {}).items():
+        node = find_by_name(candidate_ab, "Node", node_name)
+        node.set("x", f"{float(cfg['x']):.1f}")
+        node.set("y", f"{float(cfg['y']):.1f}")
+        node.set("rotation", f"{float(cfg['rotation']):.3f}")
+        node.set("scaleX", f"{float(cfg['scaleX']):.3f}")
+        node.set("scaleY", f"{float(cfg['scaleY']):.3f}")
+
+    lapel_outfit_offset = find_by_name(candidate_ab, "Node", "LapelOutfitOffset")
+    lapel_outfit_id = lapel_outfit_offset.get("id")
+    assert lapel_outfit_id
+    for outfit_id, lcfg in manifest.get("outfitLapelOffsets", {}).items():
+        oa = find_by_name(candidate_ab, "LinearAnimation", f"outfit_{outfit_id}")
+        for ko in oa.findall("KeyedObject"):
+            if ko.get("objectId") == lapel_outfit_id:
+                for kp in ko.findall("KeyedProperty"):
+                    prop = kp.get("property")
+                    if prop in ("x", "y"):
+                        for ch in list(kp):
+                            kp.remove(ch)
+                        add_keyframe_double(kp, 0, float(lcfg[prop]), interp="hold", ids=ids)
+
+    # (Foreground ear overlays removed per owner critique: crisp unbroken hat brims above natural head ears)
 
     # 6. Apply upgraded sprite placements & wire extra wearables + polish poses/dances + extra emotes
     apply_upgraded_sprite_placements(root, candidate_ab, manifest, cand_vm_id, ids)
@@ -3430,7 +3535,7 @@ def main() -> None:
             ("TorsoPivot", "rotation"): [(0, 0.0), (54, -0.028), (108, 0.015), (162, 0.030), (216, 0.0)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (62, 0.042), (116, -0.025), (170, -0.040), (216, 0.0)],
             ("HeadPivot", "rotation"): [(0, 0.0), (42, 0.048), (62, -0.022), (82, 0.032), (144, -0.045), (216, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.06), (48, 0.025), (150, 0.095), (216, 0.06)],
+            ("HatPivot", "rotation"): [(0, 0.02), (48, -0.005), (150, 0.045), (216, 0.02)],
             ("L_Shoulder", "rotation"): [(0, 1.88), (54, 1.98), (108, 1.82), (162, 1.94), (216, 1.88)],
             ("L_ElbowA", "rotation"): [(0, 0.0), (48, -0.14), (72, 0.04), (156, -0.08), (216, 0.0)],
             ("L_Wrist", "rotation"): [(0, 0.0), (52, 0.16), (76, -0.06), (160, 0.10), (216, 0.0)],
@@ -3452,7 +3557,7 @@ def main() -> None:
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (65, -0.050), (122, 0.048), (179, -0.035), (228, 0.0)],
             # Signature alert predatory head-cock left -> inquisitive snap right -> settle!
             ("HeadPivot", "rotation"): [(0, 0.0), (36, -0.085), (56, -0.075), (96, 0.095), (118, 0.085), (168, -0.042), (228, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.06), (42, 0.115), (102, 0.015), (174, 0.090), (228, 0.06)],
+            ("HatPivot", "rotation"): [(0, 0.02), (42, 0.055), (102, -0.015), (174, 0.040), (228, 0.02)],
             # Quick subtle wing-feather ruffle beat around frames 120-156!
             ("L_Shoulder", "rotation"): [(0, 1.88), (118, 1.92), (130, 2.16), (140, 1.96), (150, 2.10), (168, 1.88), (228, 1.88)],
             ("L_ElbowA", "rotation"): [(0, 0.0), (130, -0.18), (144, 0.08), (164, 0.0), (228, 0.0)],
@@ -3475,7 +3580,7 @@ def main() -> None:
             ("TorsoPivot", "rotation"): [(0, 0.0), (60, -0.042), (120, 0.0), (180, 0.042), (240, 0.0)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (70, 0.068), (130, 0.0), (190, -0.068), (240, 0.0)],
             ("HeadPivot", "rotation"): [(0, 0.0), (60, 0.048), (120, 0.0), (180, -0.048), (240, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.06), (68, 0.015), (128, 0.06), (188, 0.105), (240, 0.06)],
+            ("HatPivot", "rotation"): [(0, 0.02), (68, -0.010), (128, 0.02), (188, 0.050), (240, 0.02)],
             # Smooth progressive phase-lagged tentacle undulation (Shoulder -> ElbowA -> ElbowB -> Wrist)!
             ("L_Shoulder", "rotation"): [(0, 1.88), (60, 2.04), (120, 1.88), (180, 1.74), (240, 1.88)],
             ("L_ElbowA", "rotation"): [(0, -0.06), (40, 0.14), (100, -0.16), (160, 0.14), (220, -0.12), (240, -0.06)],
@@ -3503,7 +3608,7 @@ def main() -> None:
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (72, 0.045), (135, 0.0), (198, -0.045), (252, 0.0)],
             ("HeadPivot", "y"): [(0, -198.0), (63, -193.5), (126, -201.5), (189, -194.5), (252, -198.0)],
             ("HeadPivot", "rotation"): [(0, 0.0), (58, 0.055), (126, -0.038), (192, -0.052), (252, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.06), (66, 0.025), (198, 0.095), (252, 0.06)],
+            ("HatPivot", "rotation"): [(0, 0.02), (66, -0.005), (198, 0.045), (252, 0.02)],
             ("L_Shoulder", "rotation"): [(0, 1.88), (63, 1.97), (126, 1.84), (189, 1.94), (252, 1.88)],
             ("L_ElbowA", "rotation"): [(0, 0.0), (63, -0.10), (189, 0.06), (252, 0.0)],
             ("R_Shoulder", "rotation"): [(0, 1.26), (63, 1.18), (126, 1.30), (189, 1.20), (252, 1.26)],
@@ -3725,8 +3830,8 @@ def main() -> None:
     )
     hb_lift = make_node_yr_anim(
         "hat_brim_lift", hat_brim_id, 48, "loop",
-        [(0, -14.0, "cubic", (0.4, 0, 0.6, 1)), (24, -17.0, "cubic", (0.4, 0, 0.6, 1)), (48, -14.0, "linear", None)],
-        [(0, -0.11, "cubic", (0.4, 0, 0.6, 1)), (24, -0.14, "cubic", (0.4, 0, 0.6, 1)), (48, -0.11, "linear", None)],
+        [(0, -8.5, "cubic", (0.4, 0, 0.6, 1)), (24, -10.5, "cubic", (0.4, 0, 0.6, 1)), (48, -8.5, "linear", None)],
+        [(0, -0.040, "cubic", (0.4, 0, 0.6, 1)), (24, -0.055, "cubic", (0.4, 0, 0.6, 1)), (48, -0.040, "linear", None)],
     )
 
     hb_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "HatBrimClearanceLayer", "id": ids.next()})
@@ -3754,9 +3859,9 @@ def main() -> None:
         tr_hb_op = make_transition(hb_any, st_hb_neut.get("id"), ids, duration=100)  # type: ignore[arg-type]
         make_vm_cond(tr_hb_op, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[other_p])
 
-    # 12c. HairHatFitLayer: lifts any equipped hat -12px atop voluminous hair (e.g., powdered_wig)
+    # 12c. HairHatFitLayer: lifts any equipped hat -7px snugly atop voluminous hair (powdered_wig)
     hh_neutral = make_node_yr_anim("hat_hair_neutral", hat_hair_fit_id, 6, "oneShot", [(0, 0.0, "hold", None)])
-    hh_lift = make_node_yr_anim("hat_hair_lift", hat_hair_fit_id, 6, "oneShot", [(0, -12.0, "hold", None)])
+    hh_lift = make_node_yr_anim("hat_hair_lift", hat_hair_fit_id, 6, "oneShot", [(0, -7.0, "hold", None)])
 
     hh_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "HairHatFitLayer", "id": ids.next()})
     hh_entry = ET.SubElement(hh_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
@@ -3796,9 +3901,31 @@ def main() -> None:
         tr_fxh_n = make_transition(fxh_any, st_fxh_neut.get("id"), ids, duration=80)  # type: ignore[arg-type]
         make_vm_cond(tr_fxh_n, hat_prop_path, ids, enum_val_id=hat_vals[non_tall_hp])
 
+    # 13. Modular Surrealist Head Rig v8 (6 shared domes, 8 L/R animated ears, 5 revamped 1920s eyes,
+    #     8 independent noses + hinged Full Vulture Beak, 6 mouths + open shouting speech cycle, dual tint/shade)
+    eyes_ab = find_by_name(root, "Artboard", manifest["components"]["eyesComponent"]["name"])
+    v8head.apply_v8_modular_head(
+        root=root,
+        candidate_ab=candidate_ab,
+        eyes_ab=eyes_ab,
+        face_vm=face_vm,
+        face_inst=face_inst,
+        cand_vm=cand_vm,
+        cand_default_inst=cand_default_inst,
+        pose_value_ids=pose_value_ids,
+        cand_pose_prop=cand_pose_prop,
+        cand_rm_prop=cand_rm_prop,
+        ids=ids,
+        find_by_name=find_by_name,
+        find_parent=find_parent,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
+
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)
-    print(f"Compiled modular Looney Tunes rig v6 into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
+    print(f"Compiled modular surrealist head rig v8 into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":

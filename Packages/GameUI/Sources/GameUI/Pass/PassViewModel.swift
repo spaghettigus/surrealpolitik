@@ -757,18 +757,7 @@ public final class PassViewModel {
   }
 
   private static func slotLabel(_ slot: CandidatePartSlot) -> String {
-    switch slot {
-    case .head: "Head"
-    case .arms: "Arms"
-    case .legs: "Bottom"
-    case .body: "Neck"
-    case .outfit: "Top"
-    case .hair: "Hair"
-    case .hat: "Hat"
-    case .glasses: "Glasses"
-    case .lapel: "Lapel"
-    case .silkColor: "Silk"
-    }
+    slot.displayName
   }
 
   private static func emoteSlotLabel(_ slot: CandidateEmoteSlot) -> String {

@@ -53,18 +53,21 @@ public nonisolated enum AvatarGazeTarget: Equatable, Hashable, Sendable {
 public nonisolated struct RiveSlotBindingDescriptor: Equatable, Hashable, Sendable {
   public let slot: CandidatePartSlot
   public let enumPath: String
-  public let tintPath: String
+  public let tintPath: String?
+  public let shadeTintPath: String?
   public let accentTintPath: String?
 
   public init(
     slot: CandidatePartSlot,
     enumPath: String,
-    tintPath: String,
+    tintPath: String? = nil,
+    shadeTintPath: String? = nil,
     accentTintPath: String? = nil
   ) {
     self.slot = slot
     self.enumPath = enumPath
     self.tintPath = tintPath
+    self.shadeTintPath = shadeTintPath
     self.accentTintPath = accentTintPath
   }
 }
@@ -80,8 +83,8 @@ public nonisolated struct RiveEmoteBindingDescriptor: Equatable, Hashable, Senda
   }
 }
 
-/// Per-species facial skin tone metadata mirrored from `Assets/RiveSrc/candidate/rig_manifest.json`
-/// so the reusable `LooneyEyesComponent` matches every species's eyelids automatically.
+/// Per-head-dome facial skin tone metadata mirrored from `Assets/RiveSrc/candidate/rig_manifest.json`
+/// so `LooneyEyesComponent` eyelids match every head dome automatically.
 public nonisolated struct RiveSpeciesFaceProfile: Equatable, Hashable, Sendable {
   public let headId: String
   public let eyelidARGB: UInt32
@@ -92,15 +95,15 @@ public nonisolated struct RiveSpeciesFaceProfile: Equatable, Hashable, Sendable 
   }
 }
 
-/// Single Swift source of truth for the unified modular `candidate.riv` Data Binding schema.
+/// Single Swift source of truth for the unified modular `candidate.riv` v8 Data Binding schema.
 /// Keeps `RiveAvatarEngine`, `Assets/RiveSrc/candidate/rig_manifest.json`, and `GameCore.CosmeticCatalog`
-/// in lockstep so future seasons add parts or species without ad-hoc string paths.
+/// in lockstep across all 13 wearable slots, 5 modular head sockets, and dual Base/Shading ink tints.
 public nonisolated enum RiveRigSchema {
   public static let artboardName = "Candidate"
   public static let stateMachineName = "CandidateSM"
   public static let faceViewModelPath = "face"
 
-  /// Transparent white leaves the artist's original hand-painted palette untouched in Rive `color` blend mode.
+  /// Transparent white leaves the artist's original hand-painted palette untouched in Rive blend modes.
   public static let untouchedTintARGB: UInt32 = 0x00FF_FFFF
 
   public enum HostPropertyPath {
@@ -112,6 +115,7 @@ public nonisolated enum RiveRigSchema {
     public static let eyewearProfile = "eyewearProfile"
     public static let hatProfile = "hatProfile"
     public static let hairProfile = "hairProfile"
+    public static let noseProfile = "noseProfile"
   }
 
   public enum FacePropertyPath {
@@ -121,6 +125,7 @@ public nonisolated enum RiveRigSchema {
     public static let gazeY = "gazeY"
     public static let eyelidColor = "eyelidColor"
     public static let headTint = "headTint"
+    public static let eyeStyle = "eyeStyle"
     public static let shout = "shout"
     public static let winFlourish = "winFlourish"
     public static let loseWince = "loseWince"
@@ -128,7 +133,16 @@ public nonisolated enum RiveRigSchema {
   }
 
   public static let wearableSlots: [RiveSlotBindingDescriptor] = [
-    RiveSlotBindingDescriptor(slot: .head, enumPath: "head", tintPath: "headTint"),
+    RiveSlotBindingDescriptor(
+      slot: .head, enumPath: "head", tintPath: "headTint", shadeTintPath: "headShadeTint"),
+    RiveSlotBindingDescriptor(
+      slot: .ears, enumPath: "ears", tintPath: "earsTint", shadeTintPath: "earsShadeTint"),
+    RiveSlotBindingDescriptor(
+      slot: .eyes, enumPath: "eyes"),
+    RiveSlotBindingDescriptor(
+      slot: .nose, enumPath: "nose", tintPath: "noseTint", shadeTintPath: "noseShadeTint"),
+    RiveSlotBindingDescriptor(
+      slot: .mouth, enumPath: "mouth", tintPath: "mouthTint", shadeTintPath: "mouthShadeTint"),
     RiveSlotBindingDescriptor(slot: .arms, enumPath: "arms", tintPath: "armsTint"),
     RiveSlotBindingDescriptor(slot: .legs, enumPath: "legs", tintPath: "legsTint"),
     RiveSlotBindingDescriptor(
@@ -157,14 +171,15 @@ public nonisolated enum RiveRigSchema {
     "vulture": RiveSpeciesFaceProfile(headId: "vulture", eyelidARGB: 0xFFCF_A5A9),
     "octopus": RiveSpeciesFaceProfile(headId: "octopus", eyelidARGB: 0xFFDE_7C82),
     "elephant": RiveSpeciesFaceProfile(headId: "elephant", eyelidARGB: 0xFFA4_9F98),
+    "human": RiveSpeciesFaceProfile(headId: "human", eyelidARGB: 0xFFD8_B094),
+    "equine": RiveSpeciesFaceProfile(headId: "equine", eyelidARGB: 0xFFA6_927E),
   ]
 
   public static func eyelidARGB(forHead headId: String) -> UInt32 {
     speciesFaceProfiles[headId]?.eyelidARGB ?? 0xFFB2_7B5A
   }
 
-  /// Semantic eyewear clearance profile (`none`, `open_rim`, `opaque_shades`) mirroring
-  /// `rig_manifest.json` so opaque shades slide down on `smug` and push up on `victorious`/`deadlock`.
+  /// Semantic eyewear clearance profile (`none`, `open_rim`, `opaque_shades`).
   public static func eyewearProfile(forGlasses glassesId: String) -> String {
     switch glassesId {
     case "none": "none"
@@ -174,8 +189,7 @@ public nonisolated enum RiveRigSchema {
     }
   }
 
-  /// Semantic hat silhouette profile (`none`, `low_brim`, `standard`, `tall_crown`) mirroring
-  /// `rig_manifest.json` so low brims tilt clear of raised brows and tall hats lift comic FX.
+  /// Semantic hat silhouette profile (`none`, `low_brim`, `standard`, `tall_crown`).
   public static func hatProfile(forHat hatId: String) -> String {
     switch hatId {
     case "none": "none"
@@ -186,8 +200,7 @@ public nonisolated enum RiveRigSchema {
     }
   }
 
-  /// Semantic hair volume profile (`flat`, `voluminous`) mirroring `rig_manifest.json` so hats
-  /// perch naturally atop voluminous wigs without clipping.
+  /// Semantic hair volume profile (`flat`, `voluminous`).
   public static func hairProfile(forHair hairId: String) -> String {
     switch hairId {
     case "powdered_wig": "voluminous"
@@ -195,6 +208,13 @@ public nonisolated enum RiveRigSchema {
     }
   }
 
+  /// Semantic nose clearance profile (`independent` shows standalone Mouth; `full_beak` hides it).
+  public static func noseProfile(forNose noseId: String) -> String {
+    CosmeticCatalog.isFullBeak(noseId: noseId) ? "full_beak" : "independent"
+  }
+
+  /// Resolves the live Base Ink ARGB for `slot`, automatically honoring `Match Head` inheritance
+  /// on cross-species `ears` and `nose` parts when no explicit custom tint is set on the sub-part.
   public static func resolveSlotTintARGB(
     for slot: CandidatePartSlot,
     in look: CandidateLook
@@ -202,6 +222,51 @@ public nonisolated enum RiveRigSchema {
     if let rgb = look.tintRGB(for: slot), TintGamut.isAllowed(rgb) {
       return 0xFF00_0000 | UInt32(rgb & 0xFF_FFFF)
     }
+
+    if slot == .ears || slot == .nose {
+      let itemId = look.resolvedItemForRendering(slot: slot)
+      if let nativeOwner = CosmeticCatalog.nativeHeadId(for: slot, itemId: itemId) {
+        let activeHead = look.resolvedItemForRendering(slot: .head)
+        if let headCustom = look.tintRGB(for: .head), TintGamut.isAllowed(headCustom) {
+          return 0xFF00_0000 | UInt32(headCustom & 0xFF_FFFF)
+        }
+        if nativeOwner != activeHead {
+          let skinRGB = CosmeticCatalog.nativeHeadSkinRGB(for: activeHead)
+          return 0xFF00_0000 | UInt32(skinRGB & 0xFF_FFFF)
+        }
+      }
+    }
+
+    return untouchedTintARGB
+  }
+
+  /// Resolves the live Shading/Trim ARGB for `slot`: explicit shading override first, then
+  /// automatic harmonized archival shadow whenever a custom Base Ink (or Match-Head tint) is active.
+  public static func resolveSlotShadingARGB(
+    for slot: CandidatePartSlot,
+    in look: CandidateLook
+  ) -> UInt32 {
+    if let shade = look.shadingTintRGB(for: slot), TintGamut.isAllowed(shade) {
+      return 0xFF00_0000 | UInt32(shade & 0xFF_FFFF)
+    }
+    if let base = look.tintRGB(for: slot), TintGamut.isAllowed(base) {
+      let autoShade = TintGamut.harmonizedShadingRGB(forBaseRGB: base)
+      return 0xFF00_0000 | UInt32(autoShade & 0xFF_FFFF)
+    }
+
+    if slot == .ears || slot == .nose {
+      let itemId = look.resolvedItemForRendering(slot: slot)
+      if CosmeticCatalog.nativeHeadId(for: slot, itemId: itemId) != nil {
+        if let headShade = look.shadingTintRGB(for: .head), TintGamut.isAllowed(headShade) {
+          return 0xFF00_0000 | UInt32(headShade & 0xFF_FFFF)
+        }
+        if let headBase = look.tintRGB(for: .head), TintGamut.isAllowed(headBase) {
+          let autoShade = TintGamut.harmonizedShadingRGB(forBaseRGB: headBase)
+          return 0xFF00_0000 | UInt32(autoShade & 0xFF_FFFF)
+        }
+      }
+    }
+
     return untouchedTintARGB
   }
 
@@ -210,6 +275,9 @@ public nonisolated enum RiveRigSchema {
     in look: CandidateLook,
     silkARGB: UInt32
   ) -> UInt32 {
+    if let shade = look.shadingTintRGB(for: slot), TintGamut.isAllowed(shade) {
+      return 0xFF00_0000 | UInt32(shade & 0xFF_FFFF)
+    }
     if let rgb = look.tintRGB(for: slot), TintGamut.isAllowed(rgb) {
       return 0xFF00_0000 | UInt32(rgb & 0xFF_FFFF)
     }

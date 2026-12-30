@@ -610,4 +610,82 @@ struct RiveAvatarAndStoreTests {
     #expect(riveView.isPaused == true)
     #expect(liveController.playerCreationCount == 1)
   }
+
+  @Test(
+    "v8 Modular 5-Socket Head binds eyeStyle, noseProfile, Match-Head inheritance, dual Base/Shading tints, and loads every Wardrobe thumbnail"
+  )
+  func modularHeadV8BindingMatchHeadShadingAndThumbnails() async throws {
+    let controller = RiveAvatarController()
+    await controller.loadIfNeeded(
+      initialLook: .donkeyFirebrand,
+      pose: .speaking,
+      mirrored: true,
+      reduceMotion: false
+    )
+    #expect(controller.isLoaded)
+    #expect(try await controller.currentBoundEnumValue(path: "head") == "equine")
+    #expect(try await controller.currentBoundEnumValue(path: "ears") == "donkey_ears")
+    #expect(try await controller.currentBoundEnumValue(path: "nose") == "equine_nostrils")
+    #expect(try await controller.currentBoundEnumValue(path: "mouth") == "donkey_buck")
+    #expect(try await controller.currentBoundEnumValue(path: "noseProfile") == "independent")
+    #expect(
+      try await controller.currentBoundFaceEnumValue(path: RiveRigSchema.FacePropertyPath.eyeStyle)
+        == "fleischer_pie"
+    )
+
+    // Cross-species Match-Head inheritance: Boar Ears on Elephant Dome inherits Elephant grey automatically!
+    var cross = CandidateLook.elephantPomp
+    cross.ears = "boar_ears"
+    cross.eyes = "unhinged_dada"
+    cross.nose = "vulture_beak"
+    controller.apply(look: cross, pose: .speaking, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "noseProfile") == "full_beak")
+    #expect(
+      try await controller.currentBoundFaceEnumValue(path: RiveRigSchema.FacePropertyPath.eyeStyle)
+        == "unhinged_dada"
+    )
+    let expectedEleGrey = 0xFF00_0000 | UInt32(CosmeticCatalog.nativeHeadSkinRGB(for: "elephant"))
+    #expect(
+      try await controller.currentBoundColorValue(path: "earsTint")
+        == RiveRuntime.Color(expectedEleGrey)
+    )
+
+    // Custom Base Hue + Auto Shading + Explicit Shading Override propagate to Match-Head ears cleanly!
+    var customDonkey = CandidateLook.donkeyFirebrand
+    customDonkey.setTintRGB(0x2855C7, for: .head)
+    controller.apply(look: customDonkey, pose: .idle, mirrored: true, reduceMotion: false)
+    let autoShade = 0xFF00_0000 | UInt32(TintGamut.harmonizedShadingRGB(forBaseRGB: 0x2855C7))
+    #expect(
+      try await controller.currentBoundColorValue(path: "headTint")
+        == RiveRuntime.Color(0xFF28_55C7)
+    )
+    #expect(
+      try await controller.currentBoundColorValue(path: "headShadeTint")
+        == RiveRuntime.Color(autoShade)
+    )
+    #expect(
+      try await controller.currentBoundColorValue(path: "earsTint")
+        == RiveRuntime.Color(0xFF28_55C7)
+    )
+
+    customDonkey.setShadingTintRGB(0xCF387A, for: .head)
+    controller.apply(look: customDonkey, pose: .idle, mirrored: true, reduceMotion: false)
+    #expect(
+      try await controller.currentBoundColorValue(path: "headShadeTint")
+        == RiveRuntime.Color(0xFFCF_387A)
+    )
+    #expect(
+      try await controller.currentBoundColorValue(path: "earsShadeTint")
+        == RiveRuntime.Color(0xFFCF_387A)
+    )
+    #expect(controller.playerCreationCount == 1)
+
+    // Every non-'none' wearable item across all 13 slots resolves a bundled Wardrobe thumbnail!
+    for item in CosmeticCatalog.allItems where item.id != "none" {
+      #expect(
+        WardrobeThumbnailAsset.image(slot: item.slot, itemId: item.id) != nil,
+        "Missing bundled Wardrobe thumbnail for \(item.slot.rawValue).\(item.id)"
+      )
+    }
+  }
 }

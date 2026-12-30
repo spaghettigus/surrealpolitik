@@ -1,28 +1,36 @@
 # Rive rig source
 
-The app loads **one unified modular composite rig**, `candidate/`, which combines all four base
-species (`boar`, `vulture`, `octopus`, `elephant`) split into nine independent mix-and-match slots,
-Pass #1 hand-inked specialty items, alive-on-stage species idle micro-life, and a reusable Looney
-Tunes cartoon face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~1.49 MB):
+The app loads **one unified modular composite rig**, `candidate/` (schema v8), which combines
+**6 shared base head domes** (`boar` [Boar & Bear], `vulture`, `octopus`, `elephant`, `human`,
+`equine` [Donkey & Horse]), **8 animated L/R ear pairs**, **5 revamped hand-inked 1920s editorial
+eye styles**, **8 independent noses / trunks + hinged open/closed Full Vulture Beak**, **6
+standalone mouths + open shouting speech cycle**, 9 body/wearable slots, dual Base + Shading ink
+tinting, Pass #1 hand-inked items, alive-on-stage idle micro-life, and a reusable Looney Tunes
+cartoon face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~1.63 MB):
 
-- `candidate/rig_manifest.json` (schema v6) is the declarative single source of truth declaring
-  artboard metrics, reusable component schemas (`LooneyFaceVM`, `LooneyEyesComponent`,
-  `CartoonFXComponent`), all 9 wearable slot contracts, all 3 emote slots, per-species facial &
-  front-of-hat FX socket offsets + eyelid colors, upgraded sprite placements, extra wearables
-  (`surreal_birdcage`, `jazz_cloche`, `brass_monocle_fob`, `press_fedora`, `filibuster_laurel`,
-  `presidential_sash`), extra 15-bone emotes (`victorious_cakewalk`, `vaudeville_cane_bow`,
-  `inaugural_salute`, `steam_kettle`, `cape_flourish_waltz`), and semantic conditional clearance
-  profiles (`eyewearProfile`, `hatProfile`, `hairProfile`). Adding a Season 2+ species or wearable
-  requires only manifest metadata — zero combinatorial state explosion.
-- `candidate/build_modular_rig.py` is an idempotent compiler that reads `rig_manifest.json` and
-  assembles the modular Rive Component Artboards (`isComponent="true"`, `NestedArtboard` bound to
-  nested `CandidateVM.face`):
-  - `LooneyEyesComponent`: natural automatic idle blink loop (`eyes_blink_auto`, halted when
-    `reduceMotion == true`), squash-and-stretch blink anticipation (`scaleX` + `scaleY`), asymmetric
-    raised brow + smug half-lids with live gaze tracking (`smug`), 2-beat double-take bulging eye
-    pop (`shocked`/`loseWince`), furrowed V-brow boiling glare (`deadlock`), 360-degree spinning
-    star pupils + cheek crescents (`victorious`/`winFlourish`), and droopy sad eyebrows + tear over
-    dizzy spirals (`defeated`).
+- `candidate/rig_manifest.json` (schema v8) + `candidate/compile_modular_head_v8.py` declare the
+  artboard metrics, reusable component schemas (`LooneyFaceVM` with `eyeStyle`, `LooneyEyesComponent`,
+  `CartoonFXComponent`), all 13 wearable slot contracts, all 3 emote slots, per-dome facial/ear/
+  nose/mouth/hat/glasses/hair/FX socket offsets + eyelid colors, upgraded sprite placements, extra
+  wearables (`surreal_birdcage`, `jazz_cloche`, `brass_monocle_fob`, `press_fedora`,
+  `filibuster_laurel`, `presidential_sash`, `clockwork_antlers`, `gramophone_horn`), extra 15-bone
+  emotes (`victorious_cakewalk`, `vaudeville_cane_bow`, `inaugural_salute`, `steam_kettle`,
+  `cape_flourish_waltz`), and semantic conditional clearance profiles (`eyewearProfile`, `hatProfile`,
+  `hairProfile`, `noseProfile`). Adding a Season 2+ dome, ear, nose, mouth, or wearable requires
+  only manifest/module data — zero combinatorial state explosion.
+- `candidate/build_modular_rig.py` is an idempotent compiler (calling `compile_modular_head_v8.py`)
+  that assembles the modular Rive Component Artboards (`isComponent="true"`, `NestedArtboard` bound
+  to nested `CandidateVM.face`):
+  - `LooneyEyesComponent`: houses all 5 hand-inked 1920s editorial eye styles (`fleischer_pie`,
+    `vanity_heavy`, `tammany_schemer`, `vaudeville_starlet`, `unhinged_dada`) driven by
+    `LooneyFaceVM.eyeStyle` with live gaze tracking, squash-and-stretch blink anticipation, smug
+    tilt, shocked double-take pop, deadlock glare, victorious spinning golden stars, and defeated
+    teardrop.
+  - `MouthSpeechLayer`, `MouthClearanceLayer`, `BeakSpeechLayer`, and `EarLifeLayer`: animate
+    standalone mouths (4-beat open shouting speech cycle & jaw bounce beneath locked independent
+    noses), automatically hide standalone mouths when a `full_beak` (`vulture_beak`) is equipped
+    while hinging its open/closed lower beak, and give all 8 L/R ear pairs behind-skull idle
+    twitches, victorious perk-ups, and defeated droops without ever breaking hat brims.
   - `CartoonFXComponent`: front-of-hat `FXSpeciesOffset` comic FX (`fx_speaking`, `fx_shout`,
     `fx_smug`, `fx_shock`, `fx_anger` twin teakettle steam clouds, `fx_dizzy` orbiting 3-star halo,
     `fx_spark` crown confetti).

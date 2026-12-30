@@ -2,7 +2,7 @@ import Foundation
 import GameCore
 import Testing
 
-@Suite("PlayerStats — 10-Match Privacy Gate, Auto-Pick & Computer Exclusions, and O(1) Accumulator")
+@Suite("PlayerStats — 10-Match Privacy Gate, Auto-Pick & Computer Exclusions, and Exact Tallies")
 struct PlayerStatsTests {
   private func makeManualTurn(
     category: TopicCategory = .monetarySurrealism,
@@ -25,13 +25,15 @@ struct PlayerStatsTests {
       yourDeltaHalfPoints: yourDelta,
       opponentDeltaHalfPoints: opponentDelta,
       isAutoPick: false,
+      opponentIsAutoPick: false,
       latencyMilliseconds: latencyMs
     )
   }
 
   @Test(
-    "10-match privacy gate hides all tendency optionals through 9 matches and reveals them at 10")
-  func tenMatchPrivacyGate() {
+    "10-match privacy gate hides all tendency optionals through 9 matches, ignores forfeits, and reveals at 10"
+  )
+  func tenMatchPrivacyGateAndForfeitExclusion() {
     var acc = PlayerStatsAccumulator()
     let sampleTurns = [
       makeManualTurn(
@@ -44,7 +46,7 @@ struct PlayerStatsTests {
         category: .impossibleTransit, yourMove: .moderate, yourAnchorBefore: .liberal,
         yourDelta: 2, opponentDelta: 0, latencyMs: 12_000),
     ]
-    let match = CompletedHumanMatchRecord(
+    let completedMatch = CompletedHumanMatchRecord(
       isComputerMatch: false,
       outcome: .youWon,
       endReason: .completed,
@@ -54,8 +56,22 @@ struct PlayerStatsTests {
     )
 
     for _ in 0..<9 {
-      acc.record(match)
+      acc.record(completedMatch)
     }
+
+    // Forfeits and double forfeits must NOT unlock the 10-match privacy gate
+    for nonCompleted in [MatchEndReason.forfeitQuit, .forfeitMissedTurns, .doubleForfeit] {
+      acc.record(
+        CompletedHumanMatchRecord(
+          isComputerMatch: false,
+          outcome: .youWon,
+          endReason: nonCompleted,
+          yourTotalHalfPoints: 4,
+          opponentTotalHalfPoints: 0,
+          turns: sampleTurns
+        ))
+    }
+
     let card9 = acc.reportCard()
     #expect(card9.completedHumanMatches == 9)
     #expect(card9.hasEnoughData == false)
@@ -67,25 +83,46 @@ struct PlayerStatsTests {
     #expect(card9.postWinHoldRateBps == nil)
     #expect(card9.postLossShiftRateBps == nil)
 
-    // 10th human match unlocks all tendencies!
-    acc.record(match)
+    // 10th completed human match unlocks all tendencies!
+    acc.record(completedMatch)
     let card10 = acc.reportCard()
     #expect(card10.completedHumanMatches == 10)
     #expect(card10.hasEnoughData == true)
     #expect(card10.strongestCategory == .monetarySurrealism)
     #expect(card10.weakestCategory == .impossibleTransit)
-    #expect(card10.loyaltyRateBps != nil)
-    #expect(card10.holdRateBps != nil)
-    #expect(card10.averagePickMilliseconds != nil)
-    #expect(card10.postWinHoldRateBps != nil)
-    #expect(card10.postLossShiftRateBps != nil)
+    #expect(card10.loyaltyRateBps == 3_333)
+    #expect(card10.holdRateBps == 3_333)
+    #expect(card10.averagePickMilliseconds == 7_333)
+    #expect(card10.postWinHoldRateBps == 0)
+    #expect(card10.postLossShiftRateBps == 10_000)
   }
 
-  @Test("Computer matches and auto-picked turns are strictly excluded from all stats")
+  @Test("Single-category history sets weakestCategory to nil instead of duplicating strongest")
+  func singleCategoryWeakestIsNil() {
+    var acc = PlayerStatsAccumulator()
+    let match = CompletedHumanMatchRecord(
+      isComputerMatch: false,
+      outcome: .youWon,
+      endReason: .completed,
+      yourTotalHalfPoints: 4,
+      opponentTotalHalfPoints: 0,
+      turns: [makeManualTurn(category: .celestialCustoms)]
+    )
+    for _ in 0..<10 {
+      acc.record(match)
+    }
+    let card = acc.reportCard()
+    #expect(card.hasEnoughData == true)
+    #expect(card.strongestCategory == .celestialCustoms)
+    #expect(card.weakestCategory == nil)
+  }
+
+  @Test(
+    "Computer matches, own auto-picks, and opponent auto-picks are strictly excluded from all stats"
+  )
   func excludesComputerMatchesAndAutoPicks() {
     var acc = PlayerStatsAccumulator()
 
-    // Record 15 computer matches -> must be 100% ignored!
     let computerMatch = CompletedHumanMatchRecord(
       isComputerMatch: true,
       outcome: .youWon,
@@ -100,15 +137,15 @@ struct PlayerStatsTests {
     #expect(acc.completedHumanMatches == 0)
     #expect(acc.summary().totalManualTurns == 0)
 
-    // Record 1 human match with 1 manual turn and 2 auto-pick/nil turns
     let humanMatch = CompletedHumanMatchRecord(
       isComputerMatch: false,
       outcome: .youWon,
       endReason: .completed,
-      yourTotalHalfPoints: 12,
+      yourTotalHalfPoints: 16,
       opponentTotalHalfPoints: 8,
       turns: [
         makeManualTurn(yourDelta: 4, opponentDelta: 0, latencyMs: 5_000),
+        // Own auto-pick -> excluded
         MatchTurnTelemetry(
           category: .publicSpectacle,
           yourBase: .moderate,
@@ -119,8 +156,24 @@ struct PlayerStatsTests {
           yourDeltaHalfPoints: 4,
           opponentDeltaHalfPoints: 0,
           isAutoPick: true,
+          opponentIsAutoPick: false,
           latencyMilliseconds: 20_000
         ),
+        // Opponent auto-pick -> also excluded from tendency tallies
+        MatchTurnTelemetry(
+          category: .parlorBureaucracy,
+          yourBase: .radical,
+          opponentBase: .liberal,
+          yourMove: .liberal,
+          opponentMove: .liberal,
+          yourAnchorBefore: .radical,
+          yourDeltaHalfPoints: 0,
+          opponentDeltaHalfPoints: 0,
+          isAutoPick: false,
+          opponentIsAutoPick: true,
+          latencyMilliseconds: 1_500
+        ),
+        // Missed move (nil) -> excluded
         MatchTurnTelemetry(
           category: .celestialCustoms,
           yourBase: .moderate,
@@ -131,6 +184,7 @@ struct PlayerStatsTests {
           yourDeltaHalfPoints: 0,
           opponentDeltaHalfPoints: 2,
           isAutoPick: false,
+          opponentIsAutoPick: false,
           latencyMilliseconds: nil
         ),
       ]
@@ -145,28 +199,33 @@ struct PlayerStatsTests {
     #expect(summary.holdRateBps == 10_000)
   }
 
-  @Test("Comeback wins, close matches, speed buckets, and O(1) incremental vs batch equality")
-  func comebackCloseGamesAndIncrementalEquality() throws {
+  @Test(
+    "Hand-verified exact tallies, comebacks, close matches, speed buckets, and Codable persistence")
+  func handVerifiedExactTalliesAndPersistence() throws {
+    // Match 1 (comeback win, close match margin = 2 <= 4):
+    // 4 manual turns, all gap=1 (radical vs liberal -> expected 7515 bps/turn)
+    // Actual half-points: 0 + 0 + 4 + 4 = 8; latencies: 2000, 7000, 11000, 3000 (sum 23000)
     let comebackMatch = CompletedHumanMatchRecord(
       isComputerMatch: false,
       outcome: .youWon,
       endReason: .completed,
       yourTotalHalfPoints: 8,
-      opponentTotalHalfPoints: 6,  // margin = 2 <= 4 (close match!)
+      opponentTotalHalfPoints: 6,
       turns: [
-        // Deficit reaches 6 - 0 = 6 >= 4 (comeback!)
         makeManualTurn(yourDelta: 0, opponentDelta: 4, latencyMs: 2_000),
         makeManualTurn(yourDelta: 0, opponentDelta: 2, latencyMs: 7_000),
         makeManualTurn(yourDelta: 4, opponentDelta: 0, latencyMs: 11_000),
         makeManualTurn(yourDelta: 4, opponentDelta: 0, latencyMs: 3_000),
       ]
     )
+    // Match 2 (close loss, margin = 4 <= 4):
+    // 3 manual turns, all gap=1; actual half-points: 4 + 0 + 0 = 4; latencies: 4000, 10000, 10001 (sum 24001)
     let lossMatch = CompletedHumanMatchRecord(
       isComputerMatch: false,
       outcome: .opponentWon,
       endReason: .completed,
       yourTotalHalfPoints: 4,
-      opponentTotalHalfPoints: 8,  // margin = 4 <= 4 (close match!)
+      opponentTotalHalfPoints: 8,
       turns: [
         makeManualTurn(
           category: .parlorBureaucracy, yourDelta: 4, opponentDelta: 0, latencyMs: 4_000),
@@ -177,30 +236,35 @@ struct PlayerStatsTests {
       ]
     )
 
-    let matches = [comebackMatch, lossMatch]
-    let batchSummary = PlayerStatsAggregator.buildSummary(from: matches)
-
     var incremental = PlayerStatsAccumulator()
-    for m in matches {
-      incremental.record(m)
-      // Verify accumulator round-trips through Codable cleanly mid-stream
+    for match in [comebackMatch, lossMatch] {
+      incremental.record(match)
       let data = try JSONEncoder().encode(incremental)
       incremental = try JSONDecoder().decode(PlayerStatsAccumulator.self, from: data)
     }
-    let incSummary = incremental.summary()
+    let summary = incremental.summary()
 
-    #expect(incSummary == batchSummary)
-    #expect(incSummary.closeMatches == 2)
-    #expect(incSummary.closeMatchWins == 1)
-    #expect(incSummary.comebackWins == 1)
-    #expect(incSummary.expectedHalfPointsScored > 0)
-    #expect(
-      incSummary.halfPointsAboveExpected == incSummary.actualHalfPointsScored
-        - incSummary.expectedHalfPointsScored)
+    // Independent hand-computed expectations:
+    // 7 manual turns, actual = 12 half-pts, expected = round(7 * 7515 / 10000) = round(5.2605) = 5
+    // average latency = (23000 + 24001) / 7 = 47001 / 7 = 6714 ms
+    #expect(summary.completedHumanMatches == 2)
+    #expect(summary.wins == 1)
+    #expect(summary.losses == 1)
+    #expect(summary.draws == 0)
+    #expect(summary.totalManualTurns == 7)
+    #expect(summary.actualHalfPointsScored == 12)
+    #expect(summary.expectedHalfPointsScored == 5)
+    #expect(summary.halfPointsAboveExpected == 7)
+    #expect(summary.averagePickMilliseconds == 6_714)
+    #expect(summary.loyaltyRateBps == 10_000)
+    #expect(summary.holdRateBps == 10_000)
+    #expect(summary.closeMatches == 2)
+    #expect(summary.closeMatchWins == 1)
+    #expect(summary.comebackWins == 1)
+    #expect(summary == PlayerStatsAggregator.buildSummary(from: [comebackMatch, lossMatch]))
 
-    // Speed buckets check: lightning (<4000): 2000, 3000 (2); measured (4000...10000): 7000, 4000, 10000 (3); deliberate (>10000): 11000, 10001 (2)
     let byBucket = Dictionary(
-      uniqueKeysWithValues: incSummary.speedBucketStats.map { ($0.bucket, $0) })
+      uniqueKeysWithValues: summary.speedBucketStats.map { ($0.bucket, $0) })
     #expect(byBucket[.lightning]?.turnsPlayed == 2)
     #expect(byBucket[.measured]?.turnsPlayed == 3)
     #expect(byBucket[.deliberate]?.turnsPlayed == 2)

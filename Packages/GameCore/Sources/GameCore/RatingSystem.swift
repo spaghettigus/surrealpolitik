@@ -38,27 +38,27 @@ public enum ComputerMatchDifficulty: String, CaseIterable, Codable, Hashable, Se
   }
 }
 
-public enum RatingMatchKind: Codable, Hashable, Sendable {
-  case rankedHuman
-  case queueFallbackComputer(ComputerMatchDifficulty)
-  case practice
-}
-
 public struct RatingPlayerSnapshot: Codable, Hashable, Sendable {
   public let rating: Int
+  /// Lifetime completed human matches (used for early calibration dampener on first 5 matches).
   public let completedHumanMatches: Int
+  /// Completed human matches in the current season (denominator for active-winner bonus).
+  public let seasonHumanMatches: Int
+  /// Human match wins in the current season (numerator for active-winner bonus).
   public let seasonHumanWins: Int
   public let seasonComputerNetGain: Int
 
   public init(
     rating: Int = RatingSystem.startingRating,
     completedHumanMatches: Int = 0,
+    seasonHumanMatches: Int? = nil,
     seasonHumanWins: Int = 0,
     seasonComputerNetGain: Int = 0
   ) {
     self.rating = rating
-    self.completedHumanMatches = completedHumanMatches
-    self.seasonHumanWins = seasonHumanWins
+    self.completedHumanMatches = max(0, completedHumanMatches)
+    self.seasonHumanMatches = max(0, seasonHumanMatches ?? completedHumanMatches)
+    self.seasonHumanWins = max(0, seasonHumanWins)
     self.seasonComputerNetGain = seasonComputerNetGain
   }
 }
@@ -118,7 +118,12 @@ public enum RatingSystem {
   }
 
   public static func apply(_ delta: Int, to rating: Int) -> Int {
-    max(minimumRating, rating + delta)
+    let base = max(minimumRating, rating)
+    let (sum, overflow) = base.addingReportingOverflow(delta)
+    if overflow {
+      return delta >= 0 ? Int.max : minimumRating
+    }
+    return max(minimumRating, sum)
   }
 
   public static func countsTowardLeagueRecords(isComputerMatch: Bool) -> Bool {
@@ -152,7 +157,9 @@ public enum RatingSystem {
     ratingDiff: Int,
     topicAdvantageBps: Int = 0
   ) -> Int {
-    let absDiff = abs(ratingDiff)
+    let clampedDiff = min(400, max(-400, ratingDiff))
+    let clampedTopicAdv = min(300, max(-300, topicAdvantageBps))
+    let absDiff = abs(clampedDiff)
     let basePositiveBps: Int
     if absDiff >= 400 {
       basePositiveBps = logisticTableBps[40]
@@ -163,8 +170,8 @@ public enum RatingSystem {
       let high = logisticTableBps[index + 1]
       basePositiveBps = low + ((high - low) * remainder + 5) / 10
     }
-    let raw = ratingDiff >= 0 ? basePositiveBps : (10_000 - basePositiveBps)
-    return min(expectedMaxBps, max(expectedMinBps, raw + topicAdvantageBps))
+    let raw = clampedDiff >= 0 ? basePositiveBps : (10_000 - basePositiveBps)
+    return min(expectedMaxBps, max(expectedMinBps, raw + clampedTopicAdv))
   }
 
   public static func roundedKDelta(scoreBps: Int, expectedBps: Int, k: Int = baseK) -> Int {
@@ -176,6 +183,13 @@ public enum RatingSystem {
     }
   }
 
+  /// Resolves rating changes for a ranked human match.
+  ///
+  /// - Parameter priorRatedSeriesWithOpponentLast24h: Number of *prior* rated series completed
+  ///   between this same pair in the last 24 hours (EXCLUDING games within the current `seriesId`).
+  ///   `0` rates every game in the authorized Best-of-3 series (`1×`, Double Down `2×`, REALPOLITIK
+  ///   `3×`) at full stakes (preserving §4.5 Invariant 1 unconditionally); `>= 1` yields `0 / 0`
+  ///   unrated to prevent win-trading.
   public static func resolveHumanMatch(
     p1: RatingPlayerSnapshot,
     p2: RatingPlayerSnapshot,
@@ -187,12 +201,14 @@ public enum RatingSystem {
     p2Bases: CategoryBaseProfile? = nil,
     categories: [TopicCategory] = [],
     stakesMultiplier: Int = 1,
-    repeatedPairMatchesLast24h: Int = 0
+    priorRatedSeriesWithOpponentLast24h: Int = 0
   ) -> MatchRatingOutcome {
-    if endReason == .doubleForfeit {
+    let p1Rating = max(minimumRating, p1.rating)
+    let p2Rating = max(minimumRating, p2.rating)
+    if endReason == .doubleForfeit || priorRatedSeriesWithOpponentLast24h >= 1 {
       return MatchRatingOutcome(
-        playerOne: RatingChange(before: p1.rating, after: p1.rating),
-        playerTwo: RatingChange(before: p2.rating, after: p2.rating),
+        playerOne: RatingChange(before: p1Rating, after: p1Rating),
+        playerTwo: RatingChange(before: p2Rating, after: p2Rating),
         playerOneComputerNetGainAfter: p1.seasonComputerNetGain,
         playerTwoComputerNetGainAfter: p2.seasonComputerNetGain
       )
@@ -205,8 +221,16 @@ public enum RatingSystem {
         0
       }
 
+    let (rawDiff, diffOverflow) = p1Rating.subtractingReportingOverflow(p2Rating)
+    let ratingDiff: Int =
+      if diffOverflow {
+        p1Rating >= p2Rating ? 400 : -400
+      } else {
+        rawDiff
+      }
+
     let p1Expected = expectedScoreBps(
-      ratingDiff: p1.rating - p2.rating, topicAdvantageBps: topicAdv)
+      ratingDiff: ratingDiff, topicAdvantageBps: topicAdv)
     let p2Expected = 10_000 - p1Expected
 
     let p1ScoreBps: Int
@@ -221,7 +245,8 @@ public enum RatingSystem {
     var p2Delta = roundedKDelta(scoreBps: p2ScoreBps, expectedBps: p2Expected, k: baseK)
 
     if endReason == .completed {
-      let margin = abs(p1HalfPoints - p2HalfPoints)
+      let (rawMargin, marginOverflow) = p1HalfPoints.subtractingReportingOverflow(p2HalfPoints)
+      let margin = marginOverflow ? 12 : abs(rawMargin)
       let nudge = margin >= 12 ? 3 : (margin >= 6 ? 1 : 0)
       switch outcome {
       case .winner(.playerOne):
@@ -248,17 +273,9 @@ public enum RatingSystem {
     p1Delta *= clampedMultiplier
     p2Delta *= clampedMultiplier
 
-    if repeatedPairMatchesLast24h == 1 {
-      p1Delta /= 2
-      p2Delta /= 2
-    } else if repeatedPairMatchesLast24h >= 2 {
-      p1Delta = 0
-      p2Delta = 0
-    }
-
     return MatchRatingOutcome(
-      playerOne: RatingChange(before: p1.rating, after: apply(p1Delta, to: p1.rating)),
-      playerTwo: RatingChange(before: p2.rating, after: apply(p2Delta, to: p2.rating)),
+      playerOne: RatingChange(before: p1Rating, after: apply(p1Delta, to: p1Rating)),
+      playerTwo: RatingChange(before: p2Rating, after: apply(p2Delta, to: p2Rating)),
       playerOneComputerNetGainAfter: p1.seasonComputerNetGain,
       playerTwoComputerNetGainAfter: p2.seasonComputerNetGain
     )
@@ -271,11 +288,12 @@ public enum RatingSystem {
     outcome: VisibleMatchOutcome,
     endReason: MatchEndReason
   ) -> (change: RatingChange, seasonComputerNetGainAfter: Int) {
+    let safeRating = max(minimumRating, human.rating)
     if !isQueueFallback || endReason == .doubleForfeit {
-      return (RatingChange(before: human.rating, after: human.rating), human.seasonComputerNetGain)
+      return (RatingChange(before: safeRating, after: safeRating), human.seasonComputerNetGain)
     }
     if human.seasonComputerNetGain >= computerSeasonNetGainCap {
-      return (RatingChange(before: human.rating, after: human.rating), human.seasonComputerNetGain)
+      return (RatingChange(before: safeRating, after: safeRating), human.seasonComputerNetGain)
     }
     let raw: Int =
       switch outcome {
@@ -286,10 +304,10 @@ public enum RatingSystem {
       case .draw:
         difficulty.drawDelta
       }
-    let ratingAfter = apply(raw, to: human.rating)
-    let appliedDelta = ratingAfter - human.rating
+    let ratingAfter = apply(raw, to: safeRating)
+    let appliedDelta = ratingAfter - safeRating
     return (
-      RatingChange(before: human.rating, after: ratingAfter),
+      RatingChange(before: safeRating, after: ratingAfter),
       human.seasonComputerNetGain + appliedDelta
     )
   }
@@ -332,17 +350,29 @@ public enum RatingSystem {
     if snapshot.completedHumanMatches < 5 {
       return max(7, (winDelta * 3) / 4)
     }
-    if snapshot.completedHumanMatches >= 10
-      && snapshot.seasonHumanWins * 100 >= snapshot.completedHumanMatches * 55
-    {
-      if snapshot.completedHumanMatches >= 50 {
+    let seasonMatches = snapshot.seasonHumanMatches
+    let seasonWins = min(snapshot.seasonHumanWins, seasonMatches)
+    if seasonMatches >= 10, meetsActiveWinnerRate(wins: seasonWins, matches: seasonMatches) {
+      if seasonMatches >= 50 {
         return winDelta + 3
-      } else if snapshot.completedHumanMatches >= 25 {
+      } else if seasonMatches >= 25 {
         return winDelta + 2
       } else {
         return winDelta + 1
       }
     }
     return winDelta
+  }
+
+  /// Overflow-safe exact integer check for `wins / matches >= 55 / 100` (`11 / 20`).
+  private static func meetsActiveWinnerRate(wins: Int, matches: Int) -> Bool {
+    guard matches > 0, wins >= 0 else { return false }
+    let (lhs, lhsOverflow) = wins.multipliedReportingOverflow(by: 20)
+    let (rhs, rhsOverflow) = matches.multipliedReportingOverflow(by: 11)
+    if !lhsOverflow && !rhsOverflow {
+      return lhs >= rhs
+    }
+    // Fallback for huge synthetic values: scale down by 20 before comparing.
+    return wins >= (matches / 20) * 11 + ((matches % 20) * 11 + 19) / 20
   }
 }

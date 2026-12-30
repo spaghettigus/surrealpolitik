@@ -361,25 +361,15 @@ public enum DebatePrompts {
 
         let countForBlock = min(perBlockLimit, remainingTurns)
         let categoryPool = prompts(for: category, from: pool)
-        let unseenInCategory = categoryPool.filter {
-          !usedPromptIDs.contains($0.id) && !excludedPromptIds.contains($0.id)
-        }
-        let unusedInCategory = categoryPool.filter { !usedPromptIDs.contains($0.id) }
-        let sourcePool =
-          if !unseenInCategory.isEmpty {
-            unseenInCategory
-          } else if !unusedInCategory.isEmpty {
-            unusedInCategory
-          } else if !categoryPool.isEmpty {
-            categoryPool
-          } else {
-            pool
-          }
-        let drawn = draw(count: countForBlock, using: &rng, from: sourcePool)
+        let drawn = drawTiered(
+          count: countForBlock,
+          categoryPool: categoryPool,
+          fullPool: pool,
+          usedInMatch: &usedPromptIDs,
+          excludedAcrossGames: excludedPromptIds,
+          using: &rng
+        )
         guard !drawn.isEmpty else { break }
-        for prompt in drawn {
-          usedPromptIDs.insert(prompt.id)
-        }
         if let existingIndex = blocks.firstIndex(where: { $0.category == category }),
           categoryCursor > preferredCategories.count
         {
@@ -397,24 +387,13 @@ public enum DebatePrompts {
       blocks.last?.category ?? shuffledCategories.first ?? .monetarySurrealism
 
     let sdCategoryPool = prompts(for: suddenDeathCategory, from: pool)
-    let unseenSDPool = sdCategoryPool.filter {
-      !usedPromptIDs.contains($0.id) && !excludedPromptIds.contains($0.id)
-    }
-    let unusedSDPool = sdCategoryPool.filter { !usedPromptIDs.contains($0.id) }
-    let sdSourcePool =
-      if !unseenSDPool.isEmpty {
-        unseenSDPool
-      } else if !unusedSDPool.isEmpty {
-        unusedSDPool
-      } else if !sdCategoryPool.isEmpty {
-        sdCategoryPool
-      } else {
-        pool
-      }
-    let suddenDeathPrompts = draw(
+    let suddenDeathPrompts = drawTiered(
       count: max(0, suddenDeathTurns),
-      using: &rng,
-      from: sdSourcePool
+      categoryPool: sdCategoryPool,
+      fullPool: pool,
+      usedInMatch: &usedPromptIDs,
+      excludedAcrossGames: excludedPromptIds,
+      using: &rng
     )
 
     return TopicSchedule(
@@ -422,5 +401,58 @@ public enum DebatePrompts {
       suddenDeathCategory: suddenDeathCategory,
       suddenDeathPrompts: suddenDeathPrompts
     )
+  }
+
+  /// Draws `count` prompts prioritizing:
+  /// 1. Category prompts unused in this match AND not in `excludedAcrossGames` (unseen across series)
+  /// 2. Category prompts unused in this match (seen in an earlier game, avoiding intra-match repeats)
+  /// 3. Full category pool, then full prompt pool (only if a custom pool is smaller than `count`).
+  private static func drawTiered(
+    count: Int,
+    categoryPool: [DebatePrompt],
+    fullPool: [DebatePrompt],
+    usedInMatch: inout Set<String>,
+    excludedAcrossGames: Set<String>,
+    using rng: inout some RandomNumberGenerator
+  ) -> [DebatePrompt] {
+    guard count > 0 else { return [] }
+    var result: [DebatePrompt] = []
+    result.reserveCapacity(count)
+
+    func takeWithoutReplacement(from candidates: [DebatePrompt]) {
+      let remaining = count - result.count
+      guard remaining > 0, !candidates.isEmpty else { return }
+      var shuffled = candidates
+      shuffled.shuffle(using: &rng)
+      let slice = shuffled.prefix(remaining)
+      for prompt in slice {
+        result.append(prompt)
+        usedInMatch.insert(prompt.id)
+      }
+    }
+
+    // Tier 1: unseen across series and unused in this match
+    let unseen = categoryPool.filter {
+      !usedInMatch.contains($0.id) && !excludedAcrossGames.contains($0.id)
+    }
+    takeWithoutReplacement(from: unseen)
+
+    // Tier 2: unused in this match (may have appeared in a prior game of a long series)
+    if result.count < count {
+      let unusedInCategory = categoryPool.filter { !usedInMatch.contains($0.id) }
+      takeWithoutReplacement(from: unusedInCategory)
+    }
+
+    // Tier 3: fallback with replacement only if categoryPool itself has fewer than `count` prompts
+    if result.count < count {
+      let fallbackSource = categoryPool.isEmpty ? fullPool : categoryPool
+      let extra = draw(count: count - result.count, using: &rng, from: fallbackSource)
+      for prompt in extra {
+        result.append(prompt)
+        usedInMatch.insert(prompt.id)
+      }
+    }
+
+    return result
   }
 }

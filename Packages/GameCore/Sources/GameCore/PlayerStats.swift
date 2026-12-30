@@ -32,6 +32,7 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
   public let yourDeltaHalfPoints: Int
   public let opponentDeltaHalfPoints: Int
   public let isAutoPick: Bool
+  public let opponentIsAutoPick: Bool
   public let latencyMilliseconds: Int?
 
   public init(
@@ -44,6 +45,7 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
     yourDeltaHalfPoints: Int,
     opponentDeltaHalfPoints: Int,
     isAutoPick: Bool = false,
+    opponentIsAutoPick: Bool = false,
     latencyMilliseconds: Int? = nil
   ) {
     self.category = category
@@ -55,7 +57,39 @@ public struct MatchTurnTelemetry: Codable, Hashable, Sendable {
     self.yourDeltaHalfPoints = yourDeltaHalfPoints
     self.opponentDeltaHalfPoints = opponentDeltaHalfPoints
     self.isAutoPick = isAutoPick
+    self.opponentIsAutoPick = opponentIsAutoPick
     self.latencyMilliseconds = latencyMilliseconds
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case category
+    case yourBase
+    case opponentBase
+    case yourMove
+    case opponentMove
+    case yourAnchorBefore
+    case yourDeltaHalfPoints
+    case opponentDeltaHalfPoints
+    case isAutoPick
+    case opponentIsAutoPick
+    case latencyMilliseconds
+  }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.category = try container.decode(TopicCategory.self, forKey: .category)
+    self.yourBase = try container.decode(Ideology.self, forKey: .yourBase)
+    self.opponentBase = try container.decode(Ideology.self, forKey: .opponentBase)
+    self.yourMove = try container.decodeIfPresent(Ideology.self, forKey: .yourMove)
+    self.opponentMove = try container.decodeIfPresent(Ideology.self, forKey: .opponentMove)
+    self.yourAnchorBefore = try container.decode(Ideology.self, forKey: .yourAnchorBefore)
+    self.yourDeltaHalfPoints = try container.decode(Int.self, forKey: .yourDeltaHalfPoints)
+    self.opponentDeltaHalfPoints = try container.decode(Int.self, forKey: .opponentDeltaHalfPoints)
+    self.isAutoPick = try container.decodeIfPresent(Bool.self, forKey: .isAutoPick) ?? false
+    self.opponentIsAutoPick =
+      try container.decodeIfPresent(Bool.self, forKey: .opponentIsAutoPick) ?? false
+    self.latencyMilliseconds = try container.decodeIfPresent(
+      Int.self, forKey: .latencyMilliseconds)
   }
 }
 
@@ -355,8 +389,9 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
   public init() {}
 
   public mutating func record(_ match: CompletedHumanMatchRecord) {
-    // §4.5 Invariant #4: Computer matches are strictly excluded from all stats and report cards.
-    guard !match.isComputerMatch else { return }
+    // §4.5 Invariant #4 & §4.7: Exclude computer matches and non-completed forfeits/double-forfeits
+    // from report cards and the 10-match privacy gate.
+    guard !match.isComputerMatch, match.endReason == .completed else { return }
 
     completedHumanMatches += 1
     let formEntry: RelativeWinner
@@ -399,8 +434,10 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
         maxDeficit = deficit
       }
 
-      // Strictly exclude auto-picked or missed turns from all tendency/speed/expected tallies.
-      guard !turn.isAutoPick, let yourMove = turn.yourMove else {
+      // Strictly exclude turns where either player was auto-picked or missed from tendency/speed/expected tallies.
+      guard !turn.isAutoPick, !turn.opponentIsAutoPick, let yourMove = turn.yourMove,
+        turn.opponentMove != nil
+      else {
         previousManualOutcome = nil
         continue
       }
@@ -517,13 +554,20 @@ public struct PlayerStatsAccumulator: Codable, Hashable, Sendable {
       }
       return lhs.category.rawValue > rhs.category.rawValue
     }?.category
-    let weakest = catLines.min { lhs, rhs in
-      if lhs.winRateBps != rhs.winRateBps { return lhs.winRateBps < rhs.winRateBps }
-      if lhs.halfPointsScored != rhs.halfPointsScored {
-        return lhs.halfPointsScored < rhs.halfPointsScored
+    let weakest: TopicCategory? =
+      if catLines.count >= 2, let strongest {
+        catLines
+          .filter { $0.category != strongest }
+          .min { lhs, rhs in
+            if lhs.winRateBps != rhs.winRateBps { return lhs.winRateBps < rhs.winRateBps }
+            if lhs.halfPointsScored != rhs.halfPointsScored {
+              return lhs.halfPointsScored < rhs.halfPointsScored
+            }
+            return lhs.category.rawValue < rhs.category.rawValue
+          }?.category
+      } else {
+        nil
       }
-      return lhs.category.rawValue < rhs.category.rawValue
-    }?.category
 
     return PlayerReportCard(
       completedHumanMatches: completedHumanMatches,

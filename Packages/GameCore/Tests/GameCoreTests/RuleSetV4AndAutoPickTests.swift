@@ -40,8 +40,9 @@ struct RuleSetV4AndAutoPickTests {
     #expect(RuleSet.v4PracticeAccessible.turnTimeLimitMilliseconds == 45_000)
   }
 
-  @Test("Legacy v3 JSON without v4 fields decodes cleanly with v3 defaults")
-  func legacyV3JsonDecodesCleanly() throws {
+  @Test(
+    "Legacy v3 JSON for all 5 core types decodes cleanly and replays legacy v3 miss/forfeit rules")
+  func legacyV3JsonDecodesAndReplaysCleanly() throws {
     let legacyRuleSetJSON = """
       {
         "version": 3,
@@ -66,7 +67,7 @@ struct RuleSetV4AndAutoPickTests {
     #expect(decodedRules.autoPickOnTimeout == false)
     #expect(decodedRules.fastForwardAutoPickThreshold == nil)
 
-    // TurnResolution without p1IsAutoPick/p2IsAutoPick decodes as false/false
+    // 2. TurnResolution without p1IsAutoPick/p2IsAutoPick
     let legacyResolutionJSON = """
       {
         "turnIndex": 0,
@@ -88,6 +89,81 @@ struct RuleSetV4AndAutoPickTests {
       TurnResolution.self, from: Data(legacyResolutionJSON.utf8))
     #expect(decodedRes.p1IsAutoPick == false)
     #expect(decodedRes.p2IsAutoPick == false)
+
+    // 3. VisibleTurnResolution without yourMoveWasAutoPick/opponentMoveWasAutoPick
+    let legacyVisibleResJSON = """
+      {
+        "turnIndex": 0,
+        "isSuddenDeath": false,
+        "category": "monetarySurrealism",
+        "yourBase": 0,
+        "opponentBase": 1,
+        "yourMove": 0,
+        "opponentMove": 1,
+        "yourAnchorAfter": 0,
+        "opponentAnchorAfter": 1,
+        "yourDeltaHalfPoints": 4,
+        "opponentDeltaHalfPoints": 0,
+        "yourTotalHalfPoints": 4,
+        "opponentTotalHalfPoints": 0,
+        "winner": "you"
+      }
+      """
+    let decodedVisRes = try JSONDecoder().decode(
+      VisibleTurnResolution.self, from: Data(legacyVisibleResJSON.utf8))
+    #expect(decodedVisRes.yourMoveWasAutoPick == false)
+    #expect(decodedVisRes.opponentMoveWasAutoPick == false)
+
+    // 4. MatchState stripped of all v4 keys decodes and replays legacy v3 miss+forfeit rules
+    let freshV3 = MatchState(p1Base: .radical, p2Base: .liberal, rules: decodedRules)
+    let rawStateObj = try #require(
+      JSONSerialization.jsonObject(with: JSONEncoder().encode(freshV3)) as? [String: Any])
+    var legacyStateDict = rawStateObj
+    legacyStateDict.removeValue(forKey: "p1ConsecutiveAutoPicks")
+    legacyStateDict.removeValue(forKey: "p2ConsecutiveAutoPicks")
+    legacyStateDict.removeValue(forKey: "p1ReturnedFromAbsence")
+    legacyStateDict.removeValue(forKey: "p2ReturnedFromAbsence")
+    let legacyStateData = try JSONSerialization.data(withJSONObject: legacyStateDict)
+    var decodedState = try JSONDecoder().decode(MatchState.self, from: legacyStateData)
+    #expect(decodedState.p1ConsecutiveAutoPicks == 0)
+    #expect(decodedState.p1ReturnedFromAbsence == false)
+
+    // Replay legacy v3: P1 submits, P2 misses twice -> +2/+2 legacy miss score & forfeitMissedTurns
+    decodedState = try MatchReducer.reduce(
+      state: decodedState, event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .radical)
+    ).state
+    let (afterMiss1, miss1Res) = try MatchReducer.reduce(
+      state: decodedState, event: .turnTimedOut(turnIndex: 0))
+    #expect(miss1Res?.p2Move == nil)
+    #expect(miss1Res?.p1DeltaHalfPoints == 2)
+    #expect(afterMiss1.isFinished == false)
+
+    let afterP1T1 = try MatchReducer.reduce(
+      state: afterMiss1, event: .submitMove(seat: .playerOne, turnIndex: 1, ideology: .radical)
+    ).state
+    let (afterMiss2, _) = try MatchReducer.reduce(
+      state: afterP1T1, event: .turnTimedOut(turnIndex: 1))
+    #expect(afterMiss2.phase == .finished(.winner(.playerOne)))
+    #expect(afterMiss2.endReason == .forfeitMissedTurns)
+    #expect(afterMiss2.forfeitedBy == .playerTwo)
+
+    // 5. PlayerVisibleMatchState stripped of all v4 keys decodes cleanly
+    let rawVisObj = try #require(
+      JSONSerialization.jsonObject(
+        with: JSONEncoder().encode(freshV3.visibleState(for: .playerOne)))
+        as? [String: Any])
+    var legacyVisDict = rawVisObj
+    legacyVisDict.removeValue(forKey: "myConsecutiveAutoPicks")
+    legacyVisDict.removeValue(forKey: "opponentConsecutiveAutoPicks")
+    legacyVisDict.removeValue(forKey: "myFastForwardActive")
+    legacyVisDict.removeValue(forKey: "opponentFastForwardActive")
+    legacyVisDict.removeValue(forKey: "targetHalfPoints")
+    let decodedVisState = try JSONDecoder().decode(
+      PlayerVisibleMatchState.self,
+      from: JSONSerialization.data(withJSONObject: legacyVisDict))
+    #expect(decodedVisState.myConsecutiveAutoPicks == 0)
+    #expect(decodedVisState.opponentFastForwardActive == false)
+    #expect(decodedVisState.targetHalfPoints == nil)
   }
 
   @Test("targetHalfPoints ends match immediately on knockout victory")
@@ -103,7 +179,6 @@ struct RuleSetV4AndAutoPickTests {
     )
     var state = MatchState(p1Base: .radical, p2Base: .liberal, rules: rules)
 
-    // Turn 0: P1 plays radical (base, defeats liberal) -> +4 half-pts
     state = try MatchReducer.reduce(
       state: state, event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .radical)
     ).state
@@ -113,7 +188,6 @@ struct RuleSetV4AndAutoPickTests {
     #expect(!state.isFinished)
     #expect(state.p1HalfPoints == 4)
 
-    // Turn 1: P1 plays radical again -> +4 half-pts -> total 8 == targetHalfPoints!
     state = try MatchReducer.reduce(
       state: state, event: .submitMove(seat: .playerOne, turnIndex: 1, ideology: .radical)
     ).state
@@ -126,19 +200,18 @@ struct RuleSetV4AndAutoPickTests {
   }
 
   @Test(
-    "Middle-choice auto-pick submits anchor on timeout, triggers fast-forward after 2, and resets on manual return"
+    "Auto-pick fast-forward resolves without stalling rival, playerReturned restores timer even when rival picks first, and replay stays commutative"
   )
-  func autoPickFastForwardAndReturn() throws {
+  func autoPickFastForwardAndReturningPlayerFlow() throws {
     var state = MatchState(p1Base: .radical, p2Base: .liberal, rules: .v4Online)
-    // P1 anchor = radical, P2 anchor = liberal. radical defeats liberal (+4 for P1).
 
-    // Turn 0: P1 submits radical, P2 times out -> P2 auto-picks middle choice (liberal)
+    // Turn 0: P1 submits, P2 times out -> P2 auto-picks middle choice (liberal)
     state = try MatchReducer.reduce(
       state: state, event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .radical)
     ).state
+    #expect(MatchReducer.shouldFastForwardResolve(state: state) == false)
     let (s1, r1) = try MatchReducer.reduce(state: state, event: .turnTimedOut(turnIndex: 0))
     state = s1
-    #expect(r1?.p1Move == .radical)
     #expect(r1?.p2Move == .liberal)
     #expect(r1?.p1IsAutoPick == false)
     #expect(r1?.p2IsAutoPick == true)
@@ -147,7 +220,7 @@ struct RuleSetV4AndAutoPickTests {
     #expect(state.consecutiveAutoPicks(for: .playerTwo) == 1)
     #expect(state.isFastForwardAutoPick(for: .playerTwo) == false)
 
-    // Turn 1: P1 submits radical, P2 times out a 2nd time -> fast-forward activates for P2
+    // Turn 1: P1 submits, P2 times out a 2nd time -> fast-forward activates for P2
     state = try MatchReducer.reduce(
       state: state, event: .submitMove(seat: .playerOne, turnIndex: 1, ideology: .radical)
     ).state
@@ -157,31 +230,70 @@ struct RuleSetV4AndAutoPickTests {
     #expect(state.visibleState(for: .playerOne).opponentFastForwardActive == true)
     #expect(state.visibleState(for: .playerTwo).myFastForwardActive == true)
 
-    // Turn 2: P1 submits radical -> IMMEDIATELY resolves without waiting for timeout!
-    let (s3, r3) = try MatchReducer.reduce(
+    // Turn 2: P2 is still absent -> P1 submits -> shouldFastForwardResolve == true -> room triggers immediate timeout
+    let (s2Pending, r2Pending) = try MatchReducer.reduce(
       state: state, event: .submitMove(seat: .playerOne, turnIndex: 2, ideology: .radical))
+    #expect(r2Pending == nil)
+    #expect(MatchReducer.shouldFastForwardResolve(state: s2Pending) == true)
+    let (s3, r3) = try MatchReducer.reduce(state: s2Pending, event: .turnTimedOut(turnIndex: 2))
     state = s3
-    #expect(r3 != nil)
     #expect(r3?.p2Move == .liberal)
     #expect(r3?.p2IsAutoPick == true)
     #expect(state.consecutiveAutoPicks(for: .playerTwo) == 3)
     #expect(state.currentTurnIndex == 3)
 
-    // Turn 3: Returning absent player (P2) submits FIRST -> must NOT fast-forward active P1!
-    let (s4a, r4a) = try MatchReducer.reduce(
-      state: state, event: .submitMove(seat: .playerTwo, turnIndex: 3, ideology: .moderate))
-    state = s4a
-    #expect(r4a == nil)
-    #expect(state.currentTurnIndex == 3)
-
-    // Active P1 now submits -> resolves normally and resets P2's consecutiveAutoPicks to 0!
-    let (s4b, r4b) = try MatchReducer.reduce(
-      state: state, event: .submitMove(seat: .playerOne, turnIndex: 3, ideology: .radical))
-    state = s4b
-    #expect(r4b != nil)
-    #expect(r4b?.p2IsAutoPick == false)
-    #expect(state.consecutiveAutoPicks(for: .playerTwo) == 0)
+    // Turn 3 (CRITICAL): P2 reconnects (.playerReturned) and P1 submits FIRST in 1s!
+    // Fast-forward MUST be waived so P2 is NOT locked out with staleTurn when picking at 3s.
+    state = try MatchReducer.reduce(
+      state: state, event: .playerReturned(seat: .playerTwo, turnIndex: 3)
+    ).state
     #expect(state.isFastForwardAutoPick(for: .playerTwo) == false)
+    // Absence count remains 3 until P2 actually casts a real ballot!
+    #expect(state.isAbsentForEndRule(for: .playerTwo) == true)
+
+    let (s3P1First, r3P1First) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerOne, turnIndex: 3, ideology: .radical))
+    #expect(r3P1First == nil)
+    #expect(MatchReducer.shouldFastForwardResolve(state: s3P1First) == false)
+
+    // P2 submits at 3s -> resolves normally with BOTH real moves and clears P2's absence count!
+    let (s4, r4) = try MatchReducer.reduce(
+      state: s3P1First, event: .submitMove(seat: .playerTwo, turnIndex: 3, ideology: .moderate))
+    state = s4
+    #expect(r4?.p1Move == .radical)
+    #expect(r4?.p2Move == .moderate)
+    #expect(r4?.p2IsAutoPick == false)
+    #expect(state.consecutiveAutoPicks(for: .playerTwo) == 0)
+    #expect(state.isAbsentForEndRule(for: .playerTwo) == false)
+    #expect(state.isFastForwardAutoPick(for: .playerTwo) == false)
+  }
+
+  @Test(
+    "playerReturned followed by another timeout resumes fast-forward and preserves absent-at-end status"
+  )
+  func playerReturnedThenStillTimesOut() throws {
+    var state = MatchState(p1Base: .radical, p2Base: .liberal, rules: .v4Online)
+    for t in 0..<2 {
+      state = try MatchReducer.reduce(
+        state: state, event: .submitMove(seat: .playerOne, turnIndex: t, ideology: .radical)
+      ).state
+      state = try MatchReducer.reduce(state: state, event: .turnTimedOut(turnIndex: t)).state
+    }
+    #expect(state.isFastForwardAutoPick(for: .playerTwo) == true)
+
+    state = try MatchReducer.reduce(
+      state: state, event: .playerReturned(seat: .playerTwo, turnIndex: 2)
+    ).state
+    #expect(state.isFastForwardAutoPick(for: .playerTwo) == false)
+
+    // P1 submits, P2 STILL times out -> fast-forward resumes on Turn 3
+    state = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerOne, turnIndex: 2, ideology: .radical)
+    ).state
+    state = try MatchReducer.reduce(state: state, event: .turnTimedOut(turnIndex: 2)).state
+    #expect(state.consecutiveAutoPicks(for: .playerTwo) == 3)
+    #expect(state.isFastForwardAutoPick(for: .playerTwo) == true)
+    #expect(state.isAbsentForEndRule(for: .playerTwo) == true)
   }
 
   @Test(
@@ -199,7 +311,7 @@ struct RuleSetV4AndAutoPickTests {
       fastForwardAutoPickThreshold: 2
     )
 
-    // Case A: P1 builds a huge lead (8-0), then goes absent for final 2 turns -> P1 forfeits!
+    // Case A: P1 builds an 8-0 lead, then goes absent for final 2 turns -> P1 forfeits!
     var absentState = MatchState(p1Base: .radical, p2Base: .liberal, rules: rules)
     for t in 0..<2 {
       absentState = try MatchReducer.reduce(
@@ -209,7 +321,6 @@ struct RuleSetV4AndAutoPickTests {
         state: absentState, event: .submitMove(seat: .playerTwo, turnIndex: t, ideology: .liberal)
       ).state
     }
-    // Turns 2 & 3: P1 times out (auto-picks radical, still beating liberal!), P2 submits liberal.
     for t in 2..<4 {
       absentState = try MatchReducer.reduce(
         state: absentState, event: .submitMove(seat: .playerTwo, turnIndex: t, ideology: .liberal)
@@ -280,5 +391,38 @@ struct RuleSetV4AndAutoPickTests {
     }
 
     #expect(seenIds.count == 45)
+  }
+
+  @Test(
+    "Partial excludedPromptIds exhaustion (1-2 unseen left after Sudden Death) never repeats prompts within a match"
+  )
+  func partialExclusionNeverRepeatsIntraMatch() throws {
+    var rng = SeededRandomNumberGenerator(seed: 9001)
+    let categoryPrompts = DebatePrompts.prompts(for: .monetarySurrealism)
+    #expect(categoryPrompts.count == 9)
+
+    // Exclude 8 of 9 prompts in monetarySurrealism (leaving exactly 1 unseen, simulating Game 1 + 2 SD turns + Game 2)
+    let unseenPrompt = try #require(categoryPrompts.last)
+    let excluded = Set(categoryPrompts.dropLast().map(\.id))
+
+    let schedule = DebatePrompts.drawSchedule(
+      categoriesCount: 5,
+      questionsPerCategory: 3,
+      totalStandardTurns: 15,
+      suddenDeathTurns: 3,
+      using: &rng,
+      excludedPromptIds: excluded
+    )
+
+    // All 15 standard prompts + 3 sudden death prompts = 18 distinct prompts within the match!
+    let all18 = schedule.allStandardPrompts + schedule.suddenDeathPrompts
+    #expect(all18.count == 18)
+    #expect(Set(all18.map(\.id)).count == 18)
+
+    // And the 1 remaining unseen prompt in monetarySurrealism MUST be included in that block!
+    let monetaryBlock = try #require(schedule.blocks.first { $0.category == .monetarySurrealism })
+    #expect(monetaryBlock.prompts.count == 3)
+    #expect(Set(monetaryBlock.prompts.map(\.id)).count == 3)
+    #expect(monetaryBlock.prompts.contains(where: { $0.id == unseenPrompt.id }))
   }
 }

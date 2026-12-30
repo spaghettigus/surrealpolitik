@@ -12,6 +12,7 @@ public enum MatchReducer {
       case .submitMove(_, let index, _): index
       case .turnTimedOut(let index): index
       case .forfeit(_, let index): index
+      case .playerReturned(_, let index): index
       }
     guard eventTurnIndex == turnIndex else {
       throw .staleTurn(expected: turnIndex, actual: eventTurnIndex)
@@ -59,18 +60,15 @@ public enum MatchReducer {
         )
       }
 
-      if next.rules.autoPickOnTimeout && next.isFastForwardAutoPick(for: seat.opponent) {
-        let p1Auto = next.pendingP1Move == nil
-        let p2Auto = next.pendingP2Move == nil
-        return resolveCurrentTurn(
-          state: next,
-          turnIndex: turnIndex,
-          isSuddenDeath: isSuddenDeath,
-          p1AutoPick: p1Auto,
-          p2AutoPick: p2Auto
-        )
-      }
+      return (next, nil)
 
+    case .playerReturned(let seat, _):
+      switch seat {
+      case .playerOne:
+        next.p1ReturnedFromAbsence = true
+      case .playerTwo:
+        next.p2ReturnedFromAbsence = true
+      }
       return (next, nil)
 
     case .forfeit(let seat, _):
@@ -158,6 +156,9 @@ public enum MatchReducer {
       next.p2ConsecutiveAutoPicks = 0
     }
 
+    next.p1ReturnedFromAbsence = false
+    next.p2ReturnedFromAbsence = false
+
     // Legacy v3 missed-turn forfeit outranks the score, even on the final turn.
     if let limit = next.rules.forfeitAfterConsecutiveMisses, limit > 0 {
       let p1Forfeited = next.p1ConsecutiveMisses >= limit
@@ -180,10 +181,10 @@ public enum MatchReducer {
       }
     }
 
-    // v4: if both players are simultaneously in fast-forward absent state, end immediately as double forfeit.
+    // v4: if both players are simultaneously absent, end immediately as double forfeit.
     if next.rules.autoPickOnTimeout
-      && next.isFastForwardAutoPick(for: .playerOne)
-      && next.isFastForwardAutoPick(for: .playerTwo)
+      && next.isAbsentForEndRule(for: .playerOne)
+      && next.isAbsentForEndRule(for: .playerTwo)
     {
       next.phase = .finished(.draw)
       next.endReason = .doubleForfeit
@@ -226,8 +227,8 @@ public enum MatchReducer {
 
     if reachedTerminalFinish {
       if next.rules.autoPickOnTimeout {
-        let p1Absent = next.isFastForwardAutoPick(for: .playerOne)
-        let p2Absent = next.isFastForwardAutoPick(for: .playerTwo)
+        let p1Absent = next.isAbsentForEndRule(for: .playerOne)
+        let p2Absent = next.isAbsentForEndRule(for: .playerTwo)
         if p1Absent && p2Absent {
           next.phase = .finished(.draw)
           next.endReason = .doubleForfeit
@@ -263,6 +264,22 @@ public enum MatchReducer {
     }
 
     return (next, resolution)
+  }
+
+  /// Returns `true` when one seat has submitted a move and the waiting rival is in v4 fast-forward
+  /// absence mode (has NOT fired `.playerReturned`), so the room should resolve immediately via
+  /// `.turnTimedOut(turnIndex:)` instead of stalling the active player for the full timer.
+  public static func shouldFastForwardResolve(state: MatchState) -> Bool {
+    guard state.rules.autoPickOnTimeout, case .awaitingMoves = state.phase else {
+      return false
+    }
+    if state.pendingP1Move != nil, state.pendingP2Move == nil {
+      return state.isFastForwardAutoPick(for: .playerTwo)
+    }
+    if state.pendingP2Move != nil, state.pendingP1Move == nil {
+      return state.isFastForwardAutoPick(for: .playerOne)
+    }
+    return false
   }
 }
 

@@ -457,6 +457,8 @@ public struct MatchState: Codable, Hashable, Sendable {
   public internal(set) var p2ConsecutiveMisses: Int
   public internal(set) var p1ConsecutiveAutoPicks: Int
   public internal(set) var p2ConsecutiveAutoPicks: Int
+  public internal(set) var p1ReturnedFromAbsence: Bool
+  public internal(set) var p2ReturnedFromAbsence: Bool
 
   public init(
     p1Bases: CategoryBaseProfile,
@@ -485,6 +487,8 @@ public struct MatchState: Codable, Hashable, Sendable {
     self.p2ConsecutiveMisses = 0
     self.p1ConsecutiveAutoPicks = 0
     self.p2ConsecutiveAutoPicks = 0
+    self.p1ReturnedFromAbsence = false
+    self.p2ReturnedFromAbsence = false
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -506,6 +510,8 @@ public struct MatchState: Codable, Hashable, Sendable {
     case p2ConsecutiveMisses
     case p1ConsecutiveAutoPicks
     case p2ConsecutiveAutoPicks
+    case p1ReturnedFromAbsence
+    case p2ReturnedFromAbsence
   }
 
   public init(from decoder: Decoder) throws {
@@ -532,6 +538,10 @@ public struct MatchState: Codable, Hashable, Sendable {
       try container.decodeIfPresent(Int.self, forKey: .p1ConsecutiveAutoPicks) ?? 0
     self.p2ConsecutiveAutoPicks =
       try container.decodeIfPresent(Int.self, forKey: .p2ConsecutiveAutoPicks) ?? 0
+    self.p1ReturnedFromAbsence =
+      try container.decodeIfPresent(Bool.self, forKey: .p1ReturnedFromAbsence) ?? false
+    self.p2ReturnedFromAbsence =
+      try container.decodeIfPresent(Bool.self, forKey: .p2ReturnedFromAbsence) ?? false
   }
 
   public init(
@@ -636,12 +646,27 @@ public struct MatchState: Codable, Hashable, Sendable {
     }
   }
 
-  public func isFastForwardAutoPick(for seat: PlayerSeat) -> Bool {
+  public func hasReturnedFromAbsence(for seat: PlayerSeat) -> Bool {
+    switch seat {
+    case .playerOne: p1ReturnedFromAbsence
+    case .playerTwo: p2ReturnedFromAbsence
+    }
+  }
+
+  /// Whether this seat is currently counted as absent under the v4 end-of-match rule.
+  /// Remains `true` after `.playerReturned` until the player submits a real manual pick.
+  public func isAbsentForEndRule(for seat: PlayerSeat) -> Bool {
     guard rules.autoPickOnTimeout, let threshold = rules.fastForwardAutoPickThreshold, threshold > 0
     else {
       return false
     }
     return consecutiveAutoPicks(for: seat) >= threshold
+  }
+
+  /// Whether the room should waive the full turn timer for this seat (fast-forward mode).
+  /// Cleared temporarily by `.playerReturned` so a reconnecting player receives the full timer.
+  public func isFastForwardAutoPick(for seat: PlayerSeat) -> Bool {
+    isAbsentForEndRule(for: seat) && !hasReturnedFromAbsence(for: seat)
   }
 
   public func availableOptions(for seat: PlayerSeat) -> [Ideology] {

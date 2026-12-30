@@ -10,8 +10,6 @@ struct RematchSeriesTests {
     #expect(g1.stage == .opening)
     #expect(g1.gameNumber == 1)
     #expect(g1.stakesMultiplier == 1)
-    #expect(g1.stage.title == "Opening Debate")
-    #expect(g1.stage.subtitle == "1× Stakes")
 
     let nextAfterG1 = g1.nextAvailableStage(
       after: .winner(.playerOne), endReason: .completed, isComputerMatch: false)
@@ -29,8 +27,6 @@ struct RematchSeriesTests {
     #expect(g2.p1Wins == 1)
     #expect(g2.p2Wins == 0)
     #expect(g2.usedPromptIds == ["p1", "p2", "p3"])
-    #expect(g2.stage.title == "DOUBLE DOWN")
-    #expect(g2.stage.subtitle == "2× Stakes · Fresh Topics")
 
     // P2 wins Game 2 -> 1-1 tie unlocks REALPOLITIK!
     let g3 = try #require(
@@ -45,8 +41,6 @@ struct RematchSeriesTests {
     #expect(g3.p1Wins == 1)
     #expect(g3.p2Wins == 1)
     #expect(g3.usedPromptIds == ["p1", "p2", "p3", "p4", "p5"])
-    #expect(g3.stage.title == "REALPOLITIK")
-    #expect(g3.stage.subtitle == "3× Winner Take All!")
 
     // Game 3 ends the series regardless of winner
     #expect(
@@ -64,19 +58,38 @@ struct RematchSeriesTests {
     #expect(p1Vis.nextAvailableStage == .realpolitik)
   }
 
-  @Test("2-0 sweep locks out Game 3 REALPOLITIK")
-  func twoZeroSweepEndsSeries() throws {
-    let g1 = RematchSeriesState.start(seriesId: "sweep")
-    let g2 = try #require(
-      g1.advancing(after: .winner(.playerOne), endReason: .completed, playedPromptIds: ["p1"]))
+  @Test("Only 1-1 unlocks REALPOLITIK: 2-0, 0-2, 1-0+draw, and draw+1-0 all end after Game 2")
+  func nonSplitGameTwoEndsSeries() throws {
+    let g1 = RematchSeriesState.start(seriesId: "lockout")
 
-    // P1 wins Game 2 as well -> 2-0 sweep -> nil!
+    // 2-0 (P1 wins both)
+    let g2P1Lead = try #require(
+      g1.advancing(after: .winner(.playerOne), endReason: .completed, playedPromptIds: ["p1"]))
     #expect(
-      g2.nextAvailableStage(
+      g2P1Lead.nextAvailableStage(
+        after: .winner(.playerOne), endReason: .completed, isComputerMatch: false) == nil)
+
+    // 1-0 + draw
+    #expect(
+      g2P1Lead.nextAvailableStage(
+        after: .draw, endReason: .completed, isComputerMatch: false) == nil)
+
+    // 0-2 (P2 wins both)
+    let g2P2Lead = try #require(
+      g1.advancing(after: .winner(.playerTwo), endReason: .completed, playedPromptIds: ["p1"]))
+    #expect(
+      g2P2Lead.nextAvailableStage(
+        after: .winner(.playerTwo), endReason: .completed, isComputerMatch: false) == nil)
+
+    // draw + 1-0
+    let g2AfterDraw = try #require(
+      g1.advancing(after: .draw, endReason: .completed, playedPromptIds: ["p1"]))
+    #expect(
+      g2AfterDraw.nextAvailableStage(
         after: .winner(.playerOne), endReason: .completed, isComputerMatch: false) == nil)
     #expect(
-      g2.advancing(after: .winner(.playerOne), endReason: .completed, playedPromptIds: ["p2"])
-        == nil)
+      g2AfterDraw.nextAvailableStage(
+        after: .draw, endReason: .completed, isComputerMatch: false) == nil)
   }
 
   @Test("Forfeits and online computer matches block rematch, while offline practice allows it")

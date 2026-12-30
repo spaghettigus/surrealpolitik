@@ -73,6 +73,8 @@ public struct PartyElectionConfig: Codable, Hashable, Sendable {
   public var frontrunnerEmbargoStartDay: Int
   public var filingFreezeDaysBeforeRollover: Int
   public var mmCrossHoldSec: Int
+  /// The `w = 0` intercept of the same-party penalty `floor(360 * (22 - w) / 22)`: `196` at
+  /// `w = 10s`, decaying to `0` at `w = 22s` (Deep Research §3 verbatim).
   public var mmPenT0: Int
   public var mmPenZeroSec: Int
   public var mmTolBase: Int
@@ -209,6 +211,8 @@ public struct PartyMemberSnapshot: Codable, Hashable, Sendable {
   public let friendNetVotes: Int
   public let publicGEMatches: Int
   public let publicGEWins: Int
+  /// ALL cross-party wins: public General Election wins and rated cross-party friend wins. Tier 1
+  /// voter units come from this, so friend votes cannot enter Tier 1 with 0 voter units.
   public let crossPartyWinsTotal: Int
   public let firstGE25MatchEpochSec: Int64?
 
@@ -241,11 +245,19 @@ public struct PartyAnonRollup: Codable, Hashable, Sendable {
   public let partyId: String
   public let anonVotesTotal: Int64
   public let anonVoterUnits: Int64
+  /// Cross-party wins of the folded players, counted in the party's `crossPartyWins` tie-breaker.
+  public let anonCrossPartyWins: Int64
 
-  public init(partyId: String, anonVotesTotal: Int64, anonVoterUnits: Int64) {
+  public init(
+    partyId: String,
+    anonVotesTotal: Int64,
+    anonVoterUnits: Int64,
+    anonCrossPartyWins: Int64 = 0
+  ) {
     self.partyId = partyId
     self.anonVotesTotal = anonVotesTotal
     self.anonVoterUnits = anonVoterUnits
+    self.anonCrossPartyWins = anonCrossPartyWins
   }
 }
 
@@ -361,11 +373,9 @@ public enum CrossPartyMatchmaker {
     let sameParty = partyA == partyB
     let matchKind: MatchElectionKind = sameParty ? .partyPrimary : .generalElection
 
-    let diff64 =
-      Int64(eloA) >= Int64(eloB)
-      ? (Int64(eloA) - Int64(eloB))
-      : (Int64(eloB) - Int64(eloA))
-    let eloDiff = diff64 >= Int64(Int.max) ? Int.max : Int(diff64)
+    // Larger minus smaller can only overflow upward, so an overflow means "further than Int.max".
+    let (gap, gapOverflow) = max(eloA, eloB).subtractingReportingOverflow(min(eloA, eloB))
+    let eloDiff = gapOverflow ? Int.max : gap
 
     let crossHold = max(0, config.mmCrossHoldSec)
     let penZero = max(crossHold, config.mmPenZeroSec)
@@ -499,11 +509,12 @@ public enum PartyElectionCalculator {
     if currentPartyId == targetPartyId {
       return .deniedSameParty
     }
-    if seasonalHumanMatches < config.graceSwitchMaxHumanMatches && !graceSwitchUsed {
-      return .allowedGrace
-    }
+    // The freeze comes first, so a fresh account cannot use its grace switch to snipe the frontrunner.
     if daysUntilRollover <= config.filingFreezeDaysBeforeRollover {
       return .deniedFilingFreeze
+    }
+    if seasonalHumanMatches < config.graceSwitchMaxHumanMatches && !graceSwitchUsed {
+      return .allowedGrace
     }
     if midSeasonSwitchCount >= config.maxMidSeasonSwitches {
       return .deniedAlreadyUsedMidSeasonSwitch
@@ -562,23 +573,27 @@ public enum PartyElectionCalculator {
       seriesBps = max(0, config.seriesVoteBpsG1)
     }
 
-    let winAfterMult = clampedMulDiv(max(0, config.baseCrossPartyWinVotes), uBps, by: 10_000)
-    let rawWin = clampedMulDiv(winAfterMult, seriesBps, by: 10_000)
+    // One division by 10_000 * 10_000, so the two multipliers never truncate twice.
+    let baseTimesRank = UInt64(max(0, config.baseCrossPartyWinVotes))
+      .multipliedFullWidth(by: UInt64(uBps))
+    let winQuotient = divFullWidth(
+      mulFullWidthByUInt64(baseTimesRank, UInt64(seriesBps)), by: 100_000_000)
+    let rawWin = winQuotient >= UInt64(Int.max) ? Int.max : Int(winQuotient)
 
     let lRaw: Int
     if validRanks {
-      let baseLoss = ((8 - loserMultRank) * max(0, config.frontrunnerBaseLossMax)) / 7
-      let upsetExtra =
-        d > 0 ? (d * max(0, config.upsetExtraLossMax)) / 7 : 0
+      let baseLoss = clampedMulDiv(8 - loserMultRank, config.frontrunnerBaseLossMax, by: 7)
+      let upsetExtra = clampedMulDiv(d, config.upsetExtraLossMax, by: 7)
       lRaw = clampedAdd(baseLoss, upsetExtra)
     } else {
       lRaw = 0
     }
     let rawLoss = clampedMulDiv(lRaw, seriesBps, by: 10_000)
+    let clampedFriendBps = min(10_000, max(0, friendEfficiencyBps))
 
     func scaleForKind(_ delta: Int) -> Int {
       guard kind == .friendMatch else { return delta }
-      return FriendMatchPolicy.applyEfficiency(delta: delta, efficiencyBps: friendEfficiencyBps)
+      return FriendMatchPolicy.applyEfficiency(delta: delta, efficiencyBps: clampedFriendBps)
     }
 
     return PartyVoteAward(
@@ -599,7 +614,7 @@ public enum PartyElectionCalculator {
   ) -> SeasonElectionResult {
     let catalogIds = Set(PoliticalPartyCatalog.all.map(\.id))
 
-    // Deduplicate memberKey deterministically, keeping highest effectiveVotes then seasonalElo.
+    // One row per memberKey. `isBetterDuplicate` orders every field, so input order never matters.
     var dedupByKey: [String: (member: PartyMemberSnapshot, effVotes: Int)] = [:]
     for member in members where catalogIds.contains(member.partyId) {
       let eff = effectiveVotes(
@@ -637,11 +652,14 @@ public enum PartyElectionCalculator {
 
     var anonVotesByParty: [String: Int64] = [:]
     var anonUnitsByParty: [String: Int64] = [:]
+    var anonWinsByParty: [String: Int64] = [:]
     for rollup in anonRollups where catalogIds.contains(rollup.partyId) {
       let v = max(Int64(0), rollup.anonVotesTotal)
       let u = max(Int64(0), rollup.anonVoterUnits)
       anonVotesByParty[rollup.partyId] = clampedAdd64(anonVotesByParty[rollup.partyId] ?? 0, v)
       anonUnitsByParty[rollup.partyId] = clampedAdd64(anonUnitsByParty[rollup.partyId] ?? 0, u)
+      anonWinsByParty[rollup.partyId] = clampedAdd64(
+        anonWinsByParty[rollup.partyId] ?? 0, max(Int64(0), rollup.anonCrossPartyWins))
     }
 
     let microScale = max(Int64(1), config.microScale)
@@ -666,7 +684,7 @@ public enum PartyElectionCalculator {
 
       var sumVotes = anonVotesByParty[party.id] ?? 0
       var sumUnits = anonUnitsByParty[party.id] ?? 0
-      var sumWins: Int64 = 0
+      var sumWins = anonWinsByParty[party.id] ?? 0
       for entry in list {
         sumVotes = clampedAdd64(sumVotes, Int64(entry.effVotes))
         let u = voterUnits(crossPartyWins: entry.member.crossPartyWinsTotal, config: config)
@@ -891,7 +909,20 @@ public enum PartyElectionCalculator {
     if lhsEff != rhsEff { return lhsEff > rhsEff }
     if lhs.seasonalElo != rhs.seasonalElo { return lhs.seasonalElo > rhs.seasonalElo }
     if lhs.publicNetVotes != rhs.publicNetVotes { return lhs.publicNetVotes > rhs.publicNetVotes }
+    if lhs.publicGEMatches != rhs.publicGEMatches {
+      return lhs.publicGEMatches > rhs.publicGEMatches
+    }
     if lhs.publicGEWins != rhs.publicGEWins { return lhs.publicGEWins > rhs.publicGEWins }
+    if lhs.crossPartyWinsTotal != rhs.crossPartyWinsTotal {
+      return lhs.crossPartyWinsTotal > rhs.crossPartyWinsTotal
+    }
+    switch (lhs.firstGE25MatchEpochSec, rhs.firstGE25MatchEpochSec) {
+    case (let l?, let r?) where l != r: return l < r
+    case (_?, nil): return true
+    case (nil, _?): return false
+    default: break
+    }
+    if lhs.friendNetVotes != rhs.friendNetVotes { return lhs.friendNetVotes > rhs.friendNetVotes }
     return lhs.partyId < rhs.partyId
   }
 
@@ -903,17 +934,27 @@ public enum PartyElectionCalculator {
     let fallbackMin = max(0, config.cabinetFallbackMinPublicGEMatches)
 
     let primary = members.filter { $0.publicGEMatches >= primaryMin }
-    let pool: [PartyMemberSnapshot]
-    let usedFallback: Bool
     if primary.count >= 2 {
-      pool = primary
-      usedFallback = false
-    } else {
-      pool = members.filter { $0.publicGEMatches >= fallbackMin }
-      usedFallback = true
+      return (rankForCabinet(primary, config: config), false)
     }
 
-    let sorted = pool.sorted { lhs, rhs in
+    let fallback = members.filter { $0.publicGEMatches >= fallbackMin }
+    if let veteran = primary.first {
+      // The lone veteran keeps the Presidency; the fallback fills only the Vice Presidency.
+      let others = fallback.filter { $0.memberKey != veteran.memberKey }
+      let runnerUp = rankForCabinet(others, config: config).prefix(1)
+      return ([veteran] + runnerUp, !runnerUp.isEmpty)
+    }
+
+    let ranked = rankForCabinet(fallback, config: config)
+    return (ranked, !ranked.isEmpty)
+  }
+
+  private static func rankForCabinet(
+    _ pool: [PartyMemberSnapshot],
+    config: PartyElectionConfig
+  ) -> [PartyMemberSnapshot] {
+    pool.sorted { lhs, rhs in
       let lhsScore = cabinetScore(
         seasonalElo: lhs.seasonalElo, publicNetVotes: lhs.publicNetVotes, config: config)
       let rhsScore = cabinetScore(
@@ -934,8 +975,6 @@ public enum PartyElectionCalculator {
       }
       return lhs.memberKey < rhs.memberKey
     }
-
-    return (sorted, usedFallback)
   }
 
   /// Deterministic Hamilton largest-remainder apportionment.

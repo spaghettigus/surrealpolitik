@@ -851,3 +851,288 @@ struct DeletionTieBreakAndHardeningTests {
     )
   }
 }
+
+// MARK: - Audit hardening
+
+private func award(
+  winner: Int,
+  loser: Int,
+  game: Int = 1,
+  kind: MatchElectionKind = .generalElection,
+  friendBps: Int = 10_000,
+  config: PartyElectionConfig = .v1
+) -> PartyVoteAward {
+  PartyElectionCalculator.voteAward(
+    kind: kind, winnerPartyId: parties[0], loserPartyId: parties[1], winnerMultRank: winner,
+    loserMultRank: loser, seriesGameNumber: game, friendEfficiencyBps: friendBps, config: config)
+}
+
+private func pair(
+  gap: Int, waitA: Int, waitB: Int = 0, sameParty: Bool = false
+) -> MatchPairEvaluation {
+  CrossPartyMatchmaker.evaluatePair(
+    eloA: 1_000, partyA: parties[0], waitSecA: waitA,
+    eloB: 1_000 + gap, partyB: parties[sameParty ? 0 : 1], waitSecB: waitB)
+}
+
+private func friend(
+  global: Int = 0, pairGames: Int = 0, lead: Int = 0
+) -> FriendMatchEfficiencyResult {
+  FriendMatchPolicy.evaluate(
+    priorGlobalMatchesPlayerA: global, priorGlobalMatchesPlayerB: 0,
+    priorPairMatchesThisWeek: pairGames, winnerPriorElo: 1_300 + lead, loserPriorElo: 1_300)
+}
+
+@Suite("Audit hardening: switches, awards, and Cabinet")
+struct HardenedElectionTests {
+  @Test("Filing freeze also blocks the grace switch")
+  func graceSwitchRespectsFreeze() {
+    func decide(daysLeft: Int) -> PartySwitchDecision {
+      PartyElectionCalculator.evaluatePartySwitch(
+        currentPartyId: parties[0], targetPartyId: parties[1],
+        currentFrontrunnerPartyId: parties[1], seasonalHumanMatches: 0, graceSwitchUsed: false,
+        midSeasonSwitchCount: 0, seasonDayZeroIndexed: 89 - daysLeft, daysUntilRollover: daysLeft)
+    }
+    #expect(decide(daysLeft: 14) == .deniedFilingFreeze)
+    #expect(decide(daysLeft: 0) == .deniedFilingFreeze)
+    #expect(decide(daysLeft: 15) == .allowedGrace)
+  }
+
+  @Test("Series awards truncate once, and mid-rank steps and scrutiny losses scale by rank")
+  func midRankAwards() {
+    #expect(award(winner: 5, loser: 4).multiplierBps == 10_750)
+    #expect(award(winner: 5, loser: 4, game: 1).winnerVotesDelta == 107)
+    #expect(award(winner: 5, loser: 4, game: 2).winnerVotesDelta == 161)
+    #expect(award(winner: 5, loser: 4, game: 3).winnerVotesDelta == 215)
+    #expect(award(winner: 3, loser: 5).multiplierBps == 9_500)
+    #expect(award(winner: 3, loser: 5).winnerVotesDelta == 95)
+    #expect(award(winner: 1, loser: 3).loserVotesDelta == -12)
+    #expect(award(winner: 3, loser: 5).loserVotesDelta == -7)
+  }
+
+  @Test("Friend efficiency above 1.0x is clamped in vote awards")
+  func friendAwardClamp() {
+    let full = award(winner: 8, loser: 1, kind: .friendMatch)
+    let amplified = award(winner: 8, loser: 1, kind: .friendMatch, friendBps: 20_000)
+    #expect(amplified == full)
+    #expect(amplified.winnerVotesDelta == 150)
+    #expect(award(winner: 8, loser: 1, kind: .friendMatch, friendBps: -1).winnerVotesDelta == 0)
+  }
+
+  @Test("Cabinet vote bonus beats a higher Elo")
+  func voteBonusBeatsElo() {
+    let result = PartyElectionCalculator.evaluateSeason(members: [
+      member("elo_only", elo: 1_520, publicVotes: 0),
+      member("popular", elo: 1_450, publicVotes: 5_000),
+    ])
+    #expect(result.presidentMemberKey == "popular")
+    #expect(result.vicePresidentMemberKey == "elo_only")
+  }
+
+  @Test("Earlier 25th match beats a smaller memberKey, and a missing time ranks last")
+  func timestampBeatsKey() {
+    let result = PartyElectionCalculator.evaluateSeason(members: [
+      member("0_none", firstGE25: nil),
+      member("a_late", firstGE25: 200),
+      member("z_early", firstGE25: 100),
+    ])
+    #expect(result.presidentMemberKey == "z_early")
+    #expect(result.vicePresidentMemberKey == "a_late")
+  }
+
+  @Test("A lone 25-match veteran stays President and the fallback fills only the Vice President")
+  func loneVeteranKeepsPresidency() {
+    let mixed = PartyElectionCalculator.evaluateSeason(members: [
+      member("newcomer", elo: 2_200, publicGEMatches: 5),
+      member("veteran", elo: 1_500, publicGEMatches: 25),
+    ])
+    #expect(mixed.presidentMemberKey == "veteran")
+    #expect(mixed.vicePresidentMemberKey == "newcomer")
+    #expect(mixed.usedCabinetFallback)
+
+    let alone = PartyElectionCalculator.evaluateSeason(members: [
+      member("veteran", publicGEMatches: 25)
+    ])
+    #expect(alone.presidentMemberKey == "veteran")
+    #expect(alone.vicePresidentMemberKey == nil)
+    #expect(!alone.usedCabinetFallback)
+
+    let nobody = PartyElectionCalculator.evaluateSeason(members: [
+      member("rookie", publicGEMatches: 4)
+    ])
+    #expect(nobody.presidentMemberKey == nil)
+    #expect(!nobody.usedCabinetFallback)
+  }
+
+  @Test("Duplicate memberKey rows resolve the same way in either order")
+  func dedupIgnoresInputOrder() {
+    let base = member("dup", publicGEMatches: 5, publicGEWins: 3, crossPartyWins: 1, firstGE25: nil)
+    let variants = [
+      member("dup", publicGEMatches: 30, publicGEWins: 3, crossPartyWins: 1, firstGE25: nil),
+      member("dup", publicGEMatches: 5, publicGEWins: 3, crossPartyWins: 4, firstGE25: nil),
+      member("dup", publicGEMatches: 5, publicGEWins: 3, crossPartyWins: 1, firstGE25: 100),
+    ]
+    let rival = member("a_rival", publicGEMatches: 5, publicGEWins: 3, firstGE25: 200)
+    for variant in variants {
+      let forward = PartyElectionCalculator.evaluateSeason(members: [base, variant, rival])
+      let backward = PartyElectionCalculator.evaluateSeason(members: [variant, base, rival])
+      #expect(forward == backward)
+    }
+  }
+}
+
+@Suite("Audit hardening: apportionment, hysteresis, and matchmaker")
+struct HardenedStandingsTests {
+  @Test("Hysteresis holds at a 24-bps lead and flips at 25 bps")
+  func hysteresisBoundary() throws {
+    let previous = Dictionary(
+      uniqueKeysWithValues: parties.enumerated().map { ($1, $0 + 1) })
+    for (votes, lead, rank) in [(6_065, 24, 2), (6_067, 25, 1)] {
+      let result = PartyElectionCalculator.evaluateSeason(
+        members: [
+          member("p0", party: 0, publicVotes: 6_000, crossPartyWins: 4),
+          member("p1", party: 1, publicVotes: votes, crossPartyWins: 4),
+        ],
+        previousMultiplierRanks: previous)
+      let incumbent = try #require(result.standings.first { $0.partyId == parties[0] })
+      let challenger = try #require(result.standings.first { $0.partyId == parties[1] })
+      #expect(challenger.totalBps - incumbent.totalBps == lead)
+      #expect(challenger.multiplierRank == rank)
+    }
+  }
+
+  @Test("Equal Hamilton remainders go to more cross-party wins, then partyId")
+  func remainderTieBreak() {
+    let config = PartyElectionConfig(tier1TurnoutBps: 3_601)
+    func extraSeat(_ rollups: [PartyAnonRollup]) -> [String] {
+      PartyElectionCalculator.evaluateSeason(members: [], anonRollups: rollups, config: config)
+        .standings.filter { $0.tier1Bps == 451 }.map(\.partyId)
+    }
+    let last = parties[7]
+    #expect(extraSeat([]) == [parties.sorted()[0]])
+    let rollup = PartyAnonRollup(
+      partyId: last, anonVotesTotal: 0, anonVoterUnits: 0, anonCrossPartyWins: 3)
+    #expect(extraSeat([rollup]) == [last])
+  }
+
+  @Test("Slate sizes grow with the active league", arguments: [(400, 25, 3), (600, 37, 5)])
+  func intermediateSlates(active: Int, k2: Int, k3: Int) {
+    let members = (0..<active).map { member("m\($0)", party: $0 % 8) }
+    let result = PartyElectionCalculator.evaluateSeason(members: members)
+    #expect(result.k2SlateSize == k2)
+    #expect(result.k3SlateSize == k3)
+  }
+
+  @Test("Tier priors shrink small parties by the exact v1.0 amounts")
+  func tierPriors() throws {
+    let members = [
+      member("voter", party: 0, publicVotes: 1_000, crossPartyWins: 4),
+      member("silent", party: 1, publicVotes: 0, crossPartyWins: 4),
+    ]
+    func standing(_ config: PartyElectionConfig, party: Int) throws -> PartyElectionStanding {
+      let result = PartyElectionCalculator.evaluateSeason(members: members, config: config)
+      return try #require(result.standings.first { $0.partyId == parties[party] })
+    }
+    let voter = try standing(.v1, party: 0)
+    #expect(voter.tier1Bps == 467)
+    #expect(voter.tier2Bps == 889)
+    #expect(voter.tier3Bps == 917)
+    #expect(try standing(.v1, party: 1).tier1Bps == 433)
+    #expect(try standing(PartyElectionConfig(tier1PriorUnits: 0), party: 0).tier1Bps == 3_600)
+  }
+
+  @Test("Matchmaker rejects wide Elo gaps and uses the longer wait from either side")
+  func matchmakerRejectionAndSymmetry() {
+    #expect(pair(gap: 300, waitA: 9).isEligible)
+    #expect(!pair(gap: 301, waitA: 9).isEligible)
+    #expect(pair(gap: 625, waitA: 22).isEligible)
+    #expect(!pair(gap: 626, waitA: 22).isEligible)
+    #expect(pair(gap: 100, waitA: 0, waitB: 22) == pair(gap: 100, waitA: 22, waitB: 0))
+    #expect(pair(gap: 100, waitA: 0, waitB: 22).tolerance == 625)
+  }
+
+  @Test("Matchmaker phase boundaries at 21, 22, 25, and 26 seconds")
+  func matchmakerBoundaries() {
+    #expect(pair(gap: 0, waitA: 21, sameParty: true).samePartyPenalty == 16)
+    #expect(pair(gap: 0, waitA: 22, sameParty: true).samePartyPenalty == 0)
+    #expect(pair(gap: 701, waitA: 25).tolerance == 700)
+    #expect(!pair(gap: 701, waitA: 25).isEligible)
+    #expect(pair(gap: 701, waitA: 26).tolerance == 1_000)
+    #expect(pair(gap: 701, waitA: 26).isEligible)
+  }
+}
+
+@Suite("Audit hardening: friend policy and overflow")
+struct HardenedFriendAndOverflowTests {
+  @Test("Global cap boundaries and a tapered reduced match")
+  func friendBoundaries() {
+    #expect(friend(global: 9).efficiencyBps == 10_000)
+    #expect(friend(global: 10).efficiencyBps == 3_333)
+    #expect(friend(global: 21).efficiencyBps == 3_333)
+    #expect(friend(global: 22).efficiencyBps == 0)
+    #expect(friend(global: 10, lead: 300).efficiencyBps == 1_666)
+    #expect(FriendMatchPolicy.applyEfficiency(delta: 100, efficiencyBps: 20_000) == 100)
+    #expect(FriendMatchPolicy.applyEfficiency(delta: -100, efficiencyBps: 20_000) == -100)
+  }
+
+  @Test("An exhibition does not use up a full-stakes slot")
+  func exhibitionKeepsSlots() {
+    let tapered = friend(global: 4, pairGames: 1, lead: 350)
+    #expect(tapered.tier == .salonExhibition)
+    #expect(tapered.remainingFullGlobalAfter == 6)
+    #expect(tapered.remainingFullPairAfter == 2)
+    let rated = friend(global: 4, pairGames: 1)
+    #expect(rated.remainingFullGlobalAfter == 5)
+    #expect(rated.remainingFullPairAfter == 1)
+  }
+
+  @Test(
+    "Five-game standings need 3 public matches and count at most 2 friend matches",
+    arguments: [(2, 3, false), (3, 1, false), (3, 2, true), (5, 0, true), (Int.max, 2, true)])
+  func fiveGameStandings(publicMatches: Int, friendMatches: Int, qualified: Bool) {
+    #expect(
+      FriendMatchPolicy.isQualifiedForFiveGameStandings(
+        publicHumanMatches: publicMatches, ratedFriendMatches: friendMatches) == qualified)
+  }
+
+  @Test("The friend-match cap still binds when the public minimum is lowered")
+  func friendCapBinds() {
+    let noMinimum = FriendMatchConfig(minPublicMatchesForFiveGameStandings: 0)
+    #expect(
+      !FriendMatchPolicy.isQualifiedForFiveGameStandings(
+        publicHumanMatches: 2, ratedFriendMatches: 9, config: noMinimum))
+    #expect(
+      FriendMatchPolicy.isQualifiedForFiveGameStandings(
+        publicHumanMatches: 3, ratedFriendMatches: 9, config: noMinimum))
+  }
+
+  @Test("Extreme Elo gaps and taper limits never trap")
+  func extremeElo() {
+    for (a, b) in [(Int.max, -1), (-1, Int.max), (0, Int.min), (Int.min, Int.max)] {
+      let result = CrossPartyMatchmaker.evaluatePair(
+        eloA: a, partyA: parties[0], waitSecA: 0, eloB: b, partyB: parties[1], waitSecB: 0)
+      #expect(result.score == Int.max)
+      #expect(!result.isEligible)
+    }
+    func efficiency(winner: Int, loser: Int, config: FriendMatchConfig = .v1) -> Int {
+      FriendMatchPolicy.evaluate(
+        priorGlobalMatchesPlayerA: 0, priorGlobalMatchesPlayerB: 0, priorPairMatchesThisWeek: 0,
+        winnerPriorElo: winner, loserPriorElo: loser, config: config
+      ).efficiencyBps
+    }
+    #expect(efficiency(winner: .max, loser: -1) == 0)
+    #expect(efficiency(winner: .min, loser: 1) == 10_000)
+    let widest = FriendMatchConfig(favoriteLeadTaperStartElo: .min, favoriteLeadTaperZeroElo: .max)
+    #expect(efficiency(winner: 0, loser: 0, config: widest) == 4_999)
+  }
+
+  @Test("Extreme vote config saturates instead of trapping")
+  func extremeVoteConfig() {
+    let config = PartyElectionConfig(
+      baseCrossPartyWinVotes: .max, underdogStepBps: .max, underdogMaxBps: .max,
+      frontrunnerBaseLossMax: .max, upsetExtraLossMax: .max, seriesVoteBpsG3: .max)
+    let result = award(winner: 8, loser: 1, game: 3, config: config)
+    #expect(result.winnerVotesDelta == Int.max)
+    #expect(result.loserVotesDelta == -Int.max)
+  }
+}

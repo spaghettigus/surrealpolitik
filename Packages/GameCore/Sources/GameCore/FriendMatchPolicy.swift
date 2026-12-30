@@ -15,6 +15,7 @@ public struct FriendMatchConfig: Codable, Hashable, Sendable {
   public var favoriteLeadTaperStartElo: Int
   public var favoriteLeadTaperZeroElo: Int
   public var maxFriendMatchesTowardFiveGameStandings: Int
+  public var minPublicMatchesForFiveGameStandings: Int
   public var inviteExpirationSeconds: Int
 
   public init(
@@ -26,6 +27,7 @@ public struct FriendMatchConfig: Codable, Hashable, Sendable {
     favoriteLeadTaperStartElo: Int = 250,
     favoriteLeadTaperZeroElo: Int = 350,
     maxFriendMatchesTowardFiveGameStandings: Int = 2,
+    minPublicMatchesForFiveGameStandings: Int = 3,
     inviteExpirationSeconds: Int = 900
   ) {
     self.weeklyFullMatchesGlobal = weeklyFullMatchesGlobal
@@ -36,6 +38,7 @@ public struct FriendMatchConfig: Codable, Hashable, Sendable {
     self.favoriteLeadTaperStartElo = favoriteLeadTaperStartElo
     self.favoriteLeadTaperZeroElo = favoriteLeadTaperZeroElo
     self.maxFriendMatchesTowardFiveGameStandings = maxFriendMatchesTowardFiveGameStandings
+    self.minPublicMatchesForFiveGameStandings = minPublicMatchesForFiveGameStandings
     self.inviteExpirationSeconds = inviteExpirationSeconds
   }
 
@@ -94,16 +97,19 @@ public enum FriendMatchPolicy {
 
     let finalBps: Int
     if baseBps > 0, let winnerElo = winnerPriorElo, let loserElo = loserPriorElo {
-      let lead = Int64(winnerElo) - Int64(loserElo)
-      let taperStart = Int64(config.favoriteLeadTaperStartElo)
-      let taperZero = Int64(config.favoriteLeadTaperZeroElo)
+      let (difference, leadOverflow) = winnerElo.subtractingReportingOverflow(loserElo)
+      let lead = leadOverflow ? (winnerElo >= 0 ? Int.max : Int.min) : difference
+      let taperStart = config.favoriteLeadTaperStartElo
+      let taperZero = config.favoriteLeadTaperZeroElo
       if lead <= taperStart {
         finalBps = baseBps
       } else if lead >= taperZero || taperZero <= taperStart {
         finalBps = 0
       } else {
-        let span = UInt64(taperZero - taperStart)
-        let remaining = UInt64(taperZero - lead)
+        // Both differences are positive here, so the wrapped bit pattern is the exact unsigned value
+        // even when the signed subtraction overflows.
+        let span = UInt64(truncatingIfNeeded: taperZero.subtractingReportingOverflow(taperStart).0)
+        let remaining = UInt64(truncatingIfNeeded: taperZero.subtractingReportingOverflow(lead).0)
         let product = UInt64(baseBps).multipliedFullWidth(by: remaining)
         if product.high >= span {
           finalBps = baseBps
@@ -125,8 +131,10 @@ public enum FriendMatchPolicy {
       tier = .reduced
     }
 
-    let remainingGlobal = effectiveGlobal < fullGlobal ? (fullGlobal - 1 - effectiveGlobal) : 0
-    let remainingPair = priorPair < fullPair ? (fullPair - 1 - priorPair) : 0
+    // An exhibition counts for nothing, so it does not use up a full-stakes slot.
+    let used = tier == .salonExhibition ? 0 : 1
+    let remainingGlobal = effectiveGlobal < fullGlobal ? (fullGlobal - used - effectiveGlobal) : 0
+    let remainingPair = priorPair < fullPair ? (fullPair - used - priorPair) : 0
 
     return FriendMatchEfficiencyResult(
       efficiencyBps: finalBps,
@@ -136,13 +144,29 @@ public enum FriendMatchPolicy {
     )
   }
 
+  /// Whether a player has played enough to appear in five-game standings: at least
+  /// `minPublicMatchesForFiveGameStandings` public matches, with rated friend matches filling at most
+  /// `maxFriendMatchesTowardFiveGameStandings` of the five.
+  public static func isQualifiedForFiveGameStandings(
+    publicHumanMatches: Int,
+    ratedFriendMatches: Int,
+    config: FriendMatchConfig = .v1
+  ) -> Bool {
+    let friends = min(
+      max(0, ratedFriendMatches), max(0, config.maxFriendMatchesTowardFiveGameStandings))
+    return publicHumanMatches >= config.minPublicMatchesForFiveGameStandings
+      && PartyElectionCalculator.clampedAdd(publicHumanMatches, friends) >= 5
+  }
+
   /// Scales a rating or vote delta against `10_000` bps. A reduced but non-zero efficiency never
   /// rounds a non-zero delta to zero.
+  /// `efficiencyBps` is clamped to `0...10_000`, so it never amplifies a delta.
   public static func applyEfficiency(delta: Int, efficiencyBps: Int) -> Int {
     guard delta != 0, efficiencyBps > 0 else { return 0 }
+    let bps = min(10_000, efficiencyBps)
     let isNegative = delta < 0
     let absDelta: UInt64 = delta == Int.min ? UInt64(Int.max) + 1 : UInt64(abs(delta))
-    let product = absDelta.multipliedFullWidth(by: UInt64(efficiencyBps))
+    let product = absDelta.multipliedFullWidth(by: UInt64(bps))
     let denom: UInt64 = 10_000
     let scaledMag: UInt64
     if product.high >= denom {
@@ -151,7 +175,7 @@ public enum FriendMatchPolicy {
       let (q, _) = denom.dividingFullWidth(product)
       scaledMag = q
     }
-    if efficiencyBps < 10_000 && scaledMag == 0 {
+    if bps < 10_000 && scaledMag == 0 {
       return isNegative ? -1 : 1
     }
     if isNegative {

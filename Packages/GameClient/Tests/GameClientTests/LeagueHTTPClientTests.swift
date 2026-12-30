@@ -170,7 +170,7 @@ struct LeagueHTTPClientTests {
           )
         ],
         pickSpeed: [PickSpeedBucket(secondBucket: -1, picks: 4)],
-        popularParts: [PopularPartCount(slot: "face", value: "boar", players: 6, matches: 19)]
+        popularParts: [PopularPartCount(slot: "head", value: "boar", players: 6, matches: 19)]
       )
       return HTTPResponse(statusCode: 200, body: try WireJSON.makeEncoder().encode(wire))
     }
@@ -187,7 +187,7 @@ struct LeagueHTTPClientTests {
     #expect(current.matchupMatrix.count == 1)
     #expect(current.baseLoyalty.count == 1)
     #expect(current.pickSpeed == [ClientPickSpeedBucket(secondBucket: -1, picks: 4)])
-    #expect(current.popularParts.first?.slot == "face")
+    #expect(current.popularParts.first?.slot == "head")
 
     let specific = try await client.fetchMetaReports(seasonId: "2025-Q4")
     #expect(specific.seasonId == "2025-Q4")

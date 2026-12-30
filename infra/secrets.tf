@@ -44,3 +44,14 @@ resource "google_secret_manager_secret" "apple_token_previous_keys" {
 
   depends_on = [google_project_service.apis]
 }
+
+resource "google_secret_manager_secret" "apple_root_ca_pems" {
+  secret_id = "surrealpolitik-apple-root-ca-pems"
+  labels    = local.common_labels
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.apis]
+}

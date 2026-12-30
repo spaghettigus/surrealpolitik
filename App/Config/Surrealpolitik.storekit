@@ -1,0 +1,85 @@
+{
+  "appPolicies" : {
+    "eula" : "",
+    "policies" : [
+      {
+        "locale" : "en_US",
+        "policyText" : "",
+        "policyURL" : ""
+      }
+    ]
+  },
+  "identifier" : "B8F6A1D2-1924-4E8A-9C10-202751000001",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "20270101",
+      "localizations" : [
+        {
+          "description" : "Opening Night gear, 2x speed, all 11 levels.",
+          "displayName" : "Election Pass: Grand Opera",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.surrealdente.surrealpolitik.pass.2027_s1",
+      "referenceName" : "Election Pass 2027 S1",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "9.99",
+      "familyShareable" : false,
+      "internalID" : "20270102",
+      "localizations" : [
+        {
+          "description" : "Instantly unlocks all 11 Season 1 levels.",
+          "displayName" : "Season 1 Pass Completion",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.surrealdente.surrealpolitik.pass.2027_s1.complete",
+      "referenceName" : "Election Pass 2027 S1 Completion",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "6853782528",
+    "_developerTeamID" : "",
+    "_failTransactionsEnabled" : false,
+    "_lastSynchronizedDate" : 820281600.0,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Load Products"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Purchase"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Verification"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "App Store Sync"
+      }
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

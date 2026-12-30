@@ -70,7 +70,10 @@ struct ClientConnectionTests {
     #expect(hello.seq == 1)
     #expect(hello.matchId == nil)
     #expect(
-      hello.message == .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false)))
+      hello.message
+        == .hello(
+          Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: false))
+    )
     try connection.send(.joinQueue(.valid), seq: 1)
     try connection.send(.leaveQueue, seq: 2)
     #expect(try await connection.channel.next("queueLeft").type == "queueLeft")
@@ -185,9 +188,12 @@ struct ClientConnectionTests {
     let engine = Engine()
     let connection = Connection(engine, user: await engine.addUser())
     _ = try await connection.channel.next()
-    connection.input.yield(#"{"protocolVersion":1,"seq":1,"type":"taunt","payload":{}}"#)
+    connection.input.yield(
+      #"{"protocolVersion":\#(GameWire.protocolVersion),"seq":1,"type":"taunt","payload":{}}"#)
     connection.input.yield("not json")
-    connection.input.yield(#"{"protocolVersion":1,"seq":3,"type":"submitMove","payload":{}}"#)
+    connection.input.yield(
+      #"{"protocolVersion":\#(GameWire.protocolVersion),"seq":3,"type":"submitMove","payload":{}}"#
+    )
     try connection.send(.joinQueue(.valid), seq: 4)
     #expect(
       try await connection.channel.next()
@@ -206,7 +212,7 @@ struct ClientConnectionTests {
     let engine = Engine()
     let connection = Connection(engine, user: await engine.addUser())
     _ = try await connection.channel.next()
-    try connection.send(.leaveQueue, seq: 1, version: 2)
+    try connection.send(.leaveQueue, seq: 1, version: 1)
     #expect(
       try await connection.channel.next()
         == .error(WireError(code: .unsupportedProtocol, clientSeq: 1)))

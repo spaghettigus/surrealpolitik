@@ -1,7 +1,7 @@
 import GameCore
 import SwiftUI
 
-/// High-level route identity for route-aware chrome across the Fine Cotton Broadsheet theater.
+/// High-level route identity for route-aware chrome across the Surrealpolitik theater.
 public nonisolated enum SurrealpolitikRoute: Equatable, Hashable, Sendable {
   case home
   case quiz
@@ -11,13 +11,14 @@ public nonisolated enum SurrealpolitikRoute: Equatable, Hashable, Sendable {
   case roadmap
   case result
   case league
+  case passHub
 }
 
-/// Abstracted theme tokens for Surrealpolitik V2 (Fine Cotton Broadsheet Theater + Editorial Chrome).
-/// Mirrors Flutter-style injectable theme extensions via SwiftUI `EnvironmentValues`.
+/// Abstracted theme tokens for Surrealpolitik V2 (Modular Stage & UI/UX Chrome + Pinwheel Finishes).
+/// Driven cleanly via SwiftUI `EnvironmentValues` from the active player's `StageLook`.
 public struct SurrealpolitikTheme: Equatable, Sendable {
   public struct Palette: Equatable, Sendable {
-    // Global semantic color law (consistent on every screen)
+    // Global semantic color law (consistent on every screen, calibrated for WCAG AA/AAA per chrome)
     public let youGold: Color
     public let youGoldDeep: Color
     public let youGoldSurface: Color
@@ -38,7 +39,22 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let stageBoardsLine: Color
     public let spotlightWarm: Color
 
-    // Archival cotton-paper editorial iOS chrome
+    // Midnight Grand Opera dark-stage & Gilded Footlights tokens
+    public let operaNightTop: Color
+    public let operaNightMid: Color
+    public let operaNightBottom: Color
+    public let operaBrassRule: Color
+    public let operaDaylightAmbient: Color
+    public let footlightGlowMid: Color
+    public let footlightGlowBase: Color
+    public let footlightBeamGold: Color
+    public let footlightMoteGold: Color
+    public let darkStageYouSpotlight: Color
+    public let darkStageOppSpotlight: Color
+    public let darkStageSoloSpotlight: Color
+    public let darkStageRevealStar: Color
+
+    // Editorial iOS chrome (headers, sheets, pills, primary CTAs, typography)
     public let vellumSheet: Color
     public let vellumElevated: Color
     public let lockedStone: Color
@@ -90,6 +106,19 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       stageBoards: Color(red: 0.957, green: 0.949, blue: 0.925),
       stageBoardsLine: Color(red: 0.784, green: 0.769, blue: 0.729),
       spotlightWarm: Color(red: 1.0, green: 0.976, blue: 0.922),
+      operaNightTop: Color(red: 0.055, green: 0.067, blue: 0.145),
+      operaNightMid: Color(red: 0.086, green: 0.098, blue: 0.200),
+      operaNightBottom: Color(red: 0.125, green: 0.114, blue: 0.192),
+      operaBrassRule: Color(red: 0.86, green: 0.68, blue: 0.30),
+      operaDaylightAmbient: Color(red: 0.64, green: 0.74, blue: 0.95),
+      footlightGlowMid: Color(red: 0.94, green: 0.74, blue: 0.34),
+      footlightGlowBase: Color(red: 0.98, green: 0.80, blue: 0.40),
+      footlightBeamGold: Color(red: 0.98, green: 0.84, blue: 0.48),
+      footlightMoteGold: Color(red: 0.99, green: 0.87, blue: 0.54),
+      darkStageYouSpotlight: Color(red: 0.96, green: 0.76, blue: 0.36),
+      darkStageOppSpotlight: Color(red: 0.45, green: 0.66, blue: 0.98),
+      darkStageSoloSpotlight: Color(red: 0.98, green: 0.85, blue: 0.52),
+      darkStageRevealStar: Color(red: 1.0, green: 0.949, blue: 0.761),
       vellumSheet: Color(red: 0.988, green: 0.984, blue: 0.973),
       vellumElevated: Color(red: 1.0, green: 1.0, blue: 1.0),
       lockedStone: Color(red: 0.945, green: 0.941, blue: 0.925),
@@ -120,29 +149,287 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       chartTrack: Color(red: 0.922, green: 0.918, blue: 0.902)
     )
 
+    /// Warm antiqued parchment broadsheet with burnished brass double-rules (Pass Lv 6).
+    public static let parchmentGildedTheater = Palette(
+      youGold: Color(red: 0.620, green: 0.271, blue: 0.043),
+      youGoldDeep: Color(red: 0.451, green: 0.184, blue: 0.024),
+      youGoldSurface: Color(red: 0.984, green: 0.929, blue: 0.824),
+      oppCobalt: Color(red: 0.094, green: 0.255, blue: 0.690),
+      oppCobaltDeep: Color(red: 0.063, green: 0.176, blue: 0.510),
+      oppCobaltSurface: Color(red: 0.918, green: 0.941, blue: 0.984),
+      winEmerald: Color(red: 0.071, green: 0.427, blue: 0.204),
+      loseCrimson: Color(red: 0.690, green: 0.114, blue: 0.114),
+      urgentCrimson: Color(red: 0.580, green: 0.102, blue: 0.102),
+      curtainRed: Color(red: 0.918, green: 0.910, blue: 0.882),
+      curtainShadow: Color(red: 0.839, green: 0.827, blue: 0.788),
+      stageSunlitTop: Color(red: 0.992, green: 0.973, blue: 0.929),
+      stageSunlitMid: Color(red: 0.976, green: 0.949, blue: 0.894),
+      stageSunlitBottom: Color(red: 0.945, green: 0.910, blue: 0.839),
+      stageBoards: Color(red: 0.933, green: 0.898, blue: 0.824),
+      stageBoardsLine: Color(red: 0.745, green: 0.663, blue: 0.494),
+      spotlightWarm: Color(red: 1.0, green: 0.961, blue: 0.863),
+      operaNightTop: Color(red: 0.055, green: 0.067, blue: 0.145),
+      operaNightMid: Color(red: 0.086, green: 0.098, blue: 0.200),
+      operaNightBottom: Color(red: 0.125, green: 0.114, blue: 0.192),
+      operaBrassRule: Color(red: 0.86, green: 0.68, blue: 0.30),
+      operaDaylightAmbient: Color(red: 0.64, green: 0.74, blue: 0.95),
+      footlightGlowMid: Color(red: 0.94, green: 0.74, blue: 0.34),
+      footlightGlowBase: Color(red: 0.98, green: 0.80, blue: 0.40),
+      footlightBeamGold: Color(red: 0.98, green: 0.84, blue: 0.48),
+      footlightMoteGold: Color(red: 0.99, green: 0.87, blue: 0.54),
+      darkStageYouSpotlight: Color(red: 0.96, green: 0.76, blue: 0.36),
+      darkStageOppSpotlight: Color(red: 0.45, green: 0.66, blue: 0.98),
+      darkStageSoloSpotlight: Color(red: 0.98, green: 0.85, blue: 0.52),
+      darkStageRevealStar: Color(red: 1.0, green: 0.949, blue: 0.761),
+      vellumSheet: Color(red: 0.969, green: 0.941, blue: 0.882),
+      vellumElevated: Color(red: 0.992, green: 0.973, blue: 0.925),
+      lockedStone: Color(red: 0.918, green: 0.882, blue: 0.808),
+      hudEspresso: Color(red: 0.157, green: 0.114, blue: 0.075),
+      hudBorder: Color(red: 0.769, green: 0.678, blue: 0.494),
+      brassAccent: Color(red: 0.486, green: 0.345, blue: 0.094),
+      brassSoft: Color(red: 0.937, green: 0.882, blue: 0.741),
+      inkPrimary: Color(red: 0.118, green: 0.086, blue: 0.059),
+      inkSecondary: Color(red: 0.294, green: 0.235, blue: 0.169),
+      inkMuted: Color(red: 0.416, green: 0.345, blue: 0.267),
+      inkOnDark: Color(red: 0.996, green: 0.980, blue: 0.941),
+      hairline: Color(red: 0.788, green: 0.698, blue: 0.510),
+      doubleRule: Color(red: 0.698, green: 0.561, blue: 0.286),
+      paperGrainOpacity: 0.28,
+      medalGold: Color(red: 0.514, green: 0.345, blue: 0.027),
+      medalGoldSurface: Color(red: 0.980, green: 0.933, blue: 0.800),
+      medalSilver: Color(red: 0.278, green: 0.306, blue: 0.349),
+      medalSilverSurface: Color(red: 0.925, green: 0.918, blue: 0.898),
+      medalBronze: Color(red: 0.451, green: 0.329, blue: 0.173),
+      medalBronzeSurface: Color(red: 0.933, green: 0.882, blue: 0.804),
+      medalBronzeBorder: Color(red: 0.761, green: 0.659, blue: 0.494),
+      medalSlate: Color(red: 0.302, green: 0.286, blue: 0.275),
+      medalSlateSurface: Color(red: 0.918, green: 0.902, blue: 0.871),
+      medalSlateBorder: Color(red: 0.765, green: 0.729, blue: 0.659),
+      chartInkStrong: Color(red: 0.196, green: 0.153, blue: 0.106),
+      chartInkMid: Color(red: 0.376, green: 0.314, blue: 0.239),
+      chartInkLight: Color(red: 0.569, green: 0.494, blue: 0.400),
+      chartTrack: Color(red: 0.898, green: 0.859, blue: 0.780)
+    )
+
+    /// Lacquered midnight-velvet playbill chrome with champagne-gold brass CTAs (Pass Lv 11 Capstone).
+    /// Every foreground/background pair is calibrated to WCAG AA/AAA contrast (>= 5.8:1 to 14:1).
+    public static let velvetPlaybillTheater = Palette(
+      youGold: Color(red: 0.941, green: 0.714, blue: 0.302),
+      youGoldDeep: Color(red: 0.969, green: 0.808, blue: 0.471),
+      youGoldSurface: Color(red: 0.180, green: 0.149, blue: 0.102),
+      oppCobalt: Color(red: 0.416, green: 0.639, blue: 1.000),
+      oppCobaltDeep: Color(red: 0.580, green: 0.749, blue: 1.000),
+      oppCobaltSurface: Color(red: 0.098, green: 0.149, blue: 0.275),
+      winEmerald: Color(red: 0.298, green: 0.847, blue: 0.541),
+      loseCrimson: Color(red: 1.000, green: 0.471, blue: 0.471),
+      urgentCrimson: Color(red: 1.000, green: 0.420, blue: 0.420),
+      curtainRed: Color(red: 0.196, green: 0.086, blue: 0.118),
+      curtainShadow: Color(red: 0.118, green: 0.051, blue: 0.075),
+      stageSunlitTop: Color(red: 1.0, green: 1.0, blue: 1.0),
+      stageSunlitMid: Color(red: 0.988, green: 0.984, blue: 0.973),
+      stageSunlitBottom: Color(red: 0.965, green: 0.961, blue: 0.941),
+      stageBoards: Color(red: 0.157, green: 0.125, blue: 0.118),
+      stageBoardsLine: Color(red: 0.494, green: 0.388, blue: 0.212),
+      spotlightWarm: Color(red: 1.0, green: 0.914, blue: 0.710),
+      operaNightTop: Color(red: 0.055, green: 0.067, blue: 0.145),
+      operaNightMid: Color(red: 0.086, green: 0.098, blue: 0.200),
+      operaNightBottom: Color(red: 0.125, green: 0.114, blue: 0.192),
+      operaBrassRule: Color(red: 0.86, green: 0.68, blue: 0.30),
+      operaDaylightAmbient: Color(red: 0.64, green: 0.74, blue: 0.95),
+      footlightGlowMid: Color(red: 0.94, green: 0.74, blue: 0.34),
+      footlightGlowBase: Color(red: 0.98, green: 0.80, blue: 0.40),
+      footlightBeamGold: Color(red: 0.98, green: 0.84, blue: 0.48),
+      footlightMoteGold: Color(red: 0.99, green: 0.87, blue: 0.54),
+      darkStageYouSpotlight: Color(red: 0.96, green: 0.76, blue: 0.36),
+      darkStageOppSpotlight: Color(red: 0.45, green: 0.66, blue: 0.98),
+      darkStageSoloSpotlight: Color(red: 0.98, green: 0.85, blue: 0.52),
+      darkStageRevealStar: Color(red: 1.0, green: 0.949, blue: 0.761),
+      vellumSheet: Color(red: 0.071, green: 0.082, blue: 0.149),
+      vellumElevated: Color(red: 0.106, green: 0.125, blue: 0.220),
+      lockedStone: Color(red: 0.137, green: 0.157, blue: 0.259),
+      hudEspresso: Color(red: 0.886, green: 0.725, blue: 0.353),
+      hudBorder: Color(red: 0.314, green: 0.286, blue: 0.388),
+      brassAccent: Color(red: 0.886, green: 0.725, blue: 0.353),
+      brassSoft: Color(red: 0.220, green: 0.188, blue: 0.141),
+      inkPrimary: Color(red: 0.969, green: 0.945, blue: 0.890),
+      inkSecondary: Color(red: 0.835, green: 0.784, blue: 0.690),
+      inkMuted: Color(red: 0.655, green: 0.608, blue: 0.533),
+      inkOnDark: Color(red: 0.067, green: 0.075, blue: 0.125),
+      hairline: Color(red: 0.255, green: 0.247, blue: 0.353),
+      doubleRule: Color(red: 0.722, green: 0.576, blue: 0.282),
+      paperGrainOpacity: 0.0,
+      medalGold: Color(red: 0.961, green: 0.792, blue: 0.388),
+      medalGoldSurface: Color(red: 0.180, green: 0.149, blue: 0.102),
+      medalSilver: Color(red: 0.812, green: 0.847, blue: 0.890),
+      medalSilverSurface: Color(red: 0.137, green: 0.165, blue: 0.239),
+      medalBronze: Color(red: 0.878, green: 0.659, blue: 0.451),
+      medalBronzeSurface: Color(red: 0.180, green: 0.137, blue: 0.110),
+      medalBronzeBorder: Color(red: 0.541, green: 0.396, blue: 0.263),
+      medalSlate: Color(red: 0.725, green: 0.761, blue: 0.816),
+      medalSlateSurface: Color(red: 0.137, green: 0.157, blue: 0.220),
+      medalSlateBorder: Color(red: 0.286, green: 0.322, blue: 0.400),
+      chartInkStrong: Color(red: 0.937, green: 0.906, blue: 0.839),
+      chartInkMid: Color(red: 0.722, green: 0.690, blue: 0.627),
+      chartInkLight: Color(red: 0.486, green: 0.471, blue: 0.549),
+      chartTrack: Color(red: 0.149, green: 0.169, blue: 0.271)
+    )
+
+    public func color(forRGB rgb: Int) -> Color {
+      let c = TintGamut.channels(rgb)
+      return Color(
+        red: Double(c.r) / 255.0,
+        green: Double(c.g) / 255.0,
+        blue: Double(c.b) / 255.0
+      )
+    }
+
+    public func contrastingInk(forRGB rgb: Int) -> Color {
+      TintGamut.luma(of: rgb) > 155
+        ? Color(red: 0.078, green: 0.082, blue: 0.094)
+        : Color(red: 1.0, green: 1.0, blue: 1.0)
+    }
+
     public func accessoryColor(for name: String) -> Color {
-      switch AccessoryPalette(rawValue: name) {
-      case .vermilion: Color(red: 0.85, green: 0.22, blue: 0.16)
-      case .gold: Color(red: 0.79, green: 0.60, blue: 0.18)
-      case .cobalt: Color(red: 0.13, green: 0.35, blue: 0.72)
-      case .emerald: Color(red: 0.12, green: 0.48, blue: 0.32)
-      case .plum: Color(red: 0.49, green: 0.20, blue: 0.48)
-      case .ivory: Color(red: 0.91, green: 0.86, blue: 0.76)
-      case nil: brassAccent
+      if let preset = AccessoryPalette(rawValue: name) {
+        return color(forRGB: preset.rgb)
       }
+      return brassAccent
     }
 
     public func accessoryARGB(for name: String) -> UInt32 {
-      switch AccessoryPalette(rawValue: name) {
-      case .vermilion: 0xFFD9_3829
-      case .gold: 0xFFC9_982E
-      case .cobalt: 0xFF20_58B8
-      case .emerald: 0xFF1F_7A52
-      case .plum: 0xFF7C_327A
-      case .ivory: 0xFFF2_E7D2
-      case nil: 0xFFD9_3829
-      }
+      let rgb = AccessoryPalette(rawValue: name)?.rgb ?? AccessoryPalette.vermilion.rgb
+      return 0xFF00_0000 | UInt32(rgb & 0xFF_FFFF)
     }
+  }
+
+  /// Independent visual finish for the Brass Pinwheel dial so players can mix & match any
+  /// Pinwheel Finish with any UI Chrome while keeping WCAG AA/AAA legibility guaranteed.
+  public struct PinwheelStyle: Equatable, Sendable {
+    public let id: String
+    public let activeWedgeFill: Color
+    public let baseWedgeFill: Color
+    public let focusedWedgeFill: Color
+    public let lockedWedgeFill: Color
+    public let spokeStroke: Color
+    public let focusedStroke: Color
+    public let outerRimStroke: Color
+    public let innerFiligreeStroke: Color
+    public let activeArcStroke: Color
+    public let activeTitleInk: Color
+    public let lockedTitleInk: Color
+    public let metaInk: Color
+    public let baseMetaInk: Color
+    public let winInk: Color
+    public let loseInk: Color
+    public let castPillBackground: Color
+    public let castPillInk: Color
+    public let hubOuterFill: Color
+    public let hubOuterStroke: Color
+    public let hubInnerFill: Color
+    public let hubInnerStroke: Color
+    public let hubIconInk: Color
+    public let hubHoldInk: Color
+    public let hubSparkleInk: Color
+    public let jewelYouFill: Color
+    public let jewelOppFill: Color
+    public let jewelInk: Color
+    public let jewelBorder: Color
+
+    public static let classicVellum = PinwheelStyle(
+      id: StageCatalog.classicVellumPinwheelId,
+      activeWedgeFill: Color(red: 1.0, green: 1.0, blue: 1.0),
+      baseWedgeFill: Color(red: 0.996, green: 0.965, blue: 0.933),
+      focusedWedgeFill: Color(red: 0.996, green: 0.953, blue: 0.918),
+      lockedWedgeFill: Color(red: 0.945, green: 0.941, blue: 0.925),
+      spokeStroke: Color(red: 0.267, green: 0.282, blue: 0.314).opacity(0.5),
+      focusedStroke: Color(red: 0.486, green: 0.176, blue: 0.031),
+      outerRimStroke: Color(red: 0.267, green: 0.282, blue: 0.314).opacity(0.55),
+      innerFiligreeStroke: Color(red: 0.729, green: 0.714, blue: 0.682).opacity(0.75),
+      activeArcStroke: Color(red: 0.188, green: 0.196, blue: 0.220),
+      activeTitleInk: Color(red: 0.078, green: 0.082, blue: 0.094),
+      lockedTitleInk: Color(red: 0.376, green: 0.392, blue: 0.424),
+      metaInk: Color(red: 0.267, green: 0.282, blue: 0.314),
+      baseMetaInk: Color(red: 0.486, green: 0.176, blue: 0.031),
+      winInk: Color(red: 0.071, green: 0.447, blue: 0.212),
+      loseInk: Color(red: 0.725, green: 0.110, blue: 0.110),
+      castPillBackground: Color(red: 0.078, green: 0.082, blue: 0.094),
+      castPillInk: Color(red: 1.0, green: 1.0, blue: 1.0),
+      hubOuterFill: Color(red: 1.0, green: 1.0, blue: 1.0),
+      hubOuterStroke: Color(red: 0.078, green: 0.082, blue: 0.094).opacity(0.72),
+      hubInnerFill: Color(red: 0.910, green: 0.902, blue: 0.875).opacity(0.65),
+      hubInnerStroke: Color(red: 0.188, green: 0.196, blue: 0.220),
+      hubIconInk: Color(red: 0.078, green: 0.082, blue: 0.094),
+      hubHoldInk: Color(red: 0.486, green: 0.176, blue: 0.031),
+      hubSparkleInk: Color(red: 0.188, green: 0.196, blue: 0.220),
+      jewelYouFill: Color(red: 0.651, green: 0.251, blue: 0.047),
+      jewelOppFill: Color(red: 0.094, green: 0.267, blue: 0.761),
+      jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
+      jewelBorder: Color(red: 1.0, green: 1.0, blue: 1.0)
+    )
+
+    public static let brassFiligree = PinwheelStyle(
+      id: StageCatalog.brassFiligreePinwheelId,
+      activeWedgeFill: Color(red: 0.992, green: 0.969, blue: 0.910),
+      baseWedgeFill: Color(red: 0.980, green: 0.922, blue: 0.788),
+      focusedWedgeFill: Color(red: 0.969, green: 0.890, blue: 0.714),
+      lockedWedgeFill: Color(red: 0.910, green: 0.867, blue: 0.776),
+      spokeStroke: Color(red: 0.569, green: 0.424, blue: 0.165).opacity(0.70),
+      focusedStroke: Color(red: 0.451, green: 0.184, blue: 0.024),
+      outerRimStroke: Color(red: 0.569, green: 0.424, blue: 0.165),
+      innerFiligreeStroke: Color(red: 0.745, green: 0.576, blue: 0.243),
+      activeArcStroke: Color(red: 0.545, green: 0.376, blue: 0.075),
+      activeTitleInk: Color(red: 0.118, green: 0.086, blue: 0.059),
+      lockedTitleInk: Color(red: 0.416, green: 0.345, blue: 0.247),
+      metaInk: Color(red: 0.294, green: 0.235, blue: 0.157),
+      baseMetaInk: Color(red: 0.451, green: 0.184, blue: 0.024),
+      winInk: Color(red: 0.063, green: 0.420, blue: 0.196),
+      loseInk: Color(red: 0.678, green: 0.110, blue: 0.110),
+      castPillBackground: Color(red: 0.180, green: 0.125, blue: 0.067),
+      castPillInk: Color(red: 0.996, green: 0.969, blue: 0.894),
+      hubOuterFill: Color(red: 0.980, green: 0.941, blue: 0.843),
+      hubOuterStroke: Color(red: 0.545, green: 0.376, blue: 0.075),
+      hubInnerFill: Color(red: 0.910, green: 0.816, blue: 0.596),
+      hubInnerStroke: Color(red: 0.451, green: 0.306, blue: 0.055),
+      hubIconInk: Color(red: 0.157, green: 0.110, blue: 0.059),
+      hubHoldInk: Color(red: 0.451, green: 0.184, blue: 0.024),
+      hubSparkleInk: Color(red: 0.451, green: 0.306, blue: 0.055),
+      jewelYouFill: Color(red: 0.620, green: 0.251, blue: 0.043),
+      jewelOppFill: Color(red: 0.094, green: 0.255, blue: 0.690),
+      jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
+      jewelBorder: Color(red: 0.992, green: 0.969, blue: 0.910)
+    )
+
+    public static let gildedOpera = PinwheelStyle(
+      id: StageCatalog.gildedOperaPinwheelId,
+      activeWedgeFill: Color(red: 0.118, green: 0.141, blue: 0.247),
+      baseWedgeFill: Color(red: 0.188, green: 0.165, blue: 0.137),
+      focusedWedgeFill: Color(red: 0.247, green: 0.196, blue: 0.118),
+      lockedWedgeFill: Color(red: 0.078, green: 0.090, blue: 0.165),
+      spokeStroke: Color(red: 0.784, green: 0.624, blue: 0.298).opacity(0.65),
+      focusedStroke: Color(red: 0.969, green: 0.808, blue: 0.427),
+      outerRimStroke: Color(red: 0.847, green: 0.678, blue: 0.322),
+      innerFiligreeStroke: Color(red: 0.941, green: 0.788, blue: 0.443).opacity(0.75),
+      activeArcStroke: Color(red: 0.957, green: 0.788, blue: 0.400),
+      activeTitleInk: Color(red: 0.969, green: 0.945, blue: 0.890),
+      lockedTitleInk: Color(red: 0.627, green: 0.616, blue: 0.663),
+      metaInk: Color(red: 0.835, green: 0.784, blue: 0.690),
+      baseMetaInk: Color(red: 0.969, green: 0.808, blue: 0.471),
+      winInk: Color(red: 0.322, green: 0.875, blue: 0.569),
+      loseInk: Color(red: 1.000, green: 0.490, blue: 0.490),
+      castPillBackground: Color(red: 0.914, green: 0.745, blue: 0.365),
+      castPillInk: Color(red: 0.067, green: 0.075, blue: 0.125),
+      hubOuterFill: Color(red: 0.094, green: 0.110, blue: 0.196),
+      hubOuterStroke: Color(red: 0.886, green: 0.725, blue: 0.353),
+      hubInnerFill: Color(red: 0.180, green: 0.153, blue: 0.122),
+      hubInnerStroke: Color(red: 0.941, green: 0.784, blue: 0.412),
+      hubIconInk: Color(red: 0.969, green: 0.945, blue: 0.890),
+      hubHoldInk: Color(red: 0.969, green: 0.808, blue: 0.471),
+      hubSparkleInk: Color(red: 0.941, green: 0.784, blue: 0.412),
+      jewelYouFill: Color(red: 0.878, green: 0.624, blue: 0.212),
+      jewelOppFill: Color(red: 0.231, green: 0.478, blue: 0.922),
+      jewelInk: Color(red: 0.067, green: 0.075, blue: 0.125),
+      jewelBorder: Color(red: 0.118, green: 0.141, blue: 0.247)
+    )
   }
 
   public struct Typography: Equatable, Sendable {
@@ -192,14 +479,59 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
   }
 
   public let palette: Palette
+  public let pinwheel: PinwheelStyle
   public let typography: Typography
   public let metrics: Metrics
+  public let isDarkChrome: Bool
+
+  public init(
+    palette: Palette,
+    pinwheel: PinwheelStyle = .classicVellum,
+    typography: Typography = .editorial,
+    metrics: Metrics = .standard,
+    isDarkChrome: Bool = false
+  ) {
+    self.palette = palette
+    self.pinwheel = pinwheel
+    self.typography = typography
+    self.metrics = metrics
+    self.isDarkChrome = isDarkChrome
+  }
 
   public static let lightSurreal = SurrealpolitikTheme(
     palette: .lightSurrealTheater,
+    pinwheel: .classicVellum,
     typography: .editorial,
-    metrics: .standard
+    metrics: .standard,
+    isDarkChrome: false
   )
+
+  /// Resolves the complete injectable theme (UI Chrome palette + independent Pinwheel finish)
+  /// from any player's 5-slot `StageLook`.
+  public static func resolve(for stageLook: StageLook) -> SurrealpolitikTheme {
+    let chrome = stageLook.resolvedChromeForRendering
+    let palette: Palette =
+      switch chrome.id {
+      case StageCatalog.parchmentGildedChromeId: .parchmentGildedTheater
+      case StageCatalog.velvetPlaybillChromeId: .velvetPlaybillTheater
+      default: .lightSurrealTheater
+      }
+
+    let pinwheel: PinwheelStyle =
+      switch stageLook.resolvedPinwheelForRendering.id {
+      case StageCatalog.brassFiligreePinwheelId: .brassFiligree
+      case StageCatalog.gildedOperaPinwheelId: .gildedOpera
+      default: .classicVellum
+      }
+
+    return SurrealpolitikTheme(
+      palette: palette,
+      pinwheel: pinwheel,
+      typography: .editorial,
+      metrics: .standard,
+      isDarkChrome: chrome.isDarkChrome
+    )
+  }
 
   /// Route-specific stage framing so every screen stays cohesive inside the same theater.
   public func curtainWidth(for route: SurrealpolitikRoute, containerWidth: CGFloat) -> CGFloat {
@@ -207,7 +539,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     switch route {
     case .debate, .reveal, .quiz, .home, .customizer, .result:
       return base
-    case .roadmap, .league:
+    case .roadmap, .league, .passHub:
       return base * 0.85
     }
   }

@@ -813,12 +813,12 @@ extension PostgresSuite {
         // Popular Parts (2026-Q1 finished matches: M1 Alice boarMagnate & Bob vultureSenator; M2 deleted NULL & Carol octopusDiva; M3 Alice boarMagnate & Carol octopusDiva):
         //   face: boar (1 player, 2 matches), octopus (1 player, 2 matches), vulture (1 player, 1 match)
         //   Order: players DESC, value ASC -> boar, octopus, vulture.
-        let faces = reports.popularParts.filter { $0.slot == "face" }
+        let heads = reports.popularParts.filter { $0.slot == "head" }
         #expect(
-          faces == [
-            PopularPartCount(slot: "face", value: "boar", players: 1, matches: 2),
-            PopularPartCount(slot: "face", value: "octopus", players: 1, matches: 2),
-            PopularPartCount(slot: "face", value: "vulture", players: 1, matches: 1),
+          heads == [
+            PopularPartCount(slot: "head", value: "boar", players: 1, matches: 2),
+            PopularPartCount(slot: "head", value: "octopus", players: 1, matches: 2),
+            PopularPartCount(slot: "head", value: "vulture", players: 1, matches: 1),
           ])
 
         // Test rollover of 2026-Q1 (already ended relative to now()) -> Hall of Fame with a deleted champion.
@@ -1036,10 +1036,20 @@ extension PostgresSuite {
 
           for (uid, look) in [(p1Id, p1Look), (p2Id, p2Look)] {
             guard let look else { continue }
-            for slot in CandidatePartSlot.allCases {
-              let key = PartKey(slot: slot.rawValue, value: look.value(for: slot))
-              partMatches[key, default: 0] += 1
-              if let uid { partPlayers[key, default: []].insert(uid) }
+            var keys: [PartKey] = CandidatePartSlot.allCases.map {
+              PartKey(slot: $0.rawValue, value: look.value(for: $0))
+            }
+            keys.append(
+              contentsOf: CandidateEmoteSlot.allCases.map {
+                PartKey(slot: $0.rawValue, value: look.emoteValue(for: $0))
+              })
+            for key in keys {
+              partMatches[key] = (partMatches[key] ?? 0) + 1
+              if let uid {
+                var set = partPlayers[key] ?? []
+                set.insert(uid)
+                partPlayers[key] = set
+              }
             }
           }
 
@@ -1132,7 +1142,8 @@ extension PostgresSuite {
             userId: pair.0.id,
             entry: SeasonStandingEntry(
               rank: idx + 1, username: pair.0.username, currentSeasonElo: pair.0.elo,
-              lifetimeBestElo: pair.0.bestElo, matchesPlayed: pair.1))
+              lifetimeBestElo: pair.0.bestElo, matchesPlayed: pair.1,
+              look: pair.0.look, stageLook: nil))
         }
 
         // Compare against PostgresLeagueReportStore over `.reports` pool!
@@ -1348,9 +1359,9 @@ extension PostgresSuite {
             PickSpeedBucket(secondBucket: 0, picks: 1),
             PickSpeedBucket(secondBucket: 1, picks: 1),
           ])
-        // Popular parts: only boar and vulture faces; elephant and octopus absent.
-        let faces = reports.popularParts.filter { $0.slot == "face" }.map(\.value)
-        #expect(faces == ["boar", "vulture"])
+        // Popular parts: only boar and vulture heads; elephant and octopus absent.
+        let heads = reports.popularParts.filter { $0.slot == "head" }.map(\.value)
+        #expect(heads == ["boar", "vulture"])
       }
     }
 

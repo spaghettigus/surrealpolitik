@@ -12,6 +12,11 @@ resource "google_cloud_run_v2_service" "server" {
       condition     = length(trimspace(var.image)) > 0
       error_message = "image must be set to a non-empty container image reference when enable_cloud_run is true."
     }
+
+    precondition {
+      condition     = !var.purchases_enabled || var.apple_root_ca_pems_enabled
+      error_message = "apple_root_ca_pems_enabled must be true (with surrealpolitik-apple-root-ca-pems populated) whenever purchases_enabled is true."
+    }
   }
 
   template {
@@ -134,6 +139,31 @@ resource "google_cloud_run_v2_service" "server" {
             secret_key_ref {
               secret  = google_secret_manager_secret.apple_token_previous_keys.secret_id
               version = var.apple_token_previous_keys_secret_version
+            }
+          }
+        }
+      }
+
+      env {
+        name  = "SURREALPOLITIK_PURCHASES_ENABLED"
+        value = var.purchases_enabled ? "1" : "0"
+      }
+
+      env {
+        name  = "SURREALPOLITIK_ALLOW_SANDBOX_IAP"
+        value = var.allow_sandbox_iap ? "1" : "0"
+      }
+
+      dynamic "env" {
+        for_each = var.apple_root_ca_pems_enabled ? [1] : []
+
+        content {
+          name = "SURREALPOLITIK_APPLE_ROOT_CA_PEMS"
+
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.apple_root_ca_pems.secret_id
+              version = var.apple_root_ca_pems_secret_version
             }
           }
         }

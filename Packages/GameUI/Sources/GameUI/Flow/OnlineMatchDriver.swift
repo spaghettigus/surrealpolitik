@@ -4,7 +4,7 @@ import GameCore
 /// Narrow actor-safe surface `OnlineMatchDriver` needs from `GameClient`.
 public nonisolated protocol OnlineMatchClient: Sendable {
   nonisolated var events: AsyncStream<ClientMatchEvent> { get }
-  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook) async
+  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook, stageLook: StageLook?) async
   func leaveQueue() async
   func submitMove(turnIndex: Int, ideology: Ideology) async
   func quitMatch() async
@@ -55,7 +55,11 @@ public final class OnlineMatchDriver: MatchDriving {
   public func begin(_ request: MatchRequest) {
     let client = ensureClientAndListener()
     Task {
-      await client.joinQueue(bases: request.playerBases, look: request.playerLook)
+      await client.joinQueue(
+        bases: request.playerBases,
+        look: request.playerLook,
+        stageLook: request.playerStageLook
+      )
     }
   }
 
@@ -265,7 +269,8 @@ public final class OnlineMatchDriver: MatchDriving {
       yourUsername: board.yourUsername,
       opponentUsername: board.opponentUsername,
       deadline: deadline,
-      isOnline: true
+      isOnline: true,
+      stage: board.stage
     )
   }
 
@@ -332,13 +337,15 @@ public final class OnlineMatchDriver: MatchDriving {
       return "Complete your candidate's stances before debating online."
     case .invalidLook:
       return "Your candidate's wardrobe contains an unrecognized part."
+    case .unownedItem:
+      return "Unequip locked Pass items or complete your Pass before debating online."
     case .unknownMessageType, .invalidPayload, .unknown:
       return "Could not complete that request. Try again."
     }
   }
 
   private nonisolated static func fallbackOpponentName(for look: CandidateLook) -> String {
-    switch look.face {
+    switch look.head {
     case "octopus": "Octopus Diva"
     case "elephant": "Elephant Pomp"
     case "boar": "Boar Magnate"

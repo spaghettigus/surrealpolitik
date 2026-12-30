@@ -13,7 +13,8 @@ struct SurrealpolitikApp: App {
       SurrealpolitikRootView(
         model: composition.flowModel,
         accountModel: composition.accountModel,
-        leagueModel: composition.leagueModel
+        leagueModel: composition.leagueModel,
+        passModel: composition.passModel
       )
       .task {
         await composition.bootstrapOnLaunch()
@@ -25,7 +26,7 @@ struct SurrealpolitikApp: App {
         case .active:
           #if DEBUG
             if let stage = MatchLaunchConfiguration.fromProcessArguments().initialStage,
-              stage.hasPrefix("online-") || stage.hasPrefix("league-")
+              stage.hasPrefix("online-") || stage.hasPrefix("league-") || stage.hasPrefix("pass-")
             {
               return
             }
@@ -33,6 +34,7 @@ struct SurrealpolitikApp: App {
           composition.flowModel.handleAppForeground()
           Task {
             await composition.accountModel.refreshSessionOnForeground()
+            await composition.passModel.refresh()
           }
         default:
           break
@@ -45,12 +47,13 @@ struct SurrealpolitikApp: App {
 @MainActor
 private final class AppComposition {
   let baseURL: URL
-  let tokenStore: KeychainTokenStore
+  let tokenStore: any TokenStoring
   let accountClient: AccountHTTPClient
   let onlineDriver: OnlineMatchDriver
   let flowModel: MatchFlowModel
   let accountModel: AccountSessionModel
   let leagueModel: LeagueViewModel
+  let passModel: PassViewModel
 
   init() {
     let infoPlistServerURL =
@@ -75,7 +78,15 @@ private final class AppComposition {
     let wsURL = endpoint.websocketURL
 
     self.baseURL = resolvedBaseURL
-    let store = KeychainTokenStore()
+    #if DEBUG
+      let initialStageForStore = MatchLaunchConfiguration.fromProcessArguments().initialStage
+      let store: any TokenStoring =
+        initialStageForStore?.hasPrefix("league-") == true
+        ? InMemoryTokenStore(initialToken: "debug-league-stage-token")
+        : KeychainTokenStore()
+    #else
+      let store: any TokenStoring = KeychainTokenStore()
+    #endif
     self.tokenStore = store
     let client = AccountHTTPClient(baseURL: resolvedBaseURL, tokenStore: store)
     self.accountClient = client
@@ -104,6 +115,24 @@ private final class AppComposition {
     let league = LeagueViewModel(fetcher: client)
     self.leagueModel = league
 
+    #if DEBUG
+      let initialStageForPass = MatchLaunchConfiguration.fromProcessArguments().initialStage
+      let isPassVisualStage = initialStageForPass?.hasPrefix("pass-") == true
+      let passFetcher: any PassDataFetching =
+        isPassVisualStage
+        ? InMemoryPassDataFetcher()
+        : HTTPPassDataFetcher(client: client)
+      let purchaseService: any PurchaseServing =
+        isPassVisualStage
+        ? InMemoryPurchaseService()
+        : StoreKitPurchaseService()
+    #else
+      let passFetcher: any PassDataFetching = HTTPPassDataFetcher(client: client)
+      let purchaseService: any PurchaseServing = StoreKitPurchaseService()
+    #endif
+    let pass = PassViewModel(fetcher: passFetcher, purchaseService: purchaseService)
+    self.passModel = pass
+
     driver.onSessionReplaced = { [weak flow, weak account] in
       flow?.handleOnlineSessionTerminated()
       account?.handleSessionMoved()
@@ -120,6 +149,17 @@ private final class AppComposition {
         await account?.handleUnauthorized()
       }
     }
+    pass.onUnauthorized = { [weak flow, weak account] in
+      flow?.closePassHub()
+      Task {
+        await account?.handleUnauthorized()
+      }
+    }
+    account.onSignedIn = { [weak pass] in
+      Task {
+        await pass?.refresh()
+      }
+    }
     account.onReadyToQueueOnline = { [weak flow] in
       flow?.startOnlineMatch()
     }
@@ -129,24 +169,36 @@ private final class AppComposition {
     flow.currentLifetimeBestElo = { [weak account] in
       account?.account?.lifetimeBestElo
     }
-    flow.onOnlineMatchFinished = { [weak account, weak league] change in
+    flow.onOnlineMatchFinished = { [weak account, weak league, weak pass] change in
       account?.applyFinishedMatchRating(change)
       league?.invalidateAfterMatch()
+      Task {
+        await pass?.refresh()
+      }
     }
     account.onActiveMatchDetected = { [weak flow] _ in
       flow?.reconnectToActiveOnlineMatch()
     }
-    account.onSignedOut = { [weak flow, weak league] in
+    account.onSignedOut = { [weak flow, weak league, weak pass] in
       flow?.handleOnlineSessionTerminated()
       league?.resetOnSignOut()
+      pass?.resetOnSignOut()
     }
 
     #if DEBUG
       let initialStage = MatchLaunchConfiguration.fromProcessArguments().initialStage
-      if let initialStage, initialStage.hasPrefix("online-") || initialStage.hasPrefix("league-") {
-        account.applyDebugVisualStage(initialStage)
+      if let initialStage,
+        initialStage.hasPrefix("online-") || initialStage.hasPrefix("league-")
+          || initialStage.hasPrefix("pass-")
+      {
+        if initialStage.hasPrefix("online-") || initialStage.hasPrefix("league-") {
+          account.applyDebugVisualStage(initialStage)
+        }
         if initialStage.hasPrefix("league-") {
           league.applyDebugVisualStage(initialStage)
+        }
+        if initialStage.hasPrefix("pass-") {
+          pass.applyDebugVisualStage(initialStage)
         }
       }
     #endif
@@ -155,7 +207,9 @@ private final class AppComposition {
   func bootstrapOnLaunch() async {
     #if DEBUG
       let stage = MatchLaunchConfiguration.fromProcessArguments().initialStage
-      if let stage, stage.hasPrefix("online-") || stage.hasPrefix("league-") {
+      if let stage,
+        stage.hasPrefix("online-") || stage.hasPrefix("league-") || stage.hasPrefix("pass-")
+      {
         return
       }
       let debugArgs = DebugTestLaunchArguments.fromProcessArguments()
@@ -166,9 +220,12 @@ private final class AppComposition {
           tokenStore: tokenStore,
           accountModel: accountModel
         )
+        await passModel.refresh()
         return
       }
     #endif
+    await passModel.startStoreUpdateListener()
     await accountModel.refreshSessionOnForeground()
+    await passModel.refresh()
   }
 }

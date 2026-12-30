@@ -44,7 +44,7 @@ public struct EditorialModalCard<Content: View>: View {
               .fill(theme.palette.vellumElevated)
               .shadow(color: .black.opacity(0.16), radius: 18, y: 8)
 
-            if let grain = BroadsheetArtAsset.image(for: .cottonPaperGrain) {
+            if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
               Image(uiImage: grain)
                 .resizable(resizingMode: .tile)
                 .opacity(theme.palette.paperGrainOpacity * 0.65)

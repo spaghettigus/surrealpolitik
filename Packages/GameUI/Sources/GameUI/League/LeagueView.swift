@@ -1,4 +1,5 @@
 import GameClient
+import GameCore
 import SwiftUI
 
 /// Unified AA-contrast archival rank seal shared across Standings, Hall of Fame, and Account badges.
@@ -145,10 +146,14 @@ public struct SeasonBadgesShelfView: View {
   }
 }
 
-/// Top-level Fine Cotton Broadsheet League screen: Standings, Hall of Fame, and Meta Reports.
+/// Top-level Fine Cotton / Velvet Playbill League screen: Standings, Hall of Fame, Meta Reports,
+/// and interactive Candidate Stage Showcases.
 public struct LeagueView: View {
   public let model: LeagueViewModel
   public let accountModel: AccountSessionModel?
+  public let playerLook: CandidateLook
+  public let playerStageLook: StageLook
+  public let isActive: Bool
   public let onClose: () -> Void
 
   @Environment(\.surrealpolitikTheme) private var theme
@@ -158,10 +163,16 @@ public struct LeagueView: View {
   public init(
     model: LeagueViewModel,
     accountModel: AccountSessionModel? = nil,
+    playerLook: CandidateLook = .boarMagnate,
+    playerStageLook: StageLook = .standardBroadsheet,
+    isActive: Bool = true,
     onClose: @escaping () -> Void
   ) {
     self.model = model
     self.accountModel = accountModel
+    self.playerLook = playerLook
+    self.playerStageLook = playerStageLook
+    self.isActive = isActive
     self.onClose = onClose
   }
 
@@ -178,7 +189,9 @@ public struct LeagueView: View {
           route: .league,
           showBoardFloor: false,
           dimmed: false,
-          spotlightSide: .balanced
+          spotlightSide: .balanced,
+          stageLook: playerStageLook,
+          isActive: isActive && model.inspectedShowcase == nil
         )
 
         VStack(spacing: isCompactSE ? 8 : 12) {
@@ -196,6 +209,8 @@ public struct LeagueView: View {
               case .standings:
                 StandingsTabView(
                   model: model,
+                  playerLook: playerLook,
+                  playerStageLook: playerStageLook,
                   isCompactSE: isCompactSE,
                   isRegular: isRegular
                 )
@@ -221,6 +236,8 @@ public struct LeagueView: View {
           .editorialPaperSheet()
         }
         .frame(width: w, height: h)
+        .disabled(model.inspectedShowcase != nil)
+        .accessibilityHidden(model.inspectedShowcase != nil)
 
         if let error = model.errorMessage {
           SurrealErrorBanner(message: error, onDismiss: { model.dismissError() })
@@ -228,9 +245,19 @@ public struct LeagueView: View {
             .padding(.horizontal, 16)
             .padding(.top, isCompactSE ? 58 : 70)
         }
+
+        if let showcase = model.inspectedShowcase {
+          CandidateShowcaseSheet(
+            profile: showcase,
+            onDismiss: { model.dismissShowcase() }
+          )
+          .transition(.opacity)
+          .zIndex(25)
+        }
       }
     }
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: model.activeTab)
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.inspectedShowcase)
     .task {
       await model.loadInitialIfNeeded()
     }

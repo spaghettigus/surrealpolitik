@@ -88,16 +88,18 @@ public struct BrassPinwheelView: View {
         }
 
         Circle()
-          .stroke(theme.palette.inkSecondary.opacity(0.55), lineWidth: 1.2)
+          .stroke(theme.pinwheel.outerRimStroke, lineWidth: 1.2)
           .frame(width: diameter, height: diameter)
 
         Circle()
           .inset(by: 3)
-          .stroke(theme.palette.doubleRule.opacity(0.75), lineWidth: 0.75)
+          .stroke(theme.pinwheel.innerFiligreeStroke, lineWidth: 0.75)
           .frame(width: diameter, height: diameter)
 
         ActiveTopArcShape()
-          .stroke(theme.palette.brassAccent, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+          .stroke(
+            theme.pinwheel.activeArcStroke, style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+          )
           .frame(width: diameter + 2, height: diameter + 2)
       }
       .frame(width: diameter, height: diameter)
@@ -171,11 +173,11 @@ public struct BrassPinwheelView: View {
     )
     let fillColor: Color =
       if isFocused {
-        theme.palette.youGoldSurface
+        theme.pinwheel.focusedWedgeFill
       } else if slot.isActive {
-        isPlayerBase ? theme.palette.youGoldSurface.opacity(0.65) : theme.palette.vellumElevated
+        isPlayerBase ? theme.pinwheel.baseWedgeFill : theme.pinwheel.activeWedgeFill
       } else {
-        theme.palette.lockedStone
+        theme.pinwheel.lockedWedgeFill
       }
 
     return
@@ -183,7 +185,7 @@ public struct BrassPinwheelView: View {
       .fill(fillColor)
       .overlay {
         shape.stroke(
-          isFocused ? theme.palette.youGoldDeep : theme.palette.inkSecondary.opacity(0.5),
+          isFocused ? theme.pinwheel.focusedStroke : theme.pinwheel.spokeStroke,
           lineWidth: isFocused ? 2.0 : 1.1
         )
       }
@@ -215,14 +217,14 @@ public struct BrassPinwheelView: View {
       if !slot.isActive {
         Image(systemName: "lock.fill")
           .font(.system(size: 9.5, weight: .semibold))
-          .foregroundStyle(theme.palette.inkMuted)
+          .foregroundStyle(theme.pinwheel.lockedTitleInk)
       }
 
       Text(slot.ideology.displayName.uppercased())
         .font(.system(size: uniformTitleSize, weight: .heavy))
         .tracking(-0.3)
         .foregroundStyle(
-          slot.isActive ? theme.palette.inkPrimary : theme.palette.inkMuted
+          slot.isActive ? theme.pinwheel.activeTitleInk : theme.pinwheel.lockedTitleInk
         )
         .lineLimit(1)
         .minimumScaleFactor(0.74)
@@ -232,22 +234,22 @@ public struct BrassPinwheelView: View {
         Text("CAST \(compactWin)")
           .font(theme.typography.jewelBadge)
           .monospacedDigit()
-          .foregroundStyle(theme.palette.inkOnDark)
+          .foregroundStyle(theme.pinwheel.castPillInk)
           .lineLimit(1)
           .minimumScaleFactor(0.76)
           .padding(.horizontal, 10)
           .padding(.vertical, 4.5)
-          .background(theme.palette.hudEspresso, in: Capsule())
+          .background(theme.pinwheel.castPillBackground, in: Capsule())
       } else if let focused {
         if focused.defeats(slot.ideology) {
           Text("✓ Wins")
             .font(.system(size: uniformMetaSize, weight: .bold))
-            .foregroundStyle(theme.palette.winEmerald)
+            .foregroundStyle(theme.pinwheel.winInk)
             .lineLimit(1)
         } else {
           Text("✕ Loses")
             .font(.system(size: uniformMetaSize, weight: .bold))
-            .foregroundStyle(theme.palette.loseCrimson)
+            .foregroundStyle(theme.pinwheel.loseInk)
             .lineLimit(1)
         }
       } else if slot.isActive {
@@ -256,8 +258,8 @@ public struct BrassPinwheelView: View {
           .monospacedDigit()
           .foregroundStyle(
             slot.ideology == playerBase
-              ? theme.palette.youGoldDeep
-              : theme.palette.inkSecondary
+              ? theme.pinwheel.baseMetaInk
+              : theme.pinwheel.metaInk
           )
           .lineLimit(1)
       }
@@ -300,15 +302,15 @@ public struct BrassPinwheelView: View {
     let transition = focused.flatMap { anchor.dialTransition(for: $0) }
     return ZStack {
       Circle()
-        .fill(theme.palette.vellumElevated)
-        .overlay(Circle().stroke(theme.palette.inkPrimary.opacity(0.72), lineWidth: 1.5))
+        .fill(theme.pinwheel.hubOuterFill)
+        .overlay(Circle().stroke(theme.pinwheel.hubOuterStroke, lineWidth: 1.5))
       Circle()
         .inset(by: 4)
-        .fill(theme.palette.brassSoft.opacity(0.65))
+        .fill(theme.pinwheel.hubInnerFill)
         .overlay(
           Circle()
             .inset(by: 4)
-            .stroke(theme.palette.brassAccent, lineWidth: 1.5)
+            .stroke(theme.pinwheel.hubInnerStroke, lineWidth: 1.5)
         )
 
       Group {
@@ -316,19 +318,19 @@ public struct BrassPinwheelView: View {
         case .left:
           Image(systemName: "arrow.clockwise")
             .font(.system(size: diameter * 0.34, weight: .bold))
-            .foregroundStyle(theme.palette.inkPrimary)
+            .foregroundStyle(theme.pinwheel.hubIconInk)
         case .right:
           Image(systemName: "arrow.counterclockwise")
             .font(.system(size: diameter * 0.34, weight: .bold))
-            .foregroundStyle(theme.palette.inkPrimary)
+            .foregroundStyle(theme.pinwheel.hubIconInk)
         case .hold:
           Image(systemName: "scope")
             .font(.system(size: diameter * 0.32, weight: .bold))
-            .foregroundStyle(theme.palette.youGoldDeep)
+            .foregroundStyle(theme.pinwheel.hubHoldInk)
         case nil:
           Image(systemName: "sparkle")
             .font(.system(size: diameter * 0.34, weight: .bold))
-            .foregroundStyle(theme.palette.brassAccent)
+            .foregroundStyle(theme.pinwheel.hubSparkleInk)
         }
       }
     }
@@ -371,40 +373,40 @@ public struct BrassPinwheelView: View {
       case .you:
         Text("★ YOU 2×")
           .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkOnDark)
+          .foregroundStyle(theme.pinwheel.jewelInk)
           .padding(.horizontal, 8)
           .padding(.vertical, 3.5)
-          .background(theme.palette.youGold, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.vellumElevated, lineWidth: 2))
+          .background(theme.pinwheel.jewelYouFill, in: Capsule())
+          .overlay(Capsule().stroke(theme.pinwheel.jewelBorder, lineWidth: 2))
           .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
 
       case .opp:
         Text("★ OPP 2×")
           .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkOnDark)
+          .foregroundStyle(theme.pinwheel.jewelInk)
           .padding(.horizontal, 8)
           .padding(.vertical, 3.5)
-          .background(theme.palette.oppCobalt, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.vellumElevated, lineWidth: 2))
+          .background(theme.pinwheel.jewelOppFill, in: Capsule())
+          .overlay(Capsule().stroke(theme.pinwheel.jewelBorder, lineWidth: 2))
           .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
 
       case .both:
         HStack(spacing: 0) {
           Text("★ BOTH")
             .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.inkOnDark)
+            .foregroundStyle(theme.pinwheel.jewelInk)
             .padding(.horizontal, 6.5)
             .padding(.vertical, 3.5)
-            .background(theme.palette.youGold)
+            .background(theme.pinwheel.jewelYouFill)
           Text("2×")
             .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.inkOnDark)
+            .foregroundStyle(theme.pinwheel.jewelInk)
             .padding(.horizontal, 6.5)
             .padding(.vertical, 3.5)
-            .background(theme.palette.oppCobalt)
+            .background(theme.pinwheel.jewelOppFill)
         }
         .clipShape(Capsule())
-        .overlay(Capsule().stroke(theme.palette.vellumElevated, lineWidth: 2))
+        .overlay(Capsule().stroke(theme.pinwheel.jewelBorder, lineWidth: 2))
         .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
       }
     }

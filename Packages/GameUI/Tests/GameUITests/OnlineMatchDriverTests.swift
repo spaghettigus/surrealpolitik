@@ -28,7 +28,7 @@ private actor FakeOnlineMatchClient: OnlineMatchClient {
     continuation.finish()
   }
 
-  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook) async {
+  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook, stageLook: StageLook?) async {
     joinedCount += 1
   }
 

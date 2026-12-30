@@ -1,3 +1,4 @@
+import GameClient
 import GameCore
 import SwiftUI
 
@@ -6,13 +7,15 @@ import SwiftUI
 /// 1920s theater stage.
 public struct DebateView: View {
   public let model: MatchFlowModel
+  public let isActive: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  public init(model: MatchFlowModel) {
+  public init(model: MatchFlowModel, isActive: Bool = true) {
     self.model = model
+    self.isActive = isActive
   }
 
   public var body: some View {
@@ -23,151 +26,277 @@ public struct DebateView: View {
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
+      let hasDebateModal =
+        model.isShowingRoadmap || model.isShowingForfeitConfirm
+        || model.connectionStoppedNotice != nil
+      let matchStage = model.activeMatchStage
+      let activeStageLook = matchStage.activeStageLook
+      let stageActive = isActive && !hasDebateModal
+
       ZStack(alignment: .bottom) {
-        // 1. Unified Light Surreal 1920s Theater backdrop (floor band lives cleanly inside stage viewport!)
-        TheaterStageBackdrop(
-          route: model.activeRoute,
-          showBoardFloor: false,
-          dimmed: model.isShowingRoadmap,
-          spotlightSide: spotlightSide
-        )
-
-        let hasDebateModal =
-          model.isShowingRoadmap || model.isShowingForfeitConfirm
-          || model.connectionStoppedNotice != nil
-
-        // 2. Non-scrolling arena VStack: Top HUD + Grounded Stage Viewport + Opaque Bottom Sheet
         VStack(spacing: 0) {
-          topHUDRow(isCompactSE: isCompactSE)
-            .frame(maxWidth: contentMaxW)
-            .padding(.horizontal, isCompactSE ? 12 : 16)
-            .padding(.top, isCompactSE ? 4 : 8)
-
-          // Stage viewport fills exact remaining room above the tray/footer; floor & shoes always align!
-          GeometryReader { stageProxy in
-            let stageW = min(stageProxy.size.width, contentMaxW)
-            let stageH = stageProxy.size.height
-            let floorH: CGFloat =
-              model.isRevealingTurn ? max(110, stageH * 0.24) : (isRegular ? 58 : 38)
-            let avatarH = min(
-              max(150, stageH - (model.isRevealingTurn ? 104 : 26)),
-              isRegular ? (model.isRevealingTurn ? 560 : 480) : (model.isRevealingTurn ? 380 : 340)
-            )
-            let isYouWinner = model.lastResolution?.winner == .you
-            let isOppWinner = model.lastResolution?.winner == .opponent
-
-            ZStack(alignment: .bottom) {
-              StageFloorBand(
-                height: floorH,
-                horizontalInset: theme.curtainWidth(for: model.activeRoute, containerWidth: w)
-              )
-
-              ZStack(alignment: .bottom) {
-                HStack(alignment: .bottom, spacing: isCompactSE ? -18 : -10) {
-                  AvatarView(
-                    look: model.playerLook,
-                    pose: model.playerPose,
-                    mirrored: true,
-                    shoutTriggerCount: model.playerShoutCount,
-                    winTriggerCount: model.playerWinCount,
-                    loseTriggerCount: model.playerLoseCount,
-                    isActive: !hasDebateModal
-                  )
-                  .frame(height: avatarH, alignment: .bottom)
-                  .scaleEffect(isYouWinner ? 1.06 : (isOppWinner ? 0.90 : 1.0), anchor: .bottom)
-                  .offset(y: isOppWinner ? 10 : 0)
-                  .zIndex(isYouWinner ? 2 : 1)
-
-                  AvatarView(
-                    look: model.opponentLook,
-                    pose: model.opponentPose,
-                    mirrored: false,
-                    shoutTriggerCount: model.opponentShoutCount,
-                    winTriggerCount: model.opponentWinCount,
-                    loseTriggerCount: model.opponentLoseCount,
-                    isActive: !hasDebateModal
-                  )
-                  .frame(height: avatarH, alignment: .bottom)
-                  .scaleEffect(isOppWinner ? 1.06 : (isYouWinner ? 0.90 : 1.0), anchor: .bottom)
-                  .offset(y: isYouWinner ? 10 : 0)
-                  .zIndex(isOppWinner ? 2 : 1)
-                }
-                .padding(.horizontal, isCompactSE ? 10 : 18)
-                .padding(
-                  .bottom, model.isRevealingTurn ? (isRegular ? 24 : 18) : (isRegular ? 10 : 4)
-                )
-
-                if model.isRevealingTurn, let resolution = model.lastResolution {
-                  let deltaVal =
-                    resolution.winner == .you
-                    ? HalfPointFormatter.formatDelta(resolution.yourDeltaHalfPoints)
-                    : HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints)
-                  RevealSurrealOverlay(
-                    winner: resolution.winner,
-                    deltaText: deltaVal,
-                    avatarHeight: avatarH
-                  )
-                  .id(resolution.turnIndex)
-                }
-              }
-              .frame(width: stageW, height: stageH, alignment: .bottom)
-
-              // Reserved top-center stage overlay for online countdown / reconnect & opponent Locked badge
+          PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
+            HStack(spacing: isCompactSE ? 5 : 7) {
               if model.isOnlineMatch {
-                onlineStageOverlay(
-                  stageW: stageW, stageH: stageH, maxWidth: contentMaxW,
-                  isCompactSE: isCompactSE, isRegular: isRegular)
+                Button {
+                  model.openForfeitConfirmation()
+                } label: {
+                  Text("Quit")
+                    .font(theme.typography.hudPill)
+                    .foregroundStyle(theme.palette.inkPrimary)
+                    .padding(.horizontal, isCompactSE ? 9 : 11)
+                    .frame(
+                      minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget
+                    )
+                    .background(theme.palette.vellumElevated, in: Capsule())
+                    .overlay(
+                      Capsule().stroke(
+                        theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("debate.quitButton")
+                .accessibilityLabel("Quit and forfeit debate")
               }
 
-              if model.isRevealingTurn, let resolution = model.lastResolution {
-                VStack(spacing: 0) {
-                  revealMatchupPill(resolution: resolution)
-                    .padding(.top, isCompactSE ? 54 : 68)
-                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                  Spacer(minLength: 0)
+              Button {
+                model.openRoadmap()
+              } label: {
+                HStack(spacing: 4) {
+                  Text(model.compactCategoryProgressLabel)
+                    .font(theme.typography.hudPill)
+                    .monospacedDigit()
+                    .foregroundStyle(theme.palette.inkPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                  Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(theme.palette.youGold)
                 }
-                .frame(width: stageW, height: stageH)
+                .padding(.horizontal, isCompactSE ? 9 : 12)
+                .frame(minHeight: theme.metrics.minTapTarget)
+                .background(theme.palette.vellumElevated, in: Capsule())
+                .overlay(
+                  Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+                )
+              }
+              .buttonStyle(.plain)
+              .accessibilityIdentifier("debate.roadmapButton")
+              .accessibilityLabel("Topic roadmap, \(model.compactCategoryProgressLabel)")
+            }
+          } center: {
+            EmptyView()
+          } trailing: {
+            HStack(spacing: isCompactSE ? 6 : 11) {
+              HStack(spacing: 4) {
+                Circle()
+                  .fill(theme.palette.youGold)
+                  .frame(width: 8, height: 8)
+                Text("YOU \(model.playerScoreText)")
+                  .font(theme.typography.hudPill)
+                  .monospacedDigit()
+                  .foregroundStyle(theme.palette.inkPrimary)
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.75)
+              }
+
+              HStack(spacing: 4) {
+                Circle()
+                  .fill(theme.palette.oppCobalt)
+                  .frame(width: 8, height: 8)
+                Text("OPP \(model.opponentScoreText)")
+                  .font(theme.typography.hudPill)
+                  .monospacedDigit()
+                  .foregroundStyle(theme.palette.inkPrimary)
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.75)
               }
             }
-            .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
-            .clipped()
+            .padding(.horizontal, isCompactSE ? 9 : 12)
+            .frame(minHeight: theme.metrics.minTapTarget)
+            .background(theme.palette.vellumElevated, in: Capsule())
+            .overlay(
+              Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+            )
+            .accessibilityIdentifier("debate.scoreLabel")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+              "Score, you \(model.playerScoreText), opponent \(model.opponentScoreText)")
+          }
+          .zIndex(2)
+          .disabled(hasDebateModal)
+          .accessibilityHidden(hasDebateModal)
+
+          ZStack(alignment: .bottom) {
+            // 1. Unified Modular 1920s Theater backdrop starting cleanly beneath PlaybillMarqueeHeader
+            TheaterStageBackdrop(
+              route: model.activeRoute,
+              showBoardFloor: false,
+              dimmed: model.isShowingRoadmap,
+              spotlightSide: spotlightSide,
+              ignoresTopSafeArea: false,
+              stageLook: activeStageLook,
+              isActive: stageActive
+            )
+
+            // 2. Non-scrolling arena VStack: Grounded Stage Viewport + Opaque Bottom Sheet
+            VStack(spacing: 0) {
+              // Stage viewport fills exact remaining room above the tray/footer; floor, podiums & shoes align!
+              GeometryReader { stageProxy in
+                let stageW = min(stageProxy.size.width, contentMaxW)
+                let stageH = stageProxy.size.height
+                let floorH: CGFloat =
+                  model.isRevealingTurn ? max(110, stageH * 0.24) : (isRegular ? 58 : 38)
+                let avatarH = min(
+                  max(146, stageH - (model.isRevealingTurn ? 96 : 20)),
+                  isRegular
+                    ? (model.isRevealingTurn ? 540 : 460) : (model.isRevealingTurn ? 360 : 326)
+                )
+                let podiumH = max(56, avatarH * 0.30)
+                let isYouWinner = model.lastResolution?.winner == .you
+                let isOppWinner = model.lastResolution?.winner == .opponent
+
+                ZStack(alignment: .bottom) {
+                  StageFloorBand(
+                    height: floorH,
+                    horizontalInset: theme.curtainWidth(for: model.activeRoute, containerWidth: w),
+                    stageThemeId: activeStageLook.resolvedThemeForRendering.id,
+                    isFootlightsEnabled: activeStageLook.resolvedLightingForRendering.id
+                      == StageCatalog.gildedFootlightsId
+                  )
+
+                  ZStack(alignment: .bottom) {
+                    HStack(alignment: .bottom, spacing: isCompactSE ? -22 : -14) {
+                      ZStack(alignment: .bottomLeading) {
+                        AvatarView(
+                          look: model.playerLook,
+                          pose: model.playerPose,
+                          mirrored: true,
+                          gaze: isYouWinner
+                            ? .skyward
+                            : (model.focusedIdeology != nil ? .pinwheel : .opponent),
+                          shoutTriggerCount: model.playerShoutCount,
+                          winTriggerCount: model.playerWinCount,
+                          loseTriggerCount: model.playerLoseCount,
+                          isActive: stageActive
+                        )
+                        .frame(height: avatarH, alignment: .bottom)
+
+                        StagePodiumView(
+                          podiumId: matchStage.yourPodiumId,
+                          height: podiumH
+                        )
+                        .offset(x: isCompactSE ? -10 : -14, y: 2)
+                      }
+                      .scaleEffect(isYouWinner ? 1.06 : (isOppWinner ? 0.90 : 1.0), anchor: .bottom)
+                      .offset(y: isOppWinner ? 10 : 0)
+                      .zIndex(isYouWinner ? 2 : 1)
+
+                      ZStack(alignment: .bottomTrailing) {
+                        AvatarView(
+                          look: model.opponentLook,
+                          pose: model.opponentPose,
+                          mirrored: false,
+                          gaze: isOppWinner ? .skyward : .opponent,
+                          shoutTriggerCount: model.opponentShoutCount,
+                          winTriggerCount: model.opponentWinCount,
+                          loseTriggerCount: model.opponentLoseCount,
+                          isActive: stageActive
+                        )
+                        .frame(height: avatarH, alignment: .bottom)
+
+                        StagePodiumView(
+                          podiumId: matchStage.opponentPodiumId,
+                          height: podiumH
+                        )
+                        .offset(x: isCompactSE ? 10 : 14, y: 2)
+                      }
+                      .scaleEffect(isOppWinner ? 1.06 : (isYouWinner ? 0.90 : 1.0), anchor: .bottom)
+                      .offset(y: isYouWinner ? 10 : 0)
+                      .zIndex(isOppWinner ? 2 : 1)
+                    }
+                    .padding(.horizontal, isCompactSE ? 14 : 24)
+                    .padding(
+                      .bottom, model.isRevealingTurn ? (isRegular ? 24 : 18) : (isRegular ? 10 : 4)
+                    )
+
+                    if model.isRevealingTurn, let resolution = model.lastResolution {
+                      let deltaVal =
+                        resolution.winner == .you
+                        ? HalfPointFormatter.formatDelta(resolution.yourDeltaHalfPoints)
+                        : HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints)
+                      RevealSurrealOverlay(
+                        winner: resolution.winner,
+                        deltaText: deltaVal,
+                        avatarHeight: avatarH,
+                        isDarkBackdrop: activeStageLook.resolvedThemeForRendering.isDarkBackdrop
+                      )
+                      .id(resolution.turnIndex)
+                    }
+                  }
+                  .frame(width: stageW, height: stageH, alignment: .bottom)
+
+                  // Reserved top-center stage overlay for online countdown / reconnect & opponent Locked badge
+                  if model.isOnlineMatch {
+                    onlineStageOverlay(
+                      stageW: stageW, stageH: stageH, maxWidth: contentMaxW,
+                      isCompactSE: isCompactSE, isRegular: isRegular)
+                  }
+
+                  if model.isRevealingTurn, let resolution = model.lastResolution {
+                    VStack(spacing: 0) {
+                      revealMatchupPill(resolution: resolution)
+                        .padding(.top, isCompactSE ? 18 : 28)
+                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                      Spacer(minLength: 0)
+                    }
+                    .frame(width: stageW, height: stageH)
+                  }
+                }
+                .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+                .clipped()
+              }
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+              if model.isRevealingTurn {
+                revealFooterSheet(isCompactSE: isCompactSE)
+                  .frame(maxWidth: contentMaxW)
+                  .transition(.move(edge: .bottom).combined(with: .opacity))
+              } else {
+                pinwheelTraySheet(
+                  containerWidth: min(w, contentMaxW),
+                  containerHeight: h,
+                  isCompactSE: isCompactSE,
+                  isRegular: isRegular
+                )
+                .frame(maxWidth: contentMaxW)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+              }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .disabled(hasDebateModal)
+            .accessibilityHidden(hasDebateModal)
+
+            // 3. Floating non-shifting error banner overlay (motion-presence compliant!)
+            if let errorMessage = model.errorMessage, !hasDebateModal {
+              VStack {
+                SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+                  .frame(maxWidth: contentMaxW)
+                  .padding(.horizontal, 16)
+                  .padding(.top, 8)
+                Spacer(minLength: 0)
+              }
+              .zIndex(15)
+            }
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-          if model.isRevealingTurn {
-            revealFooterSheet(isCompactSE: isCompactSE)
-              .frame(maxWidth: contentMaxW)
-              .transition(.move(edge: .bottom).combined(with: .opacity))
-          } else {
-            pinwheelTraySheet(
-              containerWidth: min(w, contentMaxW),
-              containerHeight: h,
-              isCompactSE: isCompactSE,
-              isRegular: isRegular
-            )
-            .frame(maxWidth: contentMaxW)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-          }
         }
         .frame(width: w, height: h)
-        .disabled(hasDebateModal)
-        .accessibilityHidden(hasDebateModal)
 
-        // 3. Floating non-shifting error banner overlay (motion-presence compliant!)
-        if let errorMessage = model.errorMessage, !hasDebateModal {
-          VStack {
-            SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
-              .frame(maxWidth: contentMaxW)
-              .padding(.horizontal, 16)
-              .padding(.top, isCompactSE ? 58 : 70)
-            Spacer(minLength: 0)
-          }
-          .zIndex(15)
-        }
-
-        // 4. Modal matte-cream Topic Roadmap overlay sheet with tap-to-dismiss scrim
+        // 4. Full-screen modal overlays covering PlaybillMarqueeHeader and theater stage alike
         if model.isShowingRoadmap, let state = model.visibleState {
-          Color.black.opacity(0.001)
+          Color.black.opacity(0.24)
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture { model.closeRoadmap() }
@@ -203,6 +332,7 @@ public struct DebateView: View {
           .zIndex(26)
         }
       }
+      .frame(width: w, height: h)
       .animation(
         reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86),
         value: model.isRevealingTurn
@@ -228,87 +358,6 @@ public struct DebateView: View {
     case .opponent: return .rightWinner
     case .none: return .balanced
     }
-  }
-
-  // MARK: - Top HUD Row
-
-  private func topHUDRow(isCompactSE: Bool) -> some View {
-    HStack(spacing: isCompactSE ? 6 : 8) {
-      if model.isOnlineMatch {
-        Button {
-          model.openForfeitConfirmation()
-        } label: {
-          Text("Quit")
-            .font(theme.typography.hudPill)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .padding(.horizontal, isCompactSE ? 10 : 12)
-            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .editorialFloatingPill()
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("debate.quitButton")
-        .accessibilityLabel("Quit and forfeit debate")
-      }
-
-      Button {
-        model.openRoadmap()
-      } label: {
-        HStack(spacing: 5) {
-          Text(model.compactCategoryProgressLabel)
-            .font(theme.typography.hudPill)
-            .monospacedDigit()
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-
-          Image(systemName: "chevron.down")
-            .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(theme.palette.youGold)
-        }
-        .padding(.horizontal, isCompactSE ? 9 : 13)
-        .frame(minHeight: theme.metrics.minTapTarget)
-        .editorialFloatingPill()
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("debate.roadmapButton")
-      .accessibilityLabel("Topic roadmap, \(model.compactCategoryProgressLabel)")
-
-      Spacer(minLength: 4)
-
-      HStack(spacing: isCompactSE ? 6 : 11) {
-        HStack(spacing: 4) {
-          Circle()
-            .fill(theme.palette.youGold)
-            .frame(width: 8, height: 8)
-          Text("YOU \(model.playerScoreText)")
-            .font(theme.typography.hudPill)
-            .monospacedDigit()
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-        }
-
-        HStack(spacing: 4) {
-          Circle()
-            .fill(theme.palette.oppCobalt)
-            .frame(width: 8, height: 8)
-          Text("OPP \(model.opponentScoreText)")
-            .font(theme.typography.hudPill)
-            .monospacedDigit()
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-        }
-      }
-      .padding(.horizontal, isCompactSE ? 9 : 13)
-      .frame(minHeight: theme.metrics.minTapTarget)
-      .editorialFloatingPill()
-      .accessibilityIdentifier("debate.scoreLabel")
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(
-        "Score, you \(model.playerScoreText), opponent \(model.opponentScoreText)")
-    }
-    .dynamicTypeSize(...DynamicTypeSize.large)
   }
 
   // MARK: - Online Stage Overlays (Countdown, Reconnect, Opponent Locked, Nameplates)
@@ -391,8 +440,10 @@ public struct DebateView: View {
 
       Spacer(minLength: 0)
 
-      // Stage nameplates anchored at bottom of stage with corner presence mark (`corner-mark`)
+      // Stage nameplates inset cleanly inside the floor corridor between the two outer podiums
       HStack(spacing: 8) {
+        Spacer(minLength: isCompactSE ? 44 : 58)
+
         stageNameplate(
           name: model.board?.yourUsername ?? "You",
           accent: theme.palette.youGold,
@@ -410,8 +461,9 @@ public struct DebateView: View {
           showPresenceDot: true
         )
         .accessibilityIdentifier("debate.opponentNameplate")
+
+        Spacer(minLength: isCompactSE ? 44 : 58)
       }
-      .padding(.horizontal, isCompactSE ? 12 : 18)
       .padding(.bottom, 6)
     }
     .frame(maxWidth: min(stageW, maxWidth))

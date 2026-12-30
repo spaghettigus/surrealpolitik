@@ -56,6 +56,8 @@ public func configure<C: Clock>(
   reportStore: (any LeagueReportStore)? = nil,
   leagueCache: LeagueCache<C>? = nil,
   onLeagueDataChanged: (@Sendable () async -> Void)? = nil,
+  passConfig: PassFeatureConfig = .fromEnvironment(),
+  appStoreVerifier: (any AppStoreJWSVerifying)? = nil,
   checkDatabase: @escaping @Sendable () async throws -> Void = {}
 ) throws -> ServerRuntime<C> where C.Duration == Duration {
   let resolvedAppleSignIn: AppleSignInService<C>?
@@ -119,10 +121,23 @@ public func configure<C: Clock>(
   let notificationRateLimiter = AuthRateLimiter(
     limit: max(120, authRateLimit), window: authRateWindow,
     maxGlobalRequestsPerWindow: 1_000, clock: clock)
+  let appStoreNotificationRateLimiter = AuthRateLimiter(
+    limit: max(120, authRateLimit), window: authRateWindow,
+    maxGlobalRequestsPerWindow: 1_000, clock: clock)
+  let resolvedAppStoreVerifier =
+    try appStoreVerifier
+    ?? PassFeatureConfig.makeAppStoreVerifier(
+      for: app.environment,
+      purchasesEnabled: passConfig.purchasesEnabled
+    )
   routes(
     app, runtime: runtime, appleSignIn: resolvedAppleSignIn,
     leagueCache: resolvedLeagueCache,
-    authRateLimiter: authRateLimiter, notificationRateLimiter: notificationRateLimiter,
+    passConfig: passConfig,
+    appStoreVerifier: resolvedAppStoreVerifier,
+    authRateLimiter: authRateLimiter,
+    notificationRateLimiter: notificationRateLimiter,
+    appStoreNotificationRateLimiter: appStoreNotificationRateLimiter,
     checkDatabase: checkDatabase)
   return runtime
 }
@@ -131,8 +146,11 @@ private func routes<C: Clock>(
   _ app: Application, runtime: ServerRuntime<C>,
   appleSignIn: AppleSignInService<C>?,
   leagueCache: LeagueCache<C>,
+  passConfig: PassFeatureConfig,
+  appStoreVerifier: any AppStoreJWSVerifying,
   authRateLimiter: AuthRateLimiter<C>,
   notificationRateLimiter: AuthRateLimiter<C>,
+  appStoreNotificationRateLimiter: AuthRateLimiter<C>,
   checkDatabase: @escaping @Sendable () async throws -> Void
 ) where C.Duration == Duration {
   app.get("healthz", "live") { _ in HTTPStatus.ok }
@@ -187,6 +205,14 @@ private func routes<C: Clock>(
       notificationRateLimiter: notificationRateLimiter)
   }
   LeagueRoutes.register(on: app, sessions: sessions, cache: leagueCache)
+  PassRoutes.register(
+    on: app,
+    sessions: sessions,
+    store: runtime.store,
+    config: passConfig,
+    appStoreVerifier: appStoreVerifier,
+    notificationRateLimiter: appStoreNotificationRateLimiter
+  )
   #if DEBUG
     DebugTestSignIn.register(on: app, store: runtime.store)
   #endif

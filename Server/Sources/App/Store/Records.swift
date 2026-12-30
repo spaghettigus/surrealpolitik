@@ -6,6 +6,7 @@ public struct NewMatchPlayer: Sendable {
   /// May hold all five categories; only the scheduled ones are stored.
   public var bases: CategoryBaseProfile
   public var look: CandidateLook?
+  public var stageLook: StageLook?
   /// Rating used for pairing.
   public var eloBefore: Int?
   /// Stage name shown to both players on `WireMatchSetup`.
@@ -13,11 +14,12 @@ public struct NewMatchPlayer: Sendable {
 
   public init(
     userId: UUID, bases: CategoryBaseProfile, look: CandidateLook?, eloBefore: Int?,
-    username: String? = nil
+    username: String? = nil, stageLook: StageLook? = nil
   ) {
     self.userId = userId
     self.bases = bases
     self.look = look
+    self.stageLook = stageLook
     self.eloBefore = eloBefore
     self.username = username
   }
@@ -30,6 +32,8 @@ public struct NewMatchInput: Sendable {
   public var schedule: TopicSchedule
   public var playerOne: NewMatchPlayer
   public var playerTwo: NewMatchPlayer
+  /// Server-chosen 50/50 Home/Away host seat (persisted so reconnects never re-flip).
+  public var stageHostSeat: PlayerSeat?
   /// Delay before turn 0 opens.
   public var introMs: Int
   /// Delay before every later turn opens.
@@ -39,6 +43,7 @@ public struct NewMatchInput: Sendable {
   public init(
     matchId: UUID, ownerInstance: UUID, rules: RuleSet, schedule: TopicSchedule,
     playerOne: NewMatchPlayer, playerTwo: NewMatchPlayer,
+    stageHostSeat: PlayerSeat? = nil,
     introMs: Int = 6_000, revealMs: Int = 4_000, graceMs: Int = 750
   ) {
     self.matchId = matchId
@@ -47,6 +52,7 @@ public struct NewMatchInput: Sendable {
     self.schedule = schedule
     self.playerOne = playerOne
     self.playerTwo = playerTwo
+    self.stageHostSeat = stageHostSeat
     self.introMs = introMs
     self.revealMs = revealMs
     self.graceMs = graceMs
@@ -79,6 +85,7 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
   public var isActive: Bool
   public var bases: CategoryBaseProfile?
   public var look: CandidateLook?
+  public var stageLook: StageLook?
   public var halfPoints: Int
   public var eloBefore: Int?
   public var eloAfter: Int?
@@ -87,13 +94,14 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
   public init(
     seat: PlayerSeat, userId: UUID?, isActive: Bool, bases: CategoryBaseProfile?,
     look: CandidateLook?, halfPoints: Int, eloBefore: Int?, eloAfter: Int? = nil,
-    username: String? = nil
+    username: String? = nil, stageLook: StageLook? = nil
   ) {
     self.seat = seat
     self.userId = userId
     self.isActive = isActive
     self.bases = bases
     self.look = look
+    self.stageLook = stageLook
     self.halfPoints = halfPoints
     self.eloBefore = eloBefore
     self.eloAfter = eloAfter
@@ -137,6 +145,7 @@ public struct PersistedMatchBundle: Sendable, Equatable {
   public var schedule: TopicSchedule
   public var revealMs: Int
   public var graceMs: Int
+  public var stageHostSeat: PlayerSeat?
   public var outcome: MatchOutcome?
   public var endReason: MatchEndReason?
   public var players: [PersistedMatchPlayer]
@@ -331,5 +340,68 @@ public struct AppleRevocationRecord: Sendable, Equatable {
     self.tokenKeyVersion = tokenKeyVersion
     self.attempts = attempts
     self.nextAttemptAt = nextAttemptAt
+  }
+}
+
+public struct UserPassRecord: Sendable, Equatable {
+  public let seasonId: String
+  public let ownsPass: Bool
+  public let ownsCompletion: Bool
+  public let earnedPoints: Int
+  public let purchasedAt: Date?
+  public let completedAt: Date?
+
+  public init(
+    seasonId: String,
+    ownsPass: Bool,
+    ownsCompletion: Bool,
+    earnedPoints: Int,
+    purchasedAt: Date? = nil,
+    completedAt: Date? = nil
+  ) {
+    self.seasonId = seasonId
+    self.ownsPass = ownsPass
+    self.ownsCompletion = ownsCompletion
+    self.earnedPoints = max(0, earnedPoints)
+    self.purchasedAt = purchasedAt
+    self.completedAt = completedAt
+  }
+
+  public var entitlement: PassEntitlement {
+    PassEntitlement(
+      seasonId: seasonId,
+      ownsPass: ownsPass,
+      ownsCompletion: ownsCompletion,
+      earnedPoints: earnedPoints
+    )
+  }
+}
+
+public struct UserPassLibrary: Sendable, Equatable {
+  public let selectedActivePassId: String?
+  public let passes: [UserPassRecord]
+
+  public init(selectedActivePassId: String? = nil, passes: [UserPassRecord] = []) {
+    self.selectedActivePassId = selectedActivePassId
+    self.passes = passes
+  }
+
+  public var entitlementsBySeason: [String: PassEntitlement] {
+    var map: [String: PassEntitlement] = [:]
+    for pass in passes {
+      map[pass.seasonId] = pass.entitlement
+    }
+    return map
+  }
+
+  public func effectiveActivePassId(defaultSeasonId: String = PassCatalog.activeSeasonId) -> String
+  {
+    if let selected = selectedActivePassId,
+      selected == defaultSeasonId
+        || passes.contains(where: { $0.seasonId == selected && $0.ownsPass })
+    {
+      return selected
+    }
+    return defaultSeasonId
   }
 }

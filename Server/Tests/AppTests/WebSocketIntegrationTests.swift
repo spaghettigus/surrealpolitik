@@ -178,8 +178,10 @@ extension PostgresSuite {
         let client = try await server.connect(try await server.addPlayer())
         #expect(
           try await client.next()
-            == .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false)))
-        try await client.send(#"{"protocolVersion":1,"seq":1,"type":"taunt","payload":{}}"#)
+            == .hello(
+              Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: false)))
+        try await client.send(
+          #"{"protocolVersion":\#(GameWire.protocolVersion),"seq":1,"type":"taunt","payload":{}}"#)
         #expect(
           try await client.next() == .error(WireError(code: .unknownMessageType, clientSeq: 1)))
         try await client.send(.joinQueue(.valid), seq: 2)
@@ -235,7 +237,7 @@ extension PostgresSuite {
         let client = try await server.connect(try await server.addPlayer())
         _ = try await client.next()
         func taunt(_ seq: Int) -> String {
-          #"{"protocolVersion":1,"seq":\#(seq),"type":"taunt","payload":{}}"#
+          #"{"protocolVersion":\#(GameWire.protocolVersion),"seq":\#(seq),"type":"taunt","payload":{}}"#
         }
         // An ordinary fragmented message still arrives.
         client.sendPadded(taunt(1), continuations: 8)

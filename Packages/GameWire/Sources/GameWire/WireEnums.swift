@@ -95,6 +95,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
   case unsupportedProtocol
   case usernameRequired
   case consentRequired
+  case unownedItem
   case unknown(String)
 
   public var rawValue: String {
@@ -109,6 +110,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
     case .unsupportedProtocol: "unsupportedProtocol"
     case .usernameRequired: "usernameRequired"
     case .consentRequired: "consentRequired"
+    case .unownedItem: "unownedItem"
     case .unknown(let value): value
     }
   }
@@ -125,6 +127,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable {
     case "unsupportedProtocol": self = .unsupportedProtocol
     case "usernameRequired": self = .usernameRequired
     case "consentRequired": self = .consentRequired
+    case "unownedItem": self = .unownedItem
     default: self = .unknown(rawValue)
     }
   }
@@ -214,6 +217,38 @@ public enum WireEndReason: Codable, Hashable, Sendable {
 }
 
 public enum WireForfeitSide: Codable, Hashable, Sendable {
+  case you
+  case opponent
+  case unknown(String)
+
+  public var rawValue: String {
+    switch self {
+    case .you: "you"
+    case .opponent: "opponent"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(rawValue: String) {
+    switch rawValue {
+    case "you": self = .you
+    case "opponent": self = .opponent
+    default: self = .unknown(rawValue)
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    self.init(rawValue: try container.decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum WireStageHost: Codable, Hashable, Sendable {
   case you
   case opponent
   case unknown(String)

@@ -25,7 +25,8 @@ public enum WireProjector {
     yourLook: CandidateLook,
     opponentLook: CandidateLook,
     yourUsername: String? = nil,
-    opponentUsername: String? = nil
+    opponentUsername: String? = nil,
+    stage: WireMatchStage? = nil
   ) -> WireMatchSetup {
     let yourProfile = seat == .playerOne ? state.p1Bases : state.p2Bases
     let opponentProfile = seat == .playerOne ? state.p2Bases : state.p1Bases
@@ -37,8 +38,41 @@ public enum WireProjector {
       yourBases: prunedBases(yourProfile, for: state.schedule),
       opponentBases: prunedBases(opponentProfile, for: state.schedule),
       yourUsername: yourUsername,
-      opponentUsername: opponentUsername
+      opponentUsername: opponentUsername,
+      stage: stage
     )
+  }
+
+  /// Projects the active player's own Stage & UI/UX presentation plus the opponent's personal podium.
+  /// Every player sees 100% of their own equipped theater, lighting, UI chrome, and pinwheel finish
+  /// while each candidate still stands behind their own podium.
+  public static func stage(
+    p1Stage: StageLook,
+    p2Stage: StageLook,
+    viewer: PlayerSeat
+  ) -> WireMatchStage {
+    let yourStage = viewer == .playerOne ? p1Stage : p2Stage
+    let opponentStage = viewer == .playerOne ? p2Stage : p1Stage
+    return WireMatchStage(
+      host: .you,
+      activeThemeId: yourStage.themeId,
+      activeLightingId: yourStage.lightingId,
+      activeChromeId: yourStage.chromeId,
+      activePinwheelId: yourStage.pinwheelId,
+      yourPodiumId: yourStage.podiumId,
+      opponentPodiumId: opponentStage.podiumId
+    )
+  }
+
+  /// Compatibility overload preserving call sites that still pass a historical `hostSeat`.
+  /// Always projects the active viewer's own stage & UI presentation plus opponent's podium.
+  public static func stage(
+    hostSeat _: PlayerSeat,
+    p1Stage: StageLook,
+    p2Stage: StageLook,
+    viewer: PlayerSeat
+  ) -> WireMatchStage {
+    stage(p1Stage: p1Stage, p2Stage: p2Stage, viewer: viewer)
   }
 
   public static func progress(
@@ -151,7 +185,7 @@ public enum WireProjector {
 }
 
 public enum JoinQueueValidationResult: Equatable, Hashable, Sendable {
-  case valid(CategoryBaseProfile, CandidateLook)
+  case valid(CategoryBaseProfile, CandidateLook, StageLook)
   case incompleteBases
   case invalidLook(unknownParts: [String: String])
 }
@@ -163,14 +197,14 @@ public enum JoinQueueValidator {
       return .incompleteBases
     }
 
-    let unknown = join.look.unknownParts
-    if !unknown.isEmpty {
-      let mapped = Dictionary(
-        uniqueKeysWithValues: unknown.map { ($0.key.rawValue, $0.value) }
-      )
-      return .invalidLook(unknownParts: mapped)
+    let issues = join.look.validationIssues
+    if !issues.isEmpty {
+      return .invalidLook(unknownParts: issues)
     }
 
-    return .valid(CategoryBaseProfile(bases: join.bases), join.look)
+    // Substitute free defaults for any unknown future stage IDs so newer clients are never
+    // blocked from queuing on an older server, while preserving known Pass IDs for ownership checks.
+    let stageLook = (join.stageLook ?? .standardBroadsheet).sanitizedForUnknownParts()
+    return .valid(CategoryBaseProfile(bases: join.bases), join.look, stageLook)
   }
 }

@@ -145,12 +145,16 @@ In GitHub, open **Settings > Environments**, create an environment named `produc
 - `MIN_INSTANCES`: `0` (set to `1` if you want a warm instance)
 - `APPLE_TOKEN_KEY_VERSION`: `1` (bump during key rotation after adding historical keys to `surrealpolitik-apple-token-previous-keys`)
 - `APPLE_TOKEN_PREVIOUS_KEYS_ENABLED`: `false` (set to `true` when rotating keys so older stored refresh tokens remain decryptable)
+- `PURCHASES_ENABLED`: `false` (keep `false` for v1.0 launch; set to `true` on Election Day 1 after populating `surrealpolitik-apple-root-ca-pems` and enabling `APPLE_ROOT_CA_PEMS_ENABLED = true`)
+- `ALLOW_SANDBOX_IAP`: `true` (defaults `true` because Apple App Review and TestFlight test purchases in Sandbox against the production binary; set to `false` only when explicitly rejecting Sandbox receipts after review)
+- `APPLE_ROOT_CA_PEMS_ENABLED`: `false` (set to `true` once `surrealpolitik-apple-root-ca-pems` has a populated secret version; Terraform requires this to be `true` whenever `PURCHASES_ENABLED = true`)
 - Optional overrides: `DB_DELETION_PROTECTION` (defaults to `true` on `production`, `false` on `staging`), `DB_PITR_ENABLED` (defaults to `true` on `production`, `false` on `staging`).
 - Optional pinned secret versions (each defaults to `1`; `latest` is rejected):
   - `DB_PASSWORD_SECRET_VERSION`
   - `APPLE_PRIVATE_KEY_SECRET_VERSION`
   - `APPLE_TOKEN_KEY_SECRET_VERSION`
   - `APPLE_TOKEN_PREVIOUS_KEYS_SECRET_VERSION`
+  - `APPLE_ROOT_CA_PEMS_SECRET_VERSION`
 
 ### 2.4 Run bootstrap apply and bind runtime service-account impersonation
 
@@ -224,8 +228,13 @@ openssl rand -base64 32 | tr -d '\n' | \
 gcloud secrets versions add surrealpolitik-apple-private-key \
   --data-file="/path/to/AuthKey_YOURKEYID0.p8"
 
-# 4. Verify metadata only (never values)
-for s in surrealpolitik-db-password surrealpolitik-apple-token-key surrealpolitik-apple-private-key; do
+# 4. Apple Root CA - G3 PEM for StoreKit 2 x5c JWS verification (before enabling PURCHASES_ENABLED)
+curl -fsSL "https://www.apple.com/certificateauthority/AppleRootCA-G3.cer" | \
+  openssl x509 -inform der -outform pem | \
+  gcloud secrets versions add surrealpolitik-apple-root-ca-pems --data-file=-
+
+# 5. Verify metadata only (never values)
+for s in surrealpolitik-db-password surrealpolitik-apple-token-key surrealpolitik-apple-private-key surrealpolitik-apple-root-ca-pems; do
   gcloud secrets versions list "$s" --limit=1
 done
 ```

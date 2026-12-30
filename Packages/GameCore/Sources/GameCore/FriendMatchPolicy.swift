@@ -64,42 +64,67 @@ public enum FriendMatchPolicy {
     priorPairMatchesThisWeek: Int,
     config: FriendMatchConfig = .proposedV1
   ) -> FriendMatchEfficiencyResult {
-    let globalNumber = max(0, priorGlobalMatchesThisWeek) + 1
-    let pairNumber = max(0, priorPairMatchesThisWeek) + 1
+    let priorGlobal = max(0, priorGlobalMatchesThisWeek)
+    let priorPair = max(0, priorPairMatchesThisWeek)
+    let fullGlobal = max(0, config.weeklyFullMatchesGlobal)
+    let fullPair = config.weeklyFullMatchesPerPair.map { max(0, $0) }
+    let hardCapGlobal = config.weeklyHardCapGlobal.map { max(0, $0) }
+    let hardCapPair = config.weeklyHardCapPerPair.map { max(0, $0) }
+    let reducedBps = max(0, config.reducedEfficiencyBps)
+
+    let hitHardCap =
+      (hardCapGlobal.map { priorGlobal >= $0 } ?? false)
+      || (hardCapPair.map { priorPair >= $0 } ?? false)
+    let withinFullBudget =
+      priorGlobal < fullGlobal && (fullPair.map { priorPair < $0 } ?? true)
 
     let efficiencyBps: Int
     let tier: FriendMatchEfficiencyTier
-    if globalNumber > (config.weeklyHardCapGlobal ?? Int.max)
-      || pairNumber > (config.weeklyHardCapPerPair ?? Int.max)
-    {
+    if hitHardCap {
       efficiencyBps = 0
       tier = .friendlyOnly
-    } else if globalNumber <= config.weeklyFullMatchesGlobal
-      && pairNumber <= (config.weeklyFullMatchesPerPair ?? Int.max)
-    {
+    } else if withinFullBudget {
       efficiencyBps = 1_000
       tier = .full
+    } else if reducedBps == 0 {
+      efficiencyBps = 0
+      tier = .friendlyOnly
     } else {
-      efficiencyBps = config.reducedEfficiencyBps
+      efficiencyBps = reducedBps
       tier = .reduced
     }
+
+    let remainingGlobal = priorGlobal < fullGlobal ? (fullGlobal - 1 - priorGlobal) : 0
+    let remainingPair = fullPair.map { cap in priorPair < cap ? (cap - 1 - priorPair) : 0 }
 
     return FriendMatchEfficiencyResult(
       efficiencyBps: efficiencyBps,
       tier: tier,
-      remainingFullGlobalAfter: max(0, config.weeklyFullMatchesGlobal - globalNumber),
-      remainingFullPairAfter: config.weeklyFullMatchesPerPair.map { max(0, $0 - pairNumber) }
+      remainingFullGlobalAfter: remainingGlobal,
+      remainingFullPairAfter: remainingPair
     )
   }
 
   /// Scales a rating or vote delta. A reduced but non-zero efficiency never rounds a delta to zero.
   public static func applyEfficiency(delta: Int, efficiencyBps: Int) -> Int {
     guard delta != 0, efficiencyBps > 0 else { return 0 }
-    let scaled = (delta * efficiencyBps) / 1_000
-    if efficiencyBps < 1_000 && scaled == 0 {
-      return delta > 0 ? 1 : -1
+    let isNegative = delta < 0
+    let absDelta: UInt = delta == Int.min ? UInt(Int.max) + 1 : UInt(abs(delta))
+    let product = absDelta.multipliedFullWidth(by: UInt(efficiencyBps))
+    let scaledMag: UInt
+    if product.high >= 1_000 {
+      scaledMag = UInt(Int.max)
+    } else {
+      let (q, _) = UInt(1_000).dividingFullWidth(product)
+      scaledMag = q
     }
-    return scaled
+    if efficiencyBps < 1_000 && scaledMag == 0 {
+      return isNegative ? -1 : 1
+    }
+    if isNegative {
+      return scaledMag >= UInt(Int.max) ? -Int.max : -Int(scaledMag)
+    }
+    return scaledMag >= UInt(Int.max) ? Int.max : Int(scaledMag)
   }
 }
 
@@ -115,6 +140,7 @@ public struct FriendInviteCode: Codable, Hashable, Sendable {
     var normalized = ""
     for scalar in raw.unicodeScalars {
       if scalar == "-" || scalar.properties.isWhitespace { continue }
+      guard normalized.count < Self.codeLength else { return nil }
       // ASCII only, so no locale or Unicode case mapping can turn another letter into a valid one.
       guard scalar.isASCII else { return nil }
       var byte = UInt8(scalar.value)

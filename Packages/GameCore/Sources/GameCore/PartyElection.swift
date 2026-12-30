@@ -230,17 +230,26 @@ public enum PartyElectionCalculator {
         winnerVotesDelta: 0, loserVotesDelta: 0, multiplierBps: 0, isUnderdogUpset: false)
     }
 
-    let rankGap = winnerPartyRank - loserPartyRank
-    let multiplierBps =
-      rankGap > 0
-      ? min(config.maxUnderdogMultiplierBps, 1_000 + config.underdogStepBps * rankGap)
-      : max(config.minFavoriteMultiplierBps, 1_000 + config.favoriteStepBps * rankGap)
+    let clampedWinRank = max(1, winnerPartyRank)
+    let clampedLoseRank = max(1, loserPartyRank)
+    let rankGap =
+      (winnerPartyRank >= 1 && loserPartyRank >= 1) ? (clampedWinRank - clampedLoseRank) : 0
+    let maxUnderdog = max(1_000, config.maxUnderdogMultiplierBps)
+    let minFavorite = min(1_000, max(0, config.minFavoriteMultiplierBps))
+    let multiplierBps: Int
+    if rankGap > 0 {
+      let bonus = clampedMul(max(0, config.underdogStepBps), rankGap)
+      multiplierBps = min(maxUnderdog, clampedAdd(1_000, bonus))
+    } else {
+      let drop = clampedMul(max(0, config.favoriteStepBps), -rankGap)
+      multiplierBps = max(minFavorite, 1_000 - min(1_000, drop))
+    }
 
     let stakesBps: Int
     if stakesMultiplier >= 3 {
-      stakesBps = config.realpolitikVoteBps
+      stakesBps = max(0, config.realpolitikVoteBps)
     } else if stakesMultiplier == 2 {
-      stakesBps = config.doubleDownVoteBps
+      stakesBps = max(0, config.doubleDownVoteBps)
     } else {
       stakesBps = 1_000
     }
@@ -250,16 +259,20 @@ public enum PartyElectionCalculator {
       return FriendMatchPolicy.applyEfficiency(delta: delta, efficiencyBps: friendEfficiencyBps)
     }
 
-    let rawWin = (config.baseWinVotes * multiplierBps / 1_000) * stakesBps / 1_000
+    let winAfterMult = clampedMulDiv(max(0, config.baseWinVotes), multiplierBps, by: 1_000)
+    let rawWin = clampedMulDiv(winAfterMult, stakesBps, by: 1_000)
 
     let takesSetback =
-      rankGap > 0 && loserPartyRank <= config.topPartySetbackMaxRank
+      winnerPartyRank >= 1 && loserPartyRank >= 1 && rankGap > 0
+      && loserPartyRank <= config.topPartySetbackMaxRank
       && config.topPartySetbackPerGap > 0
     let loserDelta: Int
     if takesSetback {
-      loserDelta = scaledForKind(-(config.topPartySetbackPerGap * rankGap * stakesBps / 1_000))
+      let baseSetback = clampedMul(config.topPartySetbackPerGap, rankGap)
+      let setback = clampedMulDiv(baseSetback, stakesBps, by: 1_000)
+      loserDelta = scaledForKind(-setback)
     } else if !isForfeitLoss {
-      loserDelta = scaledForKind(config.baseLossVotes)
+      loserDelta = scaledForKind(max(0, config.baseLossVotes))
     } else {
       loserDelta = 0
     }
@@ -289,13 +302,16 @@ public enum PartyElectionCalculator {
       )
     }
 
-    let overallSum = tallies.reduce(0) { $0 + $1.overallScore }
-    let top100Sum = tallies.reduce(0) { $0 + $1.top100Score }
-    let top10Sum = tallies.reduce(0) { $0 + $1.top10Score }
+    let overallSum = tallies.reduce(0) { clampedAdd($0, $1.overallScore) }
+    let top100Sum = tallies.reduce(0) { clampedAdd($0, $1.top100Score) }
+    let top10Sum = tallies.reduce(0) { clampedAdd($0, $1.top10Score) }
+    let delegateScale = max(0, config.totalDelegateScale)
 
     func delegates(score: Int, sum: Int, weightBps: Int) -> Int {
-      guard sum > 0 else { return 0 }
-      return score * weightBps * config.totalDelegateScale / (sum * 10_000)
+      let clampedWeight = max(0, weightBps)
+      guard sum > 0, score > 0, clampedWeight > 0, delegateScale > 0 else { return 0 }
+      let chamberDelegates = clampedMulDiv(clampedWeight, delegateScale, by: 10_000)
+      return clampedMulDiv(score, chamberDelegates, by: sum)
     }
 
     let allocated = tallies.map { tally in
@@ -364,6 +380,27 @@ public enum PartyElectionCalculator {
     let top10Score: Int
   }
 
+  private static func clampedAdd(_ lhs: Int, _ rhs: Int) -> Int {
+    let (sum, overflow) = lhs.addingReportingOverflow(rhs)
+    if overflow { return lhs >= 0 ? Int.max : Int.min }
+    return sum
+  }
+
+  private static func clampedMul(_ lhs: Int, _ rhs: Int) -> Int {
+    guard lhs > 0, rhs > 0 else { return 0 }
+    let (prod, overflow) = lhs.multipliedReportingOverflow(by: rhs)
+    return overflow ? Int.max : prod
+  }
+
+  private static func clampedMulDiv(_ a: Int, _ b: Int, by divisor: Int) -> Int {
+    guard a > 0, b > 0, divisor > 0 else { return 0 }
+    let product = UInt(a).multipliedFullWidth(by: UInt(b))
+    let d = UInt(divisor)
+    if product.high >= d { return Int.max }
+    let (quotient, _) = d.dividingFullWidth(product)
+    return quotient >= UInt(Int.max) ? Int.max : Int(quotient)
+  }
+
   private static func tally(
     partyId: String,
     catalogIndex: Int,
@@ -372,13 +409,15 @@ public enum PartyElectionCalculator {
   ) -> PartyTally {
     let votes = members.map { max(0, $0.votes) }.sorted(by: >)
     let count = votes.count
-    let total = votes.reduce(0, +)
-    let top100 = votes.prefix(100).reduce(0, +)
-    let top10 = votes.prefix(10).reduce(0, +)
+    let total = votes.reduce(0) { clampedAdd($0, $1) }
+    let top100 = votes.prefix(100).reduce(0) { clampedAdd($0, $1) }
+    let top10 = votes.prefix(10).reduce(0) { clampedAdd($0, $1) }
 
     func score(_ sum: Int, seats: Int, priorK: Int) -> Int {
       guard count > 0 else { return 0 }
-      return sum * 1_000 / (seats + priorK)
+      let denom = clampedAdd(seats, max(0, priorK))
+      guard denom > 0 else { return 0 }
+      return clampedMulDiv(sum, 1_000, by: denom)
     }
 
     return PartyTally(
@@ -401,7 +440,7 @@ public enum PartyElectionCalculator {
     let eligible = members.filter {
       $0.isCabinetEligible && $0.publicHumanMatches >= config.minPublicMatchesForCabinet
     }
-    return eligible.sorted { lhs, rhs in
+    let sorted = eligible.sorted { lhs, rhs in
       let lhsVotes = max(0, lhs.votes)
       let rhsVotes = max(0, rhs.votes)
       let lhsKeys: (Int, Int, Int)
@@ -417,5 +456,11 @@ public enum PartyElectionCalculator {
       if lhsKeys != rhsKeys { return lhsKeys > rhsKeys }
       return lhs.memberKey < rhs.memberKey
     }
+    var seen: Set<String> = []
+    var deduplicated: [PartyMemberSnapshot] = []
+    for member in sorted where seen.insert(member.memberKey).inserted {
+      deduplicated.append(member)
+    }
+    return deduplicated
   }
 }

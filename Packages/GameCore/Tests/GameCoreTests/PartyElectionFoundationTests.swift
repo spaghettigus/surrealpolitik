@@ -1,7 +1,6 @@
 import Foundation
+import GameCore
 import Testing
-
-@testable import GameCore
 
 private let parties = PoliticalPartyCatalog.all.map(\.id)
 
@@ -404,9 +403,93 @@ struct FriendInviteCodeTests {
     let code = try #require(FriendInviteCode(normalizing: "ABCDEF"))
     let data = try JSONEncoder().encode(code)
     #expect(try JSONDecoder().decode(FriendInviteCode.self, from: data) == code)
+    #expect(
+      try JSONDecoder().decode(FriendInviteCode.self, from: Data(#"{"value":"abc-def"}"#.utf8))
+        == code
+    )
     #expect(throws: DecodingError.self) {
       try JSONDecoder().decode(FriendInviteCode.self, from: Data(#"{"value":"OOOOOO"}"#.utf8))
     }
+    #expect(FriendInviteCode(normalizing: "ABCDE\u{212A}") == nil)
+  }
+
+  @Test(
+    "Hardening: Int128 overflow safety, negative priors, duplicate cabinet keys, rank 0, and Codable round-trips"
+  )
+  func overflowEdgeAndCodableHardening() throws {
+    // 1. Massive vote totals (1.5B+) never trap in Int128 delegate allocation
+    let huge = PartyElectionCalculator.evaluateSeason(members: [
+      member("giant", party: 0, elo: 1_900, votes: 1_500_000_000, matches: 20),
+      member("challenger", party: 1, elo: 1_800, votes: 750_000_000, matches: 20),
+    ])
+    #expect(huge.winningPartyId == parties[0])
+    #expect(huge.standings[0].totalDelegates > huge.standings[1].totalDelegates)
+
+    // 2. Negative priorK does not divide by zero or flip signs
+    var badPrior = PartyElectionConfig.proposedV1
+    badPrior.overallPriorK = -1
+    badPrior.top100PriorK = -1
+    badPrior.top10PriorK = -1
+    let safeNeg = PartyElectionCalculator.evaluateSeason(
+      members: [member("solo", party: 0, votes: 100, matches: 5)],
+      config: badPrior
+    )
+    #expect(safeNeg.standings[0].totalDelegates == 10_000)
+
+    // 3. Duplicate memberKey cannot occupy both President and Vice President
+    let dupCab = PartyElectionCalculator.evaluateSeason(members: [
+      member("dup", party: 0, elo: 1_900, votes: 500, matches: 10),
+      member("dup", party: 0, elo: 1_850, votes: 400, matches: 10),
+      member("second", party: 0, elo: 1_600, votes: 300, matches: 10),
+    ])
+    #expect(dupCab.presidentMemberKey == "dup")
+    #expect(dupCab.vicePresidentMemberKey == "second")
+
+    // 4. Unranked sentinel rank 0 does not trigger underdog upset or setback
+    let unranked = PartyElectionCalculator.voteAward(
+      kind: .generalElection,
+      winnerPartyId: parties[1],
+      loserPartyId: parties[0],
+      winnerPartyRank: 1,
+      loserPartyRank: 0
+    )
+    #expect(!unranked.isUnderdogUpset)
+    #expect(unranked.loserVotesDelta == PartyElectionConfig.proposedV1.baseLossVotes)
+
+    // 5. Int.max prior counts and extreme deltas never trap in FriendMatchPolicy
+    let maxed = FriendMatchPolicy.evaluate(
+      priorGlobalMatchesThisWeek: Int.max,
+      priorPairMatchesThisWeek: Int.max
+    )
+    #expect(maxed.tier == .friendlyOnly)
+    #expect(maxed.efficiencyBps == 0)
+    #expect(FriendMatchPolicy.applyEfficiency(delta: Int.max, efficiencyBps: 330) > 0)
+    #expect(FriendMatchPolicy.applyEfficiency(delta: Int.min, efficiencyBps: 330) < 0)
+    #expect(FriendMatchPolicy.applyEfficiency(delta: 500, efficiencyBps: 1) == 1)
+    #expect(FriendMatchPolicy.applyEfficiency(delta: -500, efficiencyBps: 1) == -1)
+
+    // 6. Codable round-trips for all election and friend config/result types
+    let encoder = JSONEncoder()
+    let decoder = JSONDecoder()
+    #expect(
+      try decoder.decode(
+        PartyElectionConfig.self, from: encoder.encode(PartyElectionConfig.proposedV1)
+      ) == .proposedV1
+    )
+    #expect(
+      try decoder.decode(
+        FriendMatchConfig.self, from: encoder.encode(FriendMatchConfig.proposedV1)
+      ) == .proposedV1
+    )
+    #expect(
+      try decoder.decode(SeasonElectionResult.self, from: encoder.encode(huge)) == huge
+    )
+    #expect(
+      try decoder.decode(FriendMatchEfficiencyResult.self, from: encoder.encode(maxed)) == maxed
+    )
+    #expect(
+      try decoder.decode(PartyVoteAward.self, from: encoder.encode(unranked)) == unranked
+    )
   }
 }
 

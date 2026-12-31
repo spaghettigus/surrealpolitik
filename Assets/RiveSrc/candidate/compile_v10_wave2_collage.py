@@ -125,11 +125,13 @@ LEGACY_ACCENT_OPACITY_OVERRIDES: dict[str, str] = {
     "HatTint_feather_fascinator": "0.00",
     "HairTint_slicked_part": "0.00",
     "GlassesTint_cat_eye": "0.00",
-    "LapelTint_carnation": "0.32",
+    "LapelTint_carnation": "0.00",
     "LapelTint_crescent_moon": "0.00",
     "LapelTint_gilded_gavel": "0.00",
     "LapelTint_campaign_rosette": "0.00",
     "NeckTint_pleated_ascot": "0.00",
+    "NeckTint_velvet_bow": "0.00",
+    "NeckTint_satin_scarf": "0.00",
 }
 
 

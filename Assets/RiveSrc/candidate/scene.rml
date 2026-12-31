@@ -8604,7 +8604,7 @@
                                         <Image assetId="0:332" name="NeckFrontImg_elephant_ruff" id="0:77725" />
                                     </Node>
                                     <Node x="-8.0" y="-97.0" scaleX="0.780" scaleY="0.780" name="NeckFront_velvet_bow" id="0:1230" rotation="0.000">
-                                        <Shape blendModeValue="multiply" name="NeckTint_velvet_bow" id="0:1287">
+                                        <Shape blendModeValue="multiply" name="NeckTint_velvet_bow" id="0:1287" opacity="0.00">
                                             <PointsPath isClosed="true" isClockwise="true" name="P0" id="0:1244">
                                                 <CubicDetachedVertex x="-71.00" y="-14.50" inRotation="1.855" inDistance="5.500" outRotation="-1.287" outDistance="5.500" id="0:1245" />
                                                 <CubicDetachedVertex x="-64.00" y="-35.50" inRotation="2.034" inDistance="6.887" outRotation="-1.107" outDistance="6.887" id="0:1246" />
@@ -8799,7 +8799,7 @@
                                         <Image assetId="0:360" name="NeckImg_pleated_ascot" id="0:1340" />
                                     </Node>
                                     <Node x="-8.0" y="-88.0" scaleX="0.820" scaleY="0.820" name="NeckFront_satin_scarf" id="0:1232">
-                                        <Shape blendModeValue="multiply" name="NeckTint_satin_scarf" id="0:1383">
+                                        <Shape blendModeValue="multiply" name="NeckTint_satin_scarf" id="0:1383" opacity="0.00">
                                             <PointsPath isClosed="true" isClockwise="true" name="P0" id="0:1342">
                                                 <CubicDetachedVertex x="-64.00" y="53.50" inRotation="1.634" inDistance="24.249" outRotation="-1.507" outDistance="24.249" id="0:1343" />
                                                 <CubicDetachedVertex x="-57.00" y="-56.50" inRotation="1.693" inDistance="25.268" outRotation="-1.449" outDistance="25.268" id="0:1344" />
@@ -8891,7 +8891,7 @@
                                                 <NestedStateMachine animationId="0:98958" name="CarnationSquirtFXRunner" id="0:99814" />
                                             </NestedArtboard>
                                         </Node>
-                                        <Shape blendModeValue="multiply" name="LapelTint_carnation" id="0:1077" opacity="0.32">
+                                        <Shape blendModeValue="multiply" name="LapelTint_carnation" id="0:1077" opacity="0.00">
                                             <PointsPath isClosed="true" isClockwise="true" name="P0_0" id="0:1040">
                                                 <CubicDetachedVertex x="-38" y="-3" inRotation="1.893" inDistance="2.783" outRotation="-1.249" outDistance="2.783" id="0:1041" />
                                                 <CubicDetachedVertex x="-34" y="-9" inRotation="1.935" inDistance="4.944" outRotation="-1.207" outDistance="4.944" id="0:1042" />

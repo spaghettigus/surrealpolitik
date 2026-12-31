@@ -248,6 +248,9 @@ public final class MatchFlowModel {
   public private(set) var screen: MatchFlowScreen = .home
   public private(set) var isShowingRoadmap: Bool = false
   public private(set) var isShowingHelpSheet: Bool = false
+  public private(set) var isShowingTitleSplash: Bool
+  public private(set) var titleSplashAutoDismissDuration: Duration? = .milliseconds(1_350)
+  public private(set) var activeDebateTrack: MusicTrack?
   /// Optional debug launch-argument arena override; nil in normal runs so `theme.debateArena` drives layout.
   public let debugArenaPresetOverride: DebateArenaMetrics?
   public var arenaMetrics: DebateArenaMetrics {
@@ -439,6 +442,11 @@ public final class MatchFlowModel {
   private var hasPresentedElectionSplashForMatch: Bool = false
   private var partySwitchTask: Task<Void, Never>?
   private var partySwitchGeneration: UInt64 = 0
+  private var debatePlaylistBag: DebatePlaylistShuffleBag
+
+  private var audioController: (any AudioControlling)? {
+    soundPlayer as? any AudioControlling
+  }
 
   private var activeDriver: any MatchDriving {
     isOnlineSession ? (onlineDriver ?? driver) : driver
@@ -466,6 +474,8 @@ public final class MatchFlowModel {
     let resolvedSeed =
       launchConfiguration?.initialSeed ?? seed ?? UInt64.random(in: 1...UInt64.max)
     self.baseSeed = resolvedSeed
+    self.isShowingTitleSplash = launchConfiguration?.initialStage == nil
+    self.debatePlaylistBag = DebatePlaylistShuffleBag(seed: resolvedSeed ^ 0x50A6_71CE)
     self.accountKey = accountKey
     self.profileStore = profileStore
     self.soundPlayer = soundPlayer
@@ -1596,10 +1606,54 @@ public final class MatchFlowModel {
     screen = .quiz
   }
 
+  public func dismissTitleSplash(playSound: Bool = true) {
+    guard isShowingTitleSplash else { return }
+    isShowingTitleSplash = false
+    if playSound {
+      soundPlayer.play(.paperRustle)
+    }
+    activateLobbyMusicIfNeeded()
+  }
+
+  public func activateLobbyMusicIfNeeded() {
+    guard let audio = audioController else { return }
+    guard audio.activeMusicTrack == nil else { return }
+    switch screen {
+    case .debate:
+      let track = activeDebateTrack ?? drawNextDebateTrack()
+      audio.setMusic(track, forceRestart: false)
+    case .result:
+      audio.setMusic(MusicTrack.gameOverTrack, forceRestart: true)
+    case .home, .quiz, .quizResult, .customizer, .league, .passHub:
+      audio.setMusic(
+        isSearchingOnline ? MusicTrack.queueTrack : MusicTrack.menuTrack, forceRestart: false)
+    }
+  }
+
+  private func drawNextDebateTrack() -> MusicTrack {
+    let next = debatePlaylistBag.next()
+    activeDebateTrack = next
+    return next
+  }
+
+  private func setLobbyMusic() {
+    activeDebateTrack = nil
+    audioController?.setMusic(MusicTrack.menuTrack, forceRestart: false)
+  }
+
+  private func restoreNonQueueMusic() {
+    if screen == .result {
+      audioController?.setMusic(MusicTrack.gameOverTrack, forceRestart: false)
+    } else {
+      setLobbyMusic()
+    }
+  }
+
   public func selectQuizAnswer(_ ideology: Ideology) {
     guard let question = currentQuizQuestion else { return }
     quizAnswers[question.id] = ideology
     soundPlayer.play(.wheelClick)
+    audioController?.playScaleDegree(BellPitchMapping.selectionDegree(for: ideology), octave: 3)
     wheelTickHapticCount += 1
     playerShoutCount += 1
   }
@@ -1846,6 +1900,7 @@ public final class MatchFlowModel {
     isShowingElectionSplash = false
     queueProgress = QueueProgress(waitedMs: 0, ratingBracket: 100)
     soundPlayer.play(.paperRustle)
+    audioController?.setMusic(MusicTrack.queueTrack, forceRestart: false)
     onlineDriver.begin(
       MatchRequest(
         playerBases: playerBases,
@@ -1869,6 +1924,7 @@ public final class MatchFlowModel {
       onlineDriver?.leave()
     }
     soundPlayer.play(.buttonTick)
+    restoreNonQueueMusic()
   }
 
   public func openForfeitConfirmation() {
@@ -1904,6 +1960,7 @@ public final class MatchFlowModel {
         isShowingRoadmap = false
         gameplayErrorMessage = "Left the debate while offline."
         screen = .home
+        setLobbyMusic()
       }
     } else {
       activeDriver.leave()
@@ -1962,6 +2019,7 @@ public final class MatchFlowModel {
     isShowingElectionSplash = false
     isShowingRoadmap = false
     screen = .home
+    setLobbyMusic()
   }
 
   private func beginMatch(seed: UInt64?, rulesOverride: RuleSet? = nil) {
@@ -1991,6 +2049,7 @@ public final class MatchFlowModel {
     isShowingRoadmap = false
     soundPlayer.play(.paperRustle)
     screen = .home
+    setLobbyMusic()
   }
 
   /// Option 1 Neutral-Idle + 2-Tap Pinwheel Interaction:
@@ -2015,6 +2074,7 @@ public final class MatchFlowModel {
       gameplayErrorMessage = nil
       wheelTickHapticCount += 1
       soundPlayer.play(.wheelClick)
+      audioController?.playScaleDegree(BellPitchMapping.selectionDegree(for: ideology), octave: 3)
     }
   }
 
@@ -2043,12 +2103,16 @@ public final class MatchFlowModel {
       return
     }
     isShowingRivalReportCard = false
+    soundPlayer.play(.ballotStamp)
     let turnIndex =
       switch state.phase {
       case .awaitingMoves(let turnIndex, _): turnIndex
       case .finished: state.history.count
       }
     activeDriver.submit(turnIndex: turnIndex, ideology: ideology)
+    if isOnlineMatch && !isRevealingTurn {
+      audioController?.playScaleDegree(1, octave: 4)
+    }
   }
 
   public func advanceAfterReveal() {
@@ -2066,13 +2130,21 @@ public final class MatchFlowModel {
 
   private func presentResult() {
     matchCompleteHapticCount += 1
+    // Play the celebratory level-up style intro from 0:00 on every Game Over / Final Tally
+    audioController?.setMusic(MusicTrack.gameOverTrack, forceRestart: true)
     switch matchOutcome {
     case .youWon:
       soundPlayer.play(.victoryFanfare)
+      audioController?.playScaleSequence(
+        BellPitchMapping.correctResultPhrase, stepDuration: .milliseconds(85))
     case .opponentWon:
       soundPlayer.play(.defeatThud)
+      audioController?.playScaleSequence(
+        BellPitchMapping.incorrectResultPhrase, stepDuration: .milliseconds(105))
     default:
       soundPlayer.play(.deadlockBell)
+      audioController?.playScaleSequence(
+        BellPitchMapping.deadlockResultPhrase, stepDuration: .milliseconds(90))
     }
     screen = .result
   }
@@ -2111,6 +2183,7 @@ public final class MatchFlowModel {
     gameplayErrorMessage = nil
     soundPlayer.play(.paperRustle)
     screen = .home
+    setLobbyMusic()
   }
 
   // MARK: - Driver Updates
@@ -2123,6 +2196,7 @@ public final class MatchFlowModel {
       queueProgress = progress
       if isOnlineSession {
         isSearchingOnline = true
+        audioController?.setMusic(MusicTrack.queueTrack, forceRestart: false)
       }
 
     case .started(let newBoard):
@@ -2141,6 +2215,8 @@ public final class MatchFlowModel {
         newBoard.isOnline && newBoard.electionBanner != nil && newBoard.visibleState.history.isEmpty
       hasPresentedElectionSplashForMatch = shouldShowSplash
       isShowingElectionSplash = shouldShowSplash
+      let track = drawNextDebateTrack()
+      audioController?.setMusic(track, forceRestart: true)
       screen = .debate
       if (newBoard.series?.gameNumber ?? 1) > 1 {
         soundPlayer.play(.victoryFanfare)
@@ -2164,6 +2240,8 @@ public final class MatchFlowModel {
       } else if !newBoard.visibleState.history.isEmpty || newBoard.electionBanner == nil {
         isShowingElectionSplash = false
       }
+      let syncTrack = activeDebateTrack ?? drawNextDebateTrack()
+      audioController?.setMusic(syncTrack, forceRestart: false)
       screen = .debate
 
     case .moveLocked(let turnIndex):
@@ -2280,12 +2358,14 @@ public final class MatchFlowModel {
         isShowingRoadmap = false
         gameplayErrorMessage = message
         screen = .home
+        setLobbyMusic()
       } else if isSearchingOnline {
         isSearchingOnline = false
         isOnlineSession = false
         queueProgress = nil
         onlineDriver?.leave()
         gameplayErrorMessage = message
+        restoreNonQueueMusic()
       } else {
         gameplayErrorMessage = message
       }
@@ -2303,6 +2383,7 @@ public final class MatchFlowModel {
           isSearchingOnline = false
           isOnlineSession = false
           queueProgress = nil
+          restoreNonQueueMusic()
         }
         if isForfeitingOnlineMatch {
           isForfeitingOnlineMatch = false
@@ -2313,12 +2394,14 @@ public final class MatchFlowModel {
           isShowingRoadmap = false
           gameplayErrorMessage = "Left the online debate."
           screen = .home
+          setLobbyMusic()
         }
         if screen == .result || matchEnding != nil {
           closeRematchWindowOnDisconnect()
         }
       }
       if case .stopped(let reason) = status {
+        let wasSearching = isSearchingOnline
         isSearchingOnline = false
         queueProgress = nil
         if screen == .result || matchEnding != nil {
@@ -2332,6 +2415,9 @@ public final class MatchFlowModel {
           connectionStoppedNotice = ConnectionStoppedNotice(message: reason, canRetry: canRetry)
         } else {
           gameplayErrorMessage = reason
+          if wasSearching {
+            restoreNonQueueMusic()
+          }
         }
       }
     }
@@ -2404,14 +2490,20 @@ public final class MatchFlowModel {
       playerWinCount += 1
       opponentLoseCount += 1
       soundPlayer.play(.victoryFanfare)
+      audioController?.playScaleSequence(
+        BellPitchMapping.correctResultPhrase, stepDuration: .milliseconds(80))
     case .opponent:
       playerLoseCount += 1
       opponentWinCount += 1
       soundPlayer.play(.defeatThud)
+      audioController?.playScaleSequence(
+        BellPitchMapping.incorrectResultPhrase, stepDuration: .milliseconds(100))
     case .none:
       playerShoutCount += 1
       opponentShoutCount += 1
       soundPlayer.play(.deadlockBell)
+      audioController?.playScaleSequence(
+        BellPitchMapping.deadlockResultPhrase, stepDuration: .milliseconds(90))
     }
     announce("\(revealTitle). \(revealSubtitle)")
   }
@@ -2740,7 +2832,7 @@ public final class MatchFlowModel {
         "stage3d-wheel-focused", "stage3d-wheel-bottom", "stage3d-home-party",
         "debate-flipflop", "debate-same-party", "debate-help", "home-opera",
         "league-election", "online-friend-challenge", "debate-general-election",
-        "debate-party-primary", "result-election":
+        "debate-party-primary", "result-election", "title-splash":
         stageDebugTrack3D(stage)
     #endif
     default:
@@ -3108,6 +3200,11 @@ public final class MatchFlowModel {
         replaceBoard(with: spBoard)
         screen = .debate
         focusedIdeology = nil
+
+      case "title-splash":
+        isShowingTitleSplash = true
+        titleSplashAutoDismissDuration = nil
+        screen = .home
 
       case "home-opera":
         playerBases = splitTicketProfile

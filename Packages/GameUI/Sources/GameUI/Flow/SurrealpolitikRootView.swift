@@ -41,12 +41,24 @@ public struct SurrealpolitikRootView: View {
   /// - Paper/marquee screens (`Quiz`, `PartyReveal`, `Customizer`, `League`, `PassHub`) follow
   ///   the active UI chrome.
   private var isStatusBarDarkSurface: Bool {
+    if model.isShowingTitleSplash {
+      return activeTheme.isDarkChrome
+    }
     switch model.screen {
     case .home, .debate, .result:
-      model.currentStageLook.resolvedThemeForRendering.isDarkBackdrop
+      return model.currentStageLook.resolvedThemeForRendering.isDarkBackdrop
     case .quiz, .quizResult, .customizer, .league, .passHub:
-      activeTheme.isDarkChrome
+      return activeTheme.isDarkChrome
     }
+  }
+
+  /// Subtle 1920s broadsheet page-turn transition between screens (collapses to opacity under Reduce Motion).
+  private var pageTurnTransition: AnyTransition {
+    guard !reduceMotion else { return .opacity }
+    return .asymmetric(
+      insertion: .move(edge: .trailing).combined(with: .opacity),
+      removal: .move(edge: .leading).combined(with: .opacity)
+    )
   }
 
   public var body: some View {
@@ -57,16 +69,20 @@ public struct SurrealpolitikRootView: View {
         switch model.screen {
         case .home:
           HomeView(model: model, accountModel: accountModel, isActive: !hasActiveOverlay)
+            .transition(pageTurnTransition)
         case .quiz:
           AlignmentQuizView(model: model, isActive: !hasActiveOverlay)
+            .transition(pageTurnTransition)
         case .quizResult:
           PartyRevealView(
             model: model,
             accountModel: accountModel,
             isActive: !hasActiveOverlay
           )
+          .transition(pageTurnTransition)
         case .customizer:
           CustomizerView(model: model, isActive: !hasActiveOverlay)
+            .transition(pageTurnTransition)
         case .debate:
           DebateView(
             model: model,
@@ -75,6 +91,7 @@ public struct SurrealpolitikRootView: View {
             onReportRival: reportActiveRivalAction,
             onBlockRival: blockActiveRivalAction
           )
+          .transition(pageTurnTransition)
         case .result:
           MatchResultView(
             model: model,
@@ -83,6 +100,7 @@ public struct SurrealpolitikRootView: View {
             onReportRival: reportActiveRivalAction,
             onBlockRival: blockActiveRivalAction
           )
+          .transition(pageTurnTransition)
         case .league:
           LeagueView(
             model: leagueModel,
@@ -92,6 +110,7 @@ public struct SurrealpolitikRootView: View {
             isActive: !hasActiveOverlay,
             onClose: { model.closeLeague() }
           )
+          .transition(pageTurnTransition)
         case .passHub:
           PassHubView(
             model: passModel,
@@ -100,46 +119,75 @@ public struct SurrealpolitikRootView: View {
             onTryOnInWardrobe: { model.openCustomizer() },
             onOpenPurchaseSheet: { passModel.openPurchaseSheet() }
           )
+          .transition(pageTurnTransition)
         }
       }
       .disabled(hasActiveOverlay)
       .accessibilityHidden(hasActiveOverlay)
 
-      if model.isSearchingOnline {
-        MatchmakingQueueSheet(
-          progress: model.queueProgress,
-          onAcceptComputer: { model.acceptOnlineComputerMatch(difficulty: $0) },
-          onCancel: { model.cancelOnlineQueue() }
+      if model.isShowingTitleSplash {
+        BroadsheetLaunchSplashView(
+          autoDismissDuration: model.titleSplashAutoDismissDuration,
+          onDismiss: { model.dismissTitleSplash() }
         )
-        .transition(.opacity)
-        .zIndex(30)
+        .transition(
+          reduceMotion
+            ? .opacity
+            : .asymmetric(
+              insertion: .opacity,
+              removal: .move(edge: .leading).combined(with: .opacity)
+            )
+        )
+        .zIndex(50)
       }
 
-      if let accountModel, let modal = accountModel.activeModal {
-        accountModalView(modal, accountModel: accountModel)
+      Group {
+        if model.isSearchingOnline {
+          MatchmakingQueueSheet(
+            progress: model.queueProgress,
+            onAcceptComputer: { model.acceptOnlineComputerMatch(difficulty: $0) },
+            onCancel: { model.cancelOnlineQueue() }
+          )
           .transition(.opacity)
-          .zIndex(40)
-      }
+          .zIndex(30)
+        }
 
-      if passModel.isShowingPurchaseSheet, let season = passModel.activeSeasonDefinition {
-        PassPurchaseSheet(
-          model: passModel,
-          season: season,
-          appAccountToken: accountModel?.account?.userId,
-          onDismiss: { passModel.closePurchaseSheet() }
-        )
-        .transition(.opacity)
-        .zIndex(45)
+        if let accountModel, let modal = accountModel.activeModal {
+          accountModalView(modal, accountModel: accountModel)
+            .transition(.opacity)
+            .zIndex(40)
+        }
+
+        if passModel.isShowingPurchaseSheet, let season = passModel.activeSeasonDefinition {
+          PassPurchaseSheet(
+            model: passModel,
+            season: season,
+            appAccountToken: accountModel?.account?.userId,
+            onDismiss: { passModel.closePurchaseSheet() }
+          )
+          .transition(.opacity)
+          .zIndex(45)
+        }
       }
+      .disabled(model.isShowingTitleSplash)
+      .accessibilityHidden(model.isShowingTitleSplash)
     }
     .environment(\.surrealpolitikTheme, resolvedTheme)
     .preferredColorScheme(isStatusBarDarkSurface ? .dark : .light)
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: model.screen)
+    .animation(
+      reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.90), value: model.screen
+    )
+    .animation(
+      reduceMotion ? nil : .easeInOut(duration: 0.30), value: model.isShowingTitleSplash
+    )
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.isSearchingOnline)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: accountModel?.activeModal)
     .animation(
       reduceMotion ? nil : .easeInOut(duration: 0.18), value: passModel.isShowingPurchaseSheet
     )
+    .onAppear {
+      model.activateLobbyMusicIfNeeded()
+    }
     .sensoryFeedback(.success, trigger: model.matchCompleteHapticCount) { _, _ in
       !reduceMotion
     }
@@ -151,7 +199,8 @@ public struct SurrealpolitikRootView: View {
   }
 
   private var hasActiveOverlay: Bool {
-    model.isSearchingOnline || accountModel?.activeModal != nil || passModel.isShowingPurchaseSheet
+    model.isShowingTitleSplash || model.isSearchingOnline || accountModel?.activeModal != nil
+      || passModel.isShowingPurchaseSheet
   }
 
   private var reportActiveRivalAction: (() -> Void)? {

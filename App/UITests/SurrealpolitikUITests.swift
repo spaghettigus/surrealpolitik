@@ -204,11 +204,16 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(wardrobe.waitForExistence(timeout: 5))
     wardrobe.tap()
 
-    for face in ["boar", "vulture", "octopus", "elephant"] {
+    for (face, expectedHeadLabel) in [
+      ("boar", "Boar / Bear"),
+      ("vulture", "Vulture"),
+      ("octopus", "Octopus"),
+      ("elephant", "Elephant"),
+    ] {
       tapSelecting(app.buttons["customizer.head.\(face)"])
-      // Positive control: the live avatar names its species, so the fallback query can see it.
+      // Positive control: the live avatar names its head shortLabel, so the fallback query can see it.
       let avatar = app.descendants(matching: .any).matching(
-        NSPredicate(format: "label BEGINSWITH %@", "\(face.capitalized) candidate wearing"))
+        NSPredicate(format: "label BEGINSWITH %@", "\(expectedHeadLabel) candidate wearing"))
       XCTAssertTrue(avatar.firstMatch.waitForExistence(timeout: 4), "No live \(face) avatar")
       assertNoFallbacksOrErrors(app)
     }
@@ -219,7 +224,7 @@ final class SurrealpolitikUITests: XCTestCase {
       assertNoFallbacksOrErrors(app)
     }
 
-    for color in ["vermilion", "gold", "cobalt", "emerald"] {
+    for color in ["vermilion", "cobalt", "original"] {
       tapSelecting(app.buttons["customizer.color.\(color)"])
     }
 
@@ -384,8 +389,9 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(button.isSelected, "Not selected after tap: \(button)")
   }
 
-  /// Selects a Wardrobe Candidate slot via the iPad 9-tab row when present, or the compact
-  /// iPhone Gazette dropdown picker (`customizer.slotPicker`).
+  /// Selects a Wardrobe Candidate slot via the iPad direct tab when present, or the compact
+  /// Gazette stepper (`customizer.slotNext` beside `customizer.slotPicker`) so 13-slot grouped
+  /// menus never flake on iOS Simulator menu scrolling.
   private func selectWardrobeSlot(_ app: XCUIApplication, id: String, label: String) {
     let direct = app.buttons["customizer.slot.\(id)"]
     if direct.exists && direct.isHittable {
@@ -394,14 +400,17 @@ final class SurrealpolitikUITests: XCTestCase {
     }
     let picker = app.buttons["customizer.slotPicker"]
     XCTAssertTrue(picker.waitForExistence(timeout: 3), "Missing customizer.slotPicker")
-    picker.tap()
-    let labeledItem = app.buttons[label]
-    if labeledItem.waitForExistence(timeout: 3) {
-      labeledItem.tap()
-    } else {
-      XCTAssertTrue(direct.waitForExistence(timeout: 3), "Missing slot menu item \(label)")
-      direct.tap()
+    let nextButton = app.buttons["customizer.slotNext"]
+    XCTAssertTrue(nextButton.waitForExistence(timeout: 3), "Missing customizer.slotNext")
+    let targetGrid = app.descendants(matching: .any)["customizer.itemGrid.\(id)"]
+    for _ in 0..<14 {
+      if targetGrid.exists {
+        return
+      }
+      nextButton.tap()
     }
+    XCTAssertTrue(
+      targetGrid.waitForExistence(timeout: 2), "Could not step to slot \(label) (\(id))")
   }
 
   @discardableResult

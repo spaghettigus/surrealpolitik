@@ -41,15 +41,27 @@ public struct HomeView: View {
             maxContentWidth: contentMaxW,
             isDarkStageBackdrop: isDarkStage
           ) {
-            Text("SURREALPOLITIK")
-              .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
-              .tracking(isCompactSE ? 1.0 : 1.3)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .lineLimit(1)
-              .minimumScaleFactor(0.82)
-              .padding(.horizontal, isCompactSE ? 8 : 10)
-              .gazetteFloatingBadge()
-              .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0.5) {
+              Text("THE GAZETTE")
+                .font(.system(.caption2, design: .serif, weight: .bold))
+                .tracking(isCompactSE ? 0.8 : 1.1)
+                .foregroundStyle(theme.palette.partyBrass)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+              Text("SURREALPOLITIK")
+                .font(
+                  .system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .black)
+                )
+                .tracking(isCompactSE ? 0.9 : 1.2)
+                .foregroundStyle(theme.palette.inkPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+            }
+            .padding(.horizontal, isCompactSE ? 8 : 11)
+            .gazetteFloatingBadge()
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("The Surrealpolitik Gazette")
+            .accessibilityAddTraits(.isHeader)
           } center: {
             EmptyView()
           } trailing: {

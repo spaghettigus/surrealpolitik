@@ -1,4 +1,5 @@
 import Foundation
+import GameCore
 
 /// Musical keys used by the bundled soundtrack and pitched bell feedback.
 public nonisolated enum MusicalKey: String, CaseIterable, Codable, Hashable, Sendable {
@@ -82,7 +83,8 @@ public nonisolated struct BellPitchResolution: Equatable, Sendable {
   }
 }
 
-/// Pure pitch-mapping helper for selecting the closest bell sample and varispeed rate.
+/// Pure pitch-mapping helper for selecting the closest bell sample and varispeed rate,
+/// plus rpglms-style selection degrees and correct/incorrect/deadlock chime phrases.
 public nonisolated enum BellPitchMapping: Sendable {
   public static func resolve(
     degree: Int,
@@ -108,6 +110,73 @@ public nonisolated enum BellPitchMapping: Sendable {
       playbackRate: rate
     )
   }
+
+  /// Maps the 5 Horseshoe ideologies to pentatonic scale degrees (1, 2, 3, 5, 6) in the active key
+  /// so tapping slices around the dial always sounds musical regardless of track key.
+  public static func selectionDegree(for ideology: Ideology) -> Int {
+    switch ideology {
+    case .radical: 1
+    case .liberal: 2
+    case .moderate: 3
+    case .conservative: 5
+    case .reactionary: 6
+    }
+  }
+
+  /// Ascending bright chime played on winning ("correct") turn and match outcomes.
+  public static let correctResultPhrase: [(degree: Int, octave: Int)] = [
+    (1, 3), (3, 3), (5, 3), (1, 4),
+  ]
+
+  /// Descending cadence played on losing ("incorrect") turn and match outcomes.
+  public static let incorrectResultPhrase: [(degree: Int, octave: Int)] = [
+    (3, 3), (2, 3), (1, 3),
+  ]
+
+  /// Neutral open-fifth chime played on deadlock tie outcomes.
+  public static let deadlockResultPhrase: [(degree: Int, octave: Int)] = [
+    (1, 3), (5, 3),
+  ]
+}
+
+/// Deterministic no-repeat shuffle-bag playlist for debate floor music.
+/// Every song in `tracks` plays once before any track repeats, and the first track of each
+/// newly shuffled refill never duplicates the track that just finished.
+public nonisolated struct DebatePlaylistShuffleBag: Sendable {
+  public let tracks: [MusicTrack]
+  private var remaining: [MusicTrack] = []
+  private var lastDrawn: MusicTrack?
+  private var rng: SeededRandomNumberGenerator
+
+  public init(
+    tracks: [MusicTrack] = MusicTrack.debatePlaylist,
+    seed: UInt64
+  ) {
+    self.tracks = tracks.isEmpty ? [.debateFloorBattle] : tracks
+    self.rng = SeededRandomNumberGenerator(seed: seed == 0 ? 1 : seed)
+  }
+
+  public mutating func next() -> MusicTrack {
+    if remaining.isEmpty {
+      var bag = tracks
+      if bag.count > 1 {
+        for idx in stride(from: bag.count - 1, through: 1, by: -1) {
+          let swapIdx = Int(rng.next() % UInt64(idx + 1))
+          if swapIdx != idx {
+            bag.swapAt(idx, swapIdx)
+          }
+        }
+        // Prevent a boundary repeat where the new bag's first pop (`bag.last`) equals `lastDrawn`.
+        if let lastDrawn, bag.last == lastDrawn {
+          bag.swapAt(0, bag.count - 1)
+        }
+      }
+      remaining = bag
+    }
+    let track = remaining.removeLast()
+    lastDrawn = track
+    return track
+  }
 }
 
 /// Mastered 1920s editorial theater music tracks and one-shot stingers in `Resources/Audio/Music/`.
@@ -123,6 +192,16 @@ public nonisolated enum MusicTrack: String, CaseIterable, Codable, Hashable, Sen
   case campaignStinger
 
   public static let subdirectory = "Audio/Music"
+  public static let menuTrack: MusicTrack = .parlorPrelude
+  public static let queueTrack: MusicTrack = .chamberWaitingBed
+  public static let gameOverTrack: MusicTrack = .mastheadCelebration
+  public static let debatePlaylist: [MusicTrack] = [
+    .debateFloorBattle,
+    .broadsheetMarch,
+    .velvetCaucus,
+    .midnightFilibuster,
+    .parlorWaltz,
+  ]
 
   public var resourceName: String {
     switch self {

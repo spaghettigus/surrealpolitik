@@ -101,7 +101,7 @@ jobs:
   app-ios:
     name: App (iOS)
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -138,7 +138,7 @@ jobs:
       - name: Test GameClient
         run: swift test --package-path Packages/GameClient
 
-      - name: Run iOS unit and UI tests
+      - name: Run iOS unit and smoke UI tests
         run: |
           SIM_UDID="$(python3 - <<'PY'
           import json
@@ -186,6 +186,12 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -derivedDataPath /tmp/ci-debug-dd \
             -clonedSourcePackagesDirPath /tmp/ci-spm-cache \
+            -only-testing:GameUITests \
+            -only-testing:SurrealpolitikUITests/SurrealpolitikUITests/testLeagueStagedTabsSmoke \
+            -only-testing:SurrealpolitikUITests/SurrealpolitikUITests/testWardrobeAllFourSpeciesAccessoriesAndPoses \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 300 \
+            -maximum-test-execution-time-allowance 600 \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Verify test-signin-local is stripped from Release iOS app binary
@@ -208,6 +214,151 @@ jobs:
           echo "iOS app test-signin-local hits: debug=$DEBUG_HITS release=$RELEASE_HITS"
           test "$DEBUG_HITS" -ge 1
           test "$RELEASE_HITS" -eq 0
+
+  app-ios-ui-flow:
+    name: App (iOS UI Flow & Quiz)
+    runs-on: xcode-27
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select Xcode 27.3 if available
+        run: |
+          if [ -d "/Applications/Xcode_27.3.app" ]; then
+            sudo xcode-select -s /Applications/Xcode_27.3.app/Contents/Developer
+          elif ls -d /Applications/Xcode_27.3*.app >/dev/null 2>&1; then
+            XCODE_PATH="$(ls -d /Applications/Xcode_27.3*.app | head -n 1)"
+            sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Run iOS E2E flow and quiz UI tests
+        run: |
+          SIM_UDID="$(python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          import sys
+
+          data = json.loads(
+              subprocess.check_output(
+                  ["xcrun", "simctl", "list", "devices", "available", "-j"],
+                  text=True,
+              )
+          )
+
+          def runtime_version(runtime_id: str):
+              m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?$", runtime_id)
+              if not m:
+                  return None
+              return tuple(int(part) for part in m.groups() if part is not None)
+
+          candidates = []
+          for runtime_id, devices in data.get("devices", {}).items():
+              version = runtime_version(runtime_id)
+              if version is None:
+                  continue
+              iphones = [
+                  d for d in devices
+                  if d.get("isAvailable") and "iPhone" in d.get("name", "")
+              ]
+              if iphones:
+                  candidates.append((version, iphones[0]["udid"], iphones[0]["name"]))
+
+          if not candidates:
+              sys.stderr.write("No available iPhone simulator found.\n")
+              sys.exit(1)
+
+          candidates.sort(key=lambda item: item[0], reverse=True)
+          print(candidates[0][1])
+          PY
+          )"
+          echo "Using simulator UDID: $SIM_UDID"
+          xcodebuild test \
+            -project App/Surrealpolitik.xcodeproj \
+            -scheme Surrealpolitik \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath /tmp/ci-debug-dd \
+            -clonedSourcePackagesDirPath /tmp/ci-spm-cache \
+            -only-testing:SurrealpolitikUITests/SurrealpolitikUITests/testV2HomeWardrobeQuizAndDebateFlow \
+            -only-testing:SurrealpolitikUITests/SurrealpolitikUITests/testAlignmentQuizFullCompletionAndBack \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 600 \
+            -maximum-test-execution-time-allowance 1200 \
+            CODE_SIGNING_ALLOWED=NO
+
+  app-ios-ui-playtests:
+    name: App (iOS Strategy Playtests)
+    runs-on: xcode-27
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select Xcode 27.3 if available
+        run: |
+          if [ -d "/Applications/Xcode_27.3.app" ]; then
+            sudo xcode-select -s /Applications/Xcode_27.3.app/Contents/Developer
+          elif ls -d /Applications/Xcode_27.3*.app >/dev/null 2>&1; then
+            XCODE_PATH="$(ls -d /Applications/Xcode_27.3*.app | head -n 1)"
+            sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Run iOS full strategy playtests
+        run: |
+          SIM_UDID="$(python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          import sys
+
+          data = json.loads(
+              subprocess.check_output(
+                  ["xcrun", "simctl", "list", "devices", "available", "-j"],
+                  text=True,
+              )
+          )
+
+          def runtime_version(runtime_id: str):
+              m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?$", runtime_id)
+              if not m:
+                  return None
+              return tuple(int(part) for part in m.groups() if part is not None)
+
+          candidates = []
+          for runtime_id, devices in data.get("devices", {}).items():
+              version = runtime_version(runtime_id)
+              if version is None:
+                  continue
+              iphones = [
+                  d for d in devices
+                  if d.get("isAvailable") and "iPhone" in d.get("name", "")
+              ]
+              if iphones:
+                  candidates.append((version, iphones[0]["udid"], iphones[0]["name"]))
+
+          if not candidates:
+              sys.stderr.write("No available iPhone simulator found.\n")
+              sys.exit(1)
+
+          candidates.sort(key=lambda item: item[0], reverse=True)
+          print(candidates[0][1])
+          PY
+          )"
+          echo "Using simulator UDID: $SIM_UDID"
+          xcodebuild test \
+            -project App/Surrealpolitik.xcodeproj \
+            -scheme Surrealpolitik \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath /tmp/ci-debug-dd \
+            -clonedSourcePackagesDirPath /tmp/ci-spm-cache \
+            -only-testing:SurrealpolitikUITests/SurrealpolitikUITests/testPlaytestAllStrategiesFullMatches \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 900 \
+            -maximum-test-execution-time-allowance 1500 \
+            CODE_SIGNING_ALLOWED=NO
 
   infra-validate:
     name: Infra (Terraform)
@@ -263,7 +414,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [gamecore-linux, gamewire-linux, server-linux, app-ios, infra-validate]
+    needs: [gamecore-linux, gamewire-linux, server-linux, app-ios, app-ios-ui-flow, app-ios-ui-playtests, infra-validate]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -274,10 +425,12 @@ jobs:
           GAMEWIRE: ${{ needs.gamewire-linux.result }}
           SERVER: ${{ needs.server-linux.result }}
           APP: ${{ needs.app-ios.result }}
+          APP_FLOW: ${{ needs.app-ios-ui-flow.result }}
+          APP_PLAYTESTS: ${{ needs.app-ios-ui-playtests.result }}
           INFRA: ${{ needs.infra-validate.result }}
         run: |
-          echo "GameCore: $GAMECORE, GameWire: $GAMEWIRE, Server: $SERVER, App: $APP, Infra: $INFRA"
-          for result in "$GAMECORE" "$GAMEWIRE" "$SERVER" "$APP" "$INFRA"; do
+          echo "GameCore: $GAMECORE, GameWire: $GAMEWIRE, Server: $SERVER, App: $APP, AppFlow: $APP_FLOW, AppPlaytests: $APP_PLAYTESTS, Infra: $INFRA"
+          for result in "$GAMECORE" "$GAMEWIRE" "$SERVER" "$APP" "$APP_FLOW" "$APP_PLAYTESTS" "$INFRA"; do
             test "$result" = "success" || exit 1
           done
           echo "All required checks succeeded."

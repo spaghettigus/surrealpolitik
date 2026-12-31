@@ -493,6 +493,11 @@ public struct PartyRevealView: View {
   ) -> some View {
     let party = status.party
     let platform = party.platformProfile(for: eval.profile)
+    let partySwatch = PartyColorPalette.swatch(
+      for: party.id,
+      isDarkChrome: theme.isDarkChrome,
+      isDarkDial: theme.pinwheel.isDarkDial
+    )
 
     return Button {
       model.selectPartyInReveal(party.id)
@@ -501,17 +506,17 @@ public struct PartyRevealView: View {
         HStack(alignment: .top, spacing: 8) {
           Image(systemName: party.crestSymbol)
             .font(.headline.weight(.bold))
-            .foregroundStyle(isSelected ? theme.palette.partyBrass : theme.palette.inkPrimary)
+            .foregroundStyle(isSelected ? theme.palette.inkOnDark : partySwatch.fill)
             .frame(width: 28, height: 28)
             .background(
-              isSelected ? theme.palette.youGoldSurface : theme.palette.vellumSheet,
+              isSelected ? partySwatch.fill : theme.palette.vellumSheet,
               in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
             )
             .overlay(
               RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                 .stroke(
-                  isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-                  lineWidth: 1
+                  isSelected ? partySwatch.fill : partySwatch.fill.opacity(0.45),
+                  lineWidth: 1.2
                 )
             )
 

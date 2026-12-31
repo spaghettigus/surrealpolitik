@@ -32,19 +32,10 @@ public struct HomeView: View {
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
       let isDarkStage = model.playerStageLook.resolvedThemeForRendering.isDarkBackdrop
+      let stageFloorH: CGFloat = isRegular ? 84 : (isCompactSE ? 44 : 56)
 
-      ZStack(alignment: .top) {
-        // Full-view painted 1920s theater backdrop extending into the top safe area
-        TheaterStageBackdrop(
-          route: .home,
-          showBoardFloor: false,
-          dimmed: false,
-          spotlightSide: .centerSolo,
-          ignoresTopSafeArea: true,
-          stageLook: model.playerStageLook,
-          isActive: isActive
-        )
-
+      VStack(spacing: 0) {
+        // Unified 5-Plane Stage Box (Backdrop -> Curtains clipped dead-flush at floor -> Floor -> Candidate -> Foreground Podium)
         VStack(spacing: 0) {
           StageValanceBannerBar(
             maxContentWidth: contentMaxW,
@@ -113,46 +104,34 @@ public struct HomeView: View {
           .zIndex(2)
 
           ZStack(alignment: .top) {
-            VStack(spacing: 0) {
-              // Stage viewport: fills exact room above sheet; floor, podium & avatar always grounded!
-              GeometryReader { stageProxy in
-                let stageH = stageProxy.size.height
-                let avatarH = min(max(150, stageH - 28), isRegular ? 560 : 355)
+            GeometryReader { stageProxy in
+              let stageH = stageProxy.size.height
+              let avatarH = min(max(150, stageH - 28), isRegular ? 540 : 345)
+              let avatarW = avatarH * (680.0 / 880.0)
+              let podiumH = max(68, avatarH * 0.34)
 
+              ZStack(alignment: .bottom) {
+                // Plane 4 (Candidate) + Plane 5 (Foreground Podium anchored right beside speaker on wooden apron)
                 ZStack(alignment: .bottom) {
-                  StageFloorBand(
-                    height: isRegular ? 64 : 44,
-                    horizontalInset: 0,
-                    stageThemeId: model.playerStageLook.resolvedThemeForRendering.id,
-                    isFootlightsEnabled: model.playerStageLook.resolvedLightingForRendering.id
-                      == StageCatalog.gildedFootlightsId,
-                    lightingId: model.playerStageLook.resolvedLightingForRendering.id
+                  AvatarView(
+                    look: model.playerLook,
+                    pose: .idle,
+                    mirrored: true,
+                    shoutTriggerCount: model.playerShoutCount,
+                    isActive: isActive
                   )
+                  .frame(width: avatarW, height: avatarH, alignment: .bottom)
+                  .offset(x: -avatarW * 0.10)
 
-                  HStack(alignment: .bottom, spacing: isCompactSE ? -18 : -10) {
-                    AvatarView(
-                      look: model.playerLook,
-                      pose: .idle,
-                      mirrored: true,
-                      shoutTriggerCount: model.playerShoutCount,
-                      isActive: isActive
-                    )
-                    .frame(height: avatarH)
-
-                    StagePodiumView(
-                      podiumId: model.playerStageLook.resolvedPodiumForRendering.id,
-                      height: max(68, avatarH * 0.34)
-                    )
-                    .padding(.bottom, 2)
-                  }
-                  .padding(.bottom, isRegular ? 14 : 4)
+                  StagePodiumView(
+                    podiumId: model.playerStageLook.resolvedPodiumForRendering.id,
+                    height: podiumH
+                  )
+                  .offset(x: avatarW * 0.28, y: isRegular ? 10 : 6)
                 }
-                .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+                .padding(.bottom, stageFloorH * 0.34)
               }
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-              homeSheet(isCompactSE: isCompactSE)
-                .frame(maxWidth: contentMaxW)
+              .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -168,7 +147,28 @@ public struct HomeView: View {
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: w, height: h)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+          TheaterStageBackdrop(
+            route: .home,
+            showBoardFloor: true,
+            floorHeight: stageFloorH,
+            dimmed: false,
+            spotlightSide: .centerSolo,
+            ignoresTopSafeArea: true,
+            stageLook: model.playerStageLook,
+            isActive: isActive
+          )
+        }
+
+        // Bottom Gazette Lobby Deck (solid backing prevents curtains from bleeding beside the card on iPad)
+        ZStack {
+          (theme.isDarkChrome ? theme.palette.vellumSheet : theme.palette.vellumSheet)
+            .ignoresSafeArea(edges: .bottom)
+          homeSheet(isCompactSE: isCompactSE, isRegular: isRegular)
+            .frame(maxWidth: contentMaxW)
+        }
+        .fixedSize(horizontal: false, vertical: true)
       }
       .frame(width: w, height: h)
     }
@@ -180,38 +180,50 @@ public struct HomeView: View {
     return parts.isEmpty ? nil : parts.joined(separator: " ")
   }
 
-  private func homeSheet(isCompactSE: Bool) -> some View {
-    VStack(spacing: isCompactSE ? 10 : 12) {
-      VStack(spacing: 3) {
+  private func homeSheet(isCompactSE: Bool, isRegular: Bool) -> some View {
+    VStack(spacing: isCompactSE ? 10 : (isRegular ? 14 : 12)) {
+      VStack(spacing: isRegular ? 5 : 3) {
         Text("The Grand Debate")
           .font(
-            isCompactSE
-              ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle
+            isRegular
+              ? .system(.largeTitle, design: .serif, weight: .bold)
+              : (isCompactSE
+                ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle)
           )
           .foregroundStyle(theme.palette.inkPrimary)
 
         Text("5 of 7 arenas · 15 turns · 50/50 live poll")
-          .font(theme.typography.questionDetail)
+          .font(
+            isRegular ? .system(.body, design: .default) : theme.typography.questionDetail
+          )
           .foregroundStyle(theme.palette.inkSecondary)
           .multilineTextAlignment(.center)
           .lineLimit(1)
           .minimumScaleFactor(0.78)
 
+        let partySwatch = PartyColorPalette.swatch(
+          for: model.activeParty.id,
+          isDarkChrome: theme.isDarkChrome,
+          isDarkDial: theme.pinwheel.isDarkDial
+        )
         Button {
           model.openAlignmentQuiz()
         } label: {
           HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 1)
+              .fill(partySwatch.fill)
+              .frame(width: 4, height: isRegular ? 20 : 16)
             Image(systemName: model.activeParty.crestSymbol)
-              .font(.caption2.weight(.bold))
-              .foregroundStyle(theme.palette.partyBrass)
+              .font((isRegular ? Font.subheadline : Font.caption2).weight(.bold))
+              .foregroundStyle(partySwatch.fill)
             Text(model.activeParty.name.uppercased())
-              .font(.system(.caption2, design: .serif, weight: .bold))
+              .font(.system(isRegular ? .subheadline : .caption2, design: .serif, weight: .bold))
               .tracking(0.6)
               .foregroundStyle(theme.palette.inkPrimary)
               .lineLimit(1)
               .minimumScaleFactor(0.78)
             Image(systemName: "chevron.right")
-              .font(.caption2.weight(.bold))
+              .font((isRegular ? Font.footnote : Font.caption2).weight(.bold))
               .foregroundStyle(theme.palette.inkSecondary)
           }
           .padding(.horizontal, 14)

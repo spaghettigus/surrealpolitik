@@ -15,34 +15,34 @@ public nonisolated struct UnifiedDebateTypeScale: Equatable, Sendable {
   public static func resolve(isCompactSE: Bool, isRegular: Bool) -> UnifiedDebateTypeScale {
     if isRegular {
       return UnifiedDebateTypeScale(
-        promptFont: .system(.title3, design: .serif, weight: .bold),
-        rebuttalFont: .system(.body, design: .serif, weight: .semibold),
-        stampFont: .system(.caption2, design: .serif, weight: .bold),
-        hintFont: .system(.caption, design: .default, weight: .medium),
+        promptFont: .system(.title, design: .serif, weight: .bold),
+        rebuttalFont: .system(.title, design: .serif, weight: .semibold),
+        stampFont: .system(.headline, design: .serif, weight: .bold),
+        hintFont: .system(.callout, design: .default, weight: .semibold),
         dynamicTypeCap: .xLarge,
-        promptSlotHeight: 46,
-        rebuttalSlotHeight: 50
+        promptSlotHeight: 74,
+        rebuttalSlotHeight: 112
       )
     }
     if isCompactSE {
       return UnifiedDebateTypeScale(
-        promptFont: .system(.subheadline, design: .serif, weight: .bold),
-        rebuttalFont: .system(.footnote, design: .serif, weight: .semibold),
+        promptFont: .system(.headline, design: .serif, weight: .bold),
+        rebuttalFont: .system(.subheadline, design: .serif, weight: .semibold),
         stampFont: .system(.caption2, design: .serif, weight: .bold),
-        hintFont: .system(.caption2, design: .default, weight: .medium),
+        hintFont: .system(.caption2, design: .default, weight: .semibold),
         dynamicTypeCap: .large,
-        promptSlotHeight: 44,
-        rebuttalSlotHeight: 44
+        promptSlotHeight: 46,
+        rebuttalSlotHeight: 54
       )
     }
     return UnifiedDebateTypeScale(
-      promptFont: .system(.headline, design: .serif, weight: .bold),
-      rebuttalFont: .system(.subheadline, design: .serif, weight: .semibold),
-      stampFont: .system(.caption2, design: .serif, weight: .bold),
-      hintFont: .system(.caption, design: .default, weight: .medium),
+      promptFont: .system(.title3, design: .serif, weight: .bold),
+      rebuttalFont: .system(.headline, design: .serif, weight: .semibold),
+      stampFont: .system(.caption, design: .serif, weight: .bold),
+      hintFont: .system(.caption, design: .default, weight: .semibold),
       dynamicTypeCap: .xLarge,
-      promptSlotHeight: 48,
-      rebuttalSlotHeight: 48
+      promptSlotHeight: 52,
+      rebuttalSlotHeight: 64
     )
   }
 }
@@ -306,8 +306,8 @@ struct ExpandingPlaybillBannerView: View {
         .minimumScaleFactor(0.78)
         .frame(
           maxWidth: .infinity,
-          minHeight: isRegular ? 34 : typeScale.promptSlotHeight,
-          maxHeight: isRegular ? 52 : typeScale.promptSlotHeight + 6,
+          minHeight: typeScale.promptSlotHeight,
+          maxHeight: typeScale.promptSlotHeight + (isRegular ? 14 : 6),
           alignment: .center
         )
         .padding(.horizontal, isCompactSE ? 16 : 22)
@@ -389,8 +389,9 @@ struct DebateSignSuspensionView: View {
             isCompactSE: isCompactSE,
             isRegular: isRegular
           )
-          .frame(maxWidth: min(contentMaxW, isRegular ? 540 : 356))
+          .frame(maxWidth: min(contentMaxW, isRegular ? 648 : 356))
           .padding(.horizontal, isCompactSE ? 14 : 18)
+          .padding(.top, isRegular ? 12 : 0)
           .transition(.move(edge: .top).combined(with: .opacity))
         case .hangingSign:
           HangingVaudevilleSignView(
@@ -400,7 +401,7 @@ struct DebateSignSuspensionView: View {
             isCompactSE: isCompactSE,
             isRegular: isRegular
           )
-          .frame(maxWidth: min(contentMaxW, isRegular ? 520 : 352))
+          .frame(maxWidth: min(contentMaxW, isRegular ? 644 : 352))
           .padding(.horizontal, isCompactSE ? 18 : 22)
           .transition(.move(edge: .top).combined(with: .opacity))
         case .marqueeBanner:
@@ -411,8 +412,9 @@ struct DebateSignSuspensionView: View {
             isCompactSE: isCompactSE,
             isRegular: isRegular
           )
-          .frame(maxWidth: min(contentMaxW, isRegular ? 560 : 370))
+          .frame(maxWidth: min(contentMaxW, isRegular ? 656 : 370))
           .padding(.horizontal, isCompactSE ? 10 : 12)
+          .padding(.top, isRegular ? 12 : 0)
           .transition(.move(edge: .top).combined(with: .opacity))
         case .lowerCurtainOnly:
           EmptyView()
@@ -436,7 +438,7 @@ struct HangingVaudevilleSignView: View {
   var body: some View {
     let placardShape = NotchedPlacardShape(notch: 10)
     let innerShape = NotchedPlacardShape(notch: 8)
-    let ropeHeight: CGFloat = isCompactSE ? 10 : 13
+    let ropeHeight: CGFloat = isRegular ? 22 : (isCompactSE ? 10 : 13)
 
     VStack(spacing: 0) {
       // Twin braided brass stage ropes dropping from the proscenium valance hem
@@ -457,12 +459,12 @@ struct HangingVaudevilleSignView: View {
         .minimumScaleFactor(0.78)
         .frame(
           maxWidth: .infinity,
-          minHeight: isRegular ? 34 : typeScale.promptSlotHeight,
-          maxHeight: isRegular ? 52 : typeScale.promptSlotHeight + 6,
+          minHeight: typeScale.promptSlotHeight,
+          maxHeight: typeScale.promptSlotHeight + (isRegular ? 16 : 6),
           alignment: .center
         )
-        .padding(.horizontal, isCompactSE ? 18 : 22)
-        .padding(.vertical, isCompactSE ? 8 : 10)
+        .padding(.horizontal, isCompactSE ? 18 : (isRegular ? 28 : 22))
+        .padding(.vertical, isCompactSE ? 8 : (isRegular ? 14 : 10))
         .accessibilityIdentifier("debate.promptHeadline")
         .background {
           ZStack {
@@ -584,8 +586,8 @@ struct SwallowtailMarqueeBannerView: View {
         .minimumScaleFactor(0.78)
         .frame(
           maxWidth: .infinity,
-          minHeight: isRegular ? 34 : typeScale.promptSlotHeight,
-          maxHeight: isRegular ? 52 : typeScale.promptSlotHeight + 6,
+          minHeight: typeScale.promptSlotHeight,
+          maxHeight: typeScale.promptSlotHeight + (isRegular ? 14 : 6),
           alignment: .center
         )
         .padding(.horizontal, isCompactSE ? 26 : 30)
@@ -725,7 +727,7 @@ struct EditorialOrnamentHeader: View {
 
       taperedRule(leadingToTrailing: false)
     }
-    .frame(height: 16)
+    .frame(minHeight: 16)
   }
 
   private var diamond: some View {

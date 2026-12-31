@@ -9,6 +9,8 @@ public struct TopicRoadmapSheet: View {
   public let state: PlayerVisibleMatchState
   public let currentAnchor: Ideology
   public let rules: RuleSet
+  public let rivalWheelInk: Color?
+  public let rivalChromeFill: Color?
   public let onDismiss: () -> Void
 
   @Environment(\.surrealpolitikTheme) private var theme
@@ -17,12 +19,24 @@ public struct TopicRoadmapSheet: View {
     state: PlayerVisibleMatchState,
     currentAnchor: Ideology,
     rules: RuleSet = .v6Offline,
+    rivalWheelInk: Color? = nil,
+    rivalChromeFill: Color? = nil,
     onDismiss: @escaping () -> Void
   ) {
     self.state = state
     self.currentAnchor = currentAnchor
     self.rules = rules
+    self.rivalWheelInk = rivalWheelInk
+    self.rivalChromeFill = rivalChromeFill
     self.onDismiss = onDismiss
+  }
+
+  private var resolvedRivalWheelInk: Color {
+    rivalWheelInk ?? theme.pinwheel.jewelOppFill
+  }
+
+  private var resolvedRivalChromeFill: Color {
+    rivalChromeFill ?? theme.palette.oppCobalt
   }
 
   private var activeTurnIndex: Int {
@@ -277,7 +291,7 @@ public struct TopicRoadmapSheet: View {
     HStack(spacing: 8) {
       HStack(spacing: 4) {
         RoundedRectangle(cornerRadius: 1.5)
-          .fill(theme.pinwheel.activeTitleInk)
+          .fill(theme.palette.inkPrimary)
           .overlay(
             RoundedRectangle(cornerRadius: 1.5)
               .stroke(theme.palette.inkPrimary.opacity(0.45), lineWidth: 0.85)
@@ -290,7 +304,7 @@ public struct TopicRoadmapSheet: View {
         .foregroundStyle(theme.palette.inkMuted)
       HStack(spacing: 4) {
         RoundedRectangle(cornerRadius: 1.5)
-          .fill(theme.pinwheel.jewelOppFill)
+          .fill(resolvedRivalChromeFill)
           .overlay(
             RoundedRectangle(cornerRadius: 1.5)
               .stroke(theme.palette.inkPrimary.opacity(0.45), lineWidth: 0.85)
@@ -357,13 +371,15 @@ public struct TopicRoadmapSheet: View {
             .lineLimit(1)
             .minimumScaleFactor(0.74)
 
-          HStack(spacing: 2) {
+          HStack(spacing: 3) {
             Text(yourCompact)
               .foregroundStyle(theme.pinwheel.activeTitleInk)
+              .frame(minWidth: 16, alignment: .trailing)
             Text("|")
               .foregroundStyle(theme.pinwheel.activeTitleInk.opacity(0.45))
             Text(oppCompact)
-              .foregroundStyle(theme.pinwheel.jewelOppFill)
+              .foregroundStyle(resolvedRivalWheelInk)
+              .frame(minWidth: 16, alignment: .leading)
           }
           .font(.system(.caption2, design: .default, weight: .heavy))
           .monospacedDigit()

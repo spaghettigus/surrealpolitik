@@ -247,6 +247,7 @@ public nonisolated enum HalfPointFormatter {
 public final class MatchFlowModel {
   public private(set) var screen: MatchFlowScreen = .home
   public private(set) var isShowingRoadmap: Bool = false
+  public private(set) var isShowingHelpSheet: Bool = false
   /// Optional debug launch-argument arena override; nil in normal runs so `theme.debateArena` drives layout.
   public let debugArenaPresetOverride: DebateArenaMetrics?
   public var arenaMetrics: DebateArenaMetrics {
@@ -265,6 +266,12 @@ public final class MatchFlowModel {
 
   public var activeParty: PoliticalParty {
     PoliticalPartyCatalog.resolve(partyId: playerPartyId, for: playerBases)
+  }
+
+  /// Active party for the current match seat (respects Custom Friend Match round-only party picks
+  /// without mutating the player's seasonal `activeParty`).
+  public var matchYourParty: PoliticalParty {
+    visibleState?.myPartyId.flatMap { PoliticalPartyCatalog.party(id: $0) } ?? activeParty
   }
 
   public var opponentParty: PoliticalParty? {
@@ -864,12 +871,28 @@ public final class MatchFlowModel {
     }
     switch transition.direction {
     case .hold:
-      return "Keeps your current 3 open slices next turn"
+      return "Holds your 3 open slices next turn"
     case .left, .right:
       let unlocked = transition.unlocked?.displayName ?? ""
       let locked = transition.locked?.displayName ?? ""
       return "Opens \(unlocked) · Shutters \(locked)"
     }
+  }
+
+  /// Dynamic wheel/turn cue shown strictly when a slice is focused, locked, expired, or syncing.
+  /// Returns `nil` when idle so static tap instructions live cleanly inside the bottom-right `?` help sheet.
+  public var activeWheelCue: String? {
+    if isReconnectingOnline {
+      return "Picks resume automatically once connected"
+    }
+    if isOnlineMatch && isTurnDeadlineExpired() {
+      return pinwheelCaption
+    }
+    if isOnlineMatch && isMyPickLockedCurrentTurn {
+      return pinwheelCaption
+    }
+    guard focusedIdeology != nil else { return nil }
+    return pinwheelCaption
   }
 
   public var revealTitle: String {
@@ -1644,12 +1667,26 @@ public final class MatchFlowModel {
   public func openRoadmap() {
     guard board != nil else { return }
     isShowingRivalReportCard = false
+    isShowingHelpSheet = false
     isShowingRoadmap = true
     soundPlayer.play(.paperRustle)
   }
 
   public func closeRoadmap() {
     isShowingRoadmap = false
+    soundPlayer.play(.buttonTick)
+  }
+
+  public func openHelpSheet() {
+    guard board != nil else { return }
+    isShowingRivalReportCard = false
+    isShowingRoadmap = false
+    isShowingHelpSheet = true
+    soundPlayer.play(.paperRustle)
+  }
+
+  public func closeHelpSheet() {
+    isShowingHelpSheet = false
     soundPlayer.play(.buttonTick)
   }
 
@@ -1772,6 +1809,9 @@ public final class MatchFlowModel {
 
   public func openForfeitConfirmation() {
     guard isOnlineMatch else { return }
+    isShowingHelpSheet = false
+    isShowingRoadmap = false
+    isShowingRivalReportCard = false
     isShowingForfeitConfirm = true
     soundPlayer.play(.buttonTick)
   }
@@ -2122,6 +2162,7 @@ public final class MatchFlowModel {
         focusedIdeology = nil
         lastFocusChangedAt = nil
         isShowingRoadmap = false
+        isShowingHelpSheet = false
         presentResult()
       }
 
@@ -2221,6 +2262,9 @@ public final class MatchFlowModel {
         }
         if isOnlineMatch && screen == .debate {
           let canRetry = reason != OnlineMatchDriver.matchAbandonedMessage
+          isShowingHelpSheet = false
+          isShowingRoadmap = false
+          isShowingRivalReportCard = false
           connectionStoppedNotice = ConnectionStoppedNotice(message: reason, canRetry: canRetry)
         } else {
           gameplayErrorMessage = reason
@@ -2258,6 +2302,7 @@ public final class MatchFlowModel {
     opponentLockedTurnIndex = nil
     isPerformingVictoryEncore = false
     isShowingRivalReportCard = false
+    isShowingHelpSheet = false
   }
 
   private func clearRematchState() {
@@ -2287,6 +2332,7 @@ public final class MatchFlowModel {
     lastFocusChangedAt = nil
     gameplayErrorMessage = nil
     isShowingRivalReportCard = false
+    isShowingHelpSheet = false
     ballotCastHapticCount += 1
 
     switch resolution.winner {
@@ -2628,7 +2674,7 @@ public final class MatchFlowModel {
         stageDebugOnlineDebate(stage)
       case "stage3d-quiz-blind", "stage3d-party-reveal", "stage3d-wheel-turn",
         "stage3d-wheel-focused", "stage3d-wheel-bottom", "stage3d-home-party",
-        "debate-flipflop", "home-opera",
+        "debate-flipflop", "debate-same-party", "debate-help", "home-opera",
         "league-election", "online-friend-challenge", "debate-general-election",
         "debate-party-primary", "result-election":
         stageDebugTrack3D(stage)
@@ -2902,9 +2948,11 @@ public final class MatchFlowModel {
         selectedPartyIdInReveal = eval.recommendedParty.id
         screen = .quizResult
 
-      case "stage3d-wheel-turn", "stage3d-wheel-focused", "stage3d-wheel-bottom", "debate-flipflop":
+      case "stage3d-wheel-turn", "stage3d-wheel-focused", "stage3d-wheel-bottom", "debate-flipflop",
+        "debate-help":
         let isBottomStage = stage == "stage3d-wheel-bottom"
         let isFlipFlopStage = stage == "debate-flipflop"
+        let isHelpStage = stage == "debate-help"
         let yourBases = CategoryBaseProfile.uniform(isBottomStage ? .moderate : .radical)
         let yourPartyBases = CategoryBaseProfile.uniform(.liberal)
         let oppBases = CategoryBaseProfile.uniform(.conservative)
@@ -2961,6 +3009,41 @@ public final class MatchFlowModel {
         } else {
           focusedIdeology = stage == "stage3d-wheel-focused" ? .liberal : nil
         }
+        isShowingHelpSheet = isHelpStage
+
+      case "debate-same-party":
+        let yourBases = CategoryBaseProfile.uniform(.liberal)
+        let oppBases = CategoryBaseProfile.uniform(.conservative)
+        let party = PoliticalPartyCatalog.taurineThicknecks
+        let yourPartyBases = party.platformProfile(for: yourBases)
+        let oppPartyBases = party.platformProfile(for: oppBases)
+        var spRng = SeededRandomNumberGenerator(seed: 1926)
+        let schedule = DebatePrompts.drawSchedule(rules: .v6Offline, using: &spRng)
+        let spState = MatchState(
+          p1Bases: yourBases,
+          p2Bases: oppBases,
+          rules: .v6Offline,
+          schedule: schedule,
+          p1StartingAnchor: .radical,
+          p2StartingAnchor: .conservative,
+          p1PartyId: party.id,
+          p2PartyId: party.id,
+          p1PartyBases: yourPartyBases,
+          p2PartyBases: oppPartyBases
+        )
+        let spBoard = MatchBoard(
+          visibleState: spState.visibleState(for: .playerOne),
+          rules: .v6Offline,
+          opponentLook: .vultureSenator,
+          opponentName: "Vulture Senator",
+          stage: activeMatchStage
+        )
+        playerBases = yourBases
+        playerPartyId = party.id
+        isOnlineSession = false
+        replaceBoard(with: spBoard)
+        screen = .debate
+        focusedIdeology = nil
 
       case "home-opera":
         playerBases = splitTicketProfile

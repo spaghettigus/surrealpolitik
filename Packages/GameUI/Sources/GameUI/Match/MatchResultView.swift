@@ -40,19 +40,10 @@ public struct MatchResultView: View {
       let matchStage = model.activeMatchStage
       let canEncore = resultSpotlight == .leftWinner
       let isDarkStage = activeStageLook.resolvedThemeForRendering.isDarkBackdrop
+      let stageFloorH: CGFloat = isRegular ? 80 : (isCompactSE ? 40 : 52)
 
-      ZStack(alignment: .top) {
-        // Full-view painted 1920s theater backdrop extending into the top safe area
-        TheaterStageBackdrop(
-          route: .result,
-          showBoardFloor: false,
-          dimmed: false,
-          spotlightSide: resultSpotlight,
-          ignoresTopSafeArea: true,
-          stageLook: activeStageLook,
-          isActive: isActive
-        )
-
+      VStack(spacing: 0) {
+        // Unified 5-Plane Stage Box (Backdrop -> Curtains clipped dead-flush at floor -> Floor -> Candidates -> Foreground Podiums)
         VStack(spacing: 0) {
           StageValanceBannerBar(
             maxContentWidth: contentMaxW,
@@ -141,68 +132,61 @@ public struct MatchResultView: View {
           .zIndex(2)
 
           ZStack(alignment: .top) {
-            VStack(spacing: 0) {
-              GeometryReader { stageProxy in
-                let stageH = stageProxy.size.height
-                let avatarH = min(max(130, stageH - 22), isRegular ? 490 : 325)
-                let podiumH = max(56, avatarH * 0.30)
+            GeometryReader { stageProxy in
+              let stageW = stageProxy.size.width
+              let stageH = stageProxy.size.height
+              let innerW = min(stageW, isRegular ? 700 : stageW)
+              let avatarH = min(max(130, stageH - 22), isRegular ? 520 : 315)
+              let avatarW = avatarH * (680.0 / 880.0)
+              let podiumH = max(56, avatarH * 0.30)
+              let sideOffsetX = innerW * 0.21
+              let podiumInward = min(innerW * 0.085, avatarW * 0.26)
+              let podiumForwardY: CGFloat = isRegular ? 10 : 6
 
+              ZStack(alignment: .bottom) {
+                // Plane 4 (Candidates) + Plane 5 (Foreground Podiums inside proscenium, clear of curtains)
                 ZStack(alignment: .bottom) {
-                  StageFloorBand(
-                    height: isRegular ? 56 : (isCompactSE ? 32 : 40),
-                    horizontalInset: 0,
-                    stageThemeId: activeStageLook.resolvedThemeForRendering.id,
-                    isFootlightsEnabled: activeStageLook.resolvedLightingForRendering.id
-                      == StageCatalog.gildedFootlightsId,
-                    lightingId: activeStageLook.resolvedLightingForRendering.id
-                  )
+                  ZStack(alignment: .bottom) {
+                    AvatarView(
+                      look: model.playerLook,
+                      pose: model.playerPose,
+                      mirrored: true,
+                      gaze: resultSpotlight == .leftWinner
+                        ? .skyward : (resultSpotlight == .rightWinner ? .pinwheel : .opponent),
+                      isActive: isActive
+                    )
+                    .frame(width: avatarW, height: avatarH, alignment: .bottom)
 
-                  HStack(alignment: .bottom, spacing: isCompactSE ? -22 : -14) {
-                    ZStack(alignment: .bottomLeading) {
-                      AvatarView(
-                        look: model.playerLook,
-                        pose: model.playerPose,
-                        mirrored: true,
-                        gaze: resultSpotlight == .leftWinner
-                          ? .skyward : (resultSpotlight == .rightWinner ? .pinwheel : .opponent),
-                        isActive: isActive
-                      )
-                      .frame(height: avatarH, alignment: .bottom)
-
-                      StagePodiumView(
-                        podiumId: matchStage.yourPodiumId,
-                        height: podiumH
-                      )
-                      .offset(x: isCompactSE ? -10 : -14, y: 2)
-                    }
-
-                    ZStack(alignment: .bottomTrailing) {
-                      AvatarView(
-                        look: model.opponentLook,
-                        pose: model.opponentPose,
-                        mirrored: false,
-                        gaze: resultSpotlight == .rightWinner
-                          ? .skyward : (resultSpotlight == .leftWinner ? .pinwheel : .opponent),
-                        isActive: isActive
-                      )
-                      .frame(height: avatarH, alignment: .bottom)
-
-                      StagePodiumView(
-                        podiumId: matchStage.opponentPodiumId,
-                        height: podiumH
-                      )
-                      .offset(x: isCompactSE ? 10 : 14, y: 2)
-                    }
+                    StagePodiumView(
+                      podiumId: matchStage.yourPodiumId,
+                      height: podiumH
+                    )
+                    .offset(x: podiumInward, y: podiumForwardY)
                   }
-                  .padding(.horizontal, isCompactSE ? 14 : 24)
-                  .padding(.bottom, isRegular ? 10 : 4)
-                }
-                .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
-              }
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
+                  .offset(x: -sideOffsetX)
 
-              resultSheet(isCompactSE: isCompactSE)
-                .frame(maxWidth: contentMaxW)
+                  ZStack(alignment: .bottom) {
+                    AvatarView(
+                      look: model.opponentLook,
+                      pose: model.opponentPose,
+                      mirrored: false,
+                      gaze: resultSpotlight == .rightWinner
+                        ? .skyward : (resultSpotlight == .leftWinner ? .pinwheel : .opponent),
+                      isActive: isActive
+                    )
+                    .frame(width: avatarW, height: avatarH, alignment: .bottom)
+
+                    StagePodiumView(
+                      podiumId: matchStage.opponentPodiumId,
+                      height: podiumH
+                    )
+                    .offset(x: -podiumInward, y: podiumForwardY)
+                  }
+                  .offset(x: sideOffsetX)
+                }
+                .padding(.bottom, stageFloorH * 0.34)
+              }
+              .frame(width: stageW, height: stageH, alignment: .bottom)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -226,7 +210,28 @@ public struct MatchResultView: View {
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: w, height: h)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+          TheaterStageBackdrop(
+            route: .result,
+            showBoardFloor: true,
+            floorHeight: stageFloorH,
+            dimmed: false,
+            spotlightSide: resultSpotlight,
+            ignoresTopSafeArea: true,
+            stageLook: activeStageLook,
+            isActive: isActive
+          )
+        }
+
+        // Bottom Final Tally Sheet (solid backing prevents curtains bleeding down on iPad)
+        ZStack {
+          theme.palette.vellumSheet
+            .ignoresSafeArea(edges: .bottom)
+          resultSheet(isCompactSE: isCompactSE, isRegular: isRegular)
+            .frame(maxWidth: contentMaxW)
+        }
+        .fixedSize(horizontal: false, vertical: true)
       }
       .frame(width: w, height: h)
     }
@@ -261,7 +266,7 @@ public struct MatchResultView: View {
     }
   }
 
-  private func resultSheet(isCompactSE: Bool) -> some View {
+  private func resultSheet(isCompactSE: Bool, isRegular: Bool) -> some View {
     let history = model.visibleState?.history ?? []
     let hasRating = model.matchEnding?.yourRating != nil
     let hasElectionResult = model.matchEnding?.electionResult != nil
@@ -277,14 +282,16 @@ public struct MatchResultView: View {
       VStack(spacing: isCompactSE ? 2 : 4) {
         Text(model.outcomeTitle)
           .font(
-            isCompactSE && hasRating
-              ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle
+            isRegular
+              ? .system(.largeTitle, design: .serif, weight: .bold)
+              : (isCompactSE && hasRating
+                ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle)
           )
           .foregroundStyle(theme.palette.inkPrimary)
           .accessibilityIdentifier("result.outcomeTitle")
 
         Text(model.outcomeSubtitle)
-          .font(theme.typography.questionDetail)
+          .font(isRegular ? .system(.title3, design: .default) : theme.typography.questionDetail)
           .foregroundStyle(theme.palette.inkSecondary)
           .multilineTextAlignment(.center)
           .lineLimit(2)
@@ -292,23 +299,31 @@ public struct MatchResultView: View {
           .fixedSize(horizontal: false, vertical: true)
       }
 
-      // Score plaque (Oxblood = YOU, Prussian Indigo = OPP) with party crest/shortName under v5
+      // Party-colored score plaques with automatic opposite Rival Variant on same-party matchups
+      let seatColors = PartyColorPalette.resolveMatchup(
+        yourPartyId: model.matchYourParty.id,
+        opponentPartyId: model.opponentParty?.id,
+        isDarkChrome: theme.isDarkChrome,
+        isDarkDial: theme.pinwheel.isDarkDial
+      )
       HStack(spacing: 12) {
         scorePlaque(
           label: "YOU",
-          party: model.activeParty,
+          party: model.matchYourParty,
           score: model.playerScoreText,
-          color: theme.palette.youOxblood,
+          color: seatColors.you.fill,
           onDark: true,
-          compact: isCompactSE && hasRating
+          compact: isCompactSE && hasRating,
+          isRegular: isRegular
         )
         scorePlaque(
           label: "OPP",
           party: model.opponentParty,
           score: model.opponentScoreText,
-          color: theme.palette.oppCobalt,
+          color: seatColors.opponent.fill,
           onDark: true,
-          compact: isCompactSE && hasRating
+          compact: isCompactSE && hasRating,
+          isRegular: isRegular
         )
       }
       .accessibilityIdentifier("result.scoreSummary")
@@ -330,7 +345,7 @@ public struct MatchResultView: View {
       if let electionResult = model.matchEnding?.electionResult {
         PartyVotesResultPlaque(
           result: electionResult,
-          party: model.activeParty,
+          party: model.matchYourParty,
           compact: isCompactSE || hasRating
         )
       }
@@ -660,21 +675,25 @@ public struct MatchResultView: View {
     score: String,
     color: Color,
     onDark: Bool,
-    compact: Bool = false
+    compact: Bool = false,
+    isRegular: Bool = false
   ) -> some View {
     HStack(spacing: 6) {
       VStack(alignment: .leading, spacing: 1) {
         Text(label)
-          .font(theme.typography.jewelBadge)
+          .font(
+            isRegular
+              ? .system(.footnote, design: .serif, weight: .bold) : theme.typography.jewelBadge
+          )
           .foregroundStyle(
             onDark
               ? theme.palette.inkOnDark.opacity(0.85) : theme.palette.inkPrimary.opacity(0.78))
         if let party {
           HStack(spacing: 3) {
             Image(systemName: party.crestSymbol)
-              .font(.caption2.weight(.bold))
+              .font((isRegular ? Font.caption : Font.caption2).weight(.bold))
             Text(party.shortName)
-              .font(.caption2.weight(.semibold))
+              .font((isRegular ? Font.caption : Font.caption2).weight(.semibold))
               .lineLimit(1)
               .minimumScaleFactor(0.75)
           }
@@ -685,12 +704,12 @@ public struct MatchResultView: View {
       }
       Spacer(minLength: 4)
       Text(score)
-        .font(.system(.title3, design: .serif, weight: .bold))
+        .font(.system(isRegular ? .title : .title3, design: .serif, weight: .bold))
         .monospacedDigit()
         .foregroundStyle(onDark ? theme.palette.inkOnDark : theme.palette.inkPrimary)
     }
-    .padding(.horizontal, 14)
-    .padding(.vertical, compact ? 6 : 9)
+    .padding(.horizontal, isRegular ? 16 : 14)
+    .padding(.vertical, compact ? 6 : (isRegular ? 11 : 9))
     .frame(maxWidth: .infinity)
     .background(color, in: RoundedRectangle(cornerRadius: 2))
     .overlay(

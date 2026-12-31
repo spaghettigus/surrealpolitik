@@ -440,6 +440,158 @@ struct Track3DUIAndBroadsheetTests {
     }
   }
 
+  @Test(
+    "All 8 RYB PartyColorPalette primaries and same-party Rival Variants meet strict WCAG AAA (>= 7.0:1) across all 9 Chrome × Pinwheel combos"
+  )
+  func partyColorPaletteMeetsWCAGAAAAndResolvesCollisions() {
+    let chromes = [
+      StageCatalog.fineCottonChromeId,
+      StageCatalog.parchmentGildedChromeId,
+      StageCatalog.velvetPlaybillChromeId,
+    ]
+    let wheels = [
+      StageCatalog.classicVellumPinwheelId,
+      StageCatalog.brassFiligreePinwheelId,
+      StageCatalog.gildedOperaPinwheelId,
+    ]
+
+    for chrome in chromes {
+      for wheel in wheels {
+        let theme = SurrealpolitikTheme.resolve(
+          for: StageLook(chromeId: chrome, pinwheelId: wheel)
+        )
+        let p = theme.palette
+        let w = theme.pinwheel
+        let opacity = BrassPinwheelView.shutterHatchOpacities(isDarkDial: w.isDarkDial)
+        let hatched = blend(w.shutterHatchInk, opacity: opacity.primary, over: w.shutterFill)
+        let crossed = blend(w.shutterHatchInk, opacity: opacity.cross, over: hatched)
+
+        for party in PoliticalPartyCatalog.all {
+          for isVariant in [false, true] {
+            let swatch = PartyColorPalette.swatch(
+              for: party.id,
+              isDarkChrome: theme.isDarkChrome,
+              isDarkDial: w.isDarkDial,
+              useRivalVariant: isVariant
+            )
+            let tag: Comment = "\(party.id) variant=\(isVariant) on \(chrome)+\(wheel)"
+            // Fill contrast against plaque text (`inkOnDark`) and paper cards (`vellumElevated`)
+            #expect(contrastRatio(p.inkOnDark, swatch.fill) >= 7.0, tag)
+            #expect(contrastRatio(swatch.fill, p.vellumElevated) >= 7.0, tag)
+            // Dial inlay follows dial polarity (`isDarkDial`) even on mixed light/dark Chrome × Dial combos
+            let expectedInlaySurface: Color =
+              w.isDarkDial ? Color(red: 0.055, green: 0.063, blue: 0.106) : Color.white
+            #expect(contrastRatio(swatch.dialInlay, expectedInlaySurface) >= 7.0, tag)
+            // Wheel ink contrast against all 5 Horseshoe wedges (open & selected) + crossed shutter
+            for ideology in Ideology.allCases {
+              for isSelected in [false, true] {
+                let wedgeBg = w.wedgeFill(for: ideology, isSelected: isSelected)
+                #expect(contrastRatio(swatch.wheelInk, wedgeBg) >= 7.0, tag)
+              }
+            }
+            #expect(contrastRatio(swatch.wheelInk, w.shutterFill) >= 7.0, tag)
+            #expect(contrastRatio(swatch.wheelInk, crossed) >= 7.0, tag)
+          }
+        }
+      }
+    }
+
+    // Verify all 64 party × party matchups across BOTH light and dark chromes:
+    // - Cross-party (p1 != p2): seat 1's YOU matches seat 2's OPPONENT (primary colors preserved)
+    // - Same-party (p1 == p2): both seats see YOU = primary, OPPONENT = distinct opposite variant
+    for isDark in [false, true] {
+      for p1 in PoliticalPartyCatalog.all {
+        for p2 in PoliticalPartyCatalog.all {
+          let seat1 = PartyColorPalette.resolveMatchup(
+            yourPartyId: p1.id,
+            opponentPartyId: p2.id,
+            isDarkChrome: isDark,
+            isDarkDial: isDark
+          )
+          let seat2 = PartyColorPalette.resolveMatchup(
+            yourPartyId: p2.id,
+            opponentPartyId: p1.id,
+            isDarkChrome: isDark,
+            isDarkDial: isDark
+          )
+          #expect(seat1.you.fill != seat1.opponent.fill, "\(p1.id) vs \(p2.id) dark=\(isDark)")
+          #expect(seat1.you.isRivalVariant == false)
+          #expect(seat1.opponent.isRivalVariant == (p1.id == p2.id))
+          if p1.id != p2.id {
+            #expect(seat1.you.fill == seat2.opponent.fill)
+            #expect(seat1.opponent.fill == seat2.you.fill)
+          } else {
+            #expect(seat1.you.label == seat2.you.label)
+            #expect(seat1.opponent.label == seat2.opponent.label)
+            #expect(seat1.you.label != seat1.opponent.label)
+          }
+        }
+      }
+    }
+  }
+
+  @Test(
+    "Debate rules help sheet and dynamic activeWheelCue follow modal, reveal & match transitions")
+  func debateHelpSheetAndActiveWheelCue() {
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer()
+    )
+    model.startMatch(playSound: false)
+
+    // Idle state hides static tutorial cue (which now lives inside the bottom-right ? help sheet)
+    #expect(model.focusedIdeology == nil)
+    #expect(model.activeWheelCue == nil)
+    #expect(model.isShowingHelpSheet == false)
+
+    // Focusing an open slice shows rotation cue; focusing a shuttered slice shows Flip-Flop cue
+    let openOption = model.availableOptions[0]
+    model.tapPinwheelSlice(openOption)
+    #expect(model.activeWheelCue != nil)
+    if let shuttered = Ideology.allCases.first(where: { !model.availableOptions.contains($0) }) {
+      model.tapPinwheelSlice(shuttered)
+      #expect(model.activeWheelCue?.contains("Flip-Flop") == true)
+    }
+
+    // Prove mutual exclusion in BOTH directions: Help -> Roadmap closes Help, and Roadmap -> Help closes Roadmap
+    model.openHelpSheet()
+    #expect(model.isShowingHelpSheet == true)
+    model.openRoadmap()
+    #expect(model.isShowingRoadmap == true)
+    #expect(model.isShowingHelpSheet == false)
+    model.openHelpSheet()
+    #expect(model.isShowingHelpSheet == true)
+    #expect(model.isShowingRoadmap == false)
+
+    // Casting a turn (triggering reveal) automatically clears the help sheet
+    model.castBallot(openOption)
+    #expect(model.isRevealingTurn == true)
+    #expect(model.isShowingHelpSheet == false)
+
+    // Leaving practice clears an open help sheet
+    model.advanceAfterReveal()
+    model.openHelpSheet()
+    #expect(model.isShowingHelpSheet == true)
+    model.leavePracticeMatch()
+    #expect(model.isShowingHelpSheet == false)
+
+    // Verify matchYourParty honors visibleState.myPartyId (e.g. Custom Friend Match round override)
+    // while seasonal activeParty remains resolved from playerBases (distinct party!)
+    let stageConfig = MatchLaunchConfiguration(
+      initialSeed: 1926,
+      initialStage: "stage3d-wheel-turn"
+    )
+    let stagedModel = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      launchConfiguration: stageConfig
+    )
+    #expect(stagedModel.matchYourParty.id == PoliticalPartyCatalog.taurineThicknecksID)
+    #expect(stagedModel.activeParty.id != stagedModel.matchYourParty.id)
+  }
+
   @Test("Shutter rotation takes the short way across the 0°/360° seam")
   func shutterRotationIsSeamSafe() {
     func delta(_ from: Ideology, _ to: Ideology) -> Double {

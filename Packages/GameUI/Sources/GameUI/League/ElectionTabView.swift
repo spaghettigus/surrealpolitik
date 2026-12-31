@@ -309,6 +309,11 @@ public struct ElectionTabView: View {
   ) -> some View {
     let party = PoliticalPartyCatalog.party(id: standing.partyId)
     let partyName = party?.name ?? standing.partyId
+    let partySwatch = PartyColorPalette.swatch(
+      for: standing.partyId,
+      isDarkChrome: theme.isDarkChrome,
+      isDarkDial: theme.pinwheel.isDarkDial
+    )
     let evText = "\(LeagueViewModel.formatElectoralVotes(bps: standing.totalBps)) EV"
     let t1Text = LeagueViewModel.formatElectoralVotes(bps: standing.tier1Bps)
     let t2Text = LeagueViewModel.formatElectoralVotes(bps: standing.tier2Bps)
@@ -316,12 +321,17 @@ public struct ElectionTabView: View {
 
     return VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .center, spacing: 8) {
+        RoundedRectangle(cornerRadius: 1.5)
+          .fill(partySwatch.fill)
+          .frame(width: 4, height: 28)
+          .accessibilityHidden(true)
+
         RankSealBadge(rank: standing.displayRank)
 
         if let party {
           Image(systemName: party.crestSymbol)
             .font(.subheadline.weight(.bold))
-            .foregroundStyle(isYourParty ? theme.palette.partyBrass : theme.palette.inkSecondary)
+            .foregroundStyle(partySwatch.fill)
             .accessibilityHidden(true)
         }
 
@@ -340,7 +350,7 @@ public struct ElectionTabView: View {
                 .foregroundStyle(theme.palette.inkOnDark)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 1.5)
-                .background(theme.palette.youOxblood, in: RoundedRectangle(cornerRadius: 2))
+                .background(partySwatch.fill, in: RoundedRectangle(cornerRadius: 2))
             }
           }
 

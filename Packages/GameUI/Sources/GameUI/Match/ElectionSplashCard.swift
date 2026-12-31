@@ -148,12 +148,22 @@ public struct ElectionContextSplashCard: View {
     }
   }
 
+  private var matchupSeatColors: MatchupPartyColors {
+    PartyColorPalette.resolveMatchup(
+      yourPartyId: yourParty.id,
+      opponentPartyId: opponentParty?.id,
+      isDarkChrome: theme.isDarkChrome,
+      isDarkDial: theme.pinwheel.isDarkDial
+    )
+  }
+
   private var primaryMatchupBand: some View {
-    VStack(spacing: 6) {
+    let seatColors = matchupSeatColors
+    return VStack(spacing: 6) {
       HStack(spacing: 6) {
         Image(systemName: yourParty.crestSymbol)
           .font(.subheadline.weight(.bold))
-          .foregroundStyle(theme.palette.partyBrass)
+          .foregroundStyle(seatColors.you.fill)
         Text(yourParty.name.uppercased())
           .font(.system(.caption, design: .serif, weight: .bold))
           .tracking(0.6)
@@ -166,7 +176,7 @@ public struct ElectionContextSplashCard: View {
         caucusChip(
           label: "YOU",
           rank: banner.yourCaucusRank,
-          accent: theme.palette.youOxblood
+          accent: seatColors.you.fill
         )
         Text("VS")
           .font(theme.typography.jewelBadge)
@@ -174,18 +184,19 @@ public struct ElectionContextSplashCard: View {
         caucusChip(
           label: "RIVAL",
           rank: banner.opponentCaucusRank,
-          accent: theme.palette.oppCobalt
+          accent: seatColors.opponent.fill
         )
       }
     }
   }
 
   private func partyChip(party: PoliticalParty?, rankText: String, isLeft: Bool) -> some View {
-    VStack(spacing: 3) {
+    let seatColors = matchupSeatColors
+    return VStack(spacing: 3) {
       if let party {
         Image(systemName: party.crestSymbol)
           .font(.subheadline.weight(.bold))
-          .foregroundStyle(isLeft ? theme.palette.youOxblood : theme.palette.oppCobalt)
+          .foregroundStyle(isLeft ? seatColors.you.fill : seatColors.opponent.fill)
         Text(party.shortName)
           .font(theme.typography.caption.weight(.bold))
           .foregroundStyle(theme.palette.inkPrimary)

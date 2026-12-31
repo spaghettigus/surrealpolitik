@@ -118,10 +118,15 @@ face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~1.68 MiB):
 - `candidate/compile_v10_wave2_collage.py` builds the v10 Wave 2A paper-flex shadow layer,
   mirror-safe 1920s newspaper & "Riddler"-style ransom-note collage FX (`? ! ‽ $ %`, torn ballots,
   `"FLIP!"`, `"SCOOP!"`, `"EXTRA!"`, unmirrored `press_fedora` `"PRESS"` card and hoisted
-  `"EXTRA!"` broadsheet), full material-protected `SlotTint` mask rollout across remaining hats,
-  glasses, lapels, ascot, hair, and legs, and preview-only Wave 2 sub-rig scaffolding gated behind
-  `--include-wave2-protos` (excluded from shipping `candidate.riv`; all 100% idempotent and
-  `0.0000%` Reduce Motion verified).
+  `"EXTRA!"` broadsheet), and full material-protected `SlotTint` mask rollout across remaining
+  hats, glasses, lapels, ascot, hair, and legs (all 100% idempotent and `0.0000%` Reduce Motion
+  verified).
+- `candidate/compile_v10_wave2b_hybrid.py` builds shipping cross-species muzzle-depth calibration
+  (`V10MuzzleDepthLayer` + beak-tucked `V10BeakCigar` on `vulture_beak` + `cigar_smirk`, keeping
+  shipping `candidate.riv` strictly `< 1.80 MB` and 8 active artboards) plus preview-gated Hybrid
+  1920s Gouache + Vector Wave 2B cosmetics (`--include-wave2-protos`, staged cutouts in
+  `candidate/assets/wave2b/` <= 18 KB each and matching 1:1 Wardrobe PartThumbs in
+  `candidate/preview_thumbs/` <= 25 KB each).
 - `candidate/assets/` holds the 94 deduplicated Option A broadsheet-finished WebP sprites (including
   `v9_paper_grain.webp`).
 - `candidate/rive.yaml` names the artboard and Studio workspace file binding.

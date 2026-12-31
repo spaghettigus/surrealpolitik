@@ -44,6 +44,7 @@ from pathlib import Path
 import compile_modular_head_v8 as v8head
 import compile_v10_living_marionette as v10living
 import compile_v10_wave2_collage as v10wave2
+import compile_v10_wave2b_hybrid as v10wave2b
 
 RIG_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = RIG_DIR / "rig_manifest.json"
@@ -77,6 +78,8 @@ GEN_LAYER_NAMES = {
     "V10RansomFXPoseLayer",
     "V10RansomFXReactLayer",
     "V10RansomUnmirrorLayer",
+    "V10MuzzleDepthLayer",
+    "V10W2BPreviewLayer",
 }
 GEN_ANIM_PREFIXES = (
     "looney_head_",
@@ -97,6 +100,8 @@ GEN_ANIM_PREFIXES = (
     "v10_sec_",
     "v10_pflex_",
     "v10_rfx_",
+    "v10_muzzle_",
+    "v10_w2b_",
 )
 GEN_ID_FLOOR = 60000
 SMOOTHED_EMOTE_ANIMS = (
@@ -146,6 +151,10 @@ def find_parent(root: ET.Element, target: ET.Element) -> ET.Element:
 
 def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, manifest: dict) -> None:
     """Makes this compiler 100% idempotent by cleanly unwrapping & removing prior outputs."""
+    cand_vm_strip = find_by_name(root, "ViewModel", "CandidateVM")
+    cand_inst_strip = cand_vm_strip.find("ViewModelInstance")
+    assert cand_inst_strip is not None
+    v10wave2b.strip_v10_wave2b_blocks(root, candidate_ab, cand_vm_strip, cand_inst_strip, find_parent)
     v8head.strip_v8_blocks(root, candidate_ab, find_by_name, find_parent)
     v10living.strip_v10_blocks(root, candidate_ab, find_parent)
     v10wave2.strip_v10_wave2_blocks(root, candidate_ab, find_parent)
@@ -4486,7 +4495,7 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
     )
 
     # 15. v10 Wave 2A Broadsheet Collage, Mirror-Safe Ransom-Note FX, Paper-Flex Shadow,
-    #     & Full Material-Protected SlotTint Rollout (Wave 2 prototypes gated behind --include-wave2-protos)
+    #     & Full Material-Protected SlotTint Rollout
     v10wave2.apply_v10_wave2_collage(
         root=root,
         candidate_ab=candidate_ab,
@@ -4502,8 +4511,39 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
         make_transition=make_transition,
         make_vm_cond=make_vm_cond,
         add_double_track=add_double_track,
-        include_wave2_protos=include_wave2_protos,
+        include_wave2_protos=False,
     )
+
+    # 16. v10 Wave 2B Cross-Species Muzzle-Depth Calibration (shipping) +
+    #     Optional Preview-Gated Hybrid 1920s Gouache + Vector Wave 2B Cosmetics (`--include-wave2-protos`)
+    v10wave2b.apply_v10_muzzle_depth_calibration(
+        root=root,
+        candidate_ab=candidate_ab,
+        cand_vm=cand_vm,
+        cand_vm_id=cand_vm_id,
+        cand_rm_prop=cand_rm_prop,
+        ids=ids,
+        find_by_name=find_by_name,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
+    if include_wave2_protos:
+        v10wave2b.apply_v10_wave2b_hybrid_protos(
+            root=root,
+            candidate_ab=candidate_ab,
+            face_vm=face_vm,
+            face_inst=face_inst,
+            cand_vm=cand_vm,
+            cand_inst=cand_default_inst,
+            pose_value_ids=pose_value_ids,
+            ids=ids,
+            find_by_name=find_by_name,
+            find_parent=find_parent,
+            make_transition=make_transition,
+            make_vm_cond=make_vm_cond,
+            add_double_track=add_double_track,
+        )
 
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)

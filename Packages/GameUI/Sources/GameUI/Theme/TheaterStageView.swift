@@ -329,6 +329,9 @@ public struct StageEffectsView: View {
         haloColor: theme.palette.gaslightBeamEmerald
       )
 
+      // 1b. Twin warm flickering 1920s brass-caged speakeasy gaslight wall mantles
+      drawSpeakeasyGaslightMantles(in: &ctx, size: size, phase: phase, flicker: flicker)
+
       // 2. Soft parlor sconce glow halo + warm champagne-emerald dark-stage rim-blending wash
       let glowRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.68)
       ctx.fill(
@@ -495,6 +498,51 @@ public struct StageEffectsView: View {
       ctx.fill(Path(ellipseIn: hoodRect), with: .color(theme.palette.brassGoldDeep.opacity(0.82)))
       let coreRect = CGRect(x: x - 3.0, y: y - 2.6, width: 6, height: 5.2)
       ctx.fill(Path(ellipseIn: coreRect), with: .color(bulbColor.opacity(0.92)))
+    }
+  }
+
+  private func drawSpeakeasyGaslightMantles(
+    in ctx: inout GraphicsContext,
+    size: CGSize,
+    phase: Double,
+    flicker: Double
+  ) {
+    let positions: [CGPoint] = [
+      CGPoint(x: size.width * 0.08, y: size.height * 0.25),
+      CGPoint(x: size.width * 0.92, y: size.height * 0.25),
+    ]
+    for (idx, pt) in positions.enumerated() {
+      let localFlicker =
+        phase == 0
+        ? 1.0
+        : (flicker * (0.94 + 0.06 * sin(phase * 5.2 + Double(idx) * 2.1)))
+      let haloR: CGFloat = 32 * CGFloat(localFlicker)
+      ctx.fill(
+        Path(
+          ellipseIn: CGRect(x: pt.x - haloR, y: pt.y - haloR, width: haloR * 2, height: haloR * 2)),
+        with: .radialGradient(
+          Gradient(colors: [
+            theme.palette.gaslightMoteChampagne.opacity(0.46 * localFlicker),
+            theme.palette.gaslightBeamEmerald.opacity(0.20 * localFlicker),
+            Color.clear,
+          ]),
+          center: pt,
+          startRadius: 2,
+          endRadius: haloR
+        )
+      )
+      // Miniature 1920s brass-caged glass mantle globe
+      let cage = CGRect(x: pt.x - 6.5, y: pt.y - 8.5, width: 13, height: 17)
+      ctx.fill(
+        Path(ellipseIn: cage),
+        with: .color(theme.palette.gaslightMoteChampagne.opacity(0.88 * localFlicker))
+      )
+      ctx.stroke(Path(ellipseIn: cage), with: .color(theme.palette.brassGoldDeep), lineWidth: 1.5)
+      let cap = CGRect(x: pt.x - 5.5, y: pt.y - 11, width: 11, height: 3.6)
+      ctx.fill(Path(roundedRect: cap, cornerRadius: 1.5), with: .color(theme.palette.brassGoldDeep))
+      let base = CGRect(x: pt.x - 5.0, y: pt.y + 7.5, width: 10, height: 3.5)
+      ctx.fill(
+        Path(roundedRect: base, cornerRadius: 1.5), with: .color(theme.palette.brassGoldDeep))
     }
   }
 }
@@ -1976,6 +2024,28 @@ public struct StageGagOverlayView: View {
     if p >= 0.18 {
       let burstT = min(1.0, (p - 0.18) / 0.25)
       let r: CGFloat = 22 + 24 * CGFloat(burstT)
+
+      // Concentric antique brass gavel shock-rings expanding outward on slam
+      for ringIdx in 0..<2 {
+        let ringT = min(1.0, max(0.0, (p - 0.18 - Double(ringIdx) * 0.06) / 0.36))
+        if ringT > 0 {
+          let ringR = r * (1.05 + CGFloat(ringT) * (ringIdx == 0 ? 0.55 : 0.92))
+          let ringAlpha = max(0.0, 1.0 - ringT) * 0.82
+          let ringRect = CGRect(
+            x: impactX - ringR, y: impactY - ringR * 0.78, width: ringR * 2, height: ringR * 1.56)
+          ctx.stroke(
+            Path(ellipseIn: ringRect),
+            with: .color(theme.palette.vellumElevated.opacity(ringAlpha)),
+            lineWidth: 4.2
+          )
+          ctx.stroke(
+            Path(ellipseIn: ringRect),
+            with: .color(theme.palette.brassGoldBright.opacity(ringAlpha)),
+            lineWidth: 2.0
+          )
+        }
+      }
+
       var star = Path()
       let pts = 10
       for i in 0..<(pts * 2) {
@@ -1986,7 +2056,7 @@ public struct StageGagOverlayView: View {
       }
       star.closeSubpath()
       ctx.fill(star, with: .color(theme.palette.vellumElevated))
-      ctx.stroke(star, with: .color(theme.palette.inkPrimary), lineWidth: 2.0)
+      ctx.stroke(star, with: .color(theme.palette.inkPrimary), lineWidth: 2.2)
 
       var inner = Path()
       for i in 0..<(pts * 2) {
@@ -1996,7 +2066,17 @@ public struct StageGagOverlayView: View {
         if i == 0 { inner.move(to: pt) } else { inner.addLine(to: pt) }
       }
       inner.closeSubpath()
-      ctx.fill(inner, with: .color(theme.palette.youGold.opacity(0.88)))
+      ctx.fill(inner, with: .color(theme.palette.youGold.opacity(0.90)))
+
+      // Crisp 1920s copperplate woodcut impact hatch ticks around starburst
+      for hIdx in 0..<8 {
+        let a = (Double(hIdx) / 8.0) * .pi * 2.0 + 0.22
+        var tick = Path()
+        tick.move(to: CGPoint(x: impactX + cos(a) * (r * 0.85), y: impactY + sin(a) * (r * 0.85)))
+        tick.addLine(
+          to: CGPoint(x: impactX + cos(a) * (r * 1.18), y: impactY + sin(a) * (r * 1.18)))
+        ctx.stroke(tick, with: .color(theme.palette.inkPrimary.opacity(0.85)), lineWidth: 1.5)
+      }
     }
 
     ctx.drawLayer { layer in
@@ -2075,24 +2155,56 @@ public struct StageGagOverlayView: View {
           star.closeSubpath()
           layer.fill(star, with: .color(theme.palette.brassGoldBright))
           layer.stroke(star, with: .color(theme.palette.inkPrimary), lineWidth: 1.4)
+        } else if idx.isMultiple(of: 5) {
+          // Curling 1920s election ticker-tape streamer ribbon
+          var tape = Path()
+          tape.move(to: CGPoint(x: -14, y: -4))
+          tape.addCurve(
+            to: CGPoint(x: 14, y: 4),
+            control1: CGPoint(x: -4, y: -12),
+            control2: CGPoint(x: 4, y: 12)
+          )
+          layer.stroke(tape, with: .color(theme.palette.vellumElevated), lineWidth: 6.2)
+          layer.stroke(
+            tape,
+            with: .color(idx.isMultiple(of: 2) ? theme.palette.youGold : theme.palette.loseCrimson),
+            lineWidth: 3.4
+          )
+          layer.stroke(tape, with: .color(theme.palette.inkPrimary), lineWidth: 1.0)
         } else {
-          let rim = CGRect(x: -13, y: -9.5, width: 26, height: 19)
+          // Jagged hand-snipped "EXTRA!" front-page clipping with halftone stipple rules
+          let rim = CGRect(x: -14.5, y: -10.5, width: 29, height: 21)
           layer.fill(Path(rim), with: .color(theme.palette.vellumElevated))
-          let card = CGRect(x: -11, y: -7.5, width: 22, height: 15)
+          layer.stroke(Path(rim), with: .color(theme.palette.inkPrimary), lineWidth: 1.2)
+          let card = CGRect(x: -12, y: -8.2, width: 24, height: 16.4)
           layer.fill(Path(card), with: .color(theme.palette.vellumSheet))
-          layer.stroke(Path(card), with: .color(theme.palette.inkPrimary), lineWidth: 1.5)
+          layer.stroke(Path(card), with: .color(theme.palette.inkPrimary), lineWidth: 1.6)
           layer.fill(
-            Path(CGRect(x: -8, y: -4.5, width: 16, height: 2.6)),
+            Path(CGRect(x: -9.5, y: -5.8, width: 19, height: 4.2)),
             with: .color(
               idx.isMultiple(of: 2) ? theme.palette.loseCrimson : theme.palette.inkPrimary
             )
           )
+          // Crisp miniature masthead highlight bar + halftone newsprint dots
           layer.fill(
-            Path(CGRect(x: -8, y: 0.2, width: 12, height: 1.6)),
+            Path(CGRect(x: -7.5, y: -4.4, width: 15, height: 1.4)),
+            with: .color(theme.palette.vellumElevated)
+          )
+          layer.fill(
+            Path(CGRect(x: -9.5, y: 0.4, width: 8.5, height: 5.5)),
+            with: .color(theme.palette.brassGoldDeep.opacity(0.45))
+          )
+          layer.stroke(
+            Path(CGRect(x: -9.5, y: 0.4, width: 8.5, height: 5.5)),
+            with: .color(theme.palette.inkPrimary),
+            lineWidth: 0.9
+          )
+          layer.fill(
+            Path(CGRect(x: 1.0, y: 0.8, width: 8.5, height: 1.5)),
             with: .color(theme.palette.inkSecondary)
           )
           layer.fill(
-            Path(CGRect(x: -8, y: 3.4, width: 14, height: 1.4)),
+            Path(CGRect(x: 1.0, y: 3.6, width: 7.0, height: 1.4)),
             with: .color(theme.palette.inkMuted)
           )
         }
@@ -2161,6 +2273,54 @@ public struct StageGagOverlayView: View {
           with: .color(theme.palette.vellumElevated)
         )
       }
+
+      // Copperplate crosshatch shading strokes on lower-right tomato lobe
+      for hi in 0..<3 {
+        var hatch = Path()
+        let off = CGFloat(hi) * 3.8
+        hatch.move(to: CGPoint(x: 4 + off, y: 12))
+        hatch.addLine(to: CGPoint(x: 10 + off, y: 18))
+        layer.stroke(hatch, with: .color(theme.palette.inkPrimary.opacity(0.55)), lineWidth: 1.1)
+      }
+    }
+
+    // Flying torn "SCANDAL!" / "FLIP!" newsprint cutout slips bursting alongside the tomato splat
+    let slipT = min(1.0, max(0.0, (p - 0.20) / 0.55))
+    let slipOffsets: [(CGFloat, CGFloat, Double, Bool)] = [
+      (-52, -38, -0.34, true),
+      (46, -42, 0.28, false),
+      (-48, 34, 0.22, false),
+      (44, 32, -0.26, true),
+    ]
+    for (dx, dy, baseRot, isCrimson) in slipOffsets {
+      let sx = targetX + dx * CGFloat(0.45 + 0.65 * slipT)
+      let sy = targetY + dy * CGFloat(0.45 + 0.65 * slipT) + dripY * 0.6
+      ctx.drawLayer { slipLayer in
+        slipLayer.translateBy(x: sx, y: sy)
+        slipLayer.rotate(by: .radians(baseRot + slipT * (isCrimson ? -0.35 : 0.35)))
+        let rim = CGRect(x: -16, y: -9.5, width: 32, height: 19)
+        slipLayer.fill(Path(rim), with: .color(theme.palette.vellumElevated))
+        slipLayer.stroke(Path(rim), with: .color(theme.palette.inkPrimary), lineWidth: 1.3)
+        let body = CGRect(x: -13.5, y: -7.2, width: 27, height: 14.4)
+        slipLayer.fill(Path(body), with: .color(theme.palette.vellumSheet))
+        slipLayer.stroke(Path(body), with: .color(theme.palette.inkPrimary), lineWidth: 1.4)
+        slipLayer.fill(
+          Path(CGRect(x: -11, y: -5.0, width: 22, height: 4.5)),
+          with: .color(isCrimson ? theme.palette.loseCrimson : theme.palette.inkPrimary)
+        )
+        slipLayer.fill(
+          Path(CGRect(x: -8.5, y: -3.5, width: 17, height: 1.5)),
+          with: .color(theme.palette.vellumElevated)
+        )
+        slipLayer.fill(
+          Path(CGRect(x: -10.5, y: 1.5, width: 16, height: 1.6)),
+          with: .color(theme.palette.inkSecondary)
+        )
+        slipLayer.fill(
+          Path(CGRect(x: -10.5, y: 4.2, width: 12, height: 1.4)),
+          with: .color(theme.palette.inkMuted)
+        )
+      }
     }
   }
 
@@ -2174,6 +2334,15 @@ public struct StageGagOverlayView: View {
     let baseR = min(size.width, size.height) * 0.34
     let glintColor =
       isDarkBackdrop ? theme.palette.footlightMoteGold : theme.palette.brassGoldBright
+
+    // Copperplate sunburst rays radiating softly around the authentic mirror halo
+    for rayIdx in 0..<12 {
+      let a = (Double(rayIdx) / 12.0) * .pi * 2.0 + p * 0.35
+      var ray = Path()
+      ray.move(to: CGPoint(x: cx + cos(a) * (baseR * 0.58), y: cy + sin(a) * (baseR * 0.45)))
+      ray.addLine(to: CGPoint(x: cx + cos(a) * (baseR * 0.94), y: cy + sin(a) * (baseR * 0.74)))
+      ctx.stroke(ray, with: .color(glintColor.opacity(0.42)), lineWidth: 1.6)
+    }
 
     for idx in 0..<8 {
       let ang = (Double(idx) / 8.0) * .pi * 2.0 + p * 0.85

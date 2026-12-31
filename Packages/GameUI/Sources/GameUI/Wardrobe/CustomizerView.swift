@@ -61,6 +61,9 @@ public struct CustomizerView: View {
   @State private var isShowingColorMixer: Bool = false
   @State private var isShowingCurtainMixer: Bool = false
   @State private var previewLockedSignStyleId: String?
+  @State private var previewStageGag: StageGagKind?
+  @State private var previewStageGagCount: Int = 0
+  @State private var debugFrozenGagProgress: Double?
 
   // Inline Option A Custom Ink Wheel + Tone & Shading state (clamped via TintGamut)
   @State private var mixerHue: Double = 220
@@ -291,6 +294,55 @@ public struct CustomizerView: View {
                   .accessibilityIdentifier("customizer.poseCycleButton")
                   .accessibilityLabel(
                     "Stage pose: \(model.customizerPreviewPose.rawValue), tap to cycle")
+                }
+              }
+              .overlay(alignment: .bottomLeading) {
+                if selectedSection == .stage {
+                  Button {
+                    let all = StageGagKind.allCases
+                    let next: StageGagKind =
+                      if let current = previewStageGag, let idx = all.firstIndex(of: current) {
+                        all[(idx + 1) % all.count]
+                      } else {
+                        .convictionClash
+                      }
+                    debugFrozenGagProgress = nil
+                    previewStageGag = next
+                    previewStageGagCount += 1
+                  } label: {
+                    HStack(spacing: 5) {
+                      Text((previewStageGag?.shortLabel ?? "STAGE FX").uppercased())
+                        .font(theme.typography.jewelBadge)
+                        .tracking(0.6)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.76)
+                      Image(systemName: "sparkles")
+                        .font(.caption2.weight(.bold))
+                    }
+                    .foregroundStyle(theme.palette.inkPrimary)
+                    .padding(.horizontal, 10)
+                    .frame(
+                      minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget
+                    )
+                    .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
+                  }
+                  .buttonStyle(.plain)
+                  .padding(.leading, isRegular ? 24 : 12)
+                  .padding(.bottom, isRegular ? 10 : 6)
+                  .accessibilityIdentifier("customizer.stageGagButton")
+                  .accessibilityLabel("Preview living debate stage gag")
+                  .transition(.opacity)
+                }
+              }
+              .overlay {
+                if selectedSection == .stage {
+                  StageGagOverlayView(
+                    gag: previewStageGag,
+                    triggerCount: previewStageGagCount,
+                    isDarkBackdrop: activeStage.resolvedThemeForRendering.isDarkBackdrop,
+                    isActive: isActive,
+                    frozenProgress: debugFrozenGagProgress
+                  )
                 }
               }
               .overlay(alignment: .top) {
@@ -2206,6 +2258,33 @@ public struct CustomizerView: View {
           selectedSection = .candidate
           isShowingColorMixer = true
           index += 1
+        } else if arg == "--surrealpolitik-wardrobe-part", index + 1 < args.count {
+          let pair = args[index + 1].split(separator: ":", maxSplits: 1)
+          if pair.count == 2,
+            let slot = CandidatePartSlot(rawValue: String(pair[0])),
+            CandidatePartSlot.wearableSlots.contains(slot)
+          {
+            model.selectPart(String(pair[1]), for: slot)
+          }
+          index += 2
+        } else if arg == "--surrealpolitik-wardrobe-tint", index + 1 < args.count {
+          let pair = args[index + 1].split(separator: ":", maxSplits: 1)
+          if pair.count == 2,
+            let slot = CandidatePartSlot(rawValue: String(pair[0])),
+            CandidatePartSlot.wearableSlots.contains(slot),
+            let rgb = Int(pair[1], radix: 16)
+          {
+            model.selectSlotColor(rgb, for: slot)
+          }
+          index += 2
+        } else if arg == "--surrealpolitik-stage-gag", index + 1 < args.count {
+          if let gag = StageGagKind(rawValue: args[index + 1]) {
+            selectedSection = .stage
+            previewStageGag = gag
+            previewStageGagCount += 1
+            debugFrozenGagProgress = 0.42
+          }
+          index += 2
         } else {
           index += 1
         }

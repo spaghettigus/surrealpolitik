@@ -801,4 +801,46 @@ struct RiveAvatarAndStoreTests {
     #expect(model.activeWardrobeLook.head == "equine")
     #expect(model.activeWardrobeLook.ears == "elephant_fans")
   }
+
+  @Test(
+    "v10 Wave 1 StageGagKind and StageGagOverlayView honor Reduce Motion, monotonic progress, and TheaterStageBackdrop compatibility"
+  )
+  func livingStageGagsHonorReduceMotionAndStageCompatibility() {
+    #expect(StageGagKind.allCases == [.convictionClash, .pollSweep, .flipFlop, .authenticMirror])
+    for kind in StageGagKind.allCases {
+      #expect(!kind.shortLabel.isEmpty)
+      let overlay = StageGagOverlayView(
+        gag: kind,
+        triggerCount: 1,
+        isDarkBackdrop: false,
+        isActive: true,
+        frozenProgress: 0.42
+      )
+      #expect(overlay.gag == kind)
+      #expect(overlay.frozenProgress == 0.42)
+    }
+
+    // Reduce Motion freezes cleanly at keyframe 0.42 regardless of elapsed time
+    #expect(StageGagKind.normalizedProgress(elapsed: 0.0, reduceMotion: true) == 0.42)
+    #expect(StageGagKind.normalizedProgress(elapsed: 1.5, reduceMotion: true) == 0.42)
+
+    // Normal motion clamps monotonically within [0, 1]
+    #expect(
+      StageGagKind.normalizedProgress(elapsed: -0.2, duration: 2.0, reduceMotion: false) == 0.0)
+    #expect(
+      StageGagKind.normalizedProgress(elapsed: 1.0, duration: 2.0, reduceMotion: false) == 0.5)
+    #expect(
+      StageGagKind.normalizedProgress(elapsed: 5.0, duration: 2.0, reduceMotion: false) == 1.0)
+
+    // Preserve TheaterStageBackdrop showBoardFloor / floorHeight contract untouched
+    let backdrop = TheaterStageBackdrop(
+      route: .debate,
+      showBoardFloor: true,
+      floorHeight: 54,
+      stageLook: .standardBroadsheet,
+      isActive: true
+    )
+    #expect(backdrop.showBoardFloor == true)
+    #expect(backdrop.floorHeight == 54)
+  }
 }

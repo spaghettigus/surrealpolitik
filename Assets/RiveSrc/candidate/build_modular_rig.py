@@ -42,6 +42,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import compile_modular_head_v8 as v8head
+import compile_v10_living_marionette as v10living
 
 RIG_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = RIG_DIR / "rig_manifest.json"
@@ -70,6 +71,7 @@ GEN_LAYER_NAMES = {
     "V6SignatureReactionLayer",
     "V6HeadAccReactionLayer",
     "OutfitHarmonizeLayer",
+    "V10SecondaryPhysicsLayer",
 }
 GEN_ANIM_PREFIXES = (
     "looney_head_",
@@ -87,6 +89,7 @@ GEN_ANIM_PREFIXES = (
     "rm_pose_",
     "v6_react_",
     "outfit_harm_",
+    "v10_sec_",
 )
 GEN_ID_FLOOR = 60000
 SMOOTHED_EMOTE_ANIMS = (
@@ -137,6 +140,7 @@ def find_parent(root: ET.Element, target: ET.Element) -> ET.Element:
 def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, manifest: dict) -> None:
     """Makes this compiler 100% idempotent by cleanly unwrapping & removing prior outputs."""
     v8head.strip_v8_blocks(root, candidate_ab, find_by_name, find_parent)
+    v10living.strip_v10_blocks(root, candidate_ab, find_parent)
     extra_wearables = manifest.get("extraWearables", [])
     extra_emotes = manifest.get("extraEmotes", [])
     extra_asset_names = {w["assetName"] for w in extra_wearables} | {"boar_ears_front", "elephant_ears_front"}
@@ -4432,9 +4436,27 @@ def main(paper_mode: str = "subtle") -> None:
         paper_mode=paper_mode,
     )
 
+    # 14. v10 Wave 1 Living Marionette Upgrades (5 nested animated wearable sub-rigs,
+    #     circular shoulder-socket tabs, torso breath & secondary physics, authored polygon material masks)
+    v10living.apply_v10_living_marionette(
+        root=root,
+        candidate_ab=candidate_ab,
+        face_vm=face_vm,
+        face_inst=face_inst,
+        cand_vm=cand_vm,
+        pose_value_ids=pose_value_ids,
+        cand_pose_prop=cand_pose_prop,
+        cand_rm_prop=cand_rm_prop,
+        ids=ids,
+        find_by_name=find_by_name,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
+
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)
-    print(f"Compiled Broadsheet Paper-Marionette rig v9 ({paper_mode}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
+    print(f"Compiled Broadsheet Paper-Marionette rig v10 Wave 1 ({paper_mode}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":

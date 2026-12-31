@@ -92,11 +92,18 @@ reusable Looney Tunes cartoon face & FX engine inside a single `< 5 MB` file (`c
     coattails/capes (`TorsoTailsBackPivot`), hand-inked vector props (`VaudevilleCaneProp` /
     `VaudevilleCaneLayer`, `CampaignGavelProp` / `CampaignGavelLayer`), plus smooth 165ms/95ms
     `PoseLayer` cross-fade transitions across all 15 customizable emotes.
-- `candidate/scene.rml` holds the full compiled RML (3 artboards: `Candidate` host + reusable
-  `LooneyEyesComponent` + reusable `CartoonFXComponent`, 36 disjoint state machine layers, shared
-  5-bone limb chains, eroded concave inset custom color tinting, waist-up theatrical debate poses,
-  zero-drift Reduce Motion key-poses, 4 RuleSet v6 signature reactions with hand-inked vector props,
-  and 15 customizable emotes).
+- `candidate/scene.rml` holds the full compiled RML (8 artboards: `Candidate` host + reusable
+  `LooneyEyesComponent` + `CartoonFXComponent` + 5 v10 Wave 1 ViewModel-bound nested wearable
+  sub-rigs: `BirdcageFX`, `TopHatSteamFX`, `PressCardFX`, `CarnationSquirtFX`, and `BullhornFX`,
+  plus upgraded hollow O-smoke rings on `cigar_smirk`, circular harmonized shoulder-socket overlap
+  tabs, subtle `TorsoPivot` breathing & `V10SecondaryPhysicsLayer` lagged coat-tail/plume/sash
+  follow-through, authored polygon material-protected `SlotTint` cutouts on all 4 outfits and
+  `press_fedora`, 38 disjoint state machine layers, shared 5-bone limb chains, waist-up theatrical
+  debate poses, zero-drift Reduce Motion key-poses, 4 RuleSet v6 signature reactions, and 15
+  customizable emotes; `candidate.riv` ~1.62 MB).
+- `candidate/compile_v10_living_marionette.py` builds the v10 Wave 1 nested wearable sub-rigs,
+  circular shoulder-socket tabs, secondary physics layer, and authored polygon material-protected
+  tint masks (all 100% idempotent and `0.0000%` Reduce Motion verified).
 - `candidate/assets/` holds the 94 deduplicated Option A broadsheet-finished WebP sprites (including
   `v9_paper_grain.webp`).
 - `candidate/rive.yaml` names the artboard and Studio workspace file binding.

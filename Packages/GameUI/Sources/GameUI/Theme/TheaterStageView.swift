@@ -233,14 +233,15 @@ public struct StageEffectsView: View {
 
   private func drawLighting(in ctx: inout GraphicsContext, size: CGSize, phase: Double) {
     if isFootlights {
-      // 1. Twin crossing Art Deco opera spotlight beams spanning the visible upper stage
+      // 1. Twin crossing Art Deco opera spotlight beams with gentle organic gaslight/footlight flicker
       let sway = sin(phase * 0.55) * 14.0
+      let flicker = phase == 0 ? 1.0 : (0.94 + 0.06 * sin(phase * 4.3) + 0.03 * cos(phase * 7.1))
       drawCone(
         &ctx,
         topX: size.width * 0.18,
         bottomX: size.width * 0.34 + sway,
         size: size,
-        opacity: isDarkBackdrop ? 0.24 : 0.18,
+        opacity: (isDarkBackdrop ? 0.24 : 0.18) * flicker,
         color: theme.palette.footlightBeamGold
       )
       drawCone(
@@ -248,8 +249,17 @@ public struct StageEffectsView: View {
         topX: size.width * 0.82,
         bottomX: size.width * 0.66 - sway,
         size: size,
-        opacity: isDarkBackdrop ? 0.24 : 0.18,
+        opacity: (isDarkBackdrop ? 0.24 : 0.18) * flicker,
         color: theme.palette.footlightBeamGold
+      )
+
+      // 1b. Five glowing miniature 1920s brass apron footlight bulbs along the floor horizon
+      drawApronBulbs(
+        in: &ctx,
+        size: size,
+        phase: phase,
+        bulbColor: theme.palette.footlightMoteGold,
+        haloColor: theme.palette.footlightBeamGold
       )
 
       // 2. Warm gilded mid-stage rim-blending wash behind dark-stage debaters so Option A
@@ -291,14 +301,16 @@ public struct StageEffectsView: View {
         ctx.fill(Path(ellipseIn: rect), with: .color(moteColor.opacity(twinkle)))
       }
     } else if isGaslight {
-      // 1. Warm 1920s speakeasy emerald-amber gaslight sconce beams
+      // 1. Warm 1920s speakeasy emerald-amber gaslight sconce beams with soft flame flicker
       let sway = sin(phase * 0.42) * 11.0
+      let flicker =
+        phase == 0 ? 1.0 : (0.93 + 0.07 * sin(phase * 3.8 + 0.7) + 0.03 * sin(phase * 6.9))
       drawCone(
         &ctx,
         topX: size.width * 0.22,
         bottomX: size.width * 0.38 + sway,
         size: size,
-        opacity: isDarkBackdrop ? 0.22 : 0.16,
+        opacity: (isDarkBackdrop ? 0.22 : 0.16) * flicker,
         color: theme.palette.gaslightBeamEmerald
       )
       drawCone(
@@ -306,8 +318,15 @@ public struct StageEffectsView: View {
         topX: size.width * 0.78,
         bottomX: size.width * 0.62 - sway,
         size: size,
-        opacity: isDarkBackdrop ? 0.22 : 0.16,
+        opacity: (isDarkBackdrop ? 0.22 : 0.16) * flicker,
         color: theme.palette.gaslightMoteChampagne
+      )
+      drawApronBulbs(
+        in: &ctx,
+        size: size,
+        phase: phase,
+        bulbColor: theme.palette.gaslightMoteChampagne,
+        haloColor: theme.palette.gaslightBeamEmerald
       )
 
       // 2. Soft parlor sconce glow halo + warm champagne-emerald dark-stage rim-blending wash
@@ -442,6 +461,41 @@ public struct StageEffectsView: View {
         endPoint: CGPoint(x: bottomX, y: size.height * 0.66)
       )
     )
+  }
+
+  private func drawApronBulbs(
+    in ctx: inout GraphicsContext,
+    size: CGSize,
+    phase: Double,
+    bulbColor: Color,
+    haloColor: Color
+  ) {
+    let count = 5
+    let y = size.height * 0.90
+    for idx in 0..<count {
+      let t = Double(idx + 1) / Double(count + 1)
+      let x = size.width * (0.14 + t * 0.72)
+      let pulse = phase == 0 ? 1.0 : (0.86 + 0.14 * sin(phase * 3.4 + Double(idx) * 1.45))
+      let haloR: CGFloat = 18 * CGFloat(pulse)
+      let haloRect = CGRect(x: x - haloR, y: y - haloR, width: haloR * 2, height: haloR * 2)
+      ctx.fill(
+        Path(ellipseIn: haloRect),
+        with: .radialGradient(
+          Gradient(colors: [
+            bulbColor.opacity((isDarkBackdrop ? 0.44 : 0.28) * pulse),
+            haloColor.opacity((isDarkBackdrop ? 0.18 : 0.10) * pulse),
+            Color.clear,
+          ]),
+          center: CGPoint(x: x, y: y),
+          startRadius: 1,
+          endRadius: haloR
+        )
+      )
+      let hoodRect = CGRect(x: x - 5.5, y: y - 3.5, width: 11, height: 7)
+      ctx.fill(Path(ellipseIn: hoodRect), with: .color(theme.palette.brassGoldDeep.opacity(0.82)))
+      let coreRect = CGRect(x: x - 3.0, y: y - 2.6, width: 6, height: 5.2)
+      ctx.fill(Path(ellipseIn: coreRect), with: .color(bulbColor.opacity(0.92)))
+    }
   }
 }
 
@@ -1764,5 +1818,381 @@ nonisolated struct ComicStarburstShape: Shape {
     }
     path.closeSubpath()
     return path
+  }
+}
+
+/// High-drama 1920s broadsheet theatrical stage gags triggered during debate moments
+/// (Conviction Clash, 100% Poll Sweep, Flip-Flop, Authentic Mirror) or auditioned on the Wardrobe Stage tab.
+public nonisolated enum StageGagKind: String, CaseIterable, Equatable, Hashable, Sendable {
+  case convictionClash
+  case pollSweep
+  case flipFlop
+  case authenticMirror
+
+  public var shortLabel: String {
+    switch self {
+    case .convictionClash: "Clash Gavel"
+    case .pollSweep: "Extra! Sweep"
+    case .flipFlop: "Tomato Splat"
+    case .authenticMirror: "Mirror Glint"
+    }
+  }
+
+  /// Deterministic normalized play progress in `[0, 1]` for a given elapsed duration (seconds).
+  public static func normalizedProgress(
+    elapsed: TimeInterval,
+    duration: TimeInterval = 1.8,
+    reduceMotion: Bool
+  ) -> Double {
+    if reduceMotion {
+      return 0.42
+    }
+    guard duration > 0 else { return 1.0 }
+    return min(max(elapsed / duration, 0.0), 1.0)
+  }
+}
+
+/// Pure SwiftUI Canvas living debate stage gags (zero `.riv` bloat, zero bundle assets, 30 Hz Canvas,
+/// 100% gated by `accessibilityReduceMotion` and halted automatically when idle or off-screen).
+public struct StageGagOverlayView: View {
+  public let gag: StageGagKind?
+  public let triggerCount: Int
+  public let isDarkBackdrop: Bool
+  public let isActive: Bool
+  /// Optional deterministic preview progress (`0...1`) used in static screenshots or Reduce Motion.
+  public let frozenProgress: Double?
+
+  @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scenePhase) private var scenePhase
+
+  @State private var startedAt: Date?
+  @State private var isPlaying: Bool = false
+
+  private let duration: TimeInterval = 1.85
+
+  public init(
+    gag: StageGagKind?,
+    triggerCount: Int,
+    isDarkBackdrop: Bool = false,
+    isActive: Bool = true,
+    frozenProgress: Double? = nil
+  ) {
+    self.gag = gag
+    self.triggerCount = triggerCount
+    self.isDarkBackdrop = isDarkBackdrop
+    self.isActive = isActive
+    self.frozenProgress = frozenProgress
+  }
+
+  public var body: some View {
+    Group {
+      if let gag {
+        if let frozenProgress {
+          Canvas { ctx, size in
+            drawGag(gag, progress: frozenProgress, in: &ctx, size: size)
+          }
+        } else if reduceMotion {
+          if isPlaying {
+            Canvas { ctx, size in
+              drawGag(
+                gag,
+                progress: StageGagKind.normalizedProgress(elapsed: 0, reduceMotion: true),
+                in: &ctx,
+                size: size
+              )
+            }
+          }
+        } else if isPlaying && isActive && scenePhase == .active {
+          TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            let elapsed = context.date.timeIntervalSince(startedAt ?? context.date)
+            let p = StageGagKind.normalizedProgress(
+              elapsed: elapsed,
+              duration: duration,
+              reduceMotion: false
+            )
+            Canvas { ctx, size in
+              if p < 1.0 {
+                drawGag(gag, progress: p, in: &ctx, size: size)
+              }
+            }
+          }
+        }
+      }
+    }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+    .onChange(of: triggerCount) { _, newValue in
+      guard newValue > 0, gag != nil else { return }
+      startedAt = Date()
+      isPlaying = true
+      let scheduledCount = newValue
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(Int(duration * 1000)))
+        if triggerCount == scheduledCount {
+          isPlaying = false
+        }
+      }
+    }
+    .onAppear {
+      if triggerCount > 0 && gag != nil && frozenProgress == nil {
+        startedAt = Date()
+        isPlaying = true
+      }
+    }
+  }
+
+  private func drawGag(
+    _ kind: StageGagKind,
+    progress p: Double,
+    in ctx: inout GraphicsContext,
+    size: CGSize
+  ) {
+    let fadeOut = p > 0.78 ? max(0.0, (1.0 - p) / 0.22) : 1.0
+    ctx.opacity = fadeOut
+    switch kind {
+    case .convictionClash:
+      drawConvictionClashGavel(progress: p, in: &ctx, size: size)
+    case .pollSweep:
+      drawPollSweepBroadsheets(progress: p, in: &ctx, size: size)
+    case .flipFlop:
+      drawFlipFlopTomato(progress: p, in: &ctx, size: size)
+    case .authenticMirror:
+      drawAuthenticMirrorGlint(progress: p, in: &ctx, size: size)
+    }
+  }
+
+  private func drawConvictionClashGavel(
+    progress p: Double,
+    in ctx: inout GraphicsContext,
+    size: CGSize
+  ) {
+    let impactX = size.width * 0.74
+    let impactY = size.height * 0.68
+    let slam = min(1.0, p / 0.22)
+    let bounce = p > 0.22 ? sin((p - 0.22) * 24.0) * exp(-(p - 0.22) * 5.2) * 0.18 : 0.0
+    let swingAngle = (-0.95 * (1.0 - slam) + bounce)
+
+    if p >= 0.18 {
+      let burstT = min(1.0, (p - 0.18) / 0.25)
+      let r: CGFloat = 22 + 24 * CGFloat(burstT)
+      var star = Path()
+      let pts = 10
+      for i in 0..<(pts * 2) {
+        let ang = (Double(i) / Double(pts * 2)) * .pi * 2.0 - .pi / 2.0
+        let rad = i.isMultiple(of: 2) ? r : r * 0.48
+        let pt = CGPoint(x: impactX + cos(ang) * rad, y: impactY + sin(ang) * rad)
+        if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+      }
+      star.closeSubpath()
+      ctx.fill(star, with: .color(theme.palette.vellumElevated))
+      ctx.stroke(star, with: .color(theme.palette.inkPrimary), lineWidth: 2.0)
+
+      var inner = Path()
+      for i in 0..<(pts * 2) {
+        let ang = (Double(i) / Double(pts * 2)) * .pi * 2.0 - .pi / 2.0
+        let rad = (i.isMultiple(of: 2) ? r : r * 0.48) * 0.76
+        let pt = CGPoint(x: impactX + cos(ang) * rad, y: impactY + sin(ang) * rad)
+        if i == 0 { inner.move(to: pt) } else { inner.addLine(to: pt) }
+      }
+      inner.closeSubpath()
+      ctx.fill(inner, with: .color(theme.palette.youGold.opacity(0.88)))
+    }
+
+    ctx.drawLayer { layer in
+      layer.translateBy(x: impactX - 42, y: impactY + 6)
+      layer.rotate(by: .radians(swingAngle))
+
+      let handleRim = CGRect(x: -6, y: -6.5, width: 56, height: 13)
+      layer.fill(
+        Path(roundedRect: handleRim, cornerRadius: 4),
+        with: .color(theme.palette.vellumElevated)
+      )
+      let handleRect = CGRect(x: -3, y: -4.2, width: 50, height: 8.4)
+      layer.fill(
+        Path(roundedRect: handleRect, cornerRadius: 3),
+        with: .color(theme.palette.brassGoldDeep)
+      )
+      layer.stroke(
+        Path(roundedRect: handleRect, cornerRadius: 3),
+        with: .color(theme.palette.inkPrimary),
+        lineWidth: 1.8
+      )
+
+      let headRim = CGRect(x: 34, y: -21, width: 25, height: 42)
+      layer.fill(
+        Path(roundedRect: headRim, cornerRadius: 6),
+        with: .color(theme.palette.vellumElevated)
+      )
+      let headRect = CGRect(x: 37, y: -18, width: 19, height: 36)
+      layer.fill(
+        Path(roundedRect: headRect, cornerRadius: 4),
+        with: .color(theme.palette.hudEspresso)
+      )
+      layer.stroke(
+        Path(roundedRect: headRect, cornerRadius: 4),
+        with: .color(theme.palette.inkPrimary),
+        lineWidth: 2.0
+      )
+
+      let topBand = CGRect(x: 36, y: -14, width: 21, height: 5)
+      let botBand = CGRect(x: 36, y: 9, width: 21, height: 5)
+      layer.fill(Path(topBand), with: .color(theme.palette.brassGoldBright))
+      layer.stroke(Path(topBand), with: .color(theme.palette.inkPrimary), lineWidth: 1.2)
+      layer.fill(Path(botBand), with: .color(theme.palette.brassGoldBright))
+      layer.stroke(Path(botBand), with: .color(theme.palette.inkPrimary), lineWidth: 1.2)
+    }
+  }
+
+  private func drawPollSweepBroadsheets(
+    progress p: Double,
+    in ctx: inout GraphicsContext,
+    size: CGSize
+  ) {
+    for idx in 0..<14 {
+      let seed = Double(idx) * 1.73205
+      let startX = size.width * (0.14 + (seed.truncatingRemainder(dividingBy: 1.0)) * 0.72)
+      let startY = size.height * (0.10 + ((seed * 1.9).truncatingRemainder(dividingBy: 1.0)) * 0.24)
+      let driftX =
+        sin(p * 6.5 + seed * 4.0) * 26.0 + (idx.isMultiple(of: 2) ? 14.0 : -14.0) * p
+      let fallY = p * size.height * (0.48 + Double(idx % 3) * 0.12)
+      let x = startX + driftX
+      let y = startY + fallY
+      let angle = (seed * 2.4) + p * (idx.isMultiple(of: 2) ? 3.2 : -3.4)
+
+      ctx.drawLayer { layer in
+        layer.translateBy(x: x, y: y)
+        layer.rotate(by: .radians(angle))
+        if idx.isMultiple(of: 3) {
+          var star = Path()
+          let r: CGFloat = 9.5
+          for i in 0..<8 {
+            let a = (Double(i) / 8.0) * .pi * 2.0
+            let rad = i.isMultiple(of: 2) ? r : r * 0.34
+            let pt = CGPoint(x: cos(a) * rad, y: sin(a) * rad)
+            if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+          }
+          star.closeSubpath()
+          layer.fill(star, with: .color(theme.palette.brassGoldBright))
+          layer.stroke(star, with: .color(theme.palette.inkPrimary), lineWidth: 1.4)
+        } else {
+          let rim = CGRect(x: -13, y: -9.5, width: 26, height: 19)
+          layer.fill(Path(rim), with: .color(theme.palette.vellumElevated))
+          let card = CGRect(x: -11, y: -7.5, width: 22, height: 15)
+          layer.fill(Path(card), with: .color(theme.palette.vellumSheet))
+          layer.stroke(Path(card), with: .color(theme.palette.inkPrimary), lineWidth: 1.5)
+          layer.fill(
+            Path(CGRect(x: -8, y: -4.5, width: 16, height: 2.6)),
+            with: .color(
+              idx.isMultiple(of: 2) ? theme.palette.loseCrimson : theme.palette.inkPrimary
+            )
+          )
+          layer.fill(
+            Path(CGRect(x: -8, y: 0.2, width: 12, height: 1.6)),
+            with: .color(theme.palette.inkSecondary)
+          )
+          layer.fill(
+            Path(CGRect(x: -8, y: 3.4, width: 14, height: 1.4)),
+            with: .color(theme.palette.inkMuted)
+          )
+        }
+      }
+    }
+  }
+
+  private func drawFlipFlopTomato(
+    progress p: Double,
+    in ctx: inout GraphicsContext,
+    size: CGSize
+  ) {
+    let targetX = size.width * 0.72
+    let targetY = size.height * 0.66
+    let flyT = min(1.0, p / 0.20)
+    let x = size.width * 0.10 + (targetX - size.width * 0.10) * CGFloat(flyT)
+    let arcY = -sin(flyT * .pi) * 68.0
+    let dripY = p > 0.22 ? CGFloat((p - 0.22) * 18.0) : 0.0
+    let y = targetY + CGFloat(arcY) + dripY
+
+    if p < 0.20 {
+      let rim = CGRect(x: x - 16, y: y - 14, width: 32, height: 28)
+      ctx.fill(Path(ellipseIn: rim), with: .color(theme.palette.vellumElevated))
+      let body = CGRect(x: x - 13, y: y - 11, width: 26, height: 22)
+      ctx.fill(Path(ellipseIn: body), with: .color(theme.palette.loseCrimson))
+      ctx.stroke(Path(ellipseIn: body), with: .color(theme.palette.inkPrimary), lineWidth: 1.8)
+      return
+    }
+
+    let splatScale = CGFloat(min(1.05, 0.55 + (p - 0.20) * 4.2))
+    ctx.drawLayer { layer in
+      layer.translateBy(x: targetX, y: targetY + dripY)
+      layer.scaleBy(x: splatScale, y: splatScale)
+
+      func splatPath(scale s: CGFloat) -> Path {
+        var path = Path()
+        let lobes = 9
+        for i in 0..<(lobes * 2) {
+          let ang = (Double(i) / Double(lobes * 2)) * .pi * 2.0
+          let r: CGFloat = (i.isMultiple(of: 2) ? (26.0 + CGFloat((i * 7) % 9)) : 14.0) * s
+          let pt = CGPoint(x: cos(ang) * r, y: sin(ang) * r)
+          if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        path.closeSubpath()
+        return path
+      }
+
+      layer.fill(splatPath(scale: 1.12), with: .color(theme.palette.vellumElevated))
+      layer.fill(splatPath(scale: 1.0), with: .color(theme.palette.loseCrimson))
+      layer.stroke(splatPath(scale: 1.0), with: .color(theme.palette.inkPrimary), lineWidth: 1.8)
+
+      var calyx = Path()
+      for i in 0..<10 {
+        let a = (Double(i) / 10.0) * .pi * 2.0 - .pi / 2.0
+        let r: CGFloat = i.isMultiple(of: 2) ? 10.0 : 4.2
+        let pt = CGPoint(x: cos(a) * r, y: sin(a) * r)
+        if i == 0 { calyx.move(to: pt) } else { calyx.addLine(to: pt) }
+      }
+      calyx.closeSubpath()
+      layer.fill(calyx, with: .color(theme.palette.winEmerald))
+      layer.stroke(calyx, with: .color(theme.palette.inkPrimary), lineWidth: 1.4)
+
+      for pip in [CGPoint(x: -11, y: 6), CGPoint(x: 9, y: -9), CGPoint(x: 11, y: 9)] {
+        layer.fill(
+          Path(ellipseIn: CGRect(x: pip.x - 2.2, y: pip.y - 1.4, width: 4.4, height: 2.8)),
+          with: .color(theme.palette.vellumElevated)
+        )
+      }
+    }
+  }
+
+  private func drawAuthenticMirrorGlint(
+    progress p: Double,
+    in ctx: inout GraphicsContext,
+    size: CGSize
+  ) {
+    let cx = size.width * 0.50
+    let cy = size.height * 0.48
+    let baseR = min(size.width, size.height) * 0.34
+    let glintColor =
+      isDarkBackdrop ? theme.palette.footlightMoteGold : theme.palette.brassGoldBright
+
+    for idx in 0..<8 {
+      let ang = (Double(idx) / 8.0) * .pi * 2.0 + p * 0.85
+      let r = baseR * CGFloat(0.84 + 0.22 * sin(p * 5.0 + Double(idx)))
+      let x = cx + cos(ang) * r
+      let y = cy + sin(ang) * r * 0.78
+      let pulse = CGFloat(0.55 + 0.55 * abs(sin(p * 7.2 + Double(idx) * 0.9)))
+      let sr: CGFloat = (idx.isMultiple(of: 2) ? 13.0 : 8.5) * pulse
+
+      var star = Path()
+      for i in 0..<8 {
+        let a = (Double(i) / 8.0) * .pi * 2.0
+        let rad = i.isMultiple(of: 2) ? sr : sr * 0.30
+        let pt = CGPoint(x: x + cos(a) * rad, y: y + sin(a) * rad)
+        if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+      }
+      star.closeSubpath()
+      ctx.fill(star, with: .color(glintColor))
+      ctx.stroke(star, with: .color(theme.palette.inkPrimary), lineWidth: 1.4)
+    }
   }
 }

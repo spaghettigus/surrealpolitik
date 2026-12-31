@@ -62,10 +62,12 @@ public struct CustomizerView: View {
   @State private var isShowingCurtainMixer: Bool = false
   @State private var previewLockedSignStyleId: String?
 
-  // Inline Candidate Ink Mixer state (integer Hue / Richness / Tone clamped via TintGamut)
+  // Inline Option A Custom Ink Wheel + Tone & Shading state (clamped via TintGamut)
   @State private var mixerHue: Double = 220
-  @State private var mixerSaturation: Double = 72
+  @State private var mixerWheelRadius: Double = 78
   @State private var mixerLightness: Double = 50
+  @State private var mixerShadingHue: Double = 340
+  @State private var mixerShadingAuto: Bool = true
 
   // Inline Curtain Ink Mixer state (WCAG AAA >= 7.0:1 bimodal gamut clamped via TintGamut)
   @State private var curtainHue: Double = 160
@@ -138,16 +140,38 @@ public struct CustomizerView: View {
             .lineLimit(1)
             .accessibilityAddTraits(.isHeader)
         } trailing: {
-          Button {
-            model.cycleCustomizerPreviewPose()
+          Menu {
+            Section("1-Tap Archetypes (Free)") {
+              ForEach(CandidateLook.archetypePresets) { preset in
+                Button {
+                  previewLockedSignStyleId = nil
+                  isShowingColorMixer = false
+                  model.applyArchetypePreset(preset)
+                  syncMixerFromSelectedSlot()
+                } label: {
+                  Text(preset.displayName)
+                }
+                .accessibilityIdentifier("customizer.preset.\(preset.id)")
+              }
+            }
+            Divider()
+            Button {
+              previewLockedSignStyleId = nil
+              isShowingColorMixer = false
+              model.randomizeUnhingedLook()
+              syncMixerFromSelectedSlot()
+            } label: {
+              Label("Unhinged Randomize!", systemImage: "dice")
+            }
+            .accessibilityIdentifier("customizer.preset.unhinged")
           } label: {
             HStack(spacing: 5) {
-              Text(model.customizerPreviewPose.rawValue.uppercased())
+              Text("PRESETS")
                 .font(theme.typography.jewelBadge)
                 .tracking(0.7)
                 .lineLimit(1)
                 .minimumScaleFactor(0.76)
-              Image(systemName: "arrow.trianglehead.2.clockwise")
+              Image(systemName: "chevron.down")
                 .font(.caption2.weight(.bold))
             }
             .foregroundStyle(theme.palette.inkPrimary)
@@ -156,9 +180,8 @@ public struct CustomizerView: View {
             .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
           }
           .buttonStyle(.plain)
-          .accessibilityIdentifier("customizer.poseCycleButton")
-          .accessibilityLabel(
-            "Stage pose: \(model.customizerPreviewPose.rawValue), tap to cycle")
+          .accessibilityIdentifier("customizer.presetsMenu")
+          .accessibilityLabel("Starter candidate presets and randomizer")
         }
         .zIndex(2)
 
@@ -242,6 +265,32 @@ public struct CustomizerView: View {
                   .padding(.trailing, isRegular ? 48 : (isCompactSE ? 14 : 20))
                   .padding(.bottom, isRegular ? 12 : 4)
                   .transition(.opacity)
+                } else {
+                  Button {
+                    model.cycleCustomizerPreviewPose()
+                  } label: {
+                    HStack(spacing: 5) {
+                      Text(model.customizerPreviewPose.rawValue.uppercased())
+                        .font(theme.typography.jewelBadge)
+                        .tracking(0.7)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.76)
+                      Image(systemName: "arrow.trianglehead.2.clockwise")
+                        .font(.caption2.weight(.bold))
+                    }
+                    .foregroundStyle(theme.palette.inkPrimary)
+                    .padding(.horizontal, 10)
+                    .frame(
+                      minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget
+                    )
+                    .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
+                  }
+                  .buttonStyle(.plain)
+                  .padding(.trailing, isRegular ? 24 : 12)
+                  .padding(.bottom, isRegular ? 10 : 6)
+                  .accessibilityIdentifier("customizer.poseCycleButton")
+                  .accessibilityLabel(
+                    "Stage pose: \(model.customizerPreviewPose.rawValue), tap to cycle")
                 }
               }
               .overlay(alignment: .top) {
@@ -303,6 +352,9 @@ public struct CustomizerView: View {
       {
         selectedSlot = firstLocked.slot
       }
+      #if DEBUG
+        applyDebugWardrobeLaunchOverrides()
+      #endif
       syncMixerFromSelectedSlot()
       syncCurtainMixerFromStage()
     }
@@ -413,10 +465,9 @@ public struct CustomizerView: View {
       let look = model.activeWardrobeLook
       let headLabel =
         CosmeticCatalog.item(slot: .head, id: look.head)?.shortLabel ?? look.head
-      let outfitLabel =
-        CosmeticCatalog.item(slot: .outfit, id: look.outfit)?.shortLabel ?? look.outfit
-      let slotName = LeagueViewModel.slotDisplayName(selectedSlot)
-      return "\(headLabel.uppercased()) · \(outfitLabel.uppercased()) · \(slotName.uppercased())"
+      let groupLabel = selectedSlot.group.title
+      let slotName = selectedSlot.displayName
+      return "\(headLabel.uppercased()) · \(groupLabel.uppercased()) · \(slotName.uppercased())"
     case .emotes:
       let emoteId = model.activeWardrobeLook.emoteValue(for: selectedEmoteSlot)
       let emoteLabel =
@@ -430,26 +481,19 @@ public struct CustomizerView: View {
     }
   }
 
-  // MARK: - Option A Bottom Front-Page Gazette Ledger Tray
+  // MARK: - Clean 2-State Option A Front-Page Gazette Ledger Tray (Single Bottom Tab Bar)
 
   private func wardrobeSheet(isCompactSE: Bool, isRegular: Bool) -> some View {
     VStack(alignment: .leading, spacing: isCompactSE ? 8 : 10) {
-      sectionSwitchRow
-      GazettePanelChrome.doubleRule(theme: theme)
-
       switch selectedSection {
       case .candidate:
-        if isRegular {
-          slotTabsStrip
+        if isShowingColorMixer {
+          customInkDrawerContent(isCompactSE: isCompactSE, isRegular: isRegular)
         } else {
           compactSlotStepperRow
-        }
-        if isShowingColorMixer {
-          customInkMixerTray(isCompactSE: isCompactSE, isRegular: isRegular)
-        } else {
           itemTrayGrid(isCompactSE: isCompactSE, isRegular: isRegular)
+          slotColorSwatchesRow(isCompactSE: isCompactSE)
         }
-        slotColorSwatchesRow(isCompactSE: isCompactSE)
       case .emotes:
         emoteTabsStrip
         emoteTrayGrid(isCompactSE: isCompactSE, isRegular: isRegular)
@@ -458,27 +502,32 @@ public struct CustomizerView: View {
         stageSectionStepperRow
         stagePreviewTray(isCompactSE: isCompactSE, isRegular: isRegular)
       }
+
+      GazettePanelChrome.doubleRule(theme: theme)
+      sectionSwitchRow
     }
     .padding(.horizontal, 16)
     .padding(.top, isCompactSE ? 10 : 12)
-    .padding(.bottom, isCompactSE ? 10 : 12)
+    .padding(.bottom, isCompactSE ? 8 : 10)
     .frame(maxWidth: .infinity)
     .editorialPaperSheet()
   }
 
-  /// Compact Gazette dropdown + `◀ / ▶` stepper for the 9 Candidate slots on iPhone widths.
+  /// Grouped Gazette dropdown + `◀ / ▶` stepper for all 13 Candidate slots (`Face` & `Body` sections).
   private var compactSlotStepperRow: some View {
     let slots = CandidatePartSlot.wearableSlots
     let currentIndex = slots.firstIndex(of: selectedSlot) ?? 0
     let lockedSlots = Set(model.previewedLockedPassItems.map(\.slot))
     let hasLockedPreview = lockedSlots.contains(selectedSlot)
     let customRGB = model.activeWardrobeLook.tintRGB(for: selectedSlot)
-    let slotName = LeagueViewModel.slotDisplayName(selectedSlot).uppercased()
+    let groupName = selectedSlot.group.title.uppercased()
+    let slotName = selectedSlot.displayName.uppercased()
 
     return HStack(spacing: 6) {
       Button {
         let prevIndex = (currentIndex - 1 + slots.count) % slots.count
         selectedSlot = slots[prevIndex]
+        isShowingColorMixer = false
       } label: {
         Image(systemName: "chevron.left")
           .font(.caption.weight(.bold))
@@ -491,17 +540,35 @@ public struct CustomizerView: View {
       .accessibilityLabel("Previous candidate slot")
 
       Menu {
-        ForEach(slots, id: \.self) { slot in
-          Button {
-            selectedSlot = slot
-          } label: {
-            if slot == selectedSlot {
-              Label(LeagueViewModel.slotDisplayName(slot), systemImage: "checkmark")
-            } else {
-              Text(LeagueViewModel.slotDisplayName(slot))
+        Section("Face") {
+          ForEach(CandidatePartSlot.faceSlots, id: \.self) { slot in
+            Button {
+              selectedSlot = slot
+              isShowingColorMixer = false
+            } label: {
+              if slot == selectedSlot {
+                Label(slot.displayName, systemImage: "checkmark")
+              } else {
+                Text(slot.displayName)
+              }
             }
+            .accessibilityIdentifier("customizer.slot.\(slot.rawValue)")
           }
-          .accessibilityIdentifier("customizer.slot.\(slot.rawValue)")
+        }
+        Section("Body") {
+          ForEach(CandidatePartSlot.bodySlots, id: \.self) { slot in
+            Button {
+              selectedSlot = slot
+              isShowingColorMixer = false
+            } label: {
+              if slot == selectedSlot {
+                Label(slot.displayName, systemImage: "checkmark")
+              } else {
+                Text(slot.displayName)
+              }
+            }
+            .accessibilityIdentifier("customizer.slot.\(slot.rawValue)")
+          }
         }
       } label: {
         HStack(spacing: 6) {
@@ -515,7 +582,7 @@ public struct CustomizerView: View {
               .accessibilityHidden(true)
           }
 
-          Text("\(slotName) (\(currentIndex + 1)/\(slots.count))")
+          Text("\(groupName) · \(slotName)")
             .font(.system(.caption, design: .serif, weight: .bold))
             .tracking(0.8)
             .foregroundStyle(theme.palette.controlSelectedTabInk)
@@ -544,12 +611,13 @@ public struct CustomizerView: View {
       .buttonStyle(.plain)
       .accessibilityIdentifier("customizer.slotPicker")
       .accessibilityLabel(
-        "\(slotTabAccessibilityLabel(selectedSlot, hasLockedPreview: hasLockedPreview, customRGB: customRGB)), slot \(currentIndex + 1) of \(slots.count)"
+        "\(slotTabAccessibilityLabel(selectedSlot, hasLockedPreview: hasLockedPreview, customRGB: customRGB)), \(groupName.lowercased()) slot \(currentIndex + 1) of \(slots.count)"
       )
 
       Button {
         let nextIndex = (currentIndex + 1) % slots.count
         selectedSlot = slots[nextIndex]
+        isShowingColorMixer = false
       } label: {
         Image(systemName: "chevron.right")
           .font(.caption.weight(.bold))
@@ -604,120 +672,43 @@ public struct CustomizerView: View {
     .dynamicTypeSize(...DynamicTypeSize.large)
   }
 
-  // MARK: - Candidate 9-Slot Strip, Item Tray & Inline Custom Ink Mixer
-
-  private var slotTabsStrip: some View {
-    let lockedSlots = Set(model.previewedLockedPassItems.map(\.slot))
-
-    return ScrollViewReader { scrollProxy in
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 6) {
-          ForEach(CandidatePartSlot.wearableSlots, id: \.self) { slot in
-            let isSelected = selectedSlot == slot
-            let hasLockedPreview = lockedSlots.contains(slot)
-            let customRGB = model.activeWardrobeLook.tintRGB(for: slot)
-
-            Button {
-              selectedSlot = slot
-            } label: {
-              HStack(spacing: 5) {
-                Text(LeagueViewModel.slotDisplayName(slot).uppercased())
-                  .font(theme.typography.jewelBadge)
-                  .tracking(0.6)
-                  .foregroundStyle(
-                    isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
-                  )
-                  .lineLimit(1)
-
-                if let customRGB {
-                  Circle()
-                    .fill(theme.palette.color(forRGB: customRGB))
-                    .frame(width: 8, height: 8)
-                    .overlay(
-                      Circle().stroke(
-                        isSelected
-                          ? theme.palette.controlSelectedTabInk : theme.palette.hairline,
-                        lineWidth: 1
-                      )
-                    )
-                    .accessibilityHidden(true)
-                }
-              }
-              .padding(.horizontal, 12)
-              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-              .background {
-                GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: isSelected)
-              }
-              .overlay(alignment: .topTrailing) {
-                if hasLockedPreview {
-                  Circle()
-                    .fill(theme.palette.youGold)
-                    .frame(width: 8, height: 8)
-                    .overlay(Circle().stroke(theme.palette.vellumElevated, lineWidth: 1.5))
-                    .offset(x: -3, y: 3)
-                }
-              }
-            }
-            .buttonStyle(.plain)
-            .id(slot)
-            .accessibilityIdentifier("customizer.slot.\(slot.rawValue)")
-            .accessibilityLabel(
-              slotTabAccessibilityLabel(
-                slot, hasLockedPreview: hasLockedPreview, customRGB: customRGB)
-            )
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-          }
-        }
-        .padding(.vertical, 2)
-        .padding(.trailing, 24)
-      }
-      .onAppear {
-        scrollProxy.scrollTo(selectedSlot, anchor: .center)
-      }
-      .onChange(of: selectedSlot) { _, newSlot in
-        if reduceMotion {
-          scrollProxy.scrollTo(newSlot, anchor: .center)
-        } else {
-          withAnimation(.easeInOut(duration: 0.18)) {
-            scrollProxy.scrollTo(newSlot, anchor: .center)
-          }
-        }
-      }
-    }
-    .overlay(alignment: .trailing) {
-      LinearGradient(
-        colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
-        startPoint: .leading,
-        endPoint: .trailing
-      )
-      .frame(width: 28)
-      .allowsHitTesting(false)
-    }
-    .dynamicTypeSize(...DynamicTypeSize.large)
-  }
+  // MARK: - Candidate Item Grid, In-Place Custom Ink Drawer & 3-Default Palette Strip
 
   private func itemTrayGrid(isCompactSE: Bool, isRegular: Bool) -> some View {
     let items = CosmeticCatalog.items(for: selectedSlot)
     let activeValue = model.activeWardrobeLook.value(for: selectedSlot)
     let columnCount = isRegular ? 4 : 3
     let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: columnCount)
-    let trayHeight: CGFloat = isCompactSE ? 118 : 124
+    let trayHeight: CGFloat = isRegular ? 174 : (isCompactSE ? 136 : 156)
+    let isMouthHiddenByBeak =
+      selectedSlot == .mouth && CosmeticCatalog.isFullBeak(noseId: model.activeWardrobeLook.nose)
 
-    return ScrollView {
-      LazyVGrid(columns: columns, spacing: 6) {
-        ForEach(items, id: \.id) { item in
-          let isSelected = activeValue == item.id
-          itemTile(item: item, isSelected: isSelected)
-        }
+    return VStack(spacing: 4) {
+      if isMouthHiddenByBeak {
+        Text("Full Beak active: switch Nose to mix standalone Mouths")
+          .font(.caption2.weight(.semibold))
+          .foregroundStyle(theme.palette.youGoldDeep)
+          .lineLimit(1)
+          .minimumScaleFactor(0.75)
+          .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .padding(.vertical, 2)
+
+      ScrollView {
+        LazyVGrid(columns: columns, spacing: 6) {
+          ForEach(items, id: \.id) { item in
+            let isSelected = activeValue == item.id
+            itemTile(item: item, isSelected: isSelected, isCompactSE: isCompactSE)
+          }
+        }
+        .padding(.vertical, 2)
+      }
     }
     .frame(height: trayHeight)
     .scrollIndicators(.visible)
     .accessibilityIdentifier("customizer.itemGrid.\(selectedSlot.rawValue)")
   }
 
-  private func itemTile(item: CosmeticItem, isSelected: Bool) -> some View {
+  private func itemTile(item: CosmeticItem, isSelected: Bool, isCompactSE: Bool) -> some View {
     let badgeText: String? =
       if item.unlock.isFreeBase {
         nil
@@ -729,33 +720,26 @@ public struct CustomizerView: View {
         "PASS"
       }
 
-    let slotTintRGB = model.activeWardrobeLook.tintRGB(for: item.slot)
+    let thumbSize: CGFloat = isCompactSE ? 34 : 40
+    let tileHeight: CGFloat = isCompactSE ? 62 : 70
 
     return Button {
       model.selectPart(item.id, for: item.slot)
+      syncMixerFromSelectedSlot()
     } label: {
-      VStack(spacing: 2) {
+      VStack(spacing: 3) {
+        WardrobePartThumbnailView(slot: item.slot, itemId: item.id, size: thumbSize)
+
         Text(item.shortLabel)
           .font(theme.typography.sliceMeta)
           .foregroundStyle(isSelected ? theme.palette.inkPrimary : theme.palette.inkSecondary)
           .lineLimit(1)
-          .minimumScaleFactor(0.74)
-
-        if item.supportsCustomColor {
-          Circle()
-            .fill(
-              slotTintRGB.map { theme.palette.color(forRGB: $0) }
-                ?? theme.palette.accessoryColor(for: model.activeWardrobeLook.silkColor)
-            )
-            .frame(width: 6, height: 6)
-            .overlay(Circle().stroke(theme.palette.hairline, lineWidth: 0.5))
-            .accessibilityHidden(true)
-        }
+          .minimumScaleFactor(0.72)
       }
-      .padding(.horizontal, 8)
-      .padding(.top, badgeText != nil ? 12 : 4)
-      .padding(.bottom, 4)
-      .frame(maxWidth: .infinity, minHeight: 54)
+      .padding(.horizontal, 6)
+      .padding(.top, badgeText != nil ? 10 : 5)
+      .padding(.bottom, 5)
+      .frame(maxWidth: .infinity, minHeight: tileHeight)
       .background {
         GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isSelected)
       }
@@ -773,33 +757,35 @@ public struct CustomizerView: View {
     .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 
-  /// Inline Custom Ink Mixer — swaps into the exact item-tray height (zero layout jump!).
-  private func customInkMixerTray(isCompactSE: Bool, isRegular: Bool) -> some View {
-    let trayHeight: CGFloat = isCompactSE ? 118 : 124
-    let liveRGB = TintGamut.clampedRGB(
-      hueDegrees: Int(mixerHue.rounded()),
-      saturationPercent: Int(mixerSaturation.rounded()),
-      lightnessPercent: Int(mixerLightness.rounded())
+  /// State 2 In-Place Custom Ink Drawer (replaces Slot Stepper + Part Grid in the exact same
+  /// vertical height so the live 1920s theater stage never jumps!).
+  private func customInkDrawerContent(isCompactSE: Bool, isRegular: Bool) -> some View {
+    let liveBaseRGB = TintGamut.clampedWheelRGB(
+      angleDegrees: Int(mixerHue.rounded()),
+      radiusPercent: Int(mixerWheelRadius.rounded()),
+      tonePercent: Int(mixerLightness.rounded())
     )
-    let slotName = LeagueViewModel.slotDisplayName(selectedSlot)
+    let liveShadeRGB =
+      mixerShadingAuto
+      ? TintGamut.harmonizedShadingRGB(forBaseRGB: liveBaseRGB)
+      : TintGamut.clampedRGB(
+        hueDegrees: Int(mixerShadingHue.rounded()),
+        saturationPercent: 72,
+        lightnessPercent: 40
+      )
+    let slotName = selectedSlot.displayName.uppercased()
+    let wheelSize: CGFloat = isRegular ? 114 : (isCompactSE ? 88 : 100)
+    let deckHeight: CGFloat = isRegular ? 174 : (isCompactSE ? 136 : 156)
 
-    return VStack(spacing: isCompactSE ? 6 : 8) {
+    return VStack(alignment: .leading, spacing: isCompactSE ? 8 : 10) {
+      // 1. Drawer Header Bar (`CUSTOM INK · SLOT` + Reset + Done)
       HStack(spacing: 8) {
-        Circle()
-          .fill(theme.palette.color(forRGB: liveRGB))
-          .frame(width: 24, height: 24)
-          .overlay(Circle().stroke(theme.palette.hudEspresso, lineWidth: 1.5))
-
-        VStack(alignment: .leading, spacing: 1) {
-          Text("\(slotName) Custom Ink · \(TintGamut.hexString(for: liveRGB))")
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-          Text("Ink-guarded palette keeps linework crisp")
-            .font(.caption2)
-            .foregroundStyle(theme.palette.inkSecondary)
-            .lineLimit(1)
-        }
+        Text("CUSTOM INK · \(slotName)")
+          .font(.system(.caption, design: .serif, weight: .bold))
+          .tracking(0.8)
+          .foregroundStyle(theme.palette.inkOnDark)
+          .lineLimit(1)
+          .minimumScaleFactor(0.76)
 
         Spacer(minLength: 4)
 
@@ -808,13 +794,11 @@ public struct CustomizerView: View {
             model.clearAllSlotColors()
             syncMixerFromSelectedSlot()
           } label: {
-            Text("RESET ALL")
+            Text("RESET")
               .font(theme.typography.jewelBadge)
               .tracking(0.6)
-              .foregroundStyle(theme.palette.inkSecondary)
+              .foregroundStyle(theme.palette.inkOnDark.opacity(0.9))
               .padding(.horizontal, 8)
-              .padding(.vertical, 6)
-              .background { GazettePanelChrome.secondaryButtonBackground(theme: theme) }
               .frame(minHeight: theme.metrics.minTapTarget)
               .contentShape(Rectangle())
           }
@@ -825,239 +809,299 @@ public struct CustomizerView: View {
         Button {
           isShowingColorMixer = false
         } label: {
-          Text("ITEMS")
+          Text("DONE")
             .font(theme.typography.jewelBadge)
             .tracking(0.7)
-            .foregroundStyle(theme.palette.inkOnDark)
-            .padding(.horizontal, 10)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
+            .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
             .frame(minHeight: theme.metrics.minTapTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("customizer.mixer.doneButton")
       }
+      .padding(.horizontal, 12)
+      .frame(height: theme.metrics.minTapTarget)
+      .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
 
-      HStack(spacing: 8) {
-        Text("HUE")
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkSecondary)
-          .frame(width: 34, alignment: .leading)
-        Slider(
-          value: Binding(
-            get: { mixerHue },
-            set: { newValue in
-              mixerHue = newValue
-              applyMixerColor()
+      // 2. Same 4-Chip Palette Strip right at top so 1 tap bounces back to any Artist Default!
+      slotColorSwatchesRow(isCompactSE: isCompactSE)
+
+      // 3. Balanced Option A Deck: Archival Hue Wheel (left) + Tone & Shading Sliders (right)
+      HStack(alignment: .center, spacing: isCompactSE ? 10 : 14) {
+        VStack(spacing: 4) {
+          ArchivalColorWheel(
+            hueDegrees: $mixerHue,
+            radiusPercent: $mixerWheelRadius,
+            tonePercent: mixerLightness,
+            liveRGB: liveBaseRGB,
+            diameter: wheelSize,
+            slotName: selectedSlot.displayName,
+            onChanged: { applyMixerColor() }
+          )
+          Text("BASE HUE")
+            .font(theme.typography.jewelBadge)
+            .foregroundStyle(theme.palette.inkSecondary)
+            .lineLimit(1)
+        }
+
+        VStack(alignment: .leading, spacing: isCompactSE ? 6 : 10) {
+          // Tone slider (clamped archival gamut)
+          VStack(alignment: .leading, spacing: 2) {
+            HStack {
+              Text("TONE")
+                .font(theme.typography.jewelBadge)
+                .foregroundStyle(theme.palette.inkPrimary)
+              Spacer()
+              Text(TintGamut.hexString(for: liveBaseRGB))
+                .font(theme.typography.jewelBadge)
+                .foregroundStyle(theme.palette.inkSecondary)
             }
-          ),
-          in: 0...359,
-          step: 1
-        )
-        .tint(theme.palette.color(forRGB: liveRGB))
-        .accessibilityIdentifier("customizer.mixer.hueSlider")
-        .accessibilityLabel("\(slotName) ink hue")
-        .accessibilityValue(
-          "\(Int(mixerHue.rounded())) degrees, \(TintGamut.hexString(for: liveRGB))")
-      }
+            Slider(
+              value: Binding(
+                get: { mixerLightness },
+                set: { newValue in
+                  mixerLightness = newValue
+                  applyMixerColor()
+                }
+              ),
+              in: 28...76,
+              step: 1
+            )
+            .tint(theme.palette.color(forRGB: liveBaseRGB))
+            .accessibilityIdentifier("customizer.mixer.toneSlider")
+            .accessibilityLabel("\(selectedSlot.displayName) ink tone")
+            .accessibilityValue("\(Int(mixerLightness.rounded())) percent")
+          }
 
-      HStack(spacing: 10) {
-        HStack(spacing: 6) {
-          Text("TONE")
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.inkSecondary)
-          Slider(
-            value: Binding(
-              get: { mixerLightness },
-              set: { newValue in
-                mixerLightness = newValue
-                applyMixerColor()
+          // Shading & Trim slider + AUTO toggle pill
+          VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+              Text("SHADING")
+                .font(theme.typography.jewelBadge)
+                .foregroundStyle(theme.palette.inkPrimary)
+                .lineLimit(1)
+              Spacer()
+              Button {
+                mixerShadingAuto.toggle()
+                if mixerShadingAuto {
+                  model.selectSlotShadingColor(nil, for: selectedSlot)
+                } else {
+                  applyShadingColor()
+                }
+              } label: {
+                Text(mixerShadingAuto ? "AUTO: ON" : "CUSTOM")
+                  .font(theme.typography.jewelBadge)
+                  .tracking(0.5)
+                  .foregroundStyle(
+                    mixerShadingAuto ? theme.palette.youGoldDeep : theme.palette.inkOnDark
+                  )
+                  .padding(.horizontal, 7)
+                  .padding(.vertical, 2)
+                  .background(
+                    mixerShadingAuto
+                      ? theme.palette.youGoldSurface : theme.palette.hudEspresso,
+                    in: GazettePanelChrome.ledgerShape
+                  )
+                  .overlay(
+                    GazettePanelChrome.ledgerShape
+                      .stroke(theme.palette.youGold.opacity(0.75), lineWidth: 0.9)
+                  )
               }
-            ),
-            in: 28...76,
-            step: 1
-          )
-          .tint(theme.palette.hudEspresso)
-          .accessibilityIdentifier("customizer.mixer.toneSlider")
-          .accessibilityLabel("\(slotName) ink tone")
-          .accessibilityValue("\(Int(mixerLightness.rounded())) percent")
-        }
+              .buttonStyle(.plain)
+              .accessibilityIdentifier("customizer.mixer.shadingAutoButton")
+              .accessibilityLabel(
+                mixerShadingAuto
+                  ? "Automatic shading harmony enabled, tap to customize"
+                  : "Custom shading enabled, tap to restore automatic harmony")
+            }
 
-        HStack(spacing: 6) {
-          Text("VIVID")
-            .font(theme.typography.jewelBadge)
-            .foregroundStyle(theme.palette.inkSecondary)
-          Slider(
-            value: Binding(
-              get: { mixerSaturation },
-              set: { newValue in
-                mixerSaturation = newValue
-                applyMixerColor()
-              }
-            ),
-            in: 15...92,
-            step: 1
-          )
-          .tint(theme.palette.color(forRGB: liveRGB))
-          .accessibilityIdentifier("customizer.mixer.vividSlider")
-          .accessibilityLabel("\(slotName) ink vividness")
-          .accessibilityValue("\(Int(mixerSaturation.rounded())) percent")
+            Slider(
+              value: Binding(
+                get: { mixerShadingHue },
+                set: { newValue in
+                  mixerShadingHue = newValue
+                  mixerShadingAuto = false
+                  applyShadingColor()
+                }
+              ),
+              in: 0...359,
+              step: 1
+            )
+            .tint(theme.palette.color(forRGB: liveShadeRGB))
+            .accessibilityIdentifier("customizer.mixer.shadingSlider")
+            .accessibilityLabel("\(selectedSlot.displayName) shading and trim tint")
+            .accessibilityValue(
+              mixerShadingAuto
+                ? "Auto harmonized"
+                : "\(Int(mixerShadingHue.rounded())) degrees, \(TintGamut.hexString(for: liveShadeRGB))"
+            )
+          }
         }
+        .frame(maxWidth: .infinity)
       }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 8)
+      .frame(height: deckHeight)
+      .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+      .overlay(
+        GazettePanelChrome.ledgerShape
+          .stroke(
+            theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.36 : 0.45),
+            lineWidth: 1.2
+          )
+      )
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 8)
-    .frame(height: trayHeight)
-    .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
-    .overlay(
-      GazettePanelChrome.ledgerShape
-        .stroke(
-          theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.36 : 0.45),
-          lineWidth: 1.2
-        )
-    )
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("customizer.colorMixerTray")
   }
 
-  /// Per-element custom color strip (always available on every wearable slot!).
+  /// Slim 1-Row Inline Ink Palette Strip: 3 Curated Artist Defaults (+ Match Head on ears/nose)
+  /// plus 1 `Custom ▶` chip that opens the in-place Option A Hue Wheel & Shading drawer.
   private func slotColorSwatchesRow(isCompactSE: Bool) -> some View {
-    let activeRGB = model.activeWardrobeLook.tintRGB(for: selectedSlot)
-    let swatchSize: CGFloat = isCompactSE ? 28 : 30
-    let slotShort = LeagueViewModel.slotDisplayName(selectedSlot).uppercased()
+    let look = model.activeWardrobeLook
+    let activeItemId = look.value(for: selectedSlot)
+    let presets = CosmeticCatalog.defaultPalettes(
+      for: selectedSlot,
+      itemId: activeItemId,
+      headId: look.head,
+      headCustomRGB: look.tintRGB(for: .head)
+    )
+    let activePrimary = look.tintRGB(for: selectedSlot)
+    let activeShading = look.shadingTintRGB(for: selectedSlot)
+    let matchedPresetId = presets.first { preset in
+      preset.primaryRGB == activePrimary && preset.shadingRGB == activeShading
+    }?.id
+    let isCustomActive =
+      isShowingColorMixer
+      || (matchedPresetId == nil && (activePrimary != nil || activeShading != nil))
+    let rowHeight: CGFloat = isCompactSE ? 48 : 52
 
-    return HStack(spacing: 6) {
-      Text(slotShort)
-        .font(theme.typography.jewelBadge)
-        .foregroundStyle(theme.palette.inkSecondary)
-        .lineLimit(1)
-        .frame(minWidth: 44, alignment: .leading)
-
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: isCompactSE ? 2 : 4) {
-          // 1. Original (Artist's Authored Palette)
-          Button {
-            model.selectSlotColor(nil, for: selectedSlot)
-            isShowingColorMixer = false
-          } label: {
-            ZStack {
-              Circle()
-                .fill(theme.palette.vellumElevated)
-                .frame(width: swatchSize, height: swatchSize)
-              Image(systemName: "arrow.uturn.backward")
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(theme.palette.inkPrimary)
+    return Group {
+      if presets.isEmpty {
+        HStack(spacing: 6) {
+          Image(systemName: "paintbrush.pointed")
+            .font(.caption2)
+            .foregroundStyle(theme.palette.inkSecondary)
+            .accessibilityHidden(true)
+          Text(
+            selectedSlot == .eyes
+              ? "1920s archival eyes preserve hand-inked parchment sclera"
+              : "Equip an item above to unlock its 3 artist defaults + custom ink"
+          )
+          .font(.caption2)
+          .foregroundStyle(theme.palette.inkSecondary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.76)
+          Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
+        .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+        .overlay(GazettePanelChrome.ledgerShape.stroke(theme.palette.hairline, lineWidth: 1))
+      } else {
+        HStack(spacing: 6) {
+          ForEach(presets) { preset in
+            let isSelected = !isShowingColorMixer && matchedPresetId == preset.id
+            Button {
+              model.selectSlotPalette(preset, for: selectedSlot)
+              isShowingColorMixer = false
+              syncMixerFromSelectedSlot()
+            } label: {
+              VStack(spacing: 3) {
+                Circle()
+                  .fill(theme.palette.color(forRGB: preset.previewRGB))
+                  .frame(width: 18, height: 18)
+                  .overlay(
+                    Circle().stroke(
+                      isSelected ? theme.palette.inkPrimary : theme.palette.hairline,
+                      lineWidth: isSelected ? 2 : 1
+                    )
+                  )
+                Text(preset.shortLabel)
+                  .font(theme.typography.jewelBadge)
+                  .foregroundStyle(
+                    isSelected ? theme.palette.inkPrimary : theme.palette.inkSecondary
+                  )
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.72)
+              }
+              .padding(.horizontal, 4)
+              .frame(maxWidth: .infinity, minHeight: rowHeight)
+              .background {
+                GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isSelected)
+              }
             }
-            .overlay {
-              Circle().stroke(
-                activeRGB == nil ? theme.palette.hudEspresso : theme.palette.hairline,
-                lineWidth: activeRGB == nil ? 2.4 : 1
-              )
-            }
-            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("customizer.color.\(preset.id)")
+            .accessibilityLabel(
+              "\(preset.shortLabel) default palette for \(selectedSlot.displayName)"
+            )
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
           }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("customizer.color.original")
-          .accessibilityLabel("Original \(slotShort.lowercased()) color")
-          .accessibilityAddTraits(activeRGB == nil ? .isSelected : [])
 
-          // 2. Inline Custom Ink Mixer Toggle
+          // 4th Chip: Custom Ink (opens Option A Wheel + Tone & Shading in-place!)
           Button {
             isShowingColorMixer.toggle()
             if isShowingColorMixer {
               syncMixerFromSelectedSlot()
-              if activeRGB == nil {
+              if activePrimary == nil {
                 applyMixerColor()
               }
             }
           } label: {
-            ZStack {
+            let previewRGB =
+              activePrimary
+              ?? TintGamut.clampedWheelRGB(
+                angleDegrees: Int(mixerHue.rounded()),
+                radiusPercent: Int(mixerWheelRadius.rounded()),
+                tonePercent: Int(mixerLightness.rounded())
+              )
+            VStack(spacing: 3) {
               Circle()
-                .fill(
-                  AngularGradient(
-                    colors: [
-                      theme.palette.color(forRGB: 0xD93829),
-                      theme.palette.color(forRGB: 0xD49A2A),
-                      theme.palette.color(forRGB: 0x96B82E),
-                      theme.palette.color(forRGB: 0x1FA3A8),
-                      theme.palette.color(forRGB: 0x2855C7),
-                      theme.palette.color(forRGB: 0xCF387A),
-                      theme.palette.color(forRGB: 0xD93829),
-                    ],
-                    center: .center
+                .fill(theme.palette.color(forRGB: previewRGB))
+                .frame(width: 18, height: 18)
+                .overlay(
+                  Circle().stroke(
+                    isCustomActive ? theme.palette.youGold : theme.palette.inkPrimary,
+                    lineWidth: 2
                   )
                 )
-                .frame(width: swatchSize, height: swatchSize)
-              Circle()
-                .fill(theme.palette.vellumElevated)
-                .frame(width: swatchSize * 0.56, height: swatchSize * 0.56)
-              Image(systemName: "slider.horizontal.3")
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(theme.palette.inkPrimary)
+              HStack(spacing: 2) {
+                Text("Custom")
+                  .font(theme.typography.jewelBadge)
+                  .foregroundStyle(
+                    isCustomActive
+                      ? theme.palette.controlSelectedTabInk : theme.palette.inkPrimary
+                  )
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.72)
+                if !isShowingColorMixer {
+                  Image(systemName: "chevron.right")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(
+                      isCustomActive
+                        ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
+                    )
+                }
+              }
             }
-            .overlay {
-              Circle().stroke(
-                isShowingColorMixer ? theme.palette.hudEspresso : theme.palette.hairline,
-                lineWidth: isShowingColorMixer ? 2.4 : 1
-              )
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: rowHeight)
+            .background {
+              GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: isCustomActive)
             }
-            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("customizer.color.mixButton")
-          .accessibilityLabel("Mix custom ink color for \(slotShort.lowercased())")
-          .accessibilityAddTraits(isShowingColorMixer ? .isSelected : [])
-
-          // 3. Curated Editorial + Surrealist Swatches
-          ForEach(CandidateColorSwatch.curatedSwatches) { swatch in
-            let isSelected = activeRGB == swatch.rgb
-            Button {
-              model.selectSlotColor(swatch.rgb, for: selectedSlot)
-              if let silkMatch = AccessoryPalette(rawValue: swatch.id) {
-                model.selectSilkColor(silkMatch.rawValue)
-              }
-              syncMixerFromSelectedSlot()
-            } label: {
-              Circle()
-                .fill(theme.palette.color(forRGB: swatch.rgb))
-                .frame(width: swatchSize, height: swatchSize)
-                .overlay {
-                  Circle().stroke(
-                    isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
-                    lineWidth: isSelected ? 2.5 : 1
-                  )
-                }
-                .overlay {
-                  if isSelected {
-                    Image(systemName: "checkmark")
-                      .font(.caption2.weight(.bold))
-                      .foregroundStyle(theme.palette.contrastingInk(forRGB: swatch.rgb))
-                  }
-                }
-                .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("customizer.color.\(swatch.id)")
-            .accessibilityLabel("\(swatch.displayName) color for \(slotShort.lowercased())")
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-          }
+          .accessibilityLabel("Custom ink wheel and shading for \(selectedSlot.displayName)")
+          .accessibilityAddTraits(isCustomActive ? .isSelected : [])
         }
-        .padding(.trailing, 18)
-      }
-      .overlay(alignment: .trailing) {
-        LinearGradient(
-          colors: [theme.palette.vellumSheet.opacity(0), theme.palette.vellumSheet],
-          startPoint: .leading,
-          endPoint: .trailing
-        )
-        .frame(width: 22)
-        .allowsHitTesting(false)
       }
     }
+    .dynamicTypeSize(...DynamicTypeSize.large)
   }
 
   // MARK: - Emotes Section (Celebrations, Reactions, Dances)
@@ -1951,23 +1995,45 @@ public struct CustomizerView: View {
   // MARK: - Helpers
 
   private func syncMixerFromSelectedSlot() {
+    let look = model.activeWardrobeLook
     let rgb =
-      model.activeWardrobeLook.tintRGB(for: selectedSlot)
-      ?? AccessoryPalette(rawValue: model.activeWardrobeLook.silkColor)?.rgb
-      ?? 0x2855C7
+      look.tintRGB(for: selectedSlot)
+      ?? CosmeticCatalog.nativeHeadSkinRGB(for: look.head)
     let hsl = TintGamut.hsl(of: rgb)
     mixerHue = Double(hsl.hue)
-    mixerSaturation = Double(max(15, min(92, hsl.saturation)))
+    mixerWheelRadius = Double(max(12, min(100, (max(0, hsl.saturation - 16) * 100) / 76)))
     mixerLightness = Double(max(28, min(76, hsl.lightness)))
+    if let shadeRGB = look.shadingTintRGB(for: selectedSlot) {
+      mixerShadingAuto = false
+      mixerShadingHue = Double(TintGamut.hsl(of: shadeRGB).hue)
+    } else {
+      mixerShadingAuto = true
+      mixerShadingHue = Double(
+        TintGamut.hsl(of: TintGamut.harmonizedShadingRGB(forBaseRGB: rgb)).hue)
+    }
   }
 
   private func applyMixerColor() {
-    let rgb = TintGamut.clampedRGB(
-      hueDegrees: Int(mixerHue.rounded()),
-      saturationPercent: Int(mixerSaturation.rounded()),
-      lightnessPercent: Int(mixerLightness.rounded())
+    let rgb = TintGamut.clampedWheelRGB(
+      angleDegrees: Int(mixerHue.rounded()),
+      radiusPercent: Int(mixerWheelRadius.rounded()),
+      tonePercent: Int(mixerLightness.rounded())
     )
     model.selectSlotColor(rgb, for: selectedSlot)
+    if mixerShadingAuto {
+      model.selectSlotShadingColor(nil, for: selectedSlot)
+      mixerShadingHue = Double(
+        TintGamut.hsl(of: TintGamut.harmonizedShadingRGB(forBaseRGB: rgb)).hue)
+    }
+  }
+
+  private func applyShadingColor() {
+    let shadeRGB = TintGamut.clampedRGB(
+      hueDegrees: Int(mixerShadingHue.rounded()),
+      saturationPercent: 72,
+      lightnessPercent: 40
+    )
+    model.selectSlotShadingColor(shadeRGB, for: selectedSlot)
   }
 
   private func syncCurtainMixerFromStage() {
@@ -2084,6 +2150,40 @@ public struct CustomizerView: View {
     }
     return "Season Pass unlock preview"
   }
+
+  #if DEBUG
+    private func applyDebugWardrobeLaunchOverrides() {
+      let args = ProcessInfo.processInfo.arguments
+      var index = 0
+      while index < args.count {
+        let arg = args[index]
+        if arg == "--surrealpolitik-wardrobe-preset", index + 1 < args.count {
+          let presetId = args[index + 1]
+          if presetId == "unhinged_demo" {
+            model.randomizeUnhingedLook()
+          } else if let preset = CandidateLook.archetypePresets.first(where: { $0.id == presetId })
+          {
+            model.applyArchetypePreset(preset)
+          }
+          index += 2
+        } else if arg == "--surrealpolitik-wardrobe-slot", index + 1 < args.count {
+          if let slot = CandidatePartSlot(rawValue: args[index + 1]),
+            CandidatePartSlot.wearableSlots.contains(slot)
+          {
+            selectedSection = .candidate
+            selectedSlot = slot
+          }
+          index += 2
+        } else if arg == "--surrealpolitik-open-mixer" {
+          selectedSection = .candidate
+          isShowingColorMixer = true
+          index += 1
+        } else {
+          index += 1
+        }
+      }
+    }
+  #endif
 }
 
 /// Pure persistence guard ensuring an unowned `signStyleId` from a locked stage preset preview

@@ -20,9 +20,13 @@ public enum AccessoryPalette: String, CaseIterable, Codable, Hashable, Sendable 
   }
 }
 
-/// One customizable wearable or body slot on a candidate avatar (9 live slots + silk accent).
+/// One customizable wearable or body slot on a candidate avatar (13 live slots + silk accent).
 public enum CandidatePartSlot: String, CaseIterable, Codable, Hashable, Sendable {
   case head
+  case ears
+  case eyes
+  case nose
+  case mouth
   case arms
   case legs
   case body
@@ -33,10 +37,66 @@ public enum CandidatePartSlot: String, CaseIterable, Codable, Hashable, Sendable
   case lapel
   case silkColor
 
-  /// The 9 wearable/body part slots browsed in the Wardrobe slot strip (all support custom color).
-  public static let wearableSlots: [CandidatePartSlot] = [
+  public enum SlotGroup: String, CaseIterable, Hashable, Sendable {
+    case face
+    case body
+
+    public var title: String {
+      switch self {
+      case .face: "Face"
+      case .body: "Body"
+      }
+    }
+  }
+
+  /// 8 Face & Head slots browsed under the FACE section of the Wardrobe slot menu.
+  public static let faceSlots: [CandidatePartSlot] = [
+    .head, .ears, .eyes, .nose, .mouth, .hair, .glasses, .hat,
+  ]
+
+  /// 5 Suit & Body slots browsed under the BODY section of the Wardrobe slot menu.
+  public static let bodySlots: [CandidatePartSlot] = [
+    .outfit, .body, .lapel, .arms, .legs,
+  ]
+
+  /// The 13 wearable/body part slots browsed in Wardrobe (ordered cleanly FACE -> BODY).
+  public static let wearableSlots: [CandidatePartSlot] = faceSlots + bodySlots
+
+  /// Core 9 slots always present in serialized JSON for full backward compatibility with v3/v4 wire fixtures.
+  public static let coreSerializedSlots: [CandidatePartSlot] = [
     .head, .arms, .legs, .body, .outfit, .hair, .hat, .glasses, .lapel,
   ]
+
+  /// Modular head sub-features that inherit species-matched defaults automatically when omitted in `parts`.
+  public var isHeadSubFeature: Bool {
+    switch self {
+    case .ears, .eyes, .nose, .mouth: true
+    default: false
+    }
+  }
+
+  public var group: SlotGroup {
+    Self.faceSlots.contains(self) ? .face : .body
+  }
+
+  public var displayName: String {
+    switch self {
+    case .head: "Head"
+    case .ears: "Ears"
+    case .eyes: "Eyes"
+    case .nose: "Nose"
+    case .mouth: "Mouth"
+    case .arms: "Arms"
+    case .legs: "Bottom"
+    case .body: "Neck"
+    case .outfit: "Top"
+    case .hair: "Hair"
+    case .hat: "Hat"
+    case .glasses: "Glasses"
+    case .lapel: "Lapel"
+    case .silkColor: "Silk"
+    }
+  }
 }
 
 /// One customizable character performance animation slot (all driven on the shared 15-bone rig).
@@ -57,6 +117,7 @@ public enum CandidateEmoteSlot: String, CaseIterable, Codable, Hashable, Sendabl
 /// Equipped item + optional per-zone custom tint RGB values (`0xRRGGBB`, nil = artist original).
 public struct CandidatePartSelection: Equatable, Hashable, Codable, Sendable {
   public static let primaryColorZone = "primary"
+  public static let shadingColorZone = "shading"
 
   public var item: String
   /// Optional zone-keyed `0xRRGGBB` custom colors. Absent/nil means artist's authored palette.
@@ -82,6 +143,36 @@ public struct CandidatePartSelection: Equatable, Hashable, Codable, Sendable {
       }
     }
   }
+
+  /// Optional secondary shading/trim override (`nil` = auto-harmonized from `primaryColorRGB`).
+  public var shadingColorRGB: Int? {
+    get { colors?[Self.shadingColorZone] }
+    set {
+      if let newValue {
+        var next = colors ?? [:]
+        next[Self.shadingColorZone] = newValue
+        colors = next
+      } else {
+        colors?[Self.shadingColorZone] = nil
+        if colors?.isEmpty == true {
+          colors = nil
+        }
+      }
+    }
+  }
+}
+
+/// 1-tap starter candidate archetype preset (all 8 free forever — loads a cohesive species look).
+public struct CandidateArchetypePreset: Equatable, Hashable, Sendable, Identifiable {
+  public let id: String
+  public let displayName: String
+  public let look: CandidateLook
+
+  public init(id: String, displayName: String, look: CandidateLook) {
+    self.id = id
+    self.displayName = displayName
+    self.look = look
+  }
 }
 
 /// Extensible, forward-compatible value describing a candidate's 9 mix-and-match slots,
@@ -93,6 +184,10 @@ public struct CandidatePartSelection: Equatable, Hashable, Codable, Sendable {
 /// `unknownParts`, `unknownEmotes`, `disallowedColors`, and `validationIssues` — never silently dropped.
 public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
   public static var heads: [String] { CosmeticCatalog.items(for: .head).map(\.id) }
+  public static var earsOptions: [String] { CosmeticCatalog.items(for: .ears).map(\.id) }
+  public static var eyesOptions: [String] { CosmeticCatalog.items(for: .eyes).map(\.id) }
+  public static var noseOptions: [String] { CosmeticCatalog.items(for: .nose).map(\.id) }
+  public static var mouthOptions: [String] { CosmeticCatalog.items(for: .mouth).map(\.id) }
   public static var armsOptions: [String] { CosmeticCatalog.items(for: .arms).map(\.id) }
   public static var legsOptions: [String] { CosmeticCatalog.items(for: .legs).map(\.id) }
   public static var bodyOptions: [String] { CosmeticCatalog.items(for: .body).map(\.id) }
@@ -155,6 +250,154 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     silkColor: AccessoryPalette.emerald.rawValue
   )
 
+  public static let humanMayor: CandidateLook = {
+    var look = CandidateLook(
+      head: "human",
+      arms: "claws",
+      legs: "spats",
+      body: "vulture_ruff",
+      outfit: "velvet_cape",
+      hair: "slicked_part",
+      hat: "top_hat",
+      glasses: "none",
+      lapel: "carnation",
+      silkColor: AccessoryPalette.vermilion.rawValue
+    )
+    look.setValue("human_ears", for: .ears)
+    look.setValue("tammany_schemer", for: .eyes)
+    look.setValue("human_bulbous", for: .nose)
+    look.setValue("magnate_grin", for: .mouth)
+    return look
+  }()
+
+  public static let bearIndustrialist: CandidateLook = {
+    var look = CandidateLook(
+      head: "boar",
+      arms: "claws",
+      legs: "spats",
+      body: "elephant_ruff",
+      outfit: "brass_vest",
+      hair: "none",
+      hat: "bowler",
+      glasses: "none",
+      lapel: "carnation",
+      silkColor: AccessoryPalette.gold.rawValue
+    )
+    look.setValue("bear_ears", for: .ears)
+    look.setValue("vanity_heavy", for: .eyes)
+    look.setValue("bear_snout", for: .nose)
+    look.setValue("cigar_smirk", for: .mouth)
+    return look
+  }()
+
+  public static let donkeyFirebrand: CandidateLook = {
+    var look = CandidateLook(
+      head: "equine",
+      arms: "claws",
+      legs: "spats",
+      body: "boar_ruff",
+      outfit: "morning_coat",
+      hair: "none",
+      hat: "homburg",
+      glasses: "none",
+      lapel: "none",
+      silkColor: AccessoryPalette.cobalt.rawValue
+    )
+    look.setValue("donkey_ears", for: .ears)
+    look.setValue("fleischer_pie", for: .eyes)
+    look.setValue("equine_nostrils", for: .nose)
+    look.setValue("donkey_buck", for: .mouth)
+    return look
+  }()
+
+  public static let horseAristocrat: CandidateLook = {
+    var look = CandidateLook(
+      head: "equine",
+      arms: "mechanical",
+      legs: "spats",
+      body: "octopus_ruff",
+      outfit: "opera_tux",
+      hair: "slicked_part",
+      hat: "top_hat",
+      glasses: "none",
+      lapel: "carnation",
+      silkColor: AccessoryPalette.gold.rawValue
+    )
+    look.setValue("donkey_ears", for: .ears)
+    look.setValue("vanity_heavy", for: .eyes)
+    look.setValue("equine_nostrils", for: .nose)
+    look.setValue("gold_smirk", for: .mouth)
+    look.setTintRGB(0x8A5B40, for: .head)
+    look.setShadingTintRGB(TintGamut.harmonizedShadingRGB(forBaseRGB: 0x8A5B40), for: .head)
+    return look
+  }()
+
+  /// All 8 free 1-tap Archetype Presets surfaced in the Wardrobe top-bar `PRESETS` dropdown.
+  public static let archetypePresets: [CandidateArchetypePreset] = [
+    CandidateArchetypePreset(id: "human_mayor", displayName: "Human Mayor", look: .humanMayor),
+    CandidateArchetypePreset(id: "boar_magnate", displayName: "Boar Magnate", look: .boarMagnate),
+    CandidateArchetypePreset(
+      id: "bear_industrialist", displayName: "Bear Industrialist", look: .bearIndustrialist),
+    CandidateArchetypePreset(
+      id: "donkey_firebrand", displayName: "Donkey Firebrand", look: .donkeyFirebrand),
+    CandidateArchetypePreset(
+      id: "horse_aristocrat", displayName: "Horse Aristocrat", look: .horseAristocrat),
+    CandidateArchetypePreset(
+      id: "elephant_pomp", displayName: "Elephant Senator", look: .elephantPomp),
+    CandidateArchetypePreset(
+      id: "vulture_senator", displayName: "Vulture Critic", look: .vultureSenator),
+    CandidateArchetypePreset(
+      id: "octopus_diva", displayName: "Octopus Baron", look: .octopusDiva),
+  ]
+
+  /// Generates a chaotic, 100%-owned surrealist mix using only items owned under `entitlements`.
+  public static func unhingedRandom<R: RandomNumberGenerator>(
+    entitlements: [String: PassEntitlement] = [:],
+    using rng: inout R
+  ) -> CandidateLook {
+    func pickOwned(for slot: CandidatePartSlot) -> String {
+      let owned = CosmeticCatalog.items(for: slot).filter {
+        PassProgressEngine.isOwned(unlock: $0.unlock, entitlements: entitlements)
+      }
+      guard !owned.isEmpty else { return Self.defaultItem(for: slot) }
+      return owned[Int.random(in: 0..<owned.count, using: &rng)].id
+    }
+
+    let headId = pickOwned(for: .head)
+    var look = CandidateLook(
+      head: headId,
+      arms: pickOwned(for: .arms),
+      legs: pickOwned(for: .legs),
+      body: pickOwned(for: .body),
+      outfit: pickOwned(for: .outfit),
+      hair: pickOwned(for: .hair),
+      hat: pickOwned(for: .hat),
+      glasses: pickOwned(for: .glasses),
+      lapel: pickOwned(for: .lapel),
+      silkColor: Self.silkColors[Int.random(in: 0..<Self.silkColors.count, using: &rng)]
+    )
+    look.setValue(pickOwned(for: .ears), for: .ears)
+    look.setValue(pickOwned(for: .eyes), for: .eyes)
+    look.setValue(pickOwned(for: .nose), for: .nose)
+    look.setValue(pickOwned(for: .mouth), for: .mouth)
+
+    // Add 1–2 playful archival custom ink dyes so Unhinged Randomize feels surreal yet painted!
+    let swatches = CandidateColorSwatch.curatedSwatches
+    if !swatches.isEmpty {
+      let headSwatch = swatches[Int.random(in: 0..<swatches.count, using: &rng)]
+      look.setTintRGB(headSwatch.rgb, for: .head)
+      if Int.random(in: 0...1, using: &rng) == 1 {
+        let noseSwatch = swatches[Int.random(in: 0..<swatches.count, using: &rng)]
+        look.setTintRGB(noseSwatch.rgb, for: .nose)
+      }
+      if Int.random(in: 0...1, using: &rng) == 1 {
+        let shadeSwatch = swatches[Int.random(in: 0..<swatches.count, using: &rng)]
+        look.setShadingTintRGB(shadeSwatch.rgb, for: .head)
+      }
+    }
+    return look
+  }
+
   /// Open slot map (`slot rawValue -> selection`). Unknown future slots are preserved round-trip.
   public var parts: [String: CandidatePartSelection]
   /// Open animation map (`emote slot rawValue -> emote id`). Unknown future emotes are preserved.
@@ -215,6 +458,22 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
   public var head: String {
     get { parts[CandidatePartSlot.head.rawValue]?.item ?? Self.defaultItem(for: .head) }
     set { setValue(newValue, for: .head) }
+  }
+  public var ears: String {
+    get { value(for: .ears) }
+    set { setValue(newValue, for: .ears) }
+  }
+  public var eyes: String {
+    get { value(for: .eyes) }
+    set { setValue(newValue, for: .eyes) }
+  }
+  public var nose: String {
+    get { value(for: .nose) }
+    set { setValue(newValue, for: .nose) }
+  }
+  public var mouth: String {
+    get { value(for: .mouth) }
+    set { setValue(newValue, for: .mouth) }
   }
   public var arms: String {
     get { parts[CandidatePartSlot.arms.rawValue]?.item ?? Self.defaultItem(for: .arms) }
@@ -292,28 +551,84 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     guard slot != .silkColor else { return }
     var selection =
       parts[slot.rawValue]
-      ?? CandidatePartSelection(item: Self.defaultItem(for: slot))
+      ?? CandidatePartSelection(item: value(for: slot))
     selection.primaryColorRGB = rgb
+    parts[slot.rawValue] = selection
+  }
+
+  /// Returns the custom `0xRRGGBB` shading/trim override for `slot`, or `nil` when auto-harmonized.
+  public func shadingTintRGB(for slot: CandidatePartSlot) -> Int? {
+    guard slot != .silkColor else { return nil }
+    return parts[slot.rawValue]?.shadingColorRGB
+  }
+
+  /// Sets (or clears with `nil` for Auto-Match) the custom shading/trim RGB for a wearable slot.
+  public mutating func setShadingTintRGB(_ rgb: Int?, for slot: CandidatePartSlot) {
+    guard slot != .silkColor else { return }
+    var selection =
+      parts[slot.rawValue]
+      ?? CandidatePartSelection(item: value(for: slot))
+    selection.shadingColorRGB = rgb
     parts[slot.rawValue] = selection
   }
 
   /// `true` if any wearable slot currently overrides the artist's original palette.
   public var hasAnyCustomColor: Bool {
-    CandidatePartSlot.wearableSlots.contains { tintRGB(for: $0) != nil }
+    CandidatePartSlot.wearableSlots.contains {
+      tintRGB(for: $0) != nil || shadingTintRGB(for: $0) != nil
+    }
   }
 
-  /// Resets every wearable slot back to its original authored palette.
+  /// Resets every wearable slot back to its original authored palette (clearing base & shading).
   public mutating func clearAllCustomColors() {
     for slot in CandidatePartSlot.wearableSlots {
-      setTintRGB(nil, for: slot)
+      if var selection = parts[slot.rawValue] {
+        selection.primaryColorRGB = nil
+        selection.shadingColorRGB = nil
+        parts[slot.rawValue] = selection
+      }
     }
   }
 
   // MARK: - Slot Lookup & Safe Defaults
 
+  public static func defaultSubFeature(for slot: CandidatePartSlot, head: String) -> String {
+    switch (slot, head) {
+    case (.ears, "boar"): "boar_ears"
+    case (.ears, "vulture"): "vulture_tufts"
+    case (.ears, "octopus"): "octopus_frills"
+    case (.ears, "elephant"): "elephant_fans"
+    case (.ears, "human"): "human_ears"
+    case (.ears, "equine"): "donkey_ears"
+    case (.eyes, "boar"): "tammany_schemer"
+    case (.eyes, "vulture"): "vanity_heavy"
+    case (.eyes, "octopus"): "vaudeville_starlet"
+    case (.eyes, "elephant"): "fleischer_pie"
+    case (.eyes, "human"): "tammany_schemer"
+    case (.eyes, "equine"): "fleischer_pie"
+    case (.nose, "boar"): "boar_snout"
+    case (.nose, "vulture"): "vulture_beak"
+    case (.nose, "octopus"): "octopus_snub"
+    case (.nose, "elephant"): "elephant_trunk"
+    case (.nose, "human"): "human_bulbous"
+    case (.nose, "equine"): "equine_nostrils"
+    case (.mouth, "boar"): "boar_tusks"
+    case (.mouth, "vulture"): "gold_smirk"
+    case (.mouth, "octopus"): "octopus_tentacles"
+    case (.mouth, "elephant"): "magnate_grin"
+    case (.mouth, "human"): "magnate_grin"
+    case (.mouth, "equine"): "donkey_buck"
+    default: defaultItem(for: slot)
+    }
+  }
+
   public static func defaultItem(for slot: CandidatePartSlot) -> String {
     switch slot {
     case .head: "boar"
+    case .ears: "boar_ears"
+    case .eyes: "tammany_schemer"
+    case .nose: "boar_snout"
+    case .mouth: "boar_tusks"
     case .arms: "claws"
     case .legs: "spats"
     case .body: "boar_ruff"
@@ -329,6 +644,10 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
   public static func allowedValues(for slot: CandidatePartSlot) -> [String] {
     switch slot {
     case .head: heads
+    case .ears: earsOptions
+    case .eyes: eyesOptions
+    case .nose: noseOptions
+    case .mouth: mouthOptions
     case .arms: armsOptions
     case .legs: legsOptions
     case .body: bodyOptions
@@ -349,7 +668,13 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     if slot == .silkColor {
       return silkColor
     }
-    return parts[slot.rawValue]?.item ?? Self.defaultItem(for: slot)
+    if let explicit = parts[slot.rawValue]?.item {
+      return explicit
+    }
+    if slot.isHeadSubFeature {
+      return Self.defaultSubFeature(for: slot, head: head)
+    }
+    return Self.defaultItem(for: slot)
   }
 
   public mutating func setValue(_ value: String, for slot: CandidatePartSlot) {
@@ -359,7 +684,7 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     }
     var selection =
       parts[slot.rawValue]
-      ?? CandidatePartSelection(item: Self.defaultItem(for: slot))
+      ?? CandidatePartSelection(item: self.value(for: slot))
     selection.item = value
     parts[slot.rawValue] = selection
   }
@@ -533,7 +858,7 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
       }
     }
 
-    for slot in CandidatePartSlot.wearableSlots where decodedParts[slot.rawValue] == nil {
+    for slot in CandidatePartSlot.coreSerializedSlots where decodedParts[slot.rawValue] == nil {
       decodedParts[slot.rawValue] = CandidatePartSelection(item: Self.defaultItem(for: slot))
     }
 

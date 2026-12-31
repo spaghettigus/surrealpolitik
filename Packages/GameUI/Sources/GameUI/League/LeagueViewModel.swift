@@ -362,18 +362,7 @@ public final class LeagueViewModel {
   }
 
   public nonisolated static func slotDisplayName(_ slot: CandidatePartSlot) -> String {
-    switch slot {
-    case .head: "Head"
-    case .arms: "Arms"
-    case .legs: "Bottom"
-    case .body: "Neck"
-    case .outfit: "Top"
-    case .hair: "Hair"
-    case .hat: "Hat"
-    case .glasses: "Glasses"
-    case .lapel: "Lapel"
-    case .silkColor: "Silk"
-    }
+    slot.displayName
   }
 
   public nonisolated static func emoteSlotDisplayName(_ slot: CandidateEmoteSlot) -> String {

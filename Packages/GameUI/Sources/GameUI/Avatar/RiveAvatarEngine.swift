@@ -308,7 +308,7 @@ public final class RiveAvatarController {
     to instance: ViewModelInstance,
     face: ViewModelInstance?
   ) {
-    // 1. Bind all 9 modular wearable slots + per-slot tints + accent tints via RiveRigSchema
+    // 1. Bind all 13 modular wearable slots + per-slot Base & Shading/Accent tints via RiveRigSchema
     instance.setValue(
       of: ColorProperty(path: RiveRigSchema.HostPropertyPath.accessoryTint),
       to: RiveRuntime.Color(inputs.silkARGB)
@@ -318,11 +318,20 @@ public final class RiveAvatarController {
         of: EnumProperty(path: binding.enumPath),
         to: inputs.look.resolvedItemForRendering(slot: binding.slot)
       )
-      let tintARGB = RiveRigSchema.resolveSlotTintARGB(for: binding.slot, in: inputs.look)
-      instance.setValue(
-        of: ColorProperty(path: binding.tintPath),
-        to: RiveRuntime.Color(tintARGB)
-      )
+      if let tintPath = binding.tintPath {
+        let tintARGB = RiveRigSchema.resolveSlotTintARGB(for: binding.slot, in: inputs.look)
+        instance.setValue(
+          of: ColorProperty(path: tintPath),
+          to: RiveRuntime.Color(tintARGB)
+        )
+      }
+      if let shadePath = binding.shadeTintPath {
+        let shadeARGB = RiveRigSchema.resolveSlotShadingARGB(for: binding.slot, in: inputs.look)
+        instance.setValue(
+          of: ColorProperty(path: shadePath),
+          to: RiveRuntime.Color(shadeARGB)
+        )
+      }
       if let accentPath = binding.accentTintPath {
         let accentARGB = RiveRigSchema.resolveAccentTintARGB(
           for: binding.slot, in: inputs.look, silkARGB: inputs.silkARGB)
@@ -341,10 +350,11 @@ public final class RiveAvatarController {
       )
     }
 
-    // 2b. Bind semantic conditional clearance profiles (`eyewearProfile`, `hatProfile`, `hairProfile`)
+    // 2b. Bind semantic conditional clearance profiles (`eyewearProfile`, `hatProfile`, `hairProfile`, `noseProfile`)
     let resolvedGlasses = inputs.look.resolvedItemForRendering(slot: .glasses)
     let resolvedHat = inputs.look.resolvedItemForRendering(slot: .hat)
     let resolvedHair = inputs.look.resolvedItemForRendering(slot: .hair)
+    let resolvedNose = inputs.look.resolvedItemForRendering(slot: .nose)
     instance.setValue(
       of: EnumProperty(path: RiveRigSchema.HostPropertyPath.eyewearProfile),
       to: RiveRigSchema.eyewearProfile(forGlasses: resolvedGlasses)
@@ -357,6 +367,10 @@ public final class RiveAvatarController {
       of: EnumProperty(path: RiveRigSchema.HostPropertyPath.hairProfile),
       to: RiveRigSchema.hairProfile(forHair: resolvedHair)
     )
+    instance.setValue(
+      of: EnumProperty(path: RiveRigSchema.HostPropertyPath.noseProfile),
+      to: RiveRigSchema.noseProfile(forNose: resolvedNose)
+    )
 
     // 3. Sustained pose & runtime toggles on host CandidateVM
     instance.setValue(
@@ -368,14 +382,17 @@ public final class RiveAvatarController {
     instance.setValue(
       of: BoolProperty(path: RiveRigSchema.HostPropertyPath.debugStageBg), to: false)
 
-    // 4. Sync nested LooneyFaceVM driving reusable `LooneyEyesComponent` & `CartoonFXComponent`
+    // 4. Sync nested LooneyFaceVM driving reusable `LooneyEyesComponent` (5 1920s eye styles) & `CartoonFXComponent`
     if let face {
       let resolvedHead = inputs.look.resolvedItemForRendering(slot: .head)
+      let resolvedEyes = inputs.look.resolvedItemForRendering(slot: .eyes)
       let headTintARGB = RiveRigSchema.resolveSlotTintARGB(for: .head, in: inputs.look)
       let gazeOffset =
         inputs.reduceMotion ? (x: Float(0), y: Float(0)) : inputs.gaze.normalizedOffset
       face.setValue(
         of: EnumProperty(path: RiveRigSchema.FacePropertyPath.pose), to: inputs.pose.rawValue)
+      face.setValue(
+        of: EnumProperty(path: RiveRigSchema.FacePropertyPath.eyeStyle), to: resolvedEyes)
       face.setValue(
         of: BoolProperty(path: RiveRigSchema.FacePropertyPath.reduceMotion), to: inputs.reduceMotion
       )

@@ -34,11 +34,14 @@ dances/emotes with secondary follow-through, and hand-inked wearables into `scen
 """
 from __future__ import annotations
 
+import argparse
 import copy
 import json
 import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+import compile_modular_head_v8 as v8head
 
 RIG_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = RIG_DIR / "rig_manifest.json"
@@ -59,6 +62,7 @@ GEN_LAYER_NAMES = {
     "HatBrimClearanceLayer",
     "HairHatFitLayer",
     "FXHatClearanceLayer",
+    "ElephantEarSyncLayer",
 }
 GEN_ANIM_PREFIXES = (
     "looney_head_",
@@ -70,6 +74,7 @@ GEN_ANIM_PREFIXES = (
     "hat_brim_",
     "hat_hair_",
     "fx_hat_",
+    "ear_sync_",
 )
 GEN_ID_FLOOR = 60000
 SMOOTHED_EMOTE_ANIMS = (
@@ -119,9 +124,10 @@ def find_parent(root: ET.Element, target: ET.Element) -> ET.Element:
 
 def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, manifest: dict) -> None:
     """Makes this compiler 100% idempotent by cleanly unwrapping & removing prior outputs."""
+    v8head.strip_v8_blocks(root, candidate_ab, find_by_name, find_parent)
     extra_wearables = manifest.get("extraWearables", [])
     extra_emotes = manifest.get("extraEmotes", [])
-    extra_asset_names = {w["assetName"] for w in extra_wearables}
+    extra_asset_names = {w["assetName"] for w in extra_wearables} | {"boar_ears_front", "elephant_ears_front"}
 
     for child in list(root):
         nm = child.get("name", "")
@@ -186,13 +192,14 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
 
     offset_ids = {
         el.get("id")
-        for el in candidate_ab.iter("Node")
-        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset") and el.get("id")
+        for el in candidate_ab.iter()
+        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset", "HeadEarsFrontSolo", "HeadEarsFrontOffset", "ElephantEarsPoseOffset")
+        and el.get("id")
     }
     for node in [
         el
         for el in candidate_ab.iter("Node")
-        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset", "VaudevilleCaneProp", "CampaignGavelProp")
+        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset", "HeadEarsFrontOffset", "VaudevilleCaneProp", "CampaignGavelProp")
     ]:
         parent = find_parent(candidate_ab, node)
         parent.remove(node)
@@ -259,7 +266,11 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
             for kp in ko.findall("KeyedProperty"):
                 for kf in kp.findall("KeyFrameDouble"):
                     for ci in list(kf.findall("CubicEaseInterpolator")):
-                        if ci.get("x1") == "0.34" and ci.get("x2") == "0.66":
+                        if (
+                            (ci.get("x1") == "0.34" and ci.get("x2") == "0.66")
+                            or (ci.get("x1") == "0.14" and ci.get("x2") == "0.24")
+                            or (ci.get("x1") == "0.10" and ci.get("x2") == "0.20")
+                        ):
                             kf.remove(ci)
                             kf.set("interpolationType", "linear")
 
@@ -594,12 +605,11 @@ def build_looney_eyes_component(
     gaze_y_conv_id: str,
     ids: IdGen,
 ) -> tuple[str, str]:
-    """Builds the reusable `LooneyEyesComponent` (`isComponent="true"`) with 6 distinct 1920s
-    rubber-hose eye/brow rigs + squash-and-stretch blink anticipation + live `gazeX`/`gazeY`."""
+    """Creates the minimal `LooneyEyesComponent` artboard + StateMachine shell, populated cleanly
+    in a single pass by `compile_vector_face_v9.rebuild_vector_looney_eyes_component`."""
+    del pose_value_ids, gaze_x_conv_id, gaze_y_conv_id
     cfg = manifest["components"]["eyesComponent"]
     w, h = float(cfg["width"]), float(cfg["height"])
-    cx, cy = w / 2.0, h / 2.0
-    half_dx = float(cfg["halfEyeSpacing"])
 
     ab_id = ids.next()
     sm_id = ids.next()
@@ -625,779 +635,8 @@ def build_looney_eyes_component(
         },
     )
     ET.SubElement(ab, "LayoutComponentStyle", {"id": style_id})
+    ET.SubElement(ab, "StateMachine", {"name": cfg["stateMachine"], "id": sm_id})
     ET.SubElement(root, "ComponentAsset", {"artboardId": ab_id, "name": cfg["name"], "id": ids.next()})
-
-    fvm = face_vm_ids["vm"]
-    eyelid_bind = f"{fvm}-{face_vm_ids['eyelidColor']}"
-    head_tint_bind = f"{fvm}-{face_vm_ids['headTint']}"
-    gaze_x_bind = f"{fvm}-{face_vm_ids['gazeX']}"
-    gaze_y_bind = f"{fvm}-{face_vm_ids['gazeY']}"
-
-    # 1. Autonomous Rubber-Hose Squash-and-Stretch Blink Node (`scaleX` + `scaleY` anticipation!)
-    blink_root = ET.SubElement(
-        ab,
-        "Node",
-        {"x": f"{cx:.1f}", "y": f"{cy:.1f}", "opacity": "0.0", "scaleX": "1.0", "scaleY": "0.05", "name": "BlinkRoot", "id": ids.next()},
-    )
-    blink_root_id = blink_root.get("id")
-    assert blink_root_id
-    for side, sx in (("L", -half_dx), ("R", half_dx)):
-        lash_pts = [(-13.5, 2.0), (-5.0, 5.8), (5.0, 5.8), (13.5, 1.5), (17.0, -1.8)]
-        add_polygon_shape(
-            blink_root,
-            f"LidLash_{side}",
-            lash_pts,
-            ids,
-            stroke_color="FF1C1411",
-            stroke_width=3.3,
-            closed=False,
-            x=sx,
-            y=1.0,
-        )
-        add_ellipse_shape(
-            blink_root,
-            f"LidTint_{side}",
-            26.0,
-            21.0,
-            ids,
-            x=sx,
-            y=0.0,
-            fill_color="00FFFFFF",
-            opacity=0.82,
-            blend_mode="color",
-            fill_bind_path=head_tint_bind,
-        )
-        add_ellipse_shape(
-            blink_root,
-            f"LidFill_{side}",
-            28.0,
-            23.0,
-            ids,
-            x=sx,
-            y=0.0,
-            fill_color="FFB27B5A",
-            stroke_color="FF201815",
-            stroke_width=2.6,
-            fill_bind_path=eyelid_bind,
-        )
-
-    # 2. Asymmetric Cocky Raised Brow + Smug Half-Lids + Live Gaze-Tracked Side-Eye Pupils (`smug`)
-    smug_root = ET.SubElement(
-        ab,
-        "Node",
-        {"x": f"{cx:.1f}", "y": f"{cy - 6.0:.1f}", "opacity": "0.0", "name": "SmugLidsRoot", "id": ids.next()},
-    )
-    smug_root_id = smug_root.get("id")
-    assert smug_root_id
-    # Asymmetric brows: RIGHT brow arched sky-high in classic Bugs Bunny cockiness; LEFT brow flat/low
-    smug_brow_r = ET.SubElement(
-        smug_root, "Node", {"x": f"{half_dx + 2.0:.1f}", "y": "-18.0", "name": "SmugArchBrowR", "id": ids.next()}
-    )
-    smug_brow_r_id = smug_brow_r.get("id")
-    assert smug_brow_r_id
-    add_polygon_shape(
-        smug_brow_r,
-        "SmugBrowStrokeR",
-        [(-14.0, 3.0), (-2.0, -8.5), (12.0, -3.5), (17.0, 2.5)],
-        ids,
-        stroke_color="FF1C1411",
-        stroke_width=4.3,
-        closed=False,
-    )
-    add_polygon_shape(
-        smug_root,
-        "SmugFlatBrowL",
-        [(-15.0, -1.0), (0.0, 2.0), (14.0, 4.0)],
-        ids,
-        stroke_color="FF1C1411",
-        stroke_width=4.0,
-        closed=False,
-        x=-half_dx,
-        y=-12.0,
-    )
-    # Heavy asymmetric half-lids (front) over peeking gaze-tracked sly pupils (underneath!)
-    for side, sx, tilt in (("L", -half_dx, 0.20), ("R", half_dx, -0.10)):
-        lid_n = ET.SubElement(
-            smug_root,
-            "Node",
-            {"x": f"{sx:.1f}", "y": "-2.0", "rotation": f"{tilt:.3f}", "name": f"SmugLid_{side}", "id": ids.next()},
-        )
-        lid_poly = [(-15.5, -3.5), (-8.0, -7.8), (0.0, -9.0), (8.0, -7.8), (15.5, -3.5), (14.8, 4.5), (-14.8, 4.5)]
-        add_polygon_shape(
-            lid_n,
-            f"SmugRim_{side}",
-            [(-16.0, 4.5), (0.0, 5.8), (16.0, 4.5)],
-            ids,
-            stroke_color="FF1C1411",
-            stroke_width=3.3,
-            closed=False,
-        )
-        add_polygon_shape(
-            lid_n,
-            f"SmugTint_{side}",
-            lid_poly,
-            ids,
-            fill_color="00FFFFFF",
-            opacity=0.82,
-            blend_mode="color",
-            fill_bind_path=head_tint_bind,
-        )
-        add_polygon_shape(
-            lid_n,
-            f"SmugFill_{side}",
-            lid_poly,
-            ids,
-            fill_color="FFB27B5A",
-            stroke_color="FF1E1714",
-            stroke_width=2.2,
-            fill_bind_path=eyelid_bind,
-        )
-    # Peeking gaze-bound pupils nestled under the sly half-lids
-    for side, sx in (("L", -half_dx), ("R", half_dx)):
-        eye_box = ET.SubElement(
-            smug_root, "Node", {"x": f"{sx:.1f}", "y": "6.5", "name": f"SmugEye_{side}", "id": ids.next()}
-        )
-        sp_carrier = ET.SubElement(
-            eye_box, "Node", {"x": "0", "y": "0", "name": f"SmugPupil_{side}", "id": ids.next()}
-        )
-        bind_gaze_xy(sp_carrier, gaze_x_bind, gaze_y_bind, gaze_x_conv_id, gaze_y_conv_id, ids)
-        add_ellipse_shape(sp_carrier, f"SmugGlint_{side}", 2.6, 2.6, ids, x=-1.4, y=-1.4, fill_color="FFFFFFFF")
-        add_ellipse_shape(sp_carrier, f"SmugIris_{side}", 7.4, 8.2, ids, fill_color="FF1B1411")
-        add_ellipse_shape(
-            eye_box, f"SmugSclera_{side}", 24.0, 15.0, ids, fill_color="FFFFFBF2", stroke_color="FF1E1714", stroke_width=2.4
-        )
-
-    # 3. Tex Avery Bulging Double-Take Eye-Pop + Quivering Live-Gaze Pupils (`shocked` & `loseWince`)
-    pop_root = ET.SubElement(
-        ab,
-        "Node",
-        {"x": f"{cx:.1f}", "y": f"{cy:.1f}", "opacity": "0.0", "scaleX": "0.1", "scaleY": "0.1", "name": "EyePopRoot", "id": ids.next()},
-    )
-    pop_root_id = pop_root.get("id")
-    assert pop_root_id
-    pop_pupil_scale_ids: list[str] = []
-    pop_brow_ids: list[str] = []
-
-    for side, sx, eye_w, eye_h in (("L", -half_dx - 2.0, 34.0, 38.0), ("R", half_dx + 2.0, 36.0, 40.0)):
-        eye_node = ET.SubElement(
-            pop_root, "Node", {"x": f"{sx:.1f}", "y": "0", "name": f"PopEye_{side}", "id": ids.next()}
-        )
-        brow_carrier = ET.SubElement(
-            eye_node, "Node", {"x": "0", "y": "-24.0", "name": f"PopBrowCarry_{side}", "id": ids.next()}
-        )
-        pop_brow_ids.append(brow_carrier.get("id"))  # type: ignore[arg-type]
-        add_polygon_shape(
-            brow_carrier,
-            f"PopBrow_{side}",
-            [(-15.0, 2.0), (-2.0, -7.5), (14.0, 2.5)],
-            ids,
-            stroke_color="FF1C1411",
-            stroke_width=4.4,
-            closed=False,
-        )
-        pupil_node = ET.SubElement(
-            eye_node, "Node", {"x": "0", "y": "0", "name": f"PopPupil_{side}", "id": ids.next()}
-        )
-        bind_gaze_xy(pupil_node, gaze_x_bind, gaze_y_bind, gaze_x_conv_id, gaze_y_conv_id, ids)
-        pupil_quiver = ET.SubElement(
-            pupil_node, "Node", {"x": "0", "y": "0", "scaleX": "1", "scaleY": "1", "name": f"PopPupilQuiver_{side}", "id": ids.next()}
-        )
-        pop_pupil_scale_ids.append(pupil_quiver.get("id"))  # type: ignore[arg-type]
-        add_ellipse_shape(pupil_quiver, f"PupilGlint_{side}", 3.4, 3.4, ids, x=-1.9, y=-2.1, fill_color="FFFFFFFF")
-        add_ellipse_shape(pupil_quiver, f"PupilDot_{side}", 8.4, 9.4, ids, fill_color="FF191311")
-        add_polygon_shape(
-            eye_node,
-            f"PopVein_{side}",
-            [(-13.0, -5.0), (-7.5, -2.5), (-9.8, 1.0), (-5.5, 2.8)],
-            ids,
-            stroke_color="FFC83B32",
-            stroke_width=1.7,
-            closed=False,
-            x=-1.5 if side == "L" else 13.5,
-            y=1.0,
-        )
-        add_ellipse_shape(
-            eye_node,
-            f"PopSclera_{side}",
-            eye_w,
-            eye_h,
-            ids,
-            fill_color="FFFFFCF4",
-            stroke_color="FF1C1411",
-            stroke_width=3.6,
-        )
-
-    # 4. Furrowed Boiling Glare (`deadlock` — NEW dedicated angry V-brow + crimson-rimmed live-gaze glare!)
-    deadlock_root = ET.SubElement(
-        ab,
-        "Node",
-        {"x": f"{cx:.1f}", "y": f"{cy:.1f}", "opacity": "0.0", "name": "DeadlockEyesRoot", "id": ids.next()},
-    )
-    deadlock_root_id = deadlock_root.get("id")
-    assert deadlock_root_id
-    dlk_brow_group = ET.SubElement(
-        deadlock_root, "Node", {"x": "0", "y": "-11.0", "name": "DeadlockBrows", "id": ids.next()}
-    )
-    dlk_brow_id = dlk_brow_group.get("id")
-    assert dlk_brow_id
-    for side, sx, tilt in (("L", -half_dx, 0.34), ("R", half_dx, -0.34)):
-        bn = ET.SubElement(
-            dlk_brow_group,
-            "Node",
-            {"x": f"{sx:.1f}", "y": "0", "rotation": f"{tilt:.3f}", "name": f"DlkBrow_{side}", "id": ids.next()},
-        )
-        # Heavy slammed V-scowl brow line
-        add_polygon_shape(
-            bn,
-            f"DlkBrowStroke_{side}",
-            [(-16.0, -3.5), (0.0, -1.5), (16.0, 2.0)],
-            ids,
-            stroke_color="FF1C1411",
-            stroke_width=4.8,
-            closed=False,
-        )
-        # Species-tinted angry scowl wedge clipping the upper sclera
-        wedge = [(-15.0, -10.0), (15.0, -10.0), (15.5, 3.0), (-15.5, 3.0)]
-        add_polygon_shape(
-            bn,
-            f"DlkLidTint_{side}",
-            wedge,
-            ids,
-            fill_color="00FFFFFF",
-            opacity=0.82,
-            blend_mode="color",
-            fill_bind_path=head_tint_bind,
-        )
-        add_polygon_shape(
-            bn,
-            f"DlkLidFill_{side}",
-            wedge,
-            ids,
-            fill_color="FFB27B5A",
-            stroke_color="FF1E1714",
-            stroke_width=2.2,
-            fill_bind_path=eyelid_bind,
-        )
-    # Narrow intense glare eyes with live gaze-tracked crimson-rimmed pupils
-    dlk_pupil_ids: list[str] = []
-    for side, sx in (("L", -half_dx), ("R", half_dx)):
-        eye_box = ET.SubElement(
-            deadlock_root, "Node", {"x": f"{sx:.1f}", "y": "3.0", "name": f"DlkEye_{side}", "id": ids.next()}
-        )
-        dp_carrier = ET.SubElement(
-            eye_box, "Node", {"x": "0", "y": "0", "name": f"DlkPupil_{side}", "id": ids.next()}
-        )
-        bind_gaze_xy(dp_carrier, gaze_x_bind, gaze_y_bind, gaze_x_conv_id, gaze_y_conv_id, ids)
-        dp_pulse = ET.SubElement(
-            dp_carrier, "Node", {"x": "0", "y": "0", "scaleX": "1", "scaleY": "1", "name": f"DlkPupilPulse_{side}", "id": ids.next()}
-        )
-        dlk_pupil_ids.append(dp_pulse.get("id"))  # type: ignore[arg-type]
-        add_ellipse_shape(dp_pulse, f"DlkGlint_{side}", 2.4, 2.4, ids, x=-1.4, y=-1.6, fill_color="FFFFFFFF")
-        add_ellipse_shape(dp_pulse, f"DlkDot_{side}", 7.4, 7.8, ids, fill_color="FF191311", stroke_color="FFC83228", stroke_width=2.2)
-        add_ellipse_shape(
-            eye_box, f"DlkSclera_{side}", 24.5, 17.0, ids, fill_color="FFFFF7E8", stroke_color="FF1C1411", stroke_width=2.8
-        )
-
-    # 5. Droopy Sad Eyelids + Counter-Spinning Dizzy Spirals + Teardrop (`defeated`)
-    dizzy_root = ET.SubElement(
-        ab, "Node", {"x": f"{cx:.1f}", "y": f"{cy:.1f}", "opacity": "0.0", "name": "DizzyRoot", "id": ids.next()}
-    )
-    dizzy_root_id = dizzy_root.get("id")
-    assert dizzy_root_id
-    # Droopy sad outer-slanted eyebrows + soft species-tinted upper sad lids (front!)
-    sad_lids_node = ET.SubElement(
-        dizzy_root, "Node", {"x": "0", "y": "-11.5", "name": "SadLidsGroup", "id": ids.next()}
-    )
-    sad_lids_id = sad_lids_node.get("id")
-    assert sad_lids_id
-    for side, sx, tilt in (("L", -half_dx, -0.28), ("R", half_dx, 0.28)):
-        sn = ET.SubElement(
-            sad_lids_node,
-            "Node",
-            {"x": f"{sx:.1f}", "y": "0", "rotation": f"{tilt:.3f}", "name": f"SadLid_{side}", "id": ids.next()},
-        )
-        add_polygon_shape(
-            sn,
-            f"SadBrow_{side}",
-            [(-15.0, -3.5), (0.0, -5.5), (15.0, -2.5)],
-            ids,
-            stroke_color="FF1C1411",
-            stroke_width=3.6,
-            closed=False,
-        )
-        lid_poly = [(-14.0, -5.0), (14.0, -5.0), (13.5, 3.0), (-13.5, 3.0)]
-        add_polygon_shape(
-            sn,
-            f"SadLidTint_{side}",
-            lid_poly,
-            ids,
-            fill_color="00FFFFFF",
-            opacity=0.80,
-            blend_mode="color",
-            fill_bind_path=head_tint_bind,
-        )
-        add_polygon_shape(
-            sn,
-            f"SadLidFill_{side}",
-            lid_poly,
-            ids,
-            fill_color="FFB27B5A",
-            stroke_color="FF1E1714",
-            stroke_width=2.0,
-            fill_bind_path=eyelid_bind,
-        )
-    # Glistening trembling blue teardrop at outer right eye corner
-    tear_node = ET.SubElement(
-        dizzy_root, "Node", {"x": f"{half_dx + 14.0:.1f}", "y": "11.0", "name": "SadTearNode", "id": ids.next()}
-    )
-    tear_id = tear_node.get("id")
-    assert tear_id
-    add_polygon_shape(
-        tear_node,
-        "SadTearDrop",
-        [(0.0, -7.5), (4.8, 1.5), (3.4, 6.2), (0.0, 7.6), (-3.4, 6.2), (-4.8, 1.5)],
-        ids,
-        fill_color="FF90D4F8",
-        stroke_color="FF1E1714",
-        stroke_width=1.9,
-    )
-    dizzy_spin_ids: list[str] = []
-    for side, sx in (("L", -half_dx), ("R", half_dx)):
-        sp_node = ET.SubElement(
-            dizzy_root, "Node", {"x": f"{sx:.1f}", "y": "1.0", "name": f"DizzySpin_{side}", "id": ids.next()}
-        )
-        dizzy_spin_ids.append(sp_node.get("id"))  # type: ignore[arg-type]
-        add_polygon_shape(
-            sp_node,
-            f"DizzySpiral_{side}",
-            spiral_points(max_r=10.0, turns=2.3, steps=24),
-            ids,
-            stroke_color="FF211815",
-            stroke_width=2.3,
-            closed=False,
-        )
-        add_ellipse_shape(
-            sp_node,
-            f"DizzyBg_{side}",
-            24.0,
-            24.0,
-            ids,
-            fill_color="FFFBF6EC",
-            stroke_color="FF1F1815",
-            stroke_width=2.6,
-        )
-
-    # 6. Spinning Twinkling Golden Star Pupils + Laughing Cheek Crescents (`victorious` & `winFlourish`)
-    star_root = ET.SubElement(
-        ab,
-        "Node",
-        {"x": f"{cx:.1f}", "y": f"{cy:.1f}", "opacity": "0.0", "scaleX": "0.2", "scaleY": "0.2", "name": "StarEyesRoot", "id": ids.next()},
-    )
-    star_root_id = star_root.get("id")
-    assert star_root_id
-    star_spin_ids: list[str] = []
-    for side, sx, sy in (("L", -half_dx - 2.0, -3.0), ("R", half_dx + 3.0, -3.0)):
-        st_node = ET.SubElement(
-            star_root, "Node", {"x": f"{sx:.1f}", "y": f"{sy:.1f}", "name": f"StarEye_{side}", "id": ids.next()}
-        )
-        star_spin_ids.append(st_node.get("id"))  # type: ignore[arg-type]
-        add_ellipse_shape(st_node, f"StarCore_{side}", 5.0, 5.0, ids, fill_color="FFFFFCF2")
-        add_polygon_shape(
-            st_node,
-            f"StarShape_{side}",
-            star4_points(outer_r=14.0, inner_r=4.2),
-            ids,
-            fill_color="FFF6C43C",
-            stroke_color="FF1E1714",
-            stroke_width=2.1,
-        )
-        # Happy curved lower cheek smile arc framing each twinkling star pupil
-        add_polygon_shape(
-            star_root,
-            f"HappyCheek_{side}",
-            [(-10.0, 12.0), (0.0, 8.0), (10.0, 12.0)],
-            ids,
-            stroke_color="FF1E1714",
-            stroke_width=2.4,
-            closed=False,
-            x=sx,
-            y=sy,
-        )
-
-    # --- Animations inside LooneyEyesComponent ---
-    # Squash-and-stretch blink anticipation (single blink + cheeky double-blink!)
-    anim_blink_loop = ET.SubElement(
-        ab, "LinearAnimation", {"fps": "60", "duration": "288", "loopValue": "loop", "name": "eyes_blink_loop", "id": ids.next()}
-    )
-    add_double_track(
-        anim_blink_loop,
-        blink_root_id,
-        18,
-        [
-            (0, 0.0, "hold", None),
-            (51, 1.0, "hold", None),
-            (64, 0.0, "hold", None),
-            (207, 1.0, "hold", None),
-            (220, 0.0, "hold", None),
-            (224, 1.0, "hold", None),
-            (236, 0.0, "hold", None),
-            (288, 0.0, "hold", None),
-        ],
-        ids,
-    )
-    add_double_track(
-        anim_blink_loop,
-        blink_root_id,
-        16,  # scaleX squash-and-stretch width anticipation!
-        [
-            (0, 1.0, "hold", None),
-            (51, 0.92, "cubic", (0.2, 0.0, 0.3, 1.0)),
-            (55, 1.14, "cubic", (0.3, 0.0, 0.5, 1.0)),
-            (59, 0.96, "cubic", (0.2, 0.0, 0.3, 1.0)),
-            (64, 1.0, "hold", None),
-            (207, 0.92, "cubic", (0.2, 0.0, 0.3, 1.0)),
-            (211, 1.12, "cubic", (0.3, 0.0, 0.5, 1.0)),
-            (220, 1.0, "hold", None),
-            (224, 0.92, "cubic", (0.2, 0.0, 0.3, 1.0)),
-            (228, 1.15, "cubic", (0.3, 0.0, 0.5, 1.0)),
-            (236, 1.0, "hold", None),
-            (288, 1.0, "hold", None),
-        ],
-        ids,
-    )
-    add_double_track(
-        anim_blink_loop,
-        blink_root_id,
-        17,  # scaleY squash-and-stretch lid slam + rebound!
-        [
-            (0, 0.05, "hold", None),
-            (51, 0.14, "cubic", (0.15, 0.0, 0.25, 1.0)),
-            (55, 1.18, "cubic", (0.35, 0.0, 0.55, 1.0)),
-            (59, 0.96, "cubic", (0.2, 0.0, 0.2, 1.0)),
-            (64, 0.05, "hold", None),
-            (207, 0.14, "cubic", (0.15, 0.0, 0.25, 1.0)),
-            (211, 1.16, "cubic", (0.35, 0.0, 0.55, 1.0)),
-            (215, 0.96, "cubic", (0.2, 0.0, 0.2, 1.0)),
-            (220, 0.05, "hold", None),
-            (224, 0.14, "cubic", (0.15, 0.0, 0.25, 1.0)),
-            (228, 1.20, "cubic", (0.35, 0.0, 0.55, 1.0)),
-            (232, 0.98, "cubic", (0.2, 0.0, 0.2, 1.0)),
-            (236, 0.05, "hold", None),
-            (288, 0.05, "hold", None),
-        ],
-        ids,
-    )
-
-    anim_blink_now = ET.SubElement(
-        ab, "LinearAnimation", {"fps": "60", "duration": "16", "loopValue": "oneShot", "name": "eyes_blink_now", "id": ids.next()}
-    )
-    add_double_track(anim_blink_now, blink_root_id, 18, [(0, 1.0, "hold", None), (15, 0.0, "hold", None)], ids)
-    add_double_track(
-        anim_blink_now,
-        blink_root_id,
-        16,
-        [(0, 0.90, "cubic", (0.2, 0, 0.3, 1)), (5, 1.16, "cubic", (0.3, 0, 0.5, 1)), (14, 1.0, "hold", None)],
-        ids,
-    )
-    add_double_track(
-        anim_blink_now,
-        blink_root_id,
-        17,
-        [(0, 0.14, "cubic", (0.15, 0, 0.25, 1)), (5, 1.20, "cubic", (0.3, 0, 0.5, 1)), (10, 0.96, "cubic", (0.2, 0, 0.3, 1)), (15, 0.05, "hold", None)],
-        ids,
-    )
-
-    anim_blink_off = ET.SubElement(
-        ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "eyes_blink_off", "id": ids.next()}
-    )
-    add_double_track(anim_blink_off, blink_root_id, 18, [(0, 0.0, "hold", None)], ids)
-    add_double_track(anim_blink_off, blink_root_id, 16, [(0, 1.0, "hold", None)], ids)
-    add_double_track(anim_blink_off, blink_root_id, 17, [(0, 0.05, "hold", None)], ids)
-
-    def make_mode_anim(name: str, duration: int, loop: str) -> ET.Element:
-        return ET.SubElement(
-            ab, "LinearAnimation", {"fps": "60", "duration": str(duration), "loopValue": loop, "name": name, "id": ids.next()}
-        )
-
-    def clear_others(anim: ET.Element, active: str) -> None:
-        if active != "smug":
-            add_double_track(anim, smug_root_id, 18, [(0, 0.0, "hold", None)], ids)
-        if active != "pop":
-            add_double_track(anim, pop_root_id, 18, [(0, 0.0, "hold", None)], ids)
-            add_double_track(anim, pop_root_id, 16, [(0, 0.1, "hold", None)], ids)
-            add_double_track(anim, pop_root_id, 17, [(0, 0.1, "hold", None)], ids)
-        if active != "deadlock":
-            add_double_track(anim, deadlock_root_id, 18, [(0, 0.0, "hold", None)], ids)
-        if active != "dizzy":
-            add_double_track(anim, dizzy_root_id, 18, [(0, 0.0, "hold", None)], ids)
-        if active != "star":
-            add_double_track(anim, star_root_id, 18, [(0, 0.0, "hold", None)], ids)
-            add_double_track(anim, star_root_id, 16, [(0, 0.2, "hold", None)], ids)
-            add_double_track(anim, star_root_id, 17, [(0, 0.2, "hold", None)], ids)
-
-    anim_mode_normal = make_mode_anim("eyes_mode_normal", 6, "oneShot")
-    clear_others(anim_mode_normal, "none")
-
-    # Smug asymmetric cocky raised brow + sly side-eye drift
-    anim_mode_smug = make_mode_anim("eyes_mode_smug", 64, "loop")
-    clear_others(anim_mode_smug, "smug")
-    add_double_track(anim_mode_smug, smug_root_id, 18, [(0, 0.98, "hold", None), (64, 0.98, "hold", None)], ids)
-    add_double_track(
-        anim_mode_smug,
-        smug_root_id,
-        14,
-        [(0, cy - 6.0, "cubic", (0.4, 0, 0.6, 1)), (32, cy - 8.5, "cubic", (0.4, 0, 0.6, 1)), (64, cy - 6.0, "linear", None)],
-        ids,
-    )
-    add_double_track(
-        anim_mode_smug,
-        smug_brow_r_id,
-        14,
-        [(0, -16.0, "cubic", (0.25, 0, 0.45, 1)), (22, -23.5, "elastic", (1, 0.85, 0.35)), (48, -17.0, "cubic", (0.4, 0, 0.6, 1)), (64, -16.0, "linear", None)],
-        ids,
-    )
-
-    # Bulging 2-Beat Tex Avery Double-Take Eye-Pop (`shocked`)!
-    anim_mode_pop = make_mode_anim("eyes_mode_pop", 56, "loop")
-    clear_others(anim_mode_pop, "pop")
-    add_double_track(anim_mode_pop, pop_root_id, 18, [(0, 1.0, "hold", None), (56, 1.0, "hold", None)], ids)
-    add_double_track(
-        anim_mode_pop,
-        pop_root_id,
-        16,
-        [
-            (0, 0.70, "cubic", (0.12, 0.0, 0.2, 1.0)),
-            (4, 1.46, "elastic", (1, 1.2, 0.26)),
-            (14, 1.12, "cubic", (0.2, 0.0, 0.3, 1.0)),
-            (19, 1.66, "elastic", (1, 1.35, 0.24)),  # Second BIGGER double-take pop!
-            (34, 1.30, "cubic", (0.4, 0, 0.6, 1)),
-            (44, 1.42, "cubic", (0.4, 0, 0.6, 1)),
-            (56, 1.32, "linear", None),
-        ],
-        ids,
-    )
-    add_double_track(
-        anim_mode_pop,
-        pop_root_id,
-        17,
-        [
-            (0, 1.32, "cubic", (0.12, 0.0, 0.2, 1.0)),
-            (4, 1.54, "elastic", (1, 1.2, 0.26)),
-            (14, 1.16, "cubic", (0.2, 0.0, 0.3, 1.0)),
-            (19, 1.74, "elastic", (1, 1.35, 0.24)),
-            (34, 1.34, "cubic", (0.4, 0, 0.6, 1)),
-            (44, 1.46, "cubic", (0.4, 0, 0.6, 1)),
-            (56, 1.34, "linear", None),
-        ],
-        ids,
-    )
-    for bid in pop_brow_ids:
-        add_double_track(
-            anim_mode_pop,
-            bid,
-            14,
-            [(0, -20.0, "cubic", (0.1, 0, 0.2, 1)), (5, -31.0, "elastic", (1, 1.1, 0.28)), (15, -24.0, "cubic", (0.2, 0, 0.3, 1)), (20, -35.0, "elastic", (1, 1.2, 0.26)), (56, -26.0, "linear", None)],
-            ids,
-        )
-    for pid in pop_pupil_scale_ids:
-        add_double_track(
-            anim_mode_pop,
-            pid,
-            16,
-            [(0, 0.72, "cubic", (0.2, 0, 0.4, 1)), (8, 1.22, "cubic", (0.2, 0, 0.4, 1)), (19, 0.68, "cubic", (0.2, 0, 0.4, 1)), (28, 1.18, "cubic", (0.2, 0, 0.4, 1)), (42, 0.76, "cubic", (0.2, 0, 0.4, 1)), (56, 0.72, "linear", None)],
-            ids,
-        )
-        add_double_track(
-            anim_mode_pop,
-            pid,
-            17,
-            [(0, 0.72, "cubic", (0.2, 0, 0.4, 1)), (8, 1.22, "cubic", (0.2, 0, 0.4, 1)), (19, 0.68, "cubic", (0.2, 0, 0.4, 1)), (28, 1.18, "cubic", (0.2, 0, 0.4, 1)), (42, 0.76, "cubic", (0.2, 0, 0.4, 1)), (56, 0.72, "linear", None)],
-            ids,
-        )
-
-    anim_pop_oneshot = make_mode_anim("eyes_pop_oneshot", 40, "oneShot")
-    clear_others(anim_pop_oneshot, "pop")
-    add_double_track(anim_pop_oneshot, pop_root_id, 18, [(0, 1.0, "hold", None), (34, 1.0, "cubic", (0.4, 0, 0.6, 1)), (40, 0.0, "hold", None)], ids)
-    add_double_track(
-        anim_pop_oneshot,
-        pop_root_id,
-        16,
-        [(0, 0.55, "cubic", (0.1, 0, 0.2, 1)), (4, 1.54, "elastic", (1, 1.25, 0.25)), (14, 1.16, "cubic", (0.2, 0, 0.3, 1)), (19, 1.78, "elastic", (1, 1.35, 0.24)), (32, 1.30, "cubic", (0.4, 0, 0.8, 1)), (40, 0.1, "hold", None)],
-        ids,
-    )
-    add_double_track(
-        anim_pop_oneshot,
-        pop_root_id,
-        17,
-        [(0, 1.35, "cubic", (0.1, 0, 0.2, 1)), (4, 1.60, "elastic", (1, 1.25, 0.25)), (14, 1.20, "cubic", (0.2, 0, 0.3, 1)), (19, 1.82, "elastic", (1, 1.35, 0.24)), (32, 1.34, "cubic", (0.4, 0, 0.8, 1)), (40, 0.1, "hold", None)],
-        ids,
-    )
-
-    # Furrowed Boiling Glare (`deadlock`)!
-    anim_mode_deadlock = make_mode_anim("eyes_mode_deadlock", 32, "loop")
-    clear_others(anim_mode_deadlock, "deadlock")
-    add_double_track(anim_mode_deadlock, deadlock_root_id, 18, [(0, 1.0, "hold", None), (32, 1.0, "hold", None)], ids)
-    add_double_track(
-        anim_mode_deadlock,
-        dlk_brow_id,
-        14,
-        [(0, -10.5, "cubic", (0.2, 0, 0.4, 1)), (8, -13.5, "cubic", (0.2, 0, 0.4, 1)), (16, -9.5, "cubic", (0.2, 0, 0.4, 1)), (24, -13.0, "cubic", (0.2, 0, 0.4, 1)), (32, -10.5, "linear", None)],
-        ids,
-    )
-    for pid in dlk_pupil_ids:
-        add_double_track(
-            anim_mode_deadlock,
-            pid,
-            16,
-            [(0, 0.88, "cubic", (0.2, 0, 0.4, 1)), (10, 1.16, "cubic", (0.3, 0, 0.5, 1)), (22, 0.86, "cubic", (0.2, 0, 0.4, 1)), (32, 0.88, "linear", None)],
-            ids,
-        )
-        add_double_track(
-            anim_mode_deadlock,
-            pid,
-            17,
-            [(0, 0.88, "cubic", (0.2, 0, 0.4, 1)), (10, 1.16, "cubic", (0.3, 0, 0.5, 1)), (22, 0.86, "cubic", (0.2, 0, 0.4, 1)), (32, 0.88, "linear", None)],
-            ids,
-        )
-
-    # Droopy Sad Eyelids + Counter-Spinning Dizzy Spirals + Trembling Teardrop (`defeated`)!
-    anim_mode_dizzy = make_mode_anim("eyes_mode_dizzy", 60, "loop")
-    clear_others(anim_mode_dizzy, "dizzy")
-    add_double_track(anim_mode_dizzy, dizzy_root_id, 18, [(0, 0.98, "hold", None), (60, 0.98, "hold", None)], ids)
-    add_double_track(anim_mode_dizzy, dizzy_spin_ids[0], 15, [(0, 0.0, "linear", None), (60, 6.2832, "linear", None)], ids)
-    add_double_track(anim_mode_dizzy, dizzy_spin_ids[1], 15, [(0, 0.0, "linear", None), (60, -6.2832, "linear", None)], ids)
-    add_double_track(
-        anim_mode_dizzy,
-        sad_lids_id,
-        14,
-        [(0, -10.5, "cubic", (0.4, 0, 0.6, 1)), (30, -7.5, "cubic", (0.4, 0, 0.6, 1)), (60, -10.5, "linear", None)],
-        ids,
-    )
-    add_double_track(
-        anim_mode_dizzy,
-        tear_id,
-        14,
-        [(0, 9.0, "cubic", (0.3, 0, 0.5, 1)), (42, 22.0, "cubic", (0.4, 0, 0.6, 1)), (54, 24.0, "hold", None), (60, 9.0, "hold", None)],
-        ids,
-    )
-    add_double_track(
-        anim_mode_dizzy,
-        tear_id,
-        18,
-        [(0, 0.95, "hold", None), (38, 0.95, "cubic", (0.4, 0, 0.6, 1)), (54, 0.0, "hold", None), (60, 0.95, "hold", None)],
-        ids,
-    )
-
-    # Spinning 360-degree Twinkling Golden Star Pupils (`victorious`)!
-    anim_mode_star = make_mode_anim("eyes_mode_star", 54, "loop")
-    clear_others(anim_mode_star, "star")
-    add_double_track(anim_mode_star, star_root_id, 18, [(0, 1.0, "hold", None), (54, 1.0, "hold", None)], ids)
-    add_double_track(
-        anim_mode_star,
-        star_root_id,
-        16,
-        [(0, 0.86, "cubic", (0.25, 0, 0.45, 1)), (14, 1.30, "elastic", (1, 0.90, 0.34)), (28, 0.90, "cubic", (0.25, 0, 0.45, 1)), (42, 1.24, "cubic", (0.25, 0, 0.45, 1)), (54, 0.86, "linear", None)],
-        ids,
-    )
-    add_double_track(
-        anim_mode_star,
-        star_root_id,
-        17,
-        [(0, 0.86, "cubic", (0.25, 0, 0.45, 1)), (14, 1.30, "elastic", (1, 0.90, 0.34)), (28, 0.90, "cubic", (0.25, 0, 0.45, 1)), (42, 1.24, "cubic", (0.25, 0, 0.45, 1)), (54, 0.86, "linear", None)],
-        ids,
-    )
-    add_double_track(anim_mode_star, star_spin_ids[0], 15, [(0, 0.0, "linear", None), (54, 6.2832, "linear", None)], ids)
-    add_double_track(anim_mode_star, star_spin_ids[1], 15, [(0, 0.0, "linear", None), (54, -6.2832, "linear", None)], ids)
-
-    # One-shot Spinning Victory Star Flash (`winFlourish`)!
-    anim_star_oneshot = make_mode_anim("eyes_star_oneshot", 36, "oneShot")
-    clear_others(anim_star_oneshot, "star")
-    add_double_track(anim_star_oneshot, star_root_id, 18, [(0, 1.0, "hold", None), (30, 1.0, "cubic", (0.4, 0, 0.6, 1)), (36, 0.0, "hold", None)], ids)
-    add_double_track(
-        anim_star_oneshot,
-        star_root_id,
-        16,
-        [(0, 0.32, "cubic", (0.1, 0, 0.2, 1)), (6, 1.44, "elastic", (1, 1.05, 0.28)), (30, 1.05, "cubic", (0.4, 0, 0.7, 1)), (36, 0.2, "hold", None)],
-        ids,
-    )
-    add_double_track(
-        anim_star_oneshot,
-        star_root_id,
-        17,
-        [(0, 0.32, "cubic", (0.1, 0, 0.2, 1)), (6, 1.44, "elastic", (1, 1.05, 0.28)), (30, 1.05, "cubic", (0.4, 0, 0.7, 1)), (36, 0.2, "hold", None)],
-        ids,
-    )
-    add_double_track(anim_star_oneshot, star_spin_ids[0], 15, [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (36, 6.2832, "linear", None)], ids)
-    add_double_track(anim_star_oneshot, star_spin_ids[1], 15, [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (36, -6.2832, "linear", None)], ids)
-
-    sm = ET.SubElement(ab, "StateMachine", {"name": cfg["stateMachine"], "id": sm_id})
-
-    # BlinkLayer (pauses during special eye modes: shocked, deadlock, defeated, victorious)
-    bl = ET.SubElement(sm, "StateMachineLayer", {"name": "BlinkLayer", "id": ids.next()})
-    bl_entry = ET.SubElement(bl, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
-    bl_any = ET.SubElement(bl, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
-    ET.SubElement(bl, "ExitState", {"x": "680", "y": "-180", "id": ids.next()})
-    st_bl_loop = ET.SubElement(bl, "AnimationState", {"x": "220", "y": "0", "animationId": anim_blink_loop.get("id"), "id": ids.next()})
-    st_bl_now = ET.SubElement(bl, "AnimationState", {"x": "460", "y": "0", "animationId": anim_blink_now.get("id"), "id": ids.next()})
-    st_bl_off = ET.SubElement(bl, "AnimationState", {"x": "220", "y": "160", "animationId": anim_blink_off.get("id"), "id": ids.next()})
-
-    make_transition(bl_entry, st_bl_loop.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    t_off = make_transition(bl_any, st_bl_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    make_vm_cond(t_off, f"{fvm}-{face_vm_ids['reduceMotion']}", ids, bool_val=True)
-    for skip_pose in ("shocked", "deadlock", "defeated", "victorious"):
-        t_skip = make_transition(bl_any, st_bl_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
-        make_vm_cond(t_skip, f"{fvm}-{face_vm_ids['pose']}", ids, enum_val_id=pose_value_ids[skip_pose])
-    for normal_pose in ("idle", "speaking", "smug", "dancing"):
-        t_res = make_transition(st_bl_off, st_bl_loop.get("id"), ids, duration=0)  # type: ignore[arg-type]
-        make_vm_cond(t_res, f"{fvm}-{face_vm_ids['reduceMotion']}", ids, bool_val=False)
-        make_vm_cond(t_res, f"{fvm}-{face_vm_ids['pose']}", ids, enum_val_id=pose_value_ids[normal_pose])
-    t_trig_blink = make_transition(st_bl_loop, st_bl_now.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    make_vm_cond(t_trig_blink, f"{fvm}-{face_vm_ids['blinkNow']}", ids, is_trigger=True)
-    make_transition(st_bl_now, st_bl_loop.get("id"), ids, duration=0, exit_time=100)  # type: ignore[arg-type]
-
-    # EyeModeLayer (8 non-overlapping grid states covering every pose + win/lose one-shots!)
-    ml = ET.SubElement(sm, "StateMachineLayer", {"name": "EyeModeLayer", "id": ids.next()})
-    ml_entry = ET.SubElement(ml, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
-    ml_any = ET.SubElement(ml, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
-    ET.SubElement(ml, "ExitState", {"x": "940", "y": "-180", "id": ids.next()})
-
-    st_norm = ET.SubElement(ml, "AnimationState", {"x": "220", "y": "0", "animationId": anim_mode_normal.get("id"), "id": ids.next()})
-    st_smug = ET.SubElement(ml, "AnimationState", {"x": "460", "y": "0", "animationId": anim_mode_smug.get("id"), "id": ids.next()})
-    st_pop = ET.SubElement(ml, "AnimationState", {"x": "700", "y": "0", "animationId": anim_mode_pop.get("id"), "id": ids.next()})
-    st_dlk = ET.SubElement(ml, "AnimationState", {"x": "940", "y": "0", "animationId": anim_mode_deadlock.get("id"), "id": ids.next()})
-    st_pop1 = ET.SubElement(ml, "AnimationState", {"x": "220", "y": "160", "animationId": anim_pop_oneshot.get("id"), "id": ids.next()})
-    st_dizzy = ET.SubElement(ml, "AnimationState", {"x": "460", "y": "160", "animationId": anim_mode_dizzy.get("id"), "id": ids.next()})
-    st_star = ET.SubElement(ml, "AnimationState", {"x": "700", "y": "160", "animationId": anim_mode_star.get("id"), "id": ids.next()})
-    st_star1 = ET.SubElement(ml, "AnimationState", {"x": "940", "y": "160", "animationId": anim_star_oneshot.get("id"), "id": ids.next()})
-
-    make_transition(ml_entry, st_norm.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    for pname, st in (
-        ("idle", st_norm),
-        ("speaking", st_norm),
-        ("dancing", st_norm),
-        ("smug", st_smug),
-        ("shocked", st_pop),
-        ("deadlock", st_dlk),
-        ("defeated", st_dizzy),
-        ("victorious", st_star),
-    ):
-        tr = make_transition(ml_any, st.get("id"), ids, duration=60)  # type: ignore[arg-type]
-        make_vm_cond(tr, f"{fvm}-{face_vm_ids['pose']}", ids, enum_val_id=pose_value_ids[pname])
-        make_vm_cond(tr, f"{fvm}-{face_vm_ids['reduceMotion']}", ids, bool_val=False)
-
-    tr_rm = make_transition(ml_any, st_norm.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    make_vm_cond(tr_rm, f"{fvm}-{face_vm_ids['reduceMotion']}", ids, bool_val=True)
-
-    tr_lose = make_transition(ml_any, st_pop1.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    make_vm_cond(tr_lose, f"{fvm}-{face_vm_ids['loseWince']}", ids, is_trigger=True)
-    make_vm_cond(tr_lose, f"{fvm}-{face_vm_ids['reduceMotion']}", ids, bool_val=False)
-    make_transition(st_pop1, st_norm.get("id"), ids, duration=60, exit_time=100)  # type: ignore[arg-type]
-
-    tr_win = make_transition(ml_any, st_star1.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    make_vm_cond(tr_win, f"{fvm}-{face_vm_ids['winFlourish']}", ids, is_trigger=True)
-    make_vm_cond(tr_win, f"{fvm}-{face_vm_ids['reduceMotion']}", ids, bool_val=False)
-    make_transition(st_star1, st_norm.get("id"), ids, duration=60, exit_time=100)  # type: ignore[arg-type]
-
     return ab_id, sm_id
 
 
@@ -1440,7 +679,51 @@ def build_cartoon_fx_component(
     ET.SubElement(ab, "LayoutComponentStyle", {"id": style_id})
     ET.SubElement(root, "ComponentAsset", {"artboardId": ab_id, "name": cfg["name"], "id": ids.next()})
 
-    # 1. Speaking Rhetoric Ticks (double-stroked ivory-over-ink for light & dark stages)
+    # 1920s Broadsheet Cutout CartoonFX palette & paper-scrap helper (Option A 2px rims + crosshatching + cast shadows!)
+    FX_INK = "FF1C1713"
+    FX_PAPER = "FFF5EDDA"
+    FX_PAPER_RIM = "FFFAF2DE"
+    FX_SCRAP_EDGE = "FF4E4235"
+    FX_SHADOW = "561C1713"
+    FX_GOLD = "FFE0AE3E"
+    FX_GOLD_HI = "FFF7DF8A"
+    FX_VERMILION = "FFC63A2B"
+    FX_SLATE_BLUE = "FF7BAAC2"
+    FX_TEAL = "FF367767"
+    FX_CLOUD = "FFF2E8D0"
+
+    def expand_poly_fx(pts: list[tuple[float, float]], pad: float = 2.6) -> list[tuple[float, float]]:
+        cx_p = sum(p[0] for p in pts) / len(pts)
+        cy_p = sum(p[1] for p in pts) / len(pts)
+        out: list[tuple[float, float]] = []
+        for px, py in pts:
+            vx, vy = px - cx_p, py - cy_p
+            ln = math.hypot(vx, vy) or 1.0
+            out.append((px + (vx / ln) * pad, py + (vy / ln) * pad))
+        return out
+
+    def add_cutout_fx_poly(
+        parent: ET.Element,
+        name: str,
+        pts: list[tuple[float, float]],
+        fill_color: str,
+        x: float = 0.0,
+        y: float = 0.0,
+        stroke_w: float = 1.9,
+        rim_pad: float = 2.6,
+        hatches: list[tuple[float, float, float, float]] | None = None,
+    ) -> None:
+        """Draws one tactile 1920s broadsheet cutout FX scrap (front-to-back):
+        copperplate crosshatch ticks -> fine-inked engraved shape -> 2px Option A paper rim -> cast shadow."""
+        if hatches:
+            for hi, (hx0, hy0, hx1, hy1) in enumerate(hatches):
+                add_polygon_shape(parent, f"{name}_H{hi}", [(hx0, hy0), (hx1, hy1)], ids, stroke_color=FX_INK, stroke_width=1.05, closed=False, x=x, y=y)
+        add_polygon_shape(parent, name, pts, ids, fill_color=fill_color, stroke_color=FX_INK, stroke_width=stroke_w, x=x, y=y)
+        rim = expand_poly_fx(pts, rim_pad)
+        add_polygon_shape(parent, f"{name}_Rim", rim, ids, fill_color=FX_PAPER_RIM, stroke_color=FX_SCRAP_EDGE, stroke_width=0.95, x=x, y=y)
+        add_polygon_shape(parent, f"{name}_Shd", rim, ids, fill_color=FX_SHADOW, stroke_color=None, x=x + 2.2, y=y + 2.8)
+
+    # 1. Speaking Rhetoric Shards (hand-cut broadsheet speech-wedge scraps with Option A 2px rims & cast shadows!)
     speak_root = ET.SubElement(
         ab,
         "Node",
@@ -1448,19 +731,14 @@ def build_cartoon_fx_component(
     )
     speak_id = speak_root.get("id")
     assert speak_id
-    for idx, pts in enumerate([
-        [(0.0, -10.0), (-20.0, -20.0)],
-        [(-4.0, 2.0), (-26.0, 3.0)],
-        [(0.0, 14.0), (-19.0, 24.0)],
+    for idx, wedge in enumerate([
+        [(1.0, -9.0), (-21.0, -23.0), (-24.0, -17.0), (-2.0, -5.0)],
+        [(-3.0, 0.0), (-28.0, 0.5), (-27.0, 6.5), (-3.0, 4.5)],
+        [(1.0, 12.0), (-21.0, 22.0), (-18.0, 27.5), (3.0, 16.0)],
     ]):
-        add_polygon_shape(
-            speak_root, f"SpeakRayCore_{idx}", pts, ids, stroke_color="FFFFF0C4", stroke_width=2.6, closed=False
-        )
-        add_polygon_shape(
-            speak_root, f"SpeakRay_{idx}", pts, ids, stroke_color="FF1E1714", stroke_width=5.6, closed=False
-        )
+        add_cutout_fx_poly(speak_root, f"SpeakShard_{idx}", wedge, FX_GOLD_HI, stroke_w=1.7, rim_pad=2.2)
 
-    # 2. Explosive Comic Shout Burst + Megaphone Sound-Wave Arcs
+    # 2. Explosive Broadsheet Shout Burst + Crosshatched Megaphone Sound-Wave Cutouts
     shout_root = ET.SubElement(
         ab,
         "Node",
@@ -1468,39 +746,24 @@ def build_cartoon_fx_component(
     )
     shout_id = shout_root.get("id")
     assert shout_id
-    for idx, pts in enumerate([
-        [(-4.0, -22.0), (-36.0, -44.0)],
-        [(-10.0, -10.0), (-46.0, -18.0)],
-        [(-12.0, 4.0), (-52.0, 6.0)],
-        [(-10.0, 18.0), (-44.0, 28.0)],
-        [(-4.0, 30.0), (-34.0, 50.0)],
+    for idx, shard in enumerate([
+        [(-3.0, -20.0), (-36.0, -47.0), (-41.0, -41.0), (-7.0, -16.0)],
+        [(-9.0, -9.0), (-47.0, -21.0), (-49.0, -14.0), (-11.0, -4.0)],
+        [(-11.0, 2.0), (-54.0, 3.0), (-53.0, 10.0), (-11.0, 7.5)],
+        [(-9.0, 16.0), (-46.0, 25.0), (-42.0, 32.0), (-6.0, 21.0)],
+        [(-3.0, 28.0), (-35.0, 48.0), (-30.0, 53.0), (0.0, 32.0)],
     ]):
-        add_polygon_shape(
-            shout_root, f"ShoutRayCore_{idx}", pts, ids, stroke_color="FFFFF3CC", stroke_width=2.8, closed=False
-        )
-        add_polygon_shape(
-            shout_root, f"ShoutRay_{idx}", pts, ids, stroke_color="FF1E1714", stroke_width=6.2, closed=False
-        )
-    add_polygon_shape(
+        add_cutout_fx_poly(shout_root, f"ShoutShard_{idx}", shard, FX_GOLD_HI if idx % 2 == 0 else FX_VERMILION, stroke_w=1.8, rim_pad=2.3)
+    add_cutout_fx_poly(
         shout_root,
         "ShoutWaveInner",
-        [(-26.0, -24.0), (-36.0, -8.0), (-38.0, 6.0), (-34.0, 20.0), (-24.0, 30.0)],
-        ids,
-        stroke_color="FFD4532A",
-        stroke_width=3.4,
-        closed=False,
-    )
-    add_polygon_shape(
-        shout_root,
-        "ShoutWaveOuter",
-        [(-42.0, -34.0), (-56.0, -12.0), (-58.0, 6.0), (-52.0, 26.0), (-40.0, 42.0)],
-        ids,
-        stroke_color="FFF2BA3A",
-        stroke_width=3.0,
-        closed=False,
+        [(-24.0, -24.0), (-36.0, -8.0), (-38.0, 6.0), (-33.0, 20.0), (-22.0, 30.0), (-27.0, 24.0), (-32.0, 6.0), (-30.0, -8.0)],
+        FX_VERMILION,
+        stroke_w=1.6,
+        rim_pad=2.0,
     )
 
-    # 3. Smug Playful Diamond Sparkle Gleam
+    # 3. Smug Crosshatched Brass-Foil Engraving Star Cutout
     smug_root = ET.SubElement(
         ab,
         "Node",
@@ -1508,28 +771,15 @@ def build_cartoon_fx_component(
     )
     smug_id = smug_root.get("id")
     assert smug_id
-    add_polygon_shape(
-        smug_root,
-        "SmugStarBig",
-        star4_points(outer_r=17.0, inner_r=4.2),
-        ids,
-        fill_color="FFFFF3C4",
-        stroke_color="FF1E1714",
-        stroke_width=2.2,
+    add_cutout_fx_poly(
+        smug_root, "SmugStarBig", star4_points(outer_r=17.5, inner_r=4.6), FX_GOLD_HI, stroke_w=1.8, rim_pad=2.4,
+        hatches=[(-4.0, -2.0, 4.0, -2.0), (-3.0, 2.0, 3.0, 2.0)],
     )
-    add_polygon_shape(
-        smug_root,
-        "SmugStarSmall",
-        star4_points(outer_r=8.5, inner_r=2.4),
-        ids,
-        fill_color="FFF4C23F",
-        stroke_color="FF1E1714",
-        stroke_width=1.6,
-        x=20.0,
-        y=-18.0,
+    add_cutout_fx_poly(
+        smug_root, "SmugStarSmall", star4_points(outer_r=9.0, inner_r=2.6), FX_GOLD, x=21.0, y=-19.0, stroke_w=1.5, rim_pad=2.0
     )
 
-    # 4. Tex Avery Shock FX: Twin Lightning Bolts + Sweat Arc + Double-Stroked Hat-Pop Speed Lines
+    # 4. Tex Avery Broadsheet Shock FX: Crosshatched Lightning Cutouts + Engraved Sweat Drops + Paper Speed Strips
     shock_root = ET.SubElement(
         ab,
         "Node",
@@ -1543,46 +793,30 @@ def build_cartoon_fx_component(
     sweat_id = sweat_node.get("id")
     assert sweat_id
     drop_pts = [(0.0, -16.0), (9.0, 2.0), (7.0, 12.0), (0.0, 15.0), (-7.0, 12.0), (-9.0, 2.0)]
-    add_polygon_shape(
-        sweat_node, "SweatDropMain", drop_pts, ids, fill_color="FF94D8F8", stroke_color="FF1E1714", stroke_width=2.6
+    add_ellipse_shape(sweat_node, "SweatShine", 3.2, 6.2, ids, x=-2.8, y=2.0, fill_color=FX_PAPER)
+    add_cutout_fx_poly(
+        sweat_node, "SweatDropMain", drop_pts, FX_SLATE_BLUE, stroke_w=1.9, rim_pad=2.4,
+        hatches=[(2.0, 3.0, 6.5, 6.5), (0.5, 7.5, 5.5, 10.5)],
     )
-    add_ellipse_shape(sweat_node, "SweatShine", 3.5, 6.5, ids, x=-2.5, y=2.5, fill_color="FFFFFFFF")
-    mini_drop = [(0.0, -7.0), (4.5, 1.0), (3.2, 6.0), (0.0, 7.5), (-3.2, 6.0), (-4.5, 1.0)]
-    add_polygon_shape(
-        sweat_node, "SweatMini1", mini_drop, ids, fill_color="FF94D8F8", stroke_color="FF1E1714", stroke_width=2.0, x=22.0, y=-18.0
-    )
-    add_polygon_shape(
-        sweat_node, "SweatMini2", mini_drop, ids, fill_color="FF94D8F8", stroke_color="FF1E1714", stroke_width=1.8, x=28.0, y=12.0
-    )
-    bolt_main = [(76.0, -52.0), (102.0, -86.0), (90.0, -80.0), (118.0, -118.0), (88.0, -90.0), (100.0, -90.0)]
-    add_polygon_shape(
-        shock_root, "ShockBoltMain", bolt_main, ids, fill_color="FFF6CC44", stroke_color="FF1E1714", stroke_width=2.6
-    )
-    bolt_side = [(-78.0, -48.0), (-102.0, -78.0), (-90.0, -74.0), (-112.0, -104.0), (-86.0, -80.0), (-96.0, -80.0)]
-    add_polygon_shape(
-        shock_root, "ShockBoltLeft", bolt_side, ids, fill_color="FFF6CC44", stroke_color="FF1E1714", stroke_width=2.4
-    )
-    for idx, (lx, ly0, ly1) in enumerate([(-28.0, -54.0, -86.0), (6.0, -60.0, -96.0), (36.0, -52.0, -84.0)]):
-        add_polygon_shape(
-            shock_root,
-            f"HatPopSpeedCore_{idx}",
-            [(lx, ly0), (lx + 2.0, ly1)],
-            ids,
-            stroke_color="FFFFF0C2",
-            stroke_width=2.4,
-            closed=False,
-        )
-        add_polygon_shape(
-            shock_root,
-            f"HatPopSpeedLine_{idx}",
-            [(lx, ly0), (lx + 2.0, ly1)],
-            ids,
-            stroke_color="FF1E1714",
-            stroke_width=5.4,
-            closed=False,
-        )
+    mini_drop = [(0.0, -7.5), (4.8, 1.0), (3.4, 6.2), (0.0, 7.8), (-3.4, 6.2), (-4.8, 1.0)]
+    add_cutout_fx_poly(sweat_node, "SweatMini1", mini_drop, FX_SLATE_BLUE, x=22.0, y=-18.0, stroke_w=1.6, rim_pad=2.0)
+    add_cutout_fx_poly(sweat_node, "SweatMini2", mini_drop, FX_SLATE_BLUE, x=28.0, y=12.0, stroke_w=1.5, rim_pad=2.0)
 
-    # 5. Deadlock Teakettle Fury: Crimson Anger Vein + Twin Billowing Steam Clouds from BOTH ears!
+    bolt_main = [(76.0, -52.0), (104.0, -86.0), (91.0, -80.0), (120.0, -120.0), (88.0, -90.0), (101.0, -90.0)]
+    add_cutout_fx_poly(
+        shock_root, "ShockBoltMain", bolt_main, FX_GOLD, stroke_w=1.9, rim_pad=2.6,
+        hatches=[(88.0, -72.0, 96.0, -76.0), (94.0, -86.0, 104.0, -92.0)],
+    )
+    bolt_side = [(-78.0, -48.0), (-104.0, -78.0), (-91.0, -74.0), (-114.0, -106.0), (-86.0, -80.0), (-97.0, -80.0)]
+    add_cutout_fx_poly(
+        shock_root, "ShockBoltLeft", bolt_side, FX_GOLD, stroke_w=1.8, rim_pad=2.5,
+        hatches=[(-92.0, -68.0, -84.0, -72.0), (-100.0, -84.0, -92.0, -88.0)],
+    )
+    for idx, (lx, ly0, ly1) in enumerate([(-28.0, -54.0, -88.0), (6.0, -60.0, -98.0), (36.0, -52.0, -86.0)]):
+        strip = [(lx - 2.2, ly0), (lx + 0.2, ly1), (lx + 4.0, ly1), (lx + 2.2, ly0)]
+        add_cutout_fx_poly(shock_root, f"HatPopStrip_{idx}", strip, FX_PAPER, stroke_w=1.5, rim_pad=1.8)
+
+    # 5. Deadlock Broadsheet Fury: Vermilion Woodcut Vein Stamp + Twin Crosshatched Newsprint Steam-Cloud Cutouts!
     anger_root = ET.SubElement(
         ab,
         "Node",
@@ -1596,45 +830,41 @@ def build_cartoon_fx_component(
     vein_id = vein_node.get("id")
     assert vein_id
     for idx, pts in enumerate([
-        [(-14.0, -4.5), (-4.5, -4.5), (-4.5, -14.0)],
-        [(14.0, -4.5), (4.5, -4.5), (4.5, -14.0)],
-        [(-14.0, 4.5), (-4.5, 4.5), (-4.5, 14.0)],
-        [(14.0, 4.5), (4.5, 4.5), (4.5, 14.0)],
+        [(-13.5, -4.2), (-4.2, -4.2), (-4.2, -13.5)],
+        [(13.5, -4.2), (4.2, -4.2), (4.2, -13.5)],
+        [(-13.5, 4.2), (-4.2, 4.2), (-4.2, 13.5)],
+        [(13.5, 4.2), (4.2, 4.2), (4.2, 13.5)],
     ]):
-        add_polygon_shape(
-            vein_node, f"VeinArm_{idx}", pts, ids, stroke_color="FFD13026", stroke_width=4.0, closed=False
-        )
+        add_polygon_shape(vein_node, f"VeinArm_{idx}", pts, ids, stroke_color=FX_VERMILION, stroke_width=3.6, closed=False)
+    # Faceted Option A paper scrap & cast shadow backing the vermilion woodcut anger stamp!
+    vein_scrap = [(-17.5, -16.0), (1.0, -18.5), (17.5, -15.0), (18.5, 2.0), (16.5, 17.5), (-2.0, 18.5), (-18.0, 15.5), (-19.0, -1.0)]
+    add_polygon_shape(vein_node, "VeinScrapPaper", vein_scrap, ids, fill_color=FX_PAPER_RIM, stroke_color=FX_SCRAP_EDGE, stroke_width=1.0)
+    add_polygon_shape(vein_node, "VeinScrapShadow", vein_scrap, ids, fill_color=FX_SHADOW, stroke_color=None, x=2.2, y=2.8)
+
+    cloud_big = cloud_puff_points(25.0, 18.0)
+    cloud_small = cloud_puff_points(15.5, 11.5)
+    cloud_hatches_l = [(-14.0, 6.0, -6.0, 12.0), (-6.0, 8.0, 2.0, 14.0), (2.0, 8.0, 10.0, 13.0), (10.0, 6.0, 17.0, 10.5)]
+    cloud_hatches_r = [(-17.0, 6.0, -10.0, 10.5), (-10.0, 8.0, -2.0, 13.0), (-2.0, 8.0, 6.0, 14.0), (6.0, 6.0, 14.0, 12.0)]
+
     steam_l = ET.SubElement(
         anger_root, "Node", {"x": "-92.0", "y": "-18.0", "scaleX": "0.7", "scaleY": "0.7", "name": "SteamLeftNode", "id": ids.next()}
     )
     steam_l_id = steam_l.get("id")
     assert steam_l_id
-    add_polygon_shape(
-        steam_l, "SteamPuffL1", cloud_puff_points(24.0, 17.0), ids, fill_color="FFFFFCF5", stroke_color="FF1E1714", stroke_width=2.8, x=-18.0, y=-12.0
-    )
-    add_polygon_shape(
-        steam_l, "SteamPuffL2", cloud_puff_points(15.0, 11.0), ids, fill_color="FFFFF8EA", stroke_color="FF1E1714", stroke_width=2.4, x=8.0, y=4.0
-    )
-    add_polygon_shape(
-        steam_l, "SteamJetL", [(20.0, 10.0), (4.0, 2.0)], ids, stroke_color="FF1E1714", stroke_width=2.4, closed=False
-    )
+    add_cutout_fx_poly(steam_l, "SteamPuffL1", cloud_big, FX_CLOUD, x=-18.0, y=-12.0, stroke_w=2.0, rim_pad=2.6, hatches=cloud_hatches_l)
+    add_cutout_fx_poly(steam_l, "SteamPuffL2", cloud_small, FX_PAPER, x=8.0, y=4.0, stroke_w=1.8, rim_pad=2.2, hatches=[(-6.0, 4.0, 0.0, 8.0), (1.0, 4.0, 7.0, 7.5)])
+    add_polygon_shape(steam_l, "SteamJetL", [(20.0, 10.0), (4.0, 2.0)], ids, stroke_color=FX_INK, stroke_width=2.0, closed=False)
 
     steam_r = ET.SubElement(
         anger_root, "Node", {"x": "94.0", "y": "-12.0", "scaleX": "0.7", "scaleY": "0.7", "name": "SteamRightNode", "id": ids.next()}
     )
     steam_r_id = steam_r.get("id")
     assert steam_r_id
-    add_polygon_shape(
-        steam_r, "SteamPuffR1", cloud_puff_points(24.0, 17.0), ids, fill_color="FFFFFCF5", stroke_color="FF1E1714", stroke_width=2.8, x=20.0, y=-14.0
-    )
-    add_polygon_shape(
-        steam_r, "SteamPuffR2", cloud_puff_points(15.0, 11.0), ids, fill_color="FFFFF8EA", stroke_color="FF1E1714", stroke_width=2.4, x=-6.0, y=4.0
-    )
-    add_polygon_shape(
-        steam_r, "SteamJetR", [(-18.0, 10.0), (-2.0, 2.0)], ids, stroke_color="FF1E1714", stroke_width=2.4, closed=False
-    )
+    add_cutout_fx_poly(steam_r, "SteamPuffR1", cloud_big, FX_CLOUD, x=20.0, y=-14.0, stroke_w=2.0, rim_pad=2.6, hatches=cloud_hatches_r)
+    add_cutout_fx_poly(steam_r, "SteamPuffR2", cloud_small, FX_PAPER, x=-6.0, y=4.0, stroke_w=1.8, rim_pad=2.2, hatches=[(-7.0, 4.0, -1.0, 7.5), (0.0, 4.0, 6.0, 8.0)])
+    add_polygon_shape(steam_r, "SteamJetR", [(-18.0, 10.0), (-2.0, 2.0)], ids, stroke_color=FX_INK, stroke_width=2.0, closed=False)
 
-    # 6. Defeated Looney Tunes Orbiting 3-Star Dizzy Halo
+    # 6. Defeated Broadsheet Cutout Orbiting 3-Star Dizzy Halo
     dizzy_fx_root = ET.SubElement(
         ab,
         "Node",
@@ -1642,47 +872,25 @@ def build_cartoon_fx_component(
     )
     dizzy_fx_id = dizzy_fx_root.get("id")
     assert dizzy_fx_id
-    add_ellipse_shape(
-        dizzy_fx_root,
-        "DizzyOrbitRingCore",
-        142.0,
-        34.0,
-        ids,
-        stroke_color="FFF6D26A",
-        stroke_width=1.8,
-        opacity=0.68,
-    )
-    add_ellipse_shape(
-        dizzy_fx_root,
-        "DizzyOrbitRing",
-        142.0,
-        34.0,
-        ids,
-        stroke_color="FF231A15",
-        stroke_width=3.8,
-        opacity=0.55,
-    )
     halo_star_ids: list[str] = []
     for idx, (r_out, r_in, col) in enumerate([
-        (14.5, 6.2, "FFF6C942"),
-        (12.0, 5.0, "FFFFE899"),
-        (11.0, 4.6, "FFE89B35"),
+        (15.0, 6.4, FX_GOLD),
+        (12.5, 5.2, FX_GOLD_HI),
+        (11.5, 4.8, FX_PAPER),
     ]):
         sn = ET.SubElement(
             dizzy_fx_root, "Node", {"x": "0", "y": "0", "name": f"HaloStar_{idx}", "id": ids.next()}
         )
         halo_star_ids.append(sn.get("id"))  # type: ignore[arg-type]
-        add_polygon_shape(
-            sn,
-            f"HaloStarShape_{idx}",
-            star5_points(outer_r=r_out, inner_r=r_in),
-            ids,
-            fill_color=col,
-            stroke_color="FF1E1714",
-            stroke_width=2.1,
+        add_cutout_fx_poly(
+            sn, f"HaloStarShape_{idx}", star5_points(outer_r=r_out, inner_r=r_in), col, stroke_w=1.8, rim_pad=2.4,
+            hatches=[(-4.0, -1.5, 4.0, 2.5), (-3.0, 3.0, 3.5, -1.5)],
         )
+    # Fine etched double-rule engraving orbit behind the orbiting paper star cutouts
+    add_ellipse_shape(dizzy_fx_root, "DizzyOrbitRingCore", 142.0, 34.0, ids, stroke_color=FX_PAPER, stroke_width=1.4, opacity=0.72)
+    add_ellipse_shape(dizzy_fx_root, "DizzyOrbitRing", 142.0, 34.0, ids, stroke_color=FX_INK, stroke_width=2.6, opacity=0.65)
 
-    # 7. Victorious Crown Sparkles + Celebratory Confetti Arc
+    # 7. Victorious Broadsheet Cutout Crown Stars + Snipped Confetti Scraps
     spark_root = ET.SubElement(
         ab,
         "Node",
@@ -1691,29 +899,18 @@ def build_cartoon_fx_component(
     spark_id = spark_root.get("id")
     assert spark_id
     for idx, (sx, sy, rad) in enumerate([
-        (-88.0, 26.0, 14.0),
-        (-36.0, -14.0, 17.5),
-        (36.0, -18.0, 15.5),
-        (92.0, 22.0, 13.5),
+        (-88.0, 26.0, 14.5),
+        (-36.0, -14.0, 18.0),
+        (36.0, -18.0, 16.0),
+        (92.0, 22.0, 14.0),
     ]):
-        add_polygon_shape(
-            spark_root,
-            f"CrownStar_{idx}",
-            star4_points(outer_r=rad, inner_r=rad * 0.30),
-            ids,
-            fill_color="FFF4C23F",
-            stroke_color="FF1E1714",
-            stroke_width=2.1,
-            x=sx,
-            y=sy,
+        add_cutout_fx_poly(
+            spark_root, f"CrownStar_{idx}", star4_points(outer_r=rad, inner_r=rad * 0.32), FX_GOLD if idx % 2 == 0 else FX_GOLD_HI,
+            x=sx, y=sy, stroke_w=1.8, rim_pad=2.4, hatches=[(-3.5, -1.0, 3.5, 1.5)],
         )
-    diamond = [(0.0, -8.0), (6.0, 0.0), (0.0, 8.0), (-6.0, 0.0)]
-    add_polygon_shape(
-        spark_root, "ConfettiRuby", diamond, ids, fill_color="FFD43832", stroke_color="FF1E1714", stroke_width=1.8, x=-64.0, y=-6.0
-    )
-    add_polygon_shape(
-        spark_root, "ConfettiTeal", diamond, ids, fill_color="FF2F947E", stroke_color="FF1E1714", stroke_width=1.8, x=68.0, y=-8.0
-    )
+    diamond = [(0.0, -9.0), (7.0, 0.0), (0.0, 9.0), (-7.0, 0.0)]
+    add_cutout_fx_poly(spark_root, "ConfettiRuby", diamond, FX_VERMILION, x=-64.0, y=-6.0, stroke_w=1.6, rim_pad=2.2)
+    add_cutout_fx_poly(spark_root, "ConfettiTeal", diamond, FX_TEAL, x=68.0, y=-8.0, stroke_w=1.6, rim_pad=2.2)
 
     all_fx = (
         ("speak", speak_id),
@@ -1862,7 +1059,8 @@ def rewrite_solo_mouth_track(
     frame_exprs: list[tuple[int, str]],
     ids: IdGen,
 ) -> None:
-    species_list = ("boar", "vulture", "octopus", "elephant")
+    # v8 drives live open-mouth & open-beak speech via MouthSpeechLayer and BeakSpeechLayer.
+    return
     for sp in species_list:
         solo = find_by_name(candidate_ab, "Solo", f"HeadExprSolo_{sp}")
         sid = solo.get("id")
@@ -2298,54 +1496,119 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
     from robotic linear triangles to bouncy cubic squash-and-stretch with delayed coat-tail & hat
     follow-through; and tunes PoseLayer cross-fade easing."""
 
-    # 1. pose_speaking (108f loop): 4-shape expressive syllable cycle + persuasive debate gestures!
+    # 1. pose_speaking (108f loop): Big waist-up rhetorical podium gestures clearing the lectern rail!
     pose_spk = find_by_name(candidate_ab, "LinearAnimation", "pose_speaking")
     rewrite_anim_tracks(
         pose_spk,
         candidate_ab,
         108,
         {
-            ("BodyRoot", "y"): [(0, 796.0), (18, 791.0), (36, 798.0), (54, 790.0), (72, 798.0), (90, 791.0), (108, 796.0)],
-            ("BodyRoot", "scaleX"): [(0, 1.02), (18, 0.98), (36, 1.03), (54, 0.97), (72, 1.03), (90, 0.98), (108, 1.02)],
-            ("BodyRoot", "scaleY"): [(0, 0.98), (18, 1.03), (36, 0.97), (54, 1.04), (72, 0.97), (90, 1.03), (108, 0.98)],
-            ("TorsoPivot", "rotation"): [(0, -0.06), (27, 0.06), (54, -0.08), (81, 0.07), (108, -0.06)],
-            ("TorsoTailsBackPivot", "rotation"): [(0, 0.09), (33, -0.09), (60, 0.12), (87, -0.10), (108, 0.09)],
-            ("HeadPivot", "rotation"): [(0, -0.05), (24, 0.08), (48, -0.09), (76, 0.07), (108, -0.05)],
-            ("HatPivot", "rotation"): [(0, 0.06), (30, -0.09), (54, 0.10), (82, -0.08), (108, 0.06)],
-            ("L_Shoulder", "rotation"): [(0, 2.75), (24, 2.25), (48, 2.95), (78, 2.35), (108, 2.75)],
-            ("R_Shoulder", "rotation"): [(0, 0.65), (28, 1.05), (56, 0.42), (84, 0.98), (108, 0.65)],
+            ("BodyRoot", "y"): [(0, 796.0), (18, 788.0), (36, 799.0), (54, 787.0), (72, 799.0), (90, 789.0), (108, 796.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.03), (18, 0.96), (36, 1.04), (54, 0.96), (72, 1.04), (90, 0.97), (108, 1.03)],
+            ("BodyRoot", "scaleY"): [(0, 0.97), (18, 1.04), (36, 0.96), (54, 1.05), (72, 0.96), (90, 1.04), (108, 0.97)],
+            ("TorsoPivot", "rotation"): [(0, -0.10), (27, 0.09), (54, -0.12), (81, 0.10), (108, -0.10)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.14), (33, -0.14), (60, 0.18), (87, -0.15), (108, 0.14)],
+            ("HeadPivot", "rotation"): [(0, -0.09), (24, 0.12), (48, -0.13), (76, 0.11), (108, -0.09)],
+            ("HatPivot", "rotation"): [(0, 0.10), (30, -0.13), (54, 0.14), (82, -0.12), (108, 0.10)],
+            # Emphatic waist-up orator arms chopping & gesturing UPWARD clearly above the debate podium!
+            ("L_Shoulder", "rotation"): [(0, 3.12), (24, 2.52), (48, 3.28), (78, 2.58), (108, 3.12)],
+            ("L_ElbowA", "rotation"): [(0, 0.54), (24, 0.16), (48, 0.68), (78, 0.22), (108, 0.54)],
+            ("L_ElbowB", "rotation"): [(0, 0.44), (24, 0.14), (48, 0.54), (78, 0.18), (108, 0.44)],
+            ("R_Shoulder", "rotation"): [(0, 0.14), (28, 0.72), (56, -0.08), (84, 0.66), (108, 0.14)],
+            ("R_ElbowA", "rotation"): [(0, -0.48), (28, -0.16), (56, -0.64), (84, -0.20), (108, -0.48)],
+            ("R_ElbowB", "rotation"): [(0, -0.40), (28, -0.12), (56, -0.52), (84, -0.16), (108, -0.40)],
         },
         ids,
         mouth_chatter=[
-            (0, "speaking"),    # Wide O-shout vowel (open!)
-            (9, "smug"),        # Clipped consonant pinch (closed!)
-            (18, "shocked"),    # Exclamatory wide open O!
-            (27, "smug"),       # Clipped consonant pinch (closed!)
-            (36, "victorious"), # Dramatic emphatic cackle (open!)
-            (45, "idle"),       # Snappy closed toothy grin
-            (54, "speaking"),   # Wide O-shout vowel (open!)
-            (63, "smug"),       # Clipped consonant pinch (closed!)
-            (72, "shocked"),    # Exclamatory wide open O!
-            (81, "idle"),       # Closed grin beat
-            (90, "victorious"), # Emphatic closing cackle (open!)
-            (99, "smug"),       # Tight closing pinch before loop
+            (0, "speaking"),
+            (9, "smug"),
+            (18, "shocked"),
+            (27, "smug"),
+            (36, "victorious"),
+            (45, "idle"),
+            (54, "speaking"),
+            (63, "smug"),
+            (72, "shocked"),
+            (81, "idle"),
+            (90, "victorious"),
+            (99, "smug"),
         ],
     )
 
-    # 2. pose_victorious (96f loop): 3-shape laughing cackle + triumphant arm-pump & coat-tail swing!
+    # 1b. pose_smug (72f loop — upgraded from 1f static!): aristocratic waist-up swagger — right hand akimbo on hip, left hand dismissive wave!
+    pose_smg = find_by_name(candidate_ab, "LinearAnimation", "pose_smug")
+    rewrite_anim_tracks(
+        pose_smg,
+        candidate_ab,
+        72,
+        {
+            ("BodyRoot", "x"): [(0, 2.0), (36, 8.0), (72, 2.0)],
+            ("BodyRoot", "y"): [(0, 796.0), (36, 792.0), (72, 796.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.02), (36, 1.05), (72, 1.02)],
+            ("BodyRoot", "scaleY"): [(0, 0.99), (36, 0.97), (72, 0.99)],
+            ("TorsoPivot", "rotation"): [(0, 0.10), (36, 0.16), (72, 0.10)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, -0.13), (42, -0.20), (72, -0.13)],
+            ("HeadPivot", "rotation"): [(0, -0.09), (36, -0.15), (72, -0.09)],
+            ("HatPivot", "y"): [(0, -95.0), (36, -96.5), (72, -95.0)],
+            ("HatPivot", "rotation"): [(0, 0.05), (40, 0.12), (72, 0.05)],
+            # Left arm raised in jaunty "oh please" aristocratic flourish; right arm neatly cocked akimbo on hip!
+            ("L_Shoulder", "rotation"): [(0, 2.86), (36, 3.06), (72, 2.86)],
+            ("L_ElbowA", "rotation"): [(0, 0.56), (36, 0.78), (72, 0.56)],
+            ("L_ElbowB", "rotation"): [(0, 0.46), (36, 0.64), (72, 0.46)],
+            ("R_Shoulder", "rotation"): [(0, 0.60), (36, 0.50), (72, 0.60)],
+            ("R_ElbowA", "rotation"): [(0, 0.70), (36, 0.78), (72, 0.70)],
+            ("R_ElbowB", "rotation"): [(0, 0.66), (36, 0.74), (72, 0.66)],
+        },
+        ids,
+        cubic=(0.28, 0.0, 0.62, 1.0),
+    )
+
+    # 1c. pose_shocked (48f loop — upgraded from 1f static!): classic silent-film hands-up recoil, keeping hat & claws cleanly inside artboard!
+    pose_shk = find_by_name(candidate_ab, "LinearAnimation", "pose_shocked")
+    rewrite_anim_tracks(
+        pose_shk,
+        candidate_ab,
+        48,
+        {
+            ("BodyRoot", "x"): [(0, -14.0), (12, -20.0), (24, -10.0), (36, -18.0), (48, -14.0)],
+            ("BodyRoot", "y"): [(0, 806.0), (12, 796.0), (24, 808.0), (36, 798.0), (48, 806.0)],
+            ("BodyRoot", "scaleX"): [(0, 0.96), (12, 0.93), (24, 0.98), (36, 0.94), (48, 0.96)],
+            ("BodyRoot", "scaleY"): [(0, 1.04), (12, 1.07), (24, 1.02), (36, 1.06), (48, 1.04)],
+            ("TorsoPivot", "rotation"): [(0, 0.10), (12, 0.15), (24, 0.08), (36, 0.13), (48, 0.10)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, -0.18), (16, -0.26), (30, -0.14), (48, -0.18)],
+            ("HeadPivot", "rotation"): [(0, 0.08), (12, 0.13), (24, 0.05), (36, 0.11), (48, 0.08)],
+            ("HatPivot", "y"): [(0, -110.0), (12, -116.0), (24, -108.0), (36, -114.0), (48, -110.0)],
+            ("HatPivot", "rotation"): [(0, 0.14), (12, 0.22), (24, 0.12), (36, 0.20), (48, 0.14)],
+            # BOTH arms bent UP beside the cheeks ("MY WORD!") — huge waist-up readability & zero edge clip!
+            ("L_Shoulder", "rotation"): [(0, 3.04), (12, 3.20), (24, 2.96), (36, 3.16), (48, 3.04)],
+            ("L_ElbowA", "rotation"): [(0, 0.72), (12, 0.84), (24, 0.64), (36, 0.80), (48, 0.72)],
+            ("L_ElbowB", "rotation"): [(0, 0.62), (12, 0.72), (24, 0.54), (36, 0.68), (48, 0.62)],
+            ("R_Shoulder", "rotation"): [(0, 0.10), (12, -0.06), (24, 0.18), (36, -0.02), (48, 0.10)],
+            ("R_ElbowA", "rotation"): [(0, -0.72), (12, -0.84), (24, -0.64), (36, -0.80), (48, -0.72)],
+            ("R_ElbowB", "rotation"): [(0, -0.62), (12, -0.72), (24, -0.54), (36, -0.68), (48, -0.62)],
+        },
+        ids,
+        cubic=(0.14, 0.0, 0.26, 1.0),
+    )
+
+    # 2. pose_victorious (96f loop): triumphant waist-up sky-high arm pumps & proud chest bounce!
     pose_vic = find_by_name(candidate_ab, "LinearAnimation", "pose_victorious")
     rewrite_anim_tracks(
         pose_vic,
         candidate_ab,
         96,
         {
-            ("BodyRoot", "y"): [(0, 796.0), (16, 784.0), (32, 798.0), (48, 782.0), (64, 798.0), (80, 785.0), (96, 796.0)],
-            ("BodyRoot", "scaleX"): [(0, 1.04), (16, 0.95), (32, 1.05), (48, 0.94), (64, 1.05), (80, 0.95), (96, 1.04)],
+            ("BodyRoot", "y"): [(0, 796.0), (16, 782.0), (32, 799.0), (48, 780.0), (64, 799.0), (80, 783.0), (96, 796.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.04), (16, 0.94), (32, 1.05), (48, 0.93), (64, 1.05), (80, 0.94), (96, 1.04)],
             ("BodyRoot", "scaleY"): [(0, 0.96), (16, 1.06), (32, 0.95), (48, 1.07), (64, 0.95), (80, 1.06), (96, 0.96)],
-            ("TorsoPivot", "rotation"): [(0, -0.08), (24, 0.08), (48, -0.10), (72, 0.09), (96, -0.08)],
-            ("TorsoTailsBackPivot", "rotation"): [(0, 0.14), (30, -0.14), (54, 0.18), (78, -0.16), (96, 0.14)],
-            ("L_Shoulder", "rotation"): [(0, 3.15), (24, 2.82), (48, 3.24), (72, 2.86), (96, 3.15)],
-            ("R_Shoulder", "rotation"): [(0, -0.25), (24, 0.18), (48, -0.34), (72, 0.15), (96, -0.25)],
+            ("TorsoPivot", "rotation"): [(0, -0.09), (24, 0.09), (48, -0.12), (72, 0.10), (96, -0.09)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.16), (30, -0.16), (54, 0.20), (78, -0.18), (96, 0.16)],
+            ("L_Shoulder", "rotation"): [(0, 3.24), (24, 2.94), (48, 3.36), (72, 2.96), (96, 3.24)],
+            ("L_ElbowA", "rotation"): [(0, 0.56), (24, 0.72), (48, 0.48), (72, 0.68), (96, 0.56)],
+            ("L_ElbowB", "rotation"): [(0, 0.48), (24, 0.62), (48, 0.42), (72, 0.58), (96, 0.48)],
+            ("R_Shoulder", "rotation"): [(0, -0.14), (24, 0.18), (48, -0.26), (72, 0.16), (96, -0.14)],
+            ("R_ElbowA", "rotation"): [(0, -0.56), (24, -0.72), (48, -0.48), (72, -0.68), (96, -0.56)],
+            ("R_ElbowB", "rotation"): [(0, -0.48), (24, -0.62), (48, -0.42), (72, -0.58), (96, -0.48)],
         },
         ids,
         mouth_chatter=[
@@ -2359,21 +1622,26 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
         ],
     )
 
-    # 3. pose_deadlock (48f loop): boiling clenched-teeth grimace + furious trembling chest puff!
+    # 3. pose_deadlock (48f loop): boiling waist-up teakettle fury — clenched akimbo shoulders shaking!
     pose_dlk = find_by_name(candidate_ab, "LinearAnimation", "pose_deadlock")
     rewrite_anim_tracks(
         pose_dlk,
         candidate_ab,
         48,
         {
-            ("BodyRoot", "y"): [(0, 810.0), (12, 815.0), (24, 807.0), (36, 814.0), (48, 810.0)],
-            ("BodyRoot", "scaleX"): [(0, 1.04), (12, 1.08), (24, 1.01), (36, 1.07), (48, 1.04)],
-            ("BodyRoot", "scaleY"): [(0, 0.97), (12, 0.93), (24, 1.01), (36, 0.94), (48, 0.97)],
-            ("TorsoPivot", "rotation"): [(0, -0.05), (8, 0.04), (16, -0.06), (24, 0.05), (32, -0.06), (40, 0.04), (48, -0.05)],
-            ("TorsoTailsBackPivot", "rotation"): [(0, 0.07), (12, -0.06), (24, 0.09), (36, -0.07), (48, 0.07)],
-            ("HeadPivot", "rotation"): [(0, 0.05), (12, -0.04), (24, 0.06), (36, -0.05), (48, 0.05)],
-            ("L_Shoulder", "rotation"): [(0, 2.63), (12, 2.52), (24, 2.70), (36, 2.54), (48, 2.63)],
-            ("R_Shoulder", "rotation"): [(0, 0.51), (12, 0.62), (24, 0.44), (36, 0.60), (48, 0.51)],
+            ("BodyRoot", "y"): [(0, 808.0), (12, 814.0), (24, 805.0), (36, 813.0), (48, 808.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.07), (12, 1.12), (24, 1.04), (36, 1.11), (48, 1.07)],
+            ("BodyRoot", "scaleY"): [(0, 0.94), (12, 0.90), (24, 0.98), (36, 0.91), (48, 0.94)],
+            ("TorsoPivot", "rotation"): [(0, -0.09), (8, 0.07), (16, -0.10), (24, 0.08), (32, -0.10), (40, 0.07), (48, -0.09)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.12), (12, -0.10), (24, 0.14), (36, -0.11), (48, 0.12)],
+            ("HeadPivot", "rotation"): [(0, 0.08), (12, -0.07), (24, 0.09), (36, -0.08), (48, 0.08)],
+            # Iconic boiling fists-on-hips shaking furiously above the debate podium rail!
+            ("L_Shoulder", "rotation"): [(0, 2.74), (12, 2.58), (24, 2.84), (36, 2.60), (48, 2.74)],
+            ("L_ElbowA", "rotation"): [(0, -0.76), (12, -0.84), (24, -0.72), (36, -0.82), (48, -0.76)],
+            ("L_ElbowB", "rotation"): [(0, -0.74), (12, -0.80), (24, -0.70), (36, -0.78), (48, -0.74)],
+            ("R_Shoulder", "rotation"): [(0, 0.42), (12, 0.58), (24, 0.32), (36, 0.56), (48, 0.42)],
+            ("R_ElbowA", "rotation"): [(0, 0.76), (12, 0.84), (24, 0.72), (36, 0.82), (48, 0.76)],
+            ("R_ElbowB", "rotation"): [(0, 0.74), (12, 0.80), (24, 0.70), (36, 0.78), (48, 0.74)],
         },
         ids,
         mouth_chatter=[(0, "deadlock"), (20, "deadlock"), (24, "deadlock"), (48, "deadlock")],
@@ -2493,7 +1761,7 @@ def tune_pose_layer_transitions(candidate_ab: ET.Element) -> None:
                 tr.set("duration", "165")
 
 
-def main() -> None:
+def main(paper_mode: str = "subtle") -> None:
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     tree = ET.parse(SCENE_PATH)
     root = tree.getroot()
@@ -2747,7 +2015,45 @@ def main() -> None:
     ET.SubElement(na_fx, "NestedStateMachine", {"animationId": fx_sm_id, "name": "CartoonFXSMRunner", "id": ids.next()})
     head_breath.insert(0, fx_offset_node)
 
-    # 5. Drive FaceSpeciesOffset & FXSpeciesOffset automatically from `head_*` animations
+    # 5. Drive FaceSpeciesOffset, FXSpeciesOffset & normalized per-species Hat/Glasses/Hair sockets
+    hat_species_id = hat_species.get("id")
+    glasses_species_id = glasses_species.get("id")
+    hair_front_species = find_by_name(head_breath, "Node", "HairFrontSpeciesOffset")
+    hair_back_species = find_by_name(head_breath, "Node", "HairBackSpeciesOffset")
+    hair_front_id = hair_front_species.get("id")
+    hair_back_id = hair_back_species.get("id")
+    assert hat_species_id and glasses_species_id and hair_front_id and hair_back_id
+
+    def set_static_socket_tracks(anim: ET.Element, obj_id: str, cfg: dict) -> None:
+        val_map = {
+            "x": float(cfg["x"]),
+            "y": float(cfg["y"]),
+            "scaleX": float(cfg["scaleX"]),
+            "scaleY": float(cfg["scaleY"]),
+        }
+        for ko in anim.findall("KeyedObject"):
+            if ko.get("objectId") == obj_id:
+                for kp in ko.findall("KeyedProperty"):
+                    pname = kp.get("property")
+                    if pname in val_map:
+                        for ch in list(kp):
+                            kp.remove(ch)
+                        add_keyframe_double(kp, 0, val_map[pname], interp="hold", ids=ids)
+
+    # Set default boar socket transforms directly on nodes too so frame 0 matches head_boar
+    boar_sp = manifest["species"]["boar"]
+    for node_el, key in (
+        (hat_species, "hatOffset"),
+        (glasses_species, "glassesOffset"),
+        (hair_front_species, "hairFrontOffset"),
+        (hair_back_species, "hairBackOffset"),
+    ):
+        c = boar_sp[key]
+        node_el.set("x", f"{float(c['x']):.1f}")
+        node_el.set("y", f"{float(c['y']):.1f}")
+        node_el.set("scaleX", f"{float(c['scaleX']):.3f}")
+        node_el.set("scaleY", f"{float(c['scaleY']):.3f}")
+
     for sp, sp_cfg in manifest["species"].items():
         head_anim = find_by_name(candidate_ab, "LinearAnimation", f"head_{sp}")
         fo = sp_cfg["faceOffset"]
@@ -2761,6 +2067,65 @@ def main() -> None:
         add_double_track(head_anim, fx_offset_id, 14, [(0, float(fxo["y"]), "hold", None)], ids)
         add_double_track(head_anim, fx_offset_id, 16, [(0, float(fxo["scaleX"]), "hold", None)], ids)
         add_double_track(head_anim, fx_offset_id, 17, [(0, float(fxo["scaleY"]), "hold", None)], ids)
+
+        set_static_socket_tracks(head_anim, hat_species_id, sp_cfg["hatOffset"])
+        set_static_socket_tracks(head_anim, glasses_species_id, sp_cfg["glassesOffset"])
+        set_static_socket_tracks(head_anim, hair_front_id, sp_cfg["hairFrontOffset"])
+        set_static_socket_tracks(head_anim, hair_back_id, sp_cfg["hairBackOffset"])
+
+    # Normalize HatPivot base & pose anchors (eliminates rightward +10..+14px drift & crooked +0.14 tilt!)
+    hat_pivot = find_by_name(head_breath, "Node", "HatPivot")
+    hat_pivot_id = hat_pivot.get("id")
+    assert hat_pivot_id
+    hat_pivot.set("x", "0.0")
+    hat_pivot.set("y", "-94.0")
+    hat_pivot.set("rotation", "0.020")
+
+    hat_pivot_pose_targets: dict[str, dict[str, list[tuple[int, float]]]] = {
+        "pose_idle": {"x": [(0, 0.0)], "y": [(0, -94.0)], "rotation": [(0, 0.020)]},
+        "pose_victorious": {"x": [(0, 0.0), (96, 0.0)], "y": [(0, -98.0), (96, -98.0)], "rotation": [(0, 0.050), (96, 0.050)]},
+        "pose_deadlock": {"x": [(0, 0.0), (48, 0.0)], "y": [(0, -96.0), (48, -96.0)], "rotation": [(0, 0.020), (48, 0.020)]},
+        "pose_defeated": {"x": [(0, -4.0), (96, -4.0)], "y": [(0, -92.0), (52, -88.0), (96, -92.0)], "rotation": [(0, -0.090), (52, -0.140), (96, -0.090)]},
+        "pose_shocked": {"x": [(0, 4.0), (48, 4.0)], "y": [(0, -110.0), (12, -116.0), (24, -108.0), (36, -114.0), (48, -110.0)], "rotation": [(0, 0.140), (12, 0.220), (24, 0.120), (36, 0.200), (48, 0.140)]},
+    }
+    for pname, prop_tracks in hat_pivot_pose_targets.items():
+        pa = find_by_name(candidate_ab, "LinearAnimation", pname)
+        for ko in pa.findall("KeyedObject"):
+            if ko.get("objectId") == hat_pivot_id:
+                for kp in ko.findall("KeyedProperty"):
+                    prop = kp.get("property")
+                    if prop in prop_tracks:
+                        pts = prop_tracks[prop]
+                        for ch in list(kp):
+                            kp.remove(ch)
+                        for idx_pt, (fr, val) in enumerate(pts):
+                            interp = "hold" if len(pts) == 1 else ("linear" if idx_pt == len(pts) - 1 else "cubic")
+                            add_keyframe_double(kp, fr, val, interp=interp, cubic=(0.35, 0.0, 0.65, 1.0), ids=ids)
+
+    # Apply base node placement normalizations (all 8 base hats, 2 hairs, velvet bow) & outfit lapel offset
+    for node_name, cfg in manifest.get("baseNodePlacements", {}).items():
+        node = find_by_name(candidate_ab, "Node", node_name)
+        node.set("x", f"{float(cfg['x']):.1f}")
+        node.set("y", f"{float(cfg['y']):.1f}")
+        node.set("rotation", f"{float(cfg['rotation']):.3f}")
+        node.set("scaleX", f"{float(cfg['scaleX']):.3f}")
+        node.set("scaleY", f"{float(cfg['scaleY']):.3f}")
+
+    lapel_outfit_offset = find_by_name(candidate_ab, "Node", "LapelOutfitOffset")
+    lapel_outfit_id = lapel_outfit_offset.get("id")
+    assert lapel_outfit_id
+    for outfit_id, lcfg in manifest.get("outfitLapelOffsets", {}).items():
+        oa = find_by_name(candidate_ab, "LinearAnimation", f"outfit_{outfit_id}")
+        for ko in oa.findall("KeyedObject"):
+            if ko.get("objectId") == lapel_outfit_id:
+                for kp in ko.findall("KeyedProperty"):
+                    prop = kp.get("property")
+                    if prop in ("x", "y"):
+                        for ch in list(kp):
+                            kp.remove(ch)
+                        add_keyframe_double(kp, 0, float(lcfg[prop]), interp="hold", ids=ids)
+
+    # (Foreground ear overlays removed per owner critique: crisp unbroken hat brims above natural head ears)
 
     # 6. Apply upgraded sprite placements & wire extra wearables + polish poses/dances + extra emotes
     apply_upgraded_sprite_placements(root, candidate_ab, manifest, cand_vm_id, ids)
@@ -2917,25 +2282,25 @@ def main() -> None:
         [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
         [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
     )
-    # Sustained shocked pose: hat & glasses leap UP (-54px / -52px) and stay perched clear of bulging eyes!
+    # Sustained shocked pose: hat hovers cleanly inside artboard & glasses leap cleanly ABOVE brows/eyes (even tilted pince-nez + dangling chain!)
     acc_shocked_hold = make_acc_anim(
         "looney_acc_shocked", 42, "oneShot",
-        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -52.0, "cubic", (0.4, 0, 0.6, 1)), (16, -46.0, "cubic", (0.7, 0, 0.9, 1)), (26, -26.0, "elastic", (1, 1.05, 0.34)), (42, -26.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.28, "cubic", (0.4, 0, 0.6, 1)), (16, 0.24, "cubic", (0.6, 0, 0.8, 1)), (26, 0.16, "elastic", (1, 0.95, 0.34)), (42, 0.16, "linear", None)],
-        [(0, 0.86, "cubic", (0.1, 0, 0.2, 1)), (10, 1.16, "cubic", (0.4, 0, 0.6, 1)), (26, 1.02, "elastic", (1, 1.0, 0.34)), (42, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -56.0, "cubic", (0.1, 0, 0.2, 1)), (16, -52.0, "cubic", (0.4, 0, 0.6, 1)), (28, -46.0, "elastic", (1, 1.05, 0.34)), (42, -46.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.24, "cubic", (0.4, 0, 0.6, 1)), (16, 0.20, "cubic", (0.6, 0, 0.8, 1)), (28, 0.16, "elastic", (1, 0.95, 0.34)), (42, 0.16, "linear", None)],
+        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -54.0, "cubic", (0.4, 0, 0.6, 1)), (16, -48.0, "cubic", (0.7, 0, 0.9, 1)), (26, -38.0, "elastic", (1, 1.05, 0.34)), (42, -38.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.22, "cubic", (0.4, 0, 0.6, 1)), (16, 0.18, "cubic", (0.6, 0, 0.8, 1)), (26, 0.14, "elastic", (1, 0.95, 0.34)), (42, 0.14, "linear", None)],
+        [(0, 0.88, "cubic", (0.1, 0, 0.2, 1)), (10, 1.12, "cubic", (0.4, 0, 0.6, 1)), (26, 1.02, "elastic", (1, 1.0, 0.34)), (42, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -152.0, "cubic", (0.1, 0, 0.2, 1)), (16, -146.0, "cubic", (0.4, 0, 0.6, 1)), (28, -140.0, "elastic", (1, 1.05, 0.34)), (42, -140.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.26, "cubic", (0.4, 0, 0.6, 1)), (16, -0.22, "cubic", (0.6, 0, 0.8, 1)), (28, -0.20, "elastic", (1, 0.95, 0.34)), (42, -0.20, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -9.0, "elastic", (1, 1.1, 0.30)), (32, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.16, "elastic", (1, 1.0, 0.30)), (32, 0.0, "linear", None)],
     )
-    # One-shot loseWince trigger: pops hat & glasses UP (-52px / -54px) and snaps back cleanly to neutral!
+    # One-shot loseWince trigger: pops hat & glasses cleanly ABOVE brows and snaps back to neutral!
     acc_pop = make_acc_anim(
         "looney_acc_pop", 42, "oneShot",
-        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -52.0, "cubic", (0.4, 0, 0.6, 1)), (16, -48.0, "cubic", (0.7, 0, 0.9, 1)), (24, 5.0, "elastic", (1, 1.15, 0.30)), (42, 0.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.28, "cubic", (0.4, 0, 0.6, 1)), (16, 0.24, "cubic", (0.6, 0, 0.8, 1)), (24, -0.08, "elastic", (1, 1.0, 0.32)), (42, 0.0, "linear", None)],
-        [(0, 0.86, "cubic", (0.1, 0, 0.2, 1)), (10, 1.16, "cubic", (0.4, 0, 0.6, 1)), (24, 0.84, "elastic", (1, 1.1, 0.32)), (42, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -56.0, "cubic", (0.1, 0, 0.2, 1)), (16, -52.0, "cubic", (0.4, 0, 0.6, 1)), (26, 3.0, "elastic", (1, 1.05, 0.34)), (42, 0.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.24, "cubic", (0.4, 0, 0.6, 1)), (16, 0.20, "cubic", (0.6, 0, 0.8, 1)), (26, -0.06, "elastic", (1, 0.95, 0.34)), (42, 0.0, "linear", None)],
+        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -54.0, "cubic", (0.4, 0, 0.6, 1)), (16, -48.0, "cubic", (0.7, 0, 0.9, 1)), (24, 5.0, "elastic", (1, 1.15, 0.30)), (42, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.22, "cubic", (0.4, 0, 0.6, 1)), (16, 0.18, "cubic", (0.6, 0, 0.8, 1)), (24, -0.08, "elastic", (1, 1.0, 0.32)), (42, 0.0, "linear", None)],
+        [(0, 0.88, "cubic", (0.1, 0, 0.2, 1)), (10, 1.12, "cubic", (0.4, 0, 0.6, 1)), (24, 0.84, "elastic", (1, 1.1, 0.32)), (42, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -152.0, "cubic", (0.1, 0, 0.2, 1)), (16, -146.0, "cubic", (0.4, 0, 0.6, 1)), (26, 3.0, "elastic", (1, 1.05, 0.34)), (42, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.26, "cubic", (0.4, 0, 0.6, 1)), (16, -0.22, "cubic", (0.6, 0, 0.8, 1)), (26, 0.06, "elastic", (1, 0.95, 0.34)), (42, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -9.0, "elastic", (1, 1.1, 0.30)), (32, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.16, "elastic", (1, 1.0, 0.30)), (32, 0.0, "linear", None)],
     )
@@ -3430,7 +2795,7 @@ def main() -> None:
             ("TorsoPivot", "rotation"): [(0, 0.0), (54, -0.028), (108, 0.015), (162, 0.030), (216, 0.0)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (62, 0.042), (116, -0.025), (170, -0.040), (216, 0.0)],
             ("HeadPivot", "rotation"): [(0, 0.0), (42, 0.048), (62, -0.022), (82, 0.032), (144, -0.045), (216, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.06), (48, 0.025), (150, 0.095), (216, 0.06)],
+            ("HatPivot", "rotation"): [(0, 0.02), (48, -0.005), (150, 0.045), (216, 0.02)],
             ("L_Shoulder", "rotation"): [(0, 1.88), (54, 1.98), (108, 1.82), (162, 1.94), (216, 1.88)],
             ("L_ElbowA", "rotation"): [(0, 0.0), (48, -0.14), (72, 0.04), (156, -0.08), (216, 0.0)],
             ("L_Wrist", "rotation"): [(0, 0.0), (52, 0.16), (76, -0.06), (160, 0.10), (216, 0.0)],
@@ -3452,7 +2817,7 @@ def main() -> None:
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (65, -0.050), (122, 0.048), (179, -0.035), (228, 0.0)],
             # Signature alert predatory head-cock left -> inquisitive snap right -> settle!
             ("HeadPivot", "rotation"): [(0, 0.0), (36, -0.085), (56, -0.075), (96, 0.095), (118, 0.085), (168, -0.042), (228, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.06), (42, 0.115), (102, 0.015), (174, 0.090), (228, 0.06)],
+            ("HatPivot", "rotation"): [(0, 0.02), (42, 0.055), (102, -0.015), (174, 0.040), (228, 0.02)],
             # Quick subtle wing-feather ruffle beat around frames 120-156!
             ("L_Shoulder", "rotation"): [(0, 1.88), (118, 1.92), (130, 2.16), (140, 1.96), (150, 2.10), (168, 1.88), (228, 1.88)],
             ("L_ElbowA", "rotation"): [(0, 0.0), (130, -0.18), (144, 0.08), (164, 0.0), (228, 0.0)],
@@ -3475,7 +2840,7 @@ def main() -> None:
             ("TorsoPivot", "rotation"): [(0, 0.0), (60, -0.042), (120, 0.0), (180, 0.042), (240, 0.0)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (70, 0.068), (130, 0.0), (190, -0.068), (240, 0.0)],
             ("HeadPivot", "rotation"): [(0, 0.0), (60, 0.048), (120, 0.0), (180, -0.048), (240, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.06), (68, 0.015), (128, 0.06), (188, 0.105), (240, 0.06)],
+            ("HatPivot", "rotation"): [(0, 0.02), (68, -0.010), (128, 0.02), (188, 0.050), (240, 0.02)],
             # Smooth progressive phase-lagged tentacle undulation (Shoulder -> ElbowA -> ElbowB -> Wrist)!
             ("L_Shoulder", "rotation"): [(0, 1.88), (60, 2.04), (120, 1.88), (180, 1.74), (240, 1.88)],
             ("L_ElbowA", "rotation"): [(0, -0.06), (40, 0.14), (100, -0.16), (160, 0.14), (220, -0.12), (240, -0.06)],
@@ -3503,7 +2868,7 @@ def main() -> None:
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (72, 0.045), (135, 0.0), (198, -0.045), (252, 0.0)],
             ("HeadPivot", "y"): [(0, -198.0), (63, -193.5), (126, -201.5), (189, -194.5), (252, -198.0)],
             ("HeadPivot", "rotation"): [(0, 0.0), (58, 0.055), (126, -0.038), (192, -0.052), (252, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.06), (66, 0.025), (198, 0.095), (252, 0.06)],
+            ("HatPivot", "rotation"): [(0, 0.02), (66, -0.005), (198, 0.045), (252, 0.02)],
             ("L_Shoulder", "rotation"): [(0, 1.88), (63, 1.97), (126, 1.84), (189, 1.94), (252, 1.88)],
             ("L_ElbowA", "rotation"): [(0, 0.0), (63, -0.10), (189, 0.06), (252, 0.0)],
             ("R_Shoulder", "rotation"): [(0, 1.26), (63, 1.18), (126, 1.30), (189, 1.20), (252, 1.26)],
@@ -3725,8 +3090,8 @@ def main() -> None:
     )
     hb_lift = make_node_yr_anim(
         "hat_brim_lift", hat_brim_id, 48, "loop",
-        [(0, -14.0, "cubic", (0.4, 0, 0.6, 1)), (24, -17.0, "cubic", (0.4, 0, 0.6, 1)), (48, -14.0, "linear", None)],
-        [(0, -0.11, "cubic", (0.4, 0, 0.6, 1)), (24, -0.14, "cubic", (0.4, 0, 0.6, 1)), (48, -0.11, "linear", None)],
+        [(0, -8.5, "cubic", (0.4, 0, 0.6, 1)), (24, -10.5, "cubic", (0.4, 0, 0.6, 1)), (48, -8.5, "linear", None)],
+        [(0, -0.040, "cubic", (0.4, 0, 0.6, 1)), (24, -0.055, "cubic", (0.4, 0, 0.6, 1)), (48, -0.040, "linear", None)],
     )
 
     hb_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "HatBrimClearanceLayer", "id": ids.next()})
@@ -3754,9 +3119,9 @@ def main() -> None:
         tr_hb_op = make_transition(hb_any, st_hb_neut.get("id"), ids, duration=100)  # type: ignore[arg-type]
         make_vm_cond(tr_hb_op, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[other_p])
 
-    # 12c. HairHatFitLayer: lifts any equipped hat -12px atop voluminous hair (e.g., powdered_wig)
+    # 12c. HairHatFitLayer: lifts any equipped hat -7px snugly atop voluminous hair (powdered_wig)
     hh_neutral = make_node_yr_anim("hat_hair_neutral", hat_hair_fit_id, 6, "oneShot", [(0, 0.0, "hold", None)])
-    hh_lift = make_node_yr_anim("hat_hair_lift", hat_hair_fit_id, 6, "oneShot", [(0, -12.0, "hold", None)])
+    hh_lift = make_node_yr_anim("hat_hair_lift", hat_hair_fit_id, 6, "oneShot", [(0, -7.0, "hold", None)])
 
     hh_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "HairHatFitLayer", "id": ids.next()})
     hh_entry = ET.SubElement(hh_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
@@ -3796,10 +3161,36 @@ def main() -> None:
         tr_fxh_n = make_transition(fxh_any, st_fxh_neut.get("id"), ids, duration=80)  # type: ignore[arg-type]
         make_vm_cond(tr_fxh_n, hat_prop_path, ids, enum_val_id=hat_vals[non_tall_hp])
 
+    # 13. Broadsheet Paper-Marionette Modular Head Rig v9 (fine-etched vector EyeRig & clipped
+    #     split-jaw MouthRig, paper grain, concave inset tint contours, antique brass pin-joint hardware)
+    eyes_ab = find_by_name(root, "Artboard", manifest["components"]["eyesComponent"]["name"])
+    v8head.apply_v8_modular_head(
+        root=root,
+        candidate_ab=candidate_ab,
+        eyes_ab=eyes_ab,
+        face_vm=face_vm,
+        face_inst=face_inst,
+        cand_vm=cand_vm,
+        cand_default_inst=cand_default_inst,
+        pose_value_ids=pose_value_ids,
+        cand_pose_prop=cand_pose_prop,
+        cand_rm_prop=cand_rm_prop,
+        ids=ids,
+        find_by_name=find_by_name,
+        find_parent=find_parent,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+        paper_mode=paper_mode,
+    )
+
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)
-    print(f"Compiled modular Looney Tunes rig v6 into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
+    print(f"Compiled Broadsheet Paper-Marionette rig v9 ({paper_mode}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":
-    main()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--paper-mode", choices=("subtle", "ransom"), default="subtle")
+    cli_args = ap.parse_args()
+    main(paper_mode=cli_args.paper_mode)

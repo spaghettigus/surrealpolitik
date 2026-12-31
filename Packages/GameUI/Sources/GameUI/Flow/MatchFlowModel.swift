@@ -431,6 +431,7 @@ public final class MatchFlowModel {
   private let focusGuardDuration: Duration
 
   private var matchCounter: UInt64 = 0
+  private var wardrobeRandomizeCounter: UInt64 = 0
   private var lastFocusChangedAt: ContinuousClock.Instant?
   private var isForfeitingOnlineMatch: Bool = false
   private var didEditLookInCustomizer: Bool = false
@@ -1361,12 +1362,75 @@ public final class MatchFlowModel {
     guard slot != .silkColor else { return }
     let clamped = rgb.map { TintGamut.clamp($0) }
     playerLook.setTintRGB(clamped, for: slot)
+    if clamped == nil {
+      playerLook.setShadingTintRGB(nil, for: slot)
+    }
     didEditLookInCustomizer = true
     if var preview = customizerPreviewLook {
       preview.setTintRGB(clamped, for: slot)
+      if clamped == nil {
+        preview.setShadingTintRGB(nil, for: slot)
+      }
       customizerPreviewLook = preview
     }
     soundPlayer.play(.buttonTick)
+    persistLook()
+  }
+
+  /// Sets primary + optional shading color atomically (used by the 3 Artist Default palette presets).
+  public func selectSlotPalette(_ preset: CosmeticColorPreset, for slot: CandidatePartSlot) {
+    guard slot != .silkColor else { return }
+    let clampedPrimary = preset.primaryRGB.map { TintGamut.clamp($0) }
+    let clampedShading = preset.shadingRGB.map { TintGamut.clamp($0) }
+    playerLook.setTintRGB(clampedPrimary, for: slot)
+    playerLook.setShadingTintRGB(clampedShading, for: slot)
+    didEditLookInCustomizer = true
+    if var preview = customizerPreviewLook {
+      preview.setTintRGB(clampedPrimary, for: slot)
+      preview.setShadingTintRGB(clampedShading, for: slot)
+      customizerPreviewLook = preview
+    }
+    soundPlayer.play(.buttonTick)
+    persistLook()
+  }
+
+  /// Sets (or clears to Auto-Match with `nil`) the custom shading/trim tint for a wearable slot.
+  public func selectSlotShadingColor(_ rgb: Int?, for slot: CandidatePartSlot) {
+    guard slot != .silkColor else { return }
+    let clamped = rgb.map { TintGamut.clamp($0) }
+    playerLook.setShadingTintRGB(clamped, for: slot)
+    didEditLookInCustomizer = true
+    if var preview = customizerPreviewLook {
+      preview.setShadingTintRGB(clamped, for: slot)
+      customizerPreviewLook = preview
+    }
+    soundPlayer.play(.buttonTick)
+    persistLook()
+  }
+
+  /// Applies a 1-tap free Archetype Preset (Human Mayor, Donkey Firebrand, Bear Industrialist, etc.).
+  public func applyArchetypePreset(_ preset: CandidateArchetypePreset) {
+    var nextLook = preset.look
+    nextLook.emotes = playerLook.emotes
+    playerLook = nextLook
+    customizerPreviewLook = nil
+    didEditLookInCustomizer = true
+    soundPlayer.play(.paperRustle)
+    persistLook()
+  }
+
+  /// Generates a chaotic, 100%-owned surrealist candidate mix without triggering locked Pass previews.
+  public func randomizeUnhingedLook() {
+    wardrobeRandomizeCounter &+= 1
+    var localRNG = SeededRandomNumberGenerator(
+      seed: baseSeed &+ wardrobeRandomizeCounter &* 0x9E37_79B9_7F4A_7C15
+    )
+    var nextLook = CandidateLook.unhingedRandom(entitlements: passEntitlements, using: &localRNG)
+    nextLook.emotes = playerLook.emotes
+    playerLook = nextLook
+    customizerPreviewLook = nil
+    didEditLookInCustomizer = true
+    soundPlayer.play(.paperRustle)
     persistLook()
   }
 

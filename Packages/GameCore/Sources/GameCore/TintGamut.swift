@@ -161,6 +161,40 @@ public enum TintGamut {
     return String(chars)
   }
 
+  /// Derives a rich, hand-painted archival shadow/shading tint that harmonizes automatically with
+  /// `baseRGB` (shifts warm hues slightly deeper toward umber/plum and cool hues deeper toward
+  /// indigo/slate while staying strictly inside `TintGamut`).
+  public static func harmonizedShadingRGB(forBaseRGB baseRGB: Int) -> Int {
+    let (h, s, l) = hsl(of: clamp(baseRGB))
+    let hueShift = (h < 180) ? 14 : -14
+    let shadeHue = ((h + hueShift) % 360 + 360) % 360
+    let shadeSat = min(92, max(24, s + 10))
+    let shadeLight = max(24, min(52, l - 16))
+    return clampedRGB(
+      hueDegrees: shadeHue,
+      saturationPercent: shadeSat,
+      lightnessPercent: shadeLight
+    )
+  }
+
+  /// Pure-integer Option A Color Wheel helper: converts polar wheel coordinates
+  /// (`angleDegrees: 0...359`, `radiusPercent: 0...100`) + `tonePercent` (`28...76`)
+  /// into a gamut-safe archival ink RGB.
+  public static func clampedWheelRGB(
+    angleDegrees: Int,
+    radiusPercent: Int,
+    tonePercent: Int
+  ) -> Int {
+    let clampedRadius = max(0, min(100, radiusPercent))
+    let saturation = 16 + (clampedRadius * 76) / 100
+    let lightness = max(28, min(76, tonePercent))
+    return clampedRGB(
+      hueDegrees: angleDegrees,
+      saturationPercent: saturation,
+      lightnessPercent: lightness
+    )
+  }
+
   // MARK: - Pure-Integer WCAG 2.1 AAA Curtain Gamut (>= 7.0:1 Contrast)
 
   /// Crisp light archival ivory text placed over rich dark velvet curtains (`L = 0.948576`).

@@ -43,6 +43,7 @@ from pathlib import Path
 
 import compile_modular_head_v8 as v8head
 import compile_v10_living_marionette as v10living
+import compile_v10_wave2_collage as v10wave2
 
 RIG_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = RIG_DIR / "rig_manifest.json"
@@ -72,6 +73,10 @@ GEN_LAYER_NAMES = {
     "V6HeadAccReactionLayer",
     "OutfitHarmonizeLayer",
     "V10SecondaryPhysicsLayer",
+    "V10PaperFlexShadowLayer",
+    "V10RansomFXPoseLayer",
+    "V10RansomFXReactLayer",
+    "V10RansomUnmirrorLayer",
 }
 GEN_ANIM_PREFIXES = (
     "looney_head_",
@@ -90,6 +95,8 @@ GEN_ANIM_PREFIXES = (
     "v6_react_",
     "outfit_harm_",
     "v10_sec_",
+    "v10_pflex_",
+    "v10_rfx_",
 )
 GEN_ID_FLOOR = 60000
 SMOOTHED_EMOTE_ANIMS = (
@@ -141,6 +148,7 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
     """Makes this compiler 100% idempotent by cleanly unwrapping & removing prior outputs."""
     v8head.strip_v8_blocks(root, candidate_ab, find_by_name, find_parent)
     v10living.strip_v10_blocks(root, candidate_ab, find_parent)
+    v10wave2.strip_v10_wave2_blocks(root, candidate_ab, find_parent)
     extra_wearables = manifest.get("extraWearables", [])
     extra_emotes = manifest.get("extraEmotes", [])
     extra_asset_names = {w["assetName"] for w in extra_wearables} | {"boar_ears_front", "elephant_ears_front"}
@@ -299,6 +307,7 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
                             (ci.get("x1") == "0.34" and ci.get("x2") == "0.66")
                             or (ci.get("x1") == "0.14" and ci.get("x2") == "0.24")
                             or (ci.get("x1") == "0.10" and ci.get("x2") == "0.20")
+                            or (ci.get("x1") == "0.05" and ci.get("x2") == "0.15")
                         ):
                             kf.remove(ci)
                             kf.set("interpolationType", "linear")
@@ -371,6 +380,7 @@ def make_vm_cond(
     op: str = "equal",
     enum_val_id: str | None = None,
     bool_val: bool | None = None,
+    number_val: float | None = None,
     is_trigger: bool = False,
 ) -> None:
     cond = ET.SubElement(
@@ -408,6 +418,18 @@ def make_vm_cond(
             cond,
             "TransitionValueBooleanComparator",
             {"value": "true" if bool_val else "false", "id": ids.next()},
+        )
+    elif number_val is not None:
+        bp = ET.SubElement(left, "BindablePropertyNumber", {"id": ids.next()})
+        ET.SubElement(
+            bp,
+            "DataBindContext",
+            {"sourcePathIds": left_path, "propertyKey": "636", "id": ids.next()},
+        )
+        ET.SubElement(
+            cond,
+            "TransitionValueNumberComparator",
+            {"value": f"{number_val:.3f}", "id": ids.next()},
         )
 
 
@@ -3673,28 +3695,32 @@ def main(paper_mode: str = "subtle") -> None:
         {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "species_idle_off", "id": ids.next()},
     )
 
-    # Boar Magnate (216f / 3.6s): sturdy weight shift, proud tusk-chin nod, subtle claw-knuckle fidget!
+    # Boar Magnate (216f / 3.6s): sturdy weight shift, skeptical chin-scoff nod, collar-tug & 3-beat lectern finger-tap!
     sp_idle_boar = make_species_idle_anim(
         "species_idle_boar",
         216,
         {
             ("BodyRoot", "x"): [(0, 0.0), (54, -4.5), (108, 0.0), (162, 4.0), (216, 0.0)],
             ("BodyRoot", "y"): [(0, 796.2), (54, 799.5), (108, 794.5), (162, 798.5), (216, 796.2)],
-            ("TorsoPivot", "rotation"): [(0, 0.0), (54, -0.028), (108, 0.015), (162, 0.030), (216, 0.0)],
-            ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (62, 0.042), (116, -0.025), (170, -0.040), (216, 0.0)],
-            ("HeadPivot", "rotation"): [(0, 0.0), (42, 0.048), (62, -0.022), (82, 0.032), (144, -0.045), (216, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.02), (48, -0.005), (150, 0.045), (216, 0.02)],
-            ("L_Shoulder", "rotation"): [(0, 1.88), (54, 1.98), (108, 1.82), (162, 1.94), (216, 1.88)],
-            ("L_ElbowA", "rotation"): [(0, 0.0), (48, -0.14), (72, 0.04), (156, -0.08), (216, 0.0)],
-            ("L_Wrist", "rotation"): [(0, 0.0), (52, 0.16), (76, -0.06), (160, 0.10), (216, 0.0)],
-            ("R_Shoulder", "rotation"): [(0, 1.26), (54, 1.18), (108, 1.32), (162, 1.20), (216, 1.26)],
-            ("R_ElbowA", "rotation"): [(0, 0.0), (108, 0.12), (140, -0.05), (216, 0.0)],
+            ("TorsoPivot", "rotation"): [(0, 0.0), (54, -0.028), (108, 0.022), (162, 0.032), (216, 0.0)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (62, 0.042), (116, -0.028), (170, -0.042), (216, 0.0)],
+            # Skeptical rebuttal scoff tilt around frame 62 + attentive peer toward rival
+            ("HeadPivot", "rotation"): [(0, 0.0), (42, 0.052), (58, -0.048), (74, 0.036), (144, -0.050), (216, 0.0)],
+            ("HatPivot", "rotation"): [(0, 0.02), (48, -0.012), (150, 0.048), (216, 0.02)],
+            # Off-hand subtle lapel/collar-tug anticipation beat (frames 42-84)
+            ("L_Shoulder", "rotation"): [(0, 1.88), (44, 2.08), (64, 2.02), (88, 1.86), (162, 1.94), (216, 1.88)],
+            ("L_ElbowA", "rotation"): [(0, 0.0), (48, -0.26), (60, -0.14), (72, -0.24), (92, 0.0), (216, 0.0)],
+            ("L_Wrist", "rotation"): [(0, 0.0), (52, 0.24), (66, -0.08), (78, 0.18), (96, 0.0), (216, 0.0)],
+            # Front-hand impatient 3-beat lectern finger-tap (frames 112-162)!
+            ("R_Shoulder", "rotation"): [(0, 1.26), (108, 1.12), (166, 1.16), (186, 1.26), (216, 1.26)],
+            ("R_ElbowA", "rotation"): [(0, 0.0), (112, 0.22), (122, 0.14), (132, 0.24), (142, 0.14), (152, 0.22), (174, 0.0), (216, 0.0)],
+            ("R_Wrist", "rotation"): [(0, 0.0), (116, -0.26), (124, 0.14), (134, -0.28), (144, 0.14), (154, -0.26), (172, 0.0), (216, 0.0)],
             ("L_Hip", "rotation"): [(0, 1.57), (54, 1.61), (108, 1.55), (162, 1.54), (216, 1.57)],
             ("R_Hip", "rotation"): [(0, 1.57), (54, 1.54), (108, 1.59), (162, 1.60), (216, 1.57)],
         },
     )
 
-    # Vulture Senator (228f / 3.8s): alert predatory head-cock + quick feather-wing shoulder ruffle!
+    # Vulture Senator (228f / 3.8s): alert predatory head-cock, quick note-scribble wrist flutter & wing-feather ruffle!
     sp_idle_vulture = make_species_idle_anim(
         "species_idle_vulture",
         228,
@@ -3704,21 +3730,22 @@ def main(paper_mode: str = "subtle") -> None:
             ("TorsoPivot", "rotation"): [(0, 0.0), (57, 0.036), (114, -0.032), (171, 0.024), (228, 0.0)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (65, -0.050), (122, 0.048), (179, -0.035), (228, 0.0)],
             # Signature alert predatory head-cock left -> inquisitive snap right -> settle!
-            ("HeadPivot", "rotation"): [(0, 0.0), (36, -0.085), (56, -0.075), (96, 0.095), (118, 0.085), (168, -0.042), (228, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.02), (42, 0.055), (102, -0.015), (174, 0.040), (228, 0.02)],
+            ("HeadPivot", "rotation"): [(0, 0.0), (36, -0.090), (56, -0.075), (96, 0.100), (118, 0.085), (168, -0.042), (228, 0.0)],
+            ("HatPivot", "rotation"): [(0, 0.02), (42, 0.058), (102, -0.018), (174, 0.040), (228, 0.02)],
             # Quick subtle wing-feather ruffle beat around frames 120-156!
             ("L_Shoulder", "rotation"): [(0, 1.88), (118, 1.92), (130, 2.16), (140, 1.96), (150, 2.10), (168, 1.88), (228, 1.88)],
             ("L_ElbowA", "rotation"): [(0, 0.0), (130, -0.18), (144, 0.08), (164, 0.0), (228, 0.0)],
             ("L_Wrist", "rotation"): [(0, 0.0), (134, 0.22), (148, -0.10), (168, 0.0), (228, 0.0)],
-            ("R_Shoulder", "rotation"): [(0, 1.26), (118, 1.22), (130, 0.98), (140, 1.18), (150, 1.04), (168, 1.26), (228, 1.26)],
-            ("R_ElbowA", "rotation"): [(0, 0.0), (130, 0.18), (144, -0.08), (164, 0.0), (228, 0.0)],
-            ("R_Wrist", "rotation"): [(0, 0.0), (134, -0.22), (148, 0.10), (168, 0.0), (228, 0.0)],
+            # Right hand quick debate-note scribble flutter (frames 44-92) + wing ruffle!
+            ("R_Shoulder", "rotation"): [(0, 1.26), (44, 1.08), (92, 1.16), (118, 1.22), (130, 0.98), (140, 1.18), (150, 1.04), (168, 1.26), (228, 1.26)],
+            ("R_ElbowA", "rotation"): [(0, 0.0), (52, 0.24), (62, 0.14), (72, 0.26), (84, 0.12), (130, 0.18), (144, -0.08), (164, 0.0), (228, 0.0)],
+            ("R_Wrist", "rotation"): [(0, 0.0), (54, -0.26), (62, 0.18), (70, -0.28), (78, 0.18), (86, -0.20), (134, -0.22), (148, 0.10), (168, 0.0), (228, 0.0)],
             ("L_Hip", "rotation"): [(0, 1.57), (57, 1.54), (114, 1.60), (228, 1.57)],
             ("R_Hip", "rotation"): [(0, 1.57), (57, 1.60), (114, 1.54), (228, 1.57)],
         },
     )
 
-    # Octopus Diva (240f / 4.0s): hypnotic phase-lagged 4-bone tentacle ripple + graceful buoyant sway!
+    # Octopus Diva (240f / 4.0s): hypnotic phase-lagged 4-bone tentacle ripple + lectern drum-tap & scoff chin-tilt!
     sp_idle_octopus = make_species_idle_anim(
         "species_idle_octopus",
         240,
@@ -3727,23 +3754,23 @@ def main(paper_mode: str = "subtle") -> None:
             ("BodyRoot", "y"): [(0, 796.2), (60, 792.8), (120, 798.5), (180, 792.8), (240, 796.2)],
             ("TorsoPivot", "rotation"): [(0, 0.0), (60, -0.042), (120, 0.0), (180, 0.042), (240, 0.0)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (70, 0.068), (130, 0.0), (190, -0.068), (240, 0.0)],
-            ("HeadPivot", "rotation"): [(0, 0.0), (60, 0.048), (120, 0.0), (180, -0.048), (240, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.02), (68, -0.010), (128, 0.02), (188, 0.050), (240, 0.02)],
+            ("HeadPivot", "rotation"): [(0, 0.0), (52, 0.056), (92, -0.032), (120, 0.0), (180, -0.054), (240, 0.0)],
+            ("HatPivot", "rotation"): [(0, 0.02), (68, -0.012), (128, 0.02), (188, 0.052), (240, 0.02)],
             # Smooth progressive phase-lagged tentacle undulation (Shoulder -> ElbowA -> ElbowB -> Wrist)!
             ("L_Shoulder", "rotation"): [(0, 1.88), (60, 2.04), (120, 1.88), (180, 1.74), (240, 1.88)],
             ("L_ElbowA", "rotation"): [(0, -0.06), (40, 0.14), (100, -0.16), (160, 0.14), (220, -0.12), (240, -0.06)],
             ("L_ElbowB", "rotation"): [(0, 0.10), (70, -0.18), (130, 0.20), (190, -0.18), (240, 0.10)],
             ("L_Wrist", "rotation"): [(0, -0.14), (30, 0.22), (90, -0.24), (150, 0.22), (210, -0.20), (240, -0.14)],
-            ("R_Shoulder", "rotation"): [(0, 1.26), (60, 1.12), (120, 1.26), (180, 1.40), (240, 1.26)],
-            ("R_ElbowA", "rotation"): [(0, 0.06), (40, -0.14), (100, 0.16), (160, -0.14), (220, 0.12), (240, 0.06)],
-            ("R_ElbowB", "rotation"): [(0, -0.10), (70, 0.18), (130, -0.20), (190, 0.18), (240, -0.10)],
-            ("R_Wrist", "rotation"): [(0, 0.14), (30, -0.22), (90, 0.24), (150, -0.22), (210, 0.20), (240, 0.14)],
+            ("R_Shoulder", "rotation"): [(0, 1.26), (60, 1.10), (120, 1.24), (180, 1.40), (240, 1.26)],
+            ("R_ElbowA", "rotation"): [(0, 0.06), (40, -0.14), (100, 0.18), (160, -0.14), (220, 0.12), (240, 0.06)],
+            ("R_ElbowB", "rotation"): [(0, -0.10), (70, 0.20), (130, -0.22), (190, 0.18), (240, -0.10)],
+            ("R_Wrist", "rotation"): [(0, 0.14), (28, -0.28), (40, 0.20), (54, -0.28), (90, 0.24), (150, -0.22), (210, 0.20), (240, 0.14)],
             ("L_Hip", "rotation"): [(0, 1.57), (60, 1.61), (180, 1.53), (240, 1.57)],
             ("R_Hip", "rotation"): [(0, 1.57), (60, 1.53), (180, 1.61), (240, 1.57)],
         },
     )
 
-    # Elephant Pomp (252f / 4.2s): regal heavy breathing weight transfer + stately trunk-bob!
+    # Elephant Pomp (252f / 4.2s): regal heavy breathing weight transfer, stately collar-tug & lectern finger-tap!
     sp_idle_elephant = make_species_idle_anim(
         "species_idle_elephant",
         252,
@@ -3755,12 +3782,16 @@ def main(paper_mode: str = "subtle") -> None:
             ("TorsoPivot", "rotation"): [(0, 0.0), (63, -0.032), (126, 0.0), (189, 0.032), (252, 0.0)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (72, 0.045), (135, 0.0), (198, -0.045), (252, 0.0)],
             ("HeadPivot", "y"): [(0, -198.0), (63, -193.5), (126, -201.5), (189, -194.5), (252, -198.0)],
-            ("HeadPivot", "rotation"): [(0, 0.0), (58, 0.055), (126, -0.038), (192, -0.052), (252, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.02), (66, -0.005), (198, 0.045), (252, 0.02)],
-            ("L_Shoulder", "rotation"): [(0, 1.88), (63, 1.97), (126, 1.84), (189, 1.94), (252, 1.88)],
-            ("L_ElbowA", "rotation"): [(0, 0.0), (63, -0.10), (189, 0.06), (252, 0.0)],
-            ("R_Shoulder", "rotation"): [(0, 1.26), (63, 1.18), (126, 1.30), (189, 1.20), (252, 1.26)],
-            ("R_ElbowA", "rotation"): [(0, 0.0), (63, 0.10), (189, -0.06), (252, 0.0)],
+            ("HeadPivot", "rotation"): [(0, 0.0), (58, 0.058), (126, -0.042), (192, -0.055), (252, 0.0)],
+            ("HatPivot", "rotation"): [(0, 0.02), (66, -0.008), (198, 0.048), (252, 0.02)],
+            # Stately collar/lapel-straighten tug on left hand (frames 56-102)
+            ("L_Shoulder", "rotation"): [(0, 1.88), (63, 2.04), (84, 1.98), (126, 1.84), (189, 1.94), (252, 1.88)],
+            ("L_ElbowA", "rotation"): [(0, 0.0), (63, -0.22), (82, -0.10), (98, -0.20), (126, 0.0), (189, 0.06), (252, 0.0)],
+            ("L_Wrist", "rotation"): [(0, 0.0), (68, 0.20), (88, -0.08), (112, 0.0), (252, 0.0)],
+            # Impatient lectern knuckle-tap on right hand (frames 150-204)
+            ("R_Shoulder", "rotation"): [(0, 1.26), (63, 1.18), (146, 1.14), (198, 1.18), (252, 1.26)],
+            ("R_ElbowA", "rotation"): [(0, 0.0), (63, 0.10), (154, 0.20), (168, 0.12), (182, 0.20), (206, 0.0), (252, 0.0)],
+            ("R_Wrist", "rotation"): [(0, 0.0), (158, -0.24), (168, 0.12), (178, -0.24), (188, 0.12), (206, 0.0), (252, 0.0)],
             ("L_Hip", "rotation"): [(0, 1.57), (63, 1.62), (189, 1.53), (252, 1.57)],
             ("L_KneeA", "rotation"): [(0, 0.0), (63, -0.08), (189, 0.04), (252, 0.0)],
             ("R_Hip", "rotation"): [(0, 1.57), (63, 1.53), (189, 1.62), (252, 1.57)],
@@ -4454,9 +4485,28 @@ def main(paper_mode: str = "subtle") -> None:
         add_double_track=add_double_track,
     )
 
+    # 15. v10 Wave 2 Broadsheet Collage, Ransom-Note FX, Paper-Flex Shadow,
+    #     Full Material-Protected SlotTint Rollout, & 7 Wave 2 Collage Sub-Rig Prototypes!
+    v10wave2.apply_v10_wave2_collage(
+        root=root,
+        candidate_ab=candidate_ab,
+        face_vm=face_vm,
+        face_inst=face_inst,
+        cand_vm=cand_vm,
+        pose_value_ids=pose_value_ids,
+        cand_pose_prop=cand_pose_prop,
+        cand_rm_prop=cand_rm_prop,
+        ids=ids,
+        find_by_name=find_by_name,
+        find_parent=find_parent,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
+
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)
-    print(f"Compiled Broadsheet Paper-Marionette rig v10 Wave 1 ({paper_mode}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
+    print(f"Compiled Broadsheet Paper-Marionette rig v10 Wave 2 ({paper_mode}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":

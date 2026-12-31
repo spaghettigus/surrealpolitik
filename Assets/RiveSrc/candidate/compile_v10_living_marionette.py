@@ -49,6 +49,8 @@ CHARCOAL_HI = "FF4D4742"
 
 def _reverse_visual_children(node: ET.Element) -> None:
     """Rive RML renders child index 0 in front and last child behind; reverse back->front authoring order."""
+    if any(ch.get("name", "").endswith("_SpecPin") for ch in node):
+        return
     children = list(node)
     visual = [c for c in children if c.tag in ("Node", "Shape", "NestedArtboard", "Image")]
     other = [c for c in children if c.tag not in ("Node", "Shape", "NestedArtboard", "Image")]

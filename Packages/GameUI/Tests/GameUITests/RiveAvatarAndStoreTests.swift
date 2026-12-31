@@ -843,4 +843,88 @@ struct RiveAvatarAndStoreTests {
     #expect(backdrop.showBoardFloor == true)
     #expect(backdrop.floorHeight == 54)
   }
+
+  @Test(
+    "v10 Wave 2 Collage sub-rig prototypes load from bundled candidate.riv and idle gaze targets bind cleanly with zero rebuilds"
+  )
+  func wave2CollagePrototypesAndDebateFloorGazeBindings() async throws {
+    // 1. Verify all 7 Wave 2 nested sub-rig prototype artboards instantiate cleanly from candidate.riv
+    let loaded = try await RiveAvatarLoader.shared.loadCandidateRig()
+    let expectedProtos = [
+      "RansomBowlerProto",
+      "SandwichBoardProto",
+      "PorkBarrelProto",
+      "FlipFlopPinwheelProto",
+      "PinocchioNoseProto",
+      "ChainMonocleProto",
+      "HypnoSpecsProto",
+    ]
+    for protoName in expectedProtos {
+      let artboard = try await loaded.file.createArtboard(protoName)
+      let vmInstance = try await loaded.file.createViewModelInstance(
+        .viewModelDefault(from: .artboardDefault(artboard))
+      )
+      let sm = try await artboard.createStateMachine(binding: vmInstance)
+      vmInstance.setValue(of: EnumProperty(path: "pose"), to: "speaking")
+      vmInstance.setValue(of: BoolProperty(path: "reduceMotion"), to: true)
+      sm.advance(by: 0.05)
+      #expect(try await vmInstance.value(of: BoolProperty(path: "reduceMotion")) == true)
+    }
+
+    // 2. Verify live idle debate-floor gaze targets (.opponent, .pinwheel, .sideEye, .center) bind
+    //    without rebuilding the player and snap cleanly to (0, 0) under Reduce Motion.
+    let controller = RiveAvatarController()
+    await controller.loadIfNeeded(
+      initialLook: .boarMagnate,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false,
+      gaze: .center
+    )
+    #expect(controller.isLoaded)
+    #expect(controller.playerCreationCount == 1)
+
+    for target in [
+      AvatarGazeTarget.opponent,
+      AvatarGazeTarget.pinwheel,
+      AvatarGazeTarget.sideEye,
+      AvatarGazeTarget.center,
+    ] {
+      controller.apply(
+        look: .boarMagnate,
+        pose: .idle,
+        mirrored: true,
+        reduceMotion: false,
+        gaze: target
+      )
+      #expect(
+        try await controller.currentBoundFaceNumberValue(
+          path: RiveRigSchema.FacePropertyPath.gazeX)
+          == target.normalizedOffset.x
+      )
+      #expect(
+        try await controller.currentBoundFaceNumberValue(
+          path: RiveRigSchema.FacePropertyPath.gazeY)
+          == target.normalizedOffset.y
+      )
+    }
+
+    // Under Reduce Motion, gaze offsets zero cleanly while pose stays intact
+    controller.apply(
+      look: .boarMagnate,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: true,
+      gaze: .opponent
+    )
+    #expect(
+      try await controller.currentBoundFaceNumberValue(path: RiveRigSchema.FacePropertyPath.gazeX)
+        == 0.0
+    )
+    #expect(
+      try await controller.currentBoundFaceNumberValue(path: RiveRigSchema.FacePropertyPath.gazeY)
+        == 0.0
+    )
+    #expect(controller.playerCreationCount == 1)
+  }
 }

@@ -694,7 +694,7 @@ struct RiveAvatarAndStoreTests {
   }
 
   @Test(
-    "RuleSet v6 signature reactions (flipFlopWince & convictionClash) fire cleanly with zero rebuilds and honor Reduce Motion & Pause"
+    "RuleSet v6 signature reactions (flipFlopWince, convictionClash, authenticMirror, pollSweepWin) fire cleanly with zero rebuilds and honor Reduce Motion & Pause"
   )
   func ruleSetV6SignatureReactionsAndReduceMotion() async throws {
     let controller = RiveAvatarController()
@@ -706,13 +706,19 @@ struct RiveAvatarAndStoreTests {
     )
     #expect(controller.isLoaded)
 
-    // Both v6 triggers fire cleanly on live active avatar with zero player rebuilds
-    #expect(controller.fireReaction(.flipFlopWince, reduceMotion: false) == true)
-    #expect(controller.fireReaction(.convictionClash, reduceMotion: false) == true)
+    let v6Reactions: [CandidateReaction] = [
+      .flipFlopWince, .convictionClash, .authenticMirror, .pollSweepWin,
+    ]
 
-    // Reduce Motion cleanly suppresses both one-shot triggers while binding reduceMotion=true across poses
-    #expect(controller.fireReaction(.flipFlopWince, reduceMotion: true) == false)
-    #expect(controller.fireReaction(.convictionClash, reduceMotion: true) == false)
+    // All 4 v6 signature triggers fire cleanly on live active avatar with zero player rebuilds
+    for reaction in v6Reactions {
+      #expect(controller.fireReaction(reaction, reduceMotion: false) == true)
+    }
+
+    // Reduce Motion cleanly suppresses all one-shot triggers while binding reduceMotion=true across poses
+    for reaction in v6Reactions {
+      #expect(controller.fireReaction(reaction, reduceMotion: true) == false)
+    }
 
     for pose in CandidatePose.allCases {
       controller.apply(look: .boarMagnate, pose: pose, mirrored: true, reduceMotion: true)
@@ -720,10 +726,36 @@ struct RiveAvatarAndStoreTests {
       #expect(try await controller.currentBoundBoolValue(path: "reduceMotion") == true)
     }
 
-    // Paused off-screen avatar suppresses v6 triggers cleanly
+    // Paused off-screen avatar suppresses all v6 triggers cleanly
     controller.setPaused(true)
-    #expect(controller.fireReaction(.flipFlopWince, reduceMotion: false) == false)
-    #expect(controller.fireReaction(.convictionClash, reduceMotion: false) == false)
+    for reaction in v6Reactions {
+      #expect(controller.fireReaction(reaction, reduceMotion: false) == false)
+    }
     #expect(controller.playerCreationCount == 1)
+
+    // Backward-compatible AvatarView & RevealSurrealOverlay highlight initializers compile cleanly
+    let avatar = AvatarView(
+      look: .boarMagnate,
+      pose: .victorious,
+      flipFlopTriggerCount: 1,
+      clashTriggerCount: 1,
+      authenticMirrorTriggerCount: 1,
+      pollSweepTriggerCount: 1
+    )
+    #expect(avatar.authenticMirrorTriggerCount == 1)
+    #expect(avatar.pollSweepTriggerCount == 1)
+
+    let mirrorOverlay = RevealSurrealOverlay(
+      winner: .you,
+      deltaText: "+1%",
+      highlight: .authenticMirror
+    )
+    let sweepOverlay = RevealSurrealOverlay(
+      winner: .you,
+      deltaText: "100%",
+      highlight: .pollSweep
+    )
+    #expect(mirrorOverlay.highlight == .authenticMirror)
+    #expect(sweepOverlay.highlight == .pollSweep)
   }
 }

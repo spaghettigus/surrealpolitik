@@ -17,6 +17,8 @@ public struct AvatarView: View {
   public let blinkTriggerCount: Int
   public let flipFlopTriggerCount: Int
   public let clashTriggerCount: Int
+  public let authenticMirrorTriggerCount: Int
+  public let pollSweepTriggerCount: Int
   public let isActive: Bool
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -37,6 +39,8 @@ public struct AvatarView: View {
     blinkTriggerCount: Int = 0,
     flipFlopTriggerCount: Int = 0,
     clashTriggerCount: Int = 0,
+    authenticMirrorTriggerCount: Int = 0,
+    pollSweepTriggerCount: Int = 0,
     isActive: Bool = true,
     controller: RiveAvatarController? = nil
   ) {
@@ -50,6 +54,8 @@ public struct AvatarView: View {
     self.blinkTriggerCount = blinkTriggerCount
     self.flipFlopTriggerCount = flipFlopTriggerCount
     self.clashTriggerCount = clashTriggerCount
+    self.authenticMirrorTriggerCount = authenticMirrorTriggerCount
+    self.pollSweepTriggerCount = pollSweepTriggerCount
     self.isActive = isActive
     _controller = State(
       initialValue: controller ?? RiveAvatarController(initiallyPaused: !isActive)
@@ -170,6 +176,14 @@ public struct AvatarView: View {
     .onChange(of: clashTriggerCount) { _, _ in
       guard !shouldPause else { return }
       controller.fireReaction(.convictionClash, reduceMotion: reduceMotion)
+    }
+    .onChange(of: authenticMirrorTriggerCount) { _, _ in
+      guard !shouldPause else { return }
+      controller.fireReaction(.authenticMirror, reduceMotion: reduceMotion)
+    }
+    .onChange(of: pollSweepTriggerCount) { _, _ in
+      guard !shouldPause else { return }
+      controller.fireReaction(.pollSweepWin, reduceMotion: reduceMotion)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityDescription)

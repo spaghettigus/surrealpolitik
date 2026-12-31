@@ -2,7 +2,7 @@
 
 The app loads **one unified Broadsheet Paper-Marionette composite rig**, `candidate/` (schema v9,
 v10 Wave 2 Broadsheet Collage & Modular Sub-Rig Architecture), inside a single unwatermarked
-`< 1.80 MB` soft-target (`< 5.0 MB` hard-cap) binary (`candidate.riv`, ~1.68 MiB, strictly 8 active
+`< 1.80 MB` soft-target (`< 5.0 MB` hard-cap) binary (`candidate.riv`, ~1.44 MiB, strictly 8 active
 shipping artboards).
 
 ---
@@ -28,10 +28,12 @@ Assets/RiveSrc/candidate/
 │   ├── lapel_fx.py                    # Lapel sub-rigs (CarnationSquirtFX, FlipFlopPinwheel)
 │   ├── outfit_fx.py                   # Outfit & arm-prop sub-rigs (SandwichBoard, PorkBarrel, BoxingArm, BankVault)
 │   └── locomotion_fx.py               # Leg/locomotion silhouette-breakers (PennyFarthing, PogoSpring, CircusStilts)
-├── assets/                            # 94 deduplicated shipping Option A WebP sprites + wave2b/ preview cutouts (<= 18 KB)
+├── assets/                            # 94 deduplicated shipping Option A WebP sprites (tiered q=84/80) + wave2b/ & tier2/ staged cutouts
 ├── preview_thumbs/                    # 1:1 Wardrobe PartThumbs (<= 25 KB) for preview-gated Wave 2B/2C items
 ├── scene.rml                          # Compiled deterministic shipping RML (strictly 8 active artboards)
 └── rive.yaml                          # Artboard & Studio workspace metadata
+
+Assets/RiveSrc/stage_previews/         # Preview-staged Season 2 modular paper-theater flats (<= 850 KB/stage), podiums (<= 60 KB) & WCAG AAA manifest
 ```
 
 ---

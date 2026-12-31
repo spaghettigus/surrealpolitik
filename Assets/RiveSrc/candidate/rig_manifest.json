@@ -152,13 +152,17 @@
     "HairFront_slicked_part": { "x": 0.0, "y": -72.0, "rotation": 0.01, "scaleX": 0.90, "scaleY": 0.90 },
     "HairFront_powdered_wig": { "x": -2.0, "y": -74.0, "rotation": 0.00, "scaleX": 0.96, "scaleY": 0.96 },
     "HairBack_powdered_wig": { "x": -2.0, "y": 14.0, "rotation": 0.00, "scaleX": 1.06, "scaleY": 1.06 },
-    "NeckFront_velvet_bow": { "x": -8.0, "y": -97.0, "rotation": 0.00, "scaleX": 0.78, "scaleY": 0.78 },
-    "NeckFront_pleated_ascot": { "x": -10.0, "y": -86.0, "rotation": 0.00, "scaleX": 0.76, "scaleY": 0.76 },
+    "NeckFront_velvet_bow": { "x": -8.0, "y": -99.0, "rotation": 0.00, "scaleX": 0.76, "scaleY": 0.76 },
+    "NeckFront_pleated_ascot": { "x": -10.0, "y": -90.0, "rotation": 0.00, "scaleX": 0.74, "scaleY": 0.74 },
+    "NeckFront_satin_scarf": { "x": -8.0, "y": -92.0, "rotation": 0.00, "scaleX": 0.78, "scaleY": 0.78 },
     "Lapel_crescent_moon": { "x": 0.0, "y": 0.0, "rotation": -0.06, "scaleX": 0.74, "scaleY": 0.74 },
     "Lapel_gilded_gavel": { "x": 0.0, "y": 0.0, "rotation": -0.12, "scaleX": 0.74, "scaleY": 0.74 }
   },
   "outfitLapelOffsets": {
-    "velvet_cape": { "x": 26.0, "y": -53.0 }
+    "morning_coat": { "x": 38.0, "y": -32.0 },
+    "velvet_cape": { "x": 38.0, "y": -34.0 },
+    "opera_tux": { "x": 36.0, "y": -34.0 },
+    "brass_vest": { "x": 40.0, "y": -32.0 }
   },
   "extraWearables": [
     {
@@ -249,14 +253,14 @@
       "label": "Presidential Sash",
       "assetName": "pass1_presidential_sash",
       "assetFile": "assets/pass1_presidential_sash.webp",
-      "x": -14.0,
-      "y": 46.0,
+      "x": -26.0,
+      "y": 30.0,
       "rotation": 0.00,
       "scaleX": 1.06,
       "scaleY": 1.06,
       "tintOpacity": 0.80,
       "tintPolygons": [
-        [[24, -104], [72, -88], [52, -16], [10, 44], [-22, 68], [-58, 52], [-22, -4], [8, -60]]
+        [[26, -108], [74, -90], [58, -32], [22, 14], [-12, 34], [-54, 12], [-26, -38], [4, -84]]
       ]
     }
   ],

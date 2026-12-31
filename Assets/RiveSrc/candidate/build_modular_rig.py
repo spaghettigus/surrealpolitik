@@ -2712,6 +2712,10 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
     lapel_outfit_offset = find_by_name(candidate_ab, "Node", "LapelOutfitOffset")
     lapel_outfit_id = lapel_outfit_offset.get("id")
     assert lapel_outfit_id
+    if "morning_coat" in manifest.get("outfitLapelOffsets", {}):
+        mc_lcfg = manifest["outfitLapelOffsets"]["morning_coat"]
+        lapel_outfit_offset.set("x", f"{float(mc_lcfg['x']):.1f}")
+        lapel_outfit_offset.set("y", f"{float(mc_lcfg['y']):.1f}")
     for outfit_id, lcfg in manifest.get("outfitLapelOffsets", {}).items():
         oa = find_by_name(candidate_ab, "LinearAnimation", f"outfit_{outfit_id}")
         for ko in oa.findall("KeyedObject"):
@@ -4609,10 +4613,10 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
     body_tint_path = f"{cand_vm_id}-{body_tint_prop}"
 
     species_ruff_front_specs = {
-        "boar_ruff":     ("assets/boar_neck_ruff.webp",     "-10.0", "-86.0", "0.840", "0.840", [(-74, -44), (0, -68), (74, -44), (62, 32), (0, 68), (-62, 32)]),
-        "vulture_ruff":  ("assets/vulture_neck_ruff.webp",  "-10.0", "-88.0", "0.860", "0.860", [(-82, -38), (0, -72), (82, -38), (68, 46), (0, 74), (-68, 46)]),
-        "octopus_ruff":  ("assets/octopus_neck_ruff.webp",  "-10.0", "-82.0", "0.820", "0.820", [(-78, -42), (0, -70), (78, -42), (56, 42), (0, 76), (-56, 42)]),
-        "elephant_ruff": ("assets/elephant_neck_ruff.webp", "-10.0", "-84.0", "0.880", "0.880", [(-86, -26), (0, -60), (86, -26), (76, 48), (0, 66), (-76, 48)]),
+        "boar_ruff":     ("assets/boar_neck_ruff.webp",     "-10.0", "-96.0", "0.780", "0.780", [(-64, -22), (-52, -52), (-28, -64), (28, -64), (54, -48), (66, -16), (62, 22), (44, 52), (18, 66), (-14, 50), (-42, 26), (-60, 4)]),
+        "vulture_ruff":  ("assets/vulture_neck_ruff.webp",  "-12.0", "-98.0", "0.780", "0.780", [(-74, -20), (-56, -54), (-24, -70), (24, -70), (58, -52), (76, -16), (72, 22), (48, 52), (18, 62), (-18, 62), (-50, 48), (-70, 18)]),
+        "octopus_ruff":  ("assets/octopus_neck_ruff.webp",  "-12.0", "-92.0", "0.760", "0.760", [(-70, -24), (-52, -52), (52, -52), (70, -22), (58, 4), (34, 24), (20, 48), (-8, 68), (-32, 46), (-42, 22), (-62, 4)]),
+        "elephant_ruff": ("assets/elephant_neck_ruff.webp", "-10.0", "-96.0", "0.780", "0.780", [(-78, -22), (-46, -42), (-24, -30), (0, -22), (26, -32), (48, -42), (78, -20), (80, 4), (62, 22), (22, 34), (-22, 24), (-64, 6)]),
     }
     asset_file_to_id = {ia.get("file"): ia.get("id") for ia in root.iter("ImageAsset") if ia.get("file") and ia.get("id")}
 

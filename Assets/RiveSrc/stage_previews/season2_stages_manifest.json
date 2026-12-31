@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "status": "preview_staged_zero_catalog_id",
+  "budgets": {
+    "maxFlatBytes": 215040,
+    "maxStageCombinedBytes": 870400,
+    "maxPodiumBytes": 61440,
+    "minWCAGContrast": 7.0
+  },
+  "stages": {
+    "tammany_backroom": {
+      "displayName": "Tammany Smoke-Filled Backroom",
+      "isDarkBackdrop": true,
+      "backdropGradient": {
+        "top": "#1A0D09",
+        "mid": "#2A150E",
+        "bottom": "#3B1E14"
+      },
+      "curtainPalette": {
+        "fabricBase": "#330D10",
+        "fabricHighlight": "#461519",
+        "inkPrimary": "#FCF7ED",
+        "inkSecondary": "#F2EBDE",
+        "inkMuted": "#EBE3D5",
+        "inkOrnament": "#FBE29D",
+        "inkWin": "#ADF9CB",
+        "inkError": "#FFD6D2",
+        "ctaStart": "#F1D07C",
+        "ctaEnd": "#D4AC52",
+        "ctaInk": "#0E0F12"
+      },
+      "ambientEffects": "Drifting cutout cigar-smoke curls + twin swaying emerald banker's lamp amber cones (30 Hz Canvas, Reduce Motion halted)",
+      "wcagAAAChecks": {
+        "inkPrimary_on_fabricBase": 16.31,
+        "inkSecondary_on_fabricBase": 14.69,
+        "inkMuted_on_fabricBase": 13.67,
+        "inkOrnament_on_fabricBase": 13.66,
+        "inkWin_on_fabricBase": 14.26,
+        "inkError_on_fabricBase": 13.1,
+        "inkPrimary_on_fabricHighlight": 14.23,
+        "inkSecondary_on_fabricHighlight": 12.82,
+        "inkMuted_on_fabricHighlight": 11.93,
+        "inkOrnament_on_fabricHighlight": 11.92,
+        "inkWin_on_fabricHighlight": 12.44,
+        "inkError_on_fabricHighlight": 11.44,
+        "ctaInk_on_ctaStart": 12.83,
+        "ctaInk_on_ctaEnd": 8.96
+      },
+      "minContrastRatio": 8.96,
+      "flats": {
+        "arch_top": {
+          "file": "tammany_arch_top.webp",
+          "size": [
+            960,
+            381
+          ],
+          "bytes": 63390
+        },
+        "curtain_left": {
+          "file": "tammany_curtain_left.webp",
+          "size": [
+            323,
+            1164
+          ],
+          "bytes": 58796
+        },
+        "curtain_right": {
+          "file": "tammany_curtain_right.webp",
+          "size": [
+            323,
+            1164
+          ],
+          "bytes": 56884
+        },
+        "floor_boards": {
+          "file": "tammany_floor_boards.webp",
+          "size": [
+            960,
+            283
+          ],
+          "bytes": 61758
+        }
+      },
+      "combinedFlatBytes": 240828,
+      "podium": {
+        "file": "podium_tammany_backroom.webp",
+        "size": [
+          288,
+          484
+        ],
+        "bytes": 36056
+      },
+      "lookFirstPlate": "tammany_look_first_plate.webp"
+    },
+    "coney_big_top": {
+      "displayName": "Coney Island Vaudeville Big Top",
+      "isDarkBackdrop": true,
+      "backdropGradient": {
+        "top": "#121D31",
+        "mid": "#1D2C47",
+        "bottom": "#2B3D5A"
+      },
+      "curtainPalette": {
+        "fabricBase": "#3A1113",
+        "fabricHighlight": "#4B191C",
+        "inkPrimary": "#FCF7ED",
+        "inkSecondary": "#F2EBDE",
+        "inkMuted": "#EBE3D5",
+        "inkOrnament": "#FBE29D",
+        "inkWin": "#ADF9CB",
+        "inkError": "#FFD6D2",
+        "ctaStart": "#F1D07C",
+        "ctaEnd": "#D4AC52",
+        "ctaInk": "#0E0F12"
+      },
+      "ambientEffects": "Chasing warm string-bulb filament twinkle + slowly turning distant paper-cutout Ferris wheel silhouette (30 Hz Canvas, Reduce Motion halted)",
+      "wcagAAAChecks": {
+        "inkPrimary_on_fabricBase": 15.49,
+        "inkSecondary_on_fabricBase": 13.95,
+        "inkMuted_on_fabricBase": 12.98,
+        "inkOrnament_on_fabricBase": 12.97,
+        "inkWin_on_fabricBase": 13.54,
+        "inkError_on_fabricBase": 12.45,
+        "inkPrimary_on_fabricHighlight": 13.52,
+        "inkSecondary_on_fabricHighlight": 12.17,
+        "inkMuted_on_fabricHighlight": 11.33,
+        "inkOrnament_on_fabricHighlight": 11.32,
+        "inkWin_on_fabricHighlight": 11.81,
+        "inkError_on_fabricHighlight": 10.86,
+        "ctaInk_on_ctaStart": 12.83,
+        "ctaInk_on_ctaEnd": 8.96
+      },
+      "minContrastRatio": 8.96,
+      "flats": {
+        "arch_top": {
+          "file": "coney_arch_top.webp",
+          "size": [
+            960,
+            381
+          ],
+          "bytes": 78456
+        },
+        "curtain_left": {
+          "file": "coney_curtain_left.webp",
+          "size": [
+            323,
+            1164
+          ],
+          "bytes": 78806
+        },
+        "curtain_right": {
+          "file": "coney_curtain_right.webp",
+          "size": [
+            323,
+            1164
+          ],
+          "bytes": 77754
+        },
+        "floor_boards": {
+          "file": "coney_floor_boards.webp",
+          "size": [
+            960,
+            283
+          ],
+          "bytes": 76382
+        }
+      },
+      "combinedFlatBytes": 311398,
+      "podium": {
+        "file": "podium_coney_calliope.webp",
+        "size": [
+          297,
+          484
+        ],
+        "bytes": 38506
+      },
+      "lookFirstPlate": "coney_look_first_plate.webp"
+    }
+  }
+}

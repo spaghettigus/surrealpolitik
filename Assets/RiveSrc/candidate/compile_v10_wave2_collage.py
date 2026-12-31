@@ -733,30 +733,31 @@ HAT_MATERIAL_MASKS: dict[str, list[list[tuple[float, float]]]] = {
         [(-58, 6), (-54, -36), (-18, -48), (18, -48), (56, -34), (60, 6)],
         [(-86, 16), (-56, 22), (56, 24), (86, 18), (86, 40), (48, 48), (-48, 48), (-86, 38)],
     ],
-    # Protects gleaming antique brass opera glasses (x: -44..6, y: -12..34) & golden embroidery band!
+    # Protects gleaming antique brass opera glasses (x: -70..-12, y: -14..+34) while wrapping the full turban & plume!
     "Hat_opera_plume": [
-        [(-84, 34), (-64, -22), (-16, -34), (44, -18), (78, 30), (62, 82), (-54, 80)],
-        [(-16, -30), (8, -88), (64, -96), (82, -62), (48, -16)],
+        [(-40, -40), (-12, -88), (44, -96), (82, -72), (76, -30), (34, -24)],
+        [(-64, -36), (-12, -34), (34, -26), (68, 4), (74, 54), (48, 94), (-16, 88), (-74, 64), (-84, 34), (-12, 34), (-12, -14), (-70, -14)],
+        [(-84, 32), (-84, 0), (-70, -14), (-70, 32)],
     ],
-    # Protects golden chevron trim (y > 26) AND hanging gold bullion tassel (x > 42)!
+    # Protects golden chevron trim (y > 20) AND hanging gold bullion tassel (x > 42)!
     "Hat_gilded_fez": [
-        [(-48, -60), (26, -60), (40, 26), (-60, 26)],
+        [(-54, -56), (-26, -66), (22, -62), (38, -44), (44, 24), (-64, 16)],
     ],
-    # Protects cream band & gleaming silver belt buckle (y: -4..18)!
+    # Protects crimson-navy silk ribbon band & bow while keeping straw crown & brim strictly inside silhouette!
     "Hat_straw_boater": [
-        [(-56, -46), (54, -46), (56, -4), (-56, -4)],
-        [(-92, 16), (-58, 18), (58, 18), (92, 16), (92, 38), (54, 52), (-54, 52), (-92, 38)],
+        [(-58, -12), (-54, -44), (-22, -56), (34, -54), (50, -34), (48, -18)],
+        [(-84, 20), (-58, 18), (52, 8), (56, -12), (86, -6), (82, 16), (36, 48), (-26, 62), (-74, 52), (-86, 36)],
     ],
-    # Protects antique brass center brooch knot (x: -18..18)!
+    # Protects gold-beaded center bow knot (-14..+12, -24..+6) with zero air bleed!
     "Hat_giant_head_bow": [
-        [(-96, 6), (-78, -42), (-18, -12), (-18, 24), (-74, 42)],
-        [(18, -12), (78, -42), (96, 6), (74, 42), (18, 24)],
+        [(-62, -40), (-14, -22), (-14, 6), (-26, 62), (-54, 46), (-42, 22), (-62, 16)],
+        [(12, -24), (42, -56), (62, -26), (54, 24), (46, 46), (22, 26), (12, 4)],
     ],
-    # Protects antique brass center medallion pin (x: -18..16, y: -6..28)!
+    # Protects antique brass oval cameo brooch (x: +2..+30, y: -10..+40) while covering full velvet cap & plume!
     "Hat_feather_fascinator": [
-        [(-12, -16), (12, -56), (76, -62), (82, -40), (36, -10)],
-        [(-84, 16), (-64, -4), (-18, -6), (-18, 34), (-64, 44), (-84, 34)],
-        [(18, -4), (48, 6), (56, 36), (18, 42)],
+        [(-84, 4), (-52, -32), (4, -36), (4, 38), (-28, 66), (-74, 66), (-90, 34)],
+        [(28, -4), (48, 4), (42, 32), (24, 38)],
+        [(-6, -32), (16, -64), (72, -70), (96, -42), (78, -14), (30, -8)],
     ],
     # Tints ONLY the crimson velvet crown cushions — 100% protects gilded gold band, arches, pearls & jewels!
     "Hat_opera_crown": [
@@ -780,9 +781,9 @@ HAT_MATERIAL_MASKS: dict[str, list[list[tuple[float, float]]]] = {
 }
 
 LAPEL_MATERIAL_MASKS: dict[str, list[list[tuple[float, float]]]] = {
-    # Protects green stem/leaves (y > 20) & brass squirt nozzle eyelet!
+    # Protects emerald calyx/leaves (y > 14) & outer paper rim!
     "Lapel_carnation": [
-        [(-32, -8), (-20, -32), (6, -34), (28, -18), (30, 8), (12, 22), (-16, 22), (-32, 10)],
+        [(-26, -6), (-18, -26), (4, -30), (26, -20), (30, -2), (22, 14), (-16, 14), (-26, 4)],
     ],
     # Protects bright ivory/gold 4-point star emblem (x > 12)!
     "Lapel_crescent_moon": [
@@ -793,12 +794,12 @@ LAPEL_MATERIAL_MASKS: dict[str, list[list[tuple[float, float]]]] = {
         [(-34, -8), (-26, -30), (2, -32), (10, -22), (-22, 14), (-34, 8)],
         [(22, -10), (34, 2), (26, 28), (-2, 34), (-14, 24), (16, -8)],
     ],
-    # Protects brass center button via ribbon tails + outer scallop halves!
+    # Carves cleanly around embossed gold center medallion (r=13 @ 0,-12) + tight pleated ribbon tails!
     "Lapel_campaign_rosette": [
-        [(-24, -22), (-16, -36), (16, -36), (24, -22), (14, -22), (10, -28), (-10, -28), (-14, -22)],
-        [(-24, -6), (-14, -6), (-10, 0), (10, 0), (14, -6), (24, -6), (18, 8), (-18, 8)],
-        [(-18, 8), (-4, 8), (-8, 38), (-22, 34)],
-        [(4, 8), (18, 8), (22, 34), (8, 38)],
+        [(-26, -12), (-22, -32), (0, -40), (24, -32), (26, -12), (14, -12), (10, -24), (-10, -24), (-14, -12)],
+        [(-26, -12), (-14, -12), (-10, 0), (10, 0), (14, -12), (26, -12), (22, 10), (0, 14), (-22, 10)],
+        [(-20, 12), (-4, 12), (-6, 42), (-24, 38)],
+        [(4, 12), (20, 12), (24, 38), (6, 42)],
     ],
     # Tints ONLY the ornate key bow & cabochon enamel — protects gilded brass shaft & wards!
     "Lapel_brass_key": [
@@ -808,14 +809,42 @@ LAPEL_MATERIAL_MASKS: dict[str, list[list[tuple[float, float]]]] = {
     "Lapel_brass_monocle_fob": [
         [(-15, -34), (15, -34), (14, 8), (-14, 8)],
     ],
-    # Tints ONLY the woven crimson sash fabric — carves cleanly around gilded starburst medallion & gold tassels!
+    # Exact 45-deg diagonal crimson sash band — protects gleaming gold starburst medallion & fringe tassels!
     "Lapel_presidential_sash": [
-        [(28, -104), (72, -88), (52, -16), (16, 26), (-18, 8), (12, -52)],
+        [(26, -108), (74, -90), (58, -32), (22, 14), (-12, 34), (-54, 12), (-26, -38), (4, -84)],
     ],
-    # Protects gleaming pearl-and-brass ascot stickpin down the center (x: -10..10)!
+    # Protects starched white wing collar (y < -42) AND gleaming pearl-and-brass stickpin (-8..+6)!
     "NeckFront_pleated_ascot": [
-        [(-44, 6), (-36, -42), (-10, -48), (-10, 52), (-30, 44)],
-        [(10, -48), (36, -42), (44, 6), (30, 44), (10, 52)],
+        [(-36, -40), (-8, -42), (-8, 56), (-22, 64), (-36, 34)],
+        [(6, -42), (30, -38), (22, 8), (6, 40)],
+    ],
+    # Snug velvet bow wings + hanging tails protecting central knot highlight with zero air bleed!
+    "NeckFront_velvet_bow": [
+        [(-52, -38), (-12, -20), (-12, 4), (-18, 42), (-42, 36), (-36, 14), (-52, 8)],
+        [(12, -20), (50, -38), (52, 8), (36, 14), (42, 36), (18, 42), (12, 4)],
+    ],
+    # Silk scarf collar + tails carving cleanly around the central antique gold oval cameo brooch!
+    "NeckFront_satin_scarf": [
+        [(-42, -36), (-34, -58), (34, -58), (42, -36), (34, -16), (-34, -16)],
+        [(-14, 14), (-2, 16), (-14, 62), (-36, 52)],
+        [(2, 16), (14, 14), (36, 52), (14, 62)],
+    ],
+    # All 4 foreground species collars tightly inset inside their repainted gouache silhouettes!
+    "NeckFront_boar_ruff": [
+        [(-64, -22), (-52, -52), (-28, -64), (28, -64), (54, -48), (66, -16), (62, 22), (44, 52), (18, 66), (-14, 50), (-42, 26), (-60, 4)],
+    ],
+    # Carves cleanly around central antique brass wing-clasp brooch (-18..+18, -8..+14)!
+    "NeckFront_vulture_ruff": [
+        [(-74, -20), (-56, -54), (-24, -70), (24, -70), (58, -52), (76, -16), (72, 22), (48, 52), (18, 62), (18, -8), (38, -22), (22, -38), (-22, -38), (-38, -22), (-18, -8), (-18, 62), (-50, 48), (-70, 18)],
+        [(-16, 16), (16, 16), (12, 66), (-12, 62)],
+    ],
+    # Snug pleated lace jabot protecting top gold neck rim (y < -52) with zero corner bleed!
+    "NeckFront_octopus_ruff": [
+        [(-70, -24), (-52, -52), (52, -52), (70, -22), (58, 4), (34, 24), (20, 48), (-8, 68), (-32, 46), (-42, 22), (-62, 4)],
+    ],
+    # Tints ONLY the embroidered velvet capelet — 100% protects gold neckline trim AND hanging gold bullion tassels!
+    "NeckFront_elephant_ruff": [
+        [(-78, -22), (-46, -42), (-24, -30), (0, -22), (26, -32), (48, -42), (78, -20), (80, 4), (62, 22), (22, 34), (-22, 24), (-64, 6)],
     ],
 }
 
@@ -824,13 +853,14 @@ HAIR_MATERIAL_MASKS: dict[str, list[list[tuple[float, float]]]] = {
     "HairFront_slicked_part": [
         [(-82, 26), (-86, -12), (-62, -48), (-12, -58), (44, -52), (76, -32), (34, -24), (32, 18), (64, 24), (62, 54), (44, 40), (30, -8), (-20, -14), (-62, 6), (-68, 36)],
     ],
-    # Inset sculpted wig curls preserving crisp ink curl lines & Option A paper rims
+    # Snug arched powdered brow & temple curl rolls (zero air bleed!)
     "HairFront_powdered_wig": [
-        [(-76, 12), (-74, -20), (-42, -34), (-4, -26), (-4, 24), (-44, 30)],
-        [(4, -26), (42, -34), (74, -20), (76, 12), (44, 30), (4, 24)],
+        [(-72, 38), (-72, 0), (-54, -30), (-16, -44), (16, -44), (50, -30), (68, 2), (66, 38), (30, 44), (6, 22), (-14, 22), (-38, 44)],
     ],
+    # Snug upper crown & lower ponytail curl — carves 100% clear of the dark navy satin ribbon bow!
     "HairBack_powdered_wig": [
-        [(-92, 40), (-96, -18), (-56, -54), (56, -54), (96, -18), (92, 40), (62, 54), (-62, 54)],
+        [(-72, 10), (-68, -46), (-42, -78), (2, -84), (44, -72), (68, -32), (66, 38), (4, 38), (-2, 14), (-52, 18)],
+        [(14, 68), (52, 68), (48, 88), (20, 88)],
     ],
 }
 
@@ -917,10 +947,12 @@ def _replace_glasses_with_frame_strokes(
         parent_node.insert(insert_idx + idx, sh)
 
     if glasses_id == "cat_eye":
-        # Left cat-eye wingtip frame rim, right cat-eye wingtip frame rim, and nose bridge (lenses 100% hollow!)
-        add_stroked_poly(0, [(-84, -18), (-18, -12), (-22, 16), (-56, 22), (-74, 2)], 9.5, closed=True)
-        add_stroked_poly(1, [(18, -12), (84, -18), (74, 2), (56, 22), (22, 16)], 9.5, closed=True)
-        add_stroked_poly(2, [(-16, -8), (16, -8)], 8.0, closed=False)
+        # 3/4 tortoise-shell cat-eye rims & temple arms (amber lenses & gold nose-pads 100% hollow!)
+        add_stroked_poly(0, [(-76, -18), (-56, -16), (-38, -2), (-36, 16), (-48, 22), (-62, 16), (-72, 0)], 7.5, closed=True)
+        add_stroked_poly(1, [(-22, 2), (-10, -8), (12, -8), (32, -4), (24, 18), (6, 30), (-12, 24)], 8.0, closed=True)
+        add_stroked_poly(2, [(32, -4), (72, -18), (76, -4)], 7.0, closed=False)
+        add_stroked_poly(3, [(-66, -20), (-18, -30), (2, -20)], 5.5, closed=False)
+        add_stroked_poly(4, [(-36, -2), (-22, 0)], 4.5, closed=False)
     elif glasses_id == "round_shades":
         add_stroked_ellipse(0, -44.0, 2.0, 62.0, 62.0, 10.5)
         add_stroked_ellipse(1, 44.0, 2.0, 62.0, 62.0, 10.5)
@@ -931,10 +963,10 @@ def _replace_glasses_with_frame_strokes(
         add_stroked_ellipse(1, 44.0, 2.0, 66.0, 66.0, 14.0)
         add_stroked_poly(2, [(-12, 0), (12, 0)], 10.0, closed=False)
     elif glasses_id == "brass_pince_nez":
-        # Thin horizontal circular rims + nose bridge ONLY — protects clear ivory lenses AND far-right gold chain!
-        add_stroked_ellipse(0, -52.0, -34.0, 52.0, 44.0, 7.0)
-        add_stroked_ellipse(1, 14.0, -24.0, 52.0, 44.0, 7.0)
-        add_stroked_poly(2, [(-26, -34), (-12, -28)], 6.5, closed=False)
+        # Tilted oval brass wire rims & spring bridge ONLY — protects clear glass lenses, pearl pads & gold chain!
+        add_stroked_poly(0, [(-68, -66), (-44, -58), (-36, -40), (-44, -24), (-58, -22), (-76, -30), (-84, -48), (-78, -62)], 5.5, closed=True)
+        add_stroked_poly(1, [(10, -48), (34, -44), (48, -26), (48, -8), (32, 0), (8, -4), (-6, -22), (-4, -40)], 5.5, closed=True)
+        add_stroked_poly(2, [(-38, -56), (-20, -60), (-4, -50)], 5.0, closed=False)
 
 
 def _roll_out_material_protected_tints(
@@ -961,19 +993,25 @@ def _roll_out_material_protected_tints(
     # Light/cream fabric parts need a dual `color` + `multiply` stack inside the SAME
     # material-protected polygon so deep custom inks stay saturated while brass/ivory stay untouched!
     light_part_mul: dict[str, str] = {
-        "Hat_gilded_fez": "0.62",
+        "Hat_gilded_fez": "0.34",
         "Hat_straw_boater": "0.34",
-        "Hat_giant_head_bow": "0.46",
-        "Hat_feather_fascinator": "0.44",
+        "Hat_giant_head_bow": "0.32",
+        "Hat_feather_fascinator": "0.34",
+        "Hat_opera_plume": "0.28",
         "Hat_filibuster_laurel": "0.36",
-        "NeckFront_pleated_ascot": "0.62",
-        "Lapel_campaign_rosette": "0.64",
+        "NeckFront_pleated_ascot": "0.48",
+        "NeckFront_velvet_bow": "0.28",
+        "NeckFront_satin_scarf": "0.44",
+        "NeckFront_octopus_ruff": "0.40",
+        "NeckFront_elephant_ruff": "0.28",
+        "Lapel_campaign_rosette": "0.48",
         "Lapel_gilded_gavel": "0.64",
-        "Lapel_carnation": "0.44",
+        "Lapel_carnation": "0.34",
         "Lapel_crescent_moon": "0.38",
         "Lapel_brass_key": "0.40",
-        "HairFront_powdered_wig": "0.45",
-        "HairBack_powdered_wig": "0.45",
+        "Lapel_presidential_sash": "0.34",
+        "HairFront_powdered_wig": "0.44",
+        "HairBack_powdered_wig": "0.44",
     }
 
     # 2. Remaining 12 Hats

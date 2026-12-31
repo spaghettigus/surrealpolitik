@@ -260,11 +260,88 @@ PROFILES = {
 }
 
 
+def tier_webp_quality(name: str, hero_quality: int = 84, body_quality: int = 80) -> int:
+    """Returns lossless-look tiered WebP quality (higher on hero close-up faces/accessories,
+    slightly tighter on limbs/ears/back-layers) while preserving 100% exact canvas dimensions."""
+    if any(
+        k in name
+        for k in (
+            "_arm_",
+            "_leg_",
+            "_tails_back",
+            "_lapel_flap",
+            "_pelvis",
+            "v8_ear",
+            "collar_shadow",
+            "v9_paper_grain",
+        )
+    ):
+        return body_quality
+    return hero_quality
+
+
+def save_optimized_webp(
+    im: Image.Image,
+    out_path: Path,
+    *,
+    hero_quality: int = 84,
+    body_quality: int = 80,
+    alpha_step: int = 8,
+) -> int:
+    """Saves an Option A broadsheet sprite with lossless-look VP8 + softly quantized alpha
+    (preserving crisp anti-aliased edges and exact canvas `(width, height)` for all skinned meshes)."""
+    q = tier_webp_quality(out_path.name, hero_quality=hero_quality, body_quality=body_quality)
+    if im.mode == "RGBA" and alpha_step > 1:
+        a = im.getchannel("A").point(
+            lambda v: 0
+            if v < 5
+            else (255 if v > 250 else min(255, ((v + alpha_step // 2) // alpha_step) * alpha_step))
+        )
+        src = im.copy()
+        src.putalpha(a)
+        src.save(out_path, "WEBP", quality=q, method=6, exact=False)
+    else:
+        im.save(out_path, "WEBP", quality=q, method=6)
+    return out_path.stat().st_size
+
+
+def optimize_existing_assets(
+    assets_dir: Path = ASSETS_DIR,
+    *,
+    hero_quality: int = 84,
+    body_quality: int = 80,
+    alpha_step: int = 8,
+) -> tuple[int, int, int]:
+    """Re-encodes all top-level shipping WebP sprites in-place at exact original `(width, height)`."""
+    before_bytes = 0
+    after_bytes = 0
+    count = 0
+    for sp in sorted(assets_dir.glob("*.webp")):
+        before_sz = sp.stat().st_size
+        before_bytes += before_sz
+        with Image.open(sp) as loaded:
+            orig_size = loaded.size
+            orig_mode = loaded.mode
+            im = loaded.convert("RGB" if orig_mode == "RGB" else "RGBA")
+        save_optimized_webp(
+            im,
+            sp,
+            hero_quality=hero_quality,
+            body_quality=body_quality,
+            alpha_step=alpha_step,
+        )
+        with Image.open(sp) as check:
+            assert check.size == orig_size, f"Canvas size drift on {sp.name}: {orig_size} -> {check.size}"
+        after_bytes += sp.stat().st_size
+        count += 1
+    return count, before_bytes, after_bytes
+
+
 def process_all(profile_name: str, masters_dir: Path, edge_mode: str = "auto") -> None:
     cfg = PROFILES[profile_name]
     tile = build_archival_paper_tile(128, seed=1926)
     # Save tiny seamless paper grain texture for Rive vector eyes, teeth, and beak!
-    tile.save(ASSETS_DIR / "v9_paper_grain.webp", "WEBP", quality=86, method=6)
+    save_optimized_webp(tile, ASSETS_DIR / "v9_paper_grain.webp")
 
     if not masters_dir.is_dir():
         raise FileNotFoundError(
@@ -301,9 +378,8 @@ def process_all(profile_name: str, masters_dir: Path, edge_mode: str = "auto") -
                     )
 
         out_path = ASSETS_DIR / name
-        out_im.save(out_path, "WEBP", quality=90, method=6)
+        total_bytes += save_optimized_webp(out_im, out_path)
         count += 1
-        total_bytes += out_path.stat().st_size
 
     print(f"Applied Broadsheet Finish profile={profile_name!r} edge={edge_mode!r} to {count} assets ({total_bytes / 1024:.1f} KB total)")
 
@@ -313,7 +389,20 @@ def main() -> None:
     ap.add_argument("--profile", choices=list(PROFILES.keys()), default="subtle")
     ap.add_argument("--edge", choices=["auto", "outer", "interior"], default="auto")
     ap.add_argument("--masters-dir", type=Path, default=DEFAULT_MASTERS_DIR)
+    ap.add_argument(
+        "--optimize-existing",
+        action="store_true",
+        help="Re-encode existing assets/*.webp at lossless-look tiered quality (preserving exact canvas sizes)",
+    )
     args = ap.parse_args()
+    if args.optimize_existing:
+        count, before_b, after_b = optimize_existing_assets()
+        saved = before_b - after_b
+        print(
+            f"Optimized {count} shipping WebPs (exact canvas sizes preserved): "
+            f"{before_b:,} B -> {after_b:,} B (saved {saved:,} B / {saved / 1024:.1f} KB)"
+        )
+        return
     process_all(args.profile, args.masters_dir, edge_mode=args.edge)
 
 

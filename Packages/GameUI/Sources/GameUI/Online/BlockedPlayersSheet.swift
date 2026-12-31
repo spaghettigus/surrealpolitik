@@ -104,7 +104,7 @@ public struct BlockedPlayersSheet: View {
               await model.unblockPlayer(userId: player.userId)
             }
           } label: {
-            BroadsheetButtonLabel("Unblock", role: .compact, isEnabled: !model.isWorking)
+            BroadsheetLedgerActionLabel("Unblock", isEnabled: !model.isWorking)
           }
           .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)

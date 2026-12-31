@@ -679,6 +679,13 @@ struct OnboardingAndRevealChoreographyTests {
         secondaryTicketContrast >= 7.0,
         "BroadsheetButtonLabel secondary ticket contrast \(secondaryTicketContrast) fell below AAA on \(look.chromeId)"
       )
+
+      let ledgerActionContrast = contrastRatio(
+        theme.palette.youGoldDeep, theme.palette.vellumElevated)
+      #expect(
+        ledgerActionContrast >= 7.0,
+        "BroadsheetLedgerActionLabel contrast \(ledgerActionContrast) fell below AAA on \(look.chromeId)"
+      )
     }
 
     // GazetteClippingCard always renders dark archival inks & daylight party pigments on archivalLinen

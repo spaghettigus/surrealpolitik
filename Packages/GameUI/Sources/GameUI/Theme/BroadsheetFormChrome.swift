@@ -448,6 +448,51 @@ public struct BroadsheetBallotRow: View {
   }
 }
 
+/// Borderless tracked-serif trailing text action for `BroadsheetLedgerRow` (e.g. `EDIT ›`,
+/// `MANAGE ›`, `SIGN OUT ›`), honoring WCAG AAA contrast and `>= 44pt` hit target height
+/// without ragged trailing button boxes down a ledger column.
+public struct BroadsheetLedgerActionLabel: View {
+  public let title: String
+  public let isEnabled: Bool
+  public let showsChevron: Bool
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(
+    _ title: String,
+    isEnabled: Bool = true,
+    showsChevron: Bool = true
+  ) {
+    self.title = title
+    self.isEnabled = isEnabled
+    self.showsChevron = showsChevron
+  }
+
+  public var body: some View {
+    HStack(spacing: 4) {
+      Text(title.uppercased())
+        .font(.system(.caption, design: .serif, weight: .bold))
+        .tracking(0.65)
+        .lineLimit(1)
+        .minimumScaleFactor(0.80)
+      if showsChevron {
+        Image(systemName: "chevron.right")
+          .font(.caption2.weight(.bold))
+          .accessibilityHidden(true)
+      }
+    }
+    .foregroundStyle(isEnabled ? theme.palette.youGoldDeep : theme.palette.inkMuted)
+    .padding(.leading, 10)
+    .padding(.trailing, 2)
+    .frame(
+      minWidth: theme.metrics.minTapTarget,
+      minHeight: theme.metrics.minTapTarget,
+      alignment: .trailing
+    )
+    .contentShape(Rectangle())
+  }
+}
+
 /// Newspaper ledger row separated by crisp hairline rules with dotted box-score leaders
 /// for Account, Consent, Standings, Your Stats, and Player Profile views.
 public struct BroadsheetLedgerRow<Trailing: View>: View {

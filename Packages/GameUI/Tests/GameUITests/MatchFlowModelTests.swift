@@ -534,11 +534,11 @@ struct MatchFlowModelTests {
 
     #expect(
       titleWithTurns(outcome: .youWon, turnsPlayed: 8, yourHalfPoints: 164, oppHalfPoints: 36)
-        == "Projected Winner!"
+        == "Debate Winner!"
     )
     #expect(
       titleWithTurns(outcome: .opponentWon, turnsPlayed: 8, yourHalfPoints: 36, oppHalfPoints: 164)
-        == "Projected Defeat"
+        == "Debate Defeat"
     )
     #expect(
       titleWithTurns(outcome: .opponentWon, turnsPlayed: 15, yourHalfPoints: 0, oppHalfPoints: 200)

@@ -304,34 +304,46 @@ public struct MatchResultView: View {
           .fixedSize(horizontal: false, vertical: true)
       }
 
-      // Party-colored score plaques with automatic opposite Rival Variant on same-party matchups
+      // Party-colored proportional poll band (or legacy split plaques) with automatic Rival Variant
       let seatColors = PartyColorPalette.resolveMatchup(
         yourPartyId: model.matchYourParty.id,
         opponentPartyId: model.opponentParty?.id,
         isDarkChrome: theme.isDarkChrome,
         isDarkDial: theme.pinwheel.isDarkDial
       )
-      HStack(spacing: 12) {
-        scorePlaque(
-          label: "YOU",
-          party: model.matchYourParty,
-          score: model.playerScoreText,
-          color: seatColors.you.fill,
-          onDark: true,
+      if model.rules.usePollTugOfWar {
+        pollScoreBand(
+          yourHalfPoints: yourTotal,
+          opponentHalfPoints: oppTotal,
+          yourColor: seatColors.you.fill,
+          opponentColor: seatColors.opponent.fill,
           compact: isCompactSE && hasRating,
           isRegular: isRegular
         )
-        scorePlaque(
-          label: "OPP",
-          party: model.opponentParty,
-          score: model.opponentScoreText,
-          color: seatColors.opponent.fill,
-          onDark: true,
-          compact: isCompactSE && hasRating,
-          isRegular: isRegular
-        )
+        .accessibilityIdentifier("result.scoreSummary")
+      } else {
+        HStack(spacing: 12) {
+          scorePlaque(
+            label: "YOU",
+            party: model.matchYourParty,
+            score: model.playerScoreText,
+            color: seatColors.you.fill,
+            onDark: true,
+            compact: isCompactSE && hasRating,
+            isRegular: isRegular
+          )
+          scorePlaque(
+            label: "OPP",
+            party: model.opponentParty,
+            score: model.opponentScoreText,
+            color: seatColors.opponent.fill,
+            onDark: true,
+            compact: isCompactSE && hasRating,
+            isRegular: isRegular
+          )
+        }
+        .accessibilityIdentifier("result.scoreSummary")
       }
-      .accessibilityIdentifier("result.scoreSummary")
 
       if let series = model.rematchSeries ?? model.matchEnding?.series {
         seriesTallyStrip(series: series, compact: isCompactSE)
@@ -672,6 +684,145 @@ public struct MatchResultView: View {
         .stroke(theme.palette.partyBrass.opacity(0.65), lineWidth: 1.1)
     )
     .accessibilityIdentifier("result.rematchBanner")
+  }
+
+  /// Proportional party-colored final election poll band matching Debate's live poll bar,
+  /// so a `68% | 32%` finish visually fills 68% vs. 32% around the 50% brass center needle.
+  private func pollScoreBand(
+    yourHalfPoints: Int,
+    opponentHalfPoints: Int,
+    yourColor: Color,
+    opponentColor: Color,
+    compact: Bool,
+    isRegular: Bool
+  ) -> some View {
+    let total = max(1, yourHalfPoints + opponentHalfPoints)
+    let youShare = min(1, max(0, CGFloat(yourHalfPoints) / CGFloat(total)))
+    let barHeight: CGFloat = isRegular ? 14 : (compact ? 9 : 11)
+    let dotSize: CGFloat = isRegular ? 11 : 8
+    let scoreFont: Font = .system(
+      isRegular ? .title2 : (compact ? .headline : .title3),
+      design: .serif,
+      weight: .bold
+    )
+
+    return VStack(spacing: compact ? 5 : (isRegular ? 8 : 7)) {
+      HStack(alignment: .center, spacing: 6) {
+        HStack(spacing: isRegular ? 7 : 5) {
+          Circle()
+            .fill(yourColor)
+            .frame(width: dotSize, height: dotSize)
+          VStack(alignment: .leading, spacing: 1) {
+            Text("YOU")
+              .font(theme.typography.jewelBadge)
+              .foregroundStyle(theme.palette.inkSecondary)
+            HStack(spacing: 3) {
+              Image(systemName: model.matchYourParty.crestSymbol)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(yourColor)
+              Text(model.matchYourParty.shortName)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(theme.palette.inkPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.76)
+            }
+          }
+        }
+
+        Spacer(minLength: 4)
+
+        HStack(spacing: isRegular ? 8 : 6) {
+          Text(model.playerScoreText)
+            .font(scoreFont)
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.inkPrimary)
+          Text("|")
+            .font((isRegular ? Font.subheadline : Font.caption).weight(.bold))
+            .foregroundStyle(theme.palette.inkMuted)
+          Text(model.opponentScoreText)
+            .font(scoreFont)
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.inkPrimary)
+        }
+
+        Spacer(minLength: 4)
+
+        HStack(spacing: isRegular ? 7 : 5) {
+          VStack(alignment: .trailing, spacing: 1) {
+            Text("OPP")
+              .font(theme.typography.jewelBadge)
+              .foregroundStyle(theme.palette.inkSecondary)
+            if let oppParty = model.opponentParty {
+              HStack(spacing: 3) {
+                Text(oppParty.shortName)
+                  .font(.caption2.weight(.semibold))
+                  .foregroundStyle(theme.palette.inkPrimary)
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.76)
+                Image(systemName: oppParty.crestSymbol)
+                  .font(.caption2.weight(.bold))
+                  .foregroundStyle(opponentColor)
+              }
+            }
+          }
+          Circle()
+            .fill(opponentColor)
+            .frame(width: dotSize, height: dotSize)
+        }
+      }
+
+      GeometryReader { barProxy in
+        let barW = barProxy.size.width
+        let yourWidth: CGFloat =
+          if yourHalfPoints <= 0 {
+            0
+          } else if opponentHalfPoints <= 0 {
+            barW
+          } else {
+            min(barW - 2, max(2, barW * youShare))
+          }
+
+        ZStack(alignment: .leading) {
+          HStack(spacing: 0) {
+            if yourWidth > 0 {
+              Rectangle()
+                .fill(yourColor)
+                .frame(width: yourWidth)
+            }
+            if opponentHalfPoints > 0 {
+              Rectangle()
+                .fill(opponentColor)
+                .frame(maxWidth: .infinity)
+            }
+          }
+          .clipShape(RoundedRectangle(cornerRadius: 1.5))
+          .overlay(
+            RoundedRectangle(cornerRadius: 1.5)
+              .stroke(theme.palette.inkPrimary.opacity(0.32), lineWidth: 0.9)
+          )
+
+          // Crisp 50% brass center poll needle mark matching Debate's top HUD bar
+          Rectangle()
+            .fill(theme.palette.brassGoldBright)
+            .frame(width: 2, height: barHeight + 4)
+            .position(x: barW * 0.5, y: barHeight * 0.5)
+        }
+      }
+      .frame(height: barHeight)
+      .accessibilityHidden(true)
+    }
+    .padding(.horizontal, isRegular ? 16 : 12)
+    .padding(.vertical, compact ? 7 : (isRegular ? 12 : 9))
+    .frame(maxWidth: .infinity)
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+    .overlay(
+      RoundedRectangle(cornerRadius: 2)
+        .stroke(theme.palette.doubleRule, lineWidth: 1.2)
+    )
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(
+      "Final election poll, you \(model.playerScoreText) (\(model.matchYourParty.shortName)), opponent \(model.opponentScoreText)\(model.opponentParty.map { " (\($0.shortName))" } ?? "")"
+    )
   }
 
   private func scorePlaque(

@@ -1575,7 +1575,7 @@ public final class MatchFlowModel {
         if yourHalfPoints >= pollCap {
           return "100% Landslide Sweep!"
         } else if turnsPlayed < rules.standardTurns {
-          return "Projected Winner!"
+          return "Debate Winner!"
         } else if margin >= 32 {
           return "Decisive Victory"
         } else {
@@ -1598,7 +1598,7 @@ public final class MatchFlowModel {
         if oppHalfPoints >= pollCap {
           return "Opposition Landslide"
         } else if turnsPlayed < rules.standardTurns {
-          return "Projected Defeat"
+          return "Debate Defeat"
         }
       }
       return "Opposition Wins"

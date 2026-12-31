@@ -176,9 +176,8 @@ public struct AccountSheet: View {
           Button {
             model.openStageNameEditor()
           } label: {
-            BroadsheetButtonLabel(
+            BroadsheetLedgerActionLabel(
               model.hasUsername ? "Edit" : "Claim",
-              role: .compact,
               isEnabled: model.canEditUsername && !model.isWorking
             )
           }
@@ -205,7 +204,7 @@ public struct AccountSheet: View {
             Button {
               isConfirmingWithdrawConsent = true
             } label: {
-              BroadsheetButtonLabel("Withdraw", role: .compact, isEnabled: !model.isWorking)
+              BroadsheetLedgerActionLabel("Withdraw", isEnabled: !model.isWorking)
             }
             .buttonStyle(BroadsheetPressButtonStyle())
             .disabled(model.isWorking)
@@ -221,7 +220,7 @@ public struct AccountSheet: View {
           Button {
             model.openBlockedPlayers()
           } label: {
-            BroadsheetButtonLabel("Manage", role: .compact, isEnabled: !model.isWorking)
+            BroadsheetLedgerActionLabel("Manage", isEnabled: !model.isWorking)
           }
           .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
@@ -238,7 +237,7 @@ public struct AccountSheet: View {
               await model.refreshSessionOnForeground()
             }
           } label: {
-            BroadsheetButtonLabel("Retry", role: .compact, isEnabled: !model.isWorking)
+            BroadsheetLedgerActionLabel("Retry", isEnabled: !model.isWorking)
           }
           .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
@@ -256,7 +255,7 @@ public struct AccountSheet: View {
             await model.signOut()
           }
         } label: {
-          BroadsheetButtonLabel("Sign Out", role: .compact, isEnabled: !model.isWorking)
+          BroadsheetLedgerActionLabel("Sign Out", isEnabled: !model.isWorking)
         }
         .buttonStyle(BroadsheetPressButtonStyle())
         .disabled(model.isWorking)
@@ -270,8 +269,9 @@ public struct AccountSheet: View {
         showBottomRule: model.isSignedIn
       ) {
         Link(destination: AccountSessionModel.privacyPolicyURL) {
-          BroadsheetButtonLabel("Read", role: .compact)
+          BroadsheetLedgerActionLabel("Read")
         }
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("account.privacyPolicyLink")
       }
 

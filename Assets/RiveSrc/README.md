@@ -1,147 +1,136 @@
-# Rive rig source
+# Rive Rig Source & Season 2–6 Modular Sub-Rig Authoring Guide
 
 The app loads **one unified Broadsheet Paper-Marionette composite rig**, `candidate/` (schema v9,
-v10 Wave 2 Broadsheet Collage), combining **6 engraved 1920s base head domes** (`boar` [Boar &
-Bear], `vulture`, `octopus`, `elephant`, `human`, `equine` [Donkey & Horse]), **8 animated L/R ear
-pairs**, **5 100% native Rive vector fine-etched eye styles** with clipped sclera & archival paper
-grain, **8 independent noses / trunks + hinged crosshatched Full Vulture Beak**, **6 clipped
-Terry-Gilliam split-jaw vector mouths** with crosshatched halftone throat cavities, 9 body/wearable
-slots, eroded Moore-neighbor concave dual Base + Shading ink tinting with authored material-protected
-masks, unified tactile broadsheet newsprint finish (`Option A / subtle`), live
-`<TransformConstraint>` tarnished-brass split-pin joint hardware with punched-cardstock shadows,
-12–15 fps stepped cutout stop-motion accents, mirror-safe 1920s newspaper/ransom-note collage FX,
-debate-floor idle gaze & fidget micro-animations, Pass #1 items, and a reusable Looney Tunes cartoon
-face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~1.68 MiB):
+v10 Wave 2 Broadsheet Collage & Modular Sub-Rig Architecture), inside a single unwatermarked
+`< 1.80 MB` soft-target (`< 5.0 MB` hard-cap) binary (`candidate.riv`, ~1.68 MiB, strictly 8 active
+shipping artboards).
 
-- `candidate/rig_manifest.json` (schema v9), `candidate/apply_broadsheet_finish.py`,
-  `candidate/compile_modular_head_v8.py`, and `candidate/compile_vector_face_v9.py` declare and
-  compile the artboard metrics, tactile archival paper-cutout pipeline (`--profile subtle|ransom`),
-  reusable component schemas (`LooneyFaceVM` with `eyeStyle`, `LooneyEyesComponent`,
-  `CartoonFXComponent`), all 13 wearable slot contracts, all 3 emote slots, per-dome facial/ear/
-  nose/mouth/hat/glasses/hair/FX socket offsets + eyelid colors, upgraded sprite placements, extra
-  wearables (`surreal_birdcage`, `jazz_cloche`, `brass_monocle_fob`, `press_fedora`,
-  `filibuster_laurel`, `presidential_sash`, `clockwork_antlers`, `gramophone_horn`), extra 15-bone
-  emotes (`victorious_cakewalk`, `vaudeville_cane_bow`, `inaugural_salute`, `steam_kettle`,
-  `cape_flourish_waltz`), and semantic conditional clearance profiles (`eyewearProfile`, `hatProfile`,
-  `hairProfile`, `noseProfile`). Adding a Season 2+ dome, ear, nose, mouth, or wearable requires
-  only manifest/module data — zero combinatorial state explosion.
-- `candidate/build_modular_rig.py` is an idempotent compiler (supporting `--paper-mode subtle|ransom`,
-  calling `compile_modular_head_v8.py` and `compile_vector_face_v9.py`) that assembles the modular
-  Rive Component Artboards (`isComponent="true"`, `NestedArtboard` bound to nested `CandidateVM.face`):
-  - `LooneyEyesComponent`: 100% native Rive vector EyeRig housing all 5 fine-etched (`1.6–2.1px`)
-    1920s eye styles (`fleischer_pie`, `vanity_heavy`, `tammany_schemer`, `vaudeville_starlet`,
-    `unhinged_dada`) with clipped `v9_paper_grain.webp` newsprint texture, true `<ClippingShape>`
-    sclera masks, live `gazeX`/`gazeY` pupils, squash-and-stretch blink lids, multi-stroke editorial
-    brows, smug half-lids, shocked pinprick double-take, deadlock rage glare, victorious spinning
-    golden stars, defeated rolling teardrop, 120 BPM dancing cheeky wink, and a disjoint
-    `IdleGazeMicroLayer` (bound to `gazeX`/`gazeY` via `BindablePropertyNumber`) driving skeptical
-    brow arches (`.opponent`), contemplative knitted brows (`.pinwheel`), and cheeky scoffs
-    (`.sideEye`) strictly when `pose == idle && reduceMotion == false`.
-  - `MouthSpeechLayer`, `MouthClearanceLayer`, `BeakSpeechLayer`, `EarLifeLayer`, and
-    `NoseLifeLayer`: drive clipped Terry-Gilliam split-jaw vector mouths (top-anchored crosshatched
-    halftone throat cavities with upper-jaw cast shadow bar + hinged crosshatched paper chin-flaps
-    pivoting around tarnished-brass cheek brads with 12–15 fps stepped stop-motion clack beats +
-    subtle idle scoff + rising hollow O-ring cigar smoke puffs), automatically hide standalone
-    mouths when a `full_beak` (`vulture_beak`) is equipped while pivoting its paper-grained
-    crosshatched lower mandible around a brass beak-hinge brad, drive 7-state reaction ears across
-    all 8 L/R ear pairs (`still`, `idle`, `shock` perk, `pinback` deadlock fury, `perk` victorious,
-    `droop` defeated, `dance` 120 BPM flip-flop bounce), and animate independent nose flourishes
-    (`elephant_trunk` curl/lift, `gramophone_horn` rattle, snout sniff twitch).
-  - Live Tarnished-Brass Split-Pin Hardware & Cutout Stop-Motion Physics: tarnished-brass split-pin
-    brads with specular pinpoint glints, stamped split grooves, and punched-cardstock pin-hole
-    shadows across all 8 joint families (`R/L_Shoulder`, `R/L_ElbowA`, `Neck`, `R/L_Hip` muted on
-    dark pinstripe trousers, `Jaw`, `Beak`) mounted via `<TransformConstraint>` where skinned, plus
-    12–15 fps stepped cutout snap beats layered over smooth 60 fps breathing and
-    `V10PaperFlexShadowLayer` diagonal cardstock cast-shadow shifts on wide swings (`shocked`,
-    `victorious`, `deadlock`, `dancing`).
-  - `OutfitHarmonizeLayer`: cloned bone-skinned sleeve & piston-trouser tint shapes driven by
-    `KeyFrameColor` across all 4 outfits (`morning_coat`, `opera_tux`, `velvet_cape`, `brass_vest`)
-    so cross-species arms and trouser legs automatically match jacket fabric while custom user
-    `outfitTint` / `legsTint` overrides sit cleanly on top.
-  - Dark-Tint Crosshatch Preservation: softer `color` (`0.66`) + `multiply` (`0.16`) blend stack
-    with deeper `9px`/`7px` contour erosion so Slate/Navy dark hues preserve engraved crosshatching
-    and 2px archival cream paper rims separating skull, ears, and nose.
-  - `CartoonFXComponent`: front-of-hat `FXSpeciesOffset` 1920s broadsheet cutout comic FX
-    (`fx_speaking`, `fx_shout`, `fx_smug`, `fx_shock`, `fx_anger` crosshatched newsprint steam
-    clouds & woodcut vein scrap, `fx_dizzy` crosshatched orbiting 3-star halo, `fx_spark` broadsheet
-    confetti crown), plus disjoint `V6FXOverlayLayer` signature reactions (`fx_flip_flop` `"!?"`
-    scandal headline scrap, `fx_conviction_clash` crossed collision starburst, `fx_authentic_mirror`
-    flanking emerald-and-gold woodcut `+1%` vaudeville ribbon, and `fx_poll_sweep` election
-    ticker-tape sunburst wings) and static Reduce-Motion cutout FX icons (`fx_rm_*`) with 2px
-    Option A paper rims and cast shadows.
-  - RuleSet v6 Signature Reactions (`V6SignatureReactionLayer`, `V6HeadAccReactionLayer`,
-    `V6EyeReactionLayer`, `V6FXOverlayLayer`, `CampaignGavelLayer.gavel_clash_slam`,
-    `AuthenticMirrorLayer`, `ExtraGazetteLayer`): backward-compatible `flipFlopWince` (two-beat
-    whiplash double-take + `"!?"` scrap), `convictionClash` (antique brass gavel slam + furrowed
-    crimson V-brow glare + crossed collision starburst), `authenticMirror` (1920s antique brass
-    hand-mirror prop + proud chin-lift + twinkling star gleam + woodcut `+1%` cutout ribbon), and
-    `pollSweepWin` (folded 1920s `"EXTRA!"` front-page broadsheet hoist + vaudeville mid-air
-    star-kick leap + spinning jackpot stars + ticker-tape confetti) mounted on disjoint after-layers
-    so one-shot reactions play uninterrupted over any sustained pose.
-  - Zero-Drift `accessibilityReduceMotion` (`ReduceMotionPoseLayer` + static 1-frame `*_rm_*`
-    states across `EyeModeLayer`, `MouthSpeechLayer`, `BeakSpeechLayer`, `EarLifeLayer`,
-    `LooneyAccessoryLayer`, `EyewearClearanceLayer`, `FXLayer`): 0ms instant transitions snap onto
-    crisp expressive static cutout key-poses with 0.00% pixel drift and zero mid-transition freezes.
-  - `SpeciesIdleLayer`: disjoint alive-on-stage idle micro-life active strictly when
-    `pose == idle && reduceMotion == false` across all 6 head domes (Boar breathing weight shift &
-    claw fidget, Vulture inquisitive head-cock & wing-feather ruffle, Octopus 4-bone progressive
-    S-curve tentacle undulation, Elephant regal sway & trunk bob, Human pompous chin-lift & lapel
-    pat, Equine spirited head-toss snort), cleanly halted via an empty neutral state on non-idle
-    poses or Reduce Motion.
-  - Profile-driven composable conditional clearance layers (`EyewearClearanceLayer`,
-    `HatBrimClearanceLayer`, `HairHatFitLayer`, `FXHatClearanceLayer`): opaque shades slide down
-    on `smug` for peek-over side-eye, push up onto the forehead on `victorious`/`deadlock` to
-    reveal star pupils and V-brows, and hang crooked on `defeated`; shocked eyewear & hats leap
-    cleanly above bulging eyes and eyebrows; low-brim hats tilt back on expressive brow poses; hats
-    lift cleanly atop voluminous hair (`powdered_wig`); and comic FX lift above tall crowns
-    (`surreal_birdcage`, `top_hat`, `opera_crown`).
-  - Volume-preserving squash-and-stretch (`LooneyHeadLayer`), secondary follow-through on hats
-    (`HatPopOffset`), shocked pop-up glasses (`GlassesPopOffset`), neckwear (`NeckLooneySway`), and
-    coattails/capes (`TorsoTailsBackPivot`), hand-inked vector props (`VaudevilleCaneProp` /
-    `VaudevilleCaneLayer`, `CampaignGavelProp` / `CampaignGavelLayer`), plus smooth 165ms/95ms
-    `PoseLayer` cross-fade transitions across all 15 customizable emotes.
-- `candidate/scene.rml` holds the full compiled shipping RML (8 active artboards: `Candidate` host
-  + reusable `LooneyEyesComponent` + `CartoonFXComponent` + 5 v10 Wave 1 ViewModel-bound nested
-  wearable sub-rigs: `BirdcageFX`, `TopHatSteamFX`, `PressCardFX`, `CarnationSquirtFX`, and
-  `BullhornFX`, plus upgraded hollow O-smoke rings on `cigar_smirk`, circular harmonized
-  shoulder-socket overlap tabs, subtle `TorsoPivot` breathing & `V10SecondaryPhysicsLayer` lagged
-  coat-tail/plume/sash follow-through, mirror-safe 1920s newspaper/ransom-note collage FX &
-  unmirrored `PRESS`/`EXTRA!` clippings (`V10RansomFXPoseLayer`, `V10RansomFXReactLayer`,
-  `V10RansomUnmirrorLayer`), `V10PaperFlexShadowLayer`, authored polygon material-protected
-  `SlotTint` cutouts across all outfits, hats, hollow-frame glasses, lapels, ascot, hair, and
-  legs, 42 disjoint state machine layers on `Candidate` + 5 on `LooneyEyesComponent`, shared 5-bone
-  limb chains, waist-up theatrical debate poses, zero-drift Reduce Motion key-poses, 4 RuleSet v6
-  signature reactions, and 15 customizable emotes; shipping `candidate.riv` strictly `< 1.80 MB`).
-- `candidate/compile_v10_living_marionette.py` builds the v10 Wave 1 nested wearable sub-rigs,
-  circular shoulder-socket tabs, secondary physics layer, and base outfit/fedora polygon
-  material-protected tint masks (all 100% idempotent and `0.0000%` Reduce Motion verified).
-- `candidate/compile_v10_wave2_collage.py` builds the v10 Wave 2A paper-flex shadow layer,
-  mirror-safe 1920s newspaper & "Riddler"-style ransom-note collage FX (`? ! ‽ $ %`, torn ballots,
-  `"FLIP!"`, `"SCOOP!"`, `"EXTRA!"`, unmirrored `press_fedora` `"PRESS"` card and hoisted
-  `"EXTRA!"` broadsheet), and full material-protected `SlotTint` mask rollout across remaining
-  hats, glasses, lapels, ascot, hair, and legs (all 100% idempotent and `0.0000%` Reduce Motion
-  verified).
-- `candidate/compile_v10_wave2b_hybrid.py` builds shipping cross-species muzzle-depth calibration
-  (`V10MuzzleDepthLayer` + beak-tucked `V10BeakCigar` on `vulture_beak` + `cigar_smirk`, keeping
-  shipping `candidate.riv` strictly `< 1.80 MB` and 8 active artboards) plus preview-gated Hybrid
-  1920s Gouache + Vector Wave 2B cosmetics (`--include-wave2-protos`, staged cutouts in
-  `candidate/assets/wave2b/` <= 18 KB each and matching 1:1 Wardrobe PartThumbs in
-  `candidate/preview_thumbs/` <= 25 KB each).
-- `candidate/assets/` holds the 94 deduplicated Option A broadsheet-finished WebP sprites (including
-  `v9_paper_grain.webp`).
-- `candidate/rive.yaml` names the artboard and Studio workspace file binding.
+---
 
-The app does not read `Assets/RiveSrc/` directly. It loads `candidate.riv` checked into
-`Packages/GameUI/Sources/GameUI/Resources/candidate.riv`. After editing `rig_manifest.json` or
-the v9 rig compilers, compile, verify, and publish locally:
+## 1. Modular Directory Layout (`Assets/RiveSrc/candidate/`)
+
+```
+Assets/RiveSrc/candidate/
+├── rig_manifest.json                  # Canonical schema v9 data contract (parts, sockets, emotes, clearance profiles)
+├── build_modular_rig.py               # Deterministic top-level compiler (--paper-mode subtle|ransom, --include-wave2-protos)
+├── apply_broadsheet_finish.py         # Option A tactile archival broadsheet 2px paper rim & grain processor
+├── compile_modular_head_v8.py         # 6 head domes, 8 L/R ears, 8 noses/beak, Moore-neighbor SlotTint masks
+├── compile_vector_face_v9.py          # Native Rive vector LooneyEyesComponent (5 eye styles) & Terry-Gilliam split-jaw mouths
+├── compile_v10_living_marionette.py   # Shipping Wave 1 living wearables, 38x38 shoulder tabs, secondary physics & base masks
+├── compile_v10_wave2_collage.py       # Brass split-pin joinery, 12-15fps stepped snap, mirror-safe ransom FX & full masks
+├── compile_v10_wave2b_hybrid.py       # Shipping muzzle-depth calibration + preview-gated Wave 2B/2C hybrid mounts
+├── subrigs/                           # Plug-and-play Modular Sub-Rig Component Architecture (by slot family)
+│   ├── __init__.py
+│   ├── contract.py                    # Standard Part-FX ViewModel Contract, Option A primitives & bidirectional SM builder
+│   ├── hat_fx.py                      # Hat & overhead sub-rigs (BirdcageFX, TopHatSteamFX, PressCardFX, Cuckoo, Crossbar)
+│   ├── glasses_fx.py                  # Eyewear sub-rigs (ChainMonocle, HypnoSpecs)
+│   ├── nose_mouth_fx.py               # Nose & mouth sub-rigs (BullhornFX, PinocchioNose)
+│   ├── lapel_fx.py                    # Lapel sub-rigs (CarnationSquirtFX, FlipFlopPinwheel)
+│   ├── outfit_fx.py                   # Outfit & arm-prop sub-rigs (SandwichBoard, PorkBarrel, BoxingArm, BankVault)
+│   └── locomotion_fx.py               # Leg/locomotion silhouette-breakers (PennyFarthing, PogoSpring, CircusStilts)
+├── assets/                            # 94 deduplicated shipping Option A WebP sprites + wave2b/ preview cutouts (<= 18 KB)
+├── preview_thumbs/                    # 1:1 Wardrobe PartThumbs (<= 25 KB) for preview-gated Wave 2B/2C items
+├── scene.rml                          # Compiled deterministic shipping RML (strictly 8 active artboards)
+└── rive.yaml                          # Artboard & Studio workspace metadata
+```
+
+---
+
+## 2. Standard Part-FX ViewModel Contract (`LooneyFaceVM`)
+
+Every shipping and Season 2–6 nested component sub-rig (`isComponent="true"`, mounted via
+`<NestedArtboard dataBindPathIds="{cand_vm_id}-{face_prop_id}">`) binds to ONE unified contract on
+`LooneyFaceVM` (enforced by `subrigs/contract.py` and verified by `.claude/scripts/verify_rive_assets.py`):
+
+| Property | Type | Purpose |
+|---|---|---|
+| `pose` | `Enum (PoseState)` | Current `CandidatePose` (`idle`, `speaking`, `smug`, `shocked`, `victorious`, `defeated`, `deadlock`, `dancing`) |
+| `reduceMotion` | `Boolean` | Instant `0ms` snap from `AnyState` to static 1-frame `*_rm_*` cutout key-pose (`0.0000%` drift) |
+| `mirrored` | `Boolean` | Left/right debate seat facing flag for asymmetric props & typography unmirroring |
+| `playTrigger` | `Trigger` | Explicit forward play / wind-up trigger (`speed="1"`, `loop` or `pingPong`) |
+| `reverseTrigger` | `Trigger` | Explicit bidirectional rewind / recoil trigger (native Rive `AnimationState speed="-1"`) |
+| `primaryTint` | `Color` | Active slot primary custom ink tint (`0xAARRGGBB`) |
+| `shadeTint` | `Color` | Active slot secondary/shading custom ink tint (`0xAARRGGBB`) |
+| `shout`, `winFlourish`, `loseWince`, `flipFlopWince`, `convictionClash`, `authenticMirror`, `pollSweepWin` | `Trigger` | Debate & RuleSet v6 one-shot reaction bursts |
+
+Use `subrigs.contract.wire_bidirectional_fx_sm(...)` for every new sub-rig so `Entry -> idle`,
+`AnyState -> rm_static (0ms)`, `playTrigger -> active (speed=1)`, and `reverseTrigger -> reverse (speed=-1)`
+are wired identically with zero ad-hoc state-machine hacks.
+
+---
+
+## 3. Anatomical Socket Coordinates & 3/4 Plane Angle Rules
+
+All sprites on `Candidate` (`680×880`, origin `BodyRoot=(340, 796.2)`) share a consistent **3/4 stage
+plane** (characters natively authored facing left; `mirrored=true` flips `BodyRoot.scaleX = -1` for
+Wardrobe & Left-seat debate player):
+
+| Slot Family | Host Parent Node | Local Anchor `(x, y)` | Z-Order / Clearance Rules |
+|---|---|---|---|
+| **Hat / Overhead** | `HatSolo` parent (`HatPivot` + `HatPopOffset`) | `(-2, -18..-24)` | Drawn in front of `HeadPivot`; lifts via `HatBrimClearanceLayer` & `HairHatFitLayer`; overhead rigs (e.g. `MarionetteCrossbar`) mount on `BreathRoot` `(0, -548)` |
+| **Eyewear** | `GlassesSolo` parent (`GlassesPopOffset`) | `(-4..+8, -6..-12)` | Drawn over `LooneyEyesComponent`; shifted by `EyewearClearanceLayer` (`smug` peek-over, `shocked` forehead pop) |
+| **Nose / Beak** | `NoseSpeciesOffset` (under `HeadPivot`) | `(-34, +6)` | Depth-calibrated against `MouthPivot` via `V10MuzzleDepthLayer`; `full_beak` hides standalone `MouthSolo` |
+| **Lapel** | `LapelSolo` parent (under `TorsoPivot`) | `(+2, +2)` | Drawn in front of `OutfitFrontSolo`; stays clear of `NeckFrontSolo` |
+| **Outfit / Torso** | `TorsoPivot` (before `OutfitFrontSolo`) | `(-2..-4, -10..-14)` | Sits behind `RightArmOutfitOffset` and in front of `TorsoTailsBackPivot` |
+| **Arm Props** | `R_Wrist` or `TorsoPivot` shoulder socket | `R_Wrist (20..24, 0)` / `TorsoPivot (-128, -44)` | Keep `L_Shoulder ∈ [1.55..3.02]`, `R_Shoulder ∈ [-0.85..1.48]`, always key both `L_ElbowA` & `R_ElbowA`; circular `38×38` `V10ShoulderSocketCap` covers pivots |
+| **Locomotion / Legs** | `BreathRoot` (index `1`, behind `TorsoPivot`) | `(0, -146..-150)` | Hides `RightLegRig` & `LeftLegRig` when full-silhouette locomotion replaces default legs; standard legs keep `L_Hip/R_Hip ∈ [1.06..2.08]` |
+
+**Hybrid Gouache + Vector Craft Rule (Season 2+):**
+- Paint structural 3/4 bodies (hats, boards, barrels, stilts, gloves, safes) as **1920s hand-inked
+  gouache WebP cutouts** (`<= 18 KB` each, `<= 340px` max dim, subtle 2px `#F5EEDF` Option A paper rim,
+  archival newsprint grain) plus matching `160×160` Wardrobe PartThumbs (`<= 25 KB`).
+- Use **native Rive vectors** exclusively for animated gag layers (springs, spinning spokes/dials,
+  scissor lattices, flapping birds, flying bills/clippings, water droplets, smoke rings).
+- Any prop carrying readable text (`PRESS`, `VOTE FOR ME!`, `PORK`, `YES`/`NO`, `EXTRA!`, `?`) MUST
+  either counter-flip under `V10RansomUnmirrorLayer` (bound to `CandidateVM.mirrored`) or mount with
+  `mirrored`-aware dual patches so text reads left-to-right on BOTH debate seats.
+
+---
+
+## 4. Material-Protected `SlotTint` Pipeline
+
+1. **Automated Contour Cutouts (`compile_modular_head_v8.py`):** Head domes, ears, and noses use
+   Moore-neighbor eroded (`9px`/`7px`) polygon masks with a dual `color (0.66)` + `multiply (0.16)`
+   stack so dark custom dyes (Slate, Navy) never erase engraved ink crosshatching or 2px paper rims.
+2. **Authored Material-Protected Polygons (`compile_v10_living_marionette.py`, `compile_v10_wave2_collage.py`):**
+   Every outfit, hat, hollow-frame glasses, lapel, ascot, hair, and trouser leg defines explicit
+   hand-measured polygon islands protecting brass hardware, ivory teeth/lenses, cream shirtfronts,
+   satin hatbands, gold bullion, and `PRESS` cards from custom dyes.
+
+---
+
+## 5. Emote, Bidirectional & Reduce-Motion Checklist (Enforced by `verify_rive_assets.py`)
+
+Before publishing `candidate.riv`, every emote and sub-rig must pass ALL checks:
+- [ ] **Reachability:** Every `CosmeticCatalog` emote (`dance_*`, `celeb_*`, `react_*`) + `pose_defeated`
+  has full-mesh `PoseLayer` transitions (`incoming >= 10`) with smooth `165ms`/`95ms` cross-fades.
+- [ ] **Non-Static & Safe Joints:** `duration >= 24f`, bone rotation span `>= 0.08 rad`, `L_Shoulder ∈ [1.50..3.12]`,
+  `R_Shoulder ∈ [-0.90..1.65]`, `L_Hip/R_Hip ∈ [0.85..2.25]` with span `<= 1.60` (zero 360° wraps!).
+- [ ] **Seamless Loop / Bidirectional:** `loopValue="loop"` has `frame_0 == frame_duration` on every track
+  (`0` loop-seam pops), OR uses native `loopValue="pingPong"`. Every sub-rig exposes a `speed="-1"`
+  reverse state wired to `reverseTrigger`.
+- [ ] **Zero-Drift Reduce Motion:** `0/598,400 px (0.0000%)` pixel diff between `t=0.60s` and `t=2.40s`
+  when `reduceMotion=true` & `face/reduceMotion=true` across every pose, emote, prop layer, and sub-rig.
+- [ ] **Shipping Bundle Hygiene:** Strictly 8 active shipping artboards (`Candidate`, `LooneyEyesComponent`,
+  `CartoonFXComponent`, `BirdcageFX`, `TopHatSteamFX`, `PressCardFX`, `CarnationSquirtFX`, `BullhornFX`),
+  zero `*Proto` preview artboards in shipping `candidate.riv`, strictly `< 1.80 MB` soft target
+  (`< 5.0 MB` hard cap), `SHIPPING_BYTE_IDENTICAL_OK`, `rive --verify` 0 errors / 0 warnings.
+
+---
+
+## 6. Build, Verify & Publish Commands
 
 ```bash
+# Shipping compile (strictly 8 artboards, < 1.80 MB)
 python3 Assets/RiveSrc/candidate/build_modular_rig.py --paper-mode subtle
 rive Assets/RiveSrc/candidate --verify --format=json
 rive inspect Assets/RiveSrc/candidate --summary
 rive Assets/RiveSrc/candidate --publish=local --format=json
-```
+cp Assets/RiveSrc/candidate/build/candidate.riv Packages/GameUI/Sources/GameUI/Resources/candidate.riv
 
-Copy `candidate/build/candidate.riv` (gitignored) to
-`Packages/GameUI/Sources/GameUI/Resources/candidate.riv` and keep `rig_manifest.json` in lockstep
-with `GameCore.CandidateLook` and `Packages/GameUI/Sources/GameUI/Avatar/RiveRigSchema.swift`.
+# Full automated production gate (RIV size, 1:1 GameCore parity, emote playback contract, VRAM & WebP budgets)
+python3 .claude/scripts/verify_rive_assets.py
+
+# Preview-only compile (includes Wave 2B + Wave 2C *Proto artboards for visual review; NEVER ship!)
+python3 Assets/RiveSrc/candidate/build_modular_rig.py --paper-mode subtle --include-wave2-protos
+```

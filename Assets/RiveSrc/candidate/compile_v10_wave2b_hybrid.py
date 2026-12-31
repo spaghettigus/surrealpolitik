@@ -25,6 +25,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from compile_v10_living_marionette import _make_component_artboard, _wire_fx_sm
+from subrigs import (
+    build_wave2c_hat_protos,
+    build_wave2c_locomotion_protos,
+    build_wave2c_outfit_protos,
+)
 from compile_vector_face_v9 import (
     make_brass_brad,
     make_ellipse_shape,
@@ -79,7 +84,41 @@ W2B_PREVIEW_NAMES = (
     "chain_monocle",
     "hypno_specs",
     "flipflop_pinwheel",
+    "penny_farthing",
+    "pogo_spring",
+    "circus_stilts",
+    "boxing_arm",
+    "cuckoo_stovepipe",
+    "marionette_crossbar",
+    "bank_vault",
 )
+
+W2C_ASSET_NAMES = {
+    "w2c_penny_farthing",
+    "w2c_pogo_spring",
+    "w2c_circus_stilts",
+    "w2c_boxing_glove",
+    "w2c_cuckoo_stovepipe",
+    "w2c_marionette_crossbar",
+    "w2c_bank_vault_chest",
+}
+
+W2C_ARTBOARD_NAMES = {
+    "PennyFarthingProto",
+    "PennyFarthingProtoComponent",
+    "PogoSpringProto",
+    "PogoSpringProtoComponent",
+    "CircusStiltsProto",
+    "CircusStiltsProtoComponent",
+    "AccordionBoxingArmProto",
+    "AccordionBoxingArmProtoComponent",
+    "BankVaultChestProto",
+    "BankVaultChestProtoComponent",
+    "CuckooStovepipeProto",
+    "CuckooStovepipeProtoComponent",
+    "MarionetteCrossbarProto",
+    "MarionetteCrossbarProtoComponent",
+}
 
 W2B_MOUNT_NODES = {
     "V10BeakCigar",
@@ -88,6 +127,10 @@ W2B_MOUNT_NODES = {
     "W2BPreview_Nose",
     "W2BPreview_Glasses",
     "W2BPreview_Lapel",
+    "W2CPreview_Cuckoo",
+    "W2CPreview_Crossbar",
+    "W2CPreview_BoxingArm",
+    "W2CPreview_Locomotion",
 }
 
 
@@ -107,9 +150,11 @@ def strip_v10_wave2b_blocks(root: ET.Element, candidate_ab: ET.Element, cand_vm:
     for nd in [el for el in candidate_ab.iter("Node") if el.get("name", "") in W2B_MOUNT_NODES]:
         find_parent(candidate_ab, nd).remove(nd)
 
-    w2b_asset_names = {nm for nm, _ in W2B_IMAGE_SPECS}
+    w2b_asset_names = {nm for nm, _ in W2B_IMAGE_SPECS} | W2C_ASSET_NAMES
     for ch in list(root):
         if ch.tag == "ImageAsset" and ch.get("name", "") in w2b_asset_names:
+            root.remove(ch)
+        elif ch.tag in ("Artboard", "ComponentAsset") and ch.get("name", "") in W2C_ARTBOARD_NAMES:
             root.remove(ch)
         elif ch.tag == "DataEnumCustom" and ch.get("name") == "W2BPreviewKind":
             root.remove(ch)
@@ -744,6 +789,11 @@ def apply_v10_wave2b_hybrid_protos(
     hypno_ab, hypno_sm = _build_hybrid_hypno_specs(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_hypno_specs"], ids, make_transition, make_vm_cond, add_double_track)
     pinw_ab, pinw_sm = _build_hybrid_flipflop_pinwheel(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_flipflop_rosette"], ids, make_transition, make_vm_cond, add_double_track)
 
+    # Wave 2C Next-Wave Unhinged Silhouette-Breaking Prototypes (modular `subrigs/` package!)
+    w2c_loco = build_wave2c_locomotion_protos(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
+    w2c_out = build_wave2c_outfit_protos(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
+    w2c_hat = build_wave2c_hat_protos(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
+
     # Preview-only ViewModel enum `w2bPreview` on CandidateVM so CLI renders can toggle each worn live on Candidate!
     enum_id = ids.next()
     de = ET.Element("DataEnumCustom", {"name": "W2BPreviewKind", "id": enum_id})
@@ -794,6 +844,25 @@ def apply_v10_wave2b_hybrid_protos(
     lap_parent = find_parent(candidate_ab, lap_solo)
     w_pinw = mount_subrig(lap_parent, list(lap_parent).index(lap_solo), "W2BPreview_Lapel", pinw_ab, pinw_sm, x=2.0, y=2.0, w=220, h=240, sc=0.52, flip_x=-1.0)
 
+    # Mount Wave 2C Silhouette-Breaking Prototypes onto real anatomical sockets!
+    w_cuckoo = mount_subrig(hat_parent, list(hat_parent).index(hat_solo), "W2CPreview_Cuckoo", *w2c_hat["CuckooStovepipeProto"], x=-2.0, y=-24.0, w=260, h=260, sc=0.96, flip_x=-1.0)
+    w_vault = mount_subrig(out_grp, 2, "W2CPreview_BankVault", *w2c_out["BankVaultChestProto"], x=-2.0, y=-12.0, w=260, h=320, sc=0.90, flip_x=-1.0)
+    w_boxing = mount_subrig(torso, out_idx, "W2CPreview_BoxingArm", *w2c_out["AccordionBoxingArmProto"], x=-158.0, y=-40.0, w=380, h=220, sc=0.96, flip_x=-1.0)
+
+    breath_root = find_by_name(candidate_ab, "Node", "BreathRoot")
+    r_leg_rig = find_by_name(breath_root, "Node", "RightLegRig")
+    l_leg_rig = find_by_name(breath_root, "Node", "LeftLegRig")
+    r_leg_id = r_leg_rig.get("id")
+    l_leg_id = l_leg_rig.get("id")
+
+    loco_grp = ET.Element("Node", {"x": "0.0", "y": "0.0", "name": "W2CPreview_Locomotion", "id": ids.next()})
+    breath_root.insert(1, loco_grp)
+    w_penny = mount_subrig(loco_grp, 0, "W2CPreview_Penny", *w2c_loco["PennyFarthingProto"], x=2.0, y=-140.0, w=280, h=360, sc=1.18, flip_x=-1.0)
+    w_pogo = mount_subrig(loco_grp, 1, "W2CPreview_Pogo", *w2c_loco["PogoSpringProto"], x=0.0, y=-144.0, w=220, h=360, sc=0.96, flip_x=-1.0)
+    w_stilts = mount_subrig(loco_grp, 2, "W2CPreview_Stilts", *w2c_loco["CircusStiltsProto"], x=0.0, y=-148.0, w=240, h=360, sc=0.94, flip_x=-1.0)
+
+    w_cross = mount_subrig(breath_root, 0, "W2CPreview_Crossbar", *w2c_hat["MarionetteCrossbarProto"], x=0.0, y=-628.0, w=340, h=420, sc=0.88, flip_x=-1.0)
+
     slot_map = {
         "ransom_bowler": w_hat,
         "sandwich_board": w_sand,
@@ -802,7 +871,15 @@ def apply_v10_wave2b_hybrid_protos(
         "chain_monocle": w_mono,
         "hypno_specs": w_hypno,
         "flipflop_pinwheel": w_pinw,
+        "penny_farthing": w_penny,
+        "pogo_spring": w_pogo,
+        "circus_stilts": w_stilts,
+        "boxing_arm": w_boxing,
+        "cuckoo_stovepipe": w_cuckoo,
+        "marionette_crossbar": w_cross,
+        "bank_vault": w_vault,
     }
+    loco_keys = {"penny_farthing", "pogo_spring", "circus_stilts"}
     all_w_ids = list(slot_map.values())
 
     sm = candidate_ab.find("StateMachine")
@@ -817,7 +894,11 @@ def apply_v10_wave2b_hybrid_protos(
         active_id = slot_map.get(key)
         for wid in all_w_ids:
             add_double_track(anim, wid, 18, [(0, 1.0 if wid == active_id else 0.0, "hold", None)], ids)
-        st = ET.SubElement(pl, "AnimationState", {"x": str(140 + idx_p * 110), "y": "0", "animationId": anim.get("id"), "id": ids.next()})
+        leg_op = 0.0 if key in loco_keys else 1.0
+        if r_leg_id and l_leg_id:
+            add_double_track(anim, r_leg_id, 18, [(0, leg_op, "hold", None)], ids)
+            add_double_track(anim, l_leg_id, 18, [(0, leg_op, "hold", None)], ids)
+        st = ET.SubElement(pl, "AnimationState", {"x": str(140 + (idx_p % 8) * 110), "y": str((idx_p // 8) * 120), "animationId": anim.get("id"), "id": ids.next()})
         if first_st is None:
             first_st = st.get("id")
         tr = make_transition(pa, st.get("id"), ids, duration=0)

@@ -1676,12 +1676,14 @@ def wire_extra_emotes(
                 ("HeadPivot", "rotation"): [(0, -0.12), (18, 0.14), (36, -0.14), (54, 0.12), (72, -0.12)],
                 ("HatPivot", "y"): [(0, -94.0), (12, -114.0), (21, -92.0), (30, -116.0), (39, -94.0), (48, -114.0), (57, -92.0), (66, -116.0), (72, -94.0)],
                 ("HatPivot", "rotation"): [(0, -0.18), (22, 0.24), (40, -0.22), (58, 0.26), (72, -0.18)],
-                ("L_Shoulder", "rotation"): [(0, 2.95), (18, 1.90), (36, 3.08), (54, 1.88), (72, 2.95)],
-                ("R_Shoulder", "rotation"): [(0, -0.45), (18, 1.08), (36, -0.58), (54, 1.12), (72, -0.45)],
-                ("L_Hip", "rotation"): [(0, 2.26), (18, 1.36), (36, 1.44), (54, 2.30), (72, 2.26)],
-                ("L_KneeA", "rotation"): [(0, -0.68), (18, 0.08), (36, 0.06), (54, -0.72), (72, -0.68)],
-                ("R_Hip", "rotation"): [(0, 1.36), (18, 2.26), (36, 2.30), (54, 1.34), (72, 1.36)],
-                ("R_KneeA", "rotation"): [(0, 0.08), (18, -0.68), (36, -0.72), (54, 0.08), (72, 0.08)],
+                ("L_Shoulder", "rotation"): [(0, 2.86), (18, 1.92), (36, 2.96), (54, 1.94), (72, 2.86)],
+                ("L_ElbowA", "rotation"): [(0, -0.54), (18, -0.22), (36, -0.58), (54, -0.24), (72, -0.54)],
+                ("R_Shoulder", "rotation"): [(0, -0.44), (18, 1.06), (36, -0.48), (54, 1.10), (72, -0.44)],
+                ("R_ElbowA", "rotation"): [(0, 0.54), (18, 0.22), (36, 0.58), (54, 0.24), (72, 0.54)],
+                ("L_Hip", "rotation"): [(0, 2.04), (18, 1.36), (36, 1.44), (54, 2.04), (72, 2.04)],
+                ("L_KneeA", "rotation"): [(0, -0.58), (18, 0.08), (36, 0.06), (54, -0.60), (72, -0.58)],
+                ("R_Hip", "rotation"): [(0, 1.14), (18, 1.78), (36, 1.78), (54, 1.10), (72, 1.14)],
+                ("R_KneeA", "rotation"): [(0, 0.08), (18, -0.58), (36, -0.60), (54, 0.08), (72, 0.08)],
             },
             [(0, "victorious"), (12, "speaking"), (20, "victorious"), (34, "idle"), (42, "victorious"), (56, "speaking"), (66, "victorious")],
         ),
@@ -1749,10 +1751,12 @@ def wire_extra_emotes(
                 ("HeadPivot", "rotation"): [(0, 0.08), (6, -0.10), (12, 0.12), (18, -0.12), (24, -0.20), (36, 0.15), (48, 0.06), (60, 0.08)],
                 ("HatPivot", "y"): [(0, -90.0), (16, -96.0), (25, -130.0), (36, -120.0), (48, -90.0), (60, -90.0)],
                 ("HatPivot", "rotation"): [(0, -0.08), (16, 0.10), (26, 0.32), (38, -0.26), (50, 0.06), (60, -0.08)],
-                ("L_Shoulder", "rotation"): [(0, 2.05), (16, 1.92), (24, 3.38), (34, 3.15), (48, 2.25), (60, 2.05)],
-                ("R_Shoulder", "rotation"): [(0, 1.15), (16, 1.28), (24, -0.78), (34, -0.55), (48, 0.95), (60, 1.15)],
-                ("L_Hip", "rotation"): [(0, 1.90), (16, 1.96), (24, 1.46), (36, 1.56), (48, 1.84), (60, 1.90)],
-                ("R_Hip", "rotation"): [(0, 1.24), (16, 1.18), (24, 1.68), (36, 1.58), (48, 1.30), (60, 1.24)],
+                ("L_Shoulder", "rotation"): [(0, 2.08), (16, 1.96), (24, 2.98), (34, 2.84), (48, 2.25), (60, 2.08)],
+                ("L_ElbowA", "rotation"): [(0, -0.32), (16, -0.28), (24, -0.62), (34, -0.54), (48, -0.36), (60, -0.32)],
+                ("R_Shoulder", "rotation"): [(0, 1.06), (16, 1.16), (24, -0.68), (34, -0.48), (48, 0.90), (60, 1.06)],
+                ("R_ElbowA", "rotation"): [(0, 0.32), (16, 0.28), (24, 0.62), (34, 0.54), (48, 0.36), (60, 0.32)],
+                ("L_Hip", "rotation"): [(0, 1.88), (16, 1.94), (24, 1.46), (36, 1.56), (48, 1.82), (60, 1.88)],
+                ("R_Hip", "rotation"): [(0, 1.26), (16, 1.20), (24, 1.68), (36, 1.58), (48, 1.32), (60, 1.26)],
             },
             [(0, "deadlock"), (18, "deadlock"), (22, "shocked"), (46, "shocked"), (54, "deadlock")],
         ),
@@ -1771,11 +1775,13 @@ def wire_extra_emotes(
                 ("HeadPivot", "rotation"): [(0, 0.14), (18, -0.16), (36, -0.12), (54, 0.18), (72, 0.14)],
                 ("HatPivot", "y"): [(0, -90.0), (18, -112.0), (36, -90.0), (54, -112.0), (72, -90.0)],
                 ("HatPivot", "rotation"): [(0, -0.20), (22, 0.28), (40, 0.24), (58, -0.26), (72, -0.20)],
-                ("L_Shoulder", "rotation"): [(0, 3.25), (18, 1.75), (36, 2.85), (54, 3.35), (72, 3.25)],
-                ("R_Shoulder", "rotation"): [(0, -0.48), (18, 1.25), (36, -0.68), (54, 0.92), (72, -0.48)],
-                ("L_Hip", "rotation"): [(0, 1.98), (18, 1.38), (36, 1.48), (54, 2.02), (72, 1.98)],
+                ("L_Shoulder", "rotation"): [(0, 2.92), (18, 1.82), (36, 2.74), (54, 2.98), (72, 2.92)],
+                ("L_ElbowA", "rotation"): [(0, -0.52), (18, -0.20), (36, -0.44), (54, -0.58), (72, -0.52)],
+                ("R_Shoulder", "rotation"): [(0, -0.42), (18, 1.18), (36, -0.52), (54, 0.90), (72, -0.42)],
+                ("R_ElbowA", "rotation"): [(0, 0.52), (18, 0.20), (36, 0.58), (54, 0.28), (72, 0.52)],
+                ("L_Hip", "rotation"): [(0, 1.92), (18, 1.38), (36, 1.48), (54, 1.96), (72, 1.92)],
                 ("L_KneeA", "rotation"): [(0, -0.44), (18, 0.12), (36, 0.08), (54, -0.48), (72, -0.44)],
-                ("R_Hip", "rotation"): [(0, 1.38), (18, 1.98), (36, 2.02), (54, 1.42), (72, 1.38)],
+                ("R_Hip", "rotation"): [(0, 1.22), (18, 1.76), (36, 1.76), (54, 1.22), (72, 1.22)],
                 ("R_KneeA", "rotation"): [(0, 0.12), (18, -0.44), (36, -0.48), (54, 0.10), (72, 0.12)],
             },
             [(0, "victorious"), (18, "smug"), (36, "victorious"), (54, "speaking"), (66, "victorious")],
@@ -1967,12 +1973,12 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
             ("BodyRoot", "scaleY"): [(0, 0.96), (16, 1.06), (32, 0.95), (48, 1.07), (64, 0.95), (80, 1.06), (96, 0.96)],
             ("TorsoPivot", "rotation"): [(0, -0.09), (24, 0.09), (48, -0.12), (72, 0.10), (96, -0.09)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.16), (30, -0.16), (54, 0.20), (78, -0.18), (96, 0.16)],
-            ("L_Shoulder", "rotation"): [(0, 3.24), (24, 2.94), (48, 3.36), (72, 2.96), (96, 3.24)],
-            ("L_ElbowA", "rotation"): [(0, 0.56), (24, 0.72), (48, 0.48), (72, 0.68), (96, 0.56)],
-            ("L_ElbowB", "rotation"): [(0, 0.48), (24, 0.62), (48, 0.42), (72, 0.58), (96, 0.48)],
-            ("R_Shoulder", "rotation"): [(0, -0.14), (24, 0.18), (48, -0.26), (72, 0.16), (96, -0.14)],
-            ("R_ElbowA", "rotation"): [(0, -0.56), (24, -0.72), (48, -0.48), (72, -0.68), (96, -0.56)],
-            ("R_ElbowB", "rotation"): [(0, -0.48), (24, -0.62), (48, -0.42), (72, -0.58), (96, -0.48)],
+            ("L_Shoulder", "rotation"): [(0, 2.92), (24, 2.58), (48, 2.98), (72, 2.62), (96, 2.92)],
+            ("L_ElbowA", "rotation"): [(0, -0.42), (24, -0.22), (48, -0.46), (72, -0.24), (96, -0.42)],
+            ("L_ElbowB", "rotation"): [(0, -0.28), (24, -0.14), (48, -0.32), (72, -0.16), (96, -0.28)],
+            ("R_Shoulder", "rotation"): [(0, -0.42), (24, 0.24), (48, -0.56), (72, 0.20), (96, -0.42)],
+            ("R_ElbowA", "rotation"): [(0, 0.42), (24, 0.22), (48, 0.50), (72, 0.24), (96, 0.42)],
+            ("R_ElbowB", "rotation"): [(0, 0.28), (24, 0.14), (48, 0.34), (72, 0.16), (96, 0.28)],
         },
         ids,
         mouth_chatter=[
@@ -2013,27 +2019,33 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
         mouth_chatter=[(0, "deadlock"), (20, "deadlock"), (24, "deadlock"), (48, "deadlock")],
     )
 
-    # 4. pose_defeated (96f loop): trembling frown + heavy sighing defeated podium slump!
+    # 4. pose_defeated (96f loop): expressive tragicomic vaudeville podium slump (continuous MatchResultView loop!)
     pose_def = find_by_name(candidate_ab, "LinearAnimation", "pose_defeated")
     rewrite_anim_tracks(
         pose_def,
         candidate_ab,
         96,
         {
-            ("BodyRoot", "x"): [(0, -14.0), (48, -18.0), (96, -14.0)],
-            ("BodyRoot", "y"): [(0, 819.0), (48, 829.0), (96, 819.0)],
-            ("BodyRoot", "rotation"): [(0, -0.04), (48, -0.08), (96, -0.04)],
-            ("BodyRoot", "scaleX"): [(0, 1.02), (48, 1.06), (96, 1.02)],
-            ("BodyRoot", "scaleY"): [(0, 0.96), (48, 0.91), (96, 0.96)],
-            ("TorsoPivot", "y"): [(0, -298.0), (48, -288.0), (96, -298.0)],
-            ("TorsoPivot", "rotation"): [(0, -0.22), (48, -0.31), (96, -0.22)],
-            ("TorsoTailsBackPivot", "y"): [(0, -298.0), (54, -290.0), (96, -298.0)],
-            ("TorsoTailsBackPivot", "rotation"): [(0, -0.16), (54, -0.26), (96, -0.16)],
-            ("HeadPivot", "rotation"): [(0, -0.07), (48, -0.16), (96, -0.07)],
-            ("HatPivot", "y"): [(0, -86.0), (52, -80.0), (96, -86.0)],
-            ("HatPivot", "rotation"): [(0, -0.15), (52, -0.24), (96, -0.15)],
-            ("L_Shoulder", "rotation"): [(0, 1.85), (48, 1.74), (96, 1.85)],
-            ("R_Shoulder", "rotation"): [(0, 1.35), (48, 1.46), (96, 1.35)],
+            ("BodyRoot", "x"): [(0, -10.0), (32, -16.0), (64, -18.0), (96, -10.0)],
+            ("BodyRoot", "y"): [(0, 816.0), (24, 822.0), (54, 830.0), (76, 824.0), (96, 816.0)],
+            ("BodyRoot", "rotation"): [(0, -0.04), (48, -0.10), (96, -0.04)],
+            ("BodyRoot", "scaleX"): [(0, 1.02), (54, 1.08), (96, 1.02)],
+            ("BodyRoot", "scaleY"): [(0, 0.96), (54, 0.89), (96, 0.96)],
+            ("TorsoPivot", "y"): [(0, -302.0), (24, -298.0), (54, -286.0), (78, -294.0), (96, -302.0)],
+            ("TorsoPivot", "rotation"): [(0, -0.18), (24, -0.24), (54, -0.34), (78, -0.26), (96, -0.18)],
+            ("TorsoTailsBackPivot", "y"): [(0, -302.0), (58, -288.0), (96, -302.0)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, -0.14), (58, -0.28), (96, -0.14)],
+            ("HeadPivot", "rotation"): [(0, -0.06), (24, -0.16), (48, -0.22), (72, -0.12), (96, -0.06)],
+            ("HatPivot", "y"): [(0, -86.0), (54, -78.0), (96, -86.0)],
+            ("HatPivot", "rotation"): [(0, -0.14), (54, -0.28), (96, -0.14)],
+            ("L_Shoulder", "rotation"): [(0, 1.92), (24, 1.76), (54, 1.72), (76, 1.84), (96, 1.92)],
+            ("L_ElbowA", "rotation"): [(0, -0.26), (54, -0.10), (96, -0.26)],
+            ("R_Shoulder", "rotation"): [(0, 1.24), (24, 1.38), (54, 1.44), (76, 1.32), (96, 1.24)],
+            ("R_ElbowA", "rotation"): [(0, 0.26), (54, 0.10), (96, 0.26)],
+            ("L_Hip", "rotation"): [(0, 1.62), (54, 1.72), (96, 1.62)],
+            ("L_KneeA", "rotation"): [(0, -0.12), (54, -0.24), (96, -0.12)],
+            ("R_Hip", "rotation"): [(0, 1.52), (54, 1.42), (96, 1.52)],
+            ("R_KneeA", "rotation"): [(0, 0.12), (54, 0.24), (96, 0.12)],
         },
         ids,
         mouth_chatter=[(0, "defeated")],
@@ -2061,17 +2073,17 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
             ("L_ElbowA", "rotation"): [(0, -0.34), (16, -0.68), (32, -0.34), (48, -0.26), (64, -0.34)],
             ("R_Shoulder", "rotation"): [(0, 1.12), (16, 0.44), (32, 1.12), (48, 0.12), (64, 1.12)],
             ("R_ElbowA", "rotation"): [(0, 0.34), (16, 0.28), (32, 0.34), (48, 0.66), (64, 0.34)],
-            ("L_Hip", "rotation"): [(0, 1.34), (16, 2.74), (32, 1.34), (48, 1.62), (64, 1.34)],
-            ("L_KneeA", "rotation"): [(0, 0.38), (16, -0.92), (32, 0.38), (48, -0.06), (64, 0.38)],
-            ("R_Hip", "rotation"): [(0, 1.80), (16, 1.52), (32, 1.80), (48, 0.44), (64, 1.80)],
-            ("R_KneeA", "rotation"): [(0, -0.38), (16, 0.06), (32, -0.38), (48, 0.92), (64, -0.38)],
+            ("L_Hip", "rotation"): [(0, 1.38), (16, 2.08), (32, 1.38), (48, 1.62), (64, 1.38)],
+            ("L_KneeA", "rotation"): [(0, 0.24), (16, -0.64), (32, 0.24), (48, -0.06), (64, 0.24)],
+            ("R_Hip", "rotation"): [(0, 1.76), (16, 1.52), (32, 1.76), (48, 1.06), (64, 1.76)],
+            ("R_KneeA", "rotation"): [(0, -0.24), (16, 0.06), (32, -0.24), (48, 0.64), (64, -0.24)],
         },
         ids,
         mouth_chatter=[(0, "victorious"), (16, "speaking"), (32, "victorious"), (48, "smug")],
         cubic=(0.24, 0.0, 0.36, 1.0),
     )
 
-    # 6. Upgrade react_monocle_pop (54f loop): crisp 2-beat double-take recoil + coat-tail flare!
+    # 6. Upgrade react_monocle_pop (54f loop): crisp 2-beat double-take recoil + seated shoulders + coat-tail flare!
     r_pop = find_by_name(candidate_ab, "LinearAnimation", "react_monocle_pop")
     rewrite_anim_tracks(
         r_pop,
@@ -2086,33 +2098,225 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
             ("HeadPivot", "rotation"): [(0, -0.14), (8, 0.16), (18, -0.18), (26, 0.24), (42, -0.10), (54, -0.14)],
             ("HatPivot", "y"): [(0, -104.0), (10, -130.0), (20, -108.0), (28, -140.0), (44, -100.0), (54, -104.0)],
             ("HatPivot", "rotation"): [(0, -0.14), (10, 0.24), (20, -0.18), (28, 0.34), (44, -0.10), (54, -0.14)],
-            ("L_Shoulder", "rotation"): [(0, 2.35), (8, 3.12), (18, 2.45), (26, 3.34), (42, 2.45), (54, 2.35)],
-            ("R_Shoulder", "rotation"): [(0, 0.96), (8, -0.34), (18, 0.88), (26, -0.62), (42, 0.86), (54, 0.96)],
+            ("L_Shoulder", "rotation"): [(0, 2.28), (8, 2.86), (18, 2.38), (26, 2.98), (42, 2.38), (54, 2.28)],
+            ("L_ElbowA", "rotation"): [(0, -0.28), (8, -0.58), (18, -0.34), (26, -0.64), (42, -0.30), (54, -0.28)],
+            ("R_Shoulder", "rotation"): [(0, 0.94), (8, -0.32), (18, 0.86), (26, -0.58), (42, 0.84), (54, 0.94)],
+            ("R_ElbowA", "rotation"): [(0, 0.28), (8, 0.56), (18, 0.34), (26, 0.64), (42, 0.30), (54, 0.28)],
         },
         ids,
         mouth_chatter=[(0, "shocked"), (14, "speaking"), (20, "shocked"), (46, "shocked")],
         cubic=(0.18, 0.0, 0.32, 1.0),
     )
 
-    # 7. Smooth cubic easing on remaining dances & celebrations (`dance_ragtime_strut`, `dance_speakeasy_shimmy`, `celeb_hat_flourish`, `celeb_grand_encore`, `react_dramatic_faint`)
-    for aname in ("dance_ragtime_strut", "dance_speakeasy_shimmy", "dance_gentle_sway", "celeb_hat_flourish", "celeb_grand_encore", "react_dramatic_faint"):
-        anim = find_by_name(candidate_ab, "LinearAnimation", aname)
-        for ko in anim.findall("KeyedObject"):
-            for kp in ko.findall("KeyedProperty"):
-                if not kp.get("property"):
-                    continue
-                kfs = list(kp.findall("KeyFrameDouble"))
-                if len(kfs) <= 1:
-                    continue
-                for kf in kfs[:-1]:
-                    if kf.get("interpolationType") == "linear":
-                        kf.set("interpolationType", "cubic")
-                        if kf.find("CubicEaseInterpolator") is None:
-                            ET.SubElement(
-                                kf,
-                                "CubicEaseInterpolator",
-                                {"x1": "0.34", "y1": "0.0", "x2": "0.66", "y2": "1.0", "id": ids.next()},
-                            )
+    # 7. FULL REBUILD of broken Build 2 `dance_speakeasy_shimmy` (60f loop): eliminates 365-deg shoulder/hip pretzel wrap!
+    d_shim = find_by_name(candidate_ab, "LinearAnimation", "dance_speakeasy_shimmy")
+    rewrite_anim_tracks(
+        d_shim,
+        candidate_ab,
+        60,
+        {
+            ("BodyRoot", "x"): [(0, -10.0), (15, 10.0), (30, -10.0), (45, 10.0), (60, -10.0)],
+            ("BodyRoot", "y"): [(0, 804.0), (7, 794.0), (15, 804.0), (22, 794.0), (30, 804.0), (37, 794.0), (45, 804.0), (52, 794.0), (60, 804.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.05), (7, 0.96), (15, 1.05), (22, 0.96), (30, 1.05), (37, 0.96), (45, 1.05), (52, 0.96), (60, 1.05)],
+            ("BodyRoot", "scaleY"): [(0, 0.95), (7, 1.05), (15, 0.95), (22, 1.05), (30, 0.95), (37, 1.05), (45, 0.95), (52, 1.05), (60, 0.95)],
+            ("TorsoPivot", "y"): [(0, -322.0), (15, -332.0), (30, -322.0), (45, -332.0), (60, -322.0)],
+            ("TorsoPivot", "rotation"): [(0, -0.14), (8, 0.14), (15, -0.14), (23, 0.14), (30, -0.14), (38, 0.14), (45, -0.14), (53, 0.14), (60, -0.14)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.22), (11, -0.22), (26, 0.22), (41, -0.22), (60, 0.22)],
+            ("HeadPivot", "rotation"): [(0, 0.10), (15, -0.12), (30, 0.12), (45, -0.10), (60, 0.10)],
+            ("HatPivot", "y"): [(0, -88.0), (15, -100.0), (30, -88.0), (45, -100.0), (60, -88.0)],
+            ("HatPivot", "rotation"): [(0, -0.14), (15, 0.18), (30, -0.16), (45, 0.16), (60, -0.14)],
+            # Rapid Jazz Age alternating shoulder-pop shimmy + jazz hands (100% inside safe kinematic bounds!)
+            ("L_Shoulder", "rotation"): [(0, 2.72), (8, 1.98), (15, 2.68), (23, 1.96), (30, 2.72), (38, 1.98), (45, 2.68), (53, 1.96), (60, 2.72)],
+            ("L_ElbowA", "rotation"): [(0, -0.62), (8, -0.26), (15, -0.58), (23, -0.24), (30, -0.62), (38, -0.26), (45, -0.58), (53, -0.24), (60, -0.62)],
+            ("R_Shoulder", "rotation"): [(0, 1.16), (8, 0.42), (15, 1.18), (23, 0.44), (30, 1.16), (38, 0.42), (45, 1.18), (53, 0.44), (60, 1.16)],
+            ("R_ElbowA", "rotation"): [(0, 0.24), (8, 0.62), (15, 0.26), (23, 0.58), (30, 0.24), (38, 0.62), (45, 0.26), (53, 0.58), (60, 0.24)],
+            ("L_Hip", "rotation"): [(0, 1.46), (15, 1.84), (30, 1.46), (45, 1.84), (60, 1.46)],
+            ("L_KneeA", "rotation"): [(0, 0.06), (15, -0.34), (30, 0.06), (45, -0.34), (60, 0.06)],
+            ("R_Hip", "rotation"): [(0, 1.68), (15, 1.30), (30, 1.68), (45, 1.30), (60, 1.68)],
+            ("R_KneeA", "rotation"): [(0, -0.06), (15, 0.34), (30, -0.06), (45, 0.34), (60, -0.06)],
+        },
+        ids,
+        mouth_chatter=[(0, "smug"), (15, "victorious"), (30, "smug"), (45, "speaking")],
+        cubic=(0.28, 0.0, 0.42, 1.0),
+    )
+
+    # 8. Punch up default free `dance_gentle_sway` (84f loop — continuously looped on MatchResultView!)
+    d_sway = find_by_name(candidate_ab, "LinearAnimation", "dance_gentle_sway")
+    rewrite_anim_tracks(
+        d_sway,
+        candidate_ab,
+        84,
+        {
+            ("BodyRoot", "x"): [(0, -18.0), (21, 0.0), (42, 18.0), (63, 0.0), (84, -18.0)],
+            ("BodyRoot", "y"): [(0, 800.0), (21, 786.0), (42, 800.0), (63, 786.0), (84, 800.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.05), (21, 0.95), (42, 1.05), (63, 0.95), (84, 1.05)],
+            ("BodyRoot", "scaleY"): [(0, 0.95), (21, 1.05), (42, 0.95), (63, 1.05), (84, 0.95)],
+            ("TorsoPivot", "y"): [(0, -324.0), (21, -334.0), (42, -324.0), (63, -334.0), (84, -324.0)],
+            ("TorsoPivot", "rotation"): [(0, -0.14), (21, 0.04), (42, 0.14), (63, -0.04), (84, -0.14)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.22), (26, -0.08), (47, -0.22), (68, 0.08), (84, 0.22)],
+            ("HeadPivot", "rotation"): [(0, 0.10), (21, -0.06), (42, -0.12), (63, 0.06), (84, 0.10)],
+            ("HatPivot", "y"): [(0, -88.0), (24, -104.0), (45, -88.0), (66, -104.0), (84, -88.0)],
+            ("HatPivot", "rotation"): [(0, -0.14), (24, 0.18), (45, 0.14), (66, -0.18), (84, -0.14)],
+            ("L_Shoulder", "rotation"): [(0, 2.74), (21, 2.18), (42, 1.94), (63, 2.48), (84, 2.74)],
+            ("L_ElbowA", "rotation"): [(0, -0.54), (21, -0.32), (42, -0.22), (63, -0.44), (84, -0.54)],
+            ("R_Shoulder", "rotation"): [(0, 1.18), (21, 0.68), (42, 0.38), (63, 0.92), (84, 1.18)],
+            ("R_ElbowA", "rotation"): [(0, 0.22), (21, 0.44), (42, 0.54), (63, 0.32), (84, 0.22)],
+            ("L_Hip", "rotation"): [(0, 1.46), (21, 1.66), (42, 1.84), (63, 1.60), (84, 1.46)],
+            ("L_KneeA", "rotation"): [(0, 0.04), (21, -0.22), (42, -0.32), (63, -0.14), (84, 0.04)],
+            ("R_Hip", "rotation"): [(0, 1.68), (21, 1.48), (42, 1.30), (63, 1.54), (84, 1.68)],
+            ("R_KneeA", "rotation"): [(0, -0.32), (21, -0.14), (42, 0.04), (63, -0.22), (84, -0.32)],
+        },
+        ids,
+        mouth_chatter=[(0, "victorious"), (21, "smug"), (42, "victorious"), (63, "speaking")],
+        cubic=(0.30, 0.0, 0.50, 1.0),
+    )
+
+    # 9. Tighten `dance_ragtime_strut` (72f loop): crisp safe high-step strut (zero hip/knee over-split!)
+    d_rag = find_by_name(candidate_ab, "LinearAnimation", "dance_ragtime_strut")
+    rewrite_anim_tracks(
+        d_rag,
+        candidate_ab,
+        72,
+        {
+            ("BodyRoot", "x"): [(0, -14.0), (18, 0.0), (36, 14.0), (54, 0.0), (72, -14.0)],
+            ("BodyRoot", "y"): [(0, 800.0), (9, 786.0), (18, 802.0), (27, 786.0), (36, 800.0), (45, 786.0), (54, 802.0), (63, 786.0), (72, 800.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.05), (18, 0.95), (36, 1.05), (54, 0.95), (72, 1.05)],
+            ("BodyRoot", "scaleY"): [(0, 0.95), (18, 1.06), (36, 0.95), (54, 1.06), (72, 0.95)],
+            ("TorsoPivot", "y"): [(0, -324.0), (18, -334.0), (36, -324.0), (54, -334.0), (72, -324.0)],
+            ("TorsoPivot", "rotation"): [(0, -0.14), (18, 0.10), (36, 0.14), (54, -0.10), (72, -0.14)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.24), (22, -0.20), (40, -0.24), (58, 0.20), (72, 0.24)],
+            ("HeadPivot", "rotation"): [(0, 0.12), (18, -0.10), (36, -0.12), (54, 0.10), (72, 0.12)],
+            ("HatPivot", "y"): [(0, -88.0), (18, -104.0), (36, -88.0), (54, -104.0), (72, -88.0)],
+            ("HatPivot", "rotation"): [(0, -0.12), (18, 0.18), (36, 0.14), (54, -0.16), (72, -0.12)],
+            ("L_Shoulder", "rotation"): [(0, 2.84), (18, 1.84), (36, 2.80), (54, 1.86), (72, 2.84)],
+            ("L_ElbowA", "rotation"): [(0, -0.56), (18, -0.18), (36, -0.52), (54, -0.20), (72, -0.56)],
+            ("R_Shoulder", "rotation"): [(0, 0.28), (18, 1.32), (36, 0.30), (54, 1.30), (72, 0.28)],
+            ("R_ElbowA", "rotation"): [(0, 0.54), (18, 0.18), (36, 0.52), (54, 0.20), (72, 0.54)],
+            ("L_Hip", "rotation"): [(0, 2.04), (18, 1.46), (36, 1.54), (54, 2.04), (72, 2.04)],
+            ("L_KneeA", "rotation"): [(0, -0.60), (18, 0.02), (36, -0.04), (54, -0.58), (72, -0.60)],
+            ("R_Hip", "rotation"): [(0, 1.66), (18, 1.10), (36, 1.12), (54, 1.64), (72, 1.66)],
+            ("R_KneeA", "rotation"): [(0, 0.02), (18, 0.60), (36, 0.58), (54, 0.04), (72, 0.02)],
+        },
+        ids,
+        mouth_chatter=[(0, "victorious"), (18, "smug"), (36, "speaking"), (54, "victorious")],
+        cubic=(0.28, 0.0, 0.44, 1.0),
+    )
+
+    # 10. Tighten `celeb_hat_flourish` (72f loop) & `celeb_grand_encore` (90f loop) inside safe shoulder envelope!
+    c_hat = find_by_name(candidate_ab, "LinearAnimation", "celeb_hat_flourish")
+    rewrite_anim_tracks(
+        c_hat,
+        candidate_ab,
+        72,
+        {
+            ("BodyRoot", "y"): [(0, 796.0), (24, 786.0), (48, 804.0), (72, 796.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.00), (24, 0.95), (48, 1.05), (72, 1.00)],
+            ("BodyRoot", "scaleY"): [(0, 1.00), (24, 1.06), (48, 0.95), (72, 1.00)],
+            ("TorsoPivot", "y"): [(0, -328.0), (24, -334.0), (48, -318.0), (72, -328.0)],
+            ("TorsoPivot", "rotation"): [(0, -0.04), (24, 0.14), (48, -0.18), (72, -0.04)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.06), (28, -0.22), (52, 0.28), (72, 0.06)],
+            ("HeadPivot", "rotation"): [(0, -0.04), (24, 0.12), (48, -0.14), (72, -0.04)],
+            ("HatPivot", "x"): [(0, 8.0), (24, 40.0), (48, 22.0), (72, 8.0)],
+            ("HatPivot", "y"): [(0, -92.0), (24, -142.0), (48, -118.0), (72, -92.0)],
+            ("HatPivot", "rotation"): [(0, 0.06), (24, 0.40), (48, 0.18), (72, 0.06)],
+            ("L_Shoulder", "rotation"): [(0, 2.34), (24, 2.82), (48, 2.22), (72, 2.34)],
+            ("L_ElbowA", "rotation"): [(0, -0.34), (24, -0.48), (48, -0.26), (72, -0.34)],
+            ("R_Shoulder", "rotation"): [(0, 0.88), (24, -0.58), (48, 0.62), (72, 0.88)],
+            ("R_ElbowA", "rotation"): [(0, 0.26), (24, 0.56), (48, 0.34), (72, 0.26)],
+            ("L_Hip", "rotation"): [(0, 1.62), (48, 1.78), (72, 1.62)],
+            ("R_Hip", "rotation"): [(0, 1.52), (48, 1.38), (72, 1.52)],
+        },
+        ids,
+        mouth_chatter=[(0, "victorious"), (24, "smug"), (48, "victorious")],
+        cubic=(0.28, 0.0, 0.46, 1.0),
+    )
+
+    c_enc = find_by_name(candidate_ab, "LinearAnimation", "celeb_grand_encore")
+    rewrite_anim_tracks(
+        c_enc,
+        candidate_ab,
+        90,
+        {
+            ("BodyRoot", "y"): [(0, 796.0), (22, 766.0), (45, 798.0), (68, 770.0), (90, 796.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.04), (22, 0.92), (45, 1.06), (68, 0.93), (90, 1.04)],
+            ("BodyRoot", "scaleY"): [(0, 0.96), (22, 1.08), (45, 0.94), (68, 1.07), (90, 0.96)],
+            ("TorsoPivot", "y"): [(0, -326.0), (22, -336.0), (45, -318.0), (68, -334.0), (90, -326.0)],
+            ("TorsoPivot", "rotation"): [(0, -0.06), (22, 0.18), (45, -0.14), (68, 0.20), (90, -0.06)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, 0.10), (26, -0.28), (50, 0.26), (72, -0.26), (90, 0.10)],
+            ("HeadPivot", "rotation"): [(0, -0.08), (22, 0.16), (45, -0.12), (68, 0.18), (90, -0.08)],
+            ("HatPivot", "x"): [(0, 8.0), (22, 18.0), (45, 6.0), (68, 16.0), (90, 8.0)],
+            ("HatPivot", "y"): [(0, -88.0), (22, -148.0), (45, -90.0), (68, -144.0), (90, -88.0)],
+            ("HatPivot", "rotation"): [(0, 0.10), (22, -0.28), (45, 0.14), (68, -0.24), (90, 0.10)],
+            ("L_Shoulder", "rotation"): [(0, 2.48), (22, 2.98), (45, 2.42), (68, 2.96), (90, 2.48)],
+            ("L_ElbowA", "rotation"): [(0, -0.28), (22, -0.44), (45, -0.22), (68, -0.42), (90, -0.28)],
+            ("R_Shoulder", "rotation"): [(0, 0.62), (22, -0.58), (45, 0.66), (68, -0.54), (90, 0.62)],
+            ("R_ElbowA", "rotation"): [(0, 0.24), (22, 0.50), (45, 0.22), (68, 0.48), (90, 0.24)],
+            ("L_Hip", "rotation"): [(0, 1.72), (22, 1.92), (45, 1.70), (68, 1.90), (90, 1.72)],
+            ("L_KneeA", "rotation"): [(0, -0.20), (22, -0.38), (45, -0.18), (68, -0.36), (90, -0.20)],
+            ("R_Hip", "rotation"): [(0, 1.42), (22, 1.22), (45, 1.44), (68, 1.24), (90, 1.42)],
+            ("R_KneeA", "rotation"): [(0, 0.20), (22, 0.38), (45, 0.18), (68, 0.36), (90, 0.20)],
+        },
+        ids,
+        mouth_chatter=[(0, "victorious"), (22, "speaking"), (45, "victorious"), (68, "speaking")],
+        cubic=(0.24, 0.0, 0.42, 1.0),
+    )
+
+    # 11. Tighten `pose_shocked` (48f loop) & REBUILD near-frozen `react_dramatic_faint` (66f loop)!
+    p_shk = find_by_name(candidate_ab, "LinearAnimation", "pose_shocked")
+    rewrite_anim_tracks(
+        p_shk,
+        candidate_ab,
+        48,
+        {
+            ("BodyRoot", "x"): [(0, -14.0), (12, -20.0), (24, -10.0), (36, -18.0), (48, -14.0)],
+            ("BodyRoot", "y"): [(0, 800.0), (12, 792.0), (24, 806.0), (36, 794.0), (48, 800.0)],
+            ("BodyRoot", "scaleX"): [(0, 0.96), (12, 0.92), (24, 1.03), (36, 0.94), (48, 0.96)],
+            ("BodyRoot", "scaleY"): [(0, 1.04), (12, 1.08), (24, 0.97), (36, 1.06), (48, 1.04)],
+            ("TorsoPivot", "rotation"): [(0, 0.12), (12, 0.18), (24, 0.08), (36, 0.16), (48, 0.12)],
+            ("HeadPivot", "rotation"): [(0, 0.10), (12, 0.16), (24, 0.06), (36, 0.14), (48, 0.10)],
+            ("HatPivot", "y"): [(0, -110.0), (12, -122.0), (24, -108.0), (36, -120.0), (48, -110.0)],
+            ("HatPivot", "rotation"): [(0, 0.14), (12, 0.24), (24, 0.10), (36, 0.22), (48, 0.14)],
+            ("L_Shoulder", "rotation"): [(0, 2.74), (12, 2.98), (24, 2.68), (36, 2.96), (48, 2.74)],
+            ("L_ElbowA", "rotation"): [(0, -0.50), (12, -0.68), (24, -0.44), (36, -0.66), (48, -0.50)],
+            ("R_Shoulder", "rotation"): [(0, 0.12), (12, -0.14), (24, 0.18), (36, -0.12), (48, 0.12)],
+            ("R_ElbowA", "rotation"): [(0, 0.50), (12, 0.68), (24, 0.44), (36, 0.66), (48, 0.50)],
+        },
+        ids,
+        mouth_chatter=[(0, "shocked")],
+        cubic=(0.20, 0.0, 0.36, 1.0),
+    )
+
+    r_faint = find_by_name(candidate_ab, "LinearAnimation", "react_dramatic_faint")
+    rewrite_anim_tracks(
+        r_faint,
+        candidate_ab,
+        66,
+        {
+            ("BodyRoot", "x"): [(0, -6.0), (22, -20.0), (46, -14.0), (66, -6.0)],
+            ("BodyRoot", "y"): [(0, 796.0), (22, 814.0), (44, 822.0), (66, 796.0)],
+            ("BodyRoot", "scaleX"): [(0, 0.98), (22, 1.06), (44, 1.08), (66, 0.98)],
+            ("BodyRoot", "scaleY"): [(0, 1.02), (22, 0.94), (44, 0.92), (66, 1.02)],
+            ("TorsoPivot", "y"): [(0, -326.0), (22, -314.0), (44, -308.0), (66, -326.0)],
+            ("TorsoPivot", "rotation"): [(0, 0.10), (22, -0.16), (44, -0.26), (66, 0.10)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, -0.12), (28, 0.22), (50, 0.32), (66, -0.12)],
+            ("HeadPivot", "rotation"): [(0, 0.12), (22, -0.24), (44, -0.34), (66, 0.12)],
+            ("HatPivot", "x"): [(0, -2.0), (26, -14.0), (48, -18.0), (66, -2.0)],
+            ("HatPivot", "y"): [(0, -96.0), (26, -118.0), (48, -112.0), (66, -96.0)],
+            ("HatPivot", "rotation"): [(0, 0.08), (26, -0.28), (48, -0.36), (66, 0.08)],
+            # Theatrical melodramatic swoon: back-of-hand to forehead + outstretched fainting arm!
+            ("L_Shoulder", "rotation"): [(0, 2.38), (22, 2.94), (44, 2.82), (66, 2.38)],
+            ("L_ElbowA", "rotation"): [(0, -0.48), (22, -0.74), (44, -0.68), (66, -0.48)],
+            ("R_Shoulder", "rotation"): [(0, 0.48), (22, -0.34), (44, -0.18), (66, 0.48)],
+            ("R_ElbowA", "rotation"): [(0, 0.18), (22, 0.46), (44, 0.38), (66, 0.18)],
+            ("L_Hip", "rotation"): [(0, 1.56), (33, 1.78), (66, 1.56)],
+            ("L_KneeA", "rotation"): [(0, -0.06), (33, -0.38), (66, -0.06)],
+            ("R_Hip", "rotation"): [(0, 1.56), (33, 1.34), (66, 1.56)],
+            ("R_KneeA", "rotation"): [(0, 0.06), (33, 0.38), (66, 0.06)],
+        },
+        ids,
+        mouth_chatter=[(0, "shocked"), (24, "defeated"), (52, "shocked")],
+        cubic=(0.26, 0.0, 0.46, 1.0),
+    )
 
 def tune_pose_layer_transitions(candidate_ab: ET.Element) -> None:
     """Sets silky PoseLayer cross-fade easing (165ms sustained glide; 95ms punchy snap into shocks)."""
@@ -3944,8 +4148,8 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
         "idle": make_rm_pose("rm_pose_idle", rm_base),
         "speaking": make_rm_pose("rm_pose_speaking", rm_with({
             ("TorsoPivot", "rotation"): -0.06, ("HeadPivot", "rotation"): -0.06,
-            ("L_Shoulder", "rotation"): 3.16, ("L_ElbowA", "rotation"): 0.62, ("L_ElbowB", "rotation"): 0.48,
-            ("R_Shoulder", "rotation"): 0.62, ("R_ElbowA", "rotation"): -0.22, ("R_ElbowB", "rotation"): -0.16,
+            ("L_Shoulder", "rotation"): 2.86, ("L_ElbowA", "rotation"): -0.44, ("L_ElbowB", "rotation"): -0.28,
+            ("R_Shoulder", "rotation"): 0.62, ("R_ElbowA", "rotation"): 0.24, ("R_ElbowB", "rotation"): 0.16,
         })),
         "smug": make_rm_pose("rm_pose_smug", rm_with({
             ("BodyRoot", "x"): 4.0, ("TorsoPivot", "rotation"): 0.10, ("HeadPivot", "rotation"): -0.09,
@@ -3959,21 +4163,22 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
             ("BodyRoot", "x"): -14.0, ("BodyRoot", "y"): 802.0, ("BodyRoot", "scaleX"): 0.95, ("BodyRoot", "scaleY"): 1.05,
             ("TorsoPivot", "rotation"): 0.12, ("HeadPivot", "rotation"): 0.10,
             ("HatPivot", "y"): -112.0, ("HatPivot", "rotation"): 0.18,
-            ("L_Shoulder", "rotation"): 3.14, ("L_ElbowA", "rotation"): 0.78, ("L_ElbowB", "rotation"): 0.66,
-            ("R_Shoulder", "rotation"): 0.00, ("R_ElbowA", "rotation"): -0.78, ("R_ElbowB", "rotation"): -0.66,
+            ("L_Shoulder", "rotation"): 2.94, ("L_ElbowA", "rotation"): -0.58, ("L_ElbowB", "rotation"): -0.36,
+            ("R_Shoulder", "rotation"): -0.08, ("R_ElbowA", "rotation"): 0.58, ("R_ElbowB", "rotation"): 0.36,
         })),
         "victorious": make_rm_pose("rm_pose_victorious", rm_with({
             ("BodyRoot", "y"): 786.0, ("BodyRoot", "scaleX"): 0.96, ("BodyRoot", "scaleY"): 1.04,
             ("TorsoPivot", "rotation"): -0.06, ("HatPivot", "y"): -98.0, ("HatPivot", "rotation"): 0.05,
-            ("L_Shoulder", "rotation"): 3.30, ("L_ElbowA", "rotation"): 0.60, ("L_ElbowB", "rotation"): 0.52,
-            ("R_Shoulder", "rotation"): -0.20, ("R_ElbowA", "rotation"): -0.60, ("R_ElbowB", "rotation"): -0.52,
+            ("L_Shoulder", "rotation"): 2.96, ("L_ElbowA", "rotation"): -0.44, ("L_ElbowB", "rotation"): -0.28,
+            ("R_Shoulder", "rotation"): -0.42, ("R_ElbowA", "rotation"): 0.44, ("R_ElbowB", "rotation"): 0.28,
         })),
         "defeated": make_rm_pose("rm_pose_defeated", rm_with({
-            ("BodyRoot", "x"): -16.0, ("BodyRoot", "y"): 822.0, ("BodyRoot", "rotation"): -0.06,
-            ("TorsoPivot", "y"): -294.0, ("TorsoPivot", "rotation"): -0.26,
-            ("TorsoTailsBackPivot", "y"): -294.0, ("TorsoTailsBackPivot", "rotation"): -0.20,
-            ("HeadPivot", "rotation"): -0.12, ("HatPivot", "y"): -84.0, ("HatPivot", "rotation"): -0.18,
-            ("L_Shoulder", "rotation"): 1.80, ("R_Shoulder", "rotation"): 1.40,
+            ("BodyRoot", "x"): -16.0, ("BodyRoot", "y"): 824.0, ("BodyRoot", "rotation"): -0.07,
+            ("TorsoPivot", "y"): -292.0, ("TorsoPivot", "rotation"): -0.28,
+            ("TorsoTailsBackPivot", "y"): -292.0, ("TorsoTailsBackPivot", "rotation"): -0.22,
+            ("HeadPivot", "rotation"): -0.16, ("HatPivot", "y"): -82.0, ("HatPivot", "rotation"): -0.22,
+            ("L_Shoulder", "rotation"): 1.76, ("L_ElbowA", "rotation"): -0.16,
+            ("R_Shoulder", "rotation"): 1.38, ("R_ElbowA", "rotation"): 0.16,
         })),
         "deadlock": make_rm_pose("rm_pose_deadlock", rm_with({
             ("BodyRoot", "y"): 810.0, ("BodyRoot", "scaleX"): 1.08, ("BodyRoot", "scaleY"): 0.93,
@@ -3983,9 +4188,9 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
         })),
         "dancing": make_rm_pose("rm_pose_dancing", rm_with({
             ("BodyRoot", "y"): 788.0, ("TorsoPivot", "rotation"): -0.10, ("HeadPivot", "rotation"): 0.08,
-            ("L_Shoulder", "rotation"): 3.12, ("L_ElbowA", "rotation"): 0.56, ("L_ElbowB", "rotation"): 0.44,
-            ("R_Shoulder", "rotation"): 0.48, ("R_ElbowA", "rotation"): 0.64, ("R_ElbowB", "rotation"): 0.52,
-            ("L_Hip", "rotation"): 1.82, ("L_KneeA", "rotation"): -0.45,
+            ("L_Shoulder", "rotation"): 2.78, ("L_ElbowA", "rotation"): -0.52, ("L_ElbowB", "rotation"): -0.30,
+            ("R_Shoulder", "rotation"): 0.36, ("R_ElbowA", "rotation"): 0.52, ("R_ElbowB", "rotation"): 0.30,
+            ("L_Hip", "rotation"): 1.84, ("L_KneeA", "rotation"): -0.42,
         })),
     }
 

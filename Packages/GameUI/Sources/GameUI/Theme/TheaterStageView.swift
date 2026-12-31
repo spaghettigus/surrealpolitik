@@ -175,9 +175,11 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
   }
 }
 
-/// Native SwiftUI stage lighting & atmospheric effects rendered on a 30 Hz Canvas.
-/// Runs when Gilded Footlights or Emerald Gaslight are equipped and halts automatically under
-/// `accessibilityReduceMotion`, backgrounded `scenePhase`, or covered overlays.
+/// Native SwiftUI stage lighting & ambient ornament effects rendered on a 30 Hz Canvas.
+/// Enhances Standard Broadsheet (bobbing cutout moon/stars & brass starlight), Parlor Emerald
+/// Speakeasy (flickering brass-caged gaslight sconces & filament twinkle), and Midnight Grand
+/// Opera (chasing 1920s marquee bulbs & chandelier crystal glints). Halts automatically under
+/// `accessibilityReduceMotion`, backgrounded `scenePhase`, or covered overlays (`isActive == false`).
 public struct StageEffectsView: View {
   public let lightingId: String
   public let spotlightSide: TheaterStageBackdrop.SpotlightSide
@@ -209,7 +211,7 @@ public struct StageEffectsView: View {
   }
 
   private var isAnimatedLighting: Bool {
-    isFootlights || isGaslight
+    true
   }
 
   public var body: some View {
@@ -261,6 +263,9 @@ public struct StageEffectsView: View {
         bulbColor: theme.palette.footlightMoteGold,
         haloColor: theme.palette.footlightBeamGold
       )
+
+      // 1c. Classic 1920s movie-palace chasing warm-gold marquee bulbs & chandelier crystal glints
+      drawOperaMarqueeBulbsAndChandelier(in: &ctx, size: size, phase: phase)
 
       // 2. Warm gilded mid-stage rim-blending wash behind dark-stage debaters so Option A
       //    2px archival paper cutout rims catch golden theater bounce light cinematically.
@@ -389,28 +394,52 @@ public struct StageEffectsView: View {
           ctx.fill(Path(ellipseIn: rect), with: .color(bubbleColor.opacity(shimmer)))
         }
       }
-    } else if isDarkBackdrop {
-      // Static moonlit opera/parlor ambient wash + subtle warm mid-stage rim bounce so Option A
-      // paper cutout characters blend softly even when Parlor Daylight is chosen on dark stages.
-      let ambientRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.72)
-      ctx.fill(
-        Path(ambientRect),
-        with: .radialGradient(
-          Gradient(colors: [
-            theme.palette.operaDaylightAmbient.opacity(0.18),
-            theme.palette.footlightGlowMid.opacity(0.09),
-            Color.clear,
-          ]),
-          center: CGPoint(x: size.width * 0.5, y: size.height * 0.36),
-          startRadius: 14,
-          endRadius: max(size.width * 0.60, 250)
+    } else {
+      // Standard Broadsheet (Parlor Daylight): gently bobbing cutout moon/stars on fine strings,
+      // soft twinkling brass starlight glints, and warm balanced victory spotlight on `.result`.
+      drawBroadsheetOrnaments(in: &ctx, size: size, phase: phase)
+
+      if isDarkBackdrop {
+        // Static moonlit opera/parlor ambient wash + subtle warm mid-stage rim bounce so Option A
+        // paper cutout characters blend softly even when Parlor Daylight is chosen on dark stages.
+        let ambientRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.72)
+        ctx.fill(
+          Path(ambientRect),
+          with: .radialGradient(
+            Gradient(colors: [
+              theme.palette.operaDaylightAmbient.opacity(0.18),
+              theme.palette.footlightGlowMid.opacity(0.09),
+              Color.clear,
+            ]),
+            center: CGPoint(x: size.width * 0.5, y: size.height * 0.36),
+            startRadius: 14,
+            endRadius: max(size.width * 0.60, 250)
+          )
         )
-      )
+      }
     }
 
     // 3. Semantic reveal / solo spotlight cone
     switch spotlightSide {
     case .balanced:
+      if !isFootlights && !isGaslight {
+        // Tasteful warm victory spotlight balance across center stage (e.g. MatchResultView)
+        let balanceRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.78)
+        let shimmer = phase == 0 ? 1.0 : (0.94 + 0.06 * sin(phase * 1.1))
+        ctx.fill(
+          Path(balanceRect),
+          with: .radialGradient(
+            Gradient(colors: [
+              theme.palette.spotlightWarm.opacity((isDarkBackdrop ? 0.16 : 0.24) * shimmer),
+              theme.palette.footlightBeamGold.opacity((isDarkBackdrop ? 0.07 : 0.08) * shimmer),
+              Color.clear,
+            ]),
+            center: CGPoint(x: size.width * 0.5, y: size.height * 0.38),
+            startRadius: 18,
+            endRadius: max(size.width * 0.54, 220)
+          )
+        )
+      }
       return
     case .leftWinner:
       drawCone(
@@ -531,11 +560,19 @@ public struct StageEffectsView: View {
           endRadius: haloR
         )
       )
-      // Miniature 1920s brass-caged glass mantle globe
+      // Miniature 1920s brass-caged glass mantle globe + warm-amber glowing filament twinkle core
       let cage = CGRect(x: pt.x - 6.5, y: pt.y - 8.5, width: 13, height: 17)
       ctx.fill(
         Path(ellipseIn: cage),
         with: .color(theme.palette.gaslightMoteChampagne.opacity(0.88 * localFlicker))
+      )
+      // Subtle warm-amber inner filament arc & twinkle halo bloom
+      let filamentPulse =
+        phase == 0 ? 1.0 : (0.76 + 0.24 * (0.5 + 0.5 * sin(phase * 8.4 + Double(idx) * 2.7)))
+      let filamentCore = CGRect(x: pt.x - 3.0, y: pt.y - 4.0, width: 6.0, height: 8.0)
+      ctx.fill(
+        Path(ellipseIn: filamentCore),
+        with: .color(theme.palette.footlightMoteGold.opacity(0.95 * filamentPulse))
       )
       ctx.stroke(Path(ellipseIn: cage), with: .color(theme.palette.brassGoldDeep), lineWidth: 1.5)
       let cap = CGRect(x: pt.x - 5.5, y: pt.y - 11, width: 11, height: 3.6)
@@ -543,6 +580,189 @@ public struct StageEffectsView: View {
       let base = CGRect(x: pt.x - 5.0, y: pt.y + 7.5, width: 10, height: 3.5)
       ctx.fill(
         Path(roundedRect: base, cornerRadius: 1.5), with: .color(theme.palette.brassGoldDeep))
+
+      // Delicate warm-amber filament twinkle glint hovering near each sconce
+      let glintAlpha =
+        phase == 0 ? 0.58 : (0.35 + 0.55 * (0.5 + 0.5 * sin(phase * 3.1 + Double(idx) * 1.9)))
+      drawFourPointGlint(
+        in: &ctx,
+        center: CGPoint(x: pt.x + (idx == 0 ? 11 : -11), y: pt.y - 12),
+        radius: 5.0,
+        color: theme.palette.footlightMoteGold.opacity(glintAlpha)
+      )
+    }
+  }
+
+  /// Standard Broadsheet: gently bobbing cutout moon & stars on fine ink strings + twinkling brass starlight.
+  private func drawBroadsheetOrnaments(
+    in ctx: inout GraphicsContext,
+    size: CGSize,
+    phase: Double
+  ) {
+    // Flanking hanging ornament positions (leaving central sign band 0.34..0.66 cleanly unobstructed)
+    let hangers: [(xFrac: CGFloat, dropFrac: CGFloat, isMoon: Bool)] = [
+      (0.21, 0.21, false),
+      (0.30, 0.25, true),
+      (0.70, 0.24, false),
+      (0.79, 0.19, false),
+    ]
+    let stringColor = theme.palette.inkMuted.opacity(isDarkBackdrop ? 0.45 : 0.34)
+    let brassFill = theme.palette.footlightMoteGold.opacity(isDarkBackdrop ? 0.88 : 0.72)
+    let brassInk = theme.palette.brassGoldDeep.opacity(isDarkBackdrop ? 0.85 : 0.65)
+
+    for (idx, h) in hangers.enumerated() {
+      let anchorX = size.width * h.xFrac
+      let swayX =
+        phase == 0
+        ? 0.0 : CGFloat(sin(phase * (0.72 + Double(idx) * 0.14) + Double(idx) * 1.7)) * 3.5
+      let bobY =
+        phase == 0
+        ? 0.0 : CGFloat(cos(phase * (0.86 + Double(idx) * 0.11) + Double(idx) * 1.3)) * 2.2
+      let tip = CGPoint(x: anchorX + swayX, y: size.height * h.dropFrac + bobY)
+
+      // Fine theatrical suspension twine from top valance
+      var twine = Path()
+      twine.move(to: CGPoint(x: anchorX, y: size.height * 0.05))
+      twine.addLine(to: tip)
+      ctx.stroke(twine, with: .color(stringColor), lineWidth: 0.9)
+
+      if h.isMoon {
+        // Cutout brass crescent moon
+        let r: CGFloat = 7.5
+        var moon = Path()
+        moon.addArc(
+          center: tip,
+          radius: r,
+          startAngle: .degrees(32),
+          endAngle: .degrees(328),
+          clockwise: false
+        )
+        moon.addArc(
+          center: CGPoint(x: tip.x + 3.6, y: tip.y - 1.2),
+          radius: r * 0.82,
+          startAngle: .degrees(302),
+          endAngle: .degrees(58),
+          clockwise: true
+        )
+        moon.closeSubpath()
+        ctx.fill(moon, with: .color(brassFill))
+        ctx.stroke(moon, with: .color(brassInk), lineWidth: 1.0)
+      } else {
+        // Hand-cutout twinkling 4-point brass starlight
+        let twinkle =
+          phase == 0 ? 0.78 : (0.52 + 0.44 * (0.5 + 0.5 * sin(phase * 1.9 + Double(idx) * 2.1)))
+        drawFourPointGlint(
+          in: &ctx,
+          center: tip,
+          radius: 6.2,
+          color: theme.palette.footlightMoteGold.opacity(twinkle),
+          strokeColor: brassInk.opacity(twinkle * 0.85)
+        )
+      }
+    }
+
+    // Soft twinkling upper-sky brass starlight glints
+    let glints: [(CGFloat, CGFloat)] = [
+      (0.16, 0.14), (0.26, 0.12), (0.74, 0.13), (0.84, 0.16),
+    ]
+    for (idx, g) in glints.enumerated() {
+      let pt = CGPoint(x: size.width * g.0, y: size.height * g.1)
+      let twinkle =
+        phase == 0 ? 0.42 : (0.22 + 0.52 * (0.5 + 0.5 * sin(phase * 2.2 + Double(idx) * 1.9)))
+      drawFourPointGlint(
+        in: &ctx,
+        center: pt,
+        radius: 3.8,
+        color: theme.palette.footlightMoteGold.opacity(twinkle)
+      )
+    }
+  }
+
+  /// Midnight Grand Opera: chasing 1920s movie-palace marquee bulbs & chandelier crystal glints.
+  private func drawOperaMarqueeBulbsAndChandelier(
+    in ctx: inout GraphicsContext,
+    size: CGSize,
+    phase: Double
+  ) {
+    // 1. Chasing warm-gold marquee bulbs curving cleanly along the left & right proscenium arch
+    let archBulbs: [(CGFloat, CGFloat)] = [
+      (0.08, 0.18), (0.12, 0.13), (0.17, 0.095), (0.23, 0.075), (0.29, 0.065),
+      (0.71, 0.065), (0.77, 0.075), (0.83, 0.095), (0.88, 0.13), (0.92, 0.18),
+    ]
+    for (idx, b) in archBulbs.enumerated() {
+      let pt = CGPoint(x: size.width * b.0, y: size.height * b.1)
+      // Alternating 2-phase movie-palace warm incandescent marquee chase
+      let chase =
+        phase == 0
+        ? 0.84
+        : (0.42 + 0.58 * (0.5 + 0.5 * sin(phase * 3.8 - Double(idx) * .pi * 0.65)))
+      let haloR: CGFloat = 11.5 * CGFloat(0.75 + 0.25 * chase)
+      ctx.fill(
+        Path(
+          ellipseIn: CGRect(x: pt.x - haloR, y: pt.y - haloR, width: haloR * 2, height: haloR * 2)
+        ),
+        with: .radialGradient(
+          Gradient(colors: [
+            theme.palette.footlightMoteGold.opacity(0.54 * chase),
+            theme.palette.footlightBeamGold.opacity(0.22 * chase),
+            Color.clear,
+          ]),
+          center: pt,
+          startRadius: 1,
+          endRadius: haloR
+        )
+      )
+      let bezel = CGRect(x: pt.x - 3.6, y: pt.y - 3.6, width: 7.2, height: 7.2)
+      ctx.fill(Path(ellipseIn: bezel), with: .color(theme.palette.brassGoldDeep.opacity(0.85)))
+      let core = CGRect(x: pt.x - 2.3, y: pt.y - 2.3, width: 4.6, height: 4.6)
+      ctx.fill(
+        Path(ellipseIn: core),
+        with: .color(theme.palette.footlightMoteGold.opacity(0.55 + 0.45 * chase))
+      )
+    }
+
+    // 2. Shimmering chandelier crystal glints along upper velvet valance
+    let crystals: [(CGFloat, CGFloat)] = [
+      (0.20, 0.16), (0.28, 0.14), (0.34, 0.17),
+      (0.66, 0.17), (0.72, 0.14), (0.80, 0.16),
+    ]
+    for (idx, c) in crystals.enumerated() {
+      let pt = CGPoint(x: size.width * c.0, y: size.height * c.1)
+      let shimmer =
+        phase == 0 ? 0.56 : (0.24 + 0.72 * (0.5 + 0.5 * sin(phase * 2.9 + Double(idx) * 1.65)))
+      drawFourPointGlint(
+        in: &ctx,
+        center: pt,
+        radius: CGFloat(4.2 + 1.8 * shimmer),
+        color: theme.palette.vellumElevated.opacity(shimmer * 0.92),
+        strokeColor: theme.palette.footlightMoteGold.opacity(shimmer * 0.65)
+      )
+    }
+  }
+
+  private func drawFourPointGlint(
+    in ctx: inout GraphicsContext,
+    center: CGPoint,
+    radius: CGFloat,
+    color: Color,
+    strokeColor: Color? = nil
+  ) {
+    let inner = radius * 0.28
+    var star = Path()
+    for i in 0..<8 {
+      let ang = Double(i) * (.pi / 4.0) - .pi / 2.0
+      let r = i.isMultiple(of: 2) ? radius : inner
+      let p = CGPoint(x: center.x + CGFloat(cos(ang)) * r, y: center.y + CGFloat(sin(ang)) * r)
+      if i == 0 {
+        star.move(to: p)
+      } else {
+        star.addLine(to: p)
+      }
+    }
+    star.closeSubpath()
+    ctx.fill(star, with: .color(color))
+    if let strokeColor {
+      ctx.stroke(star, with: .color(strokeColor), lineWidth: 0.9)
     }
   }
 }

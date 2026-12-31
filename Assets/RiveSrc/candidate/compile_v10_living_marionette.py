@@ -28,6 +28,7 @@ from compile_vector_face_v9 import (
     make_poly_shape,
     make_rect_shape,
 )
+from subrigs.contract import ensure_part_fx_contract_on_vm, wire_bidirectional_fx_sm
 
 # Archival 1920s Front-Page Broadsheet palette
 PAPER_RIM = "FFFAF5E8"
@@ -126,45 +127,25 @@ def _wire_fx_sm(
     make_transition,
     make_vm_cond,
 ) -> None:
-    """Wires a clean 3-or-4-state SM driven directly by `LooneyFaceVM` (`pose`, `reduceMotion`, triggers)."""
-    pose_p = vm_props["pose"]
-    rm_p = vm_props["reduceMotion"]
-    sm = ET.SubElement(ab, "StateMachine", {"name": sm_name, "id": sm_id})
-    layer = ET.SubElement(sm, "StateMachineLayer", {"name": "FXLayer", "id": ids.next()})
-    entry = ET.SubElement(layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
-    any_st = ET.SubElement(layer, "AnyState", {"x": "0", "y": "-160", "id": ids.next()})
-    ET.SubElement(layer, "ExitState", {"x": "680", "y": "-160", "id": ids.next()})
-
-    st_idle = ET.SubElement(layer, "AnimationState", {"x": "180", "y": "0", "animationId": anim_idle_id, "id": ids.next()})
-    st_act = ET.SubElement(layer, "AnimationState", {"x": "380", "y": "0", "animationId": anim_active_id, "id": ids.next()})
-    st_rm = ET.SubElement(layer, "AnimationState", {"x": "280", "y": "160", "animationId": anim_rm_id, "id": ids.next()})
-    st_alt = None
-    if anim_alt_id is not None:
-        st_alt = ET.SubElement(layer, "AnimationState", {"x": "560", "y": "0", "animationId": anim_alt_id, "id": ids.next()})
-
-    make_transition(entry, st_idle.get("id"), ids, duration=0)
-
-    # Reduce Motion always wins with instant 0ms transition to static 1-frame pose!
-    t_rm = make_transition(any_st, st_rm.get("id"), ids, duration=0)
-    make_vm_cond(t_rm, f"{fvm_id}-{rm_p}", ids, bool_val=True)
-
-    all_poses = ("idle", "speaking", "smug", "shocked", "victorious", "defeated", "deadlock", "dancing")
-    for p in all_poses:
-        if p in active_poses:
-            target = st_act.get("id")
-        elif st_alt is not None and p in alt_poses:
-            target = st_alt.get("id")
-        else:
-            target = st_idle.get("id")
-        tr = make_transition(any_st, target, ids, duration=0)
-        make_vm_cond(tr, f"{fvm_id}-{rm_p}", ids, bool_val=False)
-        make_vm_cond(tr, f"{fvm_id}-{pose_p}", ids, enum_val_id=pose_vals[p])
-
-    for trig in active_triggers:
-        if trig in vm_props:
-            tr_t = make_transition(any_st, st_act.get("id"), ids, duration=0)
-            make_vm_cond(tr_t, f"{fvm_id}-{rm_p}", ids, bool_val=False)
-            make_vm_cond(tr_t, f"{fvm_id}-{vm_props[trig]}", ids, is_trigger=True)
+    """Delegates to the shared Standard Part-FX Bidirectional StateMachine builder in `subrigs.contract`."""
+    wire_bidirectional_fx_sm(
+        ab,
+        sm_id,
+        sm_name,
+        fvm_id,
+        vm_props,
+        pose_vals,
+        anim_idle_id=anim_idle_id,
+        anim_active_id=anim_active_id,
+        anim_alt_id=anim_alt_id,
+        anim_rm_id=anim_rm_id,
+        active_poses=active_poses,
+        alt_poses=alt_poses,
+        active_triggers=active_triggers,
+        ids=ids,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -707,7 +688,8 @@ def apply_v10_living_marionette(
     outfit_tint_path = f"{cand_vm_id}-{cand_outfit_tint_prop}"
     hat_tint_path = f"{cand_vm_id}-{cand_hat_tint_prop}"
 
-    vm_props = {ch.get("name"): ch.get("id") for ch in face_vm if ch.tag.startswith("ViewModelProperty") and ch.get("name") and ch.get("id")}
+    # Ensure Standard Part-FX ViewModel Contract (mirrored, playTrigger, reverseTrigger, primaryTint, shadeTint)
+    vm_props = ensure_part_fx_contract_on_vm(face_vm, face_inst, ids)
 
     # --- A. Build & Mount the 5 Nested Animated Wearable Sub-Rigs (Zero Wire Changes!) ---
     bird_ab, bird_sm = _build_birdcage_fx(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)

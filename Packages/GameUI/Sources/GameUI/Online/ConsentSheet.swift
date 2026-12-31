@@ -80,7 +80,7 @@ public struct ConsentSheet: View {
           } label: {
             BroadsheetButtonLabel("Not now", role: .secondary, isEnabled: !model.isWorking)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
           .accessibilityIdentifier("consent.declineButton")
 
@@ -96,7 +96,7 @@ public struct ConsentSheet: View {
               isWorking: model.isWorking
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
           .accessibilityIdentifier("consent.agreeButton")
         }

@@ -95,7 +95,7 @@ public struct AccountSheet: View {
         } label: {
           BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !model.isWorking)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .disabled(model.isWorking)
         .accessibilityIdentifier("account.closeButton")
       }
@@ -182,7 +182,7 @@ public struct AccountSheet: View {
               isEnabled: model.canEditUsername && !model.isWorking
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(!model.canEditUsername || model.isWorking)
           .accessibilityIdentifier("account.editStageNameButton")
         }
@@ -207,7 +207,7 @@ public struct AccountSheet: View {
             } label: {
               BroadsheetButtonLabel("Withdraw", role: .compact, isEnabled: !model.isWorking)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .disabled(model.isWorking)
             .accessibilityIdentifier("account.withdrawConsentButton")
           }
@@ -223,7 +223,7 @@ public struct AccountSheet: View {
           } label: {
             BroadsheetButtonLabel("Manage", role: .compact, isEnabled: !model.isWorking)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
           .accessibilityIdentifier("account.blockedPlayersButton")
         }
@@ -240,7 +240,7 @@ public struct AccountSheet: View {
           } label: {
             BroadsheetButtonLabel("Retry", role: .compact, isEnabled: !model.isWorking)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
           .accessibilityIdentifier("account.retryRefreshButton")
         }
@@ -258,7 +258,7 @@ public struct AccountSheet: View {
         } label: {
           BroadsheetButtonLabel("Sign Out", role: .compact, isEnabled: !model.isWorking)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .disabled(model.isWorking)
         .accessibilityIdentifier("account.signOutButton")
       }
@@ -300,7 +300,7 @@ public struct AccountSheet: View {
               .stroke(theme.palette.loseCrimson.opacity(0.65), lineWidth: 1.2)
           )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .disabled(model.isWorking)
         .padding(.top, 10)
         .accessibilityIdentifier("account.deleteAccountButton")

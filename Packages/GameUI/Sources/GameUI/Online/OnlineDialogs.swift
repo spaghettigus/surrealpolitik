@@ -53,7 +53,7 @@ public struct DeleteAccountConfirmDialog: View {
           } label: {
             BroadsheetButtonLabel("Cancel", role: .secondary)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("deleteConfirm.cancelButton")
 
           Button {
@@ -63,7 +63,7 @@ public struct DeleteAccountConfirmDialog: View {
           } label: {
             BroadsheetButtonLabel("Delete", role: .destructive)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("deleteConfirm.confirmButton")
         }
       }
@@ -157,7 +157,7 @@ public struct AccountDeletedReceiptDialog: View {
           } label: {
             BroadsheetButtonLabel("Done", role: .primary, expandsHorizontally: false)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("deleteReceipt.doneButton")
         }
       }
@@ -195,7 +195,7 @@ public struct SessionMovedDialog: View {
           } label: {
             BroadsheetButtonLabel("OK", role: .secondary, expandsHorizontally: false)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("sessionMoved.okButton")
 
           Spacer(minLength: 0)
@@ -242,7 +242,7 @@ public struct ForfeitConfirmDialog: View {
           } label: {
             BroadsheetButtonLabel("Stay", role: .secondary)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("forfeit.stayButton")
 
           Button {
@@ -250,7 +250,7 @@ public struct ForfeitConfirmDialog: View {
           } label: {
             BroadsheetButtonLabel("Forfeit", role: .destructive)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("forfeit.confirmButton")
         }
       }
@@ -304,7 +304,7 @@ public struct ConnectionStoppedDialog: View {
           } label: {
             BroadsheetButtonLabel("Home", role: .secondary, expandsHorizontally: canRetry)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("connectionStopped.homeButton")
 
           if canRetry {
@@ -313,7 +313,7 @@ public struct ConnectionStoppedDialog: View {
             } label: {
               BroadsheetButtonLabel("Retry", role: .primary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .accessibilityIdentifier("connectionStopped.retryButton")
           } else {
             Spacer(minLength: 0)

@@ -14,6 +14,7 @@ struct OnboardingAndRevealChoreographyTests {
 
   private actor SleepGate {
     private var continuations: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var recordedDurations: [Duration] = []
     private var nextToken = 0
     private var totalStarted = 0
 
@@ -21,6 +22,7 @@ struct OnboardingAndRevealChoreographyTests {
       let token = nextToken
       nextToken += 1
       totalStarted += 1
+      recordedDurations.append(duration)
       await withTaskCancellationHandler {
         await withCheckedContinuation { continuation in
           continuations[token] = continuation
@@ -32,6 +34,10 @@ struct OnboardingAndRevealChoreographyTests {
 
     func totalCalls() -> Int {
       totalStarted
+    }
+
+    func durations() -> [Duration] {
+      recordedDurations
     }
 
     func isPending(token: Int) -> Bool {
@@ -666,6 +672,13 @@ struct OnboardingAndRevealChoreographyTests {
         helpSecondaryContrast >= 7.0,
         "Horseshoe tier node secondary contrast \(helpSecondaryContrast) fell below AAA on \(look.chromeId)"
       )
+
+      let secondaryTicketContrast = contrastRatio(
+        theme.palette.inkPrimary, theme.palette.vellumElevated)
+      #expect(
+        secondaryTicketContrast >= 7.0,
+        "BroadsheetButtonLabel secondary ticket contrast \(secondaryTicketContrast) fell below AAA on \(look.chromeId)"
+      )
     }
 
     // GazetteClippingCard always renders dark archival inks & daylight party pigments on archivalLinen
@@ -697,6 +710,306 @@ struct OnboardingAndRevealChoreographyTests {
         )
       }
     }
+  }
+
+  // MARK: - Build 3: Beat 2 Auto-Advance, Online opensAt Sync, Stage Gags & Atomic Head Auto-Pair
+
+  @Test(
+    "Beat 2 auto-advances after 2.8s (3.4s on climax/final turn), reports countdown fraction, and supports early tap without double-advance"
+  )
+  func beat2AutoAdvanceAndEarlyTap() async throws {
+    let gate = SleepGate()
+    let audio = SilentSoundPlayer()
+    let driver = ChoreographyStubDriver()
+    let now = ContinuousClock.now
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: audio,
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .milliseconds(1_050),
+      revealVerdictGuardDuration: .milliseconds(350),
+      revealVerdictAutoAdvanceDuration: .milliseconds(2_800),
+      revealClimaxAutoAdvanceDuration: .milliseconds(3_400),
+      revealSleep: { await gate.sleep($0) },
+      nowProvider: { now },
+      driver: driver
+    )
+    let (standardTurn, board1) = makeResolution(
+      turnIndex: 0,
+      yourMove: .radical,
+      opponentMove: .liberal,
+      yourDeltaHalfPoints: 10,
+      opponentDeltaHalfPoints: -10,
+      yourTotalHalfPoints: 110,
+      opponentTotalHalfPoints: 90,
+      resolutionKind: .standardWin
+    )
+
+    driver.emit(.started(board1))
+    driver.emit(.resolved(standardTurn, board1))
+    try await waitForSleepCall(gate, expectedTotal: 1)
+    #expect(await gate.durations() == [.milliseconds(1_050)])
+
+    // Transition to Beat 2 -> schedules 2.8s Beat 2 auto-advance
+    await gate.release(token: 0)
+    try await waitForSleepCall(gate, expectedTotal: 2)
+    #expect(model.revealBeat == .verdict)
+    #expect(model.isVerdictAutoAdvancing == true)
+    #expect(await gate.durations()[1] == .milliseconds(2_800))
+    #expect(model.verdictAutoAdvanceRemainingFraction(at: now) == 1.0)
+    #expect(
+      abs(model.verdictAutoAdvanceRemainingFraction(at: now + .milliseconds(1_400)) - 0.5) < 0.01
+    )
+
+    // Letting Beat 2 auto-advance timer fire closes reveal hands-free
+    await gate.release(token: 1)
+    for _ in 0..<40 where model.isRevealingTurn {
+      await Task.yield()
+    }
+    #expect(model.isRevealingTurn == false)
+    #expect(model.isVerdictAutoAdvancing == false)
+
+    // Final-turn climax (Poll Sweep + MatchEnding) uses 3.4s dwell and auto-advances straight to .result
+    let (sweepTurn, board2) = makeResolution(
+      turnIndex: 4,
+      yourMove: .radical,
+      opponentMove: .liberal,
+      yourDeltaHalfPoints: 14,
+      opponentDeltaHalfPoints: -14,
+      yourTotalHalfPoints: 200,
+      opponentTotalHalfPoints: 0,
+      resolutionKind: .standardWin
+    )
+    driver.emit(.resolved(sweepTurn, board2))
+    driver.emit(
+      .finished(
+        MatchEnding(
+          outcome: .youWon,
+          endReason: .completed,
+          yourTotalHalfPoints: 200,
+          opponentTotalHalfPoints: 0
+        )
+      )
+    )
+    try await waitForSleepCall(gate, expectedTotal: 3)
+    model.skipToVerdictBeat()
+    try await waitForSleepCall(gate, expectedTotal: 4)
+    #expect(await gate.durations()[3] == .milliseconds(3_400))
+    #expect(model.screen == .debate)
+
+    await gate.release(token: 3)
+    for _ in 0..<40 where model.screen != .result {
+      await Task.yield()
+    }
+    #expect(model.screen == .result)
+    #expect(model.isRevealingTurn == false)
+  }
+
+  @Test(
+    "Online Beat 2 syncs to server deadline.opensAt and pauses cleanly when assistive navigation (VoiceOver) is active"
+  )
+  func beat2OnlineOpensAtSyncAndVoiceOverPause() async throws {
+    let gate = SleepGate()
+    let onlineDriver = ChoreographyStubDriver()
+    let now = ContinuousClock.now
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .zero,
+      revealVerdictGuardDuration: .milliseconds(350),
+      revealVerdictAutoAdvanceDuration: .milliseconds(2_800),
+      revealClimaxAutoAdvanceDuration: .milliseconds(3_400),
+      revealSleep: { await gate.sleep($0) },
+      nowProvider: { now },
+      onlineDriver: onlineDriver
+    )
+    model.startOnlineMatch()
+
+    // 1. Server opens next turn in 1.6s -> Beat 2 auto-advance clamps to 1.6s so shot clock stays full
+    let (res1, baseBoard) = makeResolution(turnIndex: 0)
+    let onlineBoardOpeningSoon = MatchBoard(
+      visibleState: baseBoard.visibleState,
+      rules: .v6Online,
+      opponentLook: baseBoard.opponentLook,
+      opponentName: "Rival",
+      deadline: TurnDeadline(
+        turnIndex: 1,
+        opensAt: now + .milliseconds(1_600),
+        closesAt: now + .seconds(21),
+        limitMs: 20_000
+      ),
+      isOnline: true,
+      stage: baseBoard.stage
+    )
+    onlineDriver.emit(.started(onlineBoardOpeningSoon))
+    onlineDriver.emit(.resolved(res1, onlineBoardOpeningSoon))
+    try await waitForSleepCall(gate, expectedTotal: 1)
+    #expect(await gate.durations()[0] == .milliseconds(1_600))
+
+    // Enabling VoiceOver mid-Beat-2 cancels auto-advance so screen-reader users aren't interrupted
+    model.setAssistiveNavigation(true)
+    #expect(model.isVerdictAutoAdvancing == false)
+    await gate.release(token: 0)
+    for _ in 0..<20 { await Task.yield() }
+    #expect(model.isRevealingTurn == true)
+    model.advanceAfterReveal()
+    #expect(model.isRevealingTurn == false)
+
+    // 2. While VoiceOver remains ON, subsequent Beat 2 verdicts never schedule auto-advance
+    onlineDriver.emit(.resolved(res1, onlineBoardOpeningSoon))
+    for _ in 0..<20 { await Task.yield() }
+    #expect(model.isRevealingTurn == true)
+    #expect(model.isVerdictAutoAdvancing == false)
+    #expect((await gate.durations()).count == 1)
+    model.advanceAfterReveal()
+
+    // 3. Turning VoiceOver OFF when deadline.opensAt has already elapsed caps dwell at 1.8s
+    model.setAssistiveNavigation(false)
+    let onlineBoardAlreadyOpen = MatchBoard(
+      visibleState: baseBoard.visibleState,
+      rules: .v6Online,
+      opponentLook: baseBoard.opponentLook,
+      opponentName: "Rival",
+      deadline: TurnDeadline(
+        turnIndex: 2,
+        opensAt: now - .milliseconds(500),
+        closesAt: now + .seconds(19),
+        limitMs: 20_000
+      ),
+      isOnline: true,
+      stage: baseBoard.stage
+    )
+    onlineDriver.emit(.resolved(res1, onlineBoardAlreadyOpen))
+    try await waitForSleepCall(gate, expectedTotal: 2)
+    #expect(await gate.durations()[1] == .milliseconds(1_800))
+  }
+
+  @Test(
+    "v10 Wave 1 activeRevealStageGag and stageGagTriggerCount fire on Poll Sweep, Conviction Clash, Authentic Mirror, and Flip-Flop"
+  )
+  func stageGagTriggersMatchClimaxVerdicts() {
+    let driver = ChoreographyStubDriver()
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .zero,
+      revealVerdictAutoAdvanceDuration: .zero,
+      revealClimaxAutoAdvanceDuration: .zero,
+      driver: driver
+    )
+
+    // Ordinary win -> no stage gag
+    let (ordinary, board) = makeResolution(resolutionKind: .standardWin)
+    driver.emit(.started(board))
+    driver.emit(.resolved(ordinary, board))
+    #expect(model.activeRevealStageGag == nil)
+    #expect(model.stageGagTriggerCount == 0)
+
+    // Conviction Clash -> .convictionClash Oak Gavel
+    let (clash, board2) = makeResolution(turnIndex: 1, resolutionKind: .convictionClash)
+    driver.emit(.resolved(clash, board2))
+    #expect(model.activeRevealStageGag == .convictionClash)
+    #expect(model.stageGagTriggerCount == 1)
+
+    // Flip-Flop -> .flipFlop Tomato Splat
+    let (flip, board3) = makeResolution(
+      turnIndex: 2, yourMoveWasFlipFlop: true, resolutionKind: .standardWin)
+    driver.emit(.resolved(flip, board3))
+    #expect(model.activeRevealStageGag == .flipFlop)
+    #expect(model.stageGagTriggerCount == 2)
+
+    // Authentic Mirror -> .authenticMirror Gilded Halo
+    let (mirror, board4) = makeResolution(
+      turnIndex: 3, yourMove: .liberal, opponentMove: .liberal, resolutionKind: .authenticMirror)
+    driver.emit(.resolved(mirror, board4))
+    #expect(model.activeRevealStageGag == .authenticMirror)
+    #expect(model.stageGagTriggerCount == 3)
+
+    // 100% Poll Sweep -> .pollSweep EXTRA! Broadsheet Scraps
+    let (sweep, board5) = makeResolution(
+      turnIndex: 4, yourTotalHalfPoints: 200, opponentTotalHalfPoints: 0,
+      resolutionKind: .standardWin)
+    driver.emit(.resolved(sweep, board5))
+    #expect(model.activeRevealStageGag == .pollSweep)
+    #expect(model.stageGagTriggerCount == 4)
+  }
+
+  @Test(
+    "MatchFlowModel.selectPart atomically auto-pairs native head sub-features with a single wheelClick and single persistence save"
+  )
+  func atomicHeadSwapAutoPairFiresSingleClickAndSave() throws {
+    final class CountingProfileStore: CandidateProfileStoring {
+      private let inner = InMemoryCandidateProfileStore()
+      var saveLookCalls = 0
+      func loadLook(accountKey: String) throws(CandidateProfileError) -> CandidateLook? {
+        try inner.loadLook(accountKey: accountKey)
+      }
+      func saveLook(_ look: CandidateLook, accountKey: String) throws(CandidateProfileError) {
+        saveLookCalls += 1
+        try inner.saveLook(look, accountKey: accountKey)
+      }
+      func loadStageLook(accountKey: String) throws(CandidateProfileError) -> StageLook? {
+        try inner.loadStageLook(accountKey: accountKey)
+      }
+      func saveStageLook(_ stageLook: StageLook, accountKey: String) throws(CandidateProfileError) {
+        try inner.saveStageLook(stageLook, accountKey: accountKey)
+      }
+      func loadBaseProfile(
+        accountKey: String
+      ) throws(CandidateProfileError) -> CategoryBaseProfile? {
+        try inner.loadBaseProfile(accountKey: accountKey)
+      }
+      func saveBaseProfile(
+        _ profile: CategoryBaseProfile,
+        accountKey: String
+      ) throws(CandidateProfileError) {
+        try inner.saveBaseProfile(profile, accountKey: accountKey)
+      }
+      func loadPartyId(accountKey: String) -> String? {
+        inner.loadPartyId(accountKey: accountKey)
+      }
+      func savePartyId(_ partyId: String, accountKey: String) {
+        inner.savePartyId(partyId, accountKey: accountKey)
+      }
+      func loadHasCompletedFirstTurn(accountKey: String) -> Bool {
+        inner.loadHasCompletedFirstTurn(accountKey: accountKey)
+      }
+      func saveHasCompletedFirstTurn(_ completed: Bool, accountKey: String) {
+        inner.saveHasCompletedFirstTurn(completed, accountKey: accountKey)
+      }
+      func clear(accountKey: String) {
+        inner.clear(accountKey: accountKey)
+      }
+    }
+
+    let store = CountingProfileStore()
+    let audio = SilentSoundPlayer()
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: store,
+      soundPlayer: audio
+    )
+    model.applyArchetypePreset(
+      try #require(CandidateLook.archetypePresets.first(where: { $0.id == "elephant_pomp" }))
+    )
+    model.selectSlotColor(0x2855C7, for: .ears)
+    let savesBefore = store.saveLookCalls
+    let clicksBefore = audio.playedCues.filter { $0 == .wheelClick }.count
+
+    model.selectPart("equine", for: .head)
+
+    #expect(model.playerLook.head == "equine")
+    #expect(model.playerLook.ears == "donkey_ears")
+    #expect(model.playerLook.nose == "equine_nostrils")
+    #expect(model.playerLook.mouth == "donkey_buck")
+    #expect(model.playerLook.tintRGB(for: .ears) == nil)
+    #expect(store.saveLookCalls == savesBefore + 1)
+    #expect(audio.playedCues.filter { $0 == .wheelClick }.count == clicksBefore + 1)
   }
 
   private func contrastRatio(_ lhs: Color, _ rhs: Color) -> Double {

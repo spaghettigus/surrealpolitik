@@ -216,8 +216,10 @@ public struct BroadsheetButtonLabel: View {
   public let role: BroadsheetButtonRole
   public let isEnabled: Bool
   public let isWorking: Bool
+  public let leadingIcon: String?
   public let trailingIcon: String?
   public let expandsHorizontally: Bool
+  public let showCornerMark: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
 
@@ -226,15 +228,19 @@ public struct BroadsheetButtonLabel: View {
     role: BroadsheetButtonRole = .primary,
     isEnabled: Bool = true,
     isWorking: Bool = false,
+    leadingIcon: String? = nil,
     trailingIcon: String? = nil,
-    expandsHorizontally: Bool? = nil
+    expandsHorizontally: Bool? = nil,
+    showCornerMark: Bool = false
   ) {
     self.title = title
     self.role = role
     self.isEnabled = isEnabled
     self.isWorking = isWorking
+    self.leadingIcon = leadingIcon
     self.trailingIcon = trailingIcon
     self.expandsHorizontally = expandsHorizontally ?? (role != .compact)
+    self.showCornerMark = showCornerMark
   }
 
   private var foregroundColor: Color {
@@ -256,12 +262,10 @@ public struct BroadsheetButtonLabel: View {
     switch role {
     case .primary:
       return theme.palette.hudEspresso
-    case .secondary:
-      return theme.palette.vellumSheet
+    case .secondary, .compact:
+      return theme.palette.vellumElevated
     case .destructive:
       return theme.palette.loseCrimson
-    case .compact:
-      return theme.palette.vellumElevated
     }
   }
 
@@ -275,7 +279,7 @@ public struct BroadsheetButtonLabel: View {
     case .destructive:
       return theme.palette.loseCrimson
     case .secondary, .compact:
-      return theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.62)
+      return theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.50 : 0.68)
     }
   }
 
@@ -296,6 +300,9 @@ public struct BroadsheetButtonLabel: View {
       if isWorking {
         ProgressView()
           .tint(foregroundColor)
+      } else if let leadingIcon {
+        Image(systemName: leadingIcon)
+          .font((role == .compact ? Font.caption : Font.footnote).weight(.bold))
       }
       Text(title.uppercased())
         .font(
@@ -320,14 +327,30 @@ public struct BroadsheetButtonLabel: View {
       minHeight: theme.metrics.minTapTarget
     )
     .background {
-      let showsInnerRule = role == .primary || role == .destructive
+      let isHeavyRole = role == .primary || role == .destructive
       let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
       ZStack {
-        shape.fill(fillColor)
-        shape.stroke(outerBorderColor, lineWidth: showsInnerRule ? 1.5 : 1.2)
-        if showsInnerRule {
-          shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: 0.75)
+        shape
+          .fill(fillColor)
+          .shadow(
+            color: .black.opacity(isEnabled ? (theme.isDarkChrome ? 0.22 : 0.06) : 0),
+            radius: 2,
+            y: 1
+          )
+        shape.stroke(outerBorderColor, lineWidth: isHeavyRole ? 1.5 : 1.3)
+        if isEnabled {
+          shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: isHeavyRole ? 0.75 : 0.65)
         }
+      }
+    }
+    .overlay(alignment: .topTrailing) {
+      if showCornerMark {
+        Circle()
+          .fill(theme.palette.youGold)
+          .overlay(Circle().stroke(theme.palette.vellumElevated, lineWidth: 1.5))
+          .frame(width: 9, height: 9)
+          .offset(x: 3, y: -3)
+          .accessibilityHidden(true)
       }
     }
   }

@@ -811,25 +811,15 @@ public struct CustomizerView: View {
   /// Applies a Wardrobe part selection; when switching to a different Head dome, auto-pairs
   /// matched native ears, nose, and mouth (and clears stale per-slot tints on those sub-features
   /// so Match-Head inherits cleanly) rather than fusing giant cross-species ears onto the new skull.
+  /// Applies a Wardrobe tile selection directly through `MatchFlowModel.selectPart`, which
+  /// atomically auto-pairs native ears/nose/mouth and clears stale sub-feature tints on Head swaps.
   static func applyWardrobeSelection(
     item: CosmeticItem,
     currentValue: String,
     model: MatchFlowModel
   ) {
+    _ = currentValue
     model.selectPart(item.id, for: item.slot)
-
-    if item.slot == .head, item.id != currentValue {
-      let updatedLook = model.activeWardrobeLook
-      for subSlot: CandidatePartSlot in [.ears, .nose, .mouth] {
-        let matchedId = CandidateLook.defaultSubFeature(for: subSlot, head: item.id)
-        if updatedLook.value(for: subSlot) != matchedId {
-          model.selectPart(matchedId, for: subSlot)
-        }
-        if updatedLook.tintRGB(for: subSlot) != nil {
-          model.selectSlotColor(nil, for: subSlot)
-        }
-      }
-    }
   }
 
   private func selectWardrobeItem(_ item: CosmeticItem, currentValue: String) {

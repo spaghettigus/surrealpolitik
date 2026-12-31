@@ -85,7 +85,7 @@ public struct TopicRoadmapSheet: View {
           } label: {
             BroadsheetButtonLabel("Dismiss", role: .compact)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("roadmap.doneButton")
 
           Spacer(minLength: 0)

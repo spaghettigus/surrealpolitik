@@ -113,7 +113,7 @@ public struct StageNameSheet: View {
           } label: {
             BroadsheetButtonLabel("Cancel", role: .secondary, isEnabled: !model.isWorking)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
           .accessibilityIdentifier("stagename.cancelButton")
 
@@ -127,7 +127,7 @@ public struct StageNameSheet: View {
               isWorking: model.isWorking
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(!canSubmit)
           .accessibilityIdentifier("stagename.claimButton")
         }

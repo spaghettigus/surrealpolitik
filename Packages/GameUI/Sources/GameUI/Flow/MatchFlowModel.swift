@@ -468,6 +468,9 @@ public final class MatchFlowModel {
   public private(set) var opponentClashCount: Int = 0
   public private(set) var opponentAuthenticMirrorCount: Int = 0
   public private(set) var opponentPollSweepCount: Int = 0
+  public private(set) var stageGagTriggerCount: Int = 0
+  public private(set) var verdictAutoAdvanceStartedAt: ContinuousClock.Instant?
+  public private(set) var verdictAutoAdvanceDuration: Duration?
   public private(set) var wheelTickHapticCount: Int = 0
   public private(set) var ballotCastHapticCount: Int = 0
   public private(set) var castConfirmPulseCount: Int = 0
@@ -498,6 +501,8 @@ public final class MatchFlowModel {
   private let focusGuardDuration: Duration
   private let revealOpeningBeatDuration: Duration
   private let revealVerdictGuardDuration: Duration
+  private let revealVerdictAutoAdvanceDuration: Duration
+  private let revealClimaxAutoAdvanceDuration: Duration
   private let revealSleep: @Sendable (Duration) async -> Void
 
   private var matchCounter: UInt64 = 0
@@ -509,6 +514,7 @@ public final class MatchFlowModel {
   private var didEditStageInCustomizer: Bool = false
   private var hasPresentedElectionSplashForMatch: Bool = false
   private var isReduceMotionEnabled: Bool = false
+  private var isAssistiveNavigationEnabled: Bool = false
   private var revealBeatTask: Task<Void, Never>?
   private var revealBeatGeneration: UInt64 = 0
   private var partySwitchTask: Task<Void, Never>?
@@ -534,6 +540,8 @@ public final class MatchFlowModel {
     focusGuardDuration: Duration = .milliseconds(250),
     revealOpeningBeatDuration: Duration = .milliseconds(1_050),
     revealVerdictGuardDuration: Duration = .milliseconds(350),
+    revealVerdictAutoAdvanceDuration: Duration = .milliseconds(2_800),
+    revealClimaxAutoAdvanceDuration: Duration = .milliseconds(3_400),
     revealSleep: @escaping @Sendable (Duration) async -> Void = { duration in
       try? await Task.sleep(for: duration)
     },
@@ -558,6 +566,8 @@ public final class MatchFlowModel {
     self.focusGuardDuration = focusGuardDuration
     self.revealOpeningBeatDuration = revealOpeningBeatDuration
     self.revealVerdictGuardDuration = revealVerdictGuardDuration
+    self.revealVerdictAutoAdvanceDuration = revealVerdictAutoAdvanceDuration
+    self.revealClimaxAutoAdvanceDuration = revealClimaxAutoAdvanceDuration
     self.revealSleep = revealSleep
     self.nowProvider = nowProvider
     self.isMuted = soundPlayer.isMuted
@@ -810,6 +820,50 @@ public final class MatchFlowModel {
     if enabled && isRevealingTurn && revealBeat == .openingSpeaker {
       skipToVerdictBeat()
     }
+  }
+
+  /// Syncs VoiceOver / Switch Control status from the view layer so Beat 2 reveal auto-advance
+  /// pauses automatically and never cuts screen-reader users off mid-quote.
+  public func setAssistiveNavigation(_ enabled: Bool) {
+    isAssistiveNavigationEnabled = enabled
+    if enabled && isRevealingTurn && revealBeat == .verdict {
+      cancelRevealBeatTask()
+    }
+  }
+
+  /// True while Beat 2 (`.verdict`) has an active auto-advance countdown running.
+  public var isVerdictAutoAdvancing: Bool {
+    isRevealingTurn && revealBeat == .verdict
+      && verdictAutoAdvanceStartedAt != nil && verdictAutoAdvanceDuration != nil
+  }
+
+  /// Normalized remaining fraction (`1.0` -> `0.0`) for Beat 2's visual countdown hairline.
+  public func verdictAutoAdvanceRemainingFraction(
+    at now: ContinuousClock.Instant? = nil
+  ) -> Double {
+    guard isVerdictAutoAdvancing,
+      let startedAt = verdictAutoAdvanceStartedAt,
+      let duration = verdictAutoAdvanceDuration,
+      duration > .zero
+    else { return 0 }
+    let elapsed = startedAt.duration(to: now ?? nowProvider())
+    let totalSeconds =
+      Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    guard totalSeconds > 0 else { return 0 }
+    let elapsedSeconds =
+      Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+    return min(1.0, max(0.0, 1.0 - (elapsedSeconds / totalSeconds)))
+  }
+
+  /// Active v10 Wave 1 living stage gag (Oak Gavel Slam, EXTRA! Broadsheet Scraps, Heckler Tomato
+  /// Splat, or Gilded Mirror Halo) matched to the current Beat 2 verdict moment.
+  public var activeRevealStageGag: StageGagKind? {
+    guard isRevealingTurn, revealBeat == .verdict, let res = lastResolution else { return nil }
+    if isPollSweep(res) { return .pollSweep }
+    if res.resolutionKind == .convictionClash { return .convictionClash }
+    if res.resolutionKind == .authenticMirror && res.winner != .none { return .authenticMirror }
+    if res.yourMoveWasFlipFlop || res.opponentMoveWasFlipFlop { return .flipFlop }
+    return nil
   }
 
   /// Effective score displayed in the live poll HUD and swing bar.
@@ -1728,9 +1782,12 @@ public final class MatchFlowModel {
     setCustomizerPreviewPose(all[nextIdx])
   }
 
-  /// Selects a value for any of the 9 wearable slots or silk color.
+  /// Selects a value for any of the 13 wearable slots or silk color.
   /// Base-free items persist immediately to `playerLook`; Pass items audition live on stage
   /// inside `customizerPreviewLook` without overwriting the player's owned saved look.
+  /// Swapping `.head` atomically auto-pairs native `.ears`, `.nose`, and `.mouth` and clears
+  /// stale sub-feature tints in a single click & single persistence write, while preserving
+  /// explicit cross-species sub-feature edits made afterward.
   public func selectPart(_ value: String, for slot: CandidatePartSlot) {
     let isOwned: Bool =
       if slot == .silkColor {
@@ -1741,11 +1798,24 @@ public final class MatchFlowModel {
         false
       }
 
+    func applySlotMutation(on look: inout CandidateLook) {
+      let didChangeHead = slot == .head && look.head != value
+      look.setValue(value, for: slot)
+      if didChangeHead {
+        for subSlot: CandidatePartSlot in [.ears, .nose, .mouth] {
+          let matchedId = CandidateLook.defaultSubFeature(for: subSlot, head: value)
+          look.setValue(matchedId, for: subSlot)
+          look.setTintRGB(nil, for: subSlot)
+          look.setShadingTintRGB(nil, for: subSlot)
+        }
+      }
+    }
+
     if isOwned {
-      playerLook.setValue(value, for: slot)
+      applySlotMutation(on: &playerLook)
       didEditLookInCustomizer = true
       if var preview = customizerPreviewLook {
-        preview.setValue(value, for: slot)
+        applySlotMutation(on: &preview)
         customizerPreviewLook =
           preview.lockedPassCount(entitlements: passEntitlements) == 0 ? nil : preview
       }
@@ -1753,7 +1823,7 @@ public final class MatchFlowModel {
       persistLook()
     } else {
       var preview = customizerPreviewLook ?? playerLook
-      preview.setValue(value, for: slot)
+      applySlotMutation(on: &preview)
       customizerPreviewLook = preview
       soundPlayer.play(.wheelClick)
     }
@@ -2535,6 +2605,11 @@ public final class MatchFlowModel {
     {
       return
     }
+    completeRevealAndAdvance()
+  }
+
+  private func completeRevealAndAdvance() {
+    guard isRevealingTurn else { return }
     cancelRevealBeatTask()
     lastResolution = nil
     revealBeat = .verdict
@@ -2868,6 +2943,8 @@ public final class MatchFlowModel {
     revealBeatGeneration &+= 1
     revealBeatTask?.cancel()
     revealBeatTask = nil
+    verdictAutoAdvanceStartedAt = nil
+    verdictAutoAdvanceDuration = nil
   }
 
   private func clearMatchProgress() {
@@ -2948,10 +3025,38 @@ public final class MatchFlowModel {
     }
   }
 
+  private func resolvedVerdictAutoAdvanceDuration(
+    for resolution: VisibleTurnResolution
+  ) -> Duration? {
+    guard !isAssistiveNavigationEnabled else { return nil }
+    let isDramatic =
+      isPollSweep(resolution) || isMathematicalKnockout(resolution)
+      || resolution.resolutionKind == .convictionClash
+      || (resolution.resolutionKind == .authenticMirror && resolution.winner != .none)
+      || matchOutcome != nil
+    let baseDuration =
+      isDramatic ? revealClimaxAutoAdvanceDuration : revealVerdictAutoAdvanceDuration
+    guard baseDuration > .zero else { return nil }
+
+    // Online play syncs Beat 2 auto-advance to the server's `deadline.opensAt` reveal buffer
+    // so players never lose shot-clock time waiting to dismiss a turn reveal manually.
+    if isOnlineMatch, matchOutcome == nil, let deadline = board?.deadline {
+      let now = nowProvider()
+      let untilOpen = now.duration(to: deadline.opensAt)
+      let minReadable = max(revealVerdictGuardDuration, .milliseconds(500))
+      if untilOpen > .zero {
+        return min(baseDuration, max(minReadable, untilOpen))
+      }
+      return min(baseDuration, max(minReadable, .milliseconds(1_800)))
+    }
+    return baseDuration
+  }
+
   private func enterVerdictBeat(
     for resolution: VisibleTurnResolution,
     followedOpeningBeat: Bool
   ) {
+    cancelRevealBeatTask()
     revealBeat = .verdict
     // Guard accidental taps meant for Beat 1's REBUT button when Beat 2 arrives on the same slot.
     verdictEnteredAt = followedOpeningBeat ? nowProvider() : nil
@@ -3000,7 +3105,25 @@ public final class MatchFlowModel {
       audioController?.playScaleSequence(
         BellPitchMapping.deadlockResultPhrase, stepDuration: .milliseconds(90))
     }
+
+    if activeRevealStageGag != nil {
+      stageGagTriggerCount += 1
+    }
+
     announce("\(revealTitle). \(revealSubtitle)")
+
+    if let autoDwell = resolvedVerdictAutoAdvanceDuration(for: resolution) {
+      verdictAutoAdvanceStartedAt = nowProvider()
+      verdictAutoAdvanceDuration = autoDwell
+      let generation = revealBeatGeneration
+      let sleep = revealSleep
+      revealBeatTask = Task { [weak self] in
+        await sleep(autoDwell)
+        guard !Task.isCancelled, let self, self.revealBeatGeneration == generation else { return }
+        guard self.isRevealingTurn, self.revealBeat == .verdict else { return }
+        self.completeRevealAndAdvance()
+      }
+    }
   }
 
   // MARK: - Persistence

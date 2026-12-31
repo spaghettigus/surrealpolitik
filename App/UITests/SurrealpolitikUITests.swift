@@ -133,10 +133,13 @@ final class SurrealpolitikUITests: XCTestCase {
 
       // Second tap on focused slice casts immediately (after 250ms guard naturally clears in XCUITest)
       targetSlice.tap()
-      // Beat 1 auto-advances into Beat 2 after 1.05s; wait for Next and 350ms post-verdict guard.
-      XCTAssertTrue(nextBtn.waitForExistence(timeout: 4), "Missing reveal action on turn \(turn)")
-      Thread.sleep(forTimeInterval: 0.4)
-      nextBtn.tap()
+      // Beat 1 auto-advances into Beat 2 after 1.05s; Beat 2 auto-advances after 2.8s-3.4s or on early tap.
+      if nextBtn.waitForExistence(timeout: 3) {
+        Thread.sleep(forTimeInterval: 0.4)
+        if nextBtn.exists && nextBtn.isHittable {
+          nextBtn.tap()
+        }
+      }
       turn += 1
     }
 
@@ -401,9 +404,12 @@ final class SurrealpolitikUITests: XCTestCase {
       if skipBeat.exists && skipBeat.isHittable {
         skipBeat.tap()
       }
-      XCTAssertTrue(reveal.waitForExistence(timeout: 4), "Missing reveal action on turn \(turn)")
-      Thread.sleep(forTimeInterval: 0.4)
-      reveal.tap()
+      if reveal.waitForExistence(timeout: 3) {
+        Thread.sleep(forTimeInterval: 0.4)
+        if reveal.exists && reveal.isHittable {
+          reveal.tap()
+        }
+      }
       turn += 1
     }
     return turn

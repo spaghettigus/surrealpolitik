@@ -80,7 +80,7 @@ public struct SignInSheet: View {
           } label: {
             BroadsheetButtonLabel("Retry Connection", role: .primary)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("signin.retryButton")
         }
 
@@ -96,7 +96,7 @@ public struct SignInSheet: View {
               expandsHorizontally: false
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
           .accessibilityIdentifier("signin.cancelButton")
 

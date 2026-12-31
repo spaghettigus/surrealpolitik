@@ -81,7 +81,7 @@ public struct BlockedPlayersSheet: View {
         } label: {
           BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !model.isWorking)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .disabled(model.isWorking)
         .accessibilityIdentifier("blockedPlayers.closeButton")
       }
@@ -106,7 +106,7 @@ public struct BlockedPlayersSheet: View {
           } label: {
             BroadsheetButtonLabel("Unblock", role: .compact, isEnabled: !model.isWorking)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
           .accessibilityIdentifier("blockedPlayers.unblock.\(player.userId.uuidString)")
         }

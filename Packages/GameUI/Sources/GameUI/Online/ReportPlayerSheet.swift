@@ -132,7 +132,7 @@ public struct ReportPlayerSheet: View {
           Button(action: requestDismiss) {
             BroadsheetButtonLabel("Cancel", role: .secondary, isEnabled: !isWorking)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(isWorking)
           .accessibilityIdentifier("report.cancelButton")
 
@@ -148,7 +148,7 @@ public struct ReportPlayerSheet: View {
               isWorking: isWorking
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(!canSubmit)
           .accessibilityIdentifier("report.submitButton")
         }
@@ -180,7 +180,7 @@ public struct ReportPlayerSheet: View {
           } label: {
             BroadsheetBallotRow(text: title, isSelected: isSelected, selectionStyle: .radio)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier(
             "report.reason.\(title.lowercased().replacingOccurrences(of: " ", with: "_"))"
           )

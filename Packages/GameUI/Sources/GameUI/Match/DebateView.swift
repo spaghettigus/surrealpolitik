@@ -1,6 +1,7 @@
 import GameClient
 import GameCore
 import SwiftUI
+import UIKit
 
 /// Non-scrolling Debate & Reveal arena.
 /// A unified 5-plane modular theater stage (`TheaterStageBackdrop` with dead-flush curtains at the
@@ -141,8 +142,12 @@ public struct DebateView: View {
                 )
                 .contentShape(Rectangle())
                 .onTapGesture {
-                  if model.isRevealingTurn && model.revealBeat == .openingSpeaker {
-                    model.skipToVerdictBeat()
+                  if model.isRevealingTurn {
+                    if model.revealBeat == .openingSpeaker {
+                      model.skipToVerdictBeat()
+                    } else {
+                      model.advanceAfterReveal()
+                    }
                   }
                 }
                 .disabled(hasDebateModal)
@@ -164,6 +169,8 @@ public struct DebateView: View {
                   .onTapGesture {
                     if model.revealBeat == .openingSpeaker {
                       model.skipToVerdictBeat()
+                    } else {
+                      model.advanceAfterReveal()
                     }
                   }
                   .disabled(hasDebateModal)
@@ -435,9 +442,28 @@ public struct DebateView: View {
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .onAppear {
       model.setReduceMotion(reduceMotion)
+      model.setAssistiveNavigation(
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+      )
     }
     .onChange(of: reduceMotion) { _, newValue in
       model.setReduceMotion(newValue)
+    }
+    .onReceive(
+      NotificationCenter.default.publisher(
+        for: UIAccessibility.voiceOverStatusDidChangeNotification)
+    ) { _ in
+      model.setAssistiveNavigation(
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+      )
+    }
+    .onReceive(
+      NotificationCenter.default.publisher(
+        for: UIAccessibility.switchControlStatusDidChangeNotification)
+    ) { _ in
+      model.setAssistiveNavigation(
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+      )
     }
     .sensoryFeedback(.selection, trigger: model.wheelTickHapticCount) { _, _ in
       !reduceMotion
@@ -587,6 +613,14 @@ public struct DebateView: View {
         .offset(x: burstShiftX, y: burstOffsetY)
         .padding(.bottom, avatarBottomPadding)
         .id(resolution.turnIndex)
+
+        StageGagOverlayView(
+          gag: model.activeRevealStageGag,
+          triggerCount: model.stageGagTriggerCount,
+          isDarkBackdrop: isDarkBackdrop,
+          isActive: stageActive
+        )
+        .padding(.bottom, avatarBottomPadding)
       }
     }
     .frame(width: stageW, height: stageH, alignment: .bottom)
@@ -1723,7 +1757,7 @@ public struct DebateView: View {
         .padding(.vertical, isRegular ? 14 : 12)
         .background {
           let shape = RoundedRectangle(cornerRadius: 2)
-          ZStack {
+          ZStack(alignment: .bottomLeading) {
             shape.fill(
               LinearGradient(
                 colors: [palette.ctaStart, palette.ctaEnd],
@@ -1731,14 +1765,39 @@ public struct DebateView: View {
                 endPoint: .bottomTrailing
               )
             )
+            if !isOpeningBeat && model.isVerdictAutoAdvancing {
+              if reduceMotion {
+                Rectangle()
+                  .fill(theme.palette.brassGoldBright.opacity(0.75))
+                  .frame(height: 2.5)
+              } else {
+                TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { _ in
+                  let fraction = model.verdictAutoAdvanceRemainingFraction()
+                  GeometryReader { barProxy in
+                    Rectangle()
+                      .fill(theme.palette.brassGoldBright)
+                      .frame(width: max(0, barProxy.size.width * fraction), height: 2.5)
+                  }
+                  .frame(height: 2.5)
+                }
+              }
+            }
             shape.stroke(palette.trimMid, lineWidth: 1.4)
             shape.inset(by: 2.5).stroke(palette.ctaInk.opacity(0.32), lineWidth: 0.75)
           }
+          .clipShape(shape)
         }
       }
       .buttonStyle(BroadsheetPressButtonStyle())
       .frame(minHeight: theme.metrics.minTapTarget)
       .accessibilityIdentifier(isOpeningBeat ? "debate.skipBeatButton" : "debate.primaryAction")
+      .accessibilityHint(
+        isOpeningBeat
+          ? "Skips directly to the counter rebuttal"
+          : (model.isVerdictAutoAdvancing
+            ? "Advances to the next turn immediately before the auto-advance timer finishes"
+            : "Advances to the next turn")
+      )
     }
     .padding(.horizontal, isCompactSE ? 16 : 20)
     .padding(.top, isCompactSE ? 14 : 18)

@@ -119,7 +119,7 @@ public struct ElectionContextSplashCard: View {
       } label: {
         BroadsheetButtonLabel("Take the Floor", role: .primary)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(BroadsheetPressButtonStyle())
       .accessibilityIdentifier("debate.electionSplashDismiss")
     }
     .padding(16)

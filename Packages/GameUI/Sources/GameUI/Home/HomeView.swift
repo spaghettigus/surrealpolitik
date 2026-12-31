@@ -384,13 +384,26 @@ public struct HomeView: View {
           .foregroundStyle(theme.palette.inkPrimary)
           .padding(.horizontal, 12)
           .frame(minWidth: 124, minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.lockedStone, in: RoundedRectangle(cornerRadius: 2))
+          .background(
+            theme.palette.vellumElevated,
+            in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+          )
           .overlay(
-            RoundedRectangle(cornerRadius: 2)
+            RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
               .stroke(
-                theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.42 : 0.55),
-                lineWidth: 1.2
+                theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.50 : 0.68),
+                lineWidth: 1.3
               )
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: 1)
+              .stroke(theme.palette.doubleRule.opacity(0.72), lineWidth: 0.65)
+              .padding(2.5)
+          )
+          .shadow(
+            color: .black.opacity(theme.isDarkChrome ? 0.22 : 0.06),
+            radius: 2,
+            y: 1
           )
         }
         .accessibilityIdentifier("home.strategyMenu")
@@ -490,13 +503,26 @@ public struct HomeView: View {
         maxWidth: .infinity,
         minHeight: isCompactSE ? 44 : 48
       )
-      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+      .background(
+        theme.palette.vellumElevated,
+        in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+      )
       .overlay(
-        RoundedRectangle(cornerRadius: 2)
+        RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
           .stroke(
-            theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.40 : 0.58),
-            lineWidth: 1.1
+            theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.50 : 0.68),
+            lineWidth: 1.25
           )
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: 1)
+          .stroke(theme.palette.doubleRule.opacity(0.72), lineWidth: 0.6)
+          .padding(2.5)
+      )
+      .shadow(
+        color: .black.opacity(theme.isDarkChrome ? 0.20 : 0.05),
+        radius: 2,
+        y: 1
       )
     }
     .buttonStyle(BroadsheetPressButtonStyle())

@@ -15,36 +15,80 @@ public nonisolated enum MatchFlowScreen: Equatable, Sendable {
   case passHub
 }
 
+/// Modal Gazette sheet overlays presented over `MatchResultView`.
+public nonisolated enum ResultOverlaySheet: String, Equatable, Hashable, Sendable {
+  case passInfo
+  case rematchHint
+}
+
 /// Snapshot of Election Pass progression earned from a completed match, powering the
-/// 1920s perforated broadsheet unlock coupon on `MatchResultView`.
+/// tappable staged XP bar and Season Pass Info Gazette sheet on `MatchResultView`.
 public nonisolated struct PassMatchRewardSummary: Equatable, Hashable, Sendable {
+  /// Three-milestone staged progress window rendered on the Pass XP bar.
+  public nonisolated struct StagedTrack: Equatable, Hashable, Sendable {
+    public let leftLevel: Int
+    public let midLevel: Int
+    public let rightLevel: Int
+    public let priorFraction: Double
+    public let newFraction: Double
+
+    public init(
+      leftLevel: Int,
+      midLevel: Int,
+      rightLevel: Int,
+      priorFraction: Double,
+      newFraction: Double
+    ) {
+      self.leftLevel = leftLevel
+      self.midLevel = midLevel
+      self.rightLevel = rightLevel
+      self.priorFraction = priorFraction
+      self.newFraction = newFraction
+    }
+  }
+
   public let seasonId: String
+  public let seasonTitle: String
+  public let seasonSubtitle: String
   public let previousPoints: Int
   public let newPoints: Int
   public let previousLevel: Int
   public let newLevel: Int
+  public let maxLevel: Int
+  public let levelThresholds: [Int]
   public let unlockedTitles: [String]
+  public let nextLevelUnlockTitles: [String]
   public let ownsPass: Bool
   public let currentLevelFloorPoints: Int
   public let nextLevelThresholdPoints: Int?
 
   public init(
     seasonId: String,
+    seasonTitle: String = PassCatalog.season1.title,
+    seasonSubtitle: String = PassCatalog.season1.subtitle,
     previousPoints: Int,
     newPoints: Int,
     previousLevel: Int,
     newLevel: Int,
+    maxLevel: Int = PassCatalog.season1.maxLevel,
+    levelThresholds: [Int] = PassCatalog.season1.levelThresholds,
     unlockedTitles: [String],
+    nextLevelUnlockTitles: [String] = [],
     ownsPass: Bool,
     currentLevelFloorPoints: Int,
     nextLevelThresholdPoints: Int?
   ) {
     self.seasonId = seasonId
+    self.seasonTitle = seasonTitle
+    self.seasonSubtitle = seasonSubtitle
     self.previousPoints = previousPoints
     self.newPoints = newPoints
     self.previousLevel = previousLevel
     self.newLevel = newLevel
+    self.maxLevel = max(1, maxLevel)
+    self.levelThresholds = levelThresholds
     self.unlockedTitles = unlockedTitles
+    self.nextLevelUnlockTitles = nextLevelUnlockTitles
     self.ownsPass = ownsPass
     self.currentLevelFloorPoints = currentLevelFloorPoints
     self.nextLevelThresholdPoints = nextLevelThresholdPoints
@@ -78,6 +122,64 @@ public nonisolated struct PassMatchRewardSummary: Equatable, Hashable, Sendable 
     }
     let span = Double(next - currentLevelFloorPoints)
     return min(1.0, max(0.0, Double(newPoints - currentLevelFloorPoints) / span))
+  }
+
+  /// Computes a deterministic 3-milestone, 2-stage progress window centered around the player's
+  /// active level transition so level-ups sweep visibly across the crossed stage node.
+  /// Expects a non-empty ascending `levelThresholds` array (returns zero progress safely when empty).
+  public var stagedTrack: StagedTrack {
+    guard !levelThresholds.isEmpty else {
+      return StagedTrack(leftLevel: 0, midLevel: 1, rightLevel: 2, priorFraction: 0, newFraction: 0)
+    }
+    let cap = max(2, maxLevel)
+    let left: Int
+    if newLevel >= cap {
+      left = cap - 2
+    } else if newLevel == 0 {
+      left = 0
+    } else if didLevelUp {
+      left = newLevel - 1
+    } else if newLevel + 1 >= cap {
+      left = cap - 2
+    } else {
+      left = newLevel
+    }
+    let mid = left + 1
+    let right = left + 2
+
+    func threshold(for level: Int) -> Int {
+      guard level > 0 else { return 0 }
+      let idx = min(level - 1, levelThresholds.count - 1)
+      return levelThresholds[idx]
+    }
+
+    let t0 = threshold(for: left)
+    let t1 = threshold(for: mid)
+    let t2 = threshold(for: right)
+
+    func mapPoints(_ pts: Int) -> Double {
+      if pts <= t0 { return 0.0 }
+      if t2 > t0, pts >= t2 { return 1.0 }
+      if pts <= t1 {
+        let span = max(1, t1 - t0)
+        return 0.5 * Double(pts - t0) / Double(span)
+      }
+      let span = max(1, t2 - t1)
+      return 0.5 + 0.5 * Double(pts - t1) / Double(span)
+    }
+
+    let prior = min(1.0, max(0.0, mapPoints(previousPoints)))
+    let mappedNew = min(1.0, max(0.0, mapPoints(newPoints)))
+    let resolvedNew =
+      didLevelUp && newLevel == mid ? max(0.53, mappedNew) : max(prior, mappedNew)
+
+    return StagedTrack(
+      leftLevel: left,
+      midLevel: mid,
+      rightLevel: right,
+      priorFraction: prior,
+      newFraction: min(1.0, resolvedNew)
+    )
   }
 }
 
@@ -409,8 +511,6 @@ public final class MatchFlowModel {
     visibleState?.opponentPartyId.flatMap { PoliticalPartyCatalog.party(id: $0) }
   }
   public private(set) var customizerPreviewPose: CandidatePose = .idle
-  /// When the player wins a match, toggling Encore dances their equipped `dance` emote on Final Tally.
-  public private(set) var isPerformingVictoryEncore: Bool = false
   /// Current player Content Pass entitlements (updated from server / StoreKit in Steps 5-6).
   public private(set) var passEntitlements: [String: PassEntitlement] = [:]
 
@@ -513,8 +613,10 @@ public final class MatchFlowModel {
   public private(set) var partySelectionError: String?
   /// Non-nil briefly after claiming a party ticket while the "ADMITTED TO THE ROLLS" wax seal stamps.
   public private(set) var admittedPartyCharterId: String?
-  /// Election Pass reward delta captured after a completed match for `MatchResultView`'s coupon.
+  /// Election Pass reward delta captured after a completed match for `MatchResultView`'s staged XP bar.
   public private(set) var latestPassReward: PassMatchRewardSummary?
+  /// Active Front-Page Gazette info modal presented over `MatchResultView` (Season Pass info or Double Down hint).
+  public private(set) var activeResultOverlay: ResultOverlaySheet?
   /// Brief non-blocking Front-Page Extra Masthead flashed on Double Down 2× / REALPOLITIK 3× start.
   public private(set) var rematchEscalationKicker: String?
   public private(set) var rematchEscalationTitle: String?
@@ -1003,7 +1105,7 @@ public final class MatchFlowModel {
       return .smug
     case .result:
       switch matchOutcome {
-      case .youWon: return isPerformingVictoryEncore ? .dancing : .victorious
+      case .youWon: return .dancing
       case .opponentWon: return .defeated
       default: return .deadlock
       }
@@ -1032,7 +1134,7 @@ public final class MatchFlowModel {
     case .result:
       switch matchOutcome {
       case .youWon: return .defeated
-      case .opponentWon: return .victorious
+      case .opponentWon: return .dancing
       default: return .deadlock
       }
     case .debate:
@@ -1829,6 +1931,7 @@ public final class MatchFlowModel {
   }
 
   public func openCustomizer() {
+    teardownResultSessionIfLeaving()
     customizerPreviewPose = .idle
     customizerPreviewLook = nil
     customizerPreviewStageLook = nil
@@ -1866,6 +1969,7 @@ public final class MatchFlowModel {
   }
 
   public func openPassHub() {
+    teardownResultSessionIfLeaving()
     soundPlayer.play(.paperRustle)
     screen = .passHub
   }
@@ -2135,11 +2239,22 @@ public final class MatchFlowModel {
     soundPlayer.play(.confirmChime)
   }
 
-  /// Toggles the winner's equipped dance encore on the Final Tally screen.
-  public func toggleVictoryEncore() {
-    guard screen == .result, matchOutcome == .youWon else { return }
-    isPerformingVictoryEncore.toggle()
-    soundPlayer.play(isPerformingVictoryEncore ? .confirmChime : .buttonTick)
+  public func openResultPassInfo() {
+    guard screen == .result, latestPassReward != nil, activeResultOverlay == nil else { return }
+    activeResultOverlay = .passInfo
+    soundPlayer.play(.paperRustle)
+  }
+
+  public func openResultRematchHint() {
+    guard screen == .result, activeResultOverlay == nil else { return }
+    activeResultOverlay = .rematchHint
+    soundPlayer.play(.paperRustle)
+  }
+
+  public func dismissResultOverlay() {
+    guard activeResultOverlay != nil else { return }
+    activeResultOverlay = nil
+    soundPlayer.play(.buttonTick)
   }
 
   public func updatePassEntitlements(_ entitlements: [String: PassEntitlement]) {
@@ -2167,11 +2282,16 @@ public final class MatchFlowModel {
       {
         latestPassReward = PassMatchRewardSummary(
           seasonId: existing.seasonId,
+          seasonTitle: existing.seasonTitle,
+          seasonSubtitle: existing.seasonSubtitle,
           previousPoints: existing.previousPoints,
           newPoints: existing.newPoints,
           previousLevel: existing.previousLevel,
           newLevel: existing.newLevel,
+          maxLevel: existing.maxLevel,
+          levelThresholds: existing.levelThresholds,
           unlockedTitles: existing.unlockedTitles,
+          nextLevelUnlockTitles: existing.nextLevelUnlockTitles,
           ownsPass: updated.ownsPass,
           currentLevelFloorPoints: existing.currentLevelFloorPoints,
           nextLevelThresholdPoints: existing.nextLevelThresholdPoints
@@ -2192,53 +2312,14 @@ public final class MatchFlowModel {
   ) -> PassMatchRewardSummary {
     let prevLevel = PassProgressEngine.reachedLevel(forPoints: previousPoints, in: season)
     let newLevel = PassProgressEngine.reachedLevel(forPoints: newPoints, in: season)
-    var unlockedTitles: [String] = []
-    if newLevel > prevLevel {
-      let range = (prevLevel + 1)...newLevel
-      for item in CosmeticCatalog.allItems {
-        if item.unlock.seasonId == season.id, let lv = item.unlock.level, range.contains(lv) {
-          unlockedTitles.append(item.displayName)
-        }
-      }
-      for emote in CosmeticCatalog.allEmotes {
-        if emote.unlock.seasonId == season.id, let lv = emote.unlock.level, range.contains(lv) {
-          unlockedTitles.append(emote.displayName)
-        }
-      }
-      for theme in StageCatalog.allThemes {
-        if theme.unlock.seasonId == season.id, let lv = theme.unlock.level, range.contains(lv) {
-          unlockedTitles.append(theme.displayName)
-        }
-      }
-      for podium in StageCatalog.allPodiums {
-        if podium.unlock.seasonId == season.id, let lv = podium.unlock.level, range.contains(lv) {
-          unlockedTitles.append(podium.displayName)
-        }
-      }
-      for lighting in StageCatalog.allLighting {
-        if lighting.unlock.seasonId == season.id, let lv = lighting.unlock.level, range.contains(lv)
-        {
-          unlockedTitles.append(lighting.displayName)
-        }
-      }
-      for sign in StageCatalog.allSignStyles {
-        if sign.unlock.seasonId == season.id, let lv = sign.unlock.level, range.contains(lv) {
-          unlockedTitles.append(sign.displayName)
-        }
-      }
-      for chrome in StageCatalog.allChromes {
-        if chrome.unlock.seasonId == season.id, let lv = chrome.unlock.level, range.contains(lv) {
-          unlockedTitles.append(chrome.displayName)
-        }
-      }
-      for pinwheel in StageCatalog.allPinwheels {
-        if pinwheel.unlock.seasonId == season.id, let lv = pinwheel.unlock.level,
-          range.contains(lv)
-        {
-          unlockedTitles.append(pinwheel.displayName)
-        }
-      }
-    }
+    let unlockedTitles: [String] =
+      newLevel > prevLevel
+      ? unlockTitles(forLevels: (prevLevel + 1)...newLevel, in: season)
+      : []
+    let nextLevelUnlockTitles: [String] =
+      newLevel < season.maxLevel
+      ? unlockTitles(forLevels: (newLevel + 1)...(newLevel + 1), in: season)
+      : []
     let floorPoints =
       newLevel > 0 && newLevel <= season.levelThresholds.count
       ? season.levelThresholds[newLevel - 1]
@@ -2247,15 +2328,68 @@ public final class MatchFlowModel {
       newLevel < season.levelThresholds.count ? season.levelThresholds[newLevel] : nil
     return PassMatchRewardSummary(
       seasonId: season.id,
+      seasonTitle: season.title,
+      seasonSubtitle: season.subtitle,
       previousPoints: previousPoints,
       newPoints: newPoints,
       previousLevel: prevLevel,
       newLevel: newLevel,
+      maxLevel: season.maxLevel,
+      levelThresholds: season.levelThresholds,
       unlockedTitles: unlockedTitles,
+      nextLevelUnlockTitles: nextLevelUnlockTitles,
       ownsPass: ownsPass,
       currentLevelFloorPoints: floorPoints,
       nextLevelThresholdPoints: nextThreshold
     )
+  }
+
+  private static func unlockTitles(
+    forLevels range: ClosedRange<Int>,
+    in season: PassSeasonDefinition
+  ) -> [String] {
+    var titles: [String] = []
+    for item in CosmeticCatalog.allItems {
+      if item.unlock.seasonId == season.id, let lv = item.unlock.level, range.contains(lv) {
+        titles.append(item.displayName)
+      }
+    }
+    for emote in CosmeticCatalog.allEmotes {
+      if emote.unlock.seasonId == season.id, let lv = emote.unlock.level, range.contains(lv) {
+        titles.append(emote.displayName)
+      }
+    }
+    for theme in StageCatalog.allThemes {
+      if theme.unlock.seasonId == season.id, let lv = theme.unlock.level, range.contains(lv) {
+        titles.append(theme.displayName)
+      }
+    }
+    for podium in StageCatalog.allPodiums {
+      if podium.unlock.seasonId == season.id, let lv = podium.unlock.level, range.contains(lv) {
+        titles.append(podium.displayName)
+      }
+    }
+    for lighting in StageCatalog.allLighting {
+      if lighting.unlock.seasonId == season.id, let lv = lighting.unlock.level, range.contains(lv) {
+        titles.append(lighting.displayName)
+      }
+    }
+    for sign in StageCatalog.allSignStyles {
+      if sign.unlock.seasonId == season.id, let lv = sign.unlock.level, range.contains(lv) {
+        titles.append(sign.displayName)
+      }
+    }
+    for chrome in StageCatalog.allChromes {
+      if chrome.unlock.seasonId == season.id, let lv = chrome.unlock.level, range.contains(lv) {
+        titles.append(chrome.displayName)
+      }
+    }
+    for pinwheel in StageCatalog.allPinwheels {
+      if pinwheel.unlock.seasonId == season.id, let lv = pinwheel.unlock.level, range.contains(lv) {
+        titles.append(pinwheel.displayName)
+      }
+    }
+    return titles
   }
 
   /// Dismisses the non-blocking Rematch Escalation Front-Page Extra Masthead early.
@@ -2549,6 +2683,7 @@ public final class MatchFlowModel {
     connectionStoppedNotice = nil
     hasPresentedElectionSplashForMatch = false
     isShowingElectionSplash = false
+    activeResultOverlay = nil
     latestPassReward = nil
     dismissRematchEscalationFlash()
     clearRematchState()
@@ -2572,6 +2707,7 @@ public final class MatchFlowModel {
 
   public func requestRematch() {
     guard canOfferRematch else { return }
+    activeResultOverlay = nil
     if isOnlineSession || isOnlineMatch {
       guard let online = onlineDriver as? OnlineMatchDriver else { return }
       if incomingRematchOffer != nil {
@@ -2902,6 +3038,7 @@ public final class MatchFlowModel {
   }
 
   public func playAgain() {
+    activeResultOverlay = nil
     latestPassReward = nil
     dismissRematchEscalationFlash()
     if isOnlineSession || isOnlineMatch {
@@ -3236,9 +3373,35 @@ public final class MatchFlowModel {
     }
   }
 
+  private func teardownResultSessionIfLeaving() {
+    activeResultOverlay = nil
+    guard screen == .result else { return }
+    if isOnlineSession && rematchWindowDeadline != nil && !isRematchUnavailable,
+      let online = onlineDriver as? OnlineMatchDriver
+    {
+      online.declineRematch()
+    }
+    let driverToLeave = activeDriver
+    isOnlineSession = false
+    driverToLeave.leave()
+    isSearchingOnline = false
+    isShowingForfeitConfirm = false
+    isForfeitingOnlineMatch = false
+    connectionStoppedNotice = nil
+    board = nil
+    clearMatchProgress()
+    clearRematchState()
+    hasPresentedElectionSplashForMatch = false
+    isShowingElectionSplash = false
+    isShowingRoadmap = false
+    gameplayErrorMessage = nil
+    setLobbyMusic()
+  }
+
   private func clearMatchProgress() {
     cancelRevealBeatTask()
     dismissRematchEscalationFlash()
+    activeResultOverlay = nil
     matchEnding = nil
     latestPassReward = nil
     lastResolution = nil
@@ -3251,7 +3414,6 @@ public final class MatchFlowModel {
     queueProgress = nil
     lockedTurnIndex = nil
     opponentLockedTurnIndex = nil
-    isPerformingVictoryEncore = false
     isShowingRivalReportCard = false
     isShowingHelpSheet = false
   }
@@ -3272,6 +3434,9 @@ public final class MatchFlowModel {
     incomingRematchOffer = nil
     didSendRematchOffer = false
     isRematchUnavailable = true
+    if activeResultOverlay == .rematchHint {
+      activeResultOverlay = nil
+    }
     if hadOpenWindow {
       rematchStatusNotice = "Rematch window closed."
     }
@@ -3657,9 +3822,6 @@ public final class MatchFlowModel {
             advanceAfterReveal()
             steps += 1
           }
-          if matchOutcome == .youWon {
-            isPerformingVictoryEncore = true
-          }
         case "customizer-stage-opera":
           openCustomizer()
           playerLook = CandidateLook(
@@ -3757,6 +3919,7 @@ public final class MatchFlowModel {
           "debate-party-primary", "result-election", "title-splash",
           "home-first-launch", "debate-first-turn", "reveal-beat1",
           "reveal-beat2-sweep", "reveal-beat2-clash", "result-pass-unlock",
+          "result-pass-info", "result-rematch-hint",
           "debate-realpolitik-flash", "quiz-party-stamped", "online-debate-locked":
           stageDebugTrack3D(stage)
       #endif
@@ -4328,7 +4491,7 @@ public final class MatchFlowModel {
         )
         screen = .result
 
-      case "result-pass-unlock":
+      case "result-pass-unlock", "result-pass-info", "result-rematch-hint":
         let yourParty =
           PoliticalPartyCatalog.party(id: PoliticalPartyCatalog.hornedUpID)
           ?? PoliticalPartyCatalog.all[0]
@@ -4394,12 +4557,17 @@ public final class MatchFlowModel {
         let season = PassCatalog.season1
         let lv4Threshold = season.levelThresholds[3]
         latestPassReward = Self.makePassRewardSummary(
-          previousPoints: max(0, lv4Threshold - 15),
-          newPoints: lv4Threshold + 15,
+          previousPoints: max(0, lv4Threshold - 40),
+          newPoints: lv4Threshold + 60,
           ownsPass: true,
           season: season
         )
         screen = .result
+        if stage == "result-pass-info" {
+          activeResultOverlay = .passInfo
+        } else if stage == "result-rematch-hint" {
+          activeResultOverlay = .rematchHint
+        }
 
       case "debate-realpolitik-flash":
         startMatch()

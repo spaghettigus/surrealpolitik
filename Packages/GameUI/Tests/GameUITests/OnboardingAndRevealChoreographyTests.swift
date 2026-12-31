@@ -1067,6 +1067,8 @@ struct OnboardingAndRevealChoreographyTests {
     )
     #expect(model.screen == .result)
     #expect(model.resultStampText == "LANDSLIDE!")
+    #expect(model.playerPose == .dancing)
+    #expect(model.opponentPose == .defeated)
 
     model.updatePassEntitlements([
       season.id: PassEntitlement(
@@ -1146,9 +1148,144 @@ struct OnboardingAndRevealChoreographyTests {
     }
     #expect(multi.unlockedTitles.count >= 2)
 
-    // 6. Starting a new match clears the prior match's coupon cleanly
+    // 6. Staged 3-node XP bar math across all milestone cases (LV 0, 0->1, 3->4, multi-level, same-level, capstone)
+    let lv0Same = MatchFlowModel.makePassRewardSummary(
+      previousPoints: 150, newPoints: 250, ownsPass: false, season: season)
+    #expect(lv0Same.stagedTrack.leftLevel == 0)
+    #expect(lv0Same.stagedTrack.midLevel == 1)
+    #expect(lv0Same.stagedTrack.rightLevel == 2)
+    #expect(lv0Same.stagedTrack.priorFraction < lv0Same.stagedTrack.newFraction)
+    #expect(lv0Same.stagedTrack.newFraction < 0.5)
+    #expect(!lv0Same.nextLevelUnlockTitles.isEmpty)
+
+    let lv0to1 = MatchFlowModel.makePassRewardSummary(
+      previousPoints: 0, newPoints: season.levelThresholds[0] + 10, ownsPass: false, season: season)
+    #expect(lv0to1.stagedTrack.leftLevel == 0)
+    #expect(lv0to1.stagedTrack.midLevel == 1)
+    #expect(lv0to1.stagedTrack.rightLevel == 2)
+    #expect(lv0to1.stagedTrack.newFraction >= 0.53)
+    #expect(lv0to1.stagedTrack.newFraction > lv0to1.stagedTrack.priorFraction)
+
+    let lv4Threshold = season.levelThresholds[3]
+    let regressedPoints = MatchFlowModel.makePassRewardSummary(
+      previousPoints: lv4Threshold + 200,
+      newPoints: lv4Threshold + 100,
+      ownsPass: true,
+      season: season
+    )
+    #expect(regressedPoints.stagedTrack.newFraction >= regressedPoints.stagedTrack.priorFraction)
+
+    let emptySeason = PassMatchRewardSummary(
+      seasonId: "empty",
+      previousPoints: 10,
+      newPoints: 50,
+      previousLevel: 0,
+      newLevel: 0,
+      maxLevel: 1,
+      levelThresholds: [],
+      unlockedTitles: [],
+      ownsPass: false,
+      currentLevelFloorPoints: 0,
+      nextLevelThresholdPoints: nil
+    )
+    #expect(emptySeason.stagedTrack.priorFraction == 0.0)
+    #expect(emptySeason.stagedTrack.newFraction == 0.0)
+
+    let lv3to4 = MatchFlowModel.makePassRewardSummary(
+      previousPoints: lv4Threshold - 40, newPoints: lv4Threshold + 60, ownsPass: true,
+      season: season)
+    #expect(lv3to4.stagedTrack.leftLevel == 3)
+    #expect(lv3to4.stagedTrack.midLevel == 4)
+    #expect(lv3to4.stagedTrack.rightLevel == 5)
+    #expect(lv3to4.stagedTrack.priorFraction > 0.4)
+    #expect(lv3to4.stagedTrack.priorFraction < 0.5)
+    #expect(lv3to4.stagedTrack.newFraction > 0.5)
+    #expect(!lv3to4.nextLevelUnlockTitles.isEmpty)
+
+    let sameLv4 = MatchFlowModel.makePassRewardSummary(
+      previousPoints: lv4Threshold + 100, newPoints: lv4Threshold + 200, ownsPass: true,
+      season: season)
+    #expect(sameLv4.stagedTrack.leftLevel == 4)
+    #expect(sameLv4.stagedTrack.midLevel == 5)
+    #expect(sameLv4.stagedTrack.rightLevel == 6)
+    #expect(sameLv4.stagedTrack.priorFraction < sameLv4.stagedTrack.newFraction)
+    #expect(sameLv4.stagedTrack.newFraction < 0.5)
+
+    let maxPts = season.capstonePoints
+    let capstone = MatchFlowModel.makePassRewardSummary(
+      previousPoints: maxPts - 50, newPoints: maxPts + 50, ownsPass: true, season: season)
+    #expect(capstone.stagedTrack.leftLevel == season.maxLevel - 2)
+    #expect(capstone.stagedTrack.midLevel == season.maxLevel - 1)
+    #expect(capstone.stagedTrack.rightLevel == season.maxLevel)
+    #expect(capstone.stagedTrack.priorFraction > 0.9)
+    #expect(capstone.stagedTrack.newFraction == 1.0)
+    #expect(capstone.nextLevelUnlockTitles.isEmpty)
+
+    let penultimate = MatchFlowModel.makePassRewardSummary(
+      previousPoints: maxPts - 900, newPoints: maxPts - 800, ownsPass: true, season: season)
+    #expect(penultimate.stagedTrack.leftLevel == season.maxLevel - 2)
+    #expect(penultimate.stagedTrack.midLevel == season.maxLevel - 1)
+    #expect(penultimate.stagedTrack.rightLevel == season.maxLevel)
+    #expect(penultimate.stagedTrack.priorFraction > 0.5)
+    #expect(penultimate.stagedTrack.newFraction > penultimate.stagedTrack.priorFraction)
+    #expect(penultimate.stagedTrack.newFraction < 1.0)
+
+    // 7. Result overlays (Season Pass info & Double Down hint) open/dismiss, refuse silent swap, and tear down cleanly
+    model.openResultPassInfo()
+    #expect(model.activeResultOverlay == .passInfo)
+    model.openResultRematchHint()
+    #expect(model.activeResultOverlay == .passInfo)
+    model.dismissResultOverlay()
+    #expect(model.activeResultOverlay == nil)
+    model.openResultRematchHint()
+    #expect(model.activeResultOverlay == .rematchHint)
+    model.dismissResultOverlay()
+    #expect(model.activeResultOverlay == nil)
+
+    let leavesBefore = driver.leaveCalls
+    model.openResultPassInfo()
+    #expect(model.activeResultOverlay == .passInfo)
+    model.openCustomizer()
+    #expect(model.screen == .customizer)
+    #expect(model.activeResultOverlay == nil)
+    #expect(model.latestPassReward == nil)
+    #expect(driver.leaveCalls == leavesBefore + 1)
+
+    // playAgain() / startMatch() also clear any active result overlay before clearing latestPassReward
+    driver.emit(.started(board))
+    driver.emit(
+      .finished(
+        MatchEnding(
+          outcome: .youWon,
+          endReason: .completed,
+          yourTotalHalfPoints: 148,
+          opponentTotalHalfPoints: 52
+        )
+      )
+    )
+    model.openResultRematchHint()
+    #expect(model.activeResultOverlay == .rematchHint)
+    model.playAgain()
+    #expect(model.activeResultOverlay == nil)
+    #expect(model.latestPassReward == nil)
+
+    // Starting a new match while an overlay is open also clears both overlay and coupon cleanly
+    driver.emit(.started(board))
+    driver.emit(
+      .finished(
+        MatchEnding(
+          outcome: .youWon,
+          endReason: .completed,
+          yourTotalHalfPoints: 148,
+          opponentTotalHalfPoints: 52
+        )
+      )
+    )
+    model.openResultRematchHint()
+    #expect(model.activeResultOverlay == .rematchHint)
     model.startMatch()
     #expect(model.latestPassReward == nil)
+    #expect(model.activeResultOverlay == nil)
   }
 
   @Test(
@@ -1343,6 +1480,11 @@ struct OnboardingAndRevealChoreographyTests {
         escalationContrast >= 7.0,
         "BroadsheetButtonRole.escalation contrast \(escalationContrast) fell below AAA on \(chromeId)"
       )
+      let levelUpBadgeContrast = contrastRatio(theme.palette.inkOnDark, theme.palette.winEmerald)
+      #expect(
+        levelUpBadgeContrast >= 7.0,
+        "LEVEL UP! emerald badge contrast \(levelUpBadgeContrast) fell below AAA on \(chromeId)"
+      )
       for stampTint in [
         theme.palette.winEmerald,
         theme.palette.loseCrimson,
@@ -1382,6 +1524,7 @@ struct OnboardingAndRevealChoreographyTests {
 @MainActor
 private final class ChoreographyStubDriver: MatchDriving {
   private var onUpdate: (@MainActor (MatchUpdate) -> Void)?
+  private(set) var leaveCalls: Int = 0
 
   func attach(_ onUpdate: @escaping @MainActor (MatchUpdate) -> Void) {
     self.onUpdate = onUpdate
@@ -1389,7 +1532,7 @@ private final class ChoreographyStubDriver: MatchDriving {
 
   func begin(_ request: MatchRequest) {}
   func submit(turnIndex: Int, ideology: Ideology) {}
-  func leave() {}
+  func leave() { leaveCalls += 1 }
 
   func emit(_ update: MatchUpdate) {
     onUpdate?(update)

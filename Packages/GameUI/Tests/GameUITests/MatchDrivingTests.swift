@@ -332,7 +332,7 @@ struct MatchFlowModelDriverTests {
     #expect(model.playerScoreText == "0.5")
     #expect(model.opponentScoreText == "1.5")
     #expect(model.playerPose == .defeated)
-    #expect(model.opponentPose == .victorious)
+    #expect(model.opponentPose == .dancing)
     #expect(sound.playedCues.last == .defeatThud)
 
     driver.send(.started(script.boards[0]))

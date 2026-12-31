@@ -219,6 +219,7 @@ public struct BroadsheetButtonLabel: View {
   public let isWorking: Bool
   public let leadingIcon: String?
   public let trailingIcon: String?
+  public let trailingBadge: String?
   public let expandsHorizontally: Bool
   public let showCornerMark: Bool
 
@@ -231,6 +232,7 @@ public struct BroadsheetButtonLabel: View {
     isWorking: Bool = false,
     leadingIcon: String? = nil,
     trailingIcon: String? = nil,
+    trailingBadge: String? = nil,
     expandsHorizontally: Bool? = nil,
     showCornerMark: Bool = false
   ) {
@@ -240,6 +242,7 @@ public struct BroadsheetButtonLabel: View {
     self.isWorking = isWorking
     self.leadingIcon = leadingIcon
     self.trailingIcon = trailingIcon
+    self.trailingBadge = trailingBadge
     self.expandsHorizontally = expandsHorizontally ?? (role != .compact)
     self.showCornerMark = showCornerMark
   }
@@ -320,6 +323,19 @@ public struct BroadsheetButtonLabel: View {
         .tracking(role == .compact ? 0.5 : 0.7)
         .lineLimit(1)
         .minimumScaleFactor(0.76)
+
+      if let trailingBadge, !trailingBadge.isEmpty {
+        Text(trailingBadge)
+          .font(.system(.caption, design: .serif, weight: .bold))
+          .monospacedDigit()
+          .lineLimit(1)
+          .padding(.horizontal, 5)
+          .padding(.vertical, 1.5)
+          .background(
+            foregroundColor.opacity(0.16),
+            in: RoundedRectangle(cornerRadius: 1.5)
+          )
+      }
 
       if let trailingIcon {
         Image(systemName: trailingIcon)
@@ -529,6 +545,8 @@ public struct BroadsheetLedgerRow<Trailing: View>: View {
           Text(title)
             .font(theme.typography.sectionHeader)
             .foregroundStyle(theme.palette.inkPrimary)
+            .lineLimit(subtitle == nil ? 1 : nil)
+            .minimumScaleFactor(0.80)
           if let subtitle, !subtitle.isEmpty {
             Text(subtitle)
               .font(theme.typography.questionDetail)
@@ -536,6 +554,7 @@ public struct BroadsheetLedgerRow<Trailing: View>: View {
               .fixedSize(horizontal: false, vertical: true)
           }
         }
+        .layoutPriority(subtitle == nil ? 1 : 0)
 
         if subtitle == nil {
           GazetteDottedLeader()
@@ -1129,142 +1148,172 @@ public struct BroadsheetOdometerText: View {
   }
 }
 
-/// 1920s perforated clip-out broadsheet coupon for Election Pass progress and level unlocks on
-/// `MatchResultView`. Honors `progress-earned`: already-earned progress opens lit and still while
-/// only the newly earned segment fills smoothly once on arrival.
-public struct BroadsheetPerforatedCouponCard: View {
-  public let kicker: String
-  public let headline: String
-  public let detail: String?
-  public let previousFraction: Double
-  public let newFraction: Double
+/// Compact Front-Page Gazette Election Pass staged XP bar with 3 milestone level nodes.
+/// Honors `progress-earned`: already-earned progress opens lit and still while only the newly
+/// earned XP sweeps forward across crossed level nodes once on arrival.
+public struct BroadsheetStagedPassXPBar: View {
+  public let reward: PassMatchRewardSummary
   public let isAnimatedIn: Bool
-  public let didLevelUp: Bool
-  public let trailingActionTitle: String?
-  public let onTrailingAction: (() -> Void)?
+  public let showDisclosure: Bool
   public let compact: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init(
-    kicker: String,
-    headline: String,
-    detail: String? = nil,
-    previousFraction: Double,
-    newFraction: Double,
+    reward: PassMatchRewardSummary,
     isAnimatedIn: Bool = true,
-    didLevelUp: Bool = false,
-    trailingActionTitle: String? = nil,
-    onTrailingAction: (() -> Void)? = nil,
+    showDisclosure: Bool = true,
     compact: Bool = false
   ) {
-    self.kicker = kicker
-    self.headline = headline
-    self.detail = detail
-    self.previousFraction = min(1.0, max(0.0, previousFraction))
-    self.newFraction = min(1.0, max(0.0, newFraction))
+    self.reward = reward
     self.isAnimatedIn = isAnimatedIn
-    self.didLevelUp = didLevelUp
-    self.trailingActionTitle = trailingActionTitle
-    self.onTrailingAction = onTrailingAction
+    self.showDisclosure = showDisclosure
     self.compact = compact
   }
 
   public var body: some View {
     let shape = RoundedRectangle(cornerRadius: 2)
-    let shownNewFraction = (reduceMotion || isAnimatedIn) ? newFraction : previousFraction
-    let priorFill = min(previousFraction, shownNewFraction)
+    let track = reward.stagedTrack
+    let shownFraction = (reduceMotion || isAnimatedIn) ? track.newFraction : track.priorFraction
+    let priorFill = min(track.priorFraction, shownFraction)
+    let activeFillColor = reward.didLevelUp ? theme.palette.winEmerald : theme.palette.youGold
+    let nodeSize: CGFloat = compact ? 13 : 15
 
-    VStack(alignment: .leading, spacing: compact ? 4 : 6) {
+    VStack(alignment: .leading, spacing: compact ? 5 : 7) {
       HStack(alignment: .center, spacing: 6) {
-        HStack(spacing: 4) {
-          Image(systemName: "scissors")
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(theme.palette.youGoldDeep)
-          Text(kicker.uppercased())
-            .font(theme.typography.jewelBadge)
-            .tracking(0.7)
-            .foregroundStyle(didLevelUp ? theme.palette.winEmerald : theme.palette.youGoldDeep)
+        Text("PASS LV \(reward.newLevel)")
+          .font(theme.typography.jewelBadge)
+          .tracking(0.7)
+          .monospacedDigit()
+          .foregroundStyle(theme.palette.inkPrimary)
+          .lineLimit(1)
+
+        if reward.didLevelUp {
+          Text("LEVEL UP!")
+            .font(.system(.caption2, design: .serif, weight: .black))
+            .tracking(0.6)
+            .foregroundStyle(theme.palette.inkOnDark)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1.5)
+            .background(theme.palette.winEmerald, in: RoundedRectangle(cornerRadius: 1.5))
             .lineLimit(1)
-            .minimumScaleFactor(0.76)
+            .minimumScaleFactor(0.80)
         }
 
         Spacer(minLength: 4)
 
-        if let trailingActionTitle, let onTrailingAction {
-          Button(action: onTrailingAction) {
-            HStack(spacing: 3) {
-              Text(trailingActionTitle.uppercased())
-                .font(.system(.caption2, design: .serif, weight: .bold))
-                .tracking(0.6)
-              Image(systemName: "chevron.right")
-                .font(.system(size: 9, weight: .bold))
-            }
-            .foregroundStyle(theme.palette.youGoldDeep)
-            .padding(.horizontal, 8)
-            .frame(
-              minWidth: theme.metrics.minTapTarget,
-              minHeight: theme.metrics.minTapTarget,
-              alignment: .trailing
+        HStack(spacing: 4) {
+          Text("+\(reward.pointsGained) PTS")
+            .font(.system(.caption2, design: .serif, weight: .bold))
+            .monospacedDigit()
+            .foregroundStyle(
+              reward.didLevelUp ? theme.palette.winEmerald : theme.palette.youGoldDeep
             )
-            .contentShape(Rectangle())
+            .lineLimit(1)
+
+          if showDisclosure {
+            Image(systemName: "chevron.right")
+              .font(.system(size: 10, weight: .bold))
+              .foregroundStyle(theme.palette.inkSecondary)
+              .accessibilityHidden(true)
           }
-          .buttonStyle(BroadsheetPressButtonStyle())
-          .accessibilityIdentifier("result.passCouponAction")
         }
       }
 
-      Text(headline)
-        .font(.system(compact ? .caption : .subheadline, design: .serif, weight: .bold))
-        .foregroundStyle(theme.palette.inkPrimary)
-        .lineLimit(1)
-        .minimumScaleFactor(0.78)
+      // Staged 3-node milestone XP bar (`leftLevel` -> `midLevel` -> `rightLevel`)
+      VStack(spacing: 3) {
+        GeometryReader { barProxy in
+          let barW = max(1, barProxy.size.width)
+          let inset = nodeSize * 0.5
+          let spanW = max(1, barW - nodeSize)
+          let barH: CGFloat = compact ? 5.5 : 7
 
-      if let detail, !detail.isEmpty {
-        Text(detail)
-          .font(theme.typography.caption)
-          .foregroundStyle(theme.palette.inkSecondary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.78)
-      }
-
-      GeometryReader { barProxy in
-        let barW = barProxy.size.width
-        ZStack(alignment: .leading) {
-          RoundedRectangle(cornerRadius: 1.5)
-            .fill(theme.palette.chartTrack)
-          // Newly earned fill grows behind/beyond already-earned progress
-          RoundedRectangle(cornerRadius: 1.5)
-            .fill(didLevelUp ? theme.palette.winEmerald : theme.palette.youGold)
-            .frame(width: max(0, barW * shownNewFraction))
-            .animation(
-              reduceMotion ? nil : .easeOut(duration: 0.55),
-              value: shownNewFraction
-            )
-          // Already-earned progress opens lit and still
-          if priorFill > 0 {
+          ZStack(alignment: .leading) {
+            // Unfilled track
             RoundedRectangle(cornerRadius: 1.5)
-              .fill(theme.palette.partyBrass)
-              .frame(width: max(0, barW * priorFill))
+              .fill(theme.palette.chartTrack)
+              .frame(width: spanW, height: barH)
+              .offset(x: inset)
+
+            // Newly earned sweep (grows across crossed stage node once on arrival)
+            RoundedRectangle(cornerRadius: 1.5)
+              .fill(activeFillColor)
+              .frame(width: max(0, spanW * shownFraction), height: barH)
+              .offset(x: inset)
+              .animation(
+                reduceMotion ? nil : .easeOut(duration: 0.58),
+                value: shownFraction
+              )
+
+            // Already-earned progress opens lit and still
+            if priorFill > 0 {
+              RoundedRectangle(cornerRadius: 1.5)
+                .fill(theme.palette.partyBrass)
+                .frame(width: max(0, spanW * priorFill), height: barH)
+                .offset(x: inset)
+            }
+
+            // Stage milestone nodes at 0%, 50%, 100%
+            stageNode(
+              level: track.leftLevel,
+              isReached: reward.newLevel >= track.leftLevel,
+              isJustCrossed: reward.didLevelUp && track.leftLevel > reward.previousLevel
+                && track.leftLevel <= reward.newLevel && (reduceMotion || isAnimatedIn),
+              size: nodeSize
+            )
+            .offset(x: 0)
+
+            stageNode(
+              level: track.midLevel,
+              isReached: reward.newLevel >= track.midLevel
+                && (reduceMotion || isAnimatedIn || track.midLevel <= reward.previousLevel),
+              isJustCrossed: reward.didLevelUp && track.midLevel > reward.previousLevel
+                && track.midLevel <= reward.newLevel && (reduceMotion || isAnimatedIn),
+              size: nodeSize
+            )
+            .offset(x: spanW * 0.5)
+
+            stageNode(
+              level: track.rightLevel,
+              isReached: reward.newLevel >= track.rightLevel
+                && (reduceMotion || isAnimatedIn || track.rightLevel <= reward.previousLevel),
+              isJustCrossed: reward.didLevelUp && track.rightLevel > reward.previousLevel
+                && track.rightLevel <= reward.newLevel && (reduceMotion || isAnimatedIn),
+              size: nodeSize
+            )
+            .offset(x: spanW)
           }
+          .frame(width: barW, height: nodeSize, alignment: .leading)
+        }
+        .frame(height: nodeSize)
+
+        HStack {
+          stageCaption(level: track.leftLevel, isHighlighted: reward.newLevel == track.leftLevel)
+          Spacer(minLength: 4)
+          stageCaption(level: track.midLevel, isHighlighted: reward.newLevel == track.midLevel)
+          Spacer(minLength: 4)
+          stageCaption(level: track.rightLevel, isHighlighted: reward.newLevel == track.rightLevel)
         }
       }
-      .frame(height: compact ? 5.5 : 7)
       .accessibilityHidden(true)
     }
     .padding(.horizontal, 12)
     .padding(.vertical, compact ? 7 : 9)
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(
+      maxWidth: .infinity,
+      minHeight: showDisclosure ? theme.metrics.minTapTarget : nil,
+      alignment: .leading
+    )
     .background {
       ZStack {
-        shape.fill(theme.palette.youGoldSurface.opacity(theme.isDarkChrome ? 0.24 : 0.78))
+        shape.fill(theme.palette.vellumElevated)
         if theme.palette.paperGrainOpacity > 0,
           let grain = StageArtAsset.image(for: .cottonPaperGrain)
         {
           Image(uiImage: grain)
             .resizable(resizingMode: .tile)
-            .opacity(theme.palette.paperGrainOpacity * 0.5)
+            .opacity(theme.palette.paperGrainOpacity * 0.45)
             .clipShape(shape)
             .allowsHitTesting(false)
         }
@@ -1272,13 +1321,64 @@ public struct BroadsheetPerforatedCouponCard: View {
     }
     .overlay(
       shape.stroke(
-        didLevelUp
-          ? theme.palette.winEmerald.opacity(0.85) : theme.palette.youGoldDeep.opacity(0.72),
-        style: StrokeStyle(lineWidth: 1.25, dash: [5, 3])
+        reward.didLevelUp
+          ? theme.palette.winEmerald.opacity(0.85) : theme.palette.doubleRule,
+        lineWidth: reward.didLevelUp ? 1.35 : 1.15
       )
     )
-    .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("result.passCoupon")
+    .contentShape(Rectangle())
+  }
+
+  private func stageNode(
+    level: Int,
+    isReached: Bool,
+    isJustCrossed: Bool,
+    size: CGFloat
+  ) -> some View {
+    let fill: Color =
+      if isJustCrossed {
+        theme.palette.winEmerald
+      } else if isReached {
+        theme.palette.partyBrass
+      } else {
+        theme.palette.vellumElevated
+      }
+    let stroke: Color =
+      if isJustCrossed {
+        theme.palette.brassGoldBright
+      } else if isReached {
+        theme.palette.inkPrimary.opacity(0.65)
+      } else {
+        theme.palette.hairline
+      }
+    return ZStack {
+      Circle()
+        .fill(fill)
+        .overlay(Circle().stroke(stroke, lineWidth: isJustCrossed ? 1.8 : 1.2))
+      if isJustCrossed {
+        Image(systemName: "checkmark")
+          .font(.system(size: max(6.5, size * 0.48), weight: .black))
+          .foregroundStyle(theme.palette.inkOnDark)
+      }
+    }
+    .frame(width: size, height: size)
+    .scaleEffect(isJustCrossed ? 1.12 : 1.0)
+    .animation(
+      reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.62),
+      value: isJustCrossed
+    )
+  }
+
+  private func stageCaption(level: Int, isHighlighted: Bool) -> some View {
+    Text(level == 0 ? "START" : "LV \(level)")
+      .font(.system(.caption2, design: .serif, weight: isHighlighted ? .black : .semibold))
+      .monospacedDigit()
+      .foregroundStyle(
+        isHighlighted
+          ? (reward.didLevelUp ? theme.palette.winEmerald : theme.palette.inkPrimary)
+          : theme.palette.inkMuted
+      )
+      .lineLimit(1)
   }
 }
 

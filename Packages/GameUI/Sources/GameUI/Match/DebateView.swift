@@ -272,7 +272,7 @@ public struct DebateView: View {
               onDismiss: { model.dismissRematchEscalationFlash() }
             )
             .padding(.horizontal, 16)
-            .padding(.top, isCompactSE ? 68 : (isRegular ? 104 : 84))
+            .padding(.top, isCompactSE ? 78 : (isRegular ? 104 : 84))
             Spacer(minLength: 0)
           }
           .frame(width: w, height: h)

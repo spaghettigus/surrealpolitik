@@ -219,10 +219,17 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
     _ arguments: [String] = ProcessInfo.processInfo.arguments
   ) -> MatchLaunchConfiguration {
     var seed: UInt64?
-    var stage: String?
-    var preset: String?
-    var tint: String?
-    var chromeOverride: String?
+    #if DEBUG
+      var stage: String?
+      var preset: String?
+      var tint: String?
+      var chromeOverride: String?
+    #else
+      let stage: String? = nil
+      let preset: String? = nil
+      let tint: String? = nil
+      let chromeOverride: String? = nil
+    #endif
 
     var index = 0
     while index < arguments.count {
@@ -231,13 +238,13 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
         seed = UInt64(arguments[index + 1])
         index += 2
         continue
-      } else if arg == "--surrealpolitik-stage", index + 1 < arguments.count {
-        stage = arguments[index + 1]
-        index += 2
-        continue
       }
       #if DEBUG
-        if arg == "--surrealpolitik-arena-preset", index + 1 < arguments.count {
+        if arg == "--surrealpolitik-stage", index + 1 < arguments.count {
+          stage = arguments[index + 1]
+          index += 2
+          continue
+        } else if arg == "--surrealpolitik-arena-preset", index + 1 < arguments.count {
           preset = arguments[index + 1]
           index += 2
           continue

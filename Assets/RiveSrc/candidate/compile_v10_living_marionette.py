@@ -39,8 +39,8 @@ BRASS = "FFCFA042"
 BRASS_DARK = "FF8E6622"
 BRASS_HI = "FFEBD084"
 CRIMSON = "FFB8332A"
-WATER_LIGHT = "FFD9EEF4"
-WATER_MID = "FF82B8CC"
+WATER_LIGHT = "FFC2F0FC"
+WATER_MID = "FF3DAAD4"
 CANARY = "FFE6BC46"
 CANARY_WING = "FFD49E2A"
 STEAM_FILL = "FFF3ECE0"
@@ -404,33 +404,42 @@ def _build_press_card_fx(root, fvm_id, finst_id, vm_props, pose_vals, ids, make_
 def _build_carnation_squirt_fx(root, fvm_id, finst_id, vm_props, pose_vals, ids, make_transition, make_vm_cond, add_double_track) -> tuple[str, str]:
     ab, ab_id, sm_id, ctr = _make_component_artboard(root, "CarnationSquirtFX", 260, 220, 2600, 0, fvm_id, finst_id, ids)
 
-    # Curved graceful parabolic cutout water jet shooting forward (-x in unmirrored Rive -> forward right in mirrored Wardrobe!)
+    # Bold curved parabolic cutout water jet shooting forward (-x in unmirrored Rive -> forward right in mirrored Wardrobe!)
     jet = ET.SubElement(ctr, "Node", {"x": "0.0", "y": "0.0", "scaleX": "0.15", "scaleY": "0.35", "opacity": "0.0", "name": "WaterJet", "id": ids.next()})
     make_poly_shape(
         jet, "JetRim",
         [
-            (0, -4), (-18, -18), (-42, -29), (-68, -32), (-94, -24), (-116, -6),
-            (-104, 5), (-86, -11), (-64, -18), (-40, -16), (-18, -8), (0, 4),
+            (0, -6), (-22, -24), (-52, -39), (-84, -42), (-114, -30), (-138, -6),
+            (-122, 10), (-100, -10), (-74, -20), (-46, -18), (-20, -9), (0, 6),
         ],
         ids, fill=PAPER_RIM,
     )
     make_poly_shape(
         jet, "JetFill",
         [
-            (-2, -2), (-18, -15), (-42, -25), (-68, -28), (-92, -21), (-111, -5),
-            (-102, 2), (-86, -13), (-64, -20), (-40, -18), (-18, -10), (-2, 2),
+            (-2, -3.5), (-22, -20), (-52, -34), (-84, -37), (-110, -26), (-131, -5),
+            (-119, 6), (-100, -13), (-74, -23), (-46, -21), (-20, -11), (-2, 3.5),
         ],
-        ids, fill=WATER_LIGHT, stroke=INK, stroke_w=1.7,
+        ids, fill=WATER_LIGHT, stroke=INK, stroke_w=2.1,
     )
-    make_poly_shape(jet, "JetStreak", [(-14, -11), (-44, -22), (-74, -22), (-98, -10)], ids, closed=False, stroke=WATER_MID, stroke_w=2.1)
+    make_poly_shape(jet, "JetStreak", [(-16, -14), (-52, -29), (-88, -29), (-116, -12)], ids, closed=False, stroke=WATER_MID, stroke_w=2.8)
+    make_poly_shape(jet, "JetHi", [(-24, -18), (-56, -32), (-86, -32)], ids, closed=False, stroke=PAPER_RIM, stroke_w=1.8)
     jet_id = jet.get("id")
 
-    # 4 staggered comic water droplets spraying outward
+    # 5 chunky comic water droplets spraying unmistakably outward in SMUG/VICTORIOUS!
     drop_ids: list[str] = []
-    for idx_d, (dx, dy, dr) in enumerate(((-96.0, -28.0, 7.5), (-118.0, -8.0, 8.5), (-110.0, 14.0, 7.0), (-82.0, -38.0, 6.2))):
+    for idx_d, (dx, dy, dr) in enumerate((
+        (-102.0, -36.0, 10.2),
+        (-132.0, -12.0, 11.8),
+        (-124.0, 18.0, 9.8),
+        (-88.0, -48.0, 8.8),
+        (-146.0, 6.0, 9.2),
+    )):
         dn = ET.SubElement(ctr, "Node", {"x": f"{dx:.1f}", "y": f"{dy:.1f}", "scaleX": "0.4", "scaleY": "0.4", "opacity": "0.0", "name": f"WaterDrop_{idx_d}", "id": ids.next()})
-        make_ellipse_shape(dn, f"DRim_{idx_d}", dr * 2.5, dr * 1.9, ids, fill=PAPER_RIM)
-        make_ellipse_shape(dn, f"DFill_{idx_d}", dr * 1.9, dr * 1.3, ids, fill=WATER_LIGHT, stroke=INK, stroke_w=1.5)
+        make_ellipse_shape(dn, f"DRim_{idx_d}", dr * 2.55, dr * 1.85, ids, fill=PAPER_RIM)
+        make_ellipse_shape(dn, f"DFill_{idx_d}", dr * 2.0, dr * 1.38, ids, fill=WATER_LIGHT, stroke=INK, stroke_w=2.0)
+        make_ellipse_shape(dn, f"DCore_{idx_d}", dr * 1.15, dr * 0.72, ids, x=-dr * 0.2, y=dr * 0.12, fill=WATER_MID)
+        make_ellipse_shape(dn, f"DSpec_{idx_d}", dr * 0.55, dr * 0.35, ids, x=dr * 0.28, y=-dr * 0.22, fill=PAPER_RIM)
         drop_ids.append(dn.get("id"))  # type: ignore[arg-type]
 
     # Tiny antique brass center squirt eyelet pinned onto carnation center

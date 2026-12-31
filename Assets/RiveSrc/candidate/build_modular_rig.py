@@ -4596,20 +4596,56 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
         ):
             sh.set("opacity", "0.68")
 
-    neck_ruff_tuck = {
-        "NeckBack_boar_ruff": ("-4.0", "-120.0", "0.720", "0.740"),
-        "NeckBack_vulture_ruff": ("-6.0", "-120.0", "0.740", "0.740"),
-        "NeckBack_octopus_ruff": ("-6.0", "-120.0", "0.640", "0.640"),
-        "NeckBack_elephant_ruff": ("-6.0", "-122.0", "0.760", "0.760"),
-    }
+    # Mount all 4 hand-inked 1920s gouache species collars cleanly IN FRONT OF the stripped V-neck shirtfronts
+    # inside `NeckwearFrontSolo`, and swap `NeckRuffBackSolo` to the clean collar shadow bridge!
+    neck_front_solo = find_by_name(candidate_ab, "Solo", "NeckwearFrontSolo")
     neck_back_solo = find_by_name(candidate_ab, "Solo", "NeckRuffBackSolo")
-    for ch in list(neck_back_solo):
-        tuck = neck_ruff_tuck.get(ch.get("name", ""))
-        if tuck:
-            ch.set("x", tuck[0])
-            ch.set("y", tuck[1])
-            ch.set("scaleX", tuck[2])
-            ch.set("scaleY", tuck[3])
+    collar_shadow_aid = None
+    for ia in root.iter("ImageAsset"):
+        if ia.get("file") == "assets/collar_shadow_neck.webp":
+            collar_shadow_aid = ia.get("id")
+            break
+    body_tint_prop = find_by_name(cand_vm, "ViewModelPropertyColor", "bodyTint").get("id")
+    body_tint_path = f"{cand_vm_id}-{body_tint_prop}"
+
+    species_ruff_front_specs = {
+        "boar_ruff":     ("assets/boar_neck_ruff.webp",     "-10.0", "-86.0", "0.840", "0.840", [(-74, -44), (0, -68), (74, -44), (62, 32), (0, 68), (-62, 32)]),
+        "vulture_ruff":  ("assets/vulture_neck_ruff.webp",  "-10.0", "-88.0", "0.860", "0.860", [(-82, -38), (0, -72), (82, -38), (68, 46), (0, 74), (-68, 46)]),
+        "octopus_ruff":  ("assets/octopus_neck_ruff.webp",  "-10.0", "-82.0", "0.820", "0.820", [(-78, -42), (0, -70), (78, -42), (56, 42), (0, 76), (-56, 42)]),
+        "elephant_ruff": ("assets/elephant_neck_ruff.webp", "-10.0", "-84.0", "0.880", "0.880", [(-86, -26), (0, -60), (86, -26), (76, 48), (0, 66), (-76, 48)]),
+    }
+    asset_file_to_id = {ia.get("file"): ia.get("id") for ia in root.iter("ImageAsset") if ia.get("file") and ia.get("id")}
+
+    for rid, (afile, rx, ry, rsx, rsy, rpoly) in species_ruff_front_specs.items():
+        nf_node = find_by_name(neck_front_solo, "Node", f"NeckFront_{rid}")
+        # Clear previous children for 100% idempotent double-compile
+        for old_ch in list(nf_node):
+            nf_node.remove(old_ch)
+        nf_node.set("x", rx)
+        nf_node.set("y", ry)
+        nf_node.set("scaleX", rsx)
+        nf_node.set("scaleY", rsy)
+        aid = asset_file_to_id.get(afile)
+        if aid:
+            # Tint shape ON TOP (index 0) -> Image underneath (index 1) in Rive draw order
+            tsh = ET.SubElement(nf_node, "Shape", {"blendModeValue": "color", "opacity": "0.68", "name": f"SlotTint_body_NeckFront_{rid}_0", "id": ids.next()})
+            tpp = ET.SubElement(tsh, "PointsPath", {"isClosed": "true", "isClockwise": "true", "name": "P", "id": ids.next()})
+            for px, py in rpoly:
+                ET.SubElement(tpp, "StraightVertex", {"x": f"{px:.1f}", "y": f"{py:.1f}", "id": ids.next()})
+            tfill = ET.SubElement(tsh, "Fill", {"name": "Fill", "id": ids.next()})
+            tsc = ET.SubElement(tfill, "SolidColor", {"colorValue": "00FFFFFF", "name": "C", "id": ids.next()})
+            ET.SubElement(tsc, "DataBindContext", {"sourcePathIds": body_tint_path, "propertyKey": "37", "id": ids.next()})
+            ET.SubElement(nf_node, "Image", {"assetId": aid, "name": f"NeckFrontImg_{rid}", "id": ids.next()})
+
+        nb_node = find_by_name(neck_back_solo, "Node", f"NeckBack_{rid}")
+        for old_ch in list(nb_node):
+            nb_node.remove(old_ch)
+        nb_node.set("x", "-6.0")
+        nb_node.set("y", "-136.0")
+        nb_node.set("scaleX", "0.920")
+        nb_node.set("scaleY", "0.920")
+        if collar_shadow_aid:
+            ET.SubElement(nb_node, "Image", {"assetId": collar_shadow_aid, "name": f"NeckBridgeImg_{rid}", "id": ids.next()})
 
     outfit_enum = find_by_name(root, "DataEnumCustom", "OutfitKind")
     outfit_val_ids = {

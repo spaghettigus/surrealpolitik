@@ -115,11 +115,11 @@ V10_W2_MOUNT_NODES = {
 
 # Restored on strip_v10_wave2_blocks so double-compile is 100% byte-identical!
 LEGACY_ACCENT_OPACITY_OVERRIDES: dict[str, str] = {
-    "HatTint_top_hat": "0.38",
-    "HatTint_bowler": "0.38",
-    "HatTint_homburg": "0.38",
-    "HatTint_straw_boater": "0.30",
-    "HatTint_opera_plume": "0.34",
+    "HatTint_top_hat": "0.86",
+    "HatTint_bowler": "0.86",
+    "HatTint_homburg": "0.86",
+    "HatTint_straw_boater": "0.00",
+    "HatTint_opera_plume": "0.00",
     "HatTint_gilded_fez": "0.00",
     "HatTint_giant_head_bow": "0.00",
     "HatTint_feather_fascinator": "0.00",
@@ -129,7 +129,7 @@ LEGACY_ACCENT_OPACITY_OVERRIDES: dict[str, str] = {
     "LapelTint_crescent_moon": "0.00",
     "LapelTint_gilded_gavel": "0.00",
     "LapelTint_campaign_rosette": "0.00",
-    "NeckTint_pleated_ascot": "0.24",
+    "NeckTint_pleated_ascot": "0.00",
 }
 
 
@@ -731,10 +731,10 @@ HAT_MATERIAL_MASKS: dict[str, list[list[tuple[float, float]]]] = {
         [(-58, 6), (-54, -36), (-18, -48), (18, -48), (56, -34), (60, 6)],
         [(-86, 16), (-56, 22), (56, 24), (86, 18), (86, 40), (48, 48), (-48, 48), (-86, 38)],
     ],
-    # Protects gleaming antique brass opera glasses & ivory lenses (y: 22..102)!
+    # Protects gleaming antique brass opera glasses (x: -44..6, y: -12..34) & golden embroidery band!
     "Hat_opera_plume": [
-        [(-14, -12), (-2, -74), (36, -100), (62, -92), (58, -46), (26, -10)],
-        [(-54, 4), (-28, -16), (28, -16), (54, 4), (48, 22), (-48, 20)],
+        [(-84, 34), (-64, -22), (-16, -34), (44, -18), (78, 30), (62, 82), (-54, 80)],
+        [(-16, -30), (8, -88), (64, -96), (82, -62), (48, -16)],
     ],
     # Protects golden chevron trim (y > 26) AND hanging gold bullion tassel (x > 42)!
     "Hat_gilded_fez": [
@@ -808,8 +808,7 @@ LAPEL_MATERIAL_MASKS: dict[str, list[list[tuple[float, float]]]] = {
     ],
     # Tints ONLY the woven crimson sash fabric — carves cleanly around gilded starburst medallion & gold tassels!
     "Lapel_presidential_sash": [
-        [(24, -100), (54, -90), (44, -64), (14, -68)],
-        [(10, -56), (2, -16), (-22, 46), (-50, 36), (-24, -24), (-4, -62)],
+        [(28, -104), (72, -88), (52, -16), (16, 26), (-18, 8), (12, -52)],
     ],
     # Protects gleaming pearl-and-brass ascot stickpin down the center (x: -10..10)!
     "NeckFront_pleated_ascot": [
@@ -930,10 +929,10 @@ def _replace_glasses_with_frame_strokes(
         add_stroked_ellipse(1, 44.0, 2.0, 66.0, 66.0, 14.0)
         add_stroked_poly(2, [(-12, 0), (12, 0)], 10.0, closed=False)
     elif glasses_id == "brass_pince_nez":
-        # Thin circular rims + nose bridge ONLY — protects clear ivory lenses AND gold hanging tassel!
-        add_stroked_ellipse(0, -48.0, -18.0, 56.0, 56.0, 7.5)
-        add_stroked_ellipse(1, 38.0, -44.0, 56.0, 56.0, 7.5)
-        add_stroked_poly(2, [(-18, -28), (10, -38)], 6.5, closed=False)
+        # Thin horizontal circular rims + nose bridge ONLY — protects clear ivory lenses AND far-right gold chain!
+        add_stroked_ellipse(0, -52.0, -34.0, 52.0, 44.0, 7.0)
+        add_stroked_ellipse(1, 14.0, -24.0, 52.0, 44.0, 7.0)
+        add_stroked_poly(2, [(-26, -34), (-12, -28)], 6.5, closed=False)
 
 
 def _roll_out_material_protected_tints(

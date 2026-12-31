@@ -546,49 +546,69 @@ def rebuild_vector_looney_eyes_component(
 
             style_lid_bias_y = 0.0
             if st_id == "fleischer_pie":
-                ew, eh = 33.0, 42.0
+                ew, eh = 33.0, 44.0
             elif st_id == "vanity_heavy":
-                ew, eh = 37.0, 31.0
-                style_lid_bias_y = 8.5
+                ew, eh = 39.0, 31.0
+                style_lid_bias_y = 13.0
             elif st_id == "tammany_schemer":
-                ew, eh = (33.0, 39.0) if is_left else (37.0, 28.0)
-                style_lid_bias_y = 0.0 if is_left else 4.5
+                ew, eh = (34.0, 40.0) if is_left else (38.0, 26.0)
+                style_lid_bias_y = 1.5 if is_left else 9.5
             elif st_id == "vaudeville_starlet":
-                ew, eh = 38.0, 38.0
+                ew, eh = 40.0, 40.0
             else:  # unhinged_dada
-                ew, eh = (40.0, 40.0) if is_left else (33.0, 33.0)
+                ew, eh = (44.0, 44.0) if is_left else (29.0, 29.0)
 
             mask_id = ids.next()
 
-            # LAYER 1 (TOP): Fine Etched Ink Rim (`1.9–2.1px`) + Delicate Engraved Lashes
+            # LAYER 1 (TOP): Fine Etched Ink Rim (`1.9–2.1px`) + Distinct 1920s Engraved Lashes & Brows
             if st_id == "vaudeville_starlet":
                 dir_x = -1.0 if is_left else 1.0
                 make_poly_shape(
                     st_node, f"Lash1_{side}_{st_id}",
-                    [(dir_x * 11.5, -15.5), (dir_x * 24.0, -23.0), (dir_x * 16.0, -11.5)],
+                    [(dir_x * 11.0, -16.5), (dir_x * 27.5, -26.5), (dir_x * 17.5, -11.0)],
                     ids, fill=INK, stroke=None,
                 )
                 make_poly_shape(
                     st_node, f"Lash2_{side}_{st_id}",
-                    [(dir_x * 15.5, -8.5), (dir_x * 26.5, -11.5), (dir_x * 17.5, -3.5)],
+                    [(dir_x * 16.0, -9.0), (dir_x * 30.5, -13.0), (dir_x * 18.5, -2.5)],
                     ids, fill=INK, stroke=None,
                 )
                 make_poly_shape(
                     st_node, f"Lash3_{side}_{st_id}",
-                    [(dir_x * 16.0, 1.0), (dir_x * 23.5, 0.5), (dir_x * 16.5, 5.0)],
+                    [(dir_x * 16.5, 1.5), (dir_x * 26.5, 1.0), (dir_x * 17.5, 6.5)],
+                    ids, fill=INK, stroke=None,
+                )
+                make_poly_shape(
+                    st_node, f"LowerLash_{side}_{st_id}",
+                    [(dir_x * 10.0, 17.5), (dir_x * 16.5, 23.0), (dir_x * 14.5, 16.0)],
                     ids, fill=INK, stroke=None,
                 )
                 make_poly_shape(
                     st_node, f"StarLiner_{side}",
-                    [(-18.0, -6.0), (-9.5, -18.0), (9.5, -18.0), (18.0, -6.0)],
-                    ids, closed=False, stroke=INK, stroke_w=2.8,
+                    [(-19.5, -6.5), (-10.0, -19.5), (10.0, -19.5), (19.5, -6.5)],
+                    ids, closed=False, stroke=INK, stroke_w=3.2,
                 )
             elif st_id == "vanity_heavy":
+                dir_x = -1.0 if is_left else 1.0
                 make_poly_shape(
                     st_node, f"NoirLiner_{side}",
-                    [(-19.5, -2.5), (-10.0, -14.8), (10.0, -14.8), (19.5, -2.5)],
-                    ids, closed=False, stroke=INK, stroke_w=3.0,
+                    [(-20.5, -1.5), (-10.5, -14.8), (10.5, -14.8), (20.5, -1.5)],
+                    ids, closed=False, stroke=INK, stroke_w=3.4,
                 )
+                make_poly_shape(
+                    st_node, f"NoirWing_{side}",
+                    [(dir_x * 18.0, -3.0), (dir_x * 26.0, -7.5), (dir_x * 19.5, 0.5)],
+                    ids, fill=INK, stroke=None,
+                )
+                make_poly_shape(
+                    st_node, f"NoirBag_{side}",
+                    [(-13.5, 17.5), (0.0, 21.0), (13.5, 17.5)],
+                    ids, closed=False, stroke=INK, stroke_w=1.5, opacity=0.72,
+                )
+            elif st_id == "tammany_schemer":
+                # Sharp slanted Tammany schemer brow crease right above each eye!
+                brow_pts = [(-18.0, -18.5), (0.0, -22.5), (18.0, -16.0)] if is_left else [(-19.5, -11.5), (0.0, -15.0), (19.5, -19.5)]
+                make_poly_shape(st_node, f"SchemerBrow_{side}", brow_pts, ids, closed=False, stroke=INK, stroke_w=3.0)
 
             make_ellipse_shape(st_node, f"Rim_{side}_{st_id}", ew, eh, ids, fill=None, stroke=INK, stroke_w=2.0)
 
@@ -637,26 +657,28 @@ def rebuild_vector_looney_eyes_component(
                 pupil_pose_r_ids.append(ppose.get("id"))  # type: ignore[arg-type]
 
             if st_id == "fleischer_pie":
-                make_poly_shape(ppose, f"PiePupil_{side}", _pie_cut_pupil_pts(9.2, -34.0, 27.0), ids, fill=INK, stroke=None, clip_source_id=mask_id)
+                make_poly_shape(ppose, f"PiePupil_{side}", _pie_cut_pupil_pts(10.6, -34.0, 29.0), ids, fill=INK, stroke=None, clip_source_id=mask_id)
             elif st_id == "vanity_heavy":
-                make_ellipse_shape(ppose, f"NoirHi_{side}", 4.0, 4.0, ids, x=-3.0, y=-3.0, fill=PAPER, stroke=None, clip_source_id=mask_id)
-                make_ellipse_shape(ppose, f"NoirCore_{side}", 9.2, 9.2, ids, fill=INK, stroke=None, clip_source_id=mask_id)
-                make_ellipse_shape(ppose, f"NoirIris_{side}", 16.5, 16.5, ids, fill=IRIS_NOIR, stroke=INK, stroke_w=1.4, clip_source_id=mask_id)
+                make_ellipse_shape(ppose, f"NoirHi_{side}", 4.2, 4.2, ids, x=-3.0, y=-2.5, fill=PAPER, stroke=None, clip_source_id=mask_id)
+                make_ellipse_shape(ppose, f"NoirCore_{side}", 9.6, 9.6, ids, y=1.5, fill=INK, stroke=None, clip_source_id=mask_id)
+                make_ellipse_shape(ppose, f"NoirIris_{side}", 17.5, 17.5, ids, y=1.5, fill=IRIS_NOIR, stroke=INK, stroke_w=1.5, clip_source_id=mask_id)
             elif st_id == "tammany_schemer":
-                pr = 9.5 if is_left else 7.0
-                make_ellipse_shape(ppose, f"RanHi_{side}", 3.4, 3.4, ids, x=-2.2, y=-2.2, fill=PAPER, stroke=None, clip_source_id=mask_id)
+                pr = 10.2 if is_left else 6.8
+                make_ellipse_shape(ppose, f"RanHi_{side}", 3.6, 3.6, ids, x=-2.2, y=-2.2, fill=PAPER, stroke=None, clip_source_id=mask_id)
                 make_ellipse_shape(ppose, f"RanCore_{side}", pr, pr, ids, fill=INK, stroke=None, clip_source_id=mask_id)
-                make_ellipse_shape(ppose, f"RanRing_{side}", pr + 6.8, pr + 6.8, ids, fill=None, stroke=INK, stroke_w=1.4, clip_source_id=mask_id)
+                make_ellipse_shape(ppose, f"RanRing_{side}", pr + 7.5, pr + 7.5, ids, fill=None, stroke=INK, stroke_w=1.6, clip_source_id=mask_id)
             elif st_id == "vaudeville_starlet":
-                make_ellipse_shape(ppose, f"StarHi2_{side}", 3.0, 3.0, ids, x=3.2, y=3.0, fill=PAPER, stroke=None, clip_source_id=mask_id)
-                make_ellipse_shape(ppose, f"StarHi1_{side}", 5.4, 5.4, ids, x=-3.6, y=-4.0, fill=PAPER, stroke=None, clip_source_id=mask_id)
-                make_ellipse_shape(ppose, f"StarCore_{side}", 10.8, 10.8, ids, fill=INK, stroke=None, clip_source_id=mask_id)
-                make_ellipse_shape(ppose, f"StarIris_{side}", 18.2, 18.2, ids, fill=IRIS_STAR, stroke=INK, stroke_w=1.5, clip_source_id=mask_id)
+                make_ellipse_shape(ppose, f"StarHi2_{side}", 3.6, 3.6, ids, x=3.6, y=3.4, fill=PAPER, stroke=None, clip_source_id=mask_id)
+                make_ellipse_shape(ppose, f"StarHi1_{side}", 6.4, 6.4, ids, x=-3.8, y=-4.4, fill=PAPER, stroke=None, clip_source_id=mask_id)
+                make_ellipse_shape(ppose, f"StarCore_{side}", 11.8, 11.8, ids, fill=INK, stroke=None, clip_source_id=mask_id)
+                make_ellipse_shape(ppose, f"StarIris_{side}", 20.5, 20.5, ids, fill=IRIS_STAR, stroke=INK, stroke_w=1.6, clip_source_id=mask_id)
             else:  # unhinged_dada
-                ox, oy = (-1.5, -1.5) if is_left else (2.0, 1.5)
-                make_ellipse_shape(ppose, f"DadaDot_{side}", 6.4, 6.4, ids, x=ox, y=oy, fill=INK, stroke=None, clip_source_id=mask_id)
-                make_ellipse_shape(ppose, f"DadaR1_{side}", 14.5, 14.5, ids, x=ox * 0.6, y=oy * 0.6, fill=None, stroke=INK, stroke_w=1.6, clip_source_id=mask_id)
-                make_ellipse_shape(ppose, f"DadaR2_{side}", 22.8, 22.8, ids, x=0.0, y=0.0, fill=None, stroke=INK, stroke_w=1.4, clip_source_id=mask_id)
+                ox, oy = (-2.4, -2.0) if is_left else (2.6, 1.8)
+                make_ellipse_shape(ppose, f"DadaDot_{side}", 7.0, 7.0, ids, x=ox, y=oy, fill=INK, stroke=None, clip_source_id=mask_id)
+                make_ellipse_shape(ppose, f"DadaR1_{side}", 15.5, 15.5, ids, x=ox * 0.5, y=oy * 0.5, fill=None, stroke=INK, stroke_w=1.9, clip_source_id=mask_id)
+                make_ellipse_shape(ppose, f"DadaR2_{side}", 24.5, 24.5, ids, x=0.0, y=0.0, fill=None, stroke=INK, stroke_w=1.7, clip_source_id=mask_id)
+                if is_left:
+                    make_ellipse_shape(ppose, f"DadaR3_{side}", 33.5, 33.5, ids, x=0.0, y=0.0, fill=None, stroke=INK, stroke_w=1.4, clip_source_id=mask_id)
 
             # LAYER 8: Warm Archival Broadsheet Sclera Fill
             make_rect_shape(st_node, f"ScleraTopShadow_{side}_{st_id}", ew + 6.0, 13.0, ids, y=-(eh * 0.5) + 3.0, fill=PAPER_SHADE, stroke=None, clip_source_id=mask_id)
@@ -1274,6 +1296,7 @@ def build_vector_mouth_rig(
     gold_glint_ids: list[str] = []
     tentacle_l_ids: list[str] = []
     tentacle_r_ids: list[str] = []
+    jaw_cutout_vis_ids: list[str] = []
 
     tint_bind = f"{cand_vm_id}-{mouth_tint_prop_id}"
     shade_bind = f"{cand_vm_id}-{mouth_shade_prop_id}"
@@ -1303,26 +1326,23 @@ def build_vector_mouth_rig(
         hatch_lines: list[tuple[float, float, float, float]],
         with_tint: bool = True,
     ) -> None:
-        """Builds a tactile Terry-Gilliam hinged paper cutout chin-flap with copperplate crosshatching,
-        clipped archival paper grain, Option A 2px scissor-cut rim, and layered physical cast shadow!"""
+        """Builds a tactile Terry-Gilliam hinged paper cutout chin-flap tucked cleanly at opacity=0
+        in IDLE/SMUG and snapping visibly to 1.0 whenever the hinged jaw opens!"""
+        flap_grp = ET.SubElement(parent, "Node", {"opacity": "0.0", "name": f"{name}_FlapGroup", "id": ids.next()})
+        jaw_cutout_vis_ids.append(flap_grp.get("id"))  # type: ignore[arg-type]
         mask_id = ids.next()
         if with_tint:
-            add_tint_overlay(parent, f"Tint{name}", chin_pts)
-        # 1. Fine 1920s copperplate underside crosshatch lines
+            add_tint_overlay(flap_grp, f"Tint{name}", chin_pts)
         for idx_h, (hx0, hy0, hx1, hy1) in enumerate(hatch_lines):
-            make_poly_shape(parent, f"{name}_Hatch{idx_h}", [(hx0, hy0), (hx1, hy1)], ids, closed=False, stroke=INK, stroke_w=1.05)
-        # 2. Clipped archival newsprint paper grain across the hinged chin flap!
+            make_poly_shape(flap_grp, f"{name}_Hatch{idx_h}", [(hx0, hy0), (hx1, hy1)], ids, closed=False, stroke=INK, stroke_w=1.05)
         cx = sum(p[0] for p in chin_pts) / len(chin_pts)
         cy = sum(p[1] for p in chin_pts) / len(chin_pts)
-        make_clipped_paper_grain(parent, f"{name}_Grain", paper_asset_id, mask_id, ids, scale=0.52, opacity=0.42, x=cx, y=cy)
-        # 3. Main engraved chin-flap body + fine etched outline
-        make_poly_shape(parent, f"{name}_Body", chin_pts, ids, corner_radius=2.6, fill=fill_col, stroke=INK, stroke_w=1.9)
-        # 4. Option A 2px faceted hand-cut paper border + layered paper cast shadow underneath!
+        make_clipped_paper_grain(flap_grp, f"{name}_Grain", paper_asset_id, mask_id, ids, scale=0.52, opacity=0.42, x=cx, y=cy)
+        make_poly_shape(flap_grp, f"{name}_Body", chin_pts, ids, corner_radius=2.6, fill=fill_col, stroke=INK, stroke_w=1.9)
         rim_pts = expand_pts(chin_pts, 2.4)
-        make_poly_shape(parent, f"{name}_PaperRim", rim_pts, ids, corner_radius=1.4, fill=PAPER, stroke=SCRAP_EDGE, stroke_w=0.95)
-        make_poly_shape(parent, f"{name}_CastShadow", rim_pts, ids, x=2.2, y=3.2, corner_radius=1.4, fill="5C1C1713", stroke=None)
-        # 5. Unpainted mask source for paper grain clip
-        cmask = ET.SubElement(parent, "Shape", {"x": "0.0", "y": "0.0", "name": f"{name}_Mask", "id": mask_id})
+        make_poly_shape(flap_grp, f"{name}_PaperRim", rim_pts, ids, corner_radius=1.4, fill=PAPER, stroke=SCRAP_EDGE, stroke_w=0.95)
+        make_poly_shape(flap_grp, f"{name}_CastShadow", rim_pts, ids, x=2.2, y=3.2, corner_radius=1.4, fill="5C1C1713", stroke=None)
+        cmask = ET.SubElement(flap_grp, "Shape", {"x": "0.0", "y": "0.0", "name": f"{name}_Mask", "id": mask_id})
         cpp = ET.SubElement(cmask, "PointsPath", {"isClosed": "true", "isClockwise": "true", "name": "P", "id": ids.next()})
         for px, py in chin_pts:
             ET.SubElement(cpp, "StraightVertex", {"x": f"{px:.2f}", "y": f"{py:.2f}", "radius": "2.60", "id": ids.next()})
@@ -1351,97 +1371,102 @@ def build_vector_mouth_rig(
         if mid not in ("octopus_tentacles", "cigar_smirk"):
             rest_teeth_ids.append(body.get("id"))  # type: ignore[arg-type]
 
-        # 0. ANTIQUE BRASS JAW-HINGE BRAD (pins the hinged lower paper cutout jaw back on the lower cheek/jaw hinge at x=+38.5, y=+4.0, clear of lips & teeth!)
+        # 0. ANTIQUE BRASS JAW-HINGE BRAD (hidden smoothly at opacity=0 in IDLE/SMUG; pops to 1.0 when hinged jaw swings open!)
         if mid != "octopus_tentacles":
-            make_brass_brad(body, f"JawPin_{mid}", ids, diameter=9.2, x=38.5, y=4.0, rotation=-0.28)
+            jaw_pin_wrap = ET.SubElement(body, "Node", {"opacity": "0.0", "name": f"JawPinVis_{mid}", "id": ids.next()})
+            jaw_cutout_vis_ids.append(jaw_pin_wrap.get("id"))  # type: ignore[arg-type]
+            make_brass_brad(jaw_pin_wrap, f"JawPin_{mid}", ids, diameter=9.2, x=38.5, y=4.0, rotation=-0.28)
 
-        # 1. FRONT PROPS (Cigar + Cutout Billowing Smoke Puffs, Gold Sparkle, Lush Octopus Tentacles)
+        # 1. FRONT PROPS (Bolder Cigar + Smoke, Larger 24k Gold Sparkle, Expressive Curled Downward Octopus Tentacles)
         if mid == "cigar_smirk":
-            for idx_s, (sx, sy, sr) in enumerate(((-46.0, -14.0, 7.5), (-52.0, -30.0, 10.2), (-43.0, -48.0, 12.2))):
-                smk = ET.SubElement(body, "Node", {"x": f"{sx:.1f}", "y": f"{sy:.1f}", "scaleX": "0.85", "scaleY": "0.85", "opacity": "0.78", "name": f"V9Smoke_{idx_s}", "id": ids.next()})
+            for idx_s, (sx, sy, sr) in enumerate(((-52.0, -14.0, 8.8), (-59.0, -32.0, 11.4), (-48.0, -52.0, 13.5))):
+                smk = ET.SubElement(body, "Node", {"x": f"{sx:.1f}", "y": f"{sy:.1f}", "scaleX": "0.88", "scaleY": "0.88", "opacity": "0.84", "name": f"V9Smoke_{idx_s}", "id": ids.next()})
                 smoke_puff_ids.append(smk.get("id"))  # type: ignore[arg-type]
-                # Crosshatched 1920s cutout cigar smoke puff + Option A 2px paper border + shadow
-                make_poly_shape(smk, f"SmkHatchA_{idx_s}", [(-sr * 0.45, sr * 0.20), (sr * 0.15, -sr * 0.15)], ids, closed=False, stroke=INK, stroke_w=0.95)
-                make_poly_shape(smk, f"SmkHatchB_{idx_s}", [(-sr * 0.15, sr * 0.35), (sr * 0.45, sr * 0.02)], ids, closed=False, stroke=INK, stroke_w=0.95)
-                make_ellipse_shape(smk, f"SmkBlobA_{idx_s}", sr * 2.0, sr * 1.38, ids, fill=PAPER, stroke=INK, stroke_w=1.35)
-                make_ellipse_shape(smk, f"SmkBlobB_{idx_s}", sr * 1.3, sr * 1.02, ids, x=sr * 0.55, y=-sr * 0.28, fill=PAPER, stroke=INK, stroke_w=1.15)
-                make_ellipse_shape(smk, f"SmkRim_{idx_s}", sr * 2.32, sr * 1.68, ids, fill=RANSOM_SCRAP, stroke=SCRAP_EDGE, stroke_w=0.85)
-                make_ellipse_shape(smk, f"SmkShd_{idx_s}", sr * 2.32, sr * 1.68, ids, x=1.6, y=2.2, fill="441C1713", stroke=None)
+                make_poly_shape(smk, f"SmkHatchA_{idx_s}", [(-sr * 0.45, sr * 0.20), (sr * 0.15, -sr * 0.15)], ids, closed=False, stroke=INK, stroke_w=1.05)
+                make_poly_shape(smk, f"SmkHatchB_{idx_s}", [(-sr * 0.15, sr * 0.35), (sr * 0.45, sr * 0.02)], ids, closed=False, stroke=INK, stroke_w=1.05)
+                make_ellipse_shape(smk, f"SmkBlobA_{idx_s}", sr * 2.05, sr * 1.42, ids, fill=PAPER, stroke=INK, stroke_w=1.45)
+                make_ellipse_shape(smk, f"SmkBlobB_{idx_s}", sr * 1.35, sr * 1.05, ids, x=sr * 0.55, y=-sr * 0.28, fill=PAPER, stroke=INK, stroke_w=1.2)
+                make_ellipse_shape(smk, f"SmkRim_{idx_s}", sr * 2.38, sr * 1.72, ids, fill=RANSOM_SCRAP, stroke=SCRAP_EDGE, stroke_w=0.9)
+                make_ellipse_shape(smk, f"SmkShd_{idx_s}", sr * 2.38, sr * 1.72, ids, x=1.6, y=2.2, fill="441C1713", stroke=None)
 
-            cigar_nd = ET.SubElement(body, "Node", {"x": "-14.0", "y": "2.0", "rotation": "0.14", "name": "V9CigarPivot", "id": ids.next()})
+            cigar_nd = ET.SubElement(body, "Node", {"x": "-14.0", "y": "2.5", "rotation": "0.16", "name": "V9CigarPivot", "id": ids.next()})
             cigar_bob_ids.append(cigar_nd.get("id"))  # type: ignore[arg-type]
-            make_ellipse_shape(cigar_nd, "CigarEmber", 6.2, 9.8, ids, x=-34.0, y=0.0, fill=CIGAR_GLOW, stroke=INK, stroke_w=1.5)
-            make_rect_shape(cigar_nd, "CigarAsh", 7.2, 10.8, ids, x=-29.5, y=0.0, radius=1.8, fill=CIGAR_ASH, stroke=INK, stroke_w=1.6)
-            make_rect_shape(cigar_nd, "CigarBandGold", 5.5, 11.8, ids, x=-12.0, y=0.0, fill=GOLD, stroke=INK, stroke_w=1.3)
-            make_rect_shape(cigar_nd, "CigarBandRed", 8.5, 11.4, ids, x=-12.0, y=0.0, fill=CIGAR_BAND, stroke=INK, stroke_w=1.5)
+            make_ellipse_shape(cigar_nd, "CigarEmber", 7.8, 12.2, ids, x=-40.0, y=0.0, fill=CIGAR_GLOW, stroke=INK, stroke_w=1.6)
+            make_rect_shape(cigar_nd, "CigarAsh", 8.8, 13.0, ids, x=-34.5, y=0.0, radius=2.0, fill=CIGAR_ASH, stroke=INK, stroke_w=1.7)
+            make_rect_shape(cigar_nd, "CigarBandGold", 6.5, 14.2, ids, x=-13.5, y=0.0, fill=GOLD, stroke=INK, stroke_w=1.4)
+            make_rect_shape(cigar_nd, "CigarBandRed", 10.5, 13.6, ids, x=-13.5, y=0.0, fill=CIGAR_BAND, stroke=INK, stroke_w=1.6)
             make_poly_shape(
                 cigar_nd, "CigarLeaf",
-                [(6.0, -4.5), (-27.0, -5.8), (-27.0, 5.8), (6.0, 4.5)],
-                ids, corner_radius=2.0, fill=CIGAR_BODY, stroke=INK, stroke_w=1.9,
+                [(8.0, -5.5), (-32.0, -7.2), (-32.0, 7.2), (8.0, 5.5)],
+                ids, corner_radius=2.2, fill=CIGAR_BODY, stroke=INK, stroke_w=2.1,
             )
 
         elif mid == "gold_smirk":
-            glint = ET.SubElement(body, "Node", {"x": "4.0", "y": "-4.0", "scaleX": "0.90", "scaleY": "0.90", "name": "V9GoldGlint", "id": ids.next()})
+            glint = ET.SubElement(body, "Node", {"x": "9.0", "y": "-5.5", "scaleX": "1.05", "scaleY": "1.05", "name": "V9GoldGlint", "id": ids.next()})
             gold_glint_ids.append(glint.get("id"))  # type: ignore[arg-type]
-            make_star_shape(glint, "GoldStar", 15.0, 4, 0.24, ids, fill=GOLD_HI, stroke=INK, stroke_w=1.1)
+            make_star_shape(glint, "GoldStar", 20.0, 4, 0.22, ids, fill=GOLD_HI, stroke=INK, stroke_w=1.2)
 
         elif mid == "octopus_tentacles":
-            tl = ET.SubElement(body, "Node", {"x": "-8.0", "y": "-10.0", "rotation": "0.0", "name": "V9TentacleL", "id": ids.next()})
-            tr = ET.SubElement(body, "Node", {"x": "8.0", "y": "-10.0", "rotation": "0.0", "name": "V9TentacleR", "id": ids.next()})
+            # Lush Victorian cephalopod tentacle whiskers curling boldly outward & downward (never crowding nose!)
+            tl = ET.SubElement(body, "Node", {"x": "-6.0", "y": "-2.0", "rotation": "0.0", "name": "V9TentacleL", "id": ids.next()})
+            tr = ET.SubElement(body, "Node", {"x": "6.0", "y": "-2.0", "rotation": "0.0", "name": "V9TentacleR", "id": ids.next()})
             tentacle_l_ids.append(tl.get("id"))  # type: ignore[arg-type]
             tentacle_r_ids.append(tr.get("id"))  # type: ignore[arg-type]
             tl_pts = [
-                (6.0, -6.0), (-8.0, -9.5), (-22.0, -5.0), (-33.0, -14.0),
-                (-38.0, -24.0), (-29.0, -26.0), (-26.0, -16.0), (-18.0, -12.0),
-                (-10.0, 4.0), (5.0, 5.0),
+                (4.0, -4.0), (-10.0, -2.0), (-26.0, 6.0), (-36.0, 18.0),
+                (-42.0, 10.0), (-34.0, 4.0), (-28.0, 14.0), (-18.0, 20.0),
+                (-6.0, 10.0), (4.0, 7.0),
             ]
             add_tint_overlay(tl, "TintTentL", tl_pts)
-            for sx, sy, sr in ((-8.0, 1.5, 4.6), (-16.5, -1.5, 4.0), (-24.0, -7.5, 3.4)):
-                make_ellipse_shape(tl, f"SuckL_{int(abs(sx))}", sr, sr * 0.78, ids, x=sx, y=sy, fill=TENTACLE_DOT, stroke=INK, stroke_w=1.1)
-            make_poly_shape(tl, "TentacleLShape", tl_pts, ids, corner_radius=3.5, fill=TENTACLE, stroke=INK, stroke_w=2.0)
+            for sx, sy, sr in ((-10.0, 8.5, 5.2), (-20.0, 14.5, 4.5), (-30.0, 17.0, 3.8)):
+                make_ellipse_shape(tl, f"SuckL_{int(abs(sx))}", sr, sr * 0.80, ids, x=sx, y=sy, fill=TENTACLE_DOT, stroke=INK, stroke_w=1.2)
+            make_poly_shape(tl, "TentacleLShape", tl_pts, ids, corner_radius=3.8, fill=TENTACLE, stroke=INK, stroke_w=2.1)
 
             tr_pts = [(-x, y) for (x, y) in tl_pts]
             add_tint_overlay(tr, "TintTentR", tr_pts)
-            for sx, sy, sr in ((8.0, 1.5, 4.6), (16.5, -1.5, 4.0), (24.0, -7.5, 3.4)):
-                make_ellipse_shape(tr, f"SuckR_{int(sx)}", sr, sr * 0.78, ids, x=sx, y=sy, fill=TENTACLE_DOT, stroke=INK, stroke_w=1.1)
-            make_poly_shape(tr, "TentacleRShape", tr_pts, ids, corner_radius=3.5, fill=TENTACLE, stroke=INK, stroke_w=2.0)
+            for sx, sy, sr in ((10.0, 8.5, 5.2), (20.0, 14.5, 4.5), (30.0, 17.0, 3.8)):
+                make_ellipse_shape(tr, f"SuckR_{int(sx)}", sr, sr * 0.80, ids, x=sx, y=sy, fill=TENTACLE_DOT, stroke=INK, stroke_w=1.2)
+            make_poly_shape(tr, "TentacleRShape", tr_pts, ids, corner_radius=3.8, fill=TENTACLE, stroke=INK, stroke_w=2.1)
 
-        # 2. FINE-ETCHED CURVED UPPER LIP / UPPER TEETH
+        # 2. DISTINCT 1920s IDLE MOUTH SILHOUETTES
         if mid == "magnate_grin":
-            make_poly_shape(body, "DimpleL", [(-28.0, -11.5), (-32.0, -6.5), (-28.0, -2.0)], ids, closed=False, stroke=INK, stroke_w=1.7)
-            make_poly_shape(body, "DimpleR", [(28.0, -11.5), (32.0, -6.5), (28.0, -2.0)], ids, closed=False, stroke=INK, stroke_w=1.7)
-            ut_pts = _smile_band_pts(26.0, -4.5, -10.0, 4.2, -5.2, steps=8)
-            for tx in (-16.0, -8.0, 0.0, 8.0, 16.0):
-                t = tx / 26.0
+            make_poly_shape(body, "DimpleL", [(-30.0, -12.0), (-34.5, -6.5), (-30.0, -1.5)], ids, closed=False, stroke=INK, stroke_w=1.9)
+            make_poly_shape(body, "DimpleR", [(30.0, -12.0), (34.5, -6.5), (30.0, -1.5)], ids, closed=False, stroke=INK, stroke_w=1.9)
+            ut_pts = _smile_band_pts(28.5, -4.5, -11.0, 4.8, -5.5, steps=8)
+            for tx in (-18.0, -9.0, 0.0, 9.0, 18.0):
+                t = tx / 28.5
                 c = t * t
-                ty = -4.5 + (-10.0 - (-4.5)) * c
-                by = 4.2 + (-5.2 - 4.2) * c
-                make_poly_shape(body, f"UTLine_{int(tx)}", [(tx, ty + 0.8), (tx, by - 0.8)], ids, closed=False, stroke=INK, stroke_w=1.1)
-            make_poly_shape(body, "UpperTeeth_magnate", ut_pts, ids, corner_radius=2.0, fill=PAPER, stroke=INK, stroke_w=1.9)
+                ty = -4.5 + (-11.0 - (-4.5)) * c
+                by = 4.8 + (-5.5 - 4.8) * c
+                make_poly_shape(body, f"UTLine_{int(tx)}", [(tx, ty + 0.8), (tx, by - 0.8)], ids, closed=False, stroke=INK, stroke_w=1.2)
+            make_poly_shape(body, "UpperTeeth_magnate", ut_pts, ids, corner_radius=2.0, fill=PAPER, stroke=INK, stroke_w=2.0)
         elif mid == "gold_smirk":
-            make_poly_shape(body, "SmirkDimpleR", [(24.5, -14.0), (28.5, -9.5), (25.5, -5.0)], ids, closed=False, stroke=INK, stroke_w=1.7)
-            make_poly_shape(body, "GoldTooth", [(0.0, -6.2), (8.5, -7.8), (8.0, 0.8), (-0.5, 2.0)], ids, corner_radius=1.5, fill=GOLD, stroke=INK, stroke_w=1.5)
+            make_poly_shape(body, "SmirkDimpleR", [(25.5, -16.5), (30.5, -11.0), (26.5, -5.5)], ids, closed=False, stroke=INK, stroke_w=1.9)
+            # Prominent oversized burnished 24k gold tooth with bright specular glint slash!
+            make_poly_shape(body, "GoldToothHi", [(4.0, -6.5), (7.5, -7.2), (6.8, 0.8), (3.5, 1.4)], ids, fill=GOLD_HI, stroke=None)
+            make_poly_shape(body, "GoldTooth", [(1.0, -7.8), (12.0, -9.8), (11.2, 2.5), (0.2, 3.8)], ids, corner_radius=1.6, fill=GOLD, stroke=INK, stroke_w=1.8)
             ut_pts = [
-                (-22.5, 0.5), (-11.0, -2.5), (2.0, -5.8), (14.0, -8.8), (24.0, -12.0),
-                (21.5, -3.5), (11.0, 0.8), (-2.0, 3.2), (-14.0, 3.2), (-21.5, 1.8),
+                (-23.0, 2.5), (-11.0, -1.5), (2.0, -6.5), (15.0, -10.5), (25.5, -14.5),
+                (22.5, -4.0), (11.5, 1.5), (-2.0, 4.2), (-14.0, 4.5), (-22.0, 3.2),
             ]
-            for (tx, ty0, ty1) in ((-11.0, -1.8, 2.8), (-1.5, -5.0, 2.5), (10.5, -7.5, 0.4)):
-                make_poly_shape(body, f"GUTLine_{int(tx)}", [(tx, ty0), (tx, ty1)], ids, closed=False, stroke=INK, stroke_w=1.1)
-            make_poly_shape(body, "UpperTeeth_gold", ut_pts, ids, corner_radius=2.2, fill=PAPER, stroke=INK, stroke_w=1.9)
+            for (tx, ty0, ty1) in ((-11.0, -0.8, 4.0), (-0.5, -5.5, 3.8), (13.0, -9.0, 0.4)):
+                make_poly_shape(body, f"GUTLine_{int(tx)}", [(tx, ty0), (tx, ty1)], ids, closed=False, stroke=INK, stroke_w=1.2)
+            make_poly_shape(body, "UpperTeeth_gold", ut_pts, ids, corner_radius=2.2, fill=PAPER, stroke=INK, stroke_w=2.0)
         elif mid == "donkey_buck":
-            make_poly_shape(body, "BuckSplit", [(0.0, -9.2), (0.0, 7.6)], ids, closed=False, stroke=INK, stroke_w=1.5)
+            # Bold unmistakable twin oversized rectangular buck teeth!
+            make_poly_shape(body, "BuckSplit", [(0.0, -9.5), (0.0, 11.8)], ids, closed=False, stroke=INK, stroke_w=1.9)
             make_poly_shape(
                 body, "BuckTeeth",
-                [(-14.0, -9.2), (14.0, -9.2), (12.5, 7.2), (0.5, 8.6), (-12.5, 7.2)],
-                ids, corner_radius=3.0, fill=PAPER, stroke=INK, stroke_w=2.0,
+                [(-16.5, -9.5), (16.5, -9.5), (15.0, 11.5), (1.0, 13.0), (-15.0, 11.5)],
+                ids, corner_radius=3.2, fill=PAPER, stroke=INK, stroke_w=2.2,
             )
             make_poly_shape(
                 body, "BuckUpperLip",
-                [(-25.0, -3.5), (-13.5, -11.0), (0.0, -10.0), (13.5, -11.0), (25.0, -3.5)],
-                ids, closed=False, stroke=INK, stroke_w=2.4,
+                [(-27.0, -2.5), (-14.5, -11.5), (0.0, -10.2), (14.5, -11.5), (27.0, -2.5)],
+                ids, closed=False, stroke=INK, stroke_w=2.6,
             )
         elif mid == "cigar_smirk":
-            make_poly_shape(body, "CigarDimpleR", [(22.5, -11.5), (26.5, -7.0), (23.0, -2.5)], ids, closed=False, stroke=INK, stroke_w=1.7)
+            make_poly_shape(body, "CigarDimpleR", [(22.5, -12.0), (26.5, -7.5), (23.0, -3.0)], ids, closed=False, stroke=INK, stroke_w=1.8)
             ut_pts = [
                 (-21.5, -1.5), (-8.0, -3.5), (8.0, -6.2), (22.0, -10.0),
                 (19.5, -2.0), (7.0, 1.8), (-8.0, 2.8), (-19.5, 1.8),
@@ -1452,11 +1477,11 @@ def build_vector_mouth_rig(
         elif mid == "boar_tusks":
             make_poly_shape(
                 body, "BoarUpperArch",
-                [(-27.0, -2.0), (-13.5, -9.0), (0.0, -8.2), (13.5, -9.0), (27.0, -2.0)],
-                ids, closed=False, stroke=INK, stroke_w=2.4,
+                [(-28.5, -1.5), (-14.5, -9.5), (0.0, -8.5), (14.5, -9.5), (28.5, -1.5)],
+                ids, closed=False, stroke=INK, stroke_w=2.6,
             )
         elif mid == "octopus_tentacles":
-            make_ellipse_shape(body, "OctoMouthRim", 17.0, 13.0, ids, y=5.0, fill=None, stroke=INK, stroke_w=1.9)
+            make_ellipse_shape(body, "OctoMouthRim", 17.5, 13.5, ids, y=5.5, fill=None, stroke=INK, stroke_w=2.0)
 
         # 3. HINGED TERRY-GILLIAM LOWER JAW CUTOUT FLAP (pivots directly around the brass cheek brad at x=+38.5, y=+4.0!)
         if mid == "octopus_tentacles":
@@ -1471,14 +1496,14 @@ def build_vector_mouth_rig(
             jaw_hinge_ids.append(lower_jaw.get("id"))  # type: ignore[arg-type]
 
             if mid == "boar_tusks":
-                tusk_l = shift_pts([(-17.0, 4.0), (-30.0, -3.0), (-37.0, -20.0), (-31.0, -28.0), (-25.0, -13.0), (-14.0, -1.0)], -HINGE_X, DY_SHIFT)
-                tusk_r = shift_pts([(17.0, 4.0), (30.0, -3.0), (37.0, -20.0), (31.0, -28.0), (25.0, -13.0), (14.0, -1.0)], -HINGE_X, DY_SHIFT)
-                make_poly_shape(lower_jaw, "TuskL", tusk_l, ids, corner_radius=2.2, fill=PAPER, stroke=INK, stroke_w=1.9)
-                make_poly_shape(lower_jaw, "TuskR", tusk_r, ids, corner_radius=2.2, fill=PAPER, stroke=INK, stroke_w=1.9)
-                lt_pts = shift_pts(_smile_band_pts(20.0, 1.5, -2.0, 8.8, 3.8, steps=6), -HINGE_X, DY_SHIFT)
-                for tx in (-9.0, 0.0, 9.0):
-                    make_poly_shape(lower_jaw, f"BLT_{int(tx)}", [(tx - HINGE_X, 1.8 + DY_SHIFT), (tx - HINGE_X, 7.8 + DY_SHIFT)], ids, closed=False, stroke=INK, stroke_w=1.2)
-                make_poly_shape(lower_jaw, "BoarLowerTeeth", lt_pts, ids, corner_radius=2.0, fill=PAPER, stroke=INK, stroke_w=1.9)
+                tusk_l = shift_pts([(-17.5, 5.0), (-33.0, -3.5), (-42.0, -25.0), (-35.0, -35.0), (-26.5, -15.5), (-14.5, -1.0)], -HINGE_X, DY_SHIFT)
+                tusk_r = shift_pts([(17.5, 5.0), (33.0, -3.5), (42.0, -25.0), (35.0, -35.0), (26.5, -15.5), (14.5, -1.0)], -HINGE_X, DY_SHIFT)
+                make_poly_shape(lower_jaw, "TuskL", tusk_l, ids, corner_radius=2.2, fill=PAPER, stroke=INK, stroke_w=2.1)
+                make_poly_shape(lower_jaw, "TuskR", tusk_r, ids, corner_radius=2.2, fill=PAPER, stroke=INK, stroke_w=2.1)
+                lt_pts = shift_pts(_smile_band_pts(21.0, 1.5, -2.0, 9.2, 3.8, steps=6), -HINGE_X, DY_SHIFT)
+                for tx in (-9.5, 0.0, 9.5):
+                    make_poly_shape(lower_jaw, f"BLT_{int(tx)}", [(tx - HINGE_X, 1.8 + DY_SHIFT), (tx - HINGE_X, 8.2 + DY_SHIFT)], ids, closed=False, stroke=INK, stroke_w=1.2)
+                make_poly_shape(lower_jaw, "BoarLowerTeeth", lt_pts, ids, corner_radius=2.0, fill=PAPER, stroke=INK, stroke_w=2.0)
                 chin_card = shift_pts([(-24.0, 5.0), (24.0, 3.5), (41.0, 0.5), (41.5, 8.5), (24.0, 15.5), (0.0, 18.5), (-19.0, 15.5)], -HINGE_X, DY_SHIFT)
                 add_paper_chin_flap(
                     lower_jaw, "BoarChinFlap", chin_card, PAPER_SHADE,
@@ -1602,6 +1627,7 @@ def build_vector_mouth_rig(
     set_many(ma_idle, jaw_octo_ids, 14, [(0, 2.0, "hold", None)])
     set_many(ma_idle, cavity_scale_ids, 17, [(0, 0.05, "hold", None)])
     set_many(ma_idle, cavity_scale_ids, 18, [(0, 0.0, "hold", None)])
+    set_many(ma_idle, jaw_cutout_vis_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_idle, tongue_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_idle, cigar_bob_ids, 15, [(0, 0.14, "cubic", (0.4, 0, 0.6, 1)), (60, 0.22, "cubic", (0.4, 0, 0.6, 1)), (120, 0.14, "linear", None)])
     set_many(ma_idle, gold_glint_ids, 16, [(0, 0.72, "cubic", (0.4, 0, 0.6, 1)), (24, 1.24, "cubic", (0.4, 0, 0.6, 1)), (48, 0.72, "hold", None), (120, 0.72, "hold", None)])
@@ -1624,6 +1650,7 @@ def build_vector_mouth_rig(
     set_many(ma_talk, jaw_octo_ids, 14, [(0, 14.0, "hold", None), (4, 14.0, "cubic", (0.04, 0, 0.14, 1)), (10, 2.0, "hold", None), (14, 2.0, "cubic", (0.04, 0, 0.14, 1)), (20, 17.5, "hold", None), (25, 17.5, "cubic", (0.04, 0, 0.14, 1)), (32, 2.5, "hold", None), (36, 2.5, "cubic", (0.04, 0, 0.14, 1)), (41, 12.0, "hold", None), (48, 14.0, "linear", None)])
     set_many(ma_talk, cavity_scale_ids, 17, [(0, 0.86, "hold", None), (4, 0.86, "cubic", (0.04, 0, 0.14, 1)), (10, 0.12, "hold", None), (14, 0.12, "cubic", (0.04, 0, 0.14, 1)), (20, 1.04, "hold", None), (25, 1.04, "cubic", (0.04, 0, 0.14, 1)), (32, 0.14, "hold", None), (36, 0.14, "cubic", (0.04, 0, 0.14, 1)), (41, 0.74, "hold", None), (48, 0.86, "linear", None)])
     set_many(ma_talk, cavity_scale_ids, 18, [(0, 1.0, "hold", None), (9, 0.0, "hold", None), (16, 1.0, "hold", None), (30, 0.0, "hold", None), (38, 1.0, "hold", None), (48, 1.0, "hold", None)])
+    set_many(ma_talk, jaw_cutout_vis_ids, 18, [(0, 1.0, "hold", None)])
     set_many(ma_talk, tongue_ids, 18, [(0, 1.0, "hold", None), (9, 0.0, "hold", None), (16, 1.0, "hold", None), (30, 0.0, "hold", None), (38, 1.0, "hold", None), (48, 1.0, "hold", None)])
     set_many(ma_talk, tongue_ids, 17, [(0, 0.88, "cubic", (0.06, 0, 0.16, 1)), (20, 1.06, "hold", None), (25, 1.06, "cubic", (0.06, 0, 0.16, 1)), (48, 0.88, "linear", None)])
     set_many(ma_talk, cigar_bob_ids, 15, [(0, -0.08, "hold", None), (4, -0.08, "cubic", (0.04, 0, 0.14, 1)), (12, 0.32, "hold", None), (16, 0.32, "cubic", (0.04, 0, 0.14, 1)), (24, -0.12, "hold", None), (28, -0.12, "cubic", (0.04, 0, 0.14, 1)), (36, 0.30, "hold", None), (40, 0.30, "cubic", (0.04, 0, 0.14, 1)), (48, -0.08, "linear", None)])
@@ -1643,6 +1670,7 @@ def build_vector_mouth_rig(
     set_many(ma_smug, jaw_octo_ids, 14, [(0, 2.0, "hold", None)])
     set_many(ma_smug, cavity_scale_ids, 17, [(0, 0.05, "hold", None)])
     set_many(ma_smug, cavity_scale_ids, 18, [(0, 0.0, "hold", None)])
+    set_many(ma_smug, jaw_cutout_vis_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_smug, tongue_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_smug, cigar_bob_ids, 15, [(0, -0.16, "cubic", (0.25, 0, 0.45, 1)), (32, -0.26, "cubic", (0.25, 0, 0.45, 1)), (64, -0.16, "linear", None)])
     set_many(ma_smug, gold_glint_ids, 16, [(0, 0.8, "cubic", (0.2, 0, 0.35, 1)), (16, 1.5, "elastic", (1, 0.9, 0.3)), (40, 0.8, "hold", None), (64, 0.8, "hold", None)])
@@ -1663,6 +1691,7 @@ def build_vector_mouth_rig(
     set_many(ma_gasp, jaw_octo_ids, 14, [(0, 21.0, "cubic", (0.12, 0, 0.22, 1)), (12, 17.5, "cubic", (0.12, 0, 0.22, 1)), (24, 21.0, "linear", None)])
     set_many(ma_gasp, cavity_scale_ids, 17, [(0, 1.16, "cubic", (0.12, 0, 0.22, 1)), (12, 1.02, "cubic", (0.12, 0, 0.22, 1)), (24, 1.16, "linear", None)])
     set_many(ma_gasp, cavity_scale_ids, 18, [(0, 1.0, "hold", None)])
+    set_many(ma_gasp, jaw_cutout_vis_ids, 18, [(0, 1.0, "hold", None)])
     set_many(ma_gasp, tongue_ids, 18, [(0, 1.0, "hold", None)])
     set_many(ma_gasp, tongue_ids, 17, [(0, 1.02, "hold", None)])
     set_many(ma_gasp, cigar_bob_ids, 15, [(0, 0.55, "cubic", (0.12, 0, 0.22, 1)), (12, 0.45, "cubic", (0.12, 0, 0.22, 1)), (24, 0.55, "linear", None)])
@@ -1682,6 +1711,7 @@ def build_vector_mouth_rig(
     set_many(ma_dlk, jaw_octo_ids, 14, [(0, 0.8, "hold", None)])
     set_many(ma_dlk, cavity_scale_ids, 17, [(0, 0.05, "hold", None)])
     set_many(ma_dlk, cavity_scale_ids, 18, [(0, 0.0, "hold", None)])
+    set_many(ma_dlk, jaw_cutout_vis_ids, 18, [(0, 1.0, "hold", None)])
     set_many(ma_dlk, tongue_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_dlk, cigar_bob_ids, 15, [(0, 0.02, "linear", None), (8, -0.04, "linear", None), (16, 0.02, "linear", None)])
     set_many(ma_dlk, tentacle_l_ids, 15, [(0, -0.22, "hold", None)])
@@ -1700,6 +1730,7 @@ def build_vector_mouth_rig(
     set_many(ma_joy, jaw_octo_ids, 14, [(0, 15.0, "cubic", (0.10, 0, 0.20, 1)), (15, 6.5, "cubic", (0.10, 0, 0.20, 1)), (30, 17.5, "cubic", (0.10, 0, 0.20, 1)), (45, 6.5, "cubic", (0.10, 0, 0.20, 1)), (60, 15.0, "linear", None)])
     set_many(ma_joy, cavity_scale_ids, 17, [(0, 0.88, "cubic", (0.10, 0, 0.20, 1)), (15, 0.42, "cubic", (0.10, 0, 0.20, 1)), (30, 0.98, "cubic", (0.10, 0, 0.20, 1)), (45, 0.40, "cubic", (0.10, 0, 0.20, 1)), (60, 0.88, "linear", None)])
     set_many(ma_joy, cavity_scale_ids, 18, [(0, 1.0, "hold", None)])
+    set_many(ma_joy, jaw_cutout_vis_ids, 18, [(0, 1.0, "hold", None)])
     set_many(ma_joy, tongue_ids, 18, [(0, 1.0, "hold", None)])
     set_many(ma_joy, tongue_ids, 17, [(0, 0.96, "cubic", (0.14, 0, 0.24, 1)), (15, 0.72, "cubic", (0.14, 0, 0.24, 1)), (30, 1.04, "cubic", (0.14, 0, 0.24, 1)), (60, 0.96, "linear", None)])
     set_many(ma_joy, cigar_bob_ids, 15, [(0, -0.18, "cubic", (0.10, 0, 0.20, 1)), (15, 0.08, "cubic", (0.10, 0, 0.20, 1)), (30, -0.22, "cubic", (0.10, 0, 0.20, 1)), (45, 0.06, "cubic", (0.10, 0, 0.20, 1)), (60, -0.18, "linear", None)])
@@ -1721,6 +1752,7 @@ def build_vector_mouth_rig(
     set_many(ma_def, jaw_octo_ids, 14, [(0, 2.0, "hold", None)])
     set_many(ma_def, cavity_scale_ids, 17, [(0, 0.05, "hold", None)])
     set_many(ma_def, cavity_scale_ids, 18, [(0, 0.0, "hold", None)])
+    set_many(ma_def, jaw_cutout_vis_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_def, tongue_ids, 18, [(0, 0.0, "hold", None)])
     set_many(ma_def, cigar_bob_ids, 15, [(0, 0.44, "cubic", (0.4, 0, 0.6, 1)), (24, 0.52, "cubic", (0.4, 0, 0.6, 1)), (48, 0.44, "linear", None)])
     set_many(ma_def, tentacle_l_ids, 15, [(0, -0.42, "cubic", (0.4, 0, 0.6, 1)), (24, -0.48, "cubic", (0.4, 0, 0.6, 1)), (48, -0.42, "linear", None)])
@@ -1747,6 +1779,7 @@ def build_vector_mouth_rig(
         set_many(a, jaw_octo_ids, 14, [(0, octo_y, "hold", None)])
         set_many(a, cavity_scale_ids, 17, [(0, cav_sy, "hold", None)])
         set_many(a, cavity_scale_ids, 18, [(0, cav_op, "hold", None)])
+        set_many(a, jaw_cutout_vis_ids, 18, [(0, cav_op, "hold", None)])
         set_many(a, tongue_ids, 18, [(0, cav_op, "hold", None)])
         set_many(a, tongue_ids, 17, [(0, 0.95, "hold", None)])
         set_many(a, cigar_bob_ids, 15, [(0, cig_r, "hold", None)])
@@ -2032,11 +2065,10 @@ def mount_brass_pin_marionette_joints(
             make_brass_brad(h_pin_grp, f"BrassPin_{bone_nm}", ids, diameter=8.8, x=8.0, y=0.0, rotation=rot_h, target_bone_id=h_bid, muted=True)
             leg_rig.insert(0, h_pin_grp)
 
-    # 4. Neck Collar Fastener + Layered Cutout Collar Cast Shadow under head chin
+    # 4. Layered Cutout Collar Cast Shadow under head chin (exposed throat brass brad tucked behind collar!)
     head_breath = find_by_name(candidate_ab, "Node", "HeadBreath")
     hss = find_by_name(head_breath, "Solo", "HeadSpeciesSolo")
     neck_pin_grp = ET.Element("Node", {"name": "V9BrassPinOverlay_Neck", "id": ids.next()})
-    make_brass_brad(neck_pin_grp, "BrassPin_Neck", ids, diameter=8.4, x=-3.0, y=64.0, rotation=0.18, muted=True)
     make_ellipse_shape(neck_pin_grp, "NeckCollarPaperShadow", 66.0, 15.0, ids, x=-2.0, y=68.0, fill="4A1C1713", stroke=None)
     head_breath.insert(list(head_breath).index(hss), neck_pin_grp)
 

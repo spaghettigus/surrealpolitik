@@ -45,7 +45,7 @@ V8_EARS = [
     ("human_ears", "Human Ears", 0.31, 0.31, 8.0, 0.0, 0.0),
     ("bear_ears", "Bear Ears", 0.37, 0.37, -36.0, -0.06, 0.06),
     ("donkey_ears", "Donkey Ears", 0.58, 0.58, -58.0, -0.22, 0.22),
-    ("clockwork_antlers", "Clockwork Antlers", 0.50, 0.50, -26.0, -0.04, 0.04),
+    ("clockwork_antlers", "Clockwork Antlers", 0.68, 0.68, -48.0, -0.06, 0.06),
 ]
 
 V8_EYES = [

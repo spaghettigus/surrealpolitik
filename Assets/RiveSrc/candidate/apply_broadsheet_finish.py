@@ -197,6 +197,29 @@ def add_faceted_scissor_cutout(
     return result
 
 
+def add_interior_shadow_only(
+    im: Image.Image,
+    shadow_offset: tuple[int, int] = (2, 3),
+    shadow_alpha: float = 0.34,
+) -> Image.Image:
+    """Interior face-part finish (`--edge interior`): 0px white sticker border, soft warm sepia cast shadow.
+
+    Used on noses/snouts that sit inside a head dome so cross-species faces blend like Dadaist
+    broadsheet print collage instead of pasted white stickers, while preserving crisp etched ink
+    contours and subtle physical paper depth against both light and dark stages.
+    """
+    w, h = im.size
+    alpha = im.getchannel("A")
+    result = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    if shadow_alpha > 0.0:
+        sh_mask = alpha.filter(ImageFilter.GaussianBlur(1.5))
+        sh_layer = Image.new("RGBA", (w, h), (24, 19, 15, 255))
+        sh_layer.putalpha(sh_mask.point(lambda v: int(v * shadow_alpha)))
+        result.alpha_composite(sh_layer, dest=shadow_offset)
+    result.alpha_composite(im)
+    return result
+
+
 def classify_asset(name: str) -> str:
     if name == "collar_shadow_neck.webp":
         return "shadow_only"
@@ -222,7 +245,7 @@ PROFILES = {
         "grain_strength": 0.48,
         "dome":       (3, 18, (2, 3), 0.34, True),
         "ear":        (2, 14, (1, 2), 0.30, True),
-        "nose":       (3, 14, (2, 3), 0.42, True),
+        "nose":       (0, 14, (2, 3), 0.36, True),
         "accessory":  (2, 16, (2, 3), 0.36, True),
         "skinned_body": (2, 18, (1, 2), 0.28, True),
     },
@@ -230,14 +253,14 @@ PROFILES = {
         "grain_strength": 0.60,
         "dome":       (6, 22, (3, 4), 0.48, True),
         "ear":        (5, 16, (2, 3), 0.44, True),
-        "nose":       (6, 16, (3, 4), 0.52, True),
+        "nose":       (0, 16, (3, 4), 0.44, True),
         "accessory":  (5, 18, (3, 4), 0.46, True),
         "skinned_body": (4, 20, (2, 3), 0.38, True),
     },
 }
 
 
-def process_all(profile_name: str, masters_dir: Path) -> None:
+def process_all(profile_name: str, masters_dir: Path, edge_mode: str = "auto") -> None:
     cfg = PROFILES[profile_name]
     tile = build_archival_paper_tile(128, seed=1926)
     # Save tiny seamless paper grain texture for Rive vector eyes, teeth, and beak!
@@ -264,28 +287,34 @@ def process_all(profile_name: str, masters_dir: Path) -> None:
         else:
             # 1. Unified archival broadsheet newsprint fiber + micro-halftone tooth
             out_im = apply_paper_grain_to_rgba(im, tile, strength=cfg["grain_strength"], seed=seed)
-            # 2. Faceted scissor-cut paper border + physical layered paper cast shadow (preserving exact UV canvas size!)
+            # 2. Faceted scissor-cut paper border (`outer`) vs shadow-only collage (`interior`)
             if kind in cfg:
                 rim_px, facet_step, sh_off, sh_a, keep_sz = cfg[kind]
-                out_im = add_faceted_scissor_cutout(
-                    out_im, tile, rim_px=rim_px, facet_step=facet_step,
-                    shadow_offset=sh_off, shadow_alpha=sh_a, preserve_size=keep_sz, seed=seed,
-                )
+                use_interior = (edge_mode == "interior") or (edge_mode == "auto" and kind == "nose")
+                if use_interior or rim_px <= 0:
+                    out_im = add_interior_shadow_only(out_im, shadow_offset=sh_off, shadow_alpha=sh_a)
+                else:
+                    eff_rim = rim_px if rim_px > 0 else 2
+                    out_im = add_faceted_scissor_cutout(
+                        out_im, tile, rim_px=eff_rim, facet_step=facet_step,
+                        shadow_offset=sh_off, shadow_alpha=sh_a, preserve_size=keep_sz, seed=seed,
+                    )
 
         out_path = ASSETS_DIR / name
         out_im.save(out_path, "WEBP", quality=90, method=6)
         count += 1
         total_bytes += out_path.stat().st_size
 
-    print(f"Applied Broadsheet Finish profile={profile_name!r} to {count} assets ({total_bytes / 1024:.1f} KB total)")
+    print(f"Applied Broadsheet Finish profile={profile_name!r} edge={edge_mode!r} to {count} assets ({total_bytes / 1024:.1f} KB total)")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--profile", choices=list(PROFILES.keys()), default="subtle")
+    ap.add_argument("--edge", choices=["auto", "outer", "interior"], default="auto")
     ap.add_argument("--masters-dir", type=Path, default=DEFAULT_MASTERS_DIR)
     args = ap.parse_args()
-    process_all(args.profile, args.masters_dir)
+    process_all(args.profile, args.masters_dir, edge_mode=args.edge)
 
 
 if __name__ == "__main__":

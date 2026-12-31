@@ -57,6 +57,8 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
 
   /// Production byte ceiling per complete modular stage theme (1.2 MB).
   public static let maxThemeBytes = 1_200_000
+  /// Production byte ceiling per individual stage backdrop/flat WebP (250 KB).
+  public static let maxStageFlatBytes = 250_000
   /// Production byte ceiling per individual podium asset (80 KB).
   public static let maxPodiumBytes = 80_000
 
@@ -250,7 +252,27 @@ public struct StageEffectsView: View {
         color: theme.palette.footlightBeamGold
       )
 
-      // 2. Slow drifting golden dust motes concentrated inside the visible upper stage area
+      // 2. Warm gilded mid-stage rim-blending wash behind dark-stage debaters so Option A
+      //    2px archival paper cutout rims catch golden theater bounce light cinematically.
+      if isDarkBackdrop {
+        let rimBand = CGRect(
+          x: 0, y: size.height * 0.20, width: size.width, height: size.height * 0.56)
+        ctx.fill(
+          Path(rimBand),
+          with: .radialGradient(
+            Gradient(colors: [
+              theme.palette.footlightGlowMid.opacity(0.22),
+              theme.palette.footlightBeamGold.opacity(0.09),
+              Color.clear,
+            ]),
+            center: CGPoint(x: size.width * 0.5, y: size.height * 0.52),
+            startRadius: 16,
+            endRadius: max(size.width * 0.58, 240)
+          )
+        )
+      }
+
+      // 3. Slow drifting golden dust motes concentrated inside the visible upper stage area
       // (static at phase=0 when Reduce Motion is enabled)
       let moteColor = theme.palette.footlightMoteGold
       for idx in 0..<14 {
@@ -288,20 +310,38 @@ public struct StageEffectsView: View {
         color: theme.palette.gaslightMoteChampagne
       )
 
-      // 2. Soft parlor sconce glow halo + rising champagne bubbles/motes
-      let glowRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.58)
+      // 2. Soft parlor sconce glow halo + warm champagne-emerald dark-stage rim-blending wash
+      let glowRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.68)
       ctx.fill(
         Path(glowRect),
         with: .radialGradient(
           Gradient(colors: [
-            theme.palette.gaslightBeamEmerald.opacity(isDarkBackdrop ? 0.15 : 0.10),
+            theme.palette.gaslightBeamEmerald.opacity(isDarkBackdrop ? 0.17 : 0.10),
+            theme.palette.gaslightMoteChampagne.opacity(isDarkBackdrop ? 0.11 : 0.04),
             Color.clear,
           ]),
-          center: CGPoint(x: size.width * 0.5, y: size.height * 0.24),
-          startRadius: 8,
-          endRadius: max(size.width * 0.52, 200)
+          center: CGPoint(x: size.width * 0.5, y: size.height * 0.34),
+          startRadius: 10,
+          endRadius: max(size.width * 0.58, 240)
         )
       )
+      if isDarkBackdrop {
+        let rimBand = CGRect(
+          x: 0, y: size.height * 0.22, width: size.width, height: size.height * 0.54)
+        ctx.fill(
+          Path(rimBand),
+          with: .radialGradient(
+            Gradient(colors: [
+              theme.palette.gaslightMoteChampagne.opacity(0.18),
+              theme.palette.gaslightBeamEmerald.opacity(0.09),
+              Color.clear,
+            ]),
+            center: CGPoint(x: size.width * 0.5, y: size.height * 0.52),
+            startRadius: 14,
+            endRadius: max(size.width * 0.56, 230)
+          )
+        )
+      }
 
       let bubbleColor = theme.palette.gaslightMoteChampagne
       for idx in 0..<14 {
@@ -328,19 +368,20 @@ public struct StageEffectsView: View {
         }
       }
     } else if isDarkBackdrop {
-      // Static moonlit opera house ambient wash when Parlor Daylight is chosen on Grand Opera
-      let ambientRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.62)
+      // Static moonlit opera/parlor ambient wash + subtle warm mid-stage rim bounce so Option A
+      // paper cutout characters blend softly even when Parlor Daylight is chosen on dark stages.
+      let ambientRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.72)
       ctx.fill(
         Path(ambientRect),
         with: .radialGradient(
           Gradient(colors: [
-            theme.palette.operaDaylightAmbient.opacity(0.16),
-            theme.palette.operaDaylightAmbient.opacity(0.05),
+            theme.palette.operaDaylightAmbient.opacity(0.18),
+            theme.palette.footlightGlowMid.opacity(0.09),
             Color.clear,
           ]),
-          center: CGPoint(x: size.width * 0.5, y: size.height * 0.22),
-          startRadius: 12,
-          endRadius: max(size.width * 0.56, 220)
+          center: CGPoint(x: size.width * 0.5, y: size.height * 0.36),
+          startRadius: 14,
+          endRadius: max(size.width * 0.60, 250)
         )
       )
     }
@@ -559,10 +600,14 @@ public struct TheaterStageBackdrop: View {
         }
 
         // 2. Seamless archival cotton paper grain tile edge-to-edge under safe area
-        if !isDark, let grain = StageArtAsset.image(for: .cottonPaperGrain) {
+        //    (Option A physical paper-theater cardstock texture across both light and dark theaters)
+        if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
           Image(uiImage: grain)
             .resizable(resizingMode: .tile)
-            .opacity(theme.palette.paperGrainOpacity)
+            .blendMode(isDark ? .softLight : .normal)
+            .opacity(
+              isDark ? theme.palette.paperGrainOpacity * 0.42 : theme.palette.paperGrainOpacity
+            )
             .allowsHitTesting(false)
         }
 
@@ -662,6 +707,8 @@ public struct TheaterStageBackdrop: View {
               endPoint: .bottom
             )
           }
+          // Subtle Option A toy-theater cardstock cast shadow separating the deckled arch from the sky
+          .shadow(color: Color.black.opacity(isDark ? 0.42 : 0.14), radius: 7, y: 4)
           .allowsHitTesting(false)
         } else {
           Rectangle()
@@ -1469,21 +1516,40 @@ public struct StageFloorBand: View {
     let isFootlights = isFootlightsEnabled || lightingId == StageCatalog.gildedFootlightsId
 
     ZStack(alignment: .bottom) {
-      // Warm theatrical footlight or speakeasy gaslight up-glow anchored to the floorboards line
-      if isFootlights || isGaslight {
+      // Warm theatrical footlight, speakeasy gaslight, or dark-stage rim-blending up-glow
+      // anchored to the floorboards so Option A 2px paper rims catch warm stage bounce light.
+      if isFootlights || isGaslight || isDarkTheme {
+        let midColor: Color =
+          if isGaslight {
+            theme.palette.gaslightBeamEmerald
+          } else if isFootlights {
+            theme.palette.footlightGlowMid
+          } else {
+            theme.palette.operaDaylightAmbient
+          }
+        let baseColor: Color =
+          if isGaslight {
+            theme.palette.gaslightMoteChampagne
+          } else if isFootlights {
+            theme.palette.footlightGlowBase
+          } else {
+            theme.palette.footlightGlowMid
+          }
+        let midOpacity: Double =
+          (isFootlights || isGaslight) ? (isDarkTheme ? 0.26 : 0.15) : 0.11
+        let baseOpacity: Double =
+          (isFootlights || isGaslight) ? (isDarkTheme ? 0.38 : 0.23) : 0.18
         LinearGradient(
           colors: [
             Color.clear,
-            (isGaslight ? theme.palette.gaslightBeamEmerald : theme.palette.footlightGlowMid)
-              .opacity(isDarkTheme ? 0.22 : 0.14),
-            (isGaslight ? theme.palette.gaslightMoteChampagne : theme.palette.footlightGlowBase)
-              .opacity(isDarkTheme ? 0.34 : 0.22),
+            midColor.opacity(midOpacity),
+            baseColor.opacity(baseOpacity),
           ],
           startPoint: .top,
           endPoint: .bottom
         )
         .frame(maxWidth: .infinity)
-        .frame(height: height + 92)
+        .frame(height: height + (isDarkTheme ? 128 : 96))
         .padding(.horizontal, horizontalInset)
       }
 

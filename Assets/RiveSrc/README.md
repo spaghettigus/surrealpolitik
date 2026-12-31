@@ -9,7 +9,7 @@ mouths**, 9 body/wearable slots, eroded Moore-neighbor concave dual Base + Shadi
 unified tactile broadsheet newsprint finish (`Option A / subtle`), live `<TransformConstraint>`
 antique brass split-pin joint hardware, Pass #1 items, alive-on-stage idle micro-life, and a
 reusable Looney Tunes cartoon face & FX engine inside a single `< 5 MB` file (`candidate.riv`,
-~1.54 MB):
+~1.58 MB):
 
 - `candidate/rig_manifest.json` (schema v9), `candidate/apply_broadsheet_finish.py`,
   `candidate/compile_modular_head_v8.py`, and `candidate/compile_vector_face_v9.py` declare and
@@ -49,7 +49,18 @@ reusable Looney Tunes cartoon face & FX engine inside a single `< 5 MB` file (`c
   - `CartoonFXComponent`: front-of-hat `FXSpeciesOffset` 1920s broadsheet cutout comic FX
     (`fx_speaking`, `fx_shout`, `fx_smug`, `fx_shock`, `fx_anger` crosshatched newsprint steam
     clouds & woodcut vein scrap, `fx_dizzy` crosshatched orbiting 3-star halo, `fx_spark` broadsheet
-    confetti crown) with 2px Option A paper rims and cast shadows.
+    confetti crown), plus disjoint `V6FXOverlayLayer` signature reactions (`fx_flip_flop` `"!?"`
+    scandal headline scrap and `fx_conviction_clash` crossed collision starburst) and static
+    Reduce-Motion cutout FX icons (`fx_rm_*`) with 2px Option A paper rims and cast shadows.
+  - RuleSet v6 Signature Reactions (`V6SignatureReactionLayer`, `V6HeadAccReactionLayer`,
+    `V6EyeReactionLayer`, `V6FXOverlayLayer`, `CampaignGavelLayer.gavel_clash_slam`): backward-
+    compatible `flipFlopWince` (two-beat whiplash double-take + `"!?"` scrap) and `convictionClash`
+    (antique brass gavel slam + furrowed crimson V-brow glare + crossed collision starburst) mounted
+    on disjoint after-layers so one-shot reactions play uninterrupted over any sustained pose.
+  - Zero-Drift `accessibilityReduceMotion` (`ReduceMotionPoseLayer` + static 1-frame `*_rm_*`
+    states across `EyeModeLayer`, `MouthSpeechLayer`, `BeakSpeechLayer`, `EarLifeLayer`,
+    `LooneyAccessoryLayer`, `EyewearClearanceLayer`, `FXLayer`): 0ms instant transitions snap onto
+    crisp expressive static cutout key-poses with 0.00% pixel drift and zero mid-transition freezes.
   - `SpeciesIdleLayer`: disjoint alive-on-stage idle micro-life active strictly when
     `pose == idle && reduceMotion == false` across all 6 head domes (Boar breathing weight shift &
     claw fidget, Vulture inquisitive head-cock & wing-feather ruffle, Octopus 4-bone progressive
@@ -69,9 +80,9 @@ reusable Looney Tunes cartoon face & FX engine inside a single `< 5 MB` file (`c
     `VaudevilleCaneLayer`, `CampaignGavelProp` / `CampaignGavelLayer`), plus smooth 165ms/95ms
     `PoseLayer` cross-fade transitions across all 15 customizable emotes.
 - `candidate/scene.rml` holds the full compiled RML (3 artboards: `Candidate` host + reusable
-  `LooneyEyesComponent` + reusable `CartoonFXComponent`, 31 disjoint state machine layers, shared
+  `LooneyEyesComponent` + reusable `CartoonFXComponent`, 34 disjoint state machine layers, shared
   5-bone limb chains, eroded concave inset custom color tinting, waist-up theatrical debate poses,
-  and 15 customizable emotes).
+  zero-drift Reduce Motion key-poses, RuleSet v6 signature reactions, and 15 customizable emotes).
 - `candidate/assets/` holds the 94 deduplicated Option A broadsheet-finished WebP sprites (including
   `v9_paper_grain.webp`).
 - `candidate/rive.yaml` names the artboard and Studio workspace file binding.

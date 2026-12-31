@@ -984,6 +984,12 @@ def apply_v8_modular_head(
         [(0, 3.0, "cubic", (0.10, 0, 0.20, 1)), (15, -6.5, "cubic", (0.10, 0, 0.20, 1)), (30, 3.0, "cubic", (0.10, 0, 0.20, 1)), (45, -6.0, "cubic", (0.10, 0, 0.20, 1)), (60, 3.0, "linear", None)],
     )
 
+    # Static 1-frame Reduce-Motion expressive ear angles (shock perk, deadlock pinback, victory perk, defeated droop!)
+    el_rm_shock = make_ear_anim("v8_earlife_rm_shock", 6, "oneShot", [(0, 0.30, "hold", None)], [(0, -0.30, "hold", None)], [(0, -8.0, "hold", None)], [(0, -8.0, "hold", None)])
+    el_rm_pin = make_ear_anim("v8_earlife_rm_pinback", 6, "oneShot", [(0, -0.38, "hold", None)], [(0, 0.38, "hold", None)], [(0, 6.5, "hold", None)], [(0, 6.5, "hold", None)])
+    el_rm_perk = make_ear_anim("v8_earlife_rm_perk", 6, "oneShot", [(0, 0.20, "hold", None)], [(0, -0.20, "hold", None)], [(0, -6.0, "hold", None)], [(0, -6.0, "hold", None)])
+    el_rm_droop = make_ear_anim("v8_earlife_rm_droop", 6, "oneShot", [(0, -0.36, "hold", None)], [(0, 0.36, "hold", None)], [(0, 10.5, "hold", None)], [(0, 10.5, "hold", None)])
+
     el_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "EarLifeLayer", "id": ids.next()})
     el_entry = ET.SubElement(el_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
     el_any = ET.SubElement(el_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
@@ -995,10 +1001,25 @@ def apply_v8_modular_head(
     st_el_perk = ET.SubElement(el_layer, "AnimationState", {"x": "380", "y": "160", "animationId": el_perk.get("id"), "id": ids.next()})
     st_el_droop = ET.SubElement(el_layer, "AnimationState", {"x": "580", "y": "160", "animationId": el_droop.get("id"), "id": ids.next()})
     st_el_dance = ET.SubElement(el_layer, "AnimationState", {"x": "780", "y": "160", "animationId": el_dance.get("id"), "id": ids.next()})
+    st_el_rm_shk = ET.SubElement(el_layer, "AnimationState", {"x": "380", "y": "300", "animationId": el_rm_shock.get("id"), "id": ids.next()})
+    st_el_rm_pin = ET.SubElement(el_layer, "AnimationState", {"x": "580", "y": "300", "animationId": el_rm_pin.get("id"), "id": ids.next()})
+    st_el_rm_prk = ET.SubElement(el_layer, "AnimationState", {"x": "780", "y": "300", "animationId": el_rm_perk.get("id"), "id": ids.next()})
+    st_el_rm_drp = ET.SubElement(el_layer, "AnimationState", {"x": "980", "y": "300", "animationId": el_rm_droop.get("id"), "id": ids.next()})
     make_transition(el_entry, st_el_idle.get("id"), ids, duration=0)
 
-    tr_erm = make_transition(el_any, st_el_still.get("id"), ids, duration=0)
-    make_vm_cond(tr_erm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+    for p, st_rm_t in (
+        ("idle", st_el_still),
+        ("speaking", st_el_still),
+        ("smug", st_el_still),
+        ("dancing", st_el_rm_prk),
+        ("shocked", st_el_rm_shk),
+        ("deadlock", st_el_rm_pin),
+        ("victorious", st_el_rm_prk),
+        ("defeated", st_el_rm_drp),
+    ):
+        tr_erm = make_transition(el_any, st_rm_t.get("id"), ids, duration=0)
+        make_vm_cond(tr_erm, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[p])
+        make_vm_cond(tr_erm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
     for p in ("idle", "speaking", "smug"):
         tr = make_transition(el_any, st_el_idle.get("id"), ids, duration=110)
         make_vm_cond(tr, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[p])

@@ -393,7 +393,9 @@ def rebuild_vector_looney_eyes_component(
     blink_prop = vm_props["blinkNow"]
     win_prop = vm_props["winFlourish"]
     lose_prop = vm_props["loseWince"]
-    assert gx_prop and gy_prop and pose_prop and rm_prop and blink_prop and win_prop and lose_prop
+    flipflop_prop = vm_props["flipFlopWince"]
+    clash_prop = vm_props["convictionClash"]
+    assert gx_prop and gy_prop and pose_prop and rm_prop and blink_prop and win_prop and lose_prop and flipflop_prop and clash_prop
 
     gx_conv = [el for el in root.findall("DataConverterRangeMapper") if el.get("name") == "GazeXToPixels"][0].get("id")
     gy_conv = [el for el in root.findall("DataConverterRangeMapper") if el.get("name") == "GazeYToPixels"][0].get("id")
@@ -885,6 +887,88 @@ def rebuild_vector_looney_eyes_component(
     add_double_track(a_star1, star_spin_ids[0], 15, [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (36, 6.2832, "linear", None)], ids)
     add_double_track(a_star1, star_spin_ids[1], 15, [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (36, -6.2832, "linear", None)], ids)
 
+    # RuleSet v6 Signature One-Shot Eye Beats (`eyes_flip_flop_oneshot` & `eyes_clash_oneshot`)
+    a_ff1 = make_eye_mode("eyes_flip_flop_oneshot", 54, "oneShot")
+    reset_fx(a_ff1, shock=1.0)
+    add_double_track(a_ff1, shock_fx_id, 18, [(0, 1.0, "hold", None), (44, 1.0, "cubic", (0.4, 0, 0.6, 1)), (54, 0.0, "hold", None)], ids)
+    add_double_track(a_ff1, brow_l_id, 14, [(0, -44.0, "cubic", (0.1, 0, 0.2, 1)), (18, -32.0, "cubic", (0.1, 0, 0.2, 1)), (26, -48.0, "cubic", (0.2, 0, 0.4, 1)), (54, -26.0, "linear", None)], ids)
+    add_double_track(a_ff1, brow_r_id, 14, [(0, -46.0, "cubic", (0.1, 0, 0.2, 1)), (18, -34.0, "cubic", (0.1, 0, 0.2, 1)), (26, -50.0, "cubic", (0.2, 0, 0.4, 1)), (54, -26.0, "linear", None)], ids)
+    add_double_track(a_ff1, brow_l_id, 15, [(0, -0.26, "hold", None)], ids)
+    add_double_track(a_ff1, brow_r_id, 15, [(0, 0.26, "hold", None)], ids)
+    for sq in (squash_l_id, squash_r_id):
+        add_double_track(a_ff1, sq, 16, [(0, 0.80, "cubic", (0.1, 0, 0.2, 1)), (7, 1.38, "elastic", (1, 1.1, 0.24)), (26, 1.30, "cubic", (0.2, 0, 0.4, 1)), (54, 1.0, "linear", None)], ids)
+        add_double_track(a_ff1, sq, 17, [(0, 1.24, "cubic", (0.1, 0, 0.2, 1)), (7, 1.46, "elastic", (1, 1.1, 0.24)), (26, 1.38, "cubic", (0.2, 0, 0.4, 1)), (54, 1.0, "linear", None)], ids)
+    set_all_lids(a_ff1, upper_lid_l_ids + upper_lid_r_ids, 14, [(0, -64.0, "hold", None)])
+    set_all_lids(a_ff1, lower_lid_l_ids + lower_lid_r_ids, 14, [(0, 52.0, "hold", None)])
+    set_all_lids(a_ff1, pupil_pose_l_ids + pupil_pose_r_ids, 16, [(0, 0.40, "hold", None), (44, 0.40, "cubic", (0.3, 0, 0.5, 1)), (54, 1.0, "hold", None)])
+    set_all_lids(a_ff1, pupil_pose_l_ids + pupil_pose_r_ids, 17, [(0, 0.40, "hold", None), (44, 0.40, "cubic", (0.3, 0, 0.5, 1)), (54, 1.0, "hold", None)])
+    set_all_lids(a_ff1, pupil_pose_l_ids + pupil_pose_r_ids, 13, [(0, -4.0, "linear", None), (10, 4.0, "linear", None), (22, -4.0, "linear", None), (34, 4.0, "linear", None), (54, 0.0, "linear", None)])
+
+    a_cl1 = make_eye_mode("eyes_clash_oneshot", 54, "oneShot")
+    reset_fx(a_cl1, rage=0.95)
+    add_double_track(a_cl1, brow_l_id, 14, [(0, -13.0, "cubic", (0.1, 0, 0.2, 1)), (18, -11.0, "cubic", (0.1, 0, 0.2, 1)), (42, -13.0, "cubic", (0.3, 0, 0.5, 1)), (54, -26.0, "linear", None)], ids)
+    add_double_track(a_cl1, brow_r_id, 14, [(0, -13.0, "cubic", (0.1, 0, 0.2, 1)), (18, -11.0, "cubic", (0.1, 0, 0.2, 1)), (42, -13.0, "cubic", (0.3, 0, 0.5, 1)), (54, -26.0, "linear", None)], ids)
+    add_double_track(a_cl1, brow_l_id, 15, [(0, 0.42, "hold", None), (44, 0.42, "cubic", (0.3, 0, 0.5, 1)), (54, 0.0, "linear", None)], ids)
+    add_double_track(a_cl1, brow_r_id, 15, [(0, -0.42, "hold", None), (44, -0.42, "cubic", (0.3, 0, 0.5, 1)), (54, 0.0, "linear", None)], ids)
+    for sq in (squash_l_id, squash_r_id):
+        add_double_track(a_cl1, sq, 16, [(0, 1.10, "hold", None)], ids)
+        add_double_track(a_cl1, sq, 17, [(0, 0.86, "hold", None)], ids)
+    set_all_lids(a_cl1, upper_lid_l_ids, 14, [(0, -27.5, "hold", None)])
+    set_all_lids(a_cl1, upper_lid_r_ids, 14, [(0, -27.5, "hold", None)])
+    set_all_lids(a_cl1, upper_lid_l_ids, 15, [(0, 0.34, "hold", None)])
+    set_all_lids(a_cl1, upper_lid_r_ids, 15, [(0, -0.34, "hold", None)])
+    set_all_lids(a_cl1, lower_lid_l_ids + lower_lid_r_ids, 14, [(0, 27.5, "hold", None)])
+    set_all_lids(a_cl1, pupil_pose_l_ids + pupil_pose_r_ids, 16, [(0, 0.78, "hold", None)])
+    set_all_lids(a_cl1, pupil_pose_l_ids + pupil_pose_r_ids, 17, [(0, 0.78, "hold", None)])
+
+    # Static 1-frame Reduce-Motion expressive cutout eye key-poses (zero spin/jitter/drift!)
+    def make_rm_eye(
+        name: str,
+        *,
+        bl_y: float = -26.0, br_y: float = -26.0, bl_r: float = 0.0, br_r: float = 0.0,
+        sq_x: float = 1.0, sq_y: float = 1.0,
+        ul_l: float = -48.0, ul_r: float = -48.0, ul_lr: float = 0.0, ul_rr: float = 0.0,
+        ll_y: float = 44.0, p_sc: float = 1.0, p_x: float = 0.0,
+        shock: float = 0.0, star: float = 0.0, tear: float = 0.0, rage: float = 0.0,
+    ) -> ET.Element:
+        a = make_eye_mode(name, 6, "oneShot")
+        reset_fx(a, shock=shock, star=star, tear=tear, rage=rage)
+        if star > 0.0:
+            add_double_track(a, star_spin_ids[0], 15, [(0, 0.0, "hold", None)], ids)
+            add_double_track(a, star_spin_ids[1], 15, [(0, 0.0, "hold", None)], ids)
+            add_double_track(a, star_fx_id, 16, [(0, 1.08, "hold", None)], ids)
+            add_double_track(a, star_fx_id, 17, [(0, 1.08, "hold", None)], ids)
+        if tear > 0.0:
+            add_double_track(a, tear_fx_id, 14, [(0, 18.0, "hold", None)], ids)
+            add_double_track(a, tear_fx_id, 18, [(0, 0.95, "hold", None)], ids)
+        add_double_track(a, brow_l_id, 14, [(0, bl_y, "hold", None)], ids)
+        add_double_track(a, brow_r_id, 14, [(0, br_y, "hold", None)], ids)
+        add_double_track(a, brow_l_id, 15, [(0, bl_r, "hold", None)], ids)
+        add_double_track(a, brow_r_id, 15, [(0, br_r, "hold", None)], ids)
+        for sq in (squash_l_id, squash_r_id):
+            add_double_track(a, sq, 16, [(0, sq_x, "hold", None)], ids)
+            add_double_track(a, sq, 17, [(0, sq_y, "hold", None)], ids)
+        set_all_lids(a, upper_lid_l_ids, 14, [(0, ul_l, "hold", None)])
+        set_all_lids(a, upper_lid_r_ids, 14, [(0, ul_r, "hold", None)])
+        set_all_lids(a, upper_lid_l_ids, 15, [(0, ul_lr, "hold", None)])
+        set_all_lids(a, upper_lid_r_ids, 15, [(0, ul_rr, "hold", None)])
+        set_all_lids(a, lower_lid_l_ids + lower_lid_r_ids, 14, [(0, ll_y, "hold", None)])
+        set_all_lids(a, pupil_pose_l_ids + pupil_pose_r_ids, 16, [(0, p_sc, "hold", None)])
+        set_all_lids(a, pupil_pose_l_ids + pupil_pose_r_ids, 17, [(0, p_sc, "hold", None)])
+        set_all_lids(a, pupil_pose_l_ids + pupil_pose_r_ids, 13, [(0, p_x, "hold", None)])
+        return a
+
+    rm_eye_anims = {
+        "idle": a_idle,
+        "speaking": make_rm_eye("eyes_rm_speaking", bl_y=-32.0, br_y=-34.0, bl_r=-0.08, br_r=0.06, sq_x=1.03, sq_y=1.05, p_sc=1.04),
+        "smug": make_rm_eye("eyes_rm_smug", bl_y=-21.5, br_y=-35.0, bl_r=0.14, br_r=-0.18, sq_x=1.02, sq_y=0.96, ul_l=-29.0, ul_r=-32.5, ul_lr=0.08, ul_rr=-0.06, ll_y=32.0, p_sc=0.96, p_x=-4.5),
+        "shocked": make_rm_eye("eyes_rm_shocked", bl_y=-44.0, br_y=-46.0, bl_r=-0.22, br_r=0.22, sq_x=1.24, sq_y=1.34, ul_l=-64.0, ul_r=-64.0, ll_y=52.0, p_sc=0.46, shock=1.0),
+        "deadlock": make_rm_eye("eyes_rm_deadlock", bl_y=-16.0, br_y=-16.0, bl_r=0.34, br_r=-0.34, sq_x=1.06, sq_y=0.90, ul_l=-29.5, ul_r=-29.5, ul_lr=0.28, ul_rr=-0.28, ll_y=29.5, p_sc=0.84, rage=0.85),
+        "victorious": make_rm_eye("eyes_rm_victorious", bl_y=-34.0, br_y=-35.0, bl_r=-0.14, br_r=0.14, sq_x=1.06, sq_y=1.06, ul_l=-58.0, ul_r=-58.0, ll_y=31.0, p_sc=0.01, star=1.0),
+        "defeated": make_rm_eye("eyes_rm_defeated", bl_y=-22.0, br_y=-22.0, bl_r=-0.30, br_r=0.30, sq_x=0.96, sq_y=0.92, ul_l=-22.0, ul_r=-22.0, ul_lr=-0.24, ul_rr=0.24, ll_y=38.0, p_sc=0.94, tear=1.0),
+        "dancing": make_rm_eye("eyes_rm_dancing", bl_y=-34.0, br_y=-21.0, bl_r=-0.10, br_r=-0.14, sq_x=1.05, sq_y=1.04, ul_l=-48.0, ul_r=-6.0, ll_y=30.0, p_sc=1.08),
+    }
+
     sm = ET.SubElement(eyes_ab, "StateMachine", {"name": sm_name, "id": sm_id})
 
     bl = ET.SubElement(sm, "StateMachineLayer", {"name": "BlinkLayer", "id": ids.next()})
@@ -938,18 +1022,41 @@ def rebuild_vector_looney_eyes_component(
         make_vm_cond(tr, f"{fvm_id}-{pose_prop}", ids, enum_val_id=pose_value_ids[pname])
         make_vm_cond(tr, f"{fvm_id}-{rm_prop}", ids, bool_val=False)
 
-    tr_rm = make_transition(ml_any, st_idle.get("id"), ids, duration=0)
-    make_vm_cond(tr_rm, f"{fvm_id}-{rm_prop}", ids, bool_val=True)
+    # Static 0ms Reduce-Motion eye key-poses for ALL 8 poses!
+    for idx_rm, (pname, rmanim) in enumerate(rm_eye_anims.items()):
+        if pname == "idle":
+            st_rm_e = st_idle
+        else:
+            st_rm_e = ET.SubElement(ml, "AnimationState", {"x": str(200 + (idx_rm % 4) * 190), "y": str(300 + (idx_rm // 4) * 140), "animationId": rmanim.get("id"), "id": ids.next()})
+        tr_rm = make_transition(ml_any, st_rm_e.get("id"), ids, duration=0)
+        make_vm_cond(tr_rm, f"{fvm_id}-{pose_prop}", ids, enum_val_id=pose_value_ids[pname])
+        make_vm_cond(tr_rm, f"{fvm_id}-{rm_prop}", ids, bool_val=True)
 
-    tr_lose = make_transition(ml_any, st_pop1.get("id"), ids, duration=0)
-    make_vm_cond(tr_lose, f"{fvm_id}-{lose_prop}", ids, is_trigger=True)
-    make_vm_cond(tr_lose, f"{fvm_id}-{rm_prop}", ids, bool_val=False)
-    make_transition(st_pop1, st_idle.get("id"), ids, duration=55, exit_time=100)
+    for trig_prop, trig_st in (
+        (lose_prop, st_pop1),
+        (win_prop, st_star1),
+    ):
+        tr_t = make_transition(ml_any, trig_st.get("id"), ids, duration=0)
+        make_vm_cond(tr_t, f"{fvm_id}-{trig_prop}", ids, is_trigger=True)
+        make_vm_cond(tr_t, f"{fvm_id}-{rm_prop}", ids, bool_val=False)
+        make_transition(trig_st, st_idle.get("id"), ids, duration=55, exit_time=100)
 
-    tr_win = make_transition(ml_any, st_star1.get("id"), ids, duration=0)
-    make_vm_cond(tr_win, f"{fvm_id}-{win_prop}", ids, is_trigger=True)
-    make_vm_cond(tr_win, f"{fvm_id}-{rm_prop}", ids, bool_val=False)
-    make_transition(st_star1, st_idle.get("id"), ids, duration=55, exit_time=100)
+    # Disjoint V6EyeReactionLayer placed AFTER EyeModeLayer: empty `eyes_v6_off` contributes ZERO override
+    # so `flipFlopWince` & `convictionClash` play uninterrupted to 100% exitTime over ANY sustained pose!
+    a_v6_eye_off = ET.SubElement(eyes_ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "eyes_v6_off", "id": ids.next()})
+    v6el = ET.SubElement(sm, "StateMachineLayer", {"name": "V6EyeReactionLayer", "id": ids.next()})
+    v6el_entry = ET.SubElement(v6el, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    v6el_any = ET.SubElement(v6el, "AnyState", {"x": "0", "y": "-160", "id": ids.next()})
+    ET.SubElement(v6el, "ExitState", {"x": "740", "y": "-160", "id": ids.next()})
+    st_v6e_off = ET.SubElement(v6el, "AnimationState", {"x": "200", "y": "0", "animationId": a_v6_eye_off.get("id"), "id": ids.next()})
+    st_ff1 = ET.SubElement(v6el, "AnimationState", {"x": "460", "y": "0", "animationId": a_ff1.get("id"), "id": ids.next()})
+    st_cl1 = ET.SubElement(v6el, "AnimationState", {"x": "700", "y": "0", "animationId": a_cl1.get("id"), "id": ids.next()})
+    make_transition(v6el_entry, st_v6e_off.get("id"), ids, duration=0)
+    for trig_prop, trig_st in ((flipflop_prop, st_ff1), (clash_prop, st_cl1)):
+        tr_e = make_transition(v6el_any, trig_st.get("id"), ids, duration=0)
+        make_vm_cond(tr_e, f"{fvm_id}-{trig_prop}", ids, is_trigger=True)
+        make_vm_cond(tr_e, f"{fvm_id}-{rm_prop}", ids, bool_val=False)
+        make_transition(trig_st, st_v6e_off.get("id"), ids, duration=0, exit_time=100)
 
     sl = ET.SubElement(sm, "StateMachineLayer", {"name": "V8EyesStyleLayer", "id": ids.next()})
     sl_entry = ET.SubElement(sl, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
@@ -1477,6 +1584,54 @@ def build_vector_mouth_rig(
     set_many(ma_def, tentacle_r_ids, 15, [(0, 0.42, "cubic", (0.4, 0, 0.6, 1)), (24, 0.48, "cubic", (0.4, 0, 0.6, 1)), (48, 0.42, "linear", None)])
     add_smoke_tracks(ma_def, 48, active_boost=0.65)
 
+    # Static 1-frame Reduce-Motion expressive cutout mouths (zero jaw/cigar/smoke drift!)
+    def make_rm_mouth(
+        name: str,
+        *,
+        rot: float = 0.0, sx: float = 1.0, sy: float = 1.0,
+        frown: float = 0.0, jaw_y: float = 1.5, jaw_r: float = 0.0, octo_y: float = 2.0,
+        cav_sy: float = 0.05, cav_op: float = 0.0, cig_r: float = 0.14,
+        tl_r: float = 0.0, tr_r: float = 0.0,
+    ) -> ET.Element:
+        a = make_mouth_anim(name, 6, "oneShot")
+        add_double_track(a, mouth_pose_id, 15, [(0, rot, "hold", None)], ids)
+        add_double_track(a, mouth_pose_id, 16, [(0, sx, "hold", None)], ids)
+        add_double_track(a, mouth_pose_id, 17, [(0, sy, "hold", None)], ids)
+        set_many(a, frown_ids, 18, [(0, frown, "hold", None)])
+        set_many(a, rest_teeth_ids, 18, [(0, 1.0 - frown, "hold", None)])
+        set_many(a, jaw_hinge_ids, 14, [(0, jaw_y, "hold", None)])
+        set_many(a, jaw_hinge_ids, 15, [(0, jaw_r, "hold", None)])
+        set_many(a, jaw_octo_ids, 14, [(0, octo_y, "hold", None)])
+        set_many(a, cavity_scale_ids, 17, [(0, cav_sy, "hold", None)])
+        set_many(a, cavity_scale_ids, 18, [(0, cav_op, "hold", None)])
+        set_many(a, tongue_ids, 18, [(0, cav_op, "hold", None)])
+        set_many(a, tongue_ids, 17, [(0, 0.95, "hold", None)])
+        set_many(a, cigar_bob_ids, 15, [(0, cig_r, "hold", None)])
+        set_many(a, gold_glint_ids, 16, [(0, 1.05, "hold", None)])
+        set_many(a, gold_glint_ids, 17, [(0, 1.05, "hold", None)])
+        set_many(a, gold_glint_ids, 15, [(0, 0.0, "hold", None)])
+        set_many(a, tentacle_l_ids, 15, [(0, tl_r, "hold", None)])
+        set_many(a, tentacle_r_ids, 15, [(0, tr_r, "hold", None)])
+        for idx_s, sid in enumerate(smoke_puff_ids):
+            bx, by = ((-46.0, -14.0), (-52.0, -30.0), (-43.0, -48.0))[idx_s % 3]
+            add_double_track(a, sid, 13, [(0, bx, "hold", None)], ids)
+            add_double_track(a, sid, 14, [(0, by, "hold", None)], ids)
+            add_double_track(a, sid, 16, [(0, 0.85, "hold", None)], ids)
+            add_double_track(a, sid, 17, [(0, 0.85, "hold", None)], ids)
+            add_double_track(a, sid, 18, [(0, 0.72, "hold", None)], ids)
+        return a
+
+    rm_mouth_anims = {
+        "idle": make_rm_mouth("v8_mouthspeech_rm_idle"),
+        "speaking": make_rm_mouth("v8_mouthspeech_rm_talk", sy=1.06, jaw_y=10.0, jaw_r=-0.38, octo_y=15.0, cav_sy=0.88, cav_op=1.0, cig_r=0.22),
+        "smug": make_rm_mouth("v8_mouthspeech_rm_smug", rot=-0.12, sx=1.04, sy=0.96, jaw_r=-0.04, cig_r=-0.20, tl_r=0.22, tr_r=-0.26),
+        "shocked": make_rm_mouth("v8_mouthspeech_rm_gasp", sx=0.94, sy=1.14, jaw_y=14.0, jaw_r=-0.44, octo_y=20.0, cav_sy=1.14, cav_op=1.0, cig_r=0.50, tl_r=-0.32, tr_r=0.32),
+        "deadlock": make_rm_mouth("v8_mouthspeech_rm_dlk", sx=1.10, sy=0.88, jaw_y=0.8, octo_y=0.8, cig_r=0.0, tl_r=-0.22, tr_r=0.22),
+        "victorious": make_rm_mouth("v8_mouthspeech_rm_joy", sx=1.07, sy=1.08, jaw_y=11.0, jaw_r=-0.38, octo_y=16.0, cav_sy=0.92, cav_op=1.0, cig_r=-0.18, tl_r=0.24, tr_r=-0.24),
+        "dancing": make_rm_mouth("v8_mouthspeech_rm_dance", sx=1.06, sy=1.06, jaw_y=9.5, jaw_r=-0.32, octo_y=14.0, cav_sy=0.82, cav_op=1.0, cig_r=-0.14, tl_r=0.20, tr_r=-0.20),
+        "defeated": make_rm_mouth("v8_mouthspeech_rm_def", sx=0.96, sy=0.96, frown=1.0, cig_r=0.48, tl_r=-0.45, tr_r=0.45),
+    }
+
     ms_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "MouthSpeechLayer", "id": ids.next()})
     ms_entry = ET.SubElement(ms_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
     ms_any = ET.SubElement(ms_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
@@ -1504,8 +1659,11 @@ def build_vector_mouth_rig(
         make_vm_cond(tr, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[pname])
         make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
 
-    tr_rm = make_transition(ms_any, st_m_idle.get("id"), ids, duration=0)
-    make_vm_cond(tr_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+    for idx_rm, (pname, rma) in enumerate(rm_mouth_anims.items()):
+        st_m_rm = ET.SubElement(ms_layer, "AnimationState", {"x": str(180 + (idx_rm % 4) * 180), "y": str(300 + (idx_rm // 4) * 130), "animationId": rma.get("id"), "id": ids.next()})
+        tr_rm = make_transition(ms_any, st_m_rm.get("id"), ids, duration=0)
+        make_vm_cond(tr_rm, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[pname])
+        make_vm_cond(tr_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
 
     return mouth_solo_id, mouth_node_ids
 
@@ -1633,6 +1791,13 @@ def build_hinged_vulture_beak_node(
     add_double_track(bk_joy, beak_tongue_id, 18, [(0, 1.0, "hold", None)], ids)
     add_double_track(bk_joy, beak_cav_id, 18, [(0, 1.0, "hold", None)], ids)
 
+    # Static 1-frame Reduce-Motion beak key-poses (open squawk on speaking/shocked/victorious, closed rest otherwise!)
+    bk_rm_open = make_bk_anim("v8_beakspeech_rm_open", 6, "oneShot")
+    add_double_track(bk_rm_open, upper_piv_id, 15, [(0, 0.08, "hold", None)], ids)
+    add_double_track(bk_rm_open, lower_piv_id, 15, [(0, -0.56, "hold", None)], ids)
+    add_double_track(bk_rm_open, beak_tongue_id, 18, [(0, 1.0, "hold", None)], ids)
+    add_double_track(bk_rm_open, beak_cav_id, 18, [(0, 1.0, "hold", None)], ids)
+
     bs_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "BeakSpeechLayer", "id": ids.next()})
     bs_entry = ET.SubElement(bs_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
     bs_any = ET.SubElement(bs_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
@@ -1641,6 +1806,7 @@ def build_hinged_vulture_beak_node(
     st_bs_t = ET.SubElement(bs_layer, "AnimationState", {"x": "380", "y": "0", "animationId": bk_talk.get("id"), "id": ids.next()})
     st_bs_g = ET.SubElement(bs_layer, "AnimationState", {"x": "580", "y": "0", "animationId": bk_gasp.get("id"), "id": ids.next()})
     st_bs_j = ET.SubElement(bs_layer, "AnimationState", {"x": "780", "y": "0", "animationId": bk_joy.get("id"), "id": ids.next()})
+    st_bs_rm_o = ET.SubElement(bs_layer, "AnimationState", {"x": "380", "y": "160", "animationId": bk_rm_open.get("id"), "id": ids.next()})
     make_transition(bs_entry, st_bs_c.get("id"), ids, duration=0)
 
     tr_bt = make_transition(bs_any, st_bs_t.get("id"), ids, duration=45)
@@ -1656,11 +1822,17 @@ def build_hinged_vulture_beak_node(
         make_vm_cond(tr_bj, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[jp])
         make_vm_cond(tr_bj, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
 
-    tr_brm = make_transition(bs_any, st_bs_c.get("id"), ids, duration=0)
-    make_vm_cond(tr_brm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
-    for rp in ("idle", "smug", "deadlock", "defeated"):
+    for op in ("speaking", "shocked", "victorious", "dancing"):
+        tr_brm_o = make_transition(bs_any, st_bs_rm_o.get("id"), ids, duration=0)
+        make_vm_cond(tr_brm_o, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[op])
+        make_vm_cond(tr_brm_o, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+    for cp in ("idle", "smug", "deadlock", "defeated"):
+        tr_brm_c = make_transition(bs_any, st_bs_c.get("id"), ids, duration=0)
+        make_vm_cond(tr_brm_c, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[cp])
+        make_vm_cond(tr_brm_c, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
         tr_br = make_transition(bs_any, st_bs_c.get("id"), ids, duration=55)
-        make_vm_cond(tr_br, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[rp])
+        make_vm_cond(tr_br, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[cp])
+        make_vm_cond(tr_br, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
 
 
 # =============================================================================

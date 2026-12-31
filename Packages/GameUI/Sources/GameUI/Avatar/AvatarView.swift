@@ -15,6 +15,8 @@ public struct AvatarView: View {
   public let winTriggerCount: Int
   public let loseTriggerCount: Int
   public let blinkTriggerCount: Int
+  public let flipFlopTriggerCount: Int
+  public let clashTriggerCount: Int
   public let isActive: Bool
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -33,6 +35,8 @@ public struct AvatarView: View {
     winTriggerCount: Int = 0,
     loseTriggerCount: Int = 0,
     blinkTriggerCount: Int = 0,
+    flipFlopTriggerCount: Int = 0,
+    clashTriggerCount: Int = 0,
     isActive: Bool = true,
     controller: RiveAvatarController? = nil
   ) {
@@ -44,6 +48,8 @@ public struct AvatarView: View {
     self.winTriggerCount = winTriggerCount
     self.loseTriggerCount = loseTriggerCount
     self.blinkTriggerCount = blinkTriggerCount
+    self.flipFlopTriggerCount = flipFlopTriggerCount
+    self.clashTriggerCount = clashTriggerCount
     self.isActive = isActive
     _controller = State(
       initialValue: controller ?? RiveAvatarController(initiallyPaused: !isActive)
@@ -156,6 +162,14 @@ public struct AvatarView: View {
     .onChange(of: blinkTriggerCount) { _, _ in
       guard !shouldPause else { return }
       controller.fireBlink(reduceMotion: reduceMotion)
+    }
+    .onChange(of: flipFlopTriggerCount) { _, _ in
+      guard !shouldPause else { return }
+      controller.fireReaction(.flipFlopWince, reduceMotion: reduceMotion)
+    }
+    .onChange(of: clashTriggerCount) { _, _ in
+      guard !shouldPause else { return }
+      controller.fireReaction(.convictionClash, reduceMotion: reduceMotion)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityDescription)

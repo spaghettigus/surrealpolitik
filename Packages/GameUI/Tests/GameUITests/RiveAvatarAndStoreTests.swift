@@ -34,6 +34,10 @@ struct RiveAvatarAndStoreTests {
         let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
         let bytes = try #require(attrs[.size] as? NSNumber).intValue
         #expect(bytes > 0)
+        #expect(
+          bytes <= StageArtAsset.maxStageFlatBytes,
+          "Stage flat \(asset.rawValue) exceeds 250 KB cap (\(bytes) bytes)"
+        )
         #expect(StageArtAsset.image(for: asset) != nil)
         sum += bytes
       }
@@ -687,5 +691,39 @@ struct RiveAvatarAndStoreTests {
         "Missing bundled Wardrobe thumbnail for \(item.slot.rawValue).\(item.id)"
       )
     }
+  }
+
+  @Test(
+    "RuleSet v6 signature reactions (flipFlopWince & convictionClash) fire cleanly with zero rebuilds and honor Reduce Motion & Pause"
+  )
+  func ruleSetV6SignatureReactionsAndReduceMotion() async throws {
+    let controller = RiveAvatarController()
+    await controller.loadIfNeeded(
+      initialLook: .boarMagnate,
+      pose: .speaking,
+      mirrored: true,
+      reduceMotion: false
+    )
+    #expect(controller.isLoaded)
+
+    // Both v6 triggers fire cleanly on live active avatar with zero player rebuilds
+    #expect(controller.fireReaction(.flipFlopWince, reduceMotion: false) == true)
+    #expect(controller.fireReaction(.convictionClash, reduceMotion: false) == true)
+
+    // Reduce Motion cleanly suppresses both one-shot triggers while binding reduceMotion=true across poses
+    #expect(controller.fireReaction(.flipFlopWince, reduceMotion: true) == false)
+    #expect(controller.fireReaction(.convictionClash, reduceMotion: true) == false)
+
+    for pose in CandidatePose.allCases {
+      controller.apply(look: .boarMagnate, pose: pose, mirrored: true, reduceMotion: true)
+      #expect(try await controller.currentBoundEnumValue(path: "pose") == pose.rawValue)
+      #expect(try await controller.currentBoundBoolValue(path: "reduceMotion") == true)
+    }
+
+    // Paused off-screen avatar suppresses v6 triggers cleanly
+    controller.setPaused(true)
+    #expect(controller.fireReaction(.flipFlopWince, reduceMotion: false) == false)
+    #expect(controller.fireReaction(.convictionClash, reduceMotion: false) == false)
+    #expect(controller.playerCreationCount == 1)
   }
 }

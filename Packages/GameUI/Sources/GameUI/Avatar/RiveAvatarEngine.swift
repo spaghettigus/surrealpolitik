@@ -21,6 +21,10 @@ public nonisolated enum CandidateReaction: String, CaseIterable, Equatable, Hash
   case shout
   case winFlourish
   case loseWince
+  /// RuleSet v6 extra-scandalized Flip-Flop double-take (`!?` cutout + neck whiplash).
+  case flipFlopWince
+  /// RuleSet v6 high-drama Conviction Clash gavel-slam & furrowed V-brow glare.
+  case convictionClash
 }
 
 /// Parsed unified `candidate.riv` asset + shared `Worker` thread that must outlive every player.

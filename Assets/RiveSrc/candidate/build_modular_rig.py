@@ -51,6 +51,7 @@ GEN_ARTBOARD_NAMES = {"LooneyEyesComponent", "CartoonFXComponent"}
 GEN_VM_NAMES = {"LooneyFaceVM"}
 GEN_ENUM_NAMES = {"EyewearProfileKind", "HatProfileKind", "HairProfileKind"}
 GEN_PROFILE_PROP_NAMES = {"eyewearProfile", "hatProfile", "hairProfile"}
+GEN_TRIGGER_PROP_NAMES = {"flipFlopWince", "convictionClash"}
 GEN_CONVERTER_NAMES = {"GazeXToPixels", "GazeYToPixels"}
 GEN_LAYER_NAMES = {
     "LooneyHeadLayer",
@@ -63,6 +64,9 @@ GEN_LAYER_NAMES = {
     "HairHatFitLayer",
     "FXHatClearanceLayer",
     "ElephantEarSyncLayer",
+    "ReduceMotionPoseLayer",
+    "V6SignatureReactionLayer",
+    "V6HeadAccReactionLayer",
 }
 GEN_ANIM_PREFIXES = (
     "looney_head_",
@@ -75,6 +79,8 @@ GEN_ANIM_PREFIXES = (
     "hat_hair_",
     "fx_hat_",
     "ear_sync_",
+    "rm_pose_",
+    "v6_react_",
 )
 GEN_ID_FLOOR = 60000
 SMOOTHED_EMOTE_ANIMS = (
@@ -160,8 +166,10 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
     cand_vm = find_by_name(root, "ViewModel", "CandidateVM")
     stripped_prop_ids: set[str] = set()
     for ch in list(cand_vm):
-        if (ch.tag == "ViewModelPropertyViewModel" and ch.get("name") == "face") or (
-            ch.tag == "ViewModelPropertyEnumCustom" and ch.get("name") in GEN_PROFILE_PROP_NAMES
+        if (
+            (ch.tag == "ViewModelPropertyViewModel" and ch.get("name") == "face")
+            or (ch.tag == "ViewModelPropertyEnumCustom" and ch.get("name") in GEN_PROFILE_PROP_NAMES)
+            or (ch.tag == "ViewModelPropertyTrigger" and ch.get("name") in GEN_TRIGGER_PROP_NAMES)
         ):
             if ch.get("id"):
                 stripped_prop_ids.add(ch.get("id"))  # type: ignore[arg-type]
@@ -912,6 +920,86 @@ def build_cartoon_fx_component(
     add_cutout_fx_poly(spark_root, "ConfettiRuby", diamond, FX_VERMILION, x=-64.0, y=-6.0, stroke_w=1.6, rim_pad=2.2)
     add_cutout_fx_poly(spark_root, "ConfettiTeal", diamond, FX_TEAL, x=68.0, y=-8.0, stroke_w=1.6, rim_pad=2.2)
 
+    # 8. RuleSet v6 Flip-Flop Scandal Cutout (`!?` Newspaper Headline Scrap + Twin Scandal Bolts!)
+    flipflop_root = ET.SubElement(
+        ab, "Node", {"x": f"{cx:.1f}", "y": f"{cy - 142.0:.1f}", "opacity": "0.0", "name": "FX_FlipFlop", "id": ids.next()}
+    )
+    flipflop_id = flipflop_root.get("id")
+    assert flipflop_id
+    # Bold vermilion `!` exclamation cutout bar + dot (left of headline scrap)
+    add_cutout_fx_poly(
+        flipflop_root, "FlipExclBar",
+        [(-28.0, -34.0), (-14.0, -36.0), (-17.0, -2.0), (-25.0, -2.0)],
+        FX_VERMILION, stroke_w=1.8, rim_pad=2.4,
+    )
+    add_cutout_fx_poly(
+        flipflop_root, "FlipExclDot",
+        [(-25.0, 4.0), (-16.0, 4.0), (-15.0, 14.0), (-26.0, 14.0)],
+        FX_VERMILION, stroke_w=1.7, rim_pad=2.2,
+    )
+    # Bold gold `?` scandal hook + dot (right of headline scrap)
+    add_cutout_fx_poly(
+        flipflop_root, "FlipQHook",
+        [(4.0, -26.0), (14.0, -36.0), (30.0, -34.0), (34.0, -20.0), (22.0, -10.0), (20.0, -2.0), (12.0, -2.0), (13.0, -14.0), (22.0, -20.0), (20.0, -26.0), (12.0, -26.0), (10.0, -20.0)],
+        FX_GOLD_HI, stroke_w=1.8, rim_pad=2.4,
+    )
+    add_cutout_fx_poly(
+        flipflop_root, "FlipQDot",
+        [(11.0, 4.0), (20.0, 4.0), (21.0, 14.0), (10.0, 14.0)],
+        FX_GOLD_HI, stroke_w=1.7, rim_pad=2.2,
+    )
+    # Scandal zigzag bolts flanking the interrobang
+    add_cutout_fx_poly(
+        flipflop_root, "FlipBoltL",
+        [(-76.0, -18.0), (-58.0, -6.0), (-64.0, 2.0), (-46.0, 16.0), (-62.0, 8.0), (-56.0, 0.0)],
+        FX_GOLD_HI, stroke_w=1.6, rim_pad=2.2,
+    )
+    add_cutout_fx_poly(
+        flipflop_root, "FlipBoltR",
+        [(76.0, -18.0), (58.0, -6.0), (64.0, 2.0), (46.0, 16.0), (62.0, 8.0), (56.0, 0.0)],
+        FX_VERMILION, stroke_w=1.6, rim_pad=2.2,
+    )
+
+    # 9. RuleSet v6 Conviction Clash Starburst (Crossed Broadsheet Impact Wedges + Gavel Sparks!)
+    clash_root = ET.SubElement(
+        ab, "Node", {"x": f"{cx:.1f}", "y": f"{cy - 122.0:.1f}", "opacity": "0.0", "name": "FX_ConvictionClash", "id": ids.next()}
+    )
+    clash_id = clash_root.get("id")
+    assert clash_id
+    # Crossed broadsheet collision starburst (bold gold & vermilion woodcut shards!)
+    clash_rays = [
+        [(-14.0, -8.0), (-86.0, -34.0), (-74.0, -10.0), (-14.0, 2.0)],
+        [(14.0, -8.0), (86.0, -34.0), (74.0, -10.0), (14.0, 2.0)],
+        [(-8.0, -14.0), (-26.0, -56.0), (-4.0, -44.0), (0.0, -14.0)],
+        [(8.0, -14.0), (26.0, -56.0), (4.0, -44.0), (0.0, -14.0)],
+        [(-14.0, 4.0), (-74.0, 18.0), (-64.0, 32.0), (-10.0, 12.0)],
+        [(14.0, 4.0), (74.0, 18.0), (64.0, 32.0), (10.0, 12.0)],
+    ]
+    for idx_c, ray in enumerate(clash_rays):
+        add_cutout_fx_poly(
+            clash_root,
+            f"ClashRay_{idx_c}",
+            ray,
+            FX_VERMILION if idx_c % 2 == 0 else FX_GOLD_HI,
+            stroke_w=1.8,
+            rim_pad=2.4,
+        )
+    add_cutout_fx_poly(
+        clash_root,
+        "ClashCenterStar",
+        [
+            (
+                math.cos(i * math.pi / 8.0 - math.pi / 2.0) * (28.0 if i % 2 == 0 else 13.0),
+                math.sin(i * math.pi / 8.0 - math.pi / 2.0) * (28.0 if i % 2 == 0 else 13.0),
+            )
+            for i in range(16)
+        ],
+        FX_GOLD_HI,
+        stroke_w=2.0,
+        rim_pad=2.6,
+        hatches=[(-10.0, -8.0, 10.0, 8.0), (-10.0, 8.0, 10.0, -8.0)],
+    )
+
     all_fx = (
         ("speak", speak_id),
         ("shout", shout_id),
@@ -920,6 +1008,8 @@ def build_cartoon_fx_component(
         ("anger", anger_id),
         ("dizzy", dizzy_fx_id),
         ("spark", spark_id),
+        ("flipflop", flipflop_id),
+        ("clash", clash_id),
     )
 
     def clear_fx(anim: ET.Element, active: str) -> None:
@@ -1003,11 +1093,70 @@ def build_cartoon_fx_component(
     add_double_track(anim_spark, spark_id, 17, [(0, 0.88, "cubic", (0.2, 0, 0.4, 1)), (16, 1.18, "elastic", (1, 0.8, 0.35)), (48, 0.88, "linear", None)], ids)
     add_double_track(anim_spark, spark_id, 14, [(0, cy - 96.0, "cubic", (0.4, 0, 0.6, 1)), (24, cy - 108.0, "cubic", (0.4, 0, 0.6, 1)), (48, cy - 96.0, "linear", None)], ids)
 
+    # RuleSet v6 Signature One-Shot Cutout FX (`fx_flip_flop` & `fx_conviction_clash`)
+    anim_flipflop = ET.SubElement(ab, "LinearAnimation", {"fps": "60", "duration": "54", "loopValue": "oneShot", "name": "fx_flip_flop", "id": ids.next()})
+    clear_fx(anim_flipflop, "flipflop")
+    add_double_track(anim_flipflop, flipflop_id, 18, [(0, 1.0, "hold", None), (44, 1.0, "cubic", (0.4, 0, 0.6, 1)), (54, 0.0, "hold", None)], ids)
+    add_double_track(anim_flipflop, flipflop_id, 16, [(0, 0.25, "cubic", (0.1, 0, 0.2, 1)), (7, 1.32, "elastic", (1, 1.0, 0.28)), (26, 1.16, "cubic", (0.14, 0, 0.24, 1)), (54, 1.0, "linear", None)], ids)
+    add_double_track(anim_flipflop, flipflop_id, 17, [(0, 0.25, "cubic", (0.1, 0, 0.2, 1)), (7, 1.32, "elastic", (1, 1.0, 0.28)), (26, 1.16, "cubic", (0.14, 0, 0.24, 1)), (54, 1.0, "linear", None)], ids)
+    add_double_track(anim_flipflop, flipflop_id, 15, [(0, -0.18, "cubic", (0.1, 0, 0.2, 1)), (12, 0.16, "cubic", (0.1, 0, 0.2, 1)), (24, -0.12, "cubic", (0.1, 0, 0.2, 1)), (42, 0.04, "linear", None)], ids)
+
+    anim_clash = ET.SubElement(ab, "LinearAnimation", {"fps": "60", "duration": "54", "loopValue": "oneShot", "name": "fx_conviction_clash", "id": ids.next()})
+    clear_fx(anim_clash, "clash")
+    add_double_track(anim_clash, clash_id, 18, [(0, 1.0, "hold", None), (44, 1.0, "cubic", (0.4, 0, 0.6, 1)), (54, 0.0, "hold", None)], ids)
+    add_double_track(anim_clash, clash_id, 16, [(0, 0.20, "cubic", (0.1, 0, 0.2, 1)), (6, 1.38, "elastic", (1, 1.1, 0.26)), (26, 1.08, "cubic", (0.2, 0, 0.4, 1)), (54, 0.96, "linear", None)], ids)
+    add_double_track(anim_clash, clash_id, 17, [(0, 0.20, "cubic", (0.1, 0, 0.2, 1)), (6, 1.38, "elastic", (1, 1.1, 0.26)), (26, 1.08, "cubic", (0.2, 0, 0.4, 1)), (54, 0.96, "linear", None)], ids)
+    add_double_track(anim_clash, clash_id, 15, [(0, -0.10, "cubic", (0.1, 0, 0.2, 1)), (8, 0.12, "cubic", (0.1, 0, 0.2, 1)), (18, -0.06, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)], ids)
+
+    # Static 1-frame Reduce-Motion cutout FX icons (zero motion/shake, crisp storytelling!)
+    anim_rm_shock = ET.SubElement(ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "fx_rm_shock", "id": ids.next()})
+    clear_fx(anim_rm_shock, "shock")
+    add_double_track(anim_rm_shock, shock_id, 18, [(0, 1.0, "hold", None)], ids)
+    add_double_track(anim_rm_shock, shock_id, 16, [(0, 1.05, "hold", None)], ids)
+    add_double_track(anim_rm_shock, shock_id, 17, [(0, 1.05, "hold", None)], ids)
+    add_double_track(anim_rm_shock, sweat_id, 13, [(0, 82.0, "hold", None)], ids)
+    add_double_track(anim_rm_shock, sweat_id, 14, [(0, -4.0, "hold", None)], ids)
+
+    anim_rm_anger = ET.SubElement(ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "fx_rm_anger", "id": ids.next()})
+    clear_fx(anim_rm_anger, "anger")
+    add_double_track(anim_rm_anger, anger_id, 18, [(0, 1.0, "hold", None)], ids)
+    add_double_track(anim_rm_anger, vein_id, 16, [(0, 1.08, "hold", None)], ids)
+    add_double_track(anim_rm_anger, vein_id, 17, [(0, 1.08, "hold", None)], ids)
+    add_double_track(anim_rm_anger, steam_l_id, 13, [(0, -104.0, "hold", None)], ids)
+    add_double_track(anim_rm_anger, steam_l_id, 14, [(0, -20.0, "hold", None)], ids)
+    add_double_track(anim_rm_anger, steam_l_id, 16, [(0, 1.05, "hold", None)], ids)
+    add_double_track(anim_rm_anger, steam_l_id, 17, [(0, 1.05, "hold", None)], ids)
+    add_double_track(anim_rm_anger, steam_l_id, 18, [(0, 0.95, "hold", None)], ids)
+    add_double_track(anim_rm_anger, steam_r_id, 13, [(0, 106.0, "hold", None)], ids)
+    add_double_track(anim_rm_anger, steam_r_id, 14, [(0, -18.0, "hold", None)], ids)
+    add_double_track(anim_rm_anger, steam_r_id, 16, [(0, 1.05, "hold", None)], ids)
+    add_double_track(anim_rm_anger, steam_r_id, 17, [(0, 1.05, "hold", None)], ids)
+    add_double_track(anim_rm_anger, steam_r_id, 18, [(0, 0.95, "hold", None)], ids)
+
+    anim_rm_dizzy = ET.SubElement(ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "fx_rm_dizzy", "id": ids.next()})
+    clear_fx(anim_rm_dizzy, "dizzy")
+    add_double_track(anim_rm_dizzy, dizzy_fx_id, 18, [(0, 1.0, "hold", None)], ids)
+    add_double_track(anim_rm_dizzy, dizzy_fx_id, 14, [(0, cy - 116.0, "hold", None)], ids)
+    for idx, sid in enumerate(halo_star_ids):
+        ang = idx * (2.0 * math.pi / 3.0) + 0.4
+        add_double_track(anim_rm_dizzy, sid, 13, [(0, math.cos(ang) * 68.0, "hold", None)], ids)
+        add_double_track(anim_rm_dizzy, sid, 14, [(0, math.sin(ang) * 17.0, "hold", None)], ids)
+        add_double_track(anim_rm_dizzy, sid, 16, [(0, 1.0, "hold", None)], ids)
+        add_double_track(anim_rm_dizzy, sid, 17, [(0, 1.0, "hold", None)], ids)
+        add_double_track(anim_rm_dizzy, sid, 15, [(0, 0.0, "hold", None)], ids)
+
+    anim_rm_spark = ET.SubElement(ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "fx_rm_spark", "id": ids.next()})
+    clear_fx(anim_rm_spark, "spark")
+    add_double_track(anim_rm_spark, spark_id, 18, [(0, 1.0, "hold", None)], ids)
+    add_double_track(anim_rm_spark, spark_id, 16, [(0, 1.05, "hold", None)], ids)
+    add_double_track(anim_rm_spark, spark_id, 17, [(0, 1.05, "hold", None)], ids)
+    add_double_track(anim_rm_spark, spark_id, 14, [(0, cy - 102.0, "hold", None)], ids)
+
     sm = ET.SubElement(ab, "StateMachine", {"name": cfg["stateMachine"], "id": sm_id})
     layer = ET.SubElement(sm, "StateMachineLayer", {"name": "FXLayer", "id": ids.next()})
     entry = ET.SubElement(layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
     any_s = ET.SubElement(layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
-    ET.SubElement(layer, "ExitState", {"x": "940", "y": "-180", "id": ids.next()})
+    ET.SubElement(layer, "ExitState", {"x": "1160", "y": "-180", "id": ids.next()})
 
     st_idle = ET.SubElement(layer, "AnimationState", {"x": "220", "y": "0", "animationId": anim_idle.get("id"), "id": ids.next()})
     st_spk = ET.SubElement(layer, "AnimationState", {"x": "460", "y": "0", "animationId": anim_speaking.get("id"), "id": ids.next()})
@@ -1017,6 +1166,10 @@ def build_cartoon_fx_component(
     st_anger = ET.SubElement(layer, "AnimationState", {"x": "460", "y": "160", "animationId": anim_anger.get("id"), "id": ids.next()})
     st_dizzy = ET.SubElement(layer, "AnimationState", {"x": "700", "y": "160", "animationId": anim_dizzy.get("id"), "id": ids.next()})
     st_spark = ET.SubElement(layer, "AnimationState", {"x": "940", "y": "160", "animationId": anim_spark.get("id"), "id": ids.next()})
+    st_rm_shock = ET.SubElement(layer, "AnimationState", {"x": "220", "y": "300", "animationId": anim_rm_shock.get("id"), "id": ids.next()})
+    st_rm_anger = ET.SubElement(layer, "AnimationState", {"x": "460", "y": "300", "animationId": anim_rm_anger.get("id"), "id": ids.next()})
+    st_rm_dizzy = ET.SubElement(layer, "AnimationState", {"x": "700", "y": "300", "animationId": anim_rm_dizzy.get("id"), "id": ids.next()})
+    st_rm_spark = ET.SubElement(layer, "AnimationState", {"x": "940", "y": "300", "animationId": anim_rm_spark.get("id"), "id": ids.next()})
 
     make_transition(entry, st_idle.get("id"), ids, duration=0)  # type: ignore[arg-type]
 
@@ -1034,13 +1187,42 @@ def build_cartoon_fx_component(
         make_vm_cond(tr, f"{fvm}-{face_vm_ids['pose']}", ids, enum_val_id=pose_value_ids[pname])
         make_vm_cond(tr, f"{fvm}-{face_vm_ids['reduceMotion']}", ids, bool_val=False)
 
-    tr_rm = make_transition(any_s, st_idle.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    make_vm_cond(tr_rm, f"{fvm}-{face_vm_ids['reduceMotion']}", ids, bool_val=True)
+    # Static 0ms Reduce-Motion FX icons (expressive cutouts on shock/deadlock/defeated/victorious; calm elsewhere)
+    for pname, st in (
+        ("idle", st_idle),
+        ("speaking", st_idle),
+        ("smug", st_idle),
+        ("dancing", st_idle),
+        ("shocked", st_rm_shock),
+        ("deadlock", st_rm_anger),
+        ("defeated", st_rm_dizzy),
+        ("victorious", st_rm_spark),
+    ):
+        tr_rm = make_transition(any_s, st.get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_rm, f"{fvm}-{face_vm_ids['pose']}", ids, enum_val_id=pose_value_ids[pname])
+        make_vm_cond(tr_rm, f"{fvm}-{face_vm_ids['reduceMotion']}", ids, bool_val=True)
 
     tr_shout = make_transition(any_s, st_shout.get("id"), ids, duration=0)  # type: ignore[arg-type]
     make_vm_cond(tr_shout, f"{fvm}-{face_vm_ids['shout']}", ids, is_trigger=True)
     make_vm_cond(tr_shout, f"{fvm}-{face_vm_ids['reduceMotion']}", ids, bool_val=False)
     make_transition(st_shout, st_idle.get("id"), ids, duration=40, exit_time=100)  # type: ignore[arg-type]
+
+    # Disjoint V6FXOverlayLayer placed AFTER FXLayer: empty `fx_v6_off` contributes ZERO override,
+    # and one-shot `flipFlopWince` / `convictionClash` play uninterrupted to 100% exitTime during ANY pose!
+    anim_v6_fx_off = ET.SubElement(ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "fx_v6_off", "id": ids.next()})
+    v6_fx_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "V6FXOverlayLayer", "id": ids.next()})
+    v6_fx_entry = ET.SubElement(v6_fx_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    v6_fx_any = ET.SubElement(v6_fx_layer, "AnyState", {"x": "0", "y": "-160", "id": ids.next()})
+    ET.SubElement(v6_fx_layer, "ExitState", {"x": "760", "y": "-160", "id": ids.next()})
+    st_v6_fx_off = ET.SubElement(v6_fx_layer, "AnimationState", {"x": "200", "y": "0", "animationId": anim_v6_fx_off.get("id"), "id": ids.next()})
+    st_flipflop = ET.SubElement(v6_fx_layer, "AnimationState", {"x": "460", "y": "0", "animationId": anim_flipflop.get("id"), "id": ids.next()})
+    st_clash = ET.SubElement(v6_fx_layer, "AnimationState", {"x": "700", "y": "0", "animationId": anim_clash.get("id"), "id": ids.next()})
+    make_transition(v6_fx_entry, st_v6_fx_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    for tname, tst in (("flipFlopWince", st_flipflop), ("convictionClash", st_clash)):
+        tr_o = make_transition(v6_fx_any, tst.get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_o, f"{fvm}-{face_vm_ids[tname]}", ids, is_trigger=True)
+        make_vm_cond(tr_o, f"{fvm}-{face_vm_ids['reduceMotion']}", ids, bool_val=False)
+        make_transition(tst, st_v6_fx_off.get("id"), ids, duration=0, exit_time=100)  # type: ignore[arg-type]
 
     tr_win = make_transition(any_s, st_spark.get("id"), ids, duration=0)  # type: ignore[arg-type]
     make_vm_cond(tr_win, f"{fvm}-{face_vm_ids['winFlourish']}", ids, is_trigger=True)
@@ -1844,6 +2026,8 @@ def main(paper_mode: str = "subtle") -> None:
     p_win = ET.SubElement(face_vm, "ViewModelPropertyTrigger", {"componentProps": "1", "name": "winFlourish", "id": ids.next()})
     p_lose = ET.SubElement(face_vm, "ViewModelPropertyTrigger", {"componentProps": "1", "name": "loseWince", "id": ids.next()})
     p_blink = ET.SubElement(face_vm, "ViewModelPropertyTrigger", {"componentProps": "1", "name": "blinkNow", "id": ids.next()})
+    p_flipflop = ET.SubElement(face_vm, "ViewModelPropertyTrigger", {"componentProps": "1", "name": "flipFlopWince", "id": ids.next()})
+    p_clash = ET.SubElement(face_vm, "ViewModelPropertyTrigger", {"componentProps": "1", "name": "convictionClash", "id": ids.next()})
 
     face_vm_ids.update({
         "pose": p_pose.get("id"),  # type: ignore[dict-item]
@@ -1856,6 +2040,8 @@ def main(paper_mode: str = "subtle") -> None:
         "winFlourish": p_win.get("id"),  # type: ignore[dict-item]
         "loseWince": p_lose.get("id"),  # type: ignore[dict-item]
         "blinkNow": p_blink.get("id"),  # type: ignore[dict-item]
+        "flipFlopWince": p_flipflop.get("id"),  # type: ignore[dict-item]
+        "convictionClash": p_clash.get("id"),  # type: ignore[dict-item]
     })
 
     face_inst = ET.SubElement(
@@ -1871,6 +2057,16 @@ def main(paper_mode: str = "subtle") -> None:
     ET.SubElement(face_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": face_vm_ids["winFlourish"], "id": ids.next()})
     ET.SubElement(face_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": face_vm_ids["loseWince"], "id": ids.next()})
     ET.SubElement(face_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": face_vm_ids["blinkNow"], "id": ids.next()})
+    ET.SubElement(face_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": face_vm_ids["flipFlopWince"], "id": ids.next()})
+    ET.SubElement(face_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": face_vm_ids["convictionClash"], "id": ids.next()})
+
+    # Mirror RuleSet v6 signature reaction triggers onto host CandidateVM!
+    cand_flipflop_prop = ids.next()
+    cand_clash_prop = ids.next()
+    cand_vm.insert(0, ET.Element("ViewModelPropertyTrigger", {"name": "convictionClash", "id": cand_clash_prop}))
+    cand_vm.insert(0, ET.Element("ViewModelPropertyTrigger", {"name": "flipFlopWince", "id": cand_flipflop_prop}))
+    ET.SubElement(cand_default_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": cand_flipflop_prop, "id": ids.next()})
+    ET.SubElement(cand_default_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": cand_clash_prop, "id": ids.next()})
 
     cand_face_prop_id = ids.next()
     cand_vm.insert(
@@ -2210,11 +2406,27 @@ def main(paper_mode: str = "subtle") -> None:
         [(0, 9.0, "cubic", (0.1, 0, 0.2, 1)), (4, -12.0, "elastic", (1, 1.0, 0.30)), (24, 0.0, "linear", None)],
         [(0, 0.05, "cubic", (0.1, 0, 0.2, 1)), (4, -0.10, "elastic", (1, 1.0, 0.30)), (24, 0.0, "linear", None)],
     )
+    # RuleSet v6 Flip-Flop Scandal Double-Take: two-beat elastic whiplash stretch!
+    lh_flipflop = make_head_anim(
+        "looney_head_flip_flop", 54, "oneShot",
+        [(0, 1.22, "cubic", (0.1, 0, 0.2, 1)), (6, 0.78, "elastic", (1, 1.2, 0.26)), (22, 1.16, "cubic", (0.1, 0, 0.2, 1)), (30, 0.84, "elastic", (1, 1.1, 0.28)), (54, 1.0, "linear", None)],
+        [(0, 0.80, "cubic", (0.1, 0, 0.2, 1)), (6, 1.28, "elastic", (1, 1.2, 0.26)), (22, 0.86, "cubic", (0.1, 0, 0.2, 1)), (30, 1.20, "elastic", (1, 1.1, 0.28)), (54, 1.0, "linear", None)],
+        [(0, 10.0, "cubic", (0.1, 0, 0.2, 1)), (6, -20.0, "elastic", (1, 1.1, 0.28)), (22, 6.0, "cubic", (0.1, 0, 0.2, 1)), (30, -14.0, "elastic", (1, 1.0, 0.30)), (54, 0.0, "linear", None)],
+        [(0, 0.14, "cubic", (0.1, 0, 0.2, 1)), (8, -0.22, "cubic", (0.1, 0, 0.2, 1)), (24, 0.20, "cubic", (0.1, 0, 0.2, 1)), (40, -0.06, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
+    )
+    # RuleSet v6 Conviction Clash Power-Glare Crunch!
+    lh_clash = make_head_anim(
+        "looney_head_clash", 54, "oneShot",
+        [(0, 1.18, "cubic", (0.1, 0, 0.2, 1)), (10, 1.14, "cubic", (0.1, 0, 0.2, 1)), (22, 1.24, "elastic", (1, 1.0, 0.28)), (54, 1.0, "linear", None)],
+        [(0, 0.84, "cubic", (0.1, 0, 0.2, 1)), (10, 0.88, "cubic", (0.1, 0, 0.2, 1)), (22, 0.80, "elastic", (1, 1.0, 0.28)), (54, 1.0, "linear", None)],
+        [(0, 10.0, "cubic", (0.1, 0, 0.2, 1)), (22, 14.0, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
+        [(0, -0.10, "cubic", (0.1, 0, 0.2, 1)), (12, 0.08, "cubic", (0.1, 0, 0.2, 1)), (24, -0.08, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
+    )
 
     lh_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "LooneyHeadLayer", "id": ids.next()})
     lh_entry = ET.SubElement(lh_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
     lh_any = ET.SubElement(lh_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
-    ET.SubElement(lh_layer, "ExitState", {"x": "960", "y": "-180", "id": ids.next()})
+    ET.SubElement(lh_layer, "ExitState", {"x": "1160", "y": "-180", "id": ids.next()})
 
     st_lh_red = ET.SubElement(lh_layer, "AnimationState", {"x": "220", "y": "-180", "animationId": lh_reduced.get("id"), "id": ids.next()})
     st_lh_idle = ET.SubElement(lh_layer, "AnimationState", {"x": "220", "y": "0", "animationId": lh_idle.get("id"), "id": ids.next()})
@@ -2244,9 +2456,9 @@ def main(paper_mode: str = "subtle") -> None:
     tr_lh_rm = make_transition(lh_any, st_lh_red.get("id"), ids, duration=0)  # type: ignore[arg-type]
     make_vm_cond(tr_lh_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
 
-    tr_lh_shout = make_transition(lh_any, st_lh_sht.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    make_vm_cond(tr_lh_shout, f"{cand_vm_id}-{cand_shout_prop}", ids, is_trigger=True)
-    make_vm_cond(tr_lh_shout, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+    tr_lh_t = make_transition(lh_any, st_lh_sht.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_lh_t, f"{cand_vm_id}-{cand_shout_prop}", ids, is_trigger=True)
+    make_vm_cond(tr_lh_t, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
     make_transition(st_lh_sht, st_lh_idle.get("id"), ids, duration=60, exit_time=100)  # type: ignore[arg-type]
 
     # 8. Disjoint `LooneyAccessoryLayer` (Hat Pop/Tip/Rattle + Glasses Slip + Neckwear Secondary Follow-Through!)
@@ -2282,13 +2494,13 @@ def main(paper_mode: str = "subtle") -> None:
         [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
         [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
     )
-    # Sustained shocked pose: hat hovers cleanly inside artboard & glasses leap cleanly ABOVE brows/eyes (even tilted pince-nez + dangling chain!)
+    # Sustained shocked pose: hat hovers cleanly inside artboard (even tall birdcage+wig!) & glasses leap cleanly ABOVE brows/eyes!
     acc_shocked_hold = make_acc_anim(
         "looney_acc_shocked", 42, "oneShot",
-        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -54.0, "cubic", (0.4, 0, 0.6, 1)), (16, -48.0, "cubic", (0.7, 0, 0.9, 1)), (26, -38.0, "elastic", (1, 1.05, 0.34)), (42, -38.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.22, "cubic", (0.4, 0, 0.6, 1)), (16, 0.18, "cubic", (0.6, 0, 0.8, 1)), (26, 0.14, "elastic", (1, 0.95, 0.34)), (42, 0.14, "linear", None)],
+        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -44.0, "cubic", (0.4, 0, 0.6, 1)), (16, -38.0, "cubic", (0.7, 0, 0.9, 1)), (26, -32.0, "elastic", (1, 1.05, 0.34)), (42, -32.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.20, "cubic", (0.4, 0, 0.6, 1)), (16, 0.16, "cubic", (0.6, 0, 0.8, 1)), (26, 0.14, "elastic", (1, 0.95, 0.34)), (42, 0.14, "linear", None)],
         [(0, 0.88, "cubic", (0.1, 0, 0.2, 1)), (10, 1.12, "cubic", (0.4, 0, 0.6, 1)), (26, 1.02, "elastic", (1, 1.0, 0.34)), (42, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -152.0, "cubic", (0.1, 0, 0.2, 1)), (16, -146.0, "cubic", (0.4, 0, 0.6, 1)), (28, -140.0, "elastic", (1, 1.05, 0.34)), (42, -140.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -148.0, "cubic", (0.1, 0, 0.2, 1)), (16, -144.0, "cubic", (0.4, 0, 0.6, 1)), (28, -138.0, "elastic", (1, 1.05, 0.34)), (42, -138.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.26, "cubic", (0.4, 0, 0.6, 1)), (16, -0.22, "cubic", (0.6, 0, 0.8, 1)), (28, -0.20, "elastic", (1, 0.95, 0.34)), (42, -0.20, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -9.0, "elastic", (1, 1.1, 0.30)), (32, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.16, "elastic", (1, 1.0, 0.30)), (32, 0.0, "linear", None)],
@@ -2296,13 +2508,54 @@ def main(paper_mode: str = "subtle") -> None:
     # One-shot loseWince trigger: pops hat & glasses cleanly ABOVE brows and snaps back to neutral!
     acc_pop = make_acc_anim(
         "looney_acc_pop", 42, "oneShot",
-        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -54.0, "cubic", (0.4, 0, 0.6, 1)), (16, -48.0, "cubic", (0.7, 0, 0.9, 1)), (24, 5.0, "elastic", (1, 1.15, 0.30)), (42, 0.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.22, "cubic", (0.4, 0, 0.6, 1)), (16, 0.18, "cubic", (0.6, 0, 0.8, 1)), (24, -0.08, "elastic", (1, 1.0, 0.32)), (42, 0.0, "linear", None)],
+        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -44.0, "cubic", (0.4, 0, 0.6, 1)), (16, -38.0, "cubic", (0.7, 0, 0.9, 1)), (24, 5.0, "elastic", (1, 1.15, 0.30)), (42, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.20, "cubic", (0.4, 0, 0.6, 1)), (16, 0.16, "cubic", (0.6, 0, 0.8, 1)), (24, -0.08, "elastic", (1, 1.0, 0.32)), (42, 0.0, "linear", None)],
         [(0, 0.88, "cubic", (0.1, 0, 0.2, 1)), (10, 1.12, "cubic", (0.4, 0, 0.6, 1)), (24, 0.84, "elastic", (1, 1.1, 0.32)), (42, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -152.0, "cubic", (0.1, 0, 0.2, 1)), (16, -146.0, "cubic", (0.4, 0, 0.6, 1)), (26, 3.0, "elastic", (1, 1.05, 0.34)), (42, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -148.0, "cubic", (0.1, 0, 0.2, 1)), (16, -144.0, "cubic", (0.4, 0, 0.6, 1)), (26, 3.0, "elastic", (1, 1.05, 0.34)), (42, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.26, "cubic", (0.4, 0, 0.6, 1)), (16, -0.22, "cubic", (0.6, 0, 0.8, 1)), (26, 0.06, "elastic", (1, 0.95, 0.34)), (42, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -9.0, "elastic", (1, 1.1, 0.30)), (32, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.16, "elastic", (1, 1.0, 0.30)), (32, 0.0, "linear", None)],
+    )
+    # RuleSet v6 Flip-Flop Scandal Double-Take: two-beat hat wobble & glasses pop!
+    acc_flipflop = make_acc_anim(
+        "looney_acc_flip_flop", 54, "oneShot",
+        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (8, -50.0, "cubic", (0.3, 0, 0.5, 1)), (22, -26.0, "cubic", (0.1, 0, 0.2, 1)), (30, -46.0, "cubic", (0.4, 0, 0.6, 1)), (44, 4.0, "elastic", (1, 1.05, 0.32)), (54, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.26, "cubic", (0.1, 0, 0.2, 1)), (24, 0.28, "cubic", (0.1, 0, 0.2, 1)), (38, -0.10, "elastic", (1, 1.0, 0.32)), (54, 0.0, "linear", None)],
+        [(0, 0.86, "cubic", (0.1, 0, 0.2, 1)), (8, 1.16, "cubic", (0.3, 0, 0.5, 1)), (30, 1.12, "cubic", (0.3, 0, 0.5, 1)), (54, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (6, -152.0, "cubic", (0.2, 0, 0.4, 1)), (28, -142.0, "cubic", (0.4, 0, 0.6, 1)), (44, 4.0, "elastic", (1, 1.0, 0.32)), (54, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.28, "cubic", (0.2, 0, 0.4, 1)), (24, -0.14, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -11.0, "elastic", (1, 1.1, 0.28)), (28, -7.0, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.22, "cubic", (0.1, 0, 0.2, 1)), (24, -0.20, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
+    )
+    # RuleSet v6 Conviction Clash intense hat rattle & forward glare!
+    acc_clash = make_acc_anim(
+        "looney_acc_clash", 54, "oneShot",
+        [(0, 2.0, "cubic", (0.1, 0, 0.2, 1)), (8, -18.0, "cubic", (0.2, 0, 0.4, 1)), (20, 4.0, "cubic", (0.1, 0, 0.2, 1)), (28, -16.0, "elastic", (1, 1.0, 0.30)), (54, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, -0.10, "cubic", (0.1, 0, 0.2, 1)), (24, 0.12, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
+        [(0, 0.94, "cubic", (0.1, 0, 0.2, 1)), (10, 1.08, "cubic", (0.2, 0, 0.4, 1)), (54, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -16.0, "cubic", (0.2, 0, 0.4, 1)), (42, -12.0, "cubic", (0.4, 0, 0.6, 1)), (54, 0.0, "linear", None)],
+        [(0, 0.0, "hold", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (12, -5.0, "elastic", (1, 0.9, 0.30)), (54, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (12, 0.14, "elastic", (1, 0.9, 0.30)), (54, 0.0, "linear", None)],
+    )
+    # Static 1-frame Reduce-Motion accessory key-poses (keeps shocked glasses/hat popped cleanly above eyes with zero bounce!)
+    acc_rm_shocked = make_acc_anim(
+        "looney_acc_rm_shocked", 6, "oneShot",
+        [(0, -32.0, "hold", None)], [(0, 0.14, "hold", None)], [(0, 1.0, "hold", None)],
+        [(0, -138.0, "hold", None)], [(0, -0.20, "hold", None)],
+        [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
+    )
+    acc_rm_droop = make_acc_anim(
+        "looney_acc_rm_droop", 6, "oneShot",
+        [(0, 7.0, "hold", None)], [(0, 0.11, "hold", None)], [(0, 0.96, "hold", None)],
+        [(0, 6.5, "hold", None)], [(0, 0.12, "hold", None)],
+        [(0, 5.0, "hold", None)], [(0, -0.10, "hold", None)],
+    )
+    acc_rm_smug = make_acc_anim(
+        "looney_acc_rm_smug", 6, "oneShot",
+        [(0, -4.5, "hold", None)], [(0, -0.07, "hold", None)], [(0, 1.02, "hold", None)],
+        [(0, -1.5, "hold", None)], [(0, -0.03, "hold", None)],
+        [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
     )
     acc_tip = make_acc_anim(
         "looney_acc_tip", 42, "oneShot",
@@ -2380,6 +2633,9 @@ def main(paper_mode: str = "subtle") -> None:
     st_acc_smg = ET.SubElement(acc_layer, "AnimationState", {"x": "460", "y": "160", "animationId": acc_smug.get("id"), "id": ids.next()})
     st_acc_dlk = ET.SubElement(acc_layer, "AnimationState", {"x": "700", "y": "160", "animationId": acc_deadlock.get("id"), "id": ids.next()})
     st_acc_flt = ET.SubElement(acc_layer, "AnimationState", {"x": "940", "y": "160", "animationId": acc_flutter.get("id"), "id": ids.next()})
+    st_acc_rm_shk = ET.SubElement(acc_layer, "AnimationState", {"x": "220", "y": "300", "animationId": acc_rm_shocked.get("id"), "id": ids.next()})
+    st_acc_rm_drp = ET.SubElement(acc_layer, "AnimationState", {"x": "700", "y": "300", "animationId": acc_rm_droop.get("id"), "id": ids.next()})
+    st_acc_rm_smg = ET.SubElement(acc_layer, "AnimationState", {"x": "940", "y": "300", "animationId": acc_rm_smug.get("id"), "id": ids.next()})
 
     make_transition(acc_entry, st_acc_neu.get("id"), ids, duration=0)  # type: ignore[arg-type]
 
@@ -2397,8 +2653,20 @@ def main(paper_mode: str = "subtle") -> None:
         make_vm_cond(tr, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[pname])
         make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
 
-    tr_acc_rm = make_transition(acc_any, st_acc_neu.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    make_vm_cond(tr_acc_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+    # Static 0ms Reduce-Motion accessory states (keeps shocked glasses/hat popped cleanly above eyes!)
+    for pname, st in (
+        ("idle", st_acc_neu),
+        ("speaking", st_acc_neu),
+        ("dancing", st_acc_neu),
+        ("victorious", st_acc_neu),
+        ("deadlock", st_acc_neu),
+        ("smug", st_acc_rm_smg),
+        ("shocked", st_acc_rm_shk),
+        ("defeated", st_acc_rm_drp),
+    ):
+        tr_acc_rm = make_transition(acc_any, st.get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_acc_rm, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[pname])
+        make_vm_cond(tr_acc_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
 
     for prop_id, target_st in (
         (cand_lose_prop, st_acc_pop),
@@ -2409,6 +2677,31 @@ def main(paper_mode: str = "subtle") -> None:
         make_vm_cond(tr, f"{cand_vm_id}-{prop_id}", ids, is_trigger=True)
         make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
         make_transition(target_st, st_acc_neu.get("id"), ids, duration=60, exit_time=100)  # type: ignore[arg-type]
+
+    # Disjoint V6HeadAccReactionLayer (placed AFTER LooneyHeadLayer & LooneyAccessoryLayer!):
+    # Merges head squash + hat/glasses pop tracks so flipFlopWince & convictionClash play uninterrupted
+    # during ANY sustained pose and exit cleanly to empty `v6_react_ha_off`!
+    v6_ha_off = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "v6_react_ha_off", "id": ids.next()})
+    for ko in list(lh_flipflop.findall("KeyedObject")):
+        acc_flipflop.append(ko)
+    candidate_ab.remove(lh_flipflop)
+    for ko in list(lh_clash.findall("KeyedObject")):
+        acc_clash.append(ko)
+    candidate_ab.remove(lh_clash)
+
+    v6_ha_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "V6HeadAccReactionLayer", "id": ids.next()})
+    v6_ha_entry = ET.SubElement(v6_ha_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    v6_ha_any = ET.SubElement(v6_ha_layer, "AnyState", {"x": "0", "y": "-160", "id": ids.next()})
+    ET.SubElement(v6_ha_layer, "ExitState", {"x": "740", "y": "-160", "id": ids.next()})
+    st_v6_ha_off = ET.SubElement(v6_ha_layer, "AnimationState", {"x": "200", "y": "0", "animationId": v6_ha_off.get("id"), "id": ids.next()})
+    st_v6_ha_ff = ET.SubElement(v6_ha_layer, "AnimationState", {"x": "460", "y": "0", "animationId": acc_flipflop.get("id"), "id": ids.next()})
+    st_v6_ha_cl = ET.SubElement(v6_ha_layer, "AnimationState", {"x": "700", "y": "0", "animationId": acc_clash.get("id"), "id": ids.next()})
+    make_transition(v6_ha_entry, st_v6_ha_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    for prop_id, tst in ((cand_flipflop_prop, st_v6_ha_ff), (cand_clash_prop, st_v6_ha_cl)):
+        tr_ha = make_transition(v6_ha_any, tst.get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_ha, f"{cand_vm_id}-{prop_id}", ids, is_trigger=True)
+        make_vm_cond(tr_ha, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+        make_transition(tst, st_v6_ha_off.get("id"), ids, duration=0, exit_time=100)  # type: ignore[arg-type]
 
     # 9. Hand-inked 1920s Vaudeville Walking Cane prop on `R_Wrist` + disjoint `VaudevilleCaneLayer`
     r_wrist = find_by_name(candidate_ab, "Bone", "R_Wrist")
@@ -2700,11 +2993,33 @@ def main(paper_mode: str = "subtle") -> None:
         ids,
     )
 
+    gavel_clash_id = ids.next()
+    gavel_clash = ET.SubElement(
+        candidate_ab,
+        "LinearAnimation",
+        {"fps": "60", "duration": "54", "loopValue": "oneShot", "name": "gavel_clash_slam", "id": gavel_clash_id},
+    )
+    add_double_track(gavel_clash, gavel_node_id, 18, [(0, 1.0, "hold", None), (46, 1.0, "cubic", (0.4, 0, 0.6, 1)), (54, 0.0, "hold", None)], ids)
+    add_double_track(
+        gavel_clash,
+        gavel_node_id,
+        15,
+        [
+            (0, 1.25, "cubic", (0.10, 0, 0.20, 1)),
+            (10, 0.90, "cubic", (0.10, 0, 0.20, 1)),
+            (20, 2.75, "cubic", (0.10, 0, 0.20, 1)),
+            (30, 1.15, "cubic", (0.10, 0, 0.20, 1)),
+            (38, 2.65, "cubic", (0.10, 0, 0.20, 1)),
+            (54, 1.95, "linear", None),
+        ],
+        ids,
+    )
+
     assert "inaugural_salute" in celeb_val_ids
     gavel_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "CampaignGavelLayer", "id": ids.next()})
     gavel_entry = ET.SubElement(gavel_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
-    ET.SubElement(gavel_layer, "AnyState", {"x": "0", "y": "-140", "id": ids.next()})
-    ET.SubElement(gavel_layer, "ExitState", {"x": "520", "y": "-140", "id": ids.next()})
+    gavel_any = ET.SubElement(gavel_layer, "AnyState", {"x": "0", "y": "-140", "id": ids.next()})
+    ET.SubElement(gavel_layer, "ExitState", {"x": "740", "y": "-140", "id": ids.next()})
 
     st_gavel_hide = ET.SubElement(
         gavel_layer, "AnimationState", {"x": "220", "y": "0", "animationId": gavel_hidden_id, "id": ids.next()}
@@ -2712,7 +3027,16 @@ def main(paper_mode: str = "subtle") -> None:
     st_gavel_show = ET.SubElement(
         gavel_layer, "AnimationState", {"x": "480", "y": "0", "animationId": gavel_shown_id, "id": ids.next()}
     )
+    st_gavel_clash = ET.SubElement(
+        gavel_layer, "AnimationState", {"x": "720", "y": "0", "animationId": gavel_clash_id, "id": ids.next()}
+    )
     make_transition(gavel_entry, st_gavel_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+
+    # RuleSet v6 Conviction Clash flashes the antique brass gavel in the slamming hand!
+    tr_g_clash = make_transition(gavel_any, st_gavel_clash.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_g_clash, f"{cand_vm_id}-{cand_clash_prop}", ids, is_trigger=True)
+    make_vm_cond(tr_g_clash, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+    make_transition(st_gavel_clash, st_gavel_hide.get("id"), ids, duration=0, exit_time=100)  # type: ignore[arg-type]
 
     tr_g_show = make_transition(st_gavel_hide, st_gavel_show.get("id"), ids, duration=0)  # type: ignore[arg-type]
     make_vm_cond(tr_g_show, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["victorious"])
@@ -2909,12 +3233,178 @@ def main(paper_mode: str = "subtle") -> None:
         make_vm_cond(tr_in, f"{cand_vm_id}-{cand_head_prop}", ids, enum_val_id=head_val_ids[sp_key])
         make_vm_cond(tr_in, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
 
-    tr_sp_rm = make_transition(sp_any, st_sp_off.get("id"), ids, duration=80)  # type: ignore[arg-type]
+    tr_sp_rm = make_transition(sp_any, st_sp_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
     make_vm_cond(tr_sp_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
     for non_idle_pose, pid in pose_value_ids.items():
         if non_idle_pose != "idle":
-            tr_sp_out = make_transition(sp_any, st_sp_off.get("id"), ids, duration=90)  # type: ignore[arg-type]
+            tr_sp_out = make_transition(sp_any, st_sp_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
             make_vm_cond(tr_sp_out, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pid)
+
+    # 11b. Disjoint `ReduceMotionPoseLayer` (placed after PoseLayer: 0ms crisp static cutout key-poses
+    #      when `reduceMotion == true`; empty `rm_pose_off` contributes ZERO override when false!)
+    rm_nodes = {
+        nm: find_by_name(candidate_ab, tag, nm).get("id")
+        for tag, nm in (
+            ("Node", "BodyRoot"), ("Node", "ContactShadowNode"),
+            ("Node", "TorsoPivot"), ("Node", "TorsoTailsBackPivot"),
+            ("Node", "HeadPivot"), ("Node", "HatPivot"),
+            ("RootBone", "L_Shoulder"), ("Bone", "L_ElbowA"), ("Bone", "L_ElbowB"), ("Bone", "L_Wrist"), ("Bone", "L_Tip"),
+            ("RootBone", "R_Shoulder"), ("Bone", "R_ElbowA"), ("Bone", "R_ElbowB"), ("Bone", "R_Wrist"), ("Bone", "R_Tip"),
+            ("RootBone", "L_Hip"), ("Bone", "L_KneeA"), ("Bone", "L_KneeB"), ("Bone", "L_Ankle"), ("Bone", "L_CoilTip"),
+            ("RootBone", "R_Hip"), ("Bone", "R_KneeA"), ("Bone", "R_KneeB"), ("Bone", "R_Ankle"), ("Bone", "R_CoilTip"),
+        )
+    }
+    rm_prop_map = {"x": 13, "y": 14, "rotation": 15, "scaleX": 16, "scaleY": 17, "opacity": 18}
+
+    def make_rm_pose(name: str, vals: dict[tuple[str, str], float]) -> ET.Element:
+        an = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": name, "id": ids.next()})
+        for (nm, prop), v in vals.items():
+            oid = rm_nodes[nm]
+            assert oid
+            add_double_track(an, oid, rm_prop_map[prop], [(0, v, "hold", None)], ids)
+        return an
+
+    rm_base = {
+        ("BodyRoot", "x"): 0.0, ("BodyRoot", "y"): 796.2, ("BodyRoot", "rotation"): 0.0,
+        ("BodyRoot", "scaleX"): 1.0, ("BodyRoot", "scaleY"): 1.0,
+        ("ContactShadowNode", "x"): 0.0, ("ContactShadowNode", "scaleX"): 1.0, ("ContactShadowNode", "scaleY"): 1.0, ("ContactShadowNode", "opacity"): 0.28,
+        ("TorsoPivot", "x"): 0.0, ("TorsoPivot", "y"): -328.0, ("TorsoPivot", "rotation"): 0.0,
+        ("TorsoTailsBackPivot", "x"): 0.0, ("TorsoTailsBackPivot", "y"): -328.0, ("TorsoTailsBackPivot", "rotation"): 0.0,
+        ("HeadPivot", "x"): -6.0, ("HeadPivot", "y"): -198.0, ("HeadPivot", "rotation"): 0.0,
+        ("HatPivot", "x"): 0.0, ("HatPivot", "y"): -94.0, ("HatPivot", "rotation"): 0.02,
+        ("L_Shoulder", "rotation"): 1.88, ("L_ElbowA", "rotation"): 0.0, ("L_ElbowB", "rotation"): 0.0, ("L_Wrist", "rotation"): 0.0, ("L_Tip", "rotation"): 0.0,
+        ("R_Shoulder", "rotation"): 1.26, ("R_ElbowA", "rotation"): 0.0, ("R_ElbowB", "rotation"): 0.0, ("R_Wrist", "rotation"): 0.0, ("R_Tip", "rotation"): 0.0,
+        ("L_Hip", "rotation"): 1.57, ("L_KneeA", "rotation"): 0.0, ("L_KneeB", "rotation"): 0.0, ("L_Ankle", "rotation"): 0.0, ("L_CoilTip", "rotation"): 0.0,
+        ("R_Hip", "rotation"): 1.57, ("R_KneeA", "rotation"): 0.0, ("R_KneeB", "rotation"): 0.0, ("R_Ankle", "rotation"): 0.0, ("R_CoilTip", "rotation"): 0.0,
+    }
+
+    def rm_with(overrides: dict[tuple[str, str], float]) -> dict[tuple[str, str], float]:
+        merged = dict(rm_base)
+        merged.update(overrides)
+        return merged
+
+    rm_pose_off = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "rm_pose_off", "id": ids.next()})
+    rm_poses = {
+        "idle": make_rm_pose("rm_pose_idle", rm_base),
+        "speaking": make_rm_pose("rm_pose_speaking", rm_with({
+            ("TorsoPivot", "rotation"): -0.06, ("HeadPivot", "rotation"): -0.06,
+            ("L_Shoulder", "rotation"): 3.16, ("L_ElbowA", "rotation"): 0.62, ("L_ElbowB", "rotation"): 0.48,
+            ("R_Shoulder", "rotation"): 0.62, ("R_ElbowA", "rotation"): -0.22, ("R_ElbowB", "rotation"): -0.16,
+        })),
+        "smug": make_rm_pose("rm_pose_smug", rm_with({
+            ("BodyRoot", "x"): 4.0, ("TorsoPivot", "rotation"): 0.13, ("HeadPivot", "rotation"): -0.12,
+            ("HatPivot", "y"): -95.0, ("HatPivot", "rotation"): 0.08,
+            ("L_Shoulder", "rotation"): 2.98, ("L_ElbowA", "rotation"): 0.68, ("L_ElbowB", "rotation"): 0.54,
+            ("R_Shoulder", "rotation"): 0.56, ("R_ElbowA", "rotation"): 0.74, ("R_ElbowB", "rotation"): 0.70,
+        })),
+        "shocked": make_rm_pose("rm_pose_shocked", rm_with({
+            ("BodyRoot", "x"): -14.0, ("BodyRoot", "y"): 802.0, ("BodyRoot", "scaleX"): 0.95, ("BodyRoot", "scaleY"): 1.05,
+            ("TorsoPivot", "rotation"): 0.12, ("HeadPivot", "rotation"): 0.10,
+            ("HatPivot", "y"): -112.0, ("HatPivot", "rotation"): 0.18,
+            ("L_Shoulder", "rotation"): 3.14, ("L_ElbowA", "rotation"): 0.78, ("L_ElbowB", "rotation"): 0.66,
+            ("R_Shoulder", "rotation"): 0.00, ("R_ElbowA", "rotation"): -0.78, ("R_ElbowB", "rotation"): -0.66,
+        })),
+        "victorious": make_rm_pose("rm_pose_victorious", rm_with({
+            ("BodyRoot", "y"): 786.0, ("BodyRoot", "scaleX"): 0.96, ("BodyRoot", "scaleY"): 1.04,
+            ("TorsoPivot", "rotation"): -0.06, ("HatPivot", "y"): -98.0, ("HatPivot", "rotation"): 0.05,
+            ("L_Shoulder", "rotation"): 3.30, ("L_ElbowA", "rotation"): 0.60, ("L_ElbowB", "rotation"): 0.52,
+            ("R_Shoulder", "rotation"): -0.20, ("R_ElbowA", "rotation"): -0.60, ("R_ElbowB", "rotation"): -0.52,
+        })),
+        "defeated": make_rm_pose("rm_pose_defeated", rm_with({
+            ("BodyRoot", "x"): -16.0, ("BodyRoot", "y"): 822.0, ("BodyRoot", "rotation"): -0.06,
+            ("TorsoPivot", "y"): -294.0, ("TorsoPivot", "rotation"): -0.26,
+            ("TorsoTailsBackPivot", "y"): -294.0, ("TorsoTailsBackPivot", "rotation"): -0.20,
+            ("HeadPivot", "rotation"): -0.12, ("HatPivot", "y"): -84.0, ("HatPivot", "rotation"): -0.18,
+            ("L_Shoulder", "rotation"): 1.80, ("R_Shoulder", "rotation"): 1.40,
+        })),
+        "deadlock": make_rm_pose("rm_pose_deadlock", rm_with({
+            ("BodyRoot", "y"): 810.0, ("BodyRoot", "scaleX"): 1.08, ("BodyRoot", "scaleY"): 0.93,
+            ("TorsoPivot", "rotation"): -0.06, ("HeadPivot", "rotation"): 0.06,
+            ("L_Shoulder", "rotation"): 2.74, ("L_ElbowA", "rotation"): -0.78, ("L_ElbowB", "rotation"): -0.76,
+            ("R_Shoulder", "rotation"): 0.42, ("R_ElbowA", "rotation"): 0.78, ("R_ElbowB", "rotation"): 0.76,
+        })),
+        "dancing": make_rm_pose("rm_pose_dancing", rm_with({
+            ("BodyRoot", "y"): 788.0, ("TorsoPivot", "rotation"): -0.10, ("HeadPivot", "rotation"): 0.08,
+            ("L_Shoulder", "rotation"): 3.12, ("L_ElbowA", "rotation"): 0.56, ("L_ElbowB", "rotation"): 0.44,
+            ("R_Shoulder", "rotation"): 0.48, ("R_ElbowA", "rotation"): 0.64, ("R_ElbowB", "rotation"): 0.52,
+            ("L_Hip", "rotation"): 1.82, ("L_KneeA", "rotation"): -0.45,
+        })),
+    }
+
+    rm_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "ReduceMotionPoseLayer", "id": ids.next()})
+    rm_entry = ET.SubElement(rm_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    rm_any = ET.SubElement(rm_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
+    ET.SubElement(rm_layer, "ExitState", {"x": "1160", "y": "-180", "id": ids.next()})
+    st_rm_off = ET.SubElement(rm_layer, "AnimationState", {"x": "180", "y": "0", "animationId": rm_pose_off.get("id"), "id": ids.next()})
+    make_transition(rm_entry, st_rm_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    tr_rm_off = make_transition(rm_any, st_rm_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_rm_off, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+    for idx_rm, (pname, panim) in enumerate(rm_poses.items()):
+        st_p = ET.SubElement(rm_layer, "AnimationState", {"x": str(360 + (idx_rm % 4) * 200), "y": str((idx_rm // 4) * 150), "animationId": panim.get("id"), "id": ids.next()})
+        tr_p = make_transition(rm_any, st_p.get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_p, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+        make_vm_cond(tr_p, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[pname])
+
+    # Ensure MotionLayer snaps to motion_reduced in 0ms (zero transition drift under Reduce Motion!)
+    motion_layer = find_by_name(sm, "StateMachineLayer", "MotionLayer")
+    for st in motion_layer.findall("AnimationState"):
+        for tr in st.findall("StateTransition"):
+            tr.set("duration", "0")
+
+    # 11c. Disjoint `V6SignatureReactionLayer` (RuleSet v6 Flip-Flop double-take & Conviction Clash gavel slam!)
+    v6_off = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "v6_react_off", "id": ids.next()})
+
+    def make_v6_react(name: str, dur: int, tracks: dict[tuple[str, str], list[tuple[int, float]]]) -> ET.Element:
+        an = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": str(dur), "loopValue": "oneShot", "name": name, "id": ids.next()})
+        for (nm, prop), pts in tracks.items():
+            oid = rm_nodes[nm]
+            assert oid
+            fmt = [(f, v, "linear" if i == len(pts) - 1 else "cubic", None if i == len(pts) - 1 else (0.10, 0.0, 0.20, 1.0)) for i, (f, v) in enumerate(pts)]
+            add_double_track(an, oid, rm_prop_map[prop], fmt, ids)
+        return an
+
+    # Extra-scandalized Flip-Flop double-take: two-beat whiplash head snap + hands flung high!
+    v6_ff = make_v6_react("v6_react_flip_flop", 54, {
+        ("BodyRoot", "x"): [(0, 0.0), (8, -22.0), (24, 14.0), (36, -14.0), (54, 0.0)],
+        ("BodyRoot", "y"): [(0, 796.2), (8, 788.0), (24, 804.0), (34, 790.0), (54, 796.2)],
+        ("TorsoPivot", "rotation"): [(0, 0.0), (8, 0.18), (24, -0.14), (36, 0.10), (54, 0.0)],
+        ("HeadPivot", "rotation"): [(0, 0.0), (8, -0.24), (24, 0.26), (38, -0.10), (54, 0.0)],
+        ("L_Shoulder", "rotation"): [(0, 2.2), (8, 3.32), (24, 3.06), (34, 3.28), (54, 1.88)],
+        ("L_ElbowA", "rotation"): [(0, 0.1), (8, 0.82), (24, 0.56), (34, 0.78), (54, 0.0)],
+        ("L_ElbowB", "rotation"): [(0, 0.1), (8, 0.68), (24, 0.44), (34, 0.64), (54, 0.0)],
+        ("R_Shoulder", "rotation"): [(0, 1.0), (8, -0.16), (24, 0.12), (34, -0.12), (54, 1.26)],
+        ("R_ElbowA", "rotation"): [(0, -0.1), (8, -0.82), (24, -0.56), (34, -0.78), (54, 0.0)],
+        ("R_ElbowB", "rotation"): [(0, -0.1), (8, -0.68), (24, -0.44), (34, -0.64), (54, 0.0)],
+    })
+    # High-drama Conviction Clash gavel windup & SLAM + fierce forward brow-glare lean!
+    v6_cl = make_v6_react("v6_react_conviction_clash", 54, {
+        ("BodyRoot", "y"): [(0, 796.2), (10, 784.0), (20, 814.0), (30, 786.0), (38, 812.0), (54, 796.2)],
+        ("BodyRoot", "scaleX"): [(0, 1.0), (10, 0.94), (20, 1.12), (30, 0.95), (38, 1.10), (54, 1.0)],
+        ("BodyRoot", "scaleY"): [(0, 1.0), (10, 1.07), (20, 0.90), (30, 1.06), (38, 0.92), (54, 1.0)],
+        ("TorsoPivot", "rotation"): [(0, 0.0), (10, 0.14), (20, -0.16), (30, 0.12), (38, -0.14), (54, 0.0)],
+        ("HeadPivot", "rotation"): [(0, 0.0), (10, -0.06), (20, 0.12), (38, 0.10), (54, 0.0)],
+        # Left fist clenched shaking high; Right hand raises brass gavel overhead & SLAMS down cleanly inside frame!
+        ("L_Shoulder", "rotation"): [(0, 2.74), (12, 3.16), (22, 2.86), (38, 3.10), (54, 1.88)],
+        ("L_ElbowA", "rotation"): [(0, 0.36), (12, 0.76), (22, 0.54), (38, 0.70), (54, 0.0)],
+        ("L_ElbowB", "rotation"): [(0, 0.28), (12, 0.62), (22, 0.44), (38, 0.56), (54, 0.0)],
+        ("R_Shoulder", "rotation"): [(0, 0.20), (10, -0.34), (20, 0.46), (30, -0.28), (38, 0.44), (54, 1.26)],
+        ("R_ElbowA", "rotation"): [(0, -0.58), (10, -0.82), (20, -0.46), (30, -0.78), (38, -0.42), (54, 0.0)],
+        ("R_ElbowB", "rotation"): [(0, -0.48), (10, -0.68), (20, -0.36), (30, -0.64), (38, -0.34), (54, 0.0)],
+    })
+
+    v6_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "V6SignatureReactionLayer", "id": ids.next()})
+    v6_entry = ET.SubElement(v6_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    v6_any = ET.SubElement(v6_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
+    ET.SubElement(v6_layer, "ExitState", {"x": "780", "y": "-180", "id": ids.next()})
+    st_v6_off = ET.SubElement(v6_layer, "AnimationState", {"x": "200", "y": "0", "animationId": v6_off.get("id"), "id": ids.next()})
+    st_v6_ff = ET.SubElement(v6_layer, "AnimationState", {"x": "460", "y": "0", "animationId": v6_ff.get("id"), "id": ids.next()})
+    st_v6_cl = ET.SubElement(v6_layer, "AnimationState", {"x": "720", "y": "0", "animationId": v6_cl.get("id"), "id": ids.next()})
+    make_transition(v6_entry, st_v6_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    for tprop, tst in ((cand_flipflop_prop, st_v6_ff), (cand_clash_prop, st_v6_cl)):
+        tr_v6 = make_transition(v6_any, tst.get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_v6, f"{cand_vm_id}-{tprop}", ids, is_trigger=True)
+        make_vm_cond(tr_v6, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+        make_transition(tst, st_v6_off.get("id"), ids, duration=60, exit_time=100)  # type: ignore[arg-type]
 
     # 12. Profile-Driven Composable Conditional Accessory Clearance (`EyewearClearanceLayer`,
     #     `HatBrimClearanceLayer`, `HairHatFitLayer`, `FXHatClearanceLayer`)
@@ -3020,8 +3510,16 @@ def main(paper_mode: str = "subtle") -> None:
     )
     ew_shades_forehead = make_node_yr_anim(
         "eyewear_clr_shades_forehead", glasses_clr_id, 48, "loop",
-        [(0, -39.0, "cubic", (0.4, 0, 0.6, 1)), (24, -43.0, "cubic", (0.4, 0, 0.6, 1)), (48, -39.0, "linear", None)],
-        [(0, -0.11, "cubic", (0.4, 0, 0.6, 1)), (24, -0.07, "cubic", (0.4, 0, 0.6, 1)), (48, -0.11, "linear", None)],
+        [(0, -80.0, "cubic", (0.4, 0, 0.6, 1)), (24, -84.0, "cubic", (0.4, 0, 0.6, 1)), (48, -80.0, "linear", None)],
+        [(0, -0.14, "cubic", (0.4, 0, 0.6, 1)), (24, -0.10, "cubic", (0.4, 0, 0.6, 1)), (48, -0.14, "linear", None)],
+    )
+    ew_rm_forehead = make_node_yr_anim(
+        "eyewear_clr_rm_forehead", glasses_clr_id, 6, "oneShot",
+        [(0, -82.0, "hold", None)], [(0, -0.12, "hold", None)],
+    )
+    ew_rm_peek = make_node_yr_anim(
+        "eyewear_clr_rm_peek", glasses_clr_id, 6, "oneShot",
+        [(0, 16.0, "hold", None)], [(0, 0.06, "hold", None)],
     )
     ew_shades_crooked = make_node_yr_anim(
         "eyewear_clr_shades_crooked", glasses_clr_id, 60, "loop",
@@ -3043,6 +3541,8 @@ def main(paper_mode: str = "subtle") -> None:
     st_ew_fore = ET.SubElement(ew_layer, "AnimationState", {"x": "680", "y": "0", "animationId": ew_shades_forehead.get("id"), "id": ids.next()})
     st_ew_crook = ET.SubElement(ew_layer, "AnimationState", {"x": "440", "y": "160", "animationId": ew_shades_crooked.get("id"), "id": ids.next()})
     st_ew_open = ET.SubElement(ew_layer, "AnimationState", {"x": "680", "y": "160", "animationId": ew_open_crooked.get("id"), "id": ids.next()})
+    st_ew_rm_fore = ET.SubElement(ew_layer, "AnimationState", {"x": "900", "y": "0", "animationId": ew_rm_forehead.get("id"), "id": ids.next()})
+    st_ew_rm_peek = ET.SubElement(ew_layer, "AnimationState", {"x": "900", "y": "160", "animationId": ew_rm_peek.get("id"), "id": ids.next()})
     make_transition(ew_entry, st_ew_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
 
     ew_prop_path = f"{cand_vm_id}-{profile_prop_ids['eyewearProfile']}"
@@ -3058,6 +3558,16 @@ def main(paper_mode: str = "subtle") -> None:
         make_vm_cond(tr_ew_f, ew_prop_path, ids, enum_val_id=ew_vals["opaque_shades"])
         make_vm_cond(tr_ew_f, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[fore_pose])
         make_vm_cond(tr_ew_f, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+        # Keep opaque shades pushed cleanly onto forehead under Reduce Motion too (0ms snap!)
+        tr_ew_rf = make_transition(ew_any, st_ew_rm_fore.get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_ew_rf, ew_prop_path, ids, enum_val_id=ew_vals["opaque_shades"])
+        make_vm_cond(tr_ew_rf, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[fore_pose])
+        make_vm_cond(tr_ew_rf, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+
+    tr_ew_rp = make_transition(ew_any, st_ew_rm_peek.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_ew_rp, ew_prop_path, ids, enum_val_id=ew_vals["opaque_shades"])
+    make_vm_cond(tr_ew_rp, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["smug"])
+    make_vm_cond(tr_ew_rp, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
 
     tr_ew_cr = make_transition(ew_any, st_ew_crook.get("id"), ids, duration=120)  # type: ignore[arg-type]
     make_vm_cond(tr_ew_cr, ew_prop_path, ids, enum_val_id=ew_vals["opaque_shades"])
@@ -3069,10 +3579,15 @@ def main(paper_mode: str = "subtle") -> None:
     make_vm_cond(tr_ew_op, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["defeated"])
     make_vm_cond(tr_ew_op, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
 
-    # Return cleanly to neutral on Reduce Motion, none eyewear, or non-clearing poses
-    tr_ew_rm = make_transition(ew_any, st_ew_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    make_vm_cond(tr_ew_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
-    tr_ew_none = make_transition(ew_any, st_ew_neut.get("id"), ids, duration=80)  # type: ignore[arg-type]
+    # Return cleanly to neutral on Reduce Motion (non-clearing poses), none eyewear, or non-clearing poses
+    for rm_neut_pose in ("idle", "speaking", "shocked", "defeated", "dancing"):
+        tr_ew_rm = make_transition(ew_any, st_ew_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_ew_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+        make_vm_cond(tr_ew_rm, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[rm_neut_pose])
+    tr_ew_rm_open = make_transition(ew_any, st_ew_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_ew_rm_open, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+    make_vm_cond(tr_ew_rm_open, ew_prop_path, ids, enum_val_id=ew_vals["open_rim"])
+    tr_ew_none = make_transition(ew_any, st_ew_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
     make_vm_cond(tr_ew_none, ew_prop_path, ids, enum_val_id=ew_vals["none"])
     for neut_pose in ("idle", "speaking", "shocked", "dancing"):
         tr_ew_np = make_transition(ew_any, st_ew_neut.get("id"), ids, duration=100)  # type: ignore[arg-type]
@@ -3134,12 +3649,12 @@ def main(paper_mode: str = "subtle") -> None:
     hair_prop_path = f"{cand_vm_id}-{profile_prop_ids['hairProfile']}"
     hair_vals = profile_val_ids["hairProfile"]
     for equipped_hp in ("low_brim", "standard", "tall_crown"):
-        tr_hh = make_transition(hh_any, st_hh_lift.get("id"), ids, duration=80)  # type: ignore[arg-type]
+        tr_hh = make_transition(hh_any, st_hh_lift.get("id"), ids, duration=0)  # type: ignore[arg-type]
         make_vm_cond(tr_hh, hair_prop_path, ids, enum_val_id=hair_vals["voluminous"])
         make_vm_cond(tr_hh, hat_prop_path, ids, enum_val_id=hat_vals[equipped_hp])
-    tr_hh_flat = make_transition(hh_any, st_hh_neut.get("id"), ids, duration=80)  # type: ignore[arg-type]
+    tr_hh_flat = make_transition(hh_any, st_hh_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
     make_vm_cond(tr_hh_flat, hair_prop_path, ids, enum_val_id=hair_vals["flat"])
-    tr_hh_nohat = make_transition(hh_any, st_hh_neut.get("id"), ids, duration=80)  # type: ignore[arg-type]
+    tr_hh_nohat = make_transition(hh_any, st_hh_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
     make_vm_cond(tr_hh_nohat, hat_prop_path, ids, enum_val_id=hat_vals["none"])
 
     # 12d. FXHatClearanceLayer: lifts CartoonFXComponent -36px above tall_crown hats
@@ -3155,7 +3670,7 @@ def main(paper_mode: str = "subtle") -> None:
     st_fxh_tall = ET.SubElement(fxh_layer, "AnimationState", {"x": "480", "y": "0", "animationId": fxh_tall.get("id"), "id": ids.next()})
     make_transition(fxh_entry, st_fxh_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
 
-    tr_fxh_t = make_transition(fxh_any, st_fxh_tall.get("id"), ids, duration=80)  # type: ignore[arg-type]
+    tr_fxh_t = make_transition(fxh_any, st_fxh_tall.get("id"), ids, duration=0)  # type: ignore[arg-type]
     make_vm_cond(tr_fxh_t, hat_prop_path, ids, enum_val_id=hat_vals["tall_crown"])
     for non_tall_hp in ("none", "low_brim", "standard"):
         tr_fxh_n = make_transition(fxh_any, st_fxh_neut.get("id"), ids, duration=80)  # type: ignore[arg-type]

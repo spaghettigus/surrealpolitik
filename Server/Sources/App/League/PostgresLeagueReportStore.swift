@@ -550,7 +550,7 @@ public struct PostgresLeagueReportStore: LeagueReportStore {
       AND mp.computer_difficulty IS NULL
       AND mp.look IS NOT NULL
       AND part.value IS NOT NULL
-      AND part.slot IN ('head','arms','legs','body','outfit','hair','hat','glasses','lapel','celebration','reaction','dance','silkColor')
+      AND part.slot IN ('head','ears','eyes','nose','mouth','arms','legs','body','outfit','hair','hat','glasses','lapel','celebration','reaction','dance','silkColor')
     GROUP BY 1, 2 ORDER BY 1, 3 DESC, 2
     """
   }

@@ -20,6 +20,9 @@ public struct DebateView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isConfirmingBlockRival = false
   @State private var isConfirmingLeavePractice = false
+  @State private var platenJoltY: CGFloat = 0
+  @State private var platenJoltTask: Task<Void, Never>?
+  @State private var platenHeavyHapticCount: Int = 0
 
   public init(
     model: MatchFlowModel,
@@ -140,6 +143,7 @@ public struct DebateView: View {
                   matchStage: matchStage,
                   stageActive: stageActive
                 )
+                .offset(y: reduceMotion ? 0 : platenJoltY)
                 .contentShape(Rectangle())
                 .onTapGesture {
                   if model.isRevealingTurn {
@@ -252,6 +256,29 @@ public struct DebateView: View {
           .zIndex(8)
         }
         .frame(width: w, height: h)
+
+        if !hasDebateModal && !isElectionSplashVisible,
+          let kicker = model.rematchEscalationKicker,
+          let title = model.rematchEscalationTitle,
+          let subtitle = model.rematchEscalationSubtitle
+        {
+          VStack {
+            BroadsheetRematchEscalationBanner(
+              kicker: kicker,
+              title: title,
+              subtitle: subtitle,
+              isRealpolitik: model.isRematchEscalationRealpolitik,
+              isCompactSE: isCompactSE,
+              onDismiss: { model.dismissRematchEscalationFlash() }
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, isCompactSE ? 68 : (isRegular ? 104 : 84))
+            Spacer(minLength: 0)
+          }
+          .frame(width: w, height: h)
+          .transition(.opacity.combined(with: .scale(scale: 0.94)))
+          .zIndex(16)
+        }
 
         if isElectionSplashVisible, let banner = model.board?.electionBanner {
           Color.black.opacity(0.32)
@@ -413,6 +440,10 @@ public struct DebateView: View {
         reduceMotion ? nil : .easeInOut(duration: 0.18),
         value: model.isShowingElectionSplash
       )
+      .animation(
+        reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84),
+        value: model.rematchEscalationTitle != nil
+      )
     }
     .confirmationDialog(
       "Block \(model.board?.opponentUsername ?? model.board?.opponentName ?? "this rival")?",
@@ -470,6 +501,42 @@ public struct DebateView: View {
     }
     .sensoryFeedback(.impact(weight: .medium), trigger: model.ballotCastHapticCount) { _, _ in
       !reduceMotion
+    }
+    .sensoryFeedback(.impact(weight: .heavy), trigger: platenHeavyHapticCount) { _, _ in
+      !reduceMotion
+    }
+    .onChange(of: model.stageGagTriggerCount) { oldCount, newCount in
+      guard newCount > oldCount, !reduceMotion else { return }
+      guard
+        model.activeRevealStageGag == .convictionClash
+          || model.activeRevealStageGag == .pollSweep
+      else { return }
+      triggerPlatenPressJolt()
+    }
+    .onDisappear {
+      platenJoltTask?.cancel()
+      platenJoltTask = nil
+      platenJoltY = 0
+    }
+  }
+
+  private func triggerPlatenPressJolt() {
+    platenJoltTask?.cancel()
+    platenHeavyHapticCount += 1
+    withAnimation(.easeOut(duration: 0.05)) {
+      platenJoltY = 2.0
+    }
+    platenJoltTask = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(55))
+      guard !Task.isCancelled else { return }
+      withAnimation(.easeOut(duration: 0.05)) {
+        platenJoltY = -1.0
+      }
+      try? await Task.sleep(for: .milliseconds(55))
+      guard !Task.isCancelled else { return }
+      withAnimation(.easeOut(duration: 0.06)) {
+        platenJoltY = 0
+      }
     }
   }
 
@@ -642,7 +709,7 @@ public struct DebateView: View {
         DebateSignSuspensionView(
           arena: arena,
           promptHeadline: model.currentPrompt.headline,
-          isExpanded: !model.isRevealingTurn,
+          isExpanded: !model.isRevealingTurn && model.rematchEscalationTitle == nil,
           contentMaxW: contentMaxW,
           isCompactSE: isCompactSE,
           isRegular: isRegular,

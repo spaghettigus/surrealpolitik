@@ -873,8 +873,9 @@ struct OnboardingAndRevealChoreographyTests {
     #expect((await gate.durations()).count == 1)
     model.advanceAfterReveal()
 
-    // 3. Turning VoiceOver OFF when deadline.opensAt has already elapsed caps dwell at 1.8s
+    // 3. Turning VoiceOver OFF when deadline.opensAt for the next turn has already elapsed caps dwell at 1.8s
     model.setAssistiveNavigation(false)
+    let (res2, _) = makeResolution(turnIndex: 1)
     let onlineBoardAlreadyOpen = MatchBoard(
       visibleState: baseBoard.visibleState,
       rules: .v6Online,
@@ -889,7 +890,7 @@ struct OnboardingAndRevealChoreographyTests {
       isOnline: true,
       stage: baseBoard.stage
     )
-    onlineDriver.emit(.resolved(res1, onlineBoardAlreadyOpen))
+    onlineDriver.emit(.resolved(res2, onlineBoardAlreadyOpen))
     try await waitForSleepCall(gate, expectedTotal: 2)
     #expect(await gate.durations()[1] == .milliseconds(1_800))
   }
@@ -1017,6 +1018,343 @@ struct OnboardingAndRevealChoreographyTests {
     #expect(model.playerLook.tintRGB(for: .ears) == nil)
     #expect(store.saveLookCalls == savesBefore + 1)
     #expect(audio.playedCues.filter { $0 == .wheelClick }.count == clicksBefore + 1)
+    // Verify locked Pass preview head swap updates customizerPreviewLook without persisting playerLook
+    let lockedHat = try #require(
+      CosmeticCatalog.allItems.first { $0.slot == .hat && $0.unlock.seasonId != nil }
+    )
+    let savesAfterOwned = store.saveLookCalls
+    let clicksAfterOwned = audio.playedCues.filter { $0 == .wheelClick }.count
+    model.selectPart(lockedHat.id, for: .hat)
+    #expect(store.saveLookCalls == savesAfterOwned)
+    #expect(audio.playedCues.filter { $0 == .wheelClick }.count == clicksAfterOwned + 1)
+    #expect(model.customizerPreviewLook?.hat == lockedHat.id)
+    #expect(model.playerLook.hat != lockedHat.id)
+  }
+
+  // MARK: - Build 3: 5 Newspaper Gamified Moments & Option A Escalation CTA Contrast
+
+  @Test(
+    "Result ink stamps map outcomes cleanly and updatePassEntitlements guards unseeded loads, same-level fills, and multi-level jumps"
+  )
+  func resultInkStampsAndPassRewardCoupon() throws {
+    let driver = ChoreographyStubDriver()
+    let season = PassCatalog.season1
+    let lv1Threshold = season.levelThresholds[0]
+    let lv3Threshold = season.levelThresholds[2]
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .zero,
+      revealVerdictAutoAdvanceDuration: .zero,
+      revealClimaxAutoAdvanceDuration: .zero,
+      driver: driver
+    )
+
+    // 1. An unseeded initial load arriving while already on .result must NOT fabricate a fake coupon
+    let (_, board) = makeResolution()
+    driver.emit(.started(board))
+    driver.emit(
+      .finished(
+        MatchEnding(
+          outcome: .youWon,
+          endReason: .completed,
+          yourTotalHalfPoints: 148,
+          opponentTotalHalfPoints: 52
+        )
+      )
+    )
+    #expect(model.screen == .result)
+    #expect(model.resultStampText == "LANDSLIDE!")
+
+    model.updatePassEntitlements([
+      season.id: PassEntitlement(
+        seasonId: season.id,
+        ownsPass: false,
+        ownsCompletion: false,
+        earnedPoints: max(0, lv1Threshold - 30)
+      )
+    ])
+    #expect(model.latestPassReward == nil)
+
+    // 2. Same-level progress awards partial bar without level-up
+    model.updatePassEntitlements([
+      season.id: PassEntitlement(
+        seasonId: season.id,
+        ownsPass: false,
+        ownsCompletion: false,
+        earnedPoints: max(0, lv1Threshold - 10)
+      )
+    ])
+    let partial = try #require(model.latestPassReward)
+    #expect(partial.pointsGained == 20)
+    #expect(partial.didLevelUp == false)
+    #expect(partial.newProgressFraction > partial.previousProgressFraction)
+    #expect(partial.newProgressFraction < 1.0)
+
+    // 3. Level 0 -> 1 awards full emerald bar (newProgressFraction == 1.0) and level-1 unlocks
+    model.updatePassEntitlements([
+      season.id: PassEntitlement(
+        seasonId: season.id,
+        ownsPass: false,
+        ownsCompletion: false,
+        earnedPoints: lv1Threshold + 10
+      )
+    ])
+    let reward = try #require(model.latestPassReward)
+    #expect(reward.pointsGained == 20)
+    #expect(reward.previousLevel == 0)
+    #expect(reward.newLevel == 1)
+    #expect(reward.didLevelUp == true)
+    #expect(reward.previousProgressFraction == 0.0)
+    #expect(reward.newProgressFraction == 1.0)
+    #expect(reward.ownsPass == false)
+    #expect(!reward.unlockedTitles.isEmpty)
+
+    // 4. Purchasing the pass while coupon is active updates ownsPass live without fabricating points
+    model.updatePassEntitlements([
+      season.id: PassEntitlement(
+        seasonId: season.id,
+        ownsPass: true,
+        ownsCompletion: false,
+        earnedPoints: lv1Threshold + 10
+      )
+    ])
+    #expect(model.latestPassReward?.ownsPass == true)
+    #expect(model.latestPassReward?.pointsGained == 20)
+
+    // 5. Multi-level jump (Level 1 -> Level 3) collects unlocks across BOTH Level 2 and Level 3
+    model.updatePassEntitlements([
+      season.id: PassEntitlement(
+        seasonId: season.id,
+        ownsPass: true,
+        ownsCompletion: false,
+        earnedPoints: lv3Threshold + 5
+      )
+    ])
+    let multi = try #require(model.latestPassReward)
+    #expect(multi.previousLevel == 1)
+    #expect(multi.newLevel == 3)
+    #expect(multi.didLevelUp == true)
+    #expect(multi.newProgressFraction == 1.0)
+    let lv2Expected = CosmeticCatalog.allItems.first {
+      $0.unlock.seasonId == season.id && $0.unlock.level == 2
+    }?.displayName
+    if let lv2Expected {
+      #expect(multi.unlockedTitles.contains(lv2Expected))
+    }
+    #expect(multi.unlockedTitles.count >= 2)
+
+    // 6. Starting a new match clears the prior match's coupon cleanly
+    model.startMatch()
+    #expect(model.latestPassReward == nil)
+  }
+
+  @Test(
+    "Online Beat 2 auto-advance ignores stale deadlines from the resolved turn and uses full base duration"
+  )
+  func onlineBeat2IgnoresStaleTurnDeadline() async throws {
+    let gate = SleepGate()
+    let onlineDriver = ChoreographyStubDriver()
+    let now = ContinuousClock.now
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .zero,
+      revealVerdictGuardDuration: .zero,
+      revealVerdictAutoAdvanceDuration: .milliseconds(2_800),
+      revealClimaxAutoAdvanceDuration: .milliseconds(3_400),
+      revealSleep: { await gate.sleep($0) },
+      nowProvider: { now },
+      onlineDriver: onlineDriver
+    )
+    model.startOnlineMatch()
+    let (resolution, baseBoard) = makeResolution(turnIndex: 0)
+    // Deadline still points to turnIndex == resolution.turnIndex (stale!), not resolution.turnIndex + 1
+    let staleBoard = MatchBoard(
+      visibleState: baseBoard.visibleState,
+      rules: .v6Online,
+      opponentLook: baseBoard.opponentLook,
+      opponentName: "Rival",
+      deadline: TurnDeadline(
+        turnIndex: resolution.turnIndex,
+        opensAt: now + .milliseconds(900),
+        closesAt: now + .seconds(21),
+        limitMs: 20_000
+      ),
+      isOnline: true,
+      stage: baseBoard.stage
+    )
+    onlineDriver.emit(.started(staleBoard))
+    onlineDriver.emit(.resolved(resolution, staleBoard))
+
+    try await waitForSleepCall(gate, expectedTotal: 1)
+    let durations = await gate.durations()
+    #expect(durations.first == .milliseconds(2_800))
+  }
+
+  @Test(
+    "Rematch Escalation Extra Masthead flashes on Double Down 2x and REALPOLITIK 3x, auto-dismisses, and yields to Election Splash"
+  )
+  func rematchEscalationMastheadFlashLifecycle() async throws {
+    let gate = SleepGate()
+    let driver = ChoreographyStubDriver()
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .zero,
+      revealVerdictAutoAdvanceDuration: .zero,
+      revealClimaxAutoAdvanceDuration: .zero,
+      rematchEscalationFlashDuration: .milliseconds(1_250),
+      revealSleep: { await gate.sleep($0) },
+      driver: driver
+    )
+    let (_, baseBoard) = makeResolution()
+
+    // 1. Double Down 2x triggers EXTRA! DOUBLE DOWN masthead and auto-dismisses
+    let ddBoard = MatchBoard(
+      visibleState: baseBoard.visibleState,
+      rules: .v6Offline,
+      opponentLook: baseBoard.opponentLook,
+      opponentName: "Rival",
+      stage: baseBoard.stage,
+      series: VisibleRematchSeries(
+        seriesId: "test-dd",
+        stage: .doubleDown,
+        gameNumber: 2,
+        stakesMultiplier: 2,
+        yourWins: 1,
+        opponentWins: 0,
+        draws: 0,
+        nextAvailableStage: nil
+      )
+    )
+    driver.emit(.started(ddBoard))
+    try await waitForSleepCall(gate, expectedTotal: 1)
+    #expect(model.rematchEscalationKicker == "EXTRA! DOUBLE DOWN")
+    #expect(model.rematchEscalationTitle == "2× STAKES REMATCH")
+    #expect(model.isRematchEscalationRealpolitik == false)
+
+    await gate.release(token: 0)
+    for _ in 0..<40 where model.rematchEscalationTitle != nil {
+      await Task.yield()
+    }
+    #expect(model.rematchEscalationTitle == nil)
+
+    // 2. REALPOLITIK 3x triggers red Special Edition masthead and supports early manual dismiss
+    let rpBoard = MatchBoard(
+      visibleState: baseBoard.visibleState,
+      rules: .v6Offline,
+      opponentLook: baseBoard.opponentLook,
+      opponentName: "Rival",
+      stage: baseBoard.stage,
+      series: VisibleRematchSeries(
+        seriesId: "test-rp",
+        stage: .realpolitik,
+        gameNumber: 3,
+        stakesMultiplier: 3,
+        yourWins: 1,
+        opponentWins: 1,
+        draws: 0,
+        nextAvailableStage: nil
+      )
+    )
+    driver.emit(.started(rpBoard))
+    try await waitForSleepCall(gate, expectedTotal: 2)
+    #expect(model.rematchEscalationTitle == "REALPOLITIK 3×")
+    #expect(model.isRematchEscalationRealpolitik == true)
+    model.dismissRematchEscalationFlash()
+    #expect(model.rematchEscalationTitle == nil)
+  }
+
+  @Test(
+    "Post-Quiz Party Charter Wax-Seal Stamp shows ADMITTED seal on confirm, honors Reduce Motion, and cancels cleanly on exit"
+  )
+  func postQuizPartyCharterWaxSealCeremony() async throws {
+    let gate = SleepGate()
+    let audio = SilentSoundPlayer()
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: audio,
+      partyCharterStampDuration: .milliseconds(650),
+      revealSleep: { await gate.sleep($0) }
+    )
+    model.openAlignmentQuiz()
+    for _ in 0..<model.quizQuestions.count {
+      model.selectQuizAnswer(.radical)
+      model.advanceQuiz()
+    }
+    #expect(model.screen == .quizResult)
+
+    model.confirmPartySelectionAndFinishQuiz(withCharterStamp: true)
+    try await waitForSleepCall(gate, expectedTotal: 1)
+    #expect(model.screen == .quizResult)
+    #expect(model.admittedPartyCharterId == model.playerPartyId)
+    #expect(model.hasCompletedQuiz == true)
+
+    // Second tap during stamp dwell is safely ignored (no duplicate fanfare or sleep)
+    let fanfaresBefore = audio.playedCues.filter { $0 == .victoryFanfare }.count
+    model.confirmPartySelectionAndFinishQuiz(withCharterStamp: true)
+    #expect(audio.playedCues.filter { $0 == .victoryFanfare }.count == fanfaresBefore)
+    #expect((await gate.durations()).count == 1)
+
+    await gate.release(token: 0)
+    for _ in 0..<40 where model.screen != .home {
+      await Task.yield()
+    }
+    #expect(model.screen == .home)
+    #expect(model.admittedPartyCharterId == nil)
+
+    // Reduce Motion collapses the 650ms stamp dwell straight to .home
+    model.setReduceMotion(true)
+    model.openAlignmentQuiz()
+    for _ in 0..<model.quizQuestions.count {
+      model.selectQuizAnswer(.liberal)
+      model.advanceQuiz()
+    }
+    model.confirmPartySelectionAndFinishQuiz(withCharterStamp: true)
+    #expect(model.screen == .home)
+    #expect(model.admittedPartyCharterId == nil)
+  }
+
+  @Test(
+    "Option A Wax-Seal Crimson escalation CTA and rubber ink stamps meet WCAG AAA across all 3 chromes"
+  )
+  func escalationButtonAndInkStampContrastMeetAAA() {
+    let chromes = [
+      StageCatalog.fineCottonChromeId,
+      StageCatalog.parchmentGildedChromeId,
+      StageCatalog.velvetPlaybillChromeId,
+    ]
+    for chromeId in chromes {
+      let look = StageLook(
+        themeId: StageCatalog.standardBroadsheetId,
+        chromeId: chromeId
+      )
+      let theme = SurrealpolitikTheme.resolve(for: look)
+      let escalationContrast = contrastRatio(theme.palette.inkOnDark, theme.palette.loseCrimson)
+      #expect(
+        escalationContrast >= 7.0,
+        "BroadsheetButtonRole.escalation contrast \(escalationContrast) fell below AAA on \(chromeId)"
+      )
+      for stampTint in [
+        theme.palette.winEmerald,
+        theme.palette.loseCrimson,
+        theme.palette.youGoldDeep,
+      ] {
+        let stampContrast = contrastRatio(stampTint, theme.palette.vellumElevated)
+        #expect(
+          stampContrast >= 7.0,
+          "BroadsheetInkStampBadge contrast \(stampContrast) fell below AAA on \(chromeId)"
+        )
+      }
+    }
   }
 
   private func contrastRatio(_ lhs: Color, _ rhs: Color) -> Double {

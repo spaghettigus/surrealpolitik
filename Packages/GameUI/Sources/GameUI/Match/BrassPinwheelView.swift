@@ -648,20 +648,32 @@ public struct BrassPinwheelView: View {
         .padding(.horizontal, 2)
 
       if isLockedIn {
-        HStack(spacing: 3) {
-          Image(systemName: "lock.fill")
-            .font(.system(size: 8.0, weight: .bold))
-          Text("LOCKED")
+        let postmarkSize: CGFloat = diameter >= 300 ? 44 : (diameter < 224 ? 32 : 38)
+        ZStack {
+          Circle()
+            .fill(theme.pinwheel.castPillBackground.opacity(0.95))
+            .frame(width: postmarkSize, height: postmarkSize)
+          Circle()
+            .stroke(theme.palette.brassGoldBright, lineWidth: 1.5)
+            .frame(width: postmarkSize, height: postmarkSize)
+          Circle()
+            .stroke(
+              theme.palette.brassGoldBright.opacity(0.75),
+              style: StrokeStyle(lineWidth: 0.85, dash: [2.5, 2.0])
+            )
+            .frame(width: postmarkSize - 5, height: postmarkSize - 5)
+          VStack(spacing: 0.5) {
+            Image(systemName: "lock.fill")
+              .font(.system(size: diameter < 224 ? 6.5 : 7.5, weight: .bold))
+            Text("CAST")
+              .font(.system(size: diameter < 224 ? 7.5 : 8.5, weight: .black, design: .serif))
+              .tracking(0.5)
+          }
+          .foregroundStyle(theme.pinwheel.castPillInk)
         }
-        .font(theme.typography.jewelBadge)
-        .foregroundStyle(theme.pinwheel.jewelInk)
-        .lineLimit(1)
-        .minimumScaleFactor(0.76)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3.5)
-        .background(
-          theme.pinwheel.jewelYouFill,
-          in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius))
+        .rotationEffect(.degrees(-8))
+        .shadow(color: .black.opacity(0.24), radius: 3, y: 1.5)
+        .accessibilityIdentifier("pinwheel.castPostmark")
       } else if isFocused {
         Text(isFlipFlop ? "FLIP \(yourCompact)" : "CAST \(yourCompact)")
           .font(.system(size: max(9.0, uniformMetaSize - 0.4), weight: .heavy, design: .serif))

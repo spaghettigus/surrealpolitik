@@ -150,11 +150,11 @@ public struct PartyRevealView: View {
             BroadsheetButtonLabel(
               "Close",
               role: .compact,
-              isEnabled: !model.isSubmittingPartySelection
+              isEnabled: !model.isSubmittingPartySelection && model.admittedPartyCharterId == nil
             )
           }
           .buttonStyle(BroadsheetPressButtonStyle())
-          .disabled(model.isSubmittingPartySelection)
+          .disabled(model.isSubmittingPartySelection || model.admittedPartyCharterId != nil)
           .accessibilityIdentifier("quizResult.closeButton")
           .accessibilityLabel("Close platform reveal and return home without saving")
         }
@@ -269,6 +269,7 @@ public struct PartyRevealView: View {
       // Pinned 2-control bottom action row (action-row compliant: Retake | Claim Ticket)
       let isKeepingCurrentParty =
         accountModel?.isSignedIn == true && accountModel?.account?.partyId == selectedPartyId
+      let isBusy = model.isSubmittingPartySelection || model.admittedPartyCharterId != nil
       HStack(spacing: 10) {
         Button {
           isConfirmingRetake = true
@@ -276,30 +277,35 @@ public struct PartyRevealView: View {
           BroadsheetButtonLabel(
             "Retake",
             role: .secondary,
-            isEnabled: !model.isSubmittingPartySelection
+            isEnabled: !isBusy
           )
         }
         .buttonStyle(BroadsheetPressButtonStyle())
-        .disabled(model.isSubmittingPartySelection)
+        .disabled(isBusy)
         .accessibilityIdentifier("quizResult.retakeButton")
 
         Button {
-          model.confirmPartySelectionAndFinishQuiz()
+          model.confirmPartySelectionAndFinishQuiz(withCharterStamp: !reduceMotion)
         } label: {
           BroadsheetButtonLabel(
-            isKeepingCurrentParty ? "Keep Ticket" : "Claim Ticket",
+            model.admittedPartyCharterId != nil
+              ? "Admitted!"
+              : (isKeepingCurrentParty ? "Keep Ticket" : "Claim Ticket"),
             role: .primary,
-            isEnabled: !model.isSubmittingPartySelection,
+            isEnabled: !isBusy,
             isWorking: model.isSubmittingPartySelection,
             trailingIcon: model.isSubmittingPartySelection ? nil : "checkmark"
           )
         }
         .buttonStyle(BroadsheetPressButtonStyle())
-        .disabled(model.isSubmittingPartySelection)
+        .disabled(isBusy)
         .accessibilityIdentifier("quizResult.confirmButton")
       }
       .padding(.horizontal, isCompactSE ? 14 : 18)
       .padding(.vertical, isCompactSE ? 10 : 12)
+      .sensoryFeedback(.impact(weight: .heavy), trigger: model.admittedPartyCharterId) { _, new in
+        new != nil && !reduceMotion
+      }
     }
     .background {
       BroadsheetCardBackground()
@@ -636,8 +642,23 @@ public struct PartyRevealView: View {
             lineWidth: isSelected ? 1.8 : 1.0
           )
       )
+      .overlay {
+        if model.admittedPartyCharterId == party.id {
+          BroadsheetInkStampBadge(
+            title: "ADMITTED TO THE ROLLS",
+            tint: partySwatch.fill,
+            angleDegrees: -6.5,
+            isCompact: isCompactSE,
+            isStamped: true
+          )
+          .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+          .allowsHitTesting(false)
+          .accessibilityIdentifier("quizResult.admittedStamp")
+        }
+      }
     }
     .buttonStyle(BroadsheetPressButtonStyle())
+    .disabled(model.admittedPartyCharterId != nil)
     .accessibilityIdentifier("quizResult.party.\(party.id)")
     .accessibilityAddTraits(isSelected ? .isSelected : [])
     .accessibilityLabel(

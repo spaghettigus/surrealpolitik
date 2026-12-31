@@ -304,17 +304,26 @@ public struct ElectionContextSplashCard: View {
 }
 
 /// Compact post-match Party Votes plaque rendered on `MatchResultView` for online debates.
+/// Honors `progress-earned`: rolls effective votes up from pre-match -> post-match once on arrival.
 public struct PartyVotesResultPlaque: View {
   public let result: ClientMatchElectionResult
   public let party: PoliticalParty
   public let compact: Bool
+  public let isAnimatedIn: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  public init(result: ClientMatchElectionResult, party: PoliticalParty, compact: Bool = false) {
+  public init(
+    result: ClientMatchElectionResult,
+    party: PoliticalParty,
+    compact: Bool = false,
+    isAnimatedIn: Bool = true
+  ) {
     self.result = result
     self.party = party
     self.compact = compact
+    self.isAnimatedIn = isAnimatedIn
   }
 
   public var body: some View {
@@ -328,6 +337,8 @@ public struct PartyVotesResultPlaque: View {
       } else {
         theme.palette.inkMuted
       }
+    let priorEffectiveVotes = max(0, result.yourEffectiveVotes - delta)
+    let stampVisible = reduceMotion || isAnimatedIn
     let contextCaption: String =
       switch result.context {
       case .generalElection:
@@ -362,20 +373,29 @@ public struct PartyVotesResultPlaque: View {
         Spacer(minLength: 4)
 
         Text(contextCaption)
-          .font(.caption2.weight(.semibold))
+          .font(.caption2.weight(.bold))
           .monospacedDigit()
-          .foregroundStyle(theme.palette.inkMuted)
+          .foregroundStyle(
+            result.context == .generalElection && delta > 0
+              ? theme.palette.youGoldDeep : theme.palette.inkMuted
+          )
           .lineLimit(1)
           .minimumScaleFactor(0.78)
       }
 
       HStack(alignment: .center, spacing: 8) {
-        Text("\(result.yourEffectiveVotes.formatted(.number)) effective votes")
-          .font(.system(.subheadline, design: .serif, weight: .bold))
-          .monospacedDigit()
-          .foregroundStyle(theme.palette.inkPrimary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.8)
+        BroadsheetOdometerText(
+          from: priorEffectiveVotes,
+          to: result.yourEffectiveVotes,
+          isActive: isAnimatedIn,
+          duration: 0.50
+        ) { value in
+          "\(value.formatted(.number)) effective votes"
+        }
+        .font(.system(.subheadline, design: .serif, weight: .bold))
+        .foregroundStyle(theme.palette.inkPrimary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
 
         Spacer(minLength: 4)
 
@@ -388,6 +408,12 @@ public struct PartyVotesResultPlaque: View {
           .background(
             delta == 0 ? theme.palette.lockedStone : deltaColor,
             in: RoundedRectangle(cornerRadius: 2)
+          )
+          .scaleEffect(stampVisible ? 1.0 : 1.18)
+          .opacity(stampVisible ? 1.0 : 0.0)
+          .animation(
+            reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.68),
+            value: isAnimatedIn
           )
       }
     }

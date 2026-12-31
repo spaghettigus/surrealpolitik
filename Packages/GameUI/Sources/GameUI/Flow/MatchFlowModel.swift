@@ -15,6 +15,72 @@ public nonisolated enum MatchFlowScreen: Equatable, Sendable {
   case passHub
 }
 
+/// Snapshot of Election Pass progression earned from a completed match, powering the
+/// 1920s perforated broadsheet unlock coupon on `MatchResultView`.
+public nonisolated struct PassMatchRewardSummary: Equatable, Hashable, Sendable {
+  public let seasonId: String
+  public let previousPoints: Int
+  public let newPoints: Int
+  public let previousLevel: Int
+  public let newLevel: Int
+  public let unlockedTitles: [String]
+  public let ownsPass: Bool
+  public let currentLevelFloorPoints: Int
+  public let nextLevelThresholdPoints: Int?
+
+  public init(
+    seasonId: String,
+    previousPoints: Int,
+    newPoints: Int,
+    previousLevel: Int,
+    newLevel: Int,
+    unlockedTitles: [String],
+    ownsPass: Bool,
+    currentLevelFloorPoints: Int,
+    nextLevelThresholdPoints: Int?
+  ) {
+    self.seasonId = seasonId
+    self.previousPoints = previousPoints
+    self.newPoints = newPoints
+    self.previousLevel = previousLevel
+    self.newLevel = newLevel
+    self.unlockedTitles = unlockedTitles
+    self.ownsPass = ownsPass
+    self.currentLevelFloorPoints = currentLevelFloorPoints
+    self.nextLevelThresholdPoints = nextLevelThresholdPoints
+  }
+
+  public var pointsGained: Int {
+    max(0, newPoints - previousPoints)
+  }
+
+  public var didLevelUp: Bool {
+    newLevel > previousLevel
+  }
+
+  public var previousProgressFraction: Double {
+    guard let next = nextLevelThresholdPoints, next > currentLevelFloorPoints else {
+      return 1.0
+    }
+    if didLevelUp {
+      return 0.0
+    }
+    let span = Double(next - currentLevelFloorPoints)
+    return min(1.0, max(0.0, Double(previousPoints - currentLevelFloorPoints) / span))
+  }
+
+  public var newProgressFraction: Double {
+    if didLevelUp {
+      return 1.0
+    }
+    guard let next = nextLevelThresholdPoints, next > currentLevelFloorPoints else {
+      return 1.0
+    }
+    let span = Double(next - currentLevelFloorPoints)
+    return min(1.0, max(0.0, Double(newPoints - currentLevelFloorPoints) / span))
+  }
+}
+
 /// Theatrical 2-beat cadence during Turn Reveal:
 /// - `.openingSpeaker`: First speaker delivers their stance clipping & quote (countered side on
 ///   decisive turns, deterministic `(turnIndex + seed) % 2` on deadlocks) while the rival watches.
@@ -438,6 +504,15 @@ public final class MatchFlowModel {
   public private(set) var electionSplashAutoDismissDuration: Duration? = .seconds(4.5)
   public private(set) var isSubmittingPartySelection: Bool = false
   public private(set) var partySelectionError: String?
+  /// Non-nil briefly after claiming a party ticket while the "ADMITTED TO THE ROLLS" wax seal stamps.
+  public private(set) var admittedPartyCharterId: String?
+  /// Election Pass reward delta captured after a completed match for `MatchResultView`'s coupon.
+  public private(set) var latestPassReward: PassMatchRewardSummary?
+  /// Brief non-blocking Front-Page Extra Masthead flashed on Double Down 2× / REALPOLITIK 3× start.
+  public private(set) var rematchEscalationKicker: String?
+  public private(set) var rematchEscalationTitle: String?
+  public private(set) var rematchEscalationSubtitle: String?
+  public private(set) var isRematchEscalationRealpolitik: Bool = false
 
   // Monotonic VoiceOver announcement trigger (posted by SwiftUI views via AccessibilityNotification)
   public private(set) var accessibilityAnnouncementCount: Int = 0
@@ -503,6 +578,8 @@ public final class MatchFlowModel {
   private let revealVerdictGuardDuration: Duration
   private let revealVerdictAutoAdvanceDuration: Duration
   private let revealClimaxAutoAdvanceDuration: Duration
+  private let rematchEscalationFlashDuration: Duration
+  private let partyCharterStampDuration: Duration
   private let revealSleep: @Sendable (Duration) async -> Void
 
   private var matchCounter: UInt64 = 0
@@ -513,10 +590,13 @@ public final class MatchFlowModel {
   private var didEditLookInCustomizer: Bool = false
   private var didEditStageInCustomizer: Bool = false
   private var hasPresentedElectionSplashForMatch: Bool = false
+  private var hasSeededPassEntitlements: Bool = false
   private var isReduceMotionEnabled: Bool = false
   private var isAssistiveNavigationEnabled: Bool = false
   private var revealBeatTask: Task<Void, Never>?
   private var revealBeatGeneration: UInt64 = 0
+  private var rematchFlashTask: Task<Void, Never>?
+  private var rematchFlashGeneration: UInt64 = 0
   private var partySwitchTask: Task<Void, Never>?
   private var partySwitchGeneration: UInt64 = 0
   private var debatePlaylistBag: DebatePlaylistShuffleBag
@@ -542,6 +622,8 @@ public final class MatchFlowModel {
     revealVerdictGuardDuration: Duration = .milliseconds(350),
     revealVerdictAutoAdvanceDuration: Duration = .milliseconds(2_800),
     revealClimaxAutoAdvanceDuration: Duration = .milliseconds(3_400),
+    rematchEscalationFlashDuration: Duration = .milliseconds(1_250),
+    partyCharterStampDuration: Duration = .milliseconds(650),
     revealSleep: @escaping @Sendable (Duration) async -> Void = { duration in
       try? await Task.sleep(for: duration)
     },
@@ -568,6 +650,8 @@ public final class MatchFlowModel {
     self.revealVerdictGuardDuration = revealVerdictGuardDuration
     self.revealVerdictAutoAdvanceDuration = revealVerdictAutoAdvanceDuration
     self.revealClimaxAutoAdvanceDuration = revealClimaxAutoAdvanceDuration
+    self.rematchEscalationFlashDuration = rematchEscalationFlashDuration
+    self.partyCharterStampDuration = partyCharterStampDuration
     self.revealSleep = revealSleep
     self.nowProvider = nowProvider
     self.isMuted = soundPlayer.isMuted
@@ -1548,6 +1632,30 @@ public final class MatchFlowModel {
     return current >= deadline.closesAt
   }
 
+  /// Concise 1920s rubber-stamp headline pressed onto `MatchResultView`'s tally header.
+  public var resultStampText: String {
+    if let reason = matchEnding?.endReason, reason != .completed {
+      return reason == .doubleForfeit ? "DEADLOCK" : "FORFEIT"
+    }
+    switch matchOutcome {
+    case .youWon:
+      let yourHalfPoints = matchEnding?.yourTotalHalfPoints ?? visibleState?.myHalfPoints ?? 0
+      let oppHalfPoints =
+        matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0
+      let pollCap = max(2, rules.startingPollHalfPoints * 2)
+      if rules.usePollTugOfWar
+        && (yourHalfPoints >= pollCap || yourHalfPoints - oppHalfPoints >= 32)
+      {
+        return "LANDSLIDE!"
+      }
+      return "ELECTED!"
+    case .opponentWon:
+      return "DEFEATED"
+    default:
+      return "DEADLOCK"
+    }
+  }
+
   public var outcomeTitle: String {
     if let reason = matchEnding?.endReason {
       switch reason {
@@ -2028,7 +2136,130 @@ public final class MatchFlowModel {
   }
 
   public func updatePassEntitlements(_ entitlements: [String: PassEntitlement]) {
+    if entitlements.isEmpty {
+      hasSeededPassEntitlements = false
+      passEntitlements = entitlements
+      return
+    }
+    let season = PassCatalog.season1
+    if hasSeededPassEntitlements,
+      screen == .result || matchEnding != nil,
+      let updated = entitlements[season.id]
+    {
+      let priorPoints = passEntitlements[season.id]?.earnedPoints ?? 0
+      if updated.earnedPoints > priorPoints {
+        latestPassReward = Self.makePassRewardSummary(
+          previousPoints: priorPoints,
+          newPoints: updated.earnedPoints,
+          ownsPass: updated.ownsPass,
+          season: season
+        )
+      } else if let existing = latestPassReward,
+        existing.seasonId == season.id,
+        existing.ownsPass != updated.ownsPass
+      {
+        latestPassReward = PassMatchRewardSummary(
+          seasonId: existing.seasonId,
+          previousPoints: existing.previousPoints,
+          newPoints: existing.newPoints,
+          previousLevel: existing.previousLevel,
+          newLevel: existing.newLevel,
+          unlockedTitles: existing.unlockedTitles,
+          ownsPass: updated.ownsPass,
+          currentLevelFloorPoints: existing.currentLevelFloorPoints,
+          nextLevelThresholdPoints: existing.nextLevelThresholdPoints
+        )
+      }
+    }
+    hasSeededPassEntitlements = true
     passEntitlements = entitlements
+  }
+
+  /// Derives a deterministic `PassMatchRewardSummary` from `GameCore` `PassCatalog`,
+  /// `CosmeticCatalog`, and `StageCatalog` whenever a match awards Pass points.
+  public static func makePassRewardSummary(
+    previousPoints: Int,
+    newPoints: Int,
+    ownsPass: Bool,
+    season: PassSeasonDefinition = PassCatalog.season1
+  ) -> PassMatchRewardSummary {
+    let prevLevel = PassProgressEngine.reachedLevel(forPoints: previousPoints, in: season)
+    let newLevel = PassProgressEngine.reachedLevel(forPoints: newPoints, in: season)
+    var unlockedTitles: [String] = []
+    if newLevel > prevLevel {
+      let range = (prevLevel + 1)...newLevel
+      for item in CosmeticCatalog.allItems {
+        if item.unlock.seasonId == season.id, let lv = item.unlock.level, range.contains(lv) {
+          unlockedTitles.append(item.displayName)
+        }
+      }
+      for emote in CosmeticCatalog.allEmotes {
+        if emote.unlock.seasonId == season.id, let lv = emote.unlock.level, range.contains(lv) {
+          unlockedTitles.append(emote.displayName)
+        }
+      }
+      for theme in StageCatalog.allThemes {
+        if theme.unlock.seasonId == season.id, let lv = theme.unlock.level, range.contains(lv) {
+          unlockedTitles.append(theme.displayName)
+        }
+      }
+      for podium in StageCatalog.allPodiums {
+        if podium.unlock.seasonId == season.id, let lv = podium.unlock.level, range.contains(lv) {
+          unlockedTitles.append(podium.displayName)
+        }
+      }
+      for lighting in StageCatalog.allLighting {
+        if lighting.unlock.seasonId == season.id, let lv = lighting.unlock.level, range.contains(lv)
+        {
+          unlockedTitles.append(lighting.displayName)
+        }
+      }
+      for sign in StageCatalog.allSignStyles {
+        if sign.unlock.seasonId == season.id, let lv = sign.unlock.level, range.contains(lv) {
+          unlockedTitles.append(sign.displayName)
+        }
+      }
+      for chrome in StageCatalog.allChromes {
+        if chrome.unlock.seasonId == season.id, let lv = chrome.unlock.level, range.contains(lv) {
+          unlockedTitles.append(chrome.displayName)
+        }
+      }
+      for pinwheel in StageCatalog.allPinwheels {
+        if pinwheel.unlock.seasonId == season.id, let lv = pinwheel.unlock.level,
+          range.contains(lv)
+        {
+          unlockedTitles.append(pinwheel.displayName)
+        }
+      }
+    }
+    let floorPoints =
+      newLevel > 0 && newLevel <= season.levelThresholds.count
+      ? season.levelThresholds[newLevel - 1]
+      : 0
+    let nextThreshold =
+      newLevel < season.levelThresholds.count ? season.levelThresholds[newLevel] : nil
+    return PassMatchRewardSummary(
+      seasonId: season.id,
+      previousPoints: previousPoints,
+      newPoints: newPoints,
+      previousLevel: prevLevel,
+      newLevel: newLevel,
+      unlockedTitles: unlockedTitles,
+      ownsPass: ownsPass,
+      currentLevelFloorPoints: floorPoints,
+      nextLevelThresholdPoints: nextThreshold
+    )
+  }
+
+  /// Dismisses the non-blocking Rematch Escalation Front-Page Extra Masthead early.
+  public func dismissRematchEscalationFlash() {
+    rematchFlashGeneration &+= 1
+    rematchFlashTask?.cancel()
+    rematchFlashTask = nil
+    rematchEscalationKicker = nil
+    rematchEscalationTitle = nil
+    rematchEscalationSubtitle = nil
+    isRematchEscalationRealpolitik = false
   }
 
   public func selectSilkColor(_ color: String) {
@@ -2166,9 +2397,11 @@ public final class MatchFlowModel {
     partySwitchTask?.cancel()
     partySwitchTask = nil
     isSubmittingPartySelection = false
+    admittedPartyCharterId = nil
   }
 
-  public func confirmPartySelectionAndFinishQuiz() {
+  public func confirmPartySelectionAndFinishQuiz(withCharterStamp: Bool = false) {
+    guard !isSubmittingPartySelection && admittedPartyCharterId == nil else { return }
     guard let eval = latestQuizEvaluation else {
       screen = .home
       return
@@ -2178,8 +2411,37 @@ public final class MatchFlowModel {
       for: eval.profile
     ).id
 
+    func completeAdmission() {
+      self.playerBases = eval.profile
+      self.playerPartyId = chosenId
+      self.hasCompletedQuiz = true
+      self.persistBaseProfile()
+      self.profileStore.savePartyId(chosenId, accountKey: self.accountKey)
+      self.soundPlayer.play(.victoryFanfare)
+      self.audioController?.playScaleSequence(
+        BellPitchMapping.correctResultPhrase, stepDuration: .milliseconds(80))
+
+      if withCharterStamp && !self.isReduceMotionEnabled && self.partyCharterStampDuration > .zero {
+        self.partySwitchGeneration &+= 1
+        let stampGen = self.partySwitchGeneration
+        let dwell = self.partyCharterStampDuration
+        let sleep = self.revealSleep
+        self.admittedPartyCharterId = chosenId
+        self.partySwitchTask = Task { [weak self] in
+          await sleep(dwell)
+          guard !Task.isCancelled, let self, self.partySwitchGeneration == stampGen else { return }
+          guard self.screen == .quizResult else { return }
+          self.admittedPartyCharterId = nil
+          self.screen = .home
+        }
+      } else {
+        self.admittedPartyCharterId = nil
+        self.screen = .home
+      }
+    }
+
     if let onConfirmPartyRemote {
-      guard !isSubmittingPartySelection else { return }
+      guard !isSubmittingPartySelection && admittedPartyCharterId == nil else { return }
       partySwitchGeneration &+= 1
       let generation = partySwitchGeneration
       partySwitchTask?.cancel()
@@ -2193,22 +2455,10 @@ public final class MatchFlowModel {
         guard self.screen == .quizResult else { return }
         switch result {
         case .success:
-          self.playerBases = eval.profile
-          self.playerPartyId = chosenId
-          self.hasCompletedQuiz = true
-          self.persistBaseProfile()
-          self.profileStore.savePartyId(chosenId, accountKey: self.accountKey)
-          self.soundPlayer.play(.victoryFanfare)
-          self.screen = .home
+          completeAdmission()
         case .failure(let error):
           if case .missingSessionToken = error {
-            self.playerBases = eval.profile
-            self.playerPartyId = chosenId
-            self.hasCompletedQuiz = true
-            self.persistBaseProfile()
-            self.profileStore.savePartyId(chosenId, accountKey: self.accountKey)
-            self.soundPlayer.play(.victoryFanfare)
-            self.screen = .home
+            completeAdmission()
           } else {
             self.partySelectionError =
               self.describePartySwitchError?(error)
@@ -2220,13 +2470,8 @@ public final class MatchFlowModel {
       return
     }
 
-    playerBases = eval.profile
-    playerPartyId = chosenId
-    hasCompletedQuiz = true
-    persistBaseProfile()
-    profileStore.savePartyId(chosenId, accountKey: accountKey)
-    soundPlayer.play(.victoryFanfare)
-    screen = .home
+    guard admittedPartyCharterId == nil else { return }
+    completeAdmission()
   }
 
   public func retakeQuizFromReveal() {
@@ -2297,6 +2542,8 @@ public final class MatchFlowModel {
     connectionStoppedNotice = nil
     hasPresentedElectionSplashForMatch = false
     isShowingElectionSplash = false
+    latestPassReward = nil
+    dismissRematchEscalationFlash()
     clearRematchState()
     let matchRules: RuleSet =
       (assistiveTimer && defaultRules.targetHalfPoints != nil)
@@ -2648,6 +2895,8 @@ public final class MatchFlowModel {
   }
 
   public func playAgain() {
+    latestPassReward = nil
+    dismissRematchEscalationFlash()
     if isOnlineSession || isOnlineMatch {
       clearRematchState()
       startOnlineMatch()
@@ -2713,6 +2962,12 @@ public final class MatchFlowModel {
         newBoard.isOnline && newBoard.electionBanner != nil && newBoard.visibleState.history.isEmpty
       hasPresentedElectionSplashForMatch = shouldShowSplash
       isShowingElectionSplash = shouldShowSplash
+      if !shouldShowSplash, let stage = newBoard.series?.stage,
+        stage == .doubleDown || stage == .realpolitik,
+        newBoard.visibleState.history.isEmpty
+      {
+        triggerRematchEscalationFlash(for: stage)
+      }
       let track = drawNextDebateTrack()
       audioController?.setMusic(track, forceRestart: true)
       screen = .debate
@@ -2947,9 +3202,38 @@ public final class MatchFlowModel {
     verdictAutoAdvanceDuration = nil
   }
 
+  private func triggerRematchEscalationFlash(for stage: RematchStage) {
+    dismissRematchEscalationFlash()
+    switch stage {
+    case .doubleDown:
+      rematchEscalationKicker = "EXTRA! DOUBLE DOWN"
+      rematchEscalationTitle = "2× STAKES REMATCH"
+      rematchEscalationSubtitle = "Fresh arenas. Double the rating & campaign stakes."
+      isRematchEscalationRealpolitik = false
+    case .realpolitik:
+      rematchEscalationKicker = "SPECIAL EDITION · 1–1 DECIDER"
+      rematchEscalationTitle = "REALPOLITIK 3×"
+      rematchEscalationSubtitle = "Winner takes the entire Best-of-3 series."
+      isRematchEscalationRealpolitik = true
+    case .opening:
+      return
+    }
+    guard rematchEscalationFlashDuration > .zero else { return }
+    let generation = rematchFlashGeneration
+    let dwell = rematchEscalationFlashDuration
+    let sleep = revealSleep
+    rematchFlashTask = Task { [weak self] in
+      await sleep(dwell)
+      guard !Task.isCancelled, let self, self.rematchFlashGeneration == generation else { return }
+      self.dismissRematchEscalationFlash()
+    }
+  }
+
   private func clearMatchProgress() {
     cancelRevealBeatTask()
+    dismissRematchEscalationFlash()
     matchEnding = nil
+    latestPassReward = nil
     lastResolution = nil
     revealBeat = .verdict
     revealOpeningSpeaker = .none
@@ -2988,6 +3272,7 @@ public final class MatchFlowModel {
 
   private func reveal(_ resolution: VisibleTurnResolution) {
     cancelRevealBeatTask()
+    dismissRematchEscalationFlash()
     lastResolution = resolution
     verdictEnteredAt = nil
     focusedIdeology = nil
@@ -3039,8 +3324,12 @@ public final class MatchFlowModel {
     guard baseDuration > .zero else { return nil }
 
     // Online play syncs Beat 2 auto-advance to the server's `deadline.opensAt` reveal buffer
-    // so players never lose shot-clock time waiting to dismiss a turn reveal manually.
-    if isOnlineMatch, matchOutcome == nil, let deadline = board?.deadline {
+    // for the upcoming turn so stale deadlines never distort dwell or steal shot-clock time.
+    if isOnlineMatch,
+      matchOutcome == nil,
+      let deadline = board?.deadline,
+      deadline.turnIndex == resolution.turnIndex + 1
+    {
       let now = nowProvider()
       let untilOpen = now.duration(to: deadline.opensAt)
       let minReadable = max(revealVerdictGuardDuration, .milliseconds(500))
@@ -3460,7 +3749,8 @@ public final class MatchFlowModel {
           "league-election", "online-friend-challenge", "debate-general-election",
           "debate-party-primary", "result-election", "title-splash",
           "home-first-launch", "debate-first-turn", "reveal-beat1",
-          "reveal-beat2-sweep", "reveal-beat2-clash":
+          "reveal-beat2-sweep", "reveal-beat2-clash", "result-pass-unlock",
+          "debate-realpolitik-flash", "quiz-party-stamped", "online-debate-locked":
           stageDebugTrack3D(stage)
       #endif
       default:
@@ -4030,6 +4320,162 @@ public final class MatchFlowModel {
           )
         )
         screen = .result
+
+      case "result-pass-unlock":
+        let yourParty =
+          PoliticalPartyCatalog.party(id: PoliticalPartyCatalog.hornedUpID)
+          ?? PoliticalPartyCatalog.all[0]
+        let oppParty =
+          PoliticalPartyCatalog.party(id: PoliticalPartyCatalog.taurineThicknecksID)
+          ?? PoliticalPartyCatalog.all[1]
+        var rng = SeededRandomNumberGenerator(seed: 1926)
+        let schedule = DebatePrompts.drawSchedule(rules: .v6Online, using: &rng)
+        let state = MatchState(
+          p1Bases: splitTicketProfile,
+          p2Bases: .uniform(.conservative),
+          rules: .v6Online,
+          schedule: schedule,
+          p1PartyId: yourParty.id,
+          p2PartyId: oppParty.id,
+          p1PartyBases: yourParty.platformProfile(for: splitTicketProfile),
+          p2PartyBases: oppParty.platformProfile(for: .uniform(.conservative))
+        )
+        playerBases = splitTicketProfile
+        playerPartyId = yourParty.id
+        isOnlineSession = true
+        linkStatus = .live
+        replaceBoard(
+          with: MatchBoard(
+            visibleState: state.visibleState(for: .playerOne),
+            rules: .v6Online,
+            opponentLook: .octopusDiva,
+            opponentName: "MadameVelvet",
+            yourUsername: "BaronessVex",
+            opponentUsername: "MadameVelvet",
+            isOnline: true,
+            stage: activeMatchStage
+          )
+        )
+        rematchSeries = VisibleRematchSeries(
+          seriesId: "debug-pass-unlock-series",
+          stage: .opening,
+          gameNumber: 1,
+          stakesMultiplier: 1,
+          yourWins: 1,
+          opponentWins: 0,
+          draws: 0,
+          nextAvailableStage: .doubleDown
+        )
+        rematchWindowDeadline = nowProvider() + .seconds(25)
+        matchEnding = MatchEnding(
+          outcome: .youWon,
+          endReason: .completed,
+          yourTotalHalfPoints: 148,
+          opponentTotalHalfPoints: 52,
+          yourRating: ClientRatingChange(before: 1_496, after: 1_524),
+          previousLifetimeBestElo: 1_512,
+          series: rematchSeries,
+          rematchWindowMs: 25_000,
+          electionResult: ClientMatchElectionResult(
+            context: .generalElection,
+            yourPartyVotesDelta: 152,
+            yourPartyVotesTotal: 2_699,
+            yourEffectiveVotes: 3_039,
+            partyDisplayRankAfter: 3
+          )
+        )
+        let season = PassCatalog.season1
+        let lv4Threshold = season.levelThresholds[3]
+        latestPassReward = Self.makePassRewardSummary(
+          previousPoints: max(0, lv4Threshold - 15),
+          newPoints: lv4Threshold + 15,
+          ownsPass: true,
+          season: season
+        )
+        screen = .result
+
+      case "debate-realpolitik-flash":
+        startMatch()
+        rematchSeries = VisibleRematchSeries(
+          seriesId: "debug-realpolitik-flash",
+          stage: .realpolitik,
+          gameNumber: 3,
+          stakesMultiplier: 3,
+          yourWins: 1,
+          opponentWins: 1,
+          draws: 0,
+          nextAvailableStage: nil
+        )
+        dismissRematchEscalationFlash()
+        rematchEscalationKicker = "SPECIAL EDITION · 1–1 DECIDER"
+        rematchEscalationTitle = "REALPOLITIK 3×"
+        rematchEscalationSubtitle = "Winner takes the entire Best-of-3 series."
+        isRematchEscalationRealpolitik = true
+        screen = .debate
+
+      case "quiz-party-stamped":
+        var answers: [TopicCategory: [Ideology]] = [:]
+        for category in TopicCategory.allCases {
+          let base = splitTicketProfile.base(for: category)
+          answers[category] = [base, base, base]
+        }
+        let eval = PoliticalPartyCatalog.evaluateQuiz(answersByCategory: answers)
+        playerBases = eval.profile
+        playerPartyId = eval.recommendedParty.id
+        latestQuizEvaluation = eval
+        selectedPartyIdInReveal = eval.recommendedParty.id
+        admittedPartyCharterId = eval.recommendedParty.id
+        screen = .quizResult
+
+      case "online-debate-locked":
+        let yourParty = PoliticalPartyCatalog.taurineThicknecks
+        let oppParty = PoliticalPartyCatalog.honestHairplugs
+        var rng = SeededRandomNumberGenerator(seed: 1926)
+        let schedule = DebatePrompts.drawSchedule(rules: .v6Online, using: &rng)
+        let baseState = MatchState(
+          p1Bases: splitTicketProfile,
+          p2Bases: .uniform(.conservative),
+          rules: .v6Online,
+          schedule: schedule,
+          p1StartingAnchor: .liberal,
+          p2StartingAnchor: .conservative,
+          p1PartyId: yourParty.id,
+          p2PartyId: oppParty.id,
+          p1PartyBases: yourParty.platformProfile(for: splitTicketProfile),
+          p2PartyBases: oppParty.platformProfile(for: .uniform(.conservative))
+        )
+        let state =
+          (try? MatchReducer.reduce(
+            state: baseState,
+            event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .liberal)
+          ).state) ?? baseState
+        let now = nowProvider()
+        playerBases = splitTicketProfile
+        playerPartyId = yourParty.id
+        isOnlineSession = true
+        linkStatus = .live
+        isOpponentConnected = true
+        replaceBoard(
+          with: MatchBoard(
+            visibleState: state.visibleState(for: .playerOne),
+            rules: .v6Online,
+            opponentLook: .vultureSenator,
+            opponentName: "LordOctavius",
+            yourUsername: "BaronessVex",
+            opponentUsername: "LordOctavius",
+            deadline: TurnDeadline(
+              turnIndex: 0,
+              opensAt: now - .seconds(3),
+              closesAt: now + .seconds(17),
+              limitMs: 20_000
+            ),
+            isOnline: true,
+            stage: activeMatchStage
+          )
+        )
+        focusedIdeology = .liberal
+        lockedTurnIndex = 0
+        screen = .debate
 
       default:
         break

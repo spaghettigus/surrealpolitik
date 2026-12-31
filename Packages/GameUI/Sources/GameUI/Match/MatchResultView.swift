@@ -13,7 +13,11 @@ public struct MatchResultView: View {
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isConfirmingBlockRival = false
+  @State private var arrivalBeat: Int = 0
+  @State private var arrivalTask: Task<Void, Never>?
+  @State private var stampHapticCount: Int = 0
 
   public init(
     model: MatchFlowModel,
@@ -248,6 +252,43 @@ public struct MatchResultView: View {
       Text("Blocked candidates will not be paired with you in future online debates.")
     }
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    .onAppear {
+      startTallyArrivalSequence()
+    }
+    .onDisappear {
+      arrivalTask?.cancel()
+      arrivalTask = nil
+    }
+    .sensoryFeedback(.impact(weight: .medium), trigger: stampHapticCount) { _, _ in
+      !reduceMotion
+    }
+  }
+
+  private func startTallyArrivalSequence() {
+    arrivalTask?.cancel()
+    if reduceMotion {
+      arrivalBeat = 4
+      return
+    }
+    arrivalBeat = 0
+    arrivalTask = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(60))
+      guard !Task.isCancelled else { return }
+      arrivalBeat = 1
+      stampHapticCount += 1
+
+      try? await Task.sleep(for: .milliseconds(300))
+      guard !Task.isCancelled else { return }
+      arrivalBeat = 2
+
+      try? await Task.sleep(for: .milliseconds(280))
+      guard !Task.isCancelled else { return }
+      arrivalBeat = 3
+
+      try? await Task.sleep(for: .milliseconds(260))
+      guard !Task.isCancelled else { return }
+      arrivalBeat = 4
+    }
   }
 
   private var resultSpotlight: TheaterStageBackdrop.SpotlightSide {
@@ -270,30 +311,57 @@ public struct MatchResultView: View {
     let history = model.visibleState?.history ?? []
     let hasRating = model.matchEnding?.yourRating != nil
     let hasElectionResult = model.matchEnding?.electionResult != nil
-    let hasExtraPlaques = hasRating || hasElectionResult
+    let hasPassReward = model.latestPassReward != nil
+    let hasExtraPlaques = hasRating || hasElectionResult || hasPassReward
     let yourTotal = model.matchEnding?.yourTotalHalfPoints ?? model.visibleState?.myHalfPoints ?? 0
     let oppTotal =
       model.matchEnding?.opponentTotalHalfPoints ?? model.visibleState?.opponentHalfPoints ?? 0
     let startingPts = model.rules.usePollTugOfWar ? model.rules.startingPollHalfPoints : 0
     let showConcludedBeforeBallot =
       history.isEmpty && yourTotal == startingPts && oppTotal == startingPts
+    let stampColor: Color =
+      switch resultSpotlight {
+      case .leftWinner: theme.palette.winEmerald
+      case .rightWinner: theme.palette.loseCrimson
+      default: theme.palette.youGoldDeep
+      }
+    let densePlaques = isCompactSE && (hasPassReward || (hasRating && hasElectionResult))
 
-    return VStack(spacing: isCompactSE ? (hasRating ? 8 : 10) : 14) {
+    return VStack(
+      spacing: densePlaques ? 6 : (isCompactSE ? (hasRating ? 8 : 10) : (hasPassReward ? 10 : 14))
+    ) {
       if let extraStinger = model.resultExtraStingerTitle {
         BroadsheetExtraStingerBanner(title: extraStinger, isCompactSE: isCompactSE)
           .accessibilityIdentifier("result.extraStinger")
       }
 
       VStack(spacing: isCompactSE ? 2 : 4) {
-        Text(model.outcomeTitle)
-          .font(
-            isRegular
-              ? .system(.largeTitle, design: .serif, weight: .bold)
-              : (isCompactSE && hasRating
-                ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle)
+        HStack(alignment: .center, spacing: isCompactSE ? 6 : 10) {
+          Text(model.outcomeTitle)
+            .font(
+              isRegular
+                ? .system(.largeTitle, design: .serif, weight: .bold)
+                : (isCompactSE && hasExtraPlaques
+                  ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle)
+            )
+            .foregroundStyle(theme.palette.inkPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.76)
+            .accessibilityIdentifier("result.outcomeTitle")
+
+          BroadsheetInkStampBadge(
+            title: model.resultStampText,
+            tint: stampColor,
+            angleDegrees: -5.0,
+            isCompact: true,
+            isStamped: arrivalBeat >= 1
           )
-          .foregroundStyle(theme.palette.inkPrimary)
-          .accessibilityIdentifier("result.outcomeTitle")
+          .fixedSize()
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+          .accessibilityIdentifier("result.inkStamp")
+        }
+        .frame(maxWidth: .infinity)
 
         Text(model.outcomeSubtitle)
           .font(isRegular ? .system(.title3, design: .default) : theme.typography.questionDetail)
@@ -303,6 +371,7 @@ public struct MatchResultView: View {
           .minimumScaleFactor(0.85)
           .fixedSize(horizontal: false, vertical: true)
       }
+      .frame(maxWidth: .infinity)
 
       // Party-colored proportional poll band (or legacy split plaques) with automatic Rival Variant
       let seatColors = PartyColorPalette.resolveMatchup(
@@ -355,7 +424,8 @@ public struct MatchResultView: View {
           isDoubleForfeit: model.matchEnding?.endReason == .doubleForfeit,
           previousBest: model.matchEnding?.previousLifetimeBestElo,
           knownCareerBest: accountModel?.account?.lifetimeBestElo,
-          compact: isCompactSE || hasElectionResult
+          compact: isCompactSE || hasElectionResult || hasPassReward,
+          isAnimatedIn: arrivalBeat >= 2
         )
       }
 
@@ -363,7 +433,16 @@ public struct MatchResultView: View {
         PartyVotesResultPlaque(
           result: electionResult,
           party: model.matchYourParty,
-          compact: isCompactSE || hasRating
+          compact: isCompactSE || hasRating || hasPassReward,
+          isAnimatedIn: arrivalBeat >= 3
+        )
+      }
+
+      if let passReward = model.latestPassReward {
+        passRewardCoupon(
+          reward: passReward,
+          compact: isCompactSE || (hasRating && hasElectionResult),
+          isAnimatedIn: arrivalBeat >= 3
         )
       }
 
@@ -483,12 +562,20 @@ public struct MatchResultView: View {
               } label: {
                 BroadsheetButtonLabel(
                   model.rematchButtonTitle,
-                  role: .primary,
+                  role: .escalation,
                   isEnabled: !waitingForRival
                 )
               }
               .buttonStyle(BroadsheetPressButtonStyle())
               .disabled(waitingForRival)
+              .overlay {
+                if !reduceMotion && arrivalBeat == 4 && !waitingForRival {
+                  RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+                    .stroke(theme.palette.brassGoldBright, lineWidth: 2)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+              }
               .accessibilityIdentifier("result.rematchButton")
             } else {
               Button {
@@ -513,12 +600,61 @@ public struct MatchResultView: View {
     .gazettePaperSheet()
   }
 
+  private func passRewardCoupon(
+    reward: PassMatchRewardSummary,
+    compact: Bool,
+    isAnimatedIn: Bool
+  ) -> some View {
+    let kicker =
+      reward.didLevelUp
+      ? "SPECIAL EDITION · PASS LEVEL \(reward.newLevel)"
+      : "ELECTION PASS · +\(reward.pointsGained) PTS"
+    let headline: String = {
+      if let firstUnlock = reward.unlockedTitles.first {
+        return reward.unlockedTitles.count > 1
+          ? "\(firstUnlock) + \(reward.unlockedTitles.count - 1) more unlocked!"
+          : "\(firstUnlock) unlocked!"
+      } else if let next = reward.nextLevelThresholdPoints {
+        let remaining = max(0, next - reward.newPoints)
+        return "\(remaining) pts to Pass Level \(reward.newLevel + 1)"
+      } else {
+        return "Season 1 Election Pass complete!"
+      }
+    }()
+    let detail: String? =
+      reward.didLevelUp
+      ? (reward.ownsPass
+        ? "Ready to equip in your Candidate Wardrobe."
+        : "Banked forever! Unlock the Election Pass anytime to equip.")
+      : nil
+
+    return BroadsheetPerforatedCouponCard(
+      kicker: kicker,
+      headline: headline,
+      detail: detail,
+      previousFraction: reward.previousProgressFraction,
+      newFraction: reward.newProgressFraction,
+      isAnimatedIn: isAnimatedIn,
+      didLevelUp: reward.didLevelUp,
+      trailingActionTitle: reward.didLevelUp && reward.ownsPass ? "Wardrobe" : "Pass",
+      onTrailingAction: {
+        if reward.didLevelUp && reward.ownsPass {
+          model.openCustomizer()
+        } else {
+          model.openPassHub()
+        }
+      },
+      compact: compact
+    )
+  }
+
   private func ratingDeltaPlaque(
     rating: ClientRatingChange,
     isDoubleForfeit: Bool,
     previousBest: Int?,
     knownCareerBest: Int?,
-    compact: Bool
+    compact: Bool,
+    isAnimatedIn: Bool
   ) -> some View {
     let delta = rating.delta
     let deltaText = delta > 0 ? "+\(delta)" : "\(delta)"
@@ -530,15 +666,17 @@ public struct MatchResultView: View {
       } else {
         theme.palette.inkMuted
       }
+    let isNewCareerBest = !isDoubleForfeit && previousBest.map { rating.after > $0 } == true
+    let stampVisible = reduceMotion || isAnimatedIn
 
     let subCaption: String? = {
       if isDoubleForfeit {
         return "NO RATING CHANGE"
       }
+      if isNewCareerBest {
+        return "NEW CAREER BEST"
+      }
       if let previousBest {
-        if rating.after > previousBest {
-          return "NEW CAREER BEST"
-        }
         return "CAREER BEST \(LeagueViewModel.formatElo(previousBest))"
       }
       if let knownCareerBest {
@@ -555,25 +693,41 @@ public struct MatchResultView: View {
 
         Spacer(minLength: 4)
 
-        if let subCaption {
+        if isNewCareerBest {
+          BroadsheetInkStampBadge(
+            title: "★ CAREER BEST",
+            tint: theme.palette.youGoldDeep,
+            angleDegrees: -2.0,
+            isCompact: true,
+            isStamped: isAnimatedIn
+          )
+          .accessibilityIdentifier("result.careerBestStamp")
+        } else if let subCaption {
           Text(subCaption)
             .font(.caption2.weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(
-              subCaption == "NEW CAREER BEST" ? theme.palette.winEmerald : theme.palette.inkMuted
-            )
+            .foregroundStyle(theme.palette.inkMuted)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
         }
       }
 
       HStack(alignment: .center, spacing: 8) {
-        Text(
-          "\(LeagueViewModel.formatElo(rating.before)) → \(LeagueViewModel.formatElo(rating.after))"
-        )
+        HStack(spacing: 4) {
+          Text("\(LeagueViewModel.formatElo(rating.before)) →")
+            .foregroundStyle(theme.palette.inkSecondary)
+          BroadsheetOdometerText(
+            from: rating.before,
+            to: rating.after,
+            isActive: isAnimatedIn,
+            duration: 0.52
+          ) { value in
+            LeagueViewModel.formatElo(value)
+          }
+          .foregroundStyle(theme.palette.inkPrimary)
+        }
         .font(.system(.headline, design: .serif, weight: .bold))
         .monospacedDigit()
-        .foregroundStyle(theme.palette.inkPrimary)
 
         Spacer(minLength: 4)
 
@@ -587,15 +741,24 @@ public struct MatchResultView: View {
             delta == 0 ? theme.palette.lockedStone : deltaColor,
             in: RoundedRectangle(cornerRadius: 2)
           )
+          .scaleEffect(stampVisible ? 1.0 : 1.18)
+          .opacity(stampVisible ? 1.0 : 0.0)
+          .animation(
+            reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.68),
+            value: isAnimatedIn
+          )
       }
     }
     .padding(.horizontal, 14)
-    .padding(.vertical, compact ? 8 : 10)
+    .padding(.vertical, compact ? 7 : 10)
     .frame(maxWidth: .infinity)
     .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
       RoundedRectangle(cornerRadius: 2)
-        .stroke(theme.palette.doubleRule, lineWidth: 1.2)
+        .stroke(
+          isNewCareerBest ? theme.palette.youGoldDeep.opacity(0.85) : theme.palette.doubleRule,
+          lineWidth: isNewCareerBest ? 1.4 : 1.2
+        )
     )
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("result.ratingDelta")
@@ -697,7 +860,8 @@ public struct MatchResultView: View {
     isRegular: Bool
   ) -> some View {
     let total = max(1, yourHalfPoints + opponentHalfPoints)
-    let youShare = min(1, max(0, CGFloat(yourHalfPoints) / CGFloat(total)))
+    let targetShare = min(1, max(0, CGFloat(yourHalfPoints) / CGFloat(total)))
+    let youShare: CGFloat = (reduceMotion || arrivalBeat >= 1) ? targetShare : 0.5
     let barHeight: CGFloat = isRegular ? 14 : (compact ? 9 : 11)
     let dotSize: CGFloat = isRegular ? 11 : 8
     let scoreFont: Font = .system(
@@ -796,6 +960,7 @@ public struct MatchResultView: View {
             }
           }
           .clipShape(RoundedRectangle(cornerRadius: 1.5))
+          .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: youShare)
           .overlay(
             RoundedRectangle(cornerRadius: 1.5)
               .stroke(theme.palette.inkPrimary.opacity(0.32), lineWidth: 0.9)

@@ -139,6 +139,11 @@ final class SurrealpolitikUITests: XCTestCase {
         if nextBtn.exists && nextBtn.isHittable {
           nextBtn.tap()
         }
+      } else {
+        XCTAssertTrue(
+          resultTitle.exists || leftSlice.exists,
+          "Expected Beat 2 action, next turn, or result after turn \(turn)"
+        )
       }
       turn += 1
     }
@@ -409,6 +414,11 @@ final class SurrealpolitikUITests: XCTestCase {
         if reveal.exists && reveal.isHittable {
           reveal.tap()
         }
+      } else {
+        XCTAssertTrue(
+          result.exists || slices[0].exists,
+          "Expected Beat 2 action, next turn, or result after turn \(turn)"
+        )
       }
       turn += 1
     }

@@ -204,6 +204,7 @@ public struct BroadsheetKickerHeader: View {
 /// Visual role for Front-Page Gazette letterpress ticket controls.
 public nonisolated enum BroadsheetButtonRole: Equatable, Hashable, Sendable {
   case primary
+  case escalation
   case secondary
   case destructive
   case compact
@@ -248,7 +249,7 @@ public struct BroadsheetButtonLabel: View {
       return theme.palette.inkMuted
     }
     switch role {
-    case .primary, .destructive:
+    case .primary, .escalation, .destructive:
       return theme.palette.inkOnDark
     case .secondary, .compact:
       return theme.palette.inkPrimary
@@ -262,10 +263,10 @@ public struct BroadsheetButtonLabel: View {
     switch role {
     case .primary:
       return theme.palette.hudEspresso
+    case .escalation, .destructive:
+      return theme.palette.loseCrimson
     case .secondary, .compact:
       return theme.palette.vellumElevated
-    case .destructive:
-      return theme.palette.loseCrimson
     }
   }
 
@@ -276,6 +277,8 @@ public struct BroadsheetButtonLabel: View {
     switch role {
     case .primary:
       return theme.isDarkChrome ? theme.palette.brassGoldBright : theme.palette.inkPrimary
+    case .escalation:
+      return theme.palette.brassGoldBright
     case .destructive:
       return theme.palette.loseCrimson
     case .secondary, .compact:
@@ -288,7 +291,11 @@ public struct BroadsheetButtonLabel: View {
       return theme.palette.hairline.opacity(0.45)
     }
     switch role {
-    case .primary, .destructive:
+    case .primary:
+      return theme.palette.brassGoldBright.opacity(0.58)
+    case .escalation:
+      return theme.palette.brassGoldBright.opacity(0.72)
+    case .destructive:
       return theme.palette.inkOnDark.opacity(0.32)
     case .secondary, .compact:
       return theme.palette.doubleRule.opacity(0.75)
@@ -327,7 +334,7 @@ public struct BroadsheetButtonLabel: View {
       minHeight: theme.metrics.minTapTarget
     )
     .background {
-      let isHeavyRole = role == .primary || role == .destructive
+      let isHeavyRole = role == .primary || role == .escalation || role == .destructive
       let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
       ZStack {
         shape
@@ -974,5 +981,406 @@ public struct BroadsheetExtraStingerBanner: View {
     .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
     .accessibilityElement(children: .combine)
     .accessibilityLabel(title)
+  }
+}
+
+/// Authentic 1920s double-framed rubber ink stamp (`ELECTED!`, `LANDSLIDE!`, `DEFEATED`,
+/// `★ CAREER BEST`, `ADMITTED TO THE ROLLS`) with one-shot press-slam entrance (static under
+/// Reduce Motion; strictly zero layout shift when used as an overlay or reserved badge).
+public struct BroadsheetInkStampBadge: View {
+  public let title: String
+  public let tint: Color
+  public let angleDegrees: Double
+  public let isCompact: Bool
+  public let isStamped: Bool
+
+  @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public init(
+    title: String,
+    tint: Color,
+    angleDegrees: Double = -5.5,
+    isCompact: Bool = false,
+    isStamped: Bool = true
+  ) {
+    self.title = title
+    self.tint = tint
+    self.angleDegrees = angleDegrees
+    self.isCompact = isCompact
+    self.isStamped = isStamped
+  }
+
+  public var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 2)
+    let visible = reduceMotion ? true : isStamped
+    Text(title.uppercased())
+      .font(
+        .system(
+          isCompact ? .caption2 : .caption,
+          design: .serif,
+          weight: .black
+        )
+      )
+      .tracking(1.1)
+      .foregroundStyle(tint)
+      .lineLimit(1)
+      .minimumScaleFactor(0.75)
+      .padding(.horizontal, isCompact ? 7 : 10)
+      .padding(.vertical, isCompact ? 2.5 : 3.5)
+      .background(theme.palette.vellumElevated.opacity(0.94), in: shape)
+      .overlay(shape.stroke(tint, lineWidth: isCompact ? 1.5 : 1.8))
+      .overlay(
+        RoundedRectangle(cornerRadius: 1)
+          .stroke(
+            tint.opacity(0.72),
+            style: StrokeStyle(lineWidth: 0.75, dash: [3, 2])
+          )
+          .padding(2.5)
+      )
+      .rotationEffect(.degrees(angleDegrees))
+      .scaleEffect(visible ? 1.0 : 1.32)
+      .opacity(visible ? 1.0 : 0.0)
+      .animation(
+        reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.62),
+        value: isStamped
+      )
+  }
+}
+
+/// Mechanical linotype counter that ticks an integer smoothly from `from` -> `to` once on arrival
+/// (`progress-earned` compliant: static under Reduce Motion or when `from == to`, and halts its
+/// TimelineView immediately upon settling).
+public struct BroadsheetOdometerText: View {
+  public let from: Int
+  public let to: Int
+  public let isActive: Bool
+  public let duration: TimeInterval
+  public let formatter: (Int) -> String
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var startedAt: Date?
+  @State private var hasSettled: Bool = false
+  @State private var settleTask: Task<Void, Never>?
+
+  public init(
+    from: Int,
+    to: Int,
+    isActive: Bool,
+    duration: TimeInterval = 0.52,
+    formatter: @escaping (Int) -> String
+  ) {
+    self.from = from
+    self.to = to
+    self.isActive = isActive
+    self.duration = duration
+    self.formatter = formatter
+  }
+
+  public var body: some View {
+    Group {
+      if reduceMotion || from == to || hasSettled {
+        Text(formatter(to))
+      } else if !isActive {
+        Text(formatter(from))
+      } else if let startedAt {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+          let elapsed = max(0, context.date.timeIntervalSince(startedAt))
+          let rawT = duration > 0 ? min(1.0, elapsed / duration) : 1.0
+          let eased = 1.0 - pow(1.0 - rawT, 3.0)
+          let current = from + Int((Double(to - from) * eased).rounded())
+          Text(formatter(current))
+        }
+      } else {
+        Text(formatter(from))
+      }
+    }
+    .monospacedDigit()
+    .accessibilityLabel(formatter(to))
+    .onAppear {
+      if isActive {
+        beginIfNeeded()
+      }
+    }
+    .onChange(of: isActive) { _, active in
+      if active {
+        beginIfNeeded()
+      }
+    }
+    .onDisappear {
+      settleTask?.cancel()
+      settleTask = nil
+    }
+  }
+
+  private func beginIfNeeded() {
+    guard !reduceMotion, from != to, !hasSettled, startedAt == nil else {
+      if from == to || reduceMotion { hasSettled = true }
+      return
+    }
+    startedAt = Date()
+    let waitMs = max(100, Int((duration * 1000.0).rounded()) + 40)
+    settleTask?.cancel()
+    settleTask = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(waitMs))
+      guard !Task.isCancelled else { return }
+      hasSettled = true
+    }
+  }
+}
+
+/// 1920s perforated clip-out broadsheet coupon for Election Pass progress and level unlocks on
+/// `MatchResultView`. Honors `progress-earned`: already-earned progress opens lit and still while
+/// only the newly earned segment fills smoothly once on arrival.
+public struct BroadsheetPerforatedCouponCard: View {
+  public let kicker: String
+  public let headline: String
+  public let detail: String?
+  public let previousFraction: Double
+  public let newFraction: Double
+  public let isAnimatedIn: Bool
+  public let didLevelUp: Bool
+  public let trailingActionTitle: String?
+  public let onTrailingAction: (() -> Void)?
+  public let compact: Bool
+
+  @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public init(
+    kicker: String,
+    headline: String,
+    detail: String? = nil,
+    previousFraction: Double,
+    newFraction: Double,
+    isAnimatedIn: Bool = true,
+    didLevelUp: Bool = false,
+    trailingActionTitle: String? = nil,
+    onTrailingAction: (() -> Void)? = nil,
+    compact: Bool = false
+  ) {
+    self.kicker = kicker
+    self.headline = headline
+    self.detail = detail
+    self.previousFraction = min(1.0, max(0.0, previousFraction))
+    self.newFraction = min(1.0, max(0.0, newFraction))
+    self.isAnimatedIn = isAnimatedIn
+    self.didLevelUp = didLevelUp
+    self.trailingActionTitle = trailingActionTitle
+    self.onTrailingAction = onTrailingAction
+    self.compact = compact
+  }
+
+  public var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 2)
+    let shownNewFraction = (reduceMotion || isAnimatedIn) ? newFraction : previousFraction
+    let priorFill = min(previousFraction, shownNewFraction)
+
+    VStack(alignment: .leading, spacing: compact ? 4 : 6) {
+      HStack(alignment: .center, spacing: 6) {
+        HStack(spacing: 4) {
+          Image(systemName: "scissors")
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(theme.palette.youGoldDeep)
+          Text(kicker.uppercased())
+            .font(theme.typography.jewelBadge)
+            .tracking(0.7)
+            .foregroundStyle(didLevelUp ? theme.palette.winEmerald : theme.palette.youGoldDeep)
+            .lineLimit(1)
+            .minimumScaleFactor(0.76)
+        }
+
+        Spacer(minLength: 4)
+
+        if let trailingActionTitle, let onTrailingAction {
+          Button(action: onTrailingAction) {
+            HStack(spacing: 3) {
+              Text(trailingActionTitle.uppercased())
+                .font(.system(.caption2, design: .serif, weight: .bold))
+                .tracking(0.6)
+              Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .bold))
+            }
+            .foregroundStyle(theme.palette.youGoldDeep)
+            .padding(.horizontal, 8)
+            .frame(
+              minWidth: theme.metrics.minTapTarget,
+              minHeight: theme.metrics.minTapTarget,
+              alignment: .trailing
+            )
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .accessibilityIdentifier("result.passCouponAction")
+        }
+      }
+
+      Text(headline)
+        .font(.system(compact ? .caption : .subheadline, design: .serif, weight: .bold))
+        .foregroundStyle(theme.palette.inkPrimary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.78)
+
+      if let detail, !detail.isEmpty {
+        Text(detail)
+          .font(theme.typography.caption)
+          .foregroundStyle(theme.palette.inkSecondary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.78)
+      }
+
+      GeometryReader { barProxy in
+        let barW = barProxy.size.width
+        ZStack(alignment: .leading) {
+          RoundedRectangle(cornerRadius: 1.5)
+            .fill(theme.palette.chartTrack)
+          // Newly earned fill grows behind/beyond already-earned progress
+          RoundedRectangle(cornerRadius: 1.5)
+            .fill(didLevelUp ? theme.palette.winEmerald : theme.palette.youGold)
+            .frame(width: max(0, barW * shownNewFraction))
+            .animation(
+              reduceMotion ? nil : .easeOut(duration: 0.55),
+              value: shownNewFraction
+            )
+          // Already-earned progress opens lit and still
+          if priorFill > 0 {
+            RoundedRectangle(cornerRadius: 1.5)
+              .fill(theme.palette.partyBrass)
+              .frame(width: max(0, barW * priorFill))
+          }
+        }
+      }
+      .frame(height: compact ? 5.5 : 7)
+      .accessibilityHidden(true)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, compact ? 7 : 9)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background {
+      ZStack {
+        shape.fill(theme.palette.youGoldSurface.opacity(theme.isDarkChrome ? 0.24 : 0.78))
+        if theme.palette.paperGrainOpacity > 0,
+          let grain = StageArtAsset.image(for: .cottonPaperGrain)
+        {
+          Image(uiImage: grain)
+            .resizable(resizingMode: .tile)
+            .opacity(theme.palette.paperGrainOpacity * 0.5)
+            .clipShape(shape)
+            .allowsHitTesting(false)
+        }
+      }
+    }
+    .overlay(
+      shape.stroke(
+        didLevelUp
+          ? theme.palette.winEmerald.opacity(0.85) : theme.palette.youGoldDeep.opacity(0.72),
+        style: StrokeStyle(lineWidth: 1.25, dash: [5, 3])
+      )
+    )
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("result.passCoupon")
+  }
+}
+
+/// Non-blocking 1920s Front-Page Extra Masthead flashed briefly over the debate stage when a
+/// rematch escalates to Double Down (2×) or REALPOLITIK (3× Winner-Take-All).
+public struct BroadsheetRematchEscalationBanner: View {
+  public let kicker: String
+  public let title: String
+  public let subtitle: String
+  public let isRealpolitik: Bool
+  public let isCompactSE: Bool
+  public let onDismiss: () -> Void
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(
+    kicker: String,
+    title: String,
+    subtitle: String,
+    isRealpolitik: Bool,
+    isCompactSE: Bool = false,
+    onDismiss: @escaping () -> Void
+  ) {
+    self.kicker = kicker
+    self.title = title
+    self.subtitle = subtitle
+    self.isRealpolitik = isRealpolitik
+    self.isCompactSE = isCompactSE
+    self.onDismiss = onDismiss
+  }
+
+  public var body: some View {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    let bannerFill = isRealpolitik ? theme.palette.loseCrimson : theme.palette.hudEspresso
+
+    Button(action: onDismiss) {
+      VStack(spacing: isCompactSE ? 4 : 6) {
+        HStack(spacing: 6) {
+          Image(systemName: "diamond.fill")
+            .font(.system(size: 6, weight: .bold))
+            .foregroundStyle(theme.palette.brassGoldBright)
+          Text(kicker.uppercased())
+            .font(.system(.caption2, design: .serif, weight: .black))
+            .tracking(1.1)
+            .foregroundStyle(theme.palette.brassGoldBright)
+            .lineLimit(1)
+            .minimumScaleFactor(0.76)
+          Image(systemName: "diamond.fill")
+            .font(.system(size: 6, weight: .bold))
+            .foregroundStyle(theme.palette.brassGoldBright)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 3)
+        .background(bannerFill, in: RoundedRectangle(cornerRadius: 1.5))
+
+        Text(title.uppercased())
+          .font(
+            .system(
+              isCompactSE ? .headline : .title3,
+              design: .serif,
+              weight: .black
+            )
+          )
+          .tracking(0.8)
+          .foregroundStyle(theme.palette.inkPrimary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.74)
+
+        Text(subtitle)
+          .font(theme.typography.caption)
+          .foregroundStyle(theme.palette.inkSecondary)
+          .multilineTextAlignment(.center)
+          .lineLimit(2)
+          .minimumScaleFactor(0.80)
+      }
+      .padding(.horizontal, isCompactSE ? 14 : 18)
+      .padding(.vertical, isCompactSE ? 10 : 12)
+      .frame(maxWidth: isCompactSE ? 320 : 356)
+      .background {
+        ZStack {
+          shape
+            .fill(theme.palette.vellumElevated)
+            .shadow(color: .black.opacity(0.28), radius: 12, y: 5)
+          if theme.palette.paperGrainOpacity > 0,
+            let grain = StageArtAsset.image(for: .cottonPaperGrain)
+          {
+            Image(uiImage: grain)
+              .resizable(resizingMode: .tile)
+              .opacity(theme.palette.paperGrainOpacity * 0.65)
+              .clipShape(shape)
+              .allowsHitTesting(false)
+          }
+          shape.stroke(bannerFill, lineWidth: 2.0)
+          RoundedRectangle(cornerRadius: 1)
+            .stroke(theme.palette.brassGoldMid.opacity(0.85), lineWidth: 0.85)
+            .padding(3.5)
+        }
+      }
+    }
+    .buttonStyle(BroadsheetPressButtonStyle())
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel("\(kicker). \(title). \(subtitle). Tap to dismiss.")
+    .accessibilityIdentifier("debate.rematchEscalationFlash")
   }
 }

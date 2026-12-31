@@ -69,6 +69,7 @@ GEN_LAYER_NAMES = {
     "ReduceMotionPoseLayer",
     "V6SignatureReactionLayer",
     "V6HeadAccReactionLayer",
+    "OutfitHarmonizeLayer",
 }
 GEN_ANIM_PREFIXES = (
     "looney_head_",
@@ -85,6 +86,7 @@ GEN_ANIM_PREFIXES = (
     "ear_sync_",
     "rm_pose_",
     "v6_react_",
+    "outfit_harm_",
 )
 GEN_ID_FLOOR = 60000
 SMOOTHED_EMOTE_ANIMS = (
@@ -223,6 +225,9 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
     ]:
         parent = find_parent(candidate_ab, node)
         parent.remove(node)
+
+    for sh in [el for el in candidate_ab.iter("Shape") if el.get("name", "").endswith("_OutfitHarm")]:
+        find_parent(candidate_ab, sh).remove(sh)
 
     sm = find_by_name(candidate_ab, "StateMachine", "CandidateSM")
     extra_wearable_anim_names = {f"{w['slot']}_{w['id']}" for w in extra_wearables}
@@ -783,11 +788,11 @@ def build_cartoon_fx_component(
         rim_pad=2.0,
     )
 
-    # 3. Smug Crosshatched Brass-Foil Engraving Star Cutout
+    # 3. Smug Crosshatched Brass-Foil Engraving Star Cutout (floats cleanly in open air clear of ears & hats!)
     smug_root = ET.SubElement(
         ab,
         "Node",
-        {"x": f"{cx + 68.0:.1f}", "y": f"{cy - 22.0:.1f}", "opacity": "0.0", "scaleX": "0.2", "scaleY": "0.2", "name": "SmugGleamRoot", "id": ids.next()},
+        {"x": f"{cx + 114.0:.1f}", "y": f"{cy - 58.0:.1f}", "opacity": "0.0", "scaleX": "0.2", "scaleY": "0.2", "name": "SmugGleamRoot", "id": ids.next()},
     )
     smug_id = smug_root.get("id")
     assert smug_id
@@ -1845,29 +1850,42 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
         ],
     )
 
-    # 1b. pose_smug (72f loop — upgraded from 1f static!): aristocratic waist-up swagger — right hand akimbo on hip, left hand dismissive wave!
+    # 1b. pose_smug (72f loop): aristocratic waist-up swagger — smooth outer-waist akimbo hip rest (zero tentacle-across-pants!)
+    #     + graceful sweeping flourish arm (zero harsh cuff kink!) + dapper contrapposto stance (zero bow-leg/ankle kink)!
     pose_smg = find_by_name(candidate_ab, "LinearAnimation", "pose_smug")
     rewrite_anim_tracks(
         pose_smg,
         candidate_ab,
         72,
         {
-            ("BodyRoot", "x"): [(0, 2.0), (36, 8.0), (72, 2.0)],
-            ("BodyRoot", "y"): [(0, 796.0), (36, 792.0), (72, 796.0)],
-            ("BodyRoot", "scaleX"): [(0, 1.02), (36, 1.05), (72, 1.02)],
+            ("BodyRoot", "x"): [(0, 2.0), (36, 7.0), (72, 2.0)],
+            ("BodyRoot", "y"): [(0, 796.0), (36, 793.0), (72, 796.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.02), (36, 1.04), (72, 1.02)],
             ("BodyRoot", "scaleY"): [(0, 0.99), (36, 0.97), (72, 0.99)],
-            ("TorsoPivot", "rotation"): [(0, 0.10), (36, 0.16), (72, 0.10)],
-            ("TorsoTailsBackPivot", "rotation"): [(0, -0.13), (42, -0.20), (72, -0.13)],
-            ("HeadPivot", "rotation"): [(0, -0.09), (36, -0.15), (72, -0.09)],
+            ("TorsoPivot", "rotation"): [(0, 0.08), (36, 0.13), (72, 0.08)],
+            ("TorsoTailsBackPivot", "rotation"): [(0, -0.10), (42, -0.16), (72, -0.10)],
+            ("HeadPivot", "rotation"): [(0, -0.07), (36, -0.12), (72, -0.07)],
             ("HatPivot", "y"): [(0, -95.0), (36, -96.5), (72, -95.0)],
-            ("HatPivot", "rotation"): [(0, 0.05), (40, 0.12), (72, 0.05)],
-            # Left arm raised in jaunty "oh please" aristocratic flourish; right arm neatly cocked akimbo on hip!
-            ("L_Shoulder", "rotation"): [(0, 2.86), (36, 3.06), (72, 2.86)],
-            ("L_ElbowA", "rotation"): [(0, 0.56), (36, 0.78), (72, 0.56)],
-            ("L_ElbowB", "rotation"): [(0, 0.46), (36, 0.64), (72, 0.46)],
-            ("R_Shoulder", "rotation"): [(0, 0.60), (36, 0.50), (72, 0.60)],
-            ("R_ElbowA", "rotation"): [(0, 0.70), (36, 0.78), (72, 0.70)],
-            ("R_ElbowB", "rotation"): [(0, 0.66), (36, 0.74), (72, 0.66)],
+            ("HatPivot", "rotation"): [(0, 0.04), (40, 0.10), (72, 0.04)],
+            # Raised flourish arm (screen-right in mirrored Wardrobe): graceful 45-deg sweeping arc, smooth cuff line!
+            ("L_Shoulder", "rotation"): [(0, 2.52), (36, 2.66), (72, 2.52)],
+            ("L_ElbowA", "rotation"): [(0, 0.32), (36, 0.42), (72, 0.32)],
+            ("L_ElbowB", "rotation"): [(0, 0.22), (36, 0.30), (72, 0.22)],
+            ("L_Wrist", "rotation"): [(0, -0.08), (36, -0.02), (72, -0.08)],
+            # Hip-rested arm (screen-left in mirrored Wardrobe): cleanly akimbo at outer waist, hand/tentacle angled away from groin!
+            ("R_Shoulder", "rotation"): [(0, 0.96), (36, 0.90), (72, 0.96)],
+            ("R_ElbowA", "rotation"): [(0, 0.42), (36, 0.46), (72, 0.42)],
+            ("R_ElbowB", "rotation"): [(0, 0.28), (36, 0.32), (72, 0.28)],
+            ("R_Wrist", "rotation"): [(0, -0.34), (36, -0.38), (72, -0.34)],
+            # Refined 1920s contrapposto stance: grounded trousers + clean spat/talon/piston ankle line (zero bow-legged bend!)
+            ("L_Hip", "rotation"): [(0, 1.64), (72, 1.64)],
+            ("L_KneeA", "rotation"): [(0, -0.02), (72, -0.02)],
+            ("L_KneeB", "rotation"): [(0, -0.02), (72, -0.02)],
+            ("L_Ankle", "rotation"): [(0, -0.06), (72, -0.06)],
+            ("R_Hip", "rotation"): [(0, 1.48), (72, 1.48)],
+            ("R_KneeA", "rotation"): [(0, 0.05), (72, 0.05)],
+            ("R_KneeB", "rotation"): [(0, 0.05), (72, 0.05)],
+            ("R_Ankle", "rotation"): [(0, -0.08), (72, -0.08)],
         },
         ids,
         cubic=(0.28, 0.0, 0.62, 1.0),
@@ -1945,13 +1963,15 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
             ("TorsoPivot", "rotation"): [(0, -0.09), (8, 0.07), (16, -0.10), (24, 0.08), (32, -0.10), (40, 0.07), (48, -0.09)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.12), (12, -0.10), (24, 0.14), (36, -0.11), (48, 0.12)],
             ("HeadPivot", "rotation"): [(0, 0.08), (12, -0.07), (24, 0.09), (36, -0.08), (48, 0.08)],
-            # Iconic boiling fists-on-hips shaking furiously above the debate podium rail!
-            ("L_Shoulder", "rotation"): [(0, 2.74), (12, 2.58), (24, 2.84), (36, 2.60), (48, 2.74)],
-            ("L_ElbowA", "rotation"): [(0, -0.76), (12, -0.84), (24, -0.72), (36, -0.82), (48, -0.76)],
-            ("L_ElbowB", "rotation"): [(0, -0.74), (12, -0.80), (24, -0.70), (36, -0.78), (48, -0.74)],
-            ("R_Shoulder", "rotation"): [(0, 0.42), (12, 0.58), (24, 0.32), (36, 0.56), (48, 0.42)],
-            ("R_ElbowA", "rotation"): [(0, 0.76), (12, 0.84), (24, 0.72), (36, 0.82), (48, 0.76)],
-            ("R_ElbowB", "rotation"): [(0, 0.74), (12, 0.80), (24, 0.70), (36, 0.78), (48, 0.74)],
+            # Iconic boiling fists-on-hips shaking furiously at outer waist (never crossing front!)
+            ("L_Shoulder", "rotation"): [(0, 2.58), (12, 2.46), (24, 2.68), (36, 2.48), (48, 2.58)],
+            ("L_ElbowA", "rotation"): [(0, -0.58), (12, -0.66), (24, -0.54), (36, -0.64), (48, -0.58)],
+            ("L_ElbowB", "rotation"): [(0, -0.44), (12, -0.52), (24, -0.40), (36, -0.50), (48, -0.44)],
+            ("L_Wrist", "rotation"): [(0, 0.26), (48, 0.26)],
+            ("R_Shoulder", "rotation"): [(0, 0.56), (12, 0.68), (24, 0.46), (36, 0.66), (48, 0.56)],
+            ("R_ElbowA", "rotation"): [(0, 0.58), (12, 0.66), (24, 0.54), (36, 0.64), (48, 0.58)],
+            ("R_ElbowB", "rotation"): [(0, 0.44), (12, 0.52), (24, 0.40), (36, 0.50), (48, 0.44)],
+            ("R_Wrist", "rotation"): [(0, -0.26), (48, -0.26)],
         },
         ids,
         mouth_chatter=[(0, "deadlock"), (20, "deadlock"), (24, "deadlock"), (48, "deadlock")],
@@ -3832,10 +3852,12 @@ def main(paper_mode: str = "subtle") -> None:
             ("R_Shoulder", "rotation"): 0.62, ("R_ElbowA", "rotation"): -0.22, ("R_ElbowB", "rotation"): -0.16,
         })),
         "smug": make_rm_pose("rm_pose_smug", rm_with({
-            ("BodyRoot", "x"): 4.0, ("TorsoPivot", "rotation"): 0.13, ("HeadPivot", "rotation"): -0.12,
-            ("HatPivot", "y"): -95.0, ("HatPivot", "rotation"): 0.08,
-            ("L_Shoulder", "rotation"): 2.98, ("L_ElbowA", "rotation"): 0.68, ("L_ElbowB", "rotation"): 0.54,
-            ("R_Shoulder", "rotation"): 0.56, ("R_ElbowA", "rotation"): 0.74, ("R_ElbowB", "rotation"): 0.70,
+            ("BodyRoot", "x"): 4.0, ("TorsoPivot", "rotation"): 0.10, ("HeadPivot", "rotation"): -0.09,
+            ("HatPivot", "y"): -95.0, ("HatPivot", "rotation"): 0.06,
+            ("L_Shoulder", "rotation"): 2.58, ("L_ElbowA", "rotation"): 0.36, ("L_ElbowB", "rotation"): 0.26, ("L_Wrist", "rotation"): -0.06,
+            ("R_Shoulder", "rotation"): 0.94, ("R_ElbowA", "rotation"): 0.44, ("R_ElbowB", "rotation"): 0.30, ("R_Wrist", "rotation"): -0.36,
+            ("L_Hip", "rotation"): 1.64, ("L_KneeA", "rotation"): -0.02, ("L_KneeB", "rotation"): -0.02, ("L_Ankle", "rotation"): -0.06,
+            ("R_Hip", "rotation"): 1.48, ("R_KneeA", "rotation"): 0.05, ("R_KneeB", "rotation"): 0.05, ("R_Ankle", "rotation"): -0.08,
         })),
         "shocked": make_rm_pose("rm_pose_shocked", rm_with({
             ("BodyRoot", "x"): -14.0, ("BodyRoot", "y"): 802.0, ("BodyRoot", "scaleX"): 0.95, ("BodyRoot", "scaleY"): 1.05,
@@ -3860,8 +3882,8 @@ def main(paper_mode: str = "subtle") -> None:
         "deadlock": make_rm_pose("rm_pose_deadlock", rm_with({
             ("BodyRoot", "y"): 810.0, ("BodyRoot", "scaleX"): 1.08, ("BodyRoot", "scaleY"): 0.93,
             ("TorsoPivot", "rotation"): -0.06, ("HeadPivot", "rotation"): 0.06,
-            ("L_Shoulder", "rotation"): 2.74, ("L_ElbowA", "rotation"): -0.78, ("L_ElbowB", "rotation"): -0.76,
-            ("R_Shoulder", "rotation"): 0.42, ("R_ElbowA", "rotation"): 0.78, ("R_ElbowB", "rotation"): 0.76,
+            ("L_Shoulder", "rotation"): 2.58, ("L_ElbowA", "rotation"): -0.60, ("L_ElbowB", "rotation"): -0.46, ("L_Wrist", "rotation"): 0.26,
+            ("R_Shoulder", "rotation"): 0.56, ("R_ElbowA", "rotation"): 0.60, ("R_ElbowB", "rotation"): 0.46, ("R_Wrist", "rotation"): -0.26,
         })),
         "dancing": make_rm_pose("rm_pose_dancing", rm_with({
             ("BodyRoot", "y"): 788.0, ("TorsoPivot", "rotation"): -0.10, ("HeadPivot", "rotation"): 0.08,
@@ -4258,6 +4280,134 @@ def main(paper_mode: str = "subtle") -> None:
     for non_tall_hp in ("none", "low_brim", "standard"):
         tr_fxh_n = make_transition(fxh_any, st_fxh_neut.get("id"), ids, duration=80)  # type: ignore[arg-type]
         make_vm_cond(tr_fxh_n, hat_prop_path, ids, enum_val_id=hat_vals[non_tall_hp])
+
+    # 12e. OutfitHarmonizeLayer + Collar Tuck + Softened Dark-Tint Opacity:
+    #      1. Harmonizes mismatched arm sleeves (`claws`, `feathered_claws`, `tentacles`, `mechanical`)
+    #         and `pistons` brown tweed trousers cleanly to the active outfit's fabric palette so
+    #         cross-species outfits read like one tailored 1920s suit (custom user `outfitTint`/`legsTint`
+    #         still draws ON TOP!).
+    #      2. Tucks `NeckRuffBackSolo` ruffs cleanly inside the shirt collar opening so zero throat gap shows.
+    #      3. Softens base `SlotTint` / `SleeveTint` / `LegTint` opacity so dark tints preserve crisp dip-pen ink!
+    for sh in candidate_ab.iter("Shape"):
+        nm = sh.get("name", "")
+        if sh.get("blendModeValue") == "color" and (
+            nm.endswith(("_SleeveTint", "_HandTint", "_LegTint")) or nm.startswith("SlotTint_")
+        ):
+            sh.set("opacity", "0.68")
+
+    neck_ruff_tuck = {
+        "NeckBack_boar_ruff": ("-4.0", "-120.0", "0.720", "0.740"),
+        "NeckBack_vulture_ruff": ("-6.0", "-120.0", "0.740", "0.740"),
+        "NeckBack_octopus_ruff": ("-6.0", "-120.0", "0.640", "0.640"),
+        "NeckBack_elephant_ruff": ("-6.0", "-122.0", "0.760", "0.760"),
+    }
+    neck_back_solo = find_by_name(candidate_ab, "Solo", "NeckRuffBackSolo")
+    for ch in list(neck_back_solo):
+        tuck = neck_ruff_tuck.get(ch.get("name", ""))
+        if tuck:
+            ch.set("x", tuck[0])
+            ch.set("y", tuck[1])
+            ch.set("scaleX", tuck[2])
+            ch.set("scaleY", tuck[3])
+
+    outfit_enum = find_by_name(root, "DataEnumCustom", "OutfitKind")
+    outfit_val_ids = {
+        v.get("key"): v.get("id")
+        for v in outfit_enum.findall("DataEnumValue")
+        if v.get("key") and v.get("id")
+    }
+    cand_outfit_prop = find_by_name(cand_vm, "ViewModelPropertyEnumCustom", "outfit").get("id")
+    assert cand_outfit_prop and len(outfit_val_ids) >= 4
+
+    def clone_skinned_tint_for_harm(src_shape: ET.Element, new_name: str, max_y: float | None = None) -> str:
+        cloned = copy.deepcopy(src_shape)
+        cloned.set("name", new_name)
+        cloned.set("blendModeValue", "color")
+        cloned.set("opacity", "0.86")
+        # Assign fresh unique IDs to every cloned element (preserving Tendon `boneId` references!)
+        for el in cloned.iter():
+            if el.get("id"):
+                el.set("id", ids.next())
+        if max_y is not None:
+            for sv in cloned.iter("StraightVertex"):
+                if sv.get("y") and float(sv.get("y")) > max_y:  # type: ignore[arg-type]
+                    sv.set("y", f"{max_y:.2f}")
+                if sv.get("x"):
+                    # Slightly inset horizontally so OutfitHarm stays strictly inside trouser ink contours!
+                    sv.set("x", f"{float(sv.get('x')) * 0.94:.2f}")  # type: ignore[arg-type]
+        sc = cloned.find(".//SolidColor")
+        assert sc is not None
+        for db in list(sc.findall("DataBindContext")):
+            sc.remove(db)
+        sc.set("colorValue", "00FFFFFF")
+        sc_id = sc.get("id")
+        assert sc_id
+        parent = find_parent(candidate_ab, src_shape)
+        # Insert immediately AFTER src_shape so user's custom `outfitTint`/`legsTint` draws ON TOP!
+        parent.insert(list(parent).index(src_shape) + 1, cloned)
+        return sc_id
+
+    arm_native_outfit = {
+        "claws": "morning_coat",
+        "feathered_claws": "velvet_cape",
+        "tentacles": "opera_tux",
+        "mechanical": "brass_vest",
+    }
+    outfit_sleeve_colors = {
+        "morning_coat": "FF2B4E38",
+        "opera_tux": "FF1B253A",
+        "velvet_cape": "FF3D2442",
+        "brass_vest": "FF644B36",
+    }
+    outfit_piston_trouser_colors = {
+        "morning_coat": "FF26292B",
+        "opera_tux": "FF1D222E",
+        "velvet_cape": "FF28242C",
+        "brass_vest": "00FFFFFF",
+    }
+
+    harm_targets: list[tuple[str, str]] = []  # (solid_color_id, kind)
+    for side in ("RightArmImg", "LeftArmImg"):
+        for arm_id in ("claws", "feathered_claws", "tentacles", "mechanical"):
+            src = find_by_name(candidate_ab, "Shape", f"{side}_{arm_id}_SleeveTint")
+            sc_id = clone_skinned_tint_for_harm(src, f"{side}_{arm_id}_OutfitHarm")
+            harm_targets.append((sc_id, arm_id))
+    for side in ("RightLegImg", "LeftLegImg"):
+        src = find_by_name(candidate_ab, "Shape", f"{side}_pistons_LegTint")
+        # Clamp strictly to trouser fabric above the brass piston collar (y <= 156)!
+        sc_id = clone_skinned_tint_for_harm(src, f"{side}_pistons_OutfitHarm", max_y=156.0)
+        harm_targets.append((sc_id, "pistons_trouser"))
+
+    harm_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "OutfitHarmonizeLayer", "id": ids.next()})
+    harm_entry = ET.SubElement(harm_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    harm_any = ET.SubElement(harm_layer, "AnyState", {"x": "0", "y": "-160", "id": ids.next()})
+    ET.SubElement(harm_layer, "ExitState", {"x": "880", "y": "-160", "id": ids.next()})
+    first_harm_st_id = None
+    for idx_o, outfit_id in enumerate(("morning_coat", "opera_tux", "velvet_cape", "brass_vest")):
+        hanim = ET.SubElement(
+            candidate_ab,
+            "LinearAnimation",
+            {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": f"outfit_harm_{outfit_id}", "id": ids.next()},
+        )
+        for sc_id, kind in harm_targets:
+            if kind == "pistons_trouser":
+                cval = outfit_piston_trouser_colors[outfit_id]
+            else:
+                cval = "00FFFFFF" if arm_native_outfit[kind] == outfit_id else outfit_sleeve_colors[outfit_id]
+            ko = ET.SubElement(hanim, "KeyedObject", {"objectId": sc_id, "id": ids.next()})
+            kp = ET.SubElement(ko, "KeyedProperty", {"propertyKey": "37", "id": ids.next()})
+            ET.SubElement(kp, "KeyFrameColor", {"value": cval, "frame": "0", "interpolationType": "hold", "id": ids.next()})
+        hst = ET.SubElement(
+            harm_layer,
+            "AnimationState",
+            {"x": str(200 + idx_o * 190), "y": "0", "animationId": hanim.get("id"), "id": ids.next()},
+        )
+        if first_harm_st_id is None:
+            first_harm_st_id = hst.get("id")
+        tr_oh = make_transition(harm_any, hst.get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_oh, f"{cand_vm_id}-{cand_outfit_prop}", ids, enum_val_id=outfit_val_ids[outfit_id])
+    assert first_harm_st_id
+    make_transition(harm_entry, first_harm_st_id, ids, duration=0)
 
     # 13. Broadsheet Paper-Marionette Modular Head Rig v9 (fine-etched vector EyeRig & clipped
     #     split-jaw MouthRig, paper grain, concave inset tint contours, antique brass pin-joint hardware)

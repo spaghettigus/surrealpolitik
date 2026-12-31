@@ -724,8 +724,7 @@ public struct CustomizerView: View {
     let tileHeight: CGFloat = isCompactSE ? 62 : 70
 
     return Button {
-      model.selectPart(item.id, for: item.slot)
-      syncMixerFromSelectedSlot()
+      selectWardrobeItem(item, currentValue: model.activeWardrobeLook.value(for: item.slot))
     } label: {
       VStack(spacing: 3) {
         WardrobePartThumbnailView(slot: item.slot, itemId: item.id, size: thumbSize)
@@ -755,6 +754,35 @@ public struct CustomizerView: View {
     .accessibilityIdentifier("customizer.\(item.slot.rawValue).\(item.id)")
     .accessibilityLabel(accessibilityLabel(for: item))
     .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+
+  /// Applies a Wardrobe part selection; when switching to a different Head dome, auto-pairs
+  /// matched native ears, nose, and mouth (and clears stale per-slot tints on those sub-features
+  /// so Match-Head inherits cleanly) rather than fusing giant cross-species ears onto the new skull.
+  static func applyWardrobeSelection(
+    item: CosmeticItem,
+    currentValue: String,
+    model: MatchFlowModel
+  ) {
+    model.selectPart(item.id, for: item.slot)
+
+    if item.slot == .head, item.id != currentValue {
+      let updatedLook = model.activeWardrobeLook
+      for subSlot: CandidatePartSlot in [.ears, .nose, .mouth] {
+        let matchedId = CandidateLook.defaultSubFeature(for: subSlot, head: item.id)
+        if updatedLook.value(for: subSlot) != matchedId {
+          model.selectPart(matchedId, for: subSlot)
+        }
+        if updatedLook.tintRGB(for: subSlot) != nil {
+          model.selectSlotColor(nil, for: subSlot)
+        }
+      }
+    }
+  }
+
+  private func selectWardrobeItem(_ item: CosmeticItem, currentValue: String) {
+    Self.applyWardrobeSelection(item: item, currentValue: currentValue, model: model)
+    syncMixerFromSelectedSlot()
   }
 
   /// State 2 In-Place Custom Ink Drawer (replaces Slot Stepper + Part Grid in the exact same

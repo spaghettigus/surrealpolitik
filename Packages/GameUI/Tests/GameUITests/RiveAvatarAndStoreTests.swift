@@ -758,4 +758,47 @@ struct RiveAvatarAndStoreTests {
     #expect(mirrorOverlay.highlight == .authenticMirror)
     #expect(sweepOverlay.highlight == .pollSweep)
   }
+
+  @Test(
+    "Wardrobe head swap auto-pairs native ears, nose, and mouth while clearing stale sub-feature tints without blocking explicit cross-species edits"
+  )
+  func wardrobeHeadSwapAutoPairsNativeSubFeatures() throws {
+    let model = MatchFlowModel(
+      seed: 42,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer()
+    )
+    // Start on Elephant with custom blue ears tint
+    model.applyArchetypePreset(
+      try #require(CandidateLook.archetypePresets.first(where: { $0.id == "elephant_pomp" }))
+    )
+    model.selectSlotColor(0x2855C7, for: .ears)
+    #expect(model.activeWardrobeLook.head == "elephant")
+    #expect(model.activeWardrobeLook.ears == "elephant_fans")
+    #expect(model.activeWardrobeLook.tintRGB(for: .ears) != nil)
+
+    // Switch Head to Donkey / Horse (`equine`) via Wardrobe tile action
+    let equineHead = try #require(CosmeticCatalog.item(slot: .head, id: "equine"))
+    CustomizerView.applyWardrobeSelection(
+      item: equineHead,
+      currentValue: model.activeWardrobeLook.head,
+      model: model
+    )
+
+    #expect(model.activeWardrobeLook.head == "equine")
+    #expect(model.activeWardrobeLook.ears == "donkey_ears")
+    #expect(model.activeWardrobeLook.nose == "equine_nostrils")
+    #expect(model.activeWardrobeLook.mouth == "donkey_buck")
+    #expect(model.activeWardrobeLook.tintRGB(for: .ears) == nil)
+
+    // Explicit cross-species edit afterward still sticks cleanly
+    let elephantFans = try #require(CosmeticCatalog.item(slot: .ears, id: "elephant_fans"))
+    CustomizerView.applyWardrobeSelection(
+      item: elephantFans,
+      currentValue: model.activeWardrobeLook.ears,
+      model: model
+    )
+    #expect(model.activeWardrobeLook.head == "equine")
+    #expect(model.activeWardrobeLook.ears == "elephant_fans")
+  }
 }

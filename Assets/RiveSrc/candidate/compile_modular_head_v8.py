@@ -36,16 +36,16 @@ V8_ENUM_NAMES = {
 
 V8_EXTRA_HEADS = ("human", "equine")
 
-# (id, label, scaleL, scaleR, localY, rotL, rotR) — tuned for crisp 200x220 Broadsheet Collage ears
+# (id, label, scaleL, scaleR, localY, rotL, rotR) — tuned for balanced 1920s head-to-body proportions
 V8_EARS = [
-    ("boar_ears", "Boar Ears", 0.44, 0.44, -36.0, -0.04, 0.04),
-    ("vulture_tufts", "Vulture Tufts", 0.50, 0.50, 6.0, 0.0, 0.0),
-    ("octopus_frills", "Octopus Frills", 0.48, 0.48, 6.0, 0.0, 0.0),
-    ("elephant_fans", "Elephant Fans", 0.58, 0.58, 6.0, 0.0, 0.0),
-    ("human_ears", "Human Ears", 0.34, 0.34, 8.0, 0.0, 0.0),
-    ("bear_ears", "Bear Ears", 0.40, 0.40, -40.0, -0.06, 0.06),
-    ("donkey_ears", "Donkey Ears", 0.66, 0.66, -68.0, -0.26, 0.26),
-    ("clockwork_antlers", "Clockwork Antlers", 0.56, 0.56, -28.0, -0.04, 0.04),
+    ("boar_ears", "Boar Ears", 0.40, 0.40, -32.0, -0.04, 0.04),
+    ("vulture_tufts", "Vulture Tufts", 0.46, 0.46, 6.0, 0.0, 0.0),
+    ("octopus_frills", "Octopus Frills", 0.44, 0.44, 6.0, 0.0, 0.0),
+    ("elephant_fans", "Elephant Fans", 0.54, 0.54, 4.0, 0.0, 0.0),
+    ("human_ears", "Human Ears", 0.31, 0.31, 8.0, 0.0, 0.0),
+    ("bear_ears", "Bear Ears", 0.37, 0.37, -36.0, -0.06, 0.06),
+    ("donkey_ears", "Donkey Ears", 0.58, 0.58, -58.0, -0.22, 0.22),
+    ("clockwork_antlers", "Clockwork Antlers", 0.50, 0.50, -26.0, -0.04, 0.04),
 ]
 
 V8_EYES = [
@@ -57,14 +57,14 @@ V8_EYES = [
 ]
 
 V8_NOSES = [
-    ("boar_snout", "Boar Snout", 0.40, -4.0, 2.0),
-    ("vulture_beak", "Vulture Beak", 0.56, -22.0, 8.0),
-    ("octopus_snub", "Octopus Snub", 0.25, 0.0, -2.0),
-    ("elephant_trunk", "Elephant Trunk", 0.54, -26.0, 6.0),
-    ("human_bulbous", "Human Bulbous", 0.26, 0.0, -2.0),
-    ("bear_snout", "Bear Snout", 0.36, -2.0, 2.0),
-    ("equine_nostrils", "Equine Nostrils", 0.42, -4.0, 2.0),
-    ("gramophone_horn", "Gramophone Horn", 0.54, -28.0, 2.0),
+    ("boar_snout", "Boar Snout", 0.37, -4.0, 2.0),
+    ("vulture_beak", "Vulture Beak", 0.52, -20.0, 6.0),
+    ("octopus_snub", "Octopus Snub", 0.24, 0.0, -2.0),
+    ("elephant_trunk", "Elephant Trunk", 0.50, -24.0, 5.0),
+    ("human_bulbous", "Human Bulbous", 0.25, 0.0, -2.0),
+    ("bear_snout", "Bear Snout", 0.34, -2.0, 2.0),
+    ("equine_nostrils", "Equine Nostrils", 0.36, -2.0, 2.0),
+    ("gramophone_horn", "Gramophone Horn", 0.50, -26.0, 2.0),
 ]
 
 V8_MOUTHS = [
@@ -76,90 +76,92 @@ V8_MOUTHS = [
     ("boar_tusks", "Boar Tusked Jaw", 1.0, 0.0, 0.0),
 ]
 
+# Calibrated v9.4 head-to-body proportions: grounded squarely on shirt collar, centered tailored hats,
+# aligned eyes/noses/mouths across all 6 domes (including 3/4-ready equine dome)!
 V8_DOMES = {
     "boar": {
         "file": "v8_dome_boar.webp",
-        "imgX": -4.0, "imgY": -8.0, "imgScale": 0.58,
-        "face": (-16.0, -26.0, 0.96, 0.96),
-        "nose": (-24.0, 10.0, 0.96, 0.96),
-        "mouth": (-16.0, 46.0, 0.96, 0.96),
-        "earL": (-74.0, -22.0, 0.88, 0.88),
-        "earR": (62.0, -22.0, 0.96, 0.96),
-        "hat": (-4.0, -14.0, 0.88, 0.88),
-        "glasses": (-16.0, -10.0, 0.96, 0.96),
-        "hairFront": (-6.0, -12.0, 0.92, 0.92),
-        "hairBack": (-6.0, -6.0, 0.96, 0.96),
-        "fx": (-10.0, -52.0, 1.00, 1.00),
+        "imgX": -2.0, "imgY": -16.0, "imgScale": 0.53,
+        "face": (-14.0, -30.0, 0.90, 0.90),
+        "nose": (-22.0, 4.0, 0.92, 0.92),
+        "mouth": (-14.0, 38.0, 0.90, 0.90),
+        "earL": (-66.0, -26.0, 0.86, 0.86),
+        "earR": (56.0, -26.0, 0.94, 0.94),
+        "hat": (-2.0, -8.0, 0.94, 0.94),
+        "glasses": (-14.0, -16.0, 0.92, 0.92),
+        "hairFront": (-4.0, -12.0, 0.90, 0.90),
+        "hairBack": (-4.0, -6.0, 0.94, 0.94),
+        "fx": (-8.0, -48.0, 1.00, 1.00),
     },
     "vulture": {
         "file": "v8_dome_vulture.webp",
-        "imgX": -6.0, "imgY": -12.0, "imgScale": 0.62,
-        "face": (-18.0, -52.0, 0.88, 0.88),
-        "nose": (-30.0, -10.0, 0.96, 0.96),
-        "mouth": (-20.0, 10.0, 0.88, 0.88),
-        "earL": (-56.0, -34.0, 0.86, 0.86),
-        "earR": (46.0, -34.0, 0.94, 0.94),
-        "hat": (-6.0, -26.0, 0.84, 0.84),
-        "glasses": (-20.0, -32.0, 0.92, 0.92),
-        "hairFront": (-8.0, -24.0, 0.86, 0.86),
-        "hairBack": (-8.0, -18.0, 0.90, 0.90),
-        "fx": (-12.0, -66.0, 0.98, 0.98),
+        "imgX": -4.0, "imgY": -18.0, "imgScale": 0.56,
+        "face": (-16.0, -54.0, 0.84, 0.84),
+        "nose": (-26.0, -16.0, 0.92, 0.92),
+        "mouth": (-18.0, 4.0, 0.84, 0.84),
+        "earL": (-50.0, -38.0, 0.84, 0.84),
+        "earR": (42.0, -38.0, 0.92, 0.92),
+        "hat": (-6.0, -20.0, 0.90, 0.90),
+        "glasses": (-18.0, -36.0, 0.88, 0.88),
+        "hairFront": (-6.0, -22.0, 0.86, 0.86),
+        "hairBack": (-6.0, -16.0, 0.88, 0.88),
+        "fx": (-10.0, -62.0, 0.98, 0.98),
     },
     "octopus": {
         "file": "v8_dome_octopus.webp",
-        "imgX": -6.0, "imgY": -14.0, "imgScale": 0.60,
-        "face": (-20.0, -24.0, 0.94, 0.94),
-        "nose": (-26.0, 10.0, 0.92, 0.92),
-        "mouth": (-18.0, 42.0, 0.92, 0.92),
-        "earL": (-66.0, -12.0, 0.88, 0.88),
-        "earR": (54.0, -12.0, 0.96, 0.96),
-        "hat": (-6.0, -22.0, 0.86, 0.86),
-        "glasses": (-20.0, -8.0, 0.96, 0.96),
-        "hairFront": (-6.0, -20.0, 0.90, 0.90),
-        "hairBack": (-6.0, -12.0, 0.94, 0.94),
-        "fx": (-12.0, -56.0, 0.96, 0.96),
+        "imgX": -4.0, "imgY": -20.0, "imgScale": 0.54,
+        "face": (-18.0, -28.0, 0.88, 0.88),
+        "nose": (-22.0, 4.0, 0.88, 0.88),
+        "mouth": (-16.0, 34.0, 0.88, 0.88),
+        "earL": (-58.0, -16.0, 0.86, 0.86),
+        "earR": (48.0, -16.0, 0.94, 0.94),
+        "hat": (-4.0, -16.0, 0.92, 0.92),
+        "glasses": (-18.0, -14.0, 0.92, 0.92),
+        "hairFront": (-4.0, -18.0, 0.88, 0.88),
+        "hairBack": (-4.0, -12.0, 0.92, 0.92),
+        "fx": (-10.0, -52.0, 0.96, 0.96),
     },
     "elephant": {
         "file": "v8_dome_elephant.webp",
-        "imgX": -6.0, "imgY": -12.0, "imgScale": 0.60,
-        "face": (-20.0, -34.0, 0.94, 0.94),
-        "nose": (-36.0, 10.0, 0.98, 0.98),
-        "mouth": (-16.0, 48.0, 0.92, 0.92),
-        "earL": (-68.0, -14.0, 0.92, 0.92),
-        "earR": (60.0, -14.0, 1.00, 1.00),
-        "hat": (-6.0, -18.0, 0.88, 0.88),
-        "glasses": (-20.0, -18.0, 0.96, 0.96),
-        "hairFront": (-8.0, -16.0, 0.88, 0.88),
-        "hairBack": (-8.0, -10.0, 0.92, 0.92),
-        "fx": (-12.0, -56.0, 0.98, 0.98),
+        "imgX": -4.0, "imgY": -18.0, "imgScale": 0.54,
+        "face": (-18.0, -38.0, 0.88, 0.88),
+        "nose": (-32.0, 4.0, 0.94, 0.94),
+        "mouth": (-14.0, 40.0, 0.88, 0.88),
+        "earL": (-60.0, -18.0, 0.90, 0.90),
+        "earR": (52.0, -18.0, 0.96, 0.96),
+        "hat": (-4.0, -12.0, 0.94, 0.94),
+        "glasses": (-18.0, -24.0, 0.92, 0.92),
+        "hairFront": (-6.0, -16.0, 0.88, 0.88),
+        "hairBack": (-6.0, -10.0, 0.90, 0.90),
+        "fx": (-10.0, -52.0, 0.98, 0.98),
     },
     "human": {
         "file": "v8_dome_human.webp",
-        "imgX": -6.0, "imgY": -14.0, "imgScale": 0.60,
-        "face": (-20.0, -28.0, 0.92, 0.92),
-        "nose": (-26.0, 4.0, 0.90, 0.90),
-        "mouth": (-18.0, 38.0, 0.90, 0.90),
-        "earL": (-60.0, -14.0, 0.86, 0.86),
-        "earR": (46.0, -14.0, 0.94, 0.94),
-        "hat": (-6.0, -24.0, 0.86, 0.86),
-        "glasses": (-20.0, -12.0, 0.94, 0.94),
-        "hairFront": (-8.0, -20.0, 0.90, 0.90),
-        "hairBack": (-8.0, -14.0, 0.92, 0.92),
-        "fx": (-12.0, -58.0, 0.98, 0.98),
+        "imgX": -4.0, "imgY": -20.0, "imgScale": 0.54,
+        "face": (-16.0, -32.0, 0.86, 0.86),
+        "nose": (-22.0, -2.0, 0.88, 0.88),
+        "mouth": (-16.0, 32.0, 0.86, 0.86),
+        "earL": (-54.0, -18.0, 0.84, 0.84),
+        "earR": (42.0, -18.0, 0.92, 0.92),
+        "hat": (-4.0, -18.0, 0.92, 0.92),
+        "glasses": (-16.0, -18.0, 0.90, 0.90),
+        "hairFront": (-6.0, -18.0, 0.88, 0.88),
+        "hairBack": (-6.0, -12.0, 0.90, 0.90),
+        "fx": (-10.0, -54.0, 0.98, 0.98),
     },
     "equine": {
         "file": "v8_dome_equine.webp",
-        "imgX": -4.0, "imgY": -12.0, "imgScale": 0.60,
-        "face": (-16.0, -34.0, 0.88, 0.88),
-        "nose": (-48.0, 16.0, 0.94, 0.94),
-        "mouth": (-36.0, 48.0, 0.88, 0.88),
-        "earL": (-58.0, -36.0, 0.90, 0.90),
-        "earR": (50.0, -36.0, 0.98, 0.98),
-        "hat": (-2.0, -22.0, 0.86, 0.86),
-        "glasses": (-16.0, -18.0, 0.90, 0.90),
-        "hairFront": (-4.0, -22.0, 0.86, 0.86),
-        "hairBack": (-4.0, -14.0, 0.90, 0.90),
-        "fx": (-8.0, -58.0, 0.98, 0.98),
+        "imgX": -2.0, "imgY": -20.0, "imgScale": 0.55,
+        "face": (-12.0, -38.0, 0.86, 0.86),
+        "nose": (-14.0, 6.0, 0.94, 0.94),
+        "mouth": (-12.0, 36.0, 0.84, 0.84),
+        "earL": (-60.0, -28.0, 0.94, 0.94),
+        "earR": (54.0, -28.0, 1.00, 1.00),
+        "hat": (-2.0, -22.0, 0.92, 0.92),
+        "glasses": (-12.0, -24.0, 0.90, 0.90),
+        "hairFront": (-2.0, -22.0, 0.88, 0.88),
+        "hairBack": (-2.0, -16.0, 0.90, 0.90),
+        "fx": (-6.0, -56.0, 0.98, 0.98),
     },
 }
 
@@ -382,8 +384,8 @@ def build_dual_tint_shapes(
     base_bind_path: str,
     shade_bind_path: str,
     ids,
-    base_opacity: float = 0.80,
-    shade_opacity: float = 0.44,
+    base_opacity: float = 0.66,
+    shade_opacity: float = 0.16,
 ) -> tuple[ET.Element, ET.Element]:
     if polys and isinstance(polys[0][0], (int, float)):
         poly_list: list[list[list[float]]] = [polys]  # type: ignore[list-item]
@@ -517,9 +519,9 @@ def apply_v8_modular_head(
     cand_vm_id = cand_vm.get("id")
     assert cand_vm_id
 
-    # Rim erosion depth keeps custom tints cleanly INSIDE the ink outline & off the white scissor border!
-    dome_erode = 9 if paper_mode == "ransom" else 6
-    part_erode = 8 if paper_mode == "ransom" else 5
+    # Stronger inset erosion keeps dark tints strictly INSIDE dip-pen contours & off the Option A cream paper rim!
+    dome_erode = 12 if paper_mode == "ransom" else 9
+    part_erode = 10 if paper_mode == "ransom" else 7
 
     # 1. Register all v8/v9 modular ImageAssets (including shared archival broadsheet paper grain!)
     asset_ids: dict[str, str] = {}
@@ -636,8 +638,8 @@ def apply_v8_modular_head(
             f"{cand_vm_id}-{head_tint_prop_id}",
             f"{cand_vm_id}-{head_shade_prop_id}",
             ids,
-            base_opacity=0.80,
-            shade_opacity=0.42,
+            base_opacity=0.66,
+            shade_opacity=0.16,
         )
         dn.append(shade_s)
         dn.append(base_s)

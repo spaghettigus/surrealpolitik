@@ -41,11 +41,18 @@ reusable Looney Tunes cartoon face & FX engine inside a single `< 5 MB` file (`c
     pairs (`still`, `idle`, `shock` perk, `pinback` deadlock fury, `perk` victorious, `droop`
     defeated, `dance` 120 BPM flip-flop bounce), and animate independent nose flourishes
     (`elephant_trunk` curl/lift, `gramophone_horn` rattle, snout sniff twitch).
-  - Live Antique Brass Split-Pin Hardware & Rigid Pin-Pivot Motion: 12 antique brass split-pin brads
-    mounted directly onto live arm/leg bones (`R/L_Shoulder`, `ElbowA`, `Wrist`, `Hip`, `KneeA`,
-    `Ankle`) via `<TransformConstraint targetId="..." strength="1.0"/>` plus neck collar, jaw hinge,
-    and beak hinge pins with layered paper-joint cast shadows, paired with snappy cardboard
-    stop-motion rotational easings (`0.10, 0, 0.20, 1`).
+  - Live Antique Brass Split-Pin Hardware & Rigid Pin-Pivot Motion: 4 antique burnished-bronze
+    split-pin brads with recessed dark-ink washer rings mounted cleanly onto arm pivots
+    (`R/L_Shoulder`, `R/L_ElbowA`) via `<TransformConstraint targetId="..." strength="1.0"/>`
+    (keeping dark pinstripe trousers, wrists, and throat crisp with zero stray dots) plus layered
+    paper-joint cast shadows and snappy cardboard stop-motion rotational easings (`0.10, 0, 0.20, 1`).
+  - `OutfitHarmonizeLayer`: cloned bone-skinned sleeve & piston-trouser tint shapes driven by
+    `KeyFrameColor` across all 4 outfits (`morning_coat`, `opera_tux`, `velvet_cape`, `brass_vest`)
+    so cross-species arms and trouser legs automatically match jacket fabric while custom user
+    `outfitTint` / `legsTint` overrides sit cleanly on top.
+  - Dark-Tint Crosshatch Preservation: softer `color` (`0.66`) + `multiply` (`0.16`) blend stack
+    with deeper `9px`/`7px` contour erosion so Slate/Navy dark hues preserve engraved crosshatching
+    and 2px archival cream paper rims separating skull, ears, and nose.
   - `CartoonFXComponent`: front-of-hat `FXSpeciesOffset` 1920s broadsheet cutout comic FX
     (`fx_speaking`, `fx_shout`, `fx_smug`, `fx_shock`, `fx_anger` crosshatched newsprint steam
     clouds & woodcut vein scrap, `fx_dizzy` crosshatched orbiting 3-star halo, `fx_spark` broadsheet

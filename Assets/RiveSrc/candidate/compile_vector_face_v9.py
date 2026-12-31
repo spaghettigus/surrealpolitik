@@ -293,17 +293,17 @@ def make_brass_brad(
 
     r = diameter * 0.5
     # FRONT-TO-BACK DRAW ORDER:
-    # 1. Tiny bright specular glint
-    make_ellipse_shape(nd, f"{name}_Spec", diameter * 0.28, diameter * 0.22, ids, x=-r * 0.28, y=-r * 0.28, fill=BRASS_SPEC, stroke=None)
-    # 2. Classic split-pin center groove (the defining hallmark of a real paper fastener brad!)
-    make_poly_shape(nd, f"{name}_Slit", [(-r * 0.72, 0.0), (r * 0.72, 0.0)], ids, closed=False, stroke=BRASS_SLIT, stroke_w=max(1.0, diameter * 0.11))
+    # 1. Subtle antique bronze specular dot (muted so it never glares like a neon yellow speck)
+    make_ellipse_shape(nd, f"{name}_Spec", diameter * 0.24, diameter * 0.18, ids, x=-r * 0.26, y=-r * 0.26, fill="FFE8CF8E", stroke=None)
+    # 2. Classic split-pin center groove (dark espresso ink slot)
+    make_poly_shape(nd, f"{name}_Slit", [(-r * 0.68, 0.0), (r * 0.68, 0.0)], ids, closed=False, stroke="FF2E1B0C", stroke_w=max(1.2, diameter * 0.13))
     # 3. Deep antique bronze lower bevel crescent
-    make_ellipse_shape(nd, f"{name}_Bevel", diameter * 0.78, diameter * 0.78, ids, x=r * 0.08, y=r * 0.10, fill=None, stroke=BRASS_DEEP, stroke_w=max(1.1, diameter * 0.12))
-    # 4. Main burnished brass dome + fine etched ink rim
-    make_ellipse_shape(nd, f"{name}_Dome", diameter, diameter, ids, fill=BRASS_MAIN, stroke=INK, stroke_w=max(1.2, diameter * 0.13))
-    # 5. Layered cast paper-pin shadow + subtle paper-joint cutout overlap halo underneath!
-    make_ellipse_shape(nd, f"{name}_Shadow", diameter * 1.18, diameter * 1.18, ids, x=1.4, y=1.9, fill=SHADOW_SOFT, stroke=None)
-    make_ellipse_shape(nd, f"{name}_JointHalo", diameter * 1.56, diameter * 1.56, ids, x=1.8, y=2.6, fill="2A1C1713", stroke=None)
+    make_ellipse_shape(nd, f"{name}_Bevel", diameter * 0.76, diameter * 0.76, ids, x=r * 0.08, y=r * 0.10, fill=None, stroke="FF6E4B1A", stroke_w=max(1.1, diameter * 0.12))
+    # 4. Main burnished antique-brass dome + crisp dark ink rim
+    make_ellipse_shape(nd, f"{name}_Dome", diameter, diameter, ids, fill="FFB88B3D", stroke=INK, stroke_w=max(1.4, diameter * 0.14))
+    # 5. Recessed dark-ink washer bezel ring + subtle paper cast shadow so brads read cleanly as intentional hardware!
+    make_ellipse_shape(nd, f"{name}_Washer", diameter * 1.34, diameter * 1.34, ids, fill="FF261D17", stroke="FF0E0A07", stroke_w=1.0)
+    make_ellipse_shape(nd, f"{name}_Shadow", diameter * 1.46, diameter * 1.46, ids, x=1.4, y=1.8, fill=SHADOW_SOFT, stroke=None)
     return outer
 
 
@@ -1909,40 +1909,31 @@ def mount_brass_pin_marionette_joints(
                     return el.get("id")
         return None
 
-    # 1. Right Arm Pins (Shoulder, Elbow, Wrist) — placed at top of RightArmOutfitOffset!
+    # 1. Right Arm Paper-Marionette Pivots (Shoulder & Elbow only — no stray cuff/wrist dots!)
     r_arm = find_by_name(candidate_ab, "Node", "RightArmOutfitOffset")
     r_pin_grp = ET.Element("Node", {"name": "V9BrassPinOverlay_RightArm", "id": ids.next()})
-    for bname, diam, rot in (("R_Shoulder", 13.5, 0.42), ("R_ElbowA", 12.0, -0.35), ("R_Wrist", 10.5, 0.65)):
+    for bname, diam, rot in (("R_Shoulder", 10.5, 0.42), ("R_ElbowA", 9.6, -0.35)):
         bid = find_bone_id(bname)
         if bid:
             make_brass_brad(r_pin_grp, f"BrassPin_{bname}", ids, diameter=diam, rotation=rot, target_bone_id=bid)
     r_arm.insert(0, r_pin_grp)
 
-    # 2. Left Arm Pins (Shoulder, Elbow, Wrist) — placed at top of LeftArmOutfitOffset!
+    # 2. Left Arm Paper-Marionette Pivots (Shoulder & Elbow only — no stray cuff/wrist dots!)
     l_arm = find_by_name(candidate_ab, "Node", "LeftArmOutfitOffset")
     l_pin_grp = ET.Element("Node", {"name": "V9BrassPinOverlay_LeftArm", "id": ids.next()})
-    for bname, diam, rot in (("L_Shoulder", 13.5, -0.38), ("L_ElbowA", 12.0, 0.48), ("L_Wrist", 10.5, -0.52)):
+    for bname, diam, rot in (("L_Shoulder", 10.5, -0.38), ("L_ElbowA", 9.6, 0.48)):
         bid = find_bone_id(bname)
         if bid:
             make_brass_brad(l_pin_grp, f"BrassPin_{bname}", ids, diameter=diam, rotation=rot, target_bone_id=bid)
     l_arm.insert(0, l_pin_grp)
 
-    # 3. Right & Left Leg Pins (Hip, Knee, Ankle) — placed at top of RightLegRig / LeftLegRig!
-    for rig_name, prefix in (("RightLegRig", "R"), ("LeftLegRig", "L")):
-        leg_rig = find_by_name(candidate_ab, "Node", rig_name)
-        pin_grp = ET.Element("Node", {"name": f"V9BrassPinOverlay_{rig_name}", "id": ids.next()})
-        for suffix, diam, rot in (("Hip", 12.5, 0.28), ("KneeA", 11.8, -0.42), ("Ankle", 10.5, 0.55)):
-            bid = find_bone_id(f"{prefix}_{suffix}")
-            if bid:
-                make_brass_brad(pin_grp, f"BrassPin_{prefix}_{suffix}", ids, diameter=diam, rotation=rot, target_bone_id=bid)
-        leg_rig.insert(0, pin_grp)
+    # 3. Leg trousers intentionally omit brads so dark pinstripe trousers stay crisp with zero stray yellow dots!
 
-    # 4. Neck Collar Hinge Pin + Layered Cutout Collar Cast Shadow!
+    # 4. Layered Cutout Collar Cast Shadow under head chin (no stray yellow dot floating on the throat!)
     head_breath = find_by_name(candidate_ab, "Node", "HeadBreath")
     hss = find_by_name(head_breath, "Solo", "HeadSpeciesSolo")
     neck_pin_grp = ET.Element("Node", {"name": "V9BrassPinOverlay_Neck", "id": ids.next()})
-    make_brass_brad(neck_pin_grp, "BrassPin_Neck", ids, diameter=12.5, x=-4.0, y=74.0, rotation=0.18)
-    make_ellipse_shape(neck_pin_grp, "NeckCollarPaperShadow", 66.0, 15.0, ids, x=-4.0, y=80.0, fill="461C1713", stroke=None)
+    make_ellipse_shape(neck_pin_grp, "NeckCollarPaperShadow", 64.0, 14.0, ids, x=-2.0, y=68.0, fill="461C1713", stroke=None)
     head_breath.insert(list(head_breath).index(hss), neck_pin_grp)
 
 

@@ -526,6 +526,8 @@ public enum DebateResponses {
     "Identical stances! Both podiums are now legally stuck in a draw.",
     "Great minds plagiarize alike, and neither of us gets a half-point!",
     "A dead heat! The chandelier votes to adjourn without applause.",
+    "Same pick! The gallery thought we practiced this duet behind the velvet!",
+    "Locked cheek-to-cheek in deadlock! Not a single monocle moved an inch!",
   ]
 
   private static let loserBetrayalTaunts: [String] = [
@@ -533,6 +535,8 @@ public enum DebateResponses {
     "A shameless betrayal for zero points? Your donors want their spats back!",
     "All that ideological treason, and you walked away empty-handed!",
     "You abandoned your voters just to hand me the applause!",
+    "Flirting with the enemy AND losing the vote? Even the gossips feel pity!",
+    "You ditched your own party line just to get stood up at the lectern!",
   ]
 
   private static func fallbackLine(
@@ -551,9 +555,17 @@ public enum DebateResponses {
     }
   }
 
-  // MARK: - Complete 63 Prompts × 5 Ideologies × 3 Loyalty Tiers Matrix
+  // MARK: - Complete 119 Prompts × 5 Ideologies × 3 Loyalty Tiers Matrix
 
-  public static let catalog: [String: [Ideology: ResponseTiers]] = [
+  public static let catalog: [String: [Ideology: ResponseTiers]] = {
+    var combined = baseCatalog
+    combined.merge(expansionMonetaryAndTransit()) { _, new in new }
+    combined.merge(expansionSpectacleAndBureaucracy()) { _, new in new }
+    combined.merge(expansionCustomsIndustryAndWelfare()) { _, new in new }
+    return combined
+  }()
+
+  private static let baseCatalog: [String: [Ideology: ResponseTiers]] = [
     // MARK: Monetary Surrealism
     "gold-standard-butter": [
       .radical: ResponseTiers(

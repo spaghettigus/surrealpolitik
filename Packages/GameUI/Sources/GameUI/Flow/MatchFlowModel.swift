@@ -15,6 +15,54 @@ public nonisolated enum MatchFlowScreen: Equatable, Sendable {
   case passHub
 }
 
+/// Theatrical 2-beat cadence during Turn Reveal:
+/// - `.openingSpeaker`: First speaker delivers their stance clipping & quote (countered side on
+///   decisive turns, deterministic `(turnIndex + seed) % 2` on deadlocks) while the rival watches.
+/// - `.verdict`: Winner rebuts with counter clipping, stacked bonus badges, 50/50 poll swing,
+///   v9.2/v9.3 Rive reaction triggers, and key-matched result bell phrase.
+public nonisolated enum MatchRevealBeat: Equatable, Hashable, Sendable {
+  case openingSpeaker
+  case verdict
+}
+
+/// Structured broadsheet speech clipping rendered on stage during Beat 1 or Beat 2 of Turn Reveal.
+public nonisolated struct RevealSpeechCard: Equatable, Hashable, Sendable {
+  public let speaker: RelativeWinner
+  public let speakerLabel: String
+  public let ideologyName: String?
+  public let modifierBadges: [String]
+  public let verdictRuleBadge: String?
+  public let accessibilityRuleSummary: String?
+  public let deltaBadge: String?
+  public let line: String
+  public let isCounterRebuttal: Bool
+  public let isBetrayal: Bool
+
+  public init(
+    speaker: RelativeWinner,
+    speakerLabel: String,
+    ideologyName: String?,
+    modifierBadges: [String],
+    verdictRuleBadge: String? = nil,
+    accessibilityRuleSummary: String? = nil,
+    deltaBadge: String? = nil,
+    line: String,
+    isCounterRebuttal: Bool,
+    isBetrayal: Bool = false
+  ) {
+    self.speaker = speaker
+    self.speakerLabel = speakerLabel
+    self.ideologyName = ideologyName
+    self.modifierBadges = modifierBadges
+    self.verdictRuleBadge = verdictRuleBadge
+    self.accessibilityRuleSummary = accessibilityRuleSummary
+    self.deltaBadge = deltaBadge
+    self.line = line
+    self.isCounterRebuttal = isCounterRebuttal
+    self.isBetrayal = isBetrayal
+  }
+}
+
 /// Dialog state shown when an active online debate's connection stops permanently.
 public nonisolated struct ConnectionStoppedNotice: Equatable, Sendable {
   public let message: String
@@ -251,6 +299,13 @@ public final class MatchFlowModel {
   public private(set) var isShowingTitleSplash: Bool
   public private(set) var titleSplashAutoDismissDuration: Duration? = .milliseconds(1_350)
   public private(set) var activeDebateTrack: MusicTrack?
+  /// First-time player milestones persisted per account key for lightweight in-place guidance.
+  public private(set) var hasCompletedQuiz: Bool = false
+  public private(set) var hasCompletedFirstTurn: Bool = false
+  /// Current theatrical reveal beat (`.openingSpeaker` -> `.verdict`) while `isRevealingTurn == true`.
+  public private(set) var revealBeat: MatchRevealBeat = .verdict
+  /// Deterministic speaker who takes the mic during Beat 1 (`.openingSpeaker`).
+  public private(set) var revealOpeningSpeaker: RelativeWinner = .none
   /// Optional debug launch-argument arena override; nil in normal runs so `theme.debateArena` drives layout.
   public let debugArenaPresetOverride: DebateArenaMetrics?
   public var arenaMetrics: DebateArenaMetrics {
@@ -402,11 +457,20 @@ public final class MatchFlowModel {
   public private(set) var playerShoutCount: Int = 0
   public private(set) var playerWinCount: Int = 0
   public private(set) var playerLoseCount: Int = 0
+  public private(set) var playerFlipFlopCount: Int = 0
+  public private(set) var playerClashCount: Int = 0
+  public private(set) var playerAuthenticMirrorCount: Int = 0
+  public private(set) var playerPollSweepCount: Int = 0
   public private(set) var opponentShoutCount: Int = 0
   public private(set) var opponentWinCount: Int = 0
   public private(set) var opponentLoseCount: Int = 0
+  public private(set) var opponentFlipFlopCount: Int = 0
+  public private(set) var opponentClashCount: Int = 0
+  public private(set) var opponentAuthenticMirrorCount: Int = 0
+  public private(set) var opponentPollSweepCount: Int = 0
   public private(set) var wheelTickHapticCount: Int = 0
   public private(set) var ballotCastHapticCount: Int = 0
+  public private(set) var castConfirmPulseCount: Int = 0
   public private(set) var matchCompleteHapticCount: Int = 0
 
   public var currentLifetimeBestElo: (@MainActor () -> Int?)?
@@ -432,14 +496,21 @@ public final class MatchFlowModel {
   private let soundPlayer: any SoundPlaying
   private let nowProvider: @MainActor () -> ContinuousClock.Instant
   private let focusGuardDuration: Duration
+  private let revealOpeningBeatDuration: Duration
+  private let revealVerdictGuardDuration: Duration
+  private let revealSleep: @Sendable (Duration) async -> Void
 
   private var matchCounter: UInt64 = 0
   private var wardrobeRandomizeCounter: UInt64 = 0
   private var lastFocusChangedAt: ContinuousClock.Instant?
+  private var verdictEnteredAt: ContinuousClock.Instant?
   private var isForfeitingOnlineMatch: Bool = false
   private var didEditLookInCustomizer: Bool = false
   private var didEditStageInCustomizer: Bool = false
   private var hasPresentedElectionSplashForMatch: Bool = false
+  private var isReduceMotionEnabled: Bool = false
+  private var revealBeatTask: Task<Void, Never>?
+  private var revealBeatGeneration: UInt64 = 0
   private var partySwitchTask: Task<Void, Never>?
   private var partySwitchGeneration: UInt64 = 0
   private var debatePlaylistBag: DebatePlaylistShuffleBag
@@ -461,6 +532,11 @@ public final class MatchFlowModel {
     profileStore: any CandidateProfileStoring = UserDefaultsCandidateProfileStore(),
     soundPlayer: any SoundPlaying = AudioController(),
     focusGuardDuration: Duration = .milliseconds(250),
+    revealOpeningBeatDuration: Duration = .milliseconds(1_050),
+    revealVerdictGuardDuration: Duration = .milliseconds(350),
+    revealSleep: @escaping @Sendable (Duration) async -> Void = { duration in
+      try? await Task.sleep(for: duration)
+    },
     nowProvider: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now },
     launchConfiguration: MatchLaunchConfiguration? = nil,
     driver: (any MatchDriving)? = nil,
@@ -480,6 +556,9 @@ public final class MatchFlowModel {
     self.profileStore = profileStore
     self.soundPlayer = soundPlayer
     self.focusGuardDuration = focusGuardDuration
+    self.revealOpeningBeatDuration = revealOpeningBeatDuration
+    self.revealVerdictGuardDuration = revealVerdictGuardDuration
+    self.revealSleep = revealSleep
     self.nowProvider = nowProvider
     self.isMuted = soundPlayer.isMuted
     self.driver = driver ?? LocalMatchDriver(seed: resolvedSeed)
@@ -725,18 +804,42 @@ public final class MatchFlowModel {
     return current >= deadline
   }
 
+  /// Syncs the system Reduce Motion setting so 2-beat reveal choreography collapses cleanly to 0ms.
+  public func setReduceMotion(_ enabled: Bool) {
+    isReduceMotionEnabled = enabled
+    if enabled && isRevealingTurn && revealBeat == .openingSpeaker {
+      skipToVerdictBeat()
+    }
+  }
+
+  /// Effective score displayed in the live poll HUD and swing bar.
+  /// Holds the pre-turn score during Beat 1 so the 50/50 bar visibly swings on Beat 2's rebuttal.
+  public var displayYourHalfPoints: Int {
+    if isRevealingTurn, let res = lastResolution {
+      if revealBeat == .openingSpeaker {
+        return max(0, res.yourTotalHalfPoints - res.yourDeltaHalfPoints)
+      }
+      return max(0, res.yourTotalHalfPoints)
+    }
+    return max(0, matchEnding?.yourTotalHalfPoints ?? visibleState?.myHalfPoints ?? 0)
+  }
+
+  public var displayOpponentHalfPoints: Int {
+    if isRevealingTurn, let res = lastResolution {
+      if revealBeat == .openingSpeaker {
+        return max(0, res.opponentTotalHalfPoints - res.opponentDeltaHalfPoints)
+      }
+      return max(0, res.opponentTotalHalfPoints)
+    }
+    return max(0, matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0)
+  }
+
   public var playerScoreText: String {
-    HalfPointFormatter.formatScore(
-      matchEnding?.yourTotalHalfPoints ?? visibleState?.myHalfPoints ?? 0,
-      rules: rules
-    )
+    HalfPointFormatter.formatScore(displayYourHalfPoints, rules: rules)
   }
 
   public var opponentScoreText: String {
-    HalfPointFormatter.formatScore(
-      matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0,
-      rules: rules
-    )
+    HalfPointFormatter.formatScore(displayOpponentHalfPoints, rules: rules)
   }
 
   /// Dynamic live pose for the player's Rive avatar across Debate, Focus, Reveal, Quiz, and Result.
@@ -761,6 +864,10 @@ public final class MatchFlowModel {
       }
     case .debate:
       if let res = lastResolution {
+        if revealBeat == .openingSpeaker {
+          if revealOpeningSpeaker == .you { return .speaking }
+          return res.winner == .you ? .smug : .idle
+        }
         switch res.winner {
         case .you: return .victorious
         case .opponent: return .defeated
@@ -785,6 +892,10 @@ public final class MatchFlowModel {
       }
     case .debate:
       if let res = lastResolution {
+        if revealBeat == .openingSpeaker {
+          if revealOpeningSpeaker == .opponent { return .speaking }
+          return res.winner == .opponent ? .smug : .idle
+        }
         switch res.winner {
         case .you: return .defeated
         case .opponent: return .victorious
@@ -890,6 +1001,286 @@ public final class MatchFlowModel {
     }
   }
 
+  /// One-time Turn 1 micro-coach placeholder shown inside the reserved speech box until the player
+  /// casts their very first ballot; returns `nil` forever afterward so returning players stay clean.
+  public var firstTurnCoachPlaceholder: String? {
+    guard !hasCompletedFirstTurn,
+      !isRevealingTurn,
+      !isReconnectingOnline,
+      !isMyPickLockedCurrentTurn,
+      focusedIdeology == nil
+    else { return nil }
+    return "Tap any slice to preview speech & matchups · colored rim marks your rival's window."
+  }
+
+  /// Stage reveal highlight fed to `RevealSurrealOverlay` on Beat 2 (`.verdict`).
+  public var revealHighlight: StageRevealHighlight {
+    guard isRevealingTurn, revealBeat == .verdict, let res = lastResolution else {
+      return .standard
+    }
+    if isPollSweep(res) { return .pollSweep }
+    if res.resolutionKind == .authenticMirror && res.winner != .none { return .authenticMirror }
+    return .standard
+  }
+
+  /// Breaking-news "EXTRA!" edition stinger headline shown on dramatic turn milestones that
+  /// `RevealSurrealOverlay` does not already banner (Poll Sweep owns its own `"EXTRA! 100% SWEEP"`
+  /// ribbon inside `RevealSurrealOverlay` to honor `band-once`).
+  public var revealExtraStingerTitle: String? {
+    guard isRevealingTurn, revealBeat == .verdict, let res = lastResolution else { return nil }
+    if isPollSweep(res) {
+      return nil
+    }
+    if isMathematicalKnockout(res) {
+      return res.winner == .you ? "EXTRA! MATHEMATICAL KNOCKOUT" : "EXTRA! FLOOR KNOCKOUT"
+    }
+    if res.resolutionKind == .convictionClash && res.winner != .none {
+      return "CONVICTION CLASH DECIDED"
+    }
+    return nil
+  }
+
+  /// Breaking-news "EXTRA!" edition header shown on Final Tally strictly for milestone endings
+  /// (Double Down 2×, REALPOLITIK 3×, 100% Poll Sweep, or Mathematical Knockout).
+  public var resultExtraStingerTitle: String? {
+    if let series = rematchSeries ?? matchEnding?.series {
+      switch series.stage {
+      case .realpolitik:
+        return "EXTRA! REALPOLITIK 3× FINALE"
+      case .doubleDown:
+        return "EXTRA! DOUBLE DOWN 2× EDITION"
+      case .opening:
+        break
+      }
+    }
+    guard rules.usePollTugOfWar,
+      matchEnding?.endReason == nil || matchEnding?.endReason == .completed
+    else { return nil }
+    let yourPts = matchEnding?.yourTotalHalfPoints ?? visibleState?.myHalfPoints ?? 0
+    let oppPts = matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0
+    let pollCap = max(2, rules.startingPollHalfPoints * 2)
+    if yourPts >= pollCap || oppPts >= pollCap {
+      return "EXTRA! 100% LANDSLIDE SWEEP"
+    }
+    let turnsPlayed = visibleState?.history.count ?? rules.standardTurns
+    let remaining = rules.standardTurns - turnsPlayed
+    if matchOutcome != nil && turnsPlayed > 0 && remaining > 0 {
+      let maxComeback = remaining * rules.maxSingleTurnSwingHalfPoints
+      let lead = abs(yourPts - rules.startingPollHalfPoints)
+      if lead > maxComeback {
+        return "EXTRA! MATHEMATICAL KNOCKOUT"
+      }
+    }
+    return nil
+  }
+
+  /// Active broadsheet speech clipping rendered on stage for either Beat 1 or Beat 2 of Turn Reveal.
+  public var activeRevealSpeechCard: RevealSpeechCard? {
+    guard let resolution = lastResolution else { return nil }
+    let prompt = resolution.prompt ?? currentPrompt
+    let yourProfile = visibleState?.myBases ?? playerBases
+    let oppProfile = visibleState?.opponentBases ?? .uniform(resolution.opponentBase)
+    let yourOverall = DebateResponses.overallAlignment(for: yourProfile)
+    let oppOverall = DebateResponses.overallAlignment(for: oppProfile)
+
+    if revealBeat == .openingSpeaker {
+      let speaker = revealOpeningSpeaker
+      guard speaker != .none else { return nil }
+      let move = speaker == .you ? resolution.yourMove : resolution.opponentMove
+      guard let spokenIdeology = move else { return nil }
+      let isYou = speaker == .you
+      let categoryBase = isYou ? resolution.yourBase : resolution.opponentBase
+      let partyBase =
+        isYou
+        ? (resolution.yourPartyBase ?? visibleState?.myPartyBase)
+        : (resolution.opponentPartyBase ?? visibleState?.opponentPartyBase)
+      let otherBase = isYou ? resolution.opponentBase : resolution.yourBase
+      let rebuttal = DebateResponses.previewResponse(
+        prompt: prompt,
+        selectedIdeology: spokenIdeology,
+        yourCategoryBase: categoryBase,
+        yourOverallAlignment: isYou ? yourOverall : oppOverall,
+        opponentPublicCategoryBase: otherBase,
+        lastRevealedTurn: nil,
+        turnIndex: resolution.turnIndex,
+        yourPartyBase: partyBase,
+        useDualPartyScoring: rules.useDualPartyScoring
+      )
+      let badges = modifierBadges(for: speaker, in: resolution, includePayoffDeltas: false)
+      return RevealSpeechCard(
+        speaker: speaker,
+        speakerLabel: isYou ? "YOU TAKE THE FLOOR" : "RIVAL TAKES THE FLOOR",
+        ideologyName: spokenIdeology.displayName.uppercased(),
+        modifierBadges: badges,
+        line: rebuttal.line,
+        isCounterRebuttal: false,
+        isBetrayal: rebuttal.loyaltyTier == .betrayal
+      )
+    }
+
+    guard let punchline = revealPunchline else { return nil }
+    let speaker = resolution.winner
+    let spokenIdeology: Ideology? =
+      switch speaker {
+      case .you: resolution.yourMove
+      case .opponent: resolution.opponentMove
+      case .none: resolution.yourMove ?? resolution.opponentMove
+      }
+    let deltaHalf: Int =
+      switch speaker {
+      case .you: resolution.yourDeltaHalfPoints
+      case .opponent: resolution.opponentDeltaHalfPoints
+      case .none: 0
+      }
+    let deltaText = HalfPointFormatter.formatDelta(deltaHalf, rules: rules)
+    let speakerLabel: String =
+      switch speaker {
+      case .you: "YOUR REBUTTAL"
+      case .opponent: "RIVAL COUNTERS"
+      case .none: "FLOOR DEADLOCK"
+      }
+    // Authentic Mirror pays a flat +1% regardless of stacked base/party bonuses, so show descriptive
+    // conviction tags without numeric payoff deltas that would contradict the +1% score.
+    let showNumericDeltas = resolution.resolutionKind != .authenticMirror
+    let badges =
+      speaker == .none
+      ? []
+      : modifierBadges(for: speaker, in: resolution, includePayoffDeltas: showNumericDeltas)
+    let ruleBadge = verdictRuleBadge(for: resolution)
+    return RevealSpeechCard(
+      speaker: speaker,
+      speakerLabel: speakerLabel,
+      ideologyName: spokenIdeology?.displayName.uppercased(),
+      modifierBadges: badges,
+      verdictRuleBadge: ruleBadge.visible,
+      accessibilityRuleSummary: ruleBadge.voiceOver,
+      deltaBadge: deltaText,
+      line: punchline.line,
+      isCounterRebuttal: speaker != .none,
+      isBetrayal: punchline.loyaltyTier == .betrayal
+    )
+  }
+
+  /// Footer headline synced to the active reveal beat (Beat 1 opening vs Beat 2 verdict).
+  public var revealBeatFooterTitle: String {
+    guard isRevealingTurn, revealBeat == .openingSpeaker else { return revealTitle }
+    return revealOpeningSpeaker == .you ? "Your Opening Statement" : "Rival Takes the Mic"
+  }
+
+  /// Footer subtitle synced to the active reveal beat.
+  public var revealBeatFooterSubtitle: String {
+    guard isRevealingTurn, revealBeat == .openingSpeaker else { return revealSubtitle }
+    return "Tap stage or Rebut to counter."
+  }
+
+  /// Deterministic speaker order for Beat 1: defeated/countered candidate speaks first on decisive
+  /// turns so the winner interrupts with the rebuttal; ties split cleanly by `(turnIndex + seed) % 2`.
+  public func deterministicOpeningSpeaker(for resolution: VisibleTurnResolution) -> RelativeWinner {
+    switch resolution.winner {
+    case .you:
+      return resolution.opponentMove != nil ? .opponent : .none
+    case .opponent:
+      return resolution.yourMove != nil ? .you : .none
+    case .none:
+      guard resolution.yourMove != nil, resolution.opponentMove != nil else { return .none }
+      return ((UInt64(resolution.turnIndex) &+ baseSeed) & 1 == 0) ? .you : .opponent
+    }
+  }
+
+  private func isPollSweep(_ resolution: VisibleTurnResolution) -> Bool {
+    guard rules.usePollTugOfWar else { return false }
+    let cap = max(2, rules.startingPollHalfPoints * 2)
+    return resolution.yourTotalHalfPoints >= cap || resolution.opponentTotalHalfPoints >= cap
+  }
+
+  private func isMathematicalKnockout(_ resolution: VisibleTurnResolution) -> Bool {
+    guard rules.usePollTugOfWar, !isPollSweep(resolution), !resolution.isSuddenDeath else {
+      return false
+    }
+    let remaining = max(0, rules.standardTurns - (resolution.turnIndex + 1))
+    guard remaining > 0 else { return false }
+    let maxComeback = remaining * rules.maxSingleTurnSwingHalfPoints
+    let lead = abs(resolution.yourTotalHalfPoints - rules.startingPollHalfPoints)
+    return lead > maxComeback
+  }
+
+  private func modifierBadges(
+    for seat: RelativeWinner,
+    in resolution: VisibleTurnResolution,
+    includePayoffDeltas: Bool
+  ) -> [String] {
+    let isYou = seat == .you
+    guard let move = isYou ? resolution.yourMove : resolution.opponentMove else { return [] }
+    let base = isYou ? resolution.yourBase : resolution.opponentBase
+    let partyBase =
+      isYou
+      ? (resolution.yourPartyBase ?? visibleState?.myPartyBase)
+      : (resolution.opponentPartyBase ?? visibleState?.opponentPartyBase)
+    let wasFlipFlop = isYou ? resolution.yourMoveWasFlipFlop : resolution.opponentMoveWasFlipFlop
+    let wasAuto = isYou ? resolution.yourMoveWasAutoPick : resolution.opponentMoveWasAutoPick
+
+    var badges: [String] = []
+    if move == base {
+      badges.append(includePayoffDeltas ? "BASE +1%" : "PERSONAL BASE")
+    } else if rules.useHorseshoeRules && move.mirrorOpposite == base {
+      badges.append(includePayoffDeltas ? "CROSSED -1%" : "CROSSED BASE")
+    }
+    if let partyBase {
+      if move == partyBase {
+        badges.append(includePayoffDeltas ? "PARTY +1%" : "PARTY LINE")
+      } else if rules.useHorseshoeRules && move.mirrorOpposite == partyBase {
+        badges.append(includePayoffDeltas ? "OFF-PARTY -1%" : "OFF-PARTY")
+      }
+    }
+    if wasFlipFlop {
+      badges.append(includePayoffDeltas ? "FLIP-FLOP -1%" : "FLIP-FLOP")
+    }
+    if wasAuto {
+      badges.append("AUTO")
+    }
+    return badges
+  }
+
+  /// Returns the clipping rule label separated into visible text (`band-once`: nil when the stage
+  /// ribbon or EXTRA! banner already prints that exact headline) and VoiceOver summary (kept even
+  /// when the visual ribbon is `accessibilityHidden(true)`).
+  private func verdictRuleBadge(
+    for resolution: VisibleTurnResolution
+  ) -> (visible: String?, voiceOver: String?) {
+    guard rules.useHorseshoeRules else { return (nil, nil) }
+    switch resolution.resolutionKind {
+    case .convictionClash:
+      if resolution.winner != .none {
+        return (nil, "Conviction Clash")
+      }
+      return ("CONVICTION CLASH", "Conviction Clash")
+    case .authenticMirror:
+      if resolution.winner != .none {
+        return (nil, "Authentic Mirror +1%")
+      }
+      return ("AUTHENTIC MIRROR +1%", "Authentic Mirror +1%")
+    case .deadlock:
+      return ("DEADLOCK · 0%", "Deadlock, 0%")
+    case .timeout:
+      return ("TIME EXPIRED", "Time expired")
+    case .standardWin:
+      let winnerMove = resolution.winner == .you ? resolution.yourMove : resolution.opponentMove
+      let loserMove = resolution.winner == .you ? resolution.opponentMove : resolution.yourMove
+      guard let w = winnerMove, let l = loserMove else { return (nil, nil) }
+      let label =
+        "\(Self.horseshoeTierBadgeLabel(for: w)) > \(Self.horseshoeTierBadgeLabel(for: l))"
+      return (label, label)
+    }
+  }
+
+  private static func horseshoeTierBadgeLabel(for ideology: Ideology) -> String {
+    switch ideology.horseshoeTier {
+    case .extreme: "EXTREME"
+    case .mainstream: "MAINSTREAM"
+    case .moderate: "MODERATE"
+    }
+  }
+
   /// Dynamic wheel/turn cue shown strictly when a slice is focused, locked, expired, or syncing.
   /// Returns `nil` when idle so static tap instructions live cleanly inside the bottom-right `?` help sheet.
   public var activeWheelCue: String? {
@@ -903,6 +1294,9 @@ public final class MatchFlowModel {
       return pinwheelCaption
     }
     guard focusedIdeology != nil else { return nil }
+    if !hasCompletedFirstTurn {
+      return "Tap again to cast · \(pinwheelCaption)"
+    }
     return pinwheelCaption
   }
 
@@ -1731,6 +2125,7 @@ public final class MatchFlowModel {
         case .success:
           self.playerBases = eval.profile
           self.playerPartyId = chosenId
+          self.hasCompletedQuiz = true
           self.persistBaseProfile()
           self.profileStore.savePartyId(chosenId, accountKey: self.accountKey)
           self.soundPlayer.play(.victoryFanfare)
@@ -1739,6 +2134,7 @@ public final class MatchFlowModel {
           if case .missingSessionToken = error {
             self.playerBases = eval.profile
             self.playerPartyId = chosenId
+            self.hasCompletedQuiz = true
             self.persistBaseProfile()
             self.profileStore.savePartyId(chosenId, accountKey: self.accountKey)
             self.soundPlayer.play(.victoryFanfare)
@@ -1756,6 +2152,7 @@ public final class MatchFlowModel {
 
     playerBases = eval.profile
     playerPartyId = chosenId
+    hasCompletedQuiz = true
     persistBaseProfile()
     profileStore.savePartyId(chosenId, accountKey: accountKey)
     soundPlayer.play(.victoryFanfare)
@@ -2102,7 +2499,12 @@ public final class MatchFlowModel {
     {
       return
     }
+    if !hasCompletedFirstTurn {
+      hasCompletedFirstTurn = true
+      profileStore.saveHasCompletedFirstTurn(true, accountKey: accountKey)
+    }
     isShowingRivalReportCard = false
+    castConfirmPulseCount += 1
     soundPlayer.play(.ballotStamp)
     let turnIndex =
       switch state.phase {
@@ -2115,9 +2517,29 @@ public final class MatchFlowModel {
     }
   }
 
+  /// Immediately advances Beat 1 (`.openingSpeaker`) into Beat 2 (`.verdict`) so fast players
+  /// can skip the opening dwell without delaying their turn.
+  public func skipToVerdictBeat() {
+    guard isRevealingTurn, revealBeat == .openingSpeaker, let resolution = lastResolution else {
+      return
+    }
+    cancelRevealBeatTask()
+    enterVerdictBeat(for: resolution, followedOpeningBeat: true)
+  }
+
   public func advanceAfterReveal() {
     guard isRevealingTurn else { return }
+    if revealBeat == .verdict,
+      let enteredAt = verdictEnteredAt,
+      enteredAt.duration(to: nowProvider()) < revealVerdictGuardDuration
+    {
+      return
+    }
+    cancelRevealBeatTask()
     lastResolution = nil
+    revealBeat = .verdict
+    revealOpeningSpeaker = .none
+    verdictEnteredAt = nil
     focusedIdeology = nil
     lastFocusChangedAt = nil
 
@@ -2129,6 +2551,7 @@ public final class MatchFlowModel {
   }
 
   private func presentResult() {
+    cancelRevealBeatTask()
     matchCompleteHapticCount += 1
     // Play the celebratory level-up style intro from 0:00 on every Game Over / Final Tally
     audioController?.setMusic(MusicTrack.gameOverTrack, forceRestart: true)
@@ -2441,9 +2864,19 @@ public final class MatchFlowModel {
     }
   }
 
+  private func cancelRevealBeatTask() {
+    revealBeatGeneration &+= 1
+    revealBeatTask?.cancel()
+    revealBeatTask = nil
+  }
+
   private func clearMatchProgress() {
+    cancelRevealBeatTask()
     matchEnding = nil
     lastResolution = nil
+    revealBeat = .verdict
+    revealOpeningSpeaker = .none
+    verdictEnteredAt = nil
     focusedIdeology = nil
     lastFocusChangedAt = nil
     gameplayErrorMessage = nil
@@ -2477,7 +2910,9 @@ public final class MatchFlowModel {
   }
 
   private func reveal(_ resolution: VisibleTurnResolution) {
+    cancelRevealBeatTask()
     lastResolution = resolution
+    verdictEnteredAt = nil
     focusedIdeology = nil
     lastFocusChangedAt = nil
     gameplayErrorMessage = nil
@@ -2485,16 +2920,76 @@ public final class MatchFlowModel {
     isShowingHelpSheet = false
     ballotCastHapticCount += 1
 
+    let openingSpeaker = deterministicOpeningSpeaker(for: resolution)
+    revealOpeningSpeaker = openingSpeaker
+    let shouldPlayOpeningBeat =
+      openingSpeaker != .none && !isReduceMotionEnabled && revealOpeningBeatDuration > .zero
+
+    if shouldPlayOpeningBeat {
+      revealBeat = .openingSpeaker
+      if openingSpeaker == .you {
+        playerShoutCount += 1
+      } else if openingSpeaker == .opponent {
+        opponentShoutCount += 1
+      }
+      let generation = revealBeatGeneration
+      let dwell = revealOpeningBeatDuration
+      let sleep = revealSleep
+      revealBeatTask = Task { [weak self] in
+        await sleep(dwell)
+        guard !Task.isCancelled, let self, self.revealBeatGeneration == generation else { return }
+        guard self.isRevealingTurn, self.revealBeat == .openingSpeaker,
+          let current = self.lastResolution
+        else { return }
+        self.enterVerdictBeat(for: current, followedOpeningBeat: true)
+      }
+    } else {
+      enterVerdictBeat(for: resolution, followedOpeningBeat: false)
+    }
+  }
+
+  private func enterVerdictBeat(
+    for resolution: VisibleTurnResolution,
+    followedOpeningBeat: Bool
+  ) {
+    revealBeat = .verdict
+    // Guard accidental taps meant for Beat 1's REBUT button when Beat 2 arrives on the same slot.
+    verdictEnteredAt = followedOpeningBeat ? nowProvider() : nil
+
+    if resolution.yourMoveWasFlipFlop {
+      playerFlipFlopCount += 1
+    }
+    if resolution.opponentMoveWasFlipFlop {
+      opponentFlipFlopCount += 1
+    }
+    if resolution.resolutionKind == .convictionClash {
+      playerClashCount += 1
+      opponentClashCount += 1
+    }
+
+    let sweep = isPollSweep(resolution)
     switch resolution.winner {
     case .you:
       playerWinCount += 1
       opponentLoseCount += 1
+      if resolution.resolutionKind == .authenticMirror {
+        playerAuthenticMirrorCount += 1
+      }
+      if sweep {
+        playerPollSweepCount += 1
+      }
       soundPlayer.play(.victoryFanfare)
       audioController?.playScaleSequence(
         BellPitchMapping.correctResultPhrase, stepDuration: .milliseconds(80))
     case .opponent:
       playerLoseCount += 1
       opponentWinCount += 1
+      if resolution.resolutionKind == .authenticMirror {
+        opponentAuthenticMirrorCount += 1
+      }
+      if sweep {
+        opponentPollSweepCount += 1
+      }
       soundPlayer.play(.defeatThud)
       audioController?.playScaleSequence(
         BellPitchMapping.incorrectResultPhrase, stepDuration: .milliseconds(100))
@@ -2527,10 +3022,15 @@ public final class MatchFlowModel {
     do {
       if let savedProfile = try profileStore.loadBaseProfile(accountKey: accountKey) {
         playerBases = savedProfile
+        hasCompletedQuiz = true
+      } else {
+        hasCompletedQuiz = false
       }
     } catch {
+      hasCompletedQuiz = false
       profilePersistenceError = "Saved alignment profile could not be read; using defaults."
     }
+    hasCompletedFirstTurn = profileStore.loadHasCompletedFirstTurn(accountKey: accountKey)
     let savedPartyId = profileStore.loadPartyId(accountKey: accountKey)
     playerPartyId = PoliticalPartyCatalog.resolve(partyId: savedPartyId, for: playerBases).id
     do {
@@ -2574,158 +3074,203 @@ public final class MatchFlowModel {
 
   // MARK: - Deterministic Launch Staging (Screenshots & XCUITests)
 
-  private func applyInitialStage(_ stage: String) {
-    // Keep deterministic launch staging isolated from prior UI-test UserDefaults mutations.
-    playerLook = stage == "customizer" ? .octopusDiva : .boarMagnate
-    playerBases = .defaultSurrealProfile
+  #if DEBUG
+    private func applyInitialStage(_ stage: String) {
+      // Keep deterministic launch staging isolated from prior UI-test UserDefaults mutations.
+      playerLook = stage == "customizer" ? .octopusDiva : .boarMagnate
+      playerBases = .defaultSurrealProfile
+      hasCompletedQuiz = (stage != "home-first-launch")
+      hasCompletedFirstTurn = (stage != "debate-first-turn")
 
-    switch stage {
-    case "home":
-      screen = .home
-    case "quiz":
-      openAlignmentQuiz()
-      if let q0 = quizQuestions.first {
-        quizAnswers[q0.id] = .liberal
-      }
-      if quizQuestions.count > 1 {
-        quizIndex = 1
-        quizAnswers[quizQuestions[1].id] = .liberal
-      }
-    case "customizer":
-      openCustomizer()
-    #if DEBUG
-      case "customizer-unhinged":
+      switch stage {
+      case "home":
+        screen = .home
+      case "quiz":
+        openAlignmentQuiz()
+        if let q0 = quizQuestions.first {
+          quizAnswers[q0.id] = .liberal
+        }
+        if quizQuestions.count > 1 {
+          quizIndex = 1
+          quizAnswers[quizQuestions[1].id] = .liberal
+        }
+      case "customizer":
         openCustomizer()
-        playerLook = CandidateLook(
-          head: "boar",
-          arms: "tentacles",
-          legs: "talons",
-          body: "vulture_ruff",
-          outfit: "morning_coat",
-          hair: "slicked_part",
-          hat: "top_hat",
-          glasses: "none",
-          lapel: "carnation",
-          silkColor: AccessoryPalette.emerald.rawValue,
-          slotColors: [
-            .head: 0x2855C7,
-            .outfit: 0x993440,
-            .arms: 0x96B82E,
-            .legs: 0xD49A2A,
-          ]
-        )
-      case "customizer-pass1":
-        openCustomizer()
-        playerLook = CandidateLook(
-          head: "boar",
-          arms: "tentacles",
-          legs: "talons",
-          body: "vulture_ruff",
-          outfit: "morning_coat",
-          hair: "none",
-          hat: "top_hat",
-          glasses: "none",
-          lapel: "none",
-          silkColor: AccessoryPalette.emerald.rawValue
-        )
-        customizerPreviewLook = CandidateLook(
-          head: "boar",
-          arms: "tentacles",
-          legs: "talons",
-          body: "velvet_bow",
-          outfit: "morning_coat",
-          hair: "powdered_wig",
-          hat: "gilded_fez",
-          glasses: "cat_eye",
-          lapel: "gilded_gavel",
-          silkColor: AccessoryPalette.emerald.rawValue,
-          slotColors: [
-            .outfit: 0x2855C7,
-            .arms: 0xCF387A,
-            .hat: 0xD93829,
-          ]
-        )
-      case "customizer-emotes":
-        openCustomizer()
-        playerLook = CandidateLook(
-          head: "boar",
-          arms: "tentacles",
-          legs: "spats",
-          body: "boar_ruff",
-          outfit: "morning_coat",
-          hair: "none",
-          hat: "top_hat",
-          glasses: "none",
-          lapel: "carnation",
-          silkColor: AccessoryPalette.vermilion.rawValue,
-          slotColors: [
-            .outfit: 0x2855C7,
-            .arms: 0xCF387A,
-          ]
-        )
-        customizerPreviewLook = CandidateLook(
-          head: "boar",
-          arms: "tentacles",
-          legs: "spats",
-          body: "velvet_bow",
-          outfit: "morning_coat",
-          hair: "none",
-          hat: "gilded_fez",
-          glasses: "cat_eye",
-          lapel: "carnation",
-          silkColor: AccessoryPalette.vermilion.rawValue,
-          slotColors: [
-            .outfit: 0x2855C7,
-            .arms: 0xCF387A,
-          ],
-          celebration: "grand_encore",
-          reaction: "dramatic_faint",
-          dance: "charleston"
-        )
-        customizerPreviewPose = .dancing
-    #endif
-    case "debate":
-      startMatch()
-    #if DEBUG
-      case "debate-opera":
-        playerLook = CandidateLook(
-          head: "boar",
-          arms: "tentacles",
-          legs: "spats",
-          body: "velvet_bow",
-          outfit: "morning_coat",
-          hair: "powdered_wig",
-          hat: "gilded_fez",
-          glasses: "cat_eye",
-          lapel: "gilded_gavel",
-          silkColor: AccessoryPalette.vermilion.rawValue,
-          slotColors: [.outfit: 0x2855C7, .arms: 0xCF387A]
-        )
-        playerStageLook = .midnightGrandOpera
+      #if DEBUG
+        case "customizer-unhinged":
+          openCustomizer()
+          playerLook = CandidateLook(
+            head: "boar",
+            arms: "tentacles",
+            legs: "talons",
+            body: "vulture_ruff",
+            outfit: "morning_coat",
+            hair: "slicked_part",
+            hat: "top_hat",
+            glasses: "none",
+            lapel: "carnation",
+            silkColor: AccessoryPalette.emerald.rawValue,
+            slotColors: [
+              .head: 0x2855C7,
+              .outfit: 0x993440,
+              .arms: 0x96B82E,
+              .legs: 0xD49A2A,
+            ]
+          )
+        case "customizer-pass1":
+          openCustomizer()
+          playerLook = CandidateLook(
+            head: "boar",
+            arms: "tentacles",
+            legs: "talons",
+            body: "vulture_ruff",
+            outfit: "morning_coat",
+            hair: "none",
+            hat: "top_hat",
+            glasses: "none",
+            lapel: "none",
+            silkColor: AccessoryPalette.emerald.rawValue
+          )
+          customizerPreviewLook = CandidateLook(
+            head: "boar",
+            arms: "tentacles",
+            legs: "talons",
+            body: "velvet_bow",
+            outfit: "morning_coat",
+            hair: "powdered_wig",
+            hat: "gilded_fez",
+            glasses: "cat_eye",
+            lapel: "gilded_gavel",
+            silkColor: AccessoryPalette.emerald.rawValue,
+            slotColors: [
+              .outfit: 0x2855C7,
+              .arms: 0xCF387A,
+              .hat: 0xD93829,
+            ]
+          )
+        case "customizer-emotes":
+          openCustomizer()
+          playerLook = CandidateLook(
+            head: "boar",
+            arms: "tentacles",
+            legs: "spats",
+            body: "boar_ruff",
+            outfit: "morning_coat",
+            hair: "none",
+            hat: "top_hat",
+            glasses: "none",
+            lapel: "carnation",
+            silkColor: AccessoryPalette.vermilion.rawValue,
+            slotColors: [
+              .outfit: 0x2855C7,
+              .arms: 0xCF387A,
+            ]
+          )
+          customizerPreviewLook = CandidateLook(
+            head: "boar",
+            arms: "tentacles",
+            legs: "spats",
+            body: "velvet_bow",
+            outfit: "morning_coat",
+            hair: "none",
+            hat: "gilded_fez",
+            glasses: "cat_eye",
+            lapel: "carnation",
+            silkColor: AccessoryPalette.vermilion.rawValue,
+            slotColors: [
+              .outfit: 0x2855C7,
+              .arms: 0xCF387A,
+            ],
+            celebration: "grand_encore",
+            reaction: "dramatic_faint",
+            dance: "charleston"
+          )
+          customizerPreviewPose = .dancing
+      #endif
+      case "debate":
         startMatch()
-      case "debate-mix":
-        playerLook = CandidateLook(
-          head: "octopus",
-          arms: "mechanical",
-          legs: "talons",
-          body: "pleated_ascot",
-          outfit: "brass_vest",
-          hat: "straw_boater",
-          glasses: "aviator_goggles",
-          lapel: "crescent_moon",
-          silkColor: AccessoryPalette.gold.rawValue,
-          slotColors: [.head: 0x3D6FE0, .outfit: 0x993440]
-        )
-        playerStageLook = StageLook(
-          themeId: StageCatalog.standardBroadsheetId,
-          podiumId: StageCatalog.grandOperaPodiumId,
-          lightingId: StageCatalog.gildedFootlightsId,
-          chromeId: StageCatalog.parchmentGildedChromeId,
-          pinwheelId: StageCatalog.gildedOperaPinwheelId
-        )
+      #if DEBUG
+        case "debate-opera":
+          playerLook = CandidateLook(
+            head: "boar",
+            arms: "tentacles",
+            legs: "spats",
+            body: "velvet_bow",
+            outfit: "morning_coat",
+            hair: "powdered_wig",
+            hat: "gilded_fez",
+            glasses: "cat_eye",
+            lapel: "gilded_gavel",
+            silkColor: AccessoryPalette.vermilion.rawValue,
+            slotColors: [.outfit: 0x2855C7, .arms: 0xCF387A]
+          )
+          playerStageLook = .midnightGrandOpera
+          startMatch()
+        case "debate-mix":
+          playerLook = CandidateLook(
+            head: "octopus",
+            arms: "mechanical",
+            legs: "talons",
+            body: "pleated_ascot",
+            outfit: "brass_vest",
+            hat: "straw_boater",
+            glasses: "aviator_goggles",
+            lapel: "crescent_moon",
+            silkColor: AccessoryPalette.gold.rawValue,
+            slotColors: [.head: 0x3D6FE0, .outfit: 0x993440]
+          )
+          playerStageLook = StageLook(
+            themeId: StageCatalog.standardBroadsheetId,
+            podiumId: StageCatalog.grandOperaPodiumId,
+            lightingId: StageCatalog.gildedFootlightsId,
+            chromeId: StageCatalog.parchmentGildedChromeId,
+            pinwheelId: StageCatalog.gildedOperaPinwheelId
+          )
+          startMatch()
+        case "result-opera":
+          playerStageLook = .midnightGrandOpera
+          startMatch()
+          var steps = 0
+          let maxSteps = rules.maxTotalTurns + 2
+          while screen != .result, steps < maxSteps {
+            let pick = availableOptions[steps % max(1, availableOptions.count)]
+            castBallot(pick)
+            advanceAfterReveal()
+            steps += 1
+          }
+          if matchOutcome == .youWon {
+            isPerformingVictoryEncore = true
+          }
+        case "customizer-stage-opera":
+          openCustomizer()
+          playerLook = CandidateLook(
+            head: "boar",
+            arms: "tentacles",
+            legs: "spats",
+            body: "velvet_bow",
+            outfit: "morning_coat",
+            hat: "gilded_fez",
+            glasses: "cat_eye",
+            silkColor: AccessoryPalette.gold.rawValue,
+            slotColors: [.outfit: 0x993440, .arms: 0x1FA3A8]
+          )
+          customizerPreviewStageLook = .midnightGrandOpera
+      #endif
+      case "focus":
         startMatch()
-      case "result-opera":
-        playerStageLook = .midnightGrandOpera
+        focusedIdeology = currentAnchor.shifted(by: -1)
+      case "reveal-win":
+        stageReveal(desiredWinner: .you)
+      case "reveal-tie":
+        stageReveal(desiredWinner: .none)
+      case "roadmap":
+        startMatch()
+        if let opt = availableOptions.first {
+          castBallot(opt)
+          advanceAfterReveal()
+        }
+        isShowingRoadmap = true
+      case "result":
         startMatch()
         var steps = 0
         let maxSteps = rules.maxTotalTurns + 2
@@ -2735,110 +3280,107 @@ public final class MatchFlowModel {
           advanceAfterReveal()
           steps += 1
         }
-        if matchOutcome == .youWon {
-          isPerformingVictoryEncore = true
-        }
-      case "customizer-stage-opera":
-        openCustomizer()
-        playerLook = CandidateLook(
-          head: "boar",
-          arms: "tentacles",
-          legs: "spats",
-          body: "velvet_bow",
-          outfit: "morning_coat",
-          hat: "gilded_fez",
-          glasses: "cat_eye",
-          silkColor: AccessoryPalette.gold.rawValue,
-          slotColors: [.outfit: 0x993440, .arms: 0x1FA3A8]
-        )
-        customizerPreviewStageLook = .midnightGrandOpera
-    #endif
-    case "focus":
-      startMatch()
-      focusedIdeology = currentAnchor.shifted(by: -1)
-    case "reveal-win":
-      stageReveal(desiredWinner: .you)
-    case "reveal-tie":
-      stageReveal(desiredWinner: .none)
-    case "roadmap":
-      startMatch()
-      if let opt = availableOptions.first {
-        castBallot(opt)
-        advanceAfterReveal()
-      }
-      isShowingRoadmap = true
-    case "result":
-      startMatch()
-      var steps = 0
-      let maxSteps = rules.maxTotalTurns + 2
-      while screen != .result, steps < maxSteps {
-        let pick = availableOptions[steps % max(1, availableOptions.count)]
-        castBallot(pick)
-        advanceAfterReveal()
-        steps += 1
-      }
-    #if DEBUG
-      case "online-home", "online-signin", "online-username", "online-consent",
-        "online-account", "online-account-badges", "online-delete-confirm",
-        "online-delete-receipt", "online-session-moved", "online-report-player",
-        "online-blocked-players":
-        screen = .home
-      case "league-standings", "league-showcase", "league-unranked", "league-hall",
-        "league-hall-closing", "league-matrix", "league-loyalty", "league-parts",
-        "league-privacy-gate", "league-stats", "league-player-profile":
-        screen = .league
-      case "pass-hub", "pass-purchase":
-        screen = .passHub
-      case "online-queue":
-        screen = .home
-        isOnlineSession = true
-        isSearchingOnline = true
-        linkStatus = .live
-        queueProgress = QueueProgress(waitedMs: 14_000, ratingBracket: 150)
-      case "online-queue-closing":
-        screen = .home
-        isOnlineSession = true
-        isSearchingOnline = true
-        linkStatus = .live
-        queueProgress = QueueProgress(
-          waitedMs: 18_000,
-          ratingBracket: 150,
-          hold: .seasonRollingOver
-        )
-      case "online-queue-computer":
-        screen = .home
-        isOnlineSession = true
-        isSearchingOnline = true
-        linkStatus = .live
-        queueProgress = QueueProgress(
-          waitedMs: 32_000,
-          ratingBracket: 250,
-          computerOffer: ClientComputerOffer(
-            options: [
-              ClientComputerStakeOption(difficulty: .easy, winDelta: 1, lossDelta: -4),
-              ClientComputerStakeOption(difficulty: .medium, winDelta: 3, lossDelta: -5),
-              ClientComputerStakeOption(difficulty: .hard, winDelta: 6, lossDelta: -6),
-            ],
-            isCapped: false,
-            seasonNetGain: 12,
-            seasonCap: 30
+      #if DEBUG
+        case "online-home", "online-signin", "online-username", "online-consent",
+          "online-account", "online-account-badges", "online-delete-confirm",
+          "online-delete-receipt", "online-session-moved", "online-report-player",
+          "online-blocked-players":
+          screen = .home
+        case "league-standings", "league-showcase", "league-unranked", "league-hall",
+          "league-hall-closing", "league-matrix", "league-loyalty", "league-parts",
+          "league-privacy-gate", "league-stats", "league-player-profile":
+          screen = .league
+        case "pass-hub", "pass-purchase":
+          screen = .passHub
+        case "online-queue":
+          screen = .home
+          isOnlineSession = true
+          isSearchingOnline = true
+          linkStatus = .live
+          queueProgress = QueueProgress(waitedMs: 14_000, ratingBracket: 150)
+        case "online-queue-closing":
+          screen = .home
+          isOnlineSession = true
+          isSearchingOnline = true
+          linkStatus = .live
+          queueProgress = QueueProgress(
+            waitedMs: 18_000,
+            ratingBracket: 150,
+            hold: .seasonRollingOver
           )
-        )
-      case "online-debate", "online-reconnecting", "online-forfeit-confirm",
-        "online-result-forfeit", "online-result-elo", "debate-v4-stakes",
-        "debate-rival-card", "online-result-rematch":
-        stageDebugOnlineDebate(stage)
-      case "stage3d-quiz-blind", "stage3d-party-reveal", "stage3d-wheel-turn",
-        "stage3d-wheel-focused", "stage3d-wheel-bottom", "stage3d-home-party",
-        "debate-flipflop", "debate-same-party", "debate-help", "home-opera",
-        "league-election", "online-friend-challenge", "debate-general-election",
-        "debate-party-primary", "result-election", "title-splash":
-        stageDebugTrack3D(stage)
-    #endif
-    default:
-      break
+        case "online-queue-computer":
+          screen = .home
+          isOnlineSession = true
+          isSearchingOnline = true
+          linkStatus = .live
+          queueProgress = QueueProgress(
+            waitedMs: 32_000,
+            ratingBracket: 250,
+            computerOffer: ClientComputerOffer(
+              options: [
+                ClientComputerStakeOption(difficulty: .easy, winDelta: 1, lossDelta: -4),
+                ClientComputerStakeOption(difficulty: .medium, winDelta: 3, lossDelta: -5),
+                ClientComputerStakeOption(difficulty: .hard, winDelta: 6, lossDelta: -6),
+              ],
+              isCapped: false,
+              seasonNetGain: 12,
+              seasonCap: 30
+            )
+          )
+        case "online-debate", "online-reconnecting", "online-forfeit-confirm",
+          "online-result-forfeit", "online-result-elo", "debate-v4-stakes",
+          "debate-rival-card", "online-result-rematch":
+          stageDebugOnlineDebate(stage)
+        case "stage3d-quiz-blind", "stage3d-party-reveal", "stage3d-wheel-turn",
+          "stage3d-wheel-focused", "stage3d-wheel-bottom", "stage3d-home-party",
+          "debate-flipflop", "debate-same-party", "debate-help", "home-opera",
+          "league-election", "online-friend-challenge", "debate-general-election",
+          "debate-party-primary", "result-election", "title-splash",
+          "home-first-launch", "debate-first-turn", "reveal-beat1",
+          "reveal-beat2-sweep", "reveal-beat2-clash":
+          stageDebugTrack3D(stage)
+      #endif
+      default:
+        break
+      }
     }
-  }
+
+    private func stageReveal(
+      desiredWinner: RelativeWinner,
+      beat: MatchRevealBeat = .verdict
+    ) {
+      startMatch()
+      guard let localDriver = driver as? LocalMatchDriver else { return }
+      var fallbackTurn: (resolution: VisibleTurnResolution, board: MatchBoard)?
+      var preferredTurn: (resolution: VisibleTurnResolution, board: MatchBoard)?
+      outer: for p1Pick in Ideology.allCases {
+        for p2Pick in Ideology.allCases {
+          if let candidate = try? localDriver.stageFirstTurn(
+            playerPick: p1Pick, opponentPick: p2Pick),
+            candidate.resolution.winner == desiredWinner
+          {
+            if fallbackTurn == nil {
+              fallbackTurn = candidate
+            }
+            if desiredWinner == .none || candidate.resolution.resolutionKind == .standardWin {
+              preferredTurn = candidate
+              break outer
+            }
+          }
+        }
+      }
+      guard let staged = preferredTurn ?? fallbackTurn else {
+        assertionFailure("Debug stageReveal failed to find winner \(desiredWinner)")
+        return
+      }
+      cancelRevealBeatTask()
+      replaceBoard(with: staged.board)
+      lastResolution = staged.resolution
+      revealOpeningSpeaker = deterministicOpeningSpeaker(for: staged.resolution)
+      revealBeat = beat
+      focusedIdeology = nil
+    }
+  #endif
 
   #if DEBUG
     private func stageDebugOnlineDebate(_ stage: String) {
@@ -3206,6 +3748,25 @@ public final class MatchFlowModel {
         titleSplashAutoDismissDuration = nil
         screen = .home
 
+      case "home-first-launch":
+        hasCompletedQuiz = false
+        hasCompletedFirstTurn = false
+        screen = .home
+
+      case "debate-first-turn":
+        hasCompletedFirstTurn = false
+        startMatch()
+        focusedIdeology = nil
+
+      case "reveal-beat1":
+        stageReveal(desiredWinner: .you, beat: .openingSpeaker)
+
+      case "reveal-beat2-sweep":
+        stagePollSweepReveal()
+
+      case "reveal-beat2-clash":
+        stageConvictionClashReveal()
+
       case "home-opera":
         playerBases = splitTicketProfile
         playerPartyId = PoliticalPartyCatalog.taurineThicknecksID
@@ -3351,44 +3912,123 @@ public final class MatchFlowModel {
         break
       }
     }
-  #endif
 
-  private func stageReveal(desiredWinner: RelativeWinner) {
-    startMatch()
-    guard let localDriver = driver as? LocalMatchDriver else { return }
-    let p1Pick = currentPlayerBase
-    let p2Pick: Ideology
-    if rules.useHorseshoeRules {
-      switch desiredWinner {
-      case .you:
-        p2Pick =
-          Ideology.allCases.first { p1Pick.horseshoeMatchup(against: $0) == .defeats }
-          ?? p1Pick.shifted(by: 1)
-      case .opponent:
-        p2Pick =
-          Ideology.allCases.first { p1Pick.horseshoeMatchup(against: $0) == .losesTo }
-          ?? p1Pick.shifted(by: 2)
-      case .none:
-        p2Pick = p1Pick
-      }
-    } else {
-      switch desiredWinner {
-      case .you: p2Pick = p1Pick.shifted(by: 1)  // p1 defeats p1+1
-      case .opponent: p2Pick = p1Pick.shifted(by: 2)  // p1+2 defeats p1
-      case .none: p2Pick = p1Pick
-      }
-    }
-    do {
-      guard
-        let staged = try localDriver.stageFirstTurn(playerPick: p1Pick, opponentPick: p2Pick)
-      else { return }
-      replaceBoard(with: staged.board)
-      lastResolution = staged.resolution
+    private func stagePollSweepReveal() {
+      let yourBases = CategoryBaseProfile.uniform(.liberal)
+      let oppBases = CategoryBaseProfile.uniform(.conservative)
+      let party = PoliticalPartyCatalog.taurineThicknecks
+      var rng = SeededRandomNumberGenerator(seed: 1926)
+      let schedule = DebatePrompts.drawSchedule(rules: .v6Offline, using: &rng)
+      let state = MatchState(
+        p1Bases: yourBases,
+        p2Bases: oppBases,
+        rules: .v6Offline,
+        schedule: schedule,
+        p1StartingAnchor: .liberal,
+        p2StartingAnchor: .moderate,
+        p1PartyId: party.id,
+        p2PartyId: PoliticalPartyCatalog.bleachedBrassID,
+        p1PartyBases: CategoryBaseProfile.uniform(.liberal),
+        p2PartyBases: CategoryBaseProfile.uniform(.moderate)
+      )
+      let prompt = schedule.prompt(forTurn: 0) ?? DebatePrompts.all[0]
+      let resolution = VisibleTurnResolution(
+        turnIndex: 8,
+        isSuddenDeath: false,
+        category: prompt.category,
+        prompt: prompt,
+        yourBase: .liberal,
+        opponentBase: .moderate,
+        yourPartyBase: .liberal,
+        opponentPartyBase: .moderate,
+        yourMove: .liberal,
+        opponentMove: .moderate,
+        yourAnchorAfter: .liberal,
+        opponentAnchorAfter: .moderate,
+        yourDeltaHalfPoints: 14,
+        opponentDeltaHalfPoints: -14,
+        yourTotalHalfPoints: 200,
+        opponentTotalHalfPoints: 0,
+        resolutionKind: .standardWin
+      )
+      playerBases = yourBases
+      playerPartyId = party.id
+      isOnlineSession = false
+      cancelRevealBeatTask()
+      replaceBoard(
+        with: MatchBoard(
+          visibleState: state.visibleState(for: .playerOne),
+          rules: .v6Offline,
+          opponentLook: .octopusDiva,
+          opponentName: "Octopus Diva",
+          stage: activeMatchStage
+        )
+      )
+      lastResolution = resolution
+      revealOpeningSpeaker = .opponent
+      revealBeat = .verdict
       focusedIdeology = nil
-    } catch {
-      gameplayErrorMessage = describe(LocalMatchDriver.problem(for: error))
+      screen = .debate
     }
-  }
+
+    private func stageConvictionClashReveal() {
+      let yourBases = CategoryBaseProfile.uniform(.radical)
+      let oppBases = CategoryBaseProfile.uniform(.moderate)
+      let party = PoliticalPartyCatalog.witchesAndStitches
+      var rng = SeededRandomNumberGenerator(seed: 1926)
+      let schedule = DebatePrompts.drawSchedule(rules: .v6Offline, using: &rng)
+      let state = MatchState(
+        p1Bases: yourBases,
+        p2Bases: oppBases,
+        rules: .v6Offline,
+        schedule: schedule,
+        p1StartingAnchor: .radical,
+        p2StartingAnchor: .reactionary,
+        p1PartyId: party.id,
+        p2PartyId: PoliticalPartyCatalog.honestHairplugsID,
+        p1PartyBases: CategoryBaseProfile.uniform(.radical),
+        p2PartyBases: CategoryBaseProfile.uniform(.conservative)
+      )
+      let prompt = schedule.prompt(forTurn: 0) ?? DebatePrompts.all[0]
+      let resolution = VisibleTurnResolution(
+        turnIndex: 2,
+        isSuddenDeath: false,
+        category: prompt.category,
+        prompt: prompt,
+        yourBase: .radical,
+        opponentBase: .moderate,
+        yourPartyBase: .radical,
+        opponentPartyBase: .conservative,
+        yourMove: .radical,
+        opponentMove: .reactionary,
+        yourAnchorAfter: .radical,
+        opponentAnchorAfter: .reactionary,
+        yourDeltaHalfPoints: 14,
+        opponentDeltaHalfPoints: -14,
+        yourTotalHalfPoints: 114,
+        opponentTotalHalfPoints: 86,
+        resolutionKind: .convictionClash
+      )
+      playerBases = yourBases
+      playerPartyId = party.id
+      isOnlineSession = false
+      cancelRevealBeatTask()
+      replaceBoard(
+        with: MatchBoard(
+          visibleState: state.visibleState(for: .playerOne),
+          rules: .v6Offline,
+          opponentLook: .vultureSenator,
+          opponentName: "Vulture Senator",
+          stage: activeMatchStage
+        )
+      )
+      lastResolution = resolution
+      revealOpeningSpeaker = .opponent
+      revealBeat = .verdict
+      focusedIdeology = nil
+      screen = .debate
+    }
+  #endif
 
   private func describe(_ problem: MoveProblem) -> String {
     switch problem {

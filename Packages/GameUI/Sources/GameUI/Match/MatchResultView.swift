@@ -118,7 +118,7 @@ public struct MatchResultView: View {
                     )
                 )
               }
-              .buttonStyle(.plain)
+              .buttonStyle(BroadsheetPressButtonStyle())
               .accessibilityIdentifier("result.encoreButton")
               .accessibilityLabel(
                 model.isPerformingVictoryEncore
@@ -279,6 +279,11 @@ public struct MatchResultView: View {
       history.isEmpty && yourTotal == startingPts && oppTotal == startingPts
 
     return VStack(spacing: isCompactSE ? (hasRating ? 8 : 10) : 14) {
+      if let extraStinger = model.resultExtraStingerTitle {
+        BroadsheetExtraStingerBanner(title: extraStinger, isCompactSE: isCompactSE)
+          .accessibilityIdentifier("result.extraStinger")
+      }
+
       VStack(spacing: isCompactSE ? 2 : 4) {
         Text(model.outcomeTitle)
           .font(
@@ -457,7 +462,7 @@ public struct MatchResultView: View {
             } label: {
               BroadsheetButtonLabel("Home", role: .secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .accessibilityIdentifier("result.homeButton")
 
             if rematchOpen {
@@ -470,7 +475,7 @@ public struct MatchResultView: View {
                   isEnabled: !waitingForRival
                 )
               }
-              .buttonStyle(.plain)
+              .buttonStyle(BroadsheetPressButtonStyle())
               .disabled(waitingForRival)
               .accessibilityIdentifier("result.rematchButton")
             } else {
@@ -482,7 +487,7 @@ public struct MatchResultView: View {
                   role: .primary
                 )
               }
-              .buttonStyle(.plain)
+              .buttonStyle(BroadsheetPressButtonStyle())
               .accessibilityIdentifier("result.playAgainButton")
             }
           }

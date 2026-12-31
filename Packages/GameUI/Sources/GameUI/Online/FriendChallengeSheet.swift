@@ -160,7 +160,7 @@ public struct FriendChallengeSheet: View {
                 )
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("online.friendChallenge.mode.\(item.rawValue)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
       }
@@ -295,7 +295,7 @@ public struct FriendChallengeSheet: View {
                   .stroke(theme.palette.doubleRule, lineWidth: 1.2)
               )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .accessibilityIdentifier("online.friendChallenge.shareButton")
           }
 
@@ -483,7 +483,7 @@ public struct FriendChallengeSheet: View {
       } label: {
         BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !accountModel.isWorking)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(BroadsheetPressButtonStyle())
       .disabled(accountModel.isWorking)
       .accessibilityIdentifier("online.friendChallenge.closeButton")
 
@@ -499,7 +499,7 @@ public struct FriendChallengeSheet: View {
               isWorking: accountModel.isWorking
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(accountModel.isWorking)
           .accessibilityIdentifier("online.friendChallenge.cancelCodeButton")
         } else {
@@ -520,7 +520,7 @@ public struct FriendChallengeSheet: View {
               isWorking: accountModel.isWorking
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(accountModel.isWorking)
           .accessibilityIdentifier("online.friendChallenge.issueButton")
         }
@@ -543,7 +543,7 @@ public struct FriendChallengeSheet: View {
             isWorking: accountModel.isWorking
           )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .disabled(normalizedInput == nil || accountModel.isWorking)
         .accessibilityIdentifier("online.friendChallenge.acceptButton")
       }

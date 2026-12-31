@@ -70,7 +70,8 @@ struct AudioPlaylistAndBroadsheetSplashTests {
       seed: 1926,
       profileStore: InMemoryCandidateProfileStore(),
       soundPlayer: audio,
-      focusGuardDuration: .zero
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .zero
     )
 
     // Clean launch shows the Front-Page Broadsheet Masthead Launch Splash
@@ -170,6 +171,7 @@ struct AudioPlaylistAndBroadsheetSplashTests {
         profileStore: InMemoryCandidateProfileStore(),
         soundPlayer: audio,
         focusGuardDuration: .zero,
+        revealOpeningBeatDuration: .zero,
         driver: localDriver,
         onlineDriver: stubOnline
       )

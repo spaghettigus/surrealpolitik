@@ -18,7 +18,9 @@ public struct DebatePrompt: Codable, Hashable, Sendable, Identifiable {
 }
 
 public enum DebatePrompts {
-  public static let all: [DebatePrompt] = [
+  public static let all: [DebatePrompt] = base + expansion
+
+  private static let base: [DebatePrompt] = [
     // MARK: - Taxes & Currency (monetarySurrealism)
     DebatePrompt(
       id: "gold-standard-butter",

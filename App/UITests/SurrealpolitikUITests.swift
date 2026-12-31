@@ -133,7 +133,9 @@ final class SurrealpolitikUITests: XCTestCase {
 
       // Second tap on focused slice casts immediately (after 250ms guard naturally clears in XCUITest)
       targetSlice.tap()
+      // Beat 1 auto-advances into Beat 2 after 1.05s; wait for Next and 350ms post-verdict guard.
       XCTAssertTrue(nextBtn.waitForExistence(timeout: 4), "Missing reveal action on turn \(turn)")
+      Thread.sleep(forTimeInterval: 0.4)
       nextBtn.tap()
       turn += 1
     }
@@ -149,6 +151,25 @@ final class SurrealpolitikUITests: XCTestCase {
     rematchBtn.tap()
     XCTAssertTrue(app.staticTexts["debate.promptHeadline"].waitForExistence(timeout: 4))
     XCTAssertTrue(app.staticTexts["debate.seriesBadge"].waitForExistence(timeout: 3))
+
+    #if DEBUG
+      // 6. Deterministically verify Beat 1 REBUT skip -> Beat 2 verdict without 1.05s poll races
+      let beat1App = launchApp(stage: "reveal-beat1")
+      let skipBeatBtn = beat1App.buttons["debate.skipBeatButton"]
+      XCTAssertTrue(
+        skipBeatBtn.waitForExistence(timeout: 4),
+        "Expected Beat 1 REBUT button on reveal-beat1 stage"
+      )
+      skipBeatBtn.tap()
+      let verdictNextBtn = beat1App.buttons["debate.primaryAction"]
+      XCTAssertTrue(
+        verdictNextBtn.waitForExistence(timeout: 3),
+        "Expected Beat 2 Next button right after tapping REBUT"
+      )
+      Thread.sleep(forTimeInterval: 0.4)
+      verdictNextBtn.tap()
+      XCTAssertTrue(beat1App.buttons["pinwheel.slot.center"].waitForExistence(timeout: 4))
+    #endif
   }
 
   func testPlaytestAllStrategiesFullMatches() throws {
@@ -376,7 +397,12 @@ final class SurrealpolitikUITests: XCTestCase {
       // The app ignores a cast within 250ms of focusing a slice.
       Thread.sleep(forTimeInterval: 0.3)
       slice.tap()
+      let skipBeat = app.buttons["debate.skipBeatButton"]
+      if skipBeat.exists && skipBeat.isHittable {
+        skipBeat.tap()
+      }
       XCTAssertTrue(reveal.waitForExistence(timeout: 4), "Missing reveal action on turn \(turn)")
+      Thread.sleep(forTimeInterval: 0.4)
       reveal.tap()
       turn += 1
     }

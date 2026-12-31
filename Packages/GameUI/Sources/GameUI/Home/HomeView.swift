@@ -91,7 +91,7 @@ public struct HomeView: View {
                   .gazetteFloatingBadge()
                   .layoutPriority(1)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BroadsheetPressButtonStyle())
                 .accessibilityIdentifier("home.accountButton")
                 .accessibilityLabel(
                   accountModel.isSignedIn
@@ -108,7 +108,7 @@ public struct HomeView: View {
                   .foregroundStyle(theme.palette.inkPrimary)
                   .gazetteFloatingBadge(isSquare: true)
               }
-              .buttonStyle(.plain)
+              .buttonStyle(BroadsheetPressButtonStyle())
               .accessibilityIdentifier("home.muteButton")
               .accessibilityLabel(model.isMuted ? "Unmute sound effects" : "Mute sound effects")
             }
@@ -218,22 +218,35 @@ public struct HomeView: View {
           isDarkChrome: theme.isDarkChrome,
           isDarkDial: theme.pinwheel.isDarkDial
         )
+        let needsFirstQuiz = !model.hasCompletedQuiz
         Button {
           model.openAlignmentQuiz()
         } label: {
           HStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 1)
-              .fill(partySwatch.fill)
-              .frame(width: 4, height: isRegular ? 20 : 16)
-            Image(systemName: model.activeParty.crestSymbol)
-              .font((isRegular ? Font.subheadline : Font.caption2).weight(.bold))
-              .foregroundStyle(partySwatch.fill)
-            Text(model.activeParty.name.uppercased())
-              .font(.system(isRegular ? .subheadline : .caption2, design: .serif, weight: .bold))
-              .tracking(0.6)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .lineLimit(1)
-              .minimumScaleFactor(0.78)
+            if needsFirstQuiz {
+              Image(systemName: "sparkles")
+                .font((isRegular ? Font.subheadline : Font.caption2).weight(.bold))
+                .foregroundStyle(theme.palette.youGoldDeep)
+              Text("TAKE PARTY QUIZ")
+                .font(.system(isRegular ? .subheadline : .caption2, design: .serif, weight: .bold))
+                .tracking(0.55)
+                .foregroundStyle(theme.palette.inkPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.76)
+            } else {
+              RoundedRectangle(cornerRadius: 1)
+                .fill(partySwatch.fill)
+                .frame(width: 4, height: isRegular ? 20 : 16)
+              Image(systemName: model.activeParty.crestSymbol)
+                .font((isRegular ? Font.subheadline : Font.caption2).weight(.bold))
+                .foregroundStyle(partySwatch.fill)
+              Text(model.activeParty.name.uppercased())
+                .font(.system(isRegular ? .subheadline : .caption2, design: .serif, weight: .bold))
+                .tracking(0.6)
+                .foregroundStyle(theme.palette.inkPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+            }
             Image(systemName: "chevron.right")
               .font((isRegular ? Font.footnote : Font.caption2).weight(.bold))
               .foregroundStyle(theme.palette.inkSecondary)
@@ -244,8 +257,10 @@ public struct HomeView: View {
           .overlay(
             RoundedRectangle(cornerRadius: 2)
               .stroke(
-                theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.65),
-                lineWidth: 1.2
+                needsFirstQuiz
+                  ? theme.palette.youGoldDeep.opacity(0.85)
+                  : theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.65),
+                lineWidth: needsFirstQuiz ? 1.5 : 1.2
               )
           )
           .overlay(
@@ -253,11 +268,25 @@ public struct HomeView: View {
               .stroke(theme.palette.doubleRule.opacity(0.70), lineWidth: 0.6)
               .padding(2.5)
           )
+          .overlay(alignment: .topTrailing) {
+            if needsFirstQuiz {
+              Circle()
+                .fill(theme.palette.youGold)
+                .overlay(Circle().stroke(theme.palette.vellumElevated, lineWidth: 1.5))
+                .frame(width: 9, height: 9)
+                .offset(x: 3, y: -3)
+                .accessibilityHidden(true)
+            }
+          }
           .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("home.partyBadge")
-        .accessibilityLabel("Political party \(model.activeParty.name), tap to retake quiz")
+        .accessibilityLabel(
+          needsFirstQuiz
+            ? "Take the alignment quiz to pick your political party"
+            : "Political party \(model.activeParty.name), tap to retake quiz"
+        )
       }
 
       // Primary Front-Page Gazette CTA row: PLAY ONLINE -> + FRIEND invite button
@@ -275,7 +304,7 @@ public struct HomeView: View {
             trailingIcon: "arrow.right"
           )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("home.playOnlineButton")
 
         if let accountModel {
@@ -308,7 +337,7 @@ public struct HomeView: View {
                 .padding(2.5)
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("home.friendChallengeButton")
           .accessibilityLabel("Challenge a Friend with a private code")
         }
@@ -324,7 +353,7 @@ public struct HomeView: View {
         } label: {
           BroadsheetButtonLabel("Practice", role: .secondary)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("home.startDebateButton")
         .accessibilityLabel(
           "Practice against computer, \(model.strategyDisplayName(model.selectedStrategy))")
@@ -470,7 +499,7 @@ public struct HomeView: View {
           )
       )
     }
-    .buttonStyle(.plain)
+    .buttonStyle(BroadsheetPressButtonStyle())
     .accessibilityIdentifier(identifier)
     .accessibilityLabel(accessibilityLabel)
   }

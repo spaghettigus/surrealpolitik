@@ -153,7 +153,7 @@ public struct PartyRevealView: View {
               isEnabled: !model.isSubmittingPartySelection
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isSubmittingPartySelection)
           .accessibilityIdentifier("quizResult.closeButton")
           .accessibilityLabel("Close platform reveal and return home without saving")
@@ -279,7 +279,7 @@ public struct PartyRevealView: View {
             isEnabled: !model.isSubmittingPartySelection
           )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .disabled(model.isSubmittingPartySelection)
         .accessibilityIdentifier("quizResult.retakeButton")
 
@@ -294,7 +294,7 @@ public struct PartyRevealView: View {
             trailingIcon: model.isSubmittingPartySelection ? nil : "checkmark"
           )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .disabled(model.isSubmittingPartySelection)
         .accessibilityIdentifier("quizResult.confirmButton")
       }
@@ -637,7 +637,7 @@ public struct PartyRevealView: View {
           )
       )
     }
-    .buttonStyle(.plain)
+    .buttonStyle(BroadsheetPressButtonStyle())
     .accessibilityIdentifier("quizResult.party.\(party.id)")
     .accessibilityAddTraits(isSelected ? .isSelected : [])
     .accessibilityLabel(

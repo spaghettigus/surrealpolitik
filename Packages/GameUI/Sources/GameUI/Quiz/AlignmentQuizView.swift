@@ -128,7 +128,7 @@ public struct AlignmentQuizView: View {
       .padding(.horizontal, 12)
       .gazetteFloatingBadge()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(BroadsheetPressButtonStyle())
     .accessibilityIdentifier("quiz.backButton")
     .accessibilityLabel(
       model.quizIndex > 0
@@ -203,7 +203,7 @@ public struct AlignmentQuizView: View {
                   verticalPadding: isCompactSE ? 5 : 7
                 )
               }
-              .buttonStyle(.plain)
+              .buttonStyle(BroadsheetPressButtonStyle())
               .accessibilityIdentifier("quiz.choice.\(choice.ideology.displayName.lowercased())")
               .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
@@ -261,7 +261,7 @@ public struct AlignmentQuizView: View {
             expandsHorizontally: false
           )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .disabled(!model.canAdvanceQuiz)
         .accessibilityIdentifier("quiz.nextButton")
       }

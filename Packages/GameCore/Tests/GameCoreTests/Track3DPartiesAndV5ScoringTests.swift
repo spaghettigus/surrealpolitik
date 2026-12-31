@@ -654,8 +654,8 @@ struct Track3DPartiesAndV5ScoringTests {
       #expect(!party.requirementsSummary.contains("—"))
     }
 
-    // Zero em dashes in all 63 debate prompts & all 945 debate response lines
-    #expect(DebatePrompts.all.count == 63)
+    // Zero em dashes in all 119 debate prompts & all debate response lines
+    #expect(DebatePrompts.all.count == 119)
     var responseCount = 0
     for prompt in DebatePrompts.all {
       #expect(!prompt.headline.contains("—"))

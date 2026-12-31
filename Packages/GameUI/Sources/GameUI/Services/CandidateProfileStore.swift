@@ -29,6 +29,8 @@ public protocol CandidateProfileStoring: AnyObject {
   func saveStageLook(_ stageLook: StageLook, accountKey: String) throws(CandidateProfileError)
   func loadPartyId(accountKey: String) -> String?
   func savePartyId(_ partyId: String, accountKey: String)
+  func loadHasCompletedFirstTurn(accountKey: String) -> Bool
+  func saveHasCompletedFirstTurn(_ completed: Bool, accountKey: String)
   func clear(accountKey: String)
 }
 
@@ -127,12 +129,25 @@ public final class UserDefaultsCandidateProfileStore: CandidateProfileStoring {
     defaults.set(partyId, forKey: Self.partyIdKey(for: accountKey))
   }
 
+  public func loadHasCompletedFirstTurn(accountKey: String) -> Bool {
+    defaults.bool(forKey: Self.firstTurnKey(for: accountKey))
+  }
+
+  public func saveHasCompletedFirstTurn(_ completed: Bool, accountKey: String) {
+    defaults.set(completed, forKey: Self.firstTurnKey(for: accountKey))
+  }
+
   public func clear(accountKey: String) {
     defaults.removeObject(forKey: Self.lookKey(for: accountKey))
     defaults.removeObject(forKey: "surrealpolitik.v2.profile.\(accountKey).look")
     defaults.removeObject(forKey: Self.profileKey(for: accountKey))
     defaults.removeObject(forKey: Self.stageLookKey(for: accountKey))
     defaults.removeObject(forKey: Self.partyIdKey(for: accountKey))
+    defaults.removeObject(forKey: Self.firstTurnKey(for: accountKey))
+  }
+
+  public static func firstTurnKey(for accountKey: String) -> String {
+    "surrealpolitik.v1.profile.\(accountKey).hasCompletedFirstTurn"
   }
 
   public static func partyIdKey(for accountKey: String) -> String {
@@ -161,6 +176,7 @@ public final class InMemoryCandidateProfileStore: CandidateProfileStoring {
   private var profiles: [String: CategoryBaseProfile] = [:]
   private var stageLooks: [String: StageLook] = [:]
   private var partyIds: [String: String] = [:]
+  private var completedFirstTurn: [String: Bool] = [:]
 
   public init() {}
 
@@ -204,10 +220,19 @@ public final class InMemoryCandidateProfileStore: CandidateProfileStoring {
     partyIds[accountKey] = partyId
   }
 
+  public func loadHasCompletedFirstTurn(accountKey: String) -> Bool {
+    completedFirstTurn[accountKey] ?? false
+  }
+
+  public func saveHasCompletedFirstTurn(_ completed: Bool, accountKey: String) {
+    completedFirstTurn[accountKey] = completed
+  }
+
   public func clear(accountKey: String) {
     looks.removeValue(forKey: accountKey)
     profiles.removeValue(forKey: accountKey)
     stageLooks.removeValue(forKey: accountKey)
     partyIds.removeValue(forKey: accountKey)
+    completedFirstTurn.removeValue(forKey: accountKey)
   }
 }

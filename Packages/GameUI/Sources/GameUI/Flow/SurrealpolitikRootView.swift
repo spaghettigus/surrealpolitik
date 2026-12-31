@@ -52,11 +52,17 @@ public struct SurrealpolitikRootView: View {
     }
   }
 
-  /// Subtle 1920s broadsheet page-turn transition between screens (collapses to opacity under Reduce Motion).
+  /// Subtle 1920s broadsheet page-turn transition between screens with an archival paper-fold
+  /// seam along the leading edge (collapses cleanly to opacity-only under Reduce Motion).
   private var pageTurnTransition: AnyTransition {
     guard !reduceMotion else { return .opacity }
     return .asymmetric(
-      insertion: .move(edge: .trailing).combined(with: .opacity),
+      insertion: .modifier(
+        active: BroadsheetPageCreaseModifier(isActive: true),
+        identity: BroadsheetPageCreaseModifier(isActive: false)
+      )
+      .combined(with: .move(edge: .trailing))
+      .combined(with: .opacity),
       removal: .move(edge: .leading).combined(with: .opacity)
     )
   }
@@ -278,5 +284,26 @@ public struct SurrealpolitikRootView: View {
     case .sessionMoved:
       SessionMovedDialog(onDismiss: { accountModel.dismissSessionMoved() })
     }
+  }
+}
+
+/// Subtle vertical newspaper-fold shadow seam along the incoming page edge during screen turns.
+private struct BroadsheetPageCreaseModifier: ViewModifier {
+  let isActive: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .overlay(alignment: .leading) {
+        if isActive {
+          LinearGradient(
+            colors: [.black.opacity(0.20), .black.opacity(0.0)],
+            startPoint: .leading,
+            endPoint: .trailing
+          )
+          .frame(width: 14)
+          .ignoresSafeArea()
+          .allowsHitTesting(false)
+        }
+      }
   }
 }

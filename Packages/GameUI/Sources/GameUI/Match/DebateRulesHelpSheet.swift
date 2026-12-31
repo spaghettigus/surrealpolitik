@@ -30,7 +30,7 @@ public struct DebateRulesHelpSheet: View {
         } label: {
           BroadsheetButtonLabel("Dismiss", role: .compact)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("debateHelp.doneButton")
 
         VStack(alignment: .leading, spacing: 2) {
@@ -66,6 +66,8 @@ public struct DebateRulesHelpSheet: View {
 
       ScrollView {
         VStack(alignment: .leading, spacing: 12) {
+          horseshoeTriangleCard(isRegular: isRegular)
+
           ruleSection(
             icon: "hand.tap.fill",
             title: "HOW TO CAST YOUR BALLOT",
@@ -122,6 +124,129 @@ public struct DebateRulesHelpSheet: View {
     .accessibilityAction(.escape) {
       onDismiss()
     }
+  }
+
+  /// Compact 2-second visual reference for the RuleSet v6 3-tier Horseshoe combat cycle.
+  private func horseshoeTriangleCard(isRegular: Bool) -> some View {
+    VStack(spacing: isRegular ? 10 : 8) {
+      Text("AT A GLANCE · WHO BEATS WHOM")
+        .font(
+          .system(isRegular ? .caption : .caption2, design: .serif, weight: .bold)
+        )
+        .tracking(0.8)
+        .foregroundStyle(theme.palette.youGoldDeep)
+        .lineLimit(1)
+        .minimumScaleFactor(0.78)
+
+      tierNode(
+        title: "EXTREMES",
+        subtitle: "Radical · Reactionary",
+        accent: theme.palette.youOxblood,
+        isRegular: isRegular
+      )
+
+      HStack(spacing: isRegular ? 36 : 20) {
+        HStack(spacing: 4) {
+          Image(systemName: "arrow.up.right")
+            .font((isRegular ? Font.caption : Font.caption2).weight(.bold))
+          Text("BEATS")
+            .font(.system(isRegular ? .caption2 : .caption2, design: .serif, weight: .bold))
+            .tracking(0.5)
+        }
+        .foregroundStyle(theme.palette.inkSecondary)
+
+        HStack(spacing: 4) {
+          Text("BEATS")
+            .font(.system(isRegular ? .caption2 : .caption2, design: .serif, weight: .bold))
+            .tracking(0.5)
+          Image(systemName: "arrow.down.right")
+            .font((isRegular ? Font.caption : Font.caption2).weight(.bold))
+        }
+        .foregroundStyle(theme.palette.inkSecondary)
+      }
+
+      HStack(spacing: isRegular ? 10 : 6) {
+        tierNode(
+          title: "MODERATE",
+          subtitle: "Center Anchor",
+          accent: theme.palette.partyBrass,
+          isRegular: isRegular
+        )
+
+        VStack(spacing: 1) {
+          Image(systemName: "arrow.left")
+            .font((isRegular ? Font.caption : Font.caption2).weight(.bold))
+          Text("BEATS")
+            .font(.system(.caption2, design: .serif, weight: .bold))
+            .tracking(0.4)
+            .lineLimit(1)
+            .minimumScaleFactor(0.72)
+        }
+        .foregroundStyle(theme.palette.inkSecondary)
+        .fixedSize()
+
+        tierNode(
+          title: "MAINSTREAM",
+          subtitle: "Liberal · Conservative",
+          accent: theme.palette.oppCobalt,
+          isRegular: isRegular
+        )
+      }
+    }
+    .padding(isRegular ? 16 : 12)
+    .frame(maxWidth: .infinity)
+    .background(
+      theme.palette.vellumElevated,
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+        .stroke(theme.palette.doubleRule, lineWidth: 1.2)
+    )
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("debateHelp.horseshoeDiagram")
+    .accessibilityLabel(
+      "Horseshoe combat triangle: Extremes (Radical and Reactionary) beat Mainstream (Liberal and Conservative). Mainstream beats Moderate. Moderate beats Extremes."
+    )
+  }
+
+  private func tierNode(
+    title: String,
+    subtitle: String,
+    accent: Color,
+    isRegular: Bool
+  ) -> some View {
+    VStack(spacing: 2) {
+      Text(title)
+        .font(.system(isRegular ? .subheadline : .caption, design: .serif, weight: .bold))
+        .tracking(0.5)
+        .foregroundStyle(theme.palette.inkPrimary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.78)
+      Text(subtitle)
+        .font(isRegular ? .caption : .caption2)
+        .foregroundStyle(theme.palette.inkSecondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.74)
+    }
+    .padding(.horizontal, isRegular ? 14 : 9)
+    .padding(.vertical, isRegular ? 8 : 6)
+    .frame(maxWidth: .infinity)
+    .background(
+      theme.palette.vellumSheet,
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    )
+    .overlay(alignment: .leading) {
+      RoundedRectangle(cornerRadius: 1)
+        .fill(accent)
+        .frame(width: 3.5)
+        .padding(.vertical, 3)
+        .padding(.leading, 3)
+    }
+    .overlay(
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+        .stroke(theme.palette.hairline, lineWidth: 1)
+    )
   }
 
   private func ruleSection(

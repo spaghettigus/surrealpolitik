@@ -643,3 +643,268 @@ extension View {
     modifier(GazetteFloatingBadgeModifier(isSquare: isSquare))
   }
 }
+
+/// Tactile 1920s letterpress compression button style for Gazette controls.
+/// Compresses cleanly down onto the paper (`0.975` scale + `1.5pt` drop) when motion is enabled,
+/// and falls back to an instant ink opacity cue with zero spatial shift under Reduce Motion.
+public struct BroadsheetPressButtonStyle: ButtonStyle {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public init() {}
+
+  public func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .scaleEffect(!reduceMotion && configuration.isPressed ? 0.975 : 1.0)
+      .offset(y: !reduceMotion && configuration.isPressed ? 1.5 : 0.0)
+      .opacity(reduceMotion && configuration.isPressed ? 0.84 : 1.0)
+      .brightness(!reduceMotion && configuration.isPressed ? -0.04 : 0.0)
+      .animation(
+        reduceMotion ? nil : .easeOut(duration: 0.08),
+        value: configuration.isPressed
+      )
+  }
+}
+
+/// Archival 1920s newspaper-clipping speech card pinned over the debate stage during Beat 1 and
+/// Beat 2 of Turn Reveal. Uses high-contrast archival daylight paper so quotes and rule verdicts
+/// stay strictly WCAG AAA (`>= 12:1`) over both Fine Cotton and Midnight Grand Opera stages.
+public struct GazetteClippingCard: View {
+  public let card: RevealSpeechCard
+  public let accentColor: Color
+  public let typeScale: UnifiedDebateTypeScale
+  public let isCompactSE: Bool
+  public let isRegular: Bool
+
+  @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public init(
+    card: RevealSpeechCard,
+    accentColor: Color,
+    typeScale: UnifiedDebateTypeScale,
+    isCompactSE: Bool,
+    isRegular: Bool
+  ) {
+    self.card = card
+    self.accentColor = accentColor
+    self.typeScale = typeScale
+    self.isCompactSE = isCompactSE
+    self.isRegular = isRegular
+  }
+
+  /// Compact single-line breakdown joining the verdict rule badge with all stacked modifiers
+  /// (never silently drops penalties or auto-pick notices).
+  private var combinedMetaLine: String? {
+    var parts: [String] = []
+    if let rule = card.verdictRuleBadge {
+      parts.append(rule)
+    }
+    parts.append(contentsOf: card.modifierBadges)
+    guard !parts.isEmpty else { return nil }
+    return parts.joined(separator: " · ")
+  }
+
+  private var tiltDegrees: Double {
+    guard !reduceMotion else { return 0 }
+    switch card.speaker {
+    case .you: return card.isCounterRebuttal ? -0.75 : -0.45
+    case .opponent: return card.isCounterRebuttal ? 0.75 : 0.45
+    case .none: return 0
+    }
+  }
+
+  public var body: some View {
+    let paperTop = DebateCurtainPalette.archivalLinen.fabricHighlight
+    let paperBottom = DebateCurtainPalette.archivalLinen.fabricBase
+    let paperInk = DebateCurtainPalette.archivalLinen.inkPrimary
+    let paperSecondary = DebateCurtainPalette.archivalLinen.inkSecondary
+    let betrayalInk = DebateCurtainPalette.archivalLinen.inkError
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+
+    HStack(spacing: 0) {
+      if card.speaker == .opponent {
+        Spacer(minLength: isCompactSE ? 14 : 24)
+      }
+
+      VStack(alignment: .leading, spacing: isCompactSE ? 3 : 4) {
+        HStack(spacing: 6) {
+          Image(systemName: card.isCounterRebuttal ? "bolt.fill" : "quote.opening")
+            .font(.system(size: isRegular ? 10 : 8.5, weight: .bold))
+            .foregroundStyle(card.isBetrayal ? betrayalInk : accentColor)
+            .accessibilityHidden(true)
+
+          Text(card.speakerLabel)
+            .font(typeScale.stampFont)
+            .tracking(0.6)
+            .foregroundStyle(card.isBetrayal ? betrayalInk : paperSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.76)
+
+          Spacer(minLength: 4)
+
+          if let ideology = card.ideologyName {
+            Text(ideology)
+              .font(.system(isRegular ? .caption : .caption2, design: .serif, weight: .bold))
+              .tracking(0.5)
+              .foregroundStyle(paperInk)
+              .padding(.horizontal, 6)
+              .padding(.vertical, 1.5)
+              .background(
+                DebateCurtainPalette.archivalLinen.trimMid.opacity(0.24),
+                in: RoundedRectangle(cornerRadius: 1.5)
+              )
+              .lineLimit(1)
+              .minimumScaleFactor(0.78)
+          }
+
+          if let delta = card.deltaBadge, card.speaker != .none {
+            Text(delta)
+              .font(.system(isRegular ? .caption : .caption2, design: .serif, weight: .black))
+              .monospacedDigit()
+              .foregroundStyle(paperTop)
+              .padding(.horizontal, 6)
+              .padding(.vertical, 1.5)
+              .background(accentColor, in: RoundedRectangle(cornerRadius: 1.5))
+              .lineLimit(1)
+          }
+        }
+
+        if let metaLine = combinedMetaLine {
+          Text(metaLine)
+            .font(.system(isRegular ? .caption2 : .caption2, design: .serif, weight: .bold))
+            .tracking(0.45)
+            .foregroundStyle(card.isBetrayal ? betrayalInk : paperSecondary)
+            .multilineTextAlignment(.leading)
+            .lineLimit(2)
+            .minimumScaleFactor(0.80)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+
+        Rectangle()
+          .fill(DebateCurtainPalette.archivalLinen.trimMid.opacity(0.55))
+          .frame(height: 0.75)
+          .accessibilityHidden(true)
+
+        Text("\u{201C}\(card.line)\u{201D}")
+          .font(typeScale.rebuttalFont)
+          .foregroundStyle(paperInk)
+          .multilineTextAlignment(card.speaker == .none ? .center : .leading)
+          .lineLimit(3)
+          .minimumScaleFactor(0.80)
+          .frame(maxWidth: .infinity, alignment: card.speaker == .none ? .center : .leading)
+      }
+      .padding(.leading, isCompactSE ? 13 : 16)
+      .padding(.trailing, isCompactSE ? 11 : 14)
+      .padding(.vertical, isCompactSE ? 7 : 9)
+      .frame(maxWidth: isRegular ? 500 : (isCompactSE ? 280 : 334))
+      .background {
+        ZStack {
+          shape
+            .fill(
+              LinearGradient(
+                colors: [paperTop, paperBottom],
+                startPoint: .top,
+                endPoint: .bottom
+              )
+            )
+
+          if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
+            Image(uiImage: grain)
+              .resizable(resizingMode: .tile)
+              .opacity(0.18)
+              .clipShape(shape)
+              .allowsHitTesting(false)
+          }
+        }
+      }
+      .overlay(alignment: .leading) {
+        Rectangle()
+          .fill(accentColor)
+          .frame(width: 4)
+          .padding(.vertical, 2)
+          .padding(.leading, 1)
+          .allowsHitTesting(false)
+      }
+      .overlay {
+        shape
+          .stroke(paperInk.opacity(0.78), lineWidth: 1.5)
+      }
+      .overlay {
+        RoundedRectangle(cornerRadius: 1)
+          .stroke(theme.palette.brassGoldMid.opacity(0.52), lineWidth: 0.75)
+          .padding(3)
+      }
+      .overlay(alignment: card.speaker == .opponent ? .topLeading : .topTrailing) {
+        Circle()
+          .fill(theme.palette.brassGoldBright)
+          .overlay(Circle().stroke(paperInk.opacity(0.72), lineWidth: 0.8))
+          .frame(width: 6, height: 6)
+          .padding(5)
+          .allowsHitTesting(false)
+      }
+      .shadow(color: .black.opacity(0.24), radius: 7, y: 3)
+      .rotationEffect(.degrees(tiltDegrees))
+
+      if card.speaker == .you {
+        Spacer(minLength: isCompactSE ? 14 : 24)
+      }
+    }
+    .dynamicTypeSize(...typeScale.dynamicTypeCap)
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel(accessibilitySummary)
+  }
+
+  private var accessibilitySummary: String {
+    var pieces: [String] = [card.speakerLabel]
+    if let ideology = card.ideologyName { pieces.append(ideology) }
+    if let rule = card.accessibilityRuleSummary ?? card.verdictRuleBadge { pieces.append(rule) }
+    if !card.modifierBadges.isEmpty { pieces.append(card.modifierBadges.joined(separator: ", ")) }
+    if let delta = card.deltaBadge { pieces.append(delta) }
+    pieces.append(card.line)
+    return pieces.joined(separator: ". ")
+  }
+}
+
+/// Breaking-news "EXTRA!" edition banner reserved strictly for dramatic debate milestones
+/// (100% Poll Sweep, Mathematical Knockout, Conviction Clash, Double Down 2×, REALPOLITIK 3×).
+public struct BroadsheetExtraStingerBanner: View {
+  public let title: String
+  public let isCompactSE: Bool
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(title: String, isCompactSE: Bool = false) {
+    self.title = title
+    self.isCompactSE = isCompactSE
+  }
+
+  public var body: some View {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    HStack(spacing: 6) {
+      Image(systemName: "diamond.fill")
+        .font(.system(size: 6, weight: .bold))
+        .foregroundStyle(theme.palette.brassGoldBright)
+      Text(title.uppercased())
+        .font(.system(isCompactSE ? .caption2 : .caption, design: .serif, weight: .black))
+        .tracking(0.9)
+        .foregroundStyle(theme.palette.inkOnDark)
+        .lineLimit(1)
+        .minimumScaleFactor(0.76)
+      Image(systemName: "diamond.fill")
+        .font(.system(size: 6, weight: .bold))
+        .foregroundStyle(theme.palette.brassGoldBright)
+    }
+    .padding(.horizontal, isCompactSE ? 10 : 14)
+    .padding(.vertical, isCompactSE ? 4 : 5)
+    .background {
+      ZStack {
+        shape.fill(theme.palette.hudEspresso)
+        shape.stroke(theme.palette.brassGoldBright, lineWidth: 1.3)
+        shape.inset(by: 2.2).stroke(theme.palette.inkOnDark.opacity(0.28), lineWidth: 0.65)
+      }
+    }
+    .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel(title)
+  }
+}

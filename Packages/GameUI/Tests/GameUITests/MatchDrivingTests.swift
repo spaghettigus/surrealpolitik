@@ -229,6 +229,7 @@ struct MatchFlowModelDriverTests {
       profileStore: InMemoryCandidateProfileStore(),
       soundPlayer: sound,
       focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .zero,
       driver: driver
     )
   }

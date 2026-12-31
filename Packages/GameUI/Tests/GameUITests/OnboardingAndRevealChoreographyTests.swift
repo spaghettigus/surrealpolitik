@@ -1,0 +1,739 @@
+import GameClient
+import GameCore
+import SwiftUI
+import Testing
+import UIKit
+
+@testable import GameUI
+
+@Suite("New-Player Guidance, Two-Beat Reveal Choreography & Broadsheet Polish")
+@MainActor
+struct OnboardingAndRevealChoreographyTests {
+
+  // MARK: - Deterministic Per-Token Sleep Gate (Zero Real Wall-Clock Sleeping!)
+
+  private actor SleepGate {
+    private var continuations: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var nextToken = 0
+    private var totalStarted = 0
+
+    func sleep(_ duration: Duration) async {
+      let token = nextToken
+      nextToken += 1
+      totalStarted += 1
+      await withTaskCancellationHandler {
+        await withCheckedContinuation { continuation in
+          continuations[token] = continuation
+        }
+      } onCancel: {
+        Task { await self.release(token: token) }
+      }
+    }
+
+    func totalCalls() -> Int {
+      totalStarted
+    }
+
+    func isPending(token: Int) -> Bool {
+      continuations[token] != nil
+    }
+
+    func release(token: Int) {
+      guard let continuation = continuations.removeValue(forKey: token) else { return }
+      continuation.resume()
+    }
+
+    func releaseAll() {
+      let pending = continuations
+      continuations.removeAll()
+      for (_, continuation) in pending {
+        continuation.resume()
+      }
+    }
+  }
+
+  private func waitForSleepCall(_ gate: SleepGate, expectedTotal: Int) async throws {
+    for _ in 0..<200 {
+      if await gate.totalCalls() >= expectedTotal { return }
+      await Task.yield()
+    }
+    let actual = await gate.totalCalls()
+    try #require(
+      actual >= expectedTotal,
+      "Expected at least \(expectedTotal) revealSleep calls, got \(actual)"
+    )
+  }
+
+  private func makeResolution(
+    turnIndex: Int = 0,
+    yourMove: Ideology? = .radical,
+    opponentMove: Ideology? = .liberal,
+    yourBase: Ideology = .radical,
+    opponentBase: Ideology = .conservative,
+    yourPartyBase: Ideology? = .radical,
+    opponentPartyBase: Ideology? = .conservative,
+    yourDeltaHalfPoints: Int = 14,
+    opponentDeltaHalfPoints: Int = -14,
+    yourTotalHalfPoints: Int = 114,
+    opponentTotalHalfPoints: Int = 86,
+    yourMoveWasFlipFlop: Bool = false,
+    opponentMoveWasFlipFlop: Bool = false,
+    resolutionKind: TurnResolutionKind = .standardWin
+  ) -> (VisibleTurnResolution, MatchBoard) {
+    var rng = SeededRandomNumberGenerator(seed: 1926)
+    let schedule = DebatePrompts.drawSchedule(rules: .v6Offline, using: &rng)
+    let state = MatchState(
+      p1Bases: .uniform(yourBase),
+      p2Bases: .uniform(opponentBase),
+      rules: .v6Offline,
+      schedule: schedule,
+      p1StartingAnchor: yourMove ?? .moderate,
+      p2StartingAnchor: opponentMove ?? .moderate,
+      p1PartyId: PoliticalPartyCatalog.witchesAndStitchesID,
+      p2PartyId: PoliticalPartyCatalog.taurineThicknecksID,
+      p1PartyBases: yourPartyBase.map { .uniform($0) },
+      p2PartyBases: opponentPartyBase.map { .uniform($0) }
+    )
+    let prompt = schedule.prompt(forTurn: 0) ?? DebatePrompts.all[0]
+    let resolution = VisibleTurnResolution(
+      turnIndex: turnIndex,
+      isSuddenDeath: false,
+      category: prompt.category,
+      prompt: prompt,
+      yourBase: yourBase,
+      opponentBase: opponentBase,
+      yourPartyBase: yourPartyBase,
+      opponentPartyBase: opponentPartyBase,
+      yourMove: yourMove,
+      opponentMove: opponentMove,
+      yourAnchorAfter: yourMove ?? .moderate,
+      opponentAnchorAfter: opponentMove ?? .moderate,
+      yourDeltaHalfPoints: yourDeltaHalfPoints,
+      opponentDeltaHalfPoints: opponentDeltaHalfPoints,
+      yourTotalHalfPoints: yourTotalHalfPoints,
+      opponentTotalHalfPoints: opponentTotalHalfPoints,
+      yourMoveWasFlipFlop: yourMoveWasFlipFlop,
+      opponentMoveWasFlipFlop: opponentMoveWasFlipFlop,
+      resolutionKind: resolutionKind
+    )
+    let board = MatchBoard(
+      visibleState: state.visibleState(for: .playerOne),
+      rules: .v6Offline,
+      opponentLook: .vultureSenator,
+      opponentName: "Vulture Senator"
+    )
+    return (resolution, board)
+  }
+
+  // MARK: - Phase 1: Fresh-Install Onboarding & Turn 1 Micro-Coach Persistence
+
+  @Test("Fresh install surfaces Quiz callout and Turn 1 coach, then retires both permanently")
+  func freshInstallGuidanceLifecycleAndPersistence() {
+    let store = InMemoryCandidateProfileStore()
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: store,
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .zero
+    )
+
+    // Fresh store: neither quiz nor first turn completed yet
+    #expect(model.hasCompletedQuiz == false)
+    #expect(model.hasCompletedFirstTurn == false)
+
+    // Start match before first ballot -> Turn 1 coach shows in placeholder while activeWheelCue stays nil
+    model.startMatch()
+    #expect(model.activeWheelCue == nil)
+    let coach = model.firstTurnCoachPlaceholder
+    #expect(coach != nil)
+    #expect(coach?.contains("Tap any slice") == true)
+
+    // Focusing a slice before Turn 1 prefixes "Tap again to cast · " and keeps opens/holds guidance
+    let pick = model.availableOptions[0]
+    model.tapPinwheelSlice(pick)
+    #expect(model.firstTurnCoachPlaceholder == nil)
+    #expect(model.activeWheelCue?.hasPrefix("Tap again to cast · ") == true)
+
+    // Casting the first ballot permanently retires Turn 1 coach and persists to store
+    let pulseBefore = model.castConfirmPulseCount
+    model.castFocusedIdeology()
+    #expect(model.hasCompletedFirstTurn == true)
+    #expect(model.castConfirmPulseCount == pulseBefore + 1)
+    #expect(store.loadHasCompletedFirstTurn(accountKey: ProfileAccountKey.guest) == true)
+
+    model.advanceAfterReveal()
+    #expect(model.firstTurnCoachPlaceholder == nil)
+    model.tapPinwheelSlice(model.availableOptions[0])
+    #expect(model.activeWheelCue?.hasPrefix("Tap again to cast · ") == false)
+
+    // Completing the quiz retires the first-launch Quiz callout and persists base profile
+    model.openAlignmentQuiz()
+    for _ in 0..<model.quizQuestions.count {
+      model.selectQuizAnswer(.liberal)
+      model.advanceQuiz()
+    }
+    #expect(model.screen == .quizResult)
+    model.confirmPartySelectionAndFinishQuiz()
+    #expect(model.hasCompletedQuiz == true)
+
+    // Relaunching against the same store keeps both onboarding milestones retired
+    let relaunched = MatchFlowModel(
+      seed: 1926,
+      profileStore: store,
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .zero
+    )
+    #expect(relaunched.hasCompletedQuiz == true)
+    #expect(relaunched.hasCompletedFirstTurn == true)
+
+    // Clearing the store resets both cleanly
+    store.clear(accountKey: ProfileAccountKey.guest)
+    #expect(store.loadHasCompletedFirstTurn(accountKey: ProfileAccountKey.guest) == false)
+    let afterClear = MatchFlowModel(
+      seed: 1926,
+      profileStore: store,
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .zero
+    )
+    #expect(afterClear.hasCompletedQuiz == false)
+    #expect(afterClear.hasCompletedFirstTurn == false)
+  }
+
+  // MARK: - Phase 2: Two-Beat Turn Reveal Choreography, Guards, Badges & Cancellation
+
+  @Test("Decisive turn plays Beat 1 defeated speaker with non-scoring tags, then Beat 2 verdict")
+  func twoBeatDecisiveRevealChoreography() async throws {
+    let gate = SleepGate()
+    let audio = SilentSoundPlayer()
+    let driver = ChoreographyStubDriver()
+    var now = ContinuousClock.now
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: audio,
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .milliseconds(1_050),
+      revealVerdictGuardDuration: .milliseconds(350),
+      revealSleep: { await gate.sleep($0) },
+      nowProvider: { now },
+      driver: driver
+    )
+    let (resolution, board) = makeResolution(
+      yourMove: .radical,
+      opponentMove: .liberal,
+      yourBase: .radical,
+      opponentBase: .liberal,
+      yourPartyBase: .radical,
+      opponentPartyBase: .liberal,
+      yourDeltaHalfPoints: 14,
+      opponentDeltaHalfPoints: -14,
+      yourTotalHalfPoints: 114,
+      opponentTotalHalfPoints: 86,
+      resolutionKind: .standardWin
+    )
+
+    driver.emit(.started(board))
+    driver.emit(.resolved(resolution, board))
+    try await waitForSleepCall(gate, expectedTotal: 1)
+
+    // Beat 1: defeated opponent speaks first, score holds 50/50, and badges carry ZERO fake "+1%" claims
+    #expect(model.isRevealingTurn == true)
+    #expect(model.revealBeat == .openingSpeaker)
+    #expect(model.revealOpeningSpeaker == .opponent)
+    #expect(model.opponentPose == .speaking)
+    #expect(model.playerPose == .smug)
+    #expect(model.opponentShoutCount == 1)
+    #expect(model.playerWinCount == 0)
+    #expect(model.opponentLoseCount == 0)
+    #expect(model.displayYourHalfPoints == 100)
+    #expect(model.displayOpponentHalfPoints == 100)
+    #expect(audio.playedScaleSequences.isEmpty)
+    #expect(model.revealHighlight == .standard)
+    #expect(model.revealBeatFooterTitle == "Rival Takes the Mic")
+
+    let beat1Card = try #require(model.activeRevealSpeechCard)
+    #expect(beat1Card.speaker == .opponent)
+    #expect(beat1Card.isCounterRebuttal == false)
+    #expect(beat1Card.ideologyName == "LIBERAL")
+    #expect(beat1Card.modifierBadges == ["PERSONAL BASE", "PARTY LINE"])
+    #expect(beat1Card.modifierBadges.allSatisfy { !$0.contains("%") })
+
+    // Releasing sleeper #0 auto-advances cleanly into Beat 2 (verdict)
+    await gate.release(token: 0)
+    for _ in 0..<40 where model.revealBeat != .verdict {
+      await Task.yield()
+    }
+
+    #expect(model.revealBeat == .verdict)
+    #expect(model.playerPose == .victorious)
+    #expect(model.opponentPose == .defeated)
+    #expect(model.playerWinCount == 1)
+    #expect(model.opponentLoseCount == 1)
+    #expect(model.displayYourHalfPoints == 114)
+    #expect(model.displayOpponentHalfPoints == 86)
+    #expect(audio.playedScaleSequences.count == 1)
+    #expect(
+      audio.playedScaleSequences.last?.map(\.degree)
+        == BellPitchMapping.correctResultPhrase.map(\.degree)
+    )
+
+    let beat2Card = try #require(model.activeRevealSpeechCard)
+    #expect(beat2Card.speaker == .you)
+    #expect(beat2Card.isCounterRebuttal == true)
+    #expect(beat2Card.verdictRuleBadge == "EXTREME > MAINSTREAM")
+    #expect(beat2Card.deltaBadge == "+7%")
+    #expect(beat2Card.modifierBadges.contains("BASE +1%"))
+    #expect(beat2Card.modifierBadges.contains("PARTY +1%"))
+
+    // Accidental tap intended for REBUT right as Beat 2 arrives (within 350ms) MUST NOT dismiss verdict
+    now += .milliseconds(100)
+    model.advanceAfterReveal()
+    #expect(model.isRevealingTurn == true)
+
+    // Once the 350ms guard passes, advanceAfterReveal() dismisses cleanly
+    now += .milliseconds(260)
+    model.advanceAfterReveal()
+    #expect(model.isRevealingTurn == false)
+  }
+
+  @Test("skipToVerdictBeat interrupts Beat 1 immediately without double-firing Beat 2")
+  func skipToVerdictBeatIsIdempotentAndCancelsPendingTask() async throws {
+    let gate = SleepGate()
+    let audio = SilentSoundPlayer()
+    let driver = ChoreographyStubDriver()
+    var now = ContinuousClock.now
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: audio,
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .milliseconds(1_050),
+      revealVerdictGuardDuration: .milliseconds(350),
+      revealSleep: { await gate.sleep($0) },
+      nowProvider: { now },
+      driver: driver
+    )
+    let (resolution, board) = makeResolution()
+
+    driver.emit(.started(board))
+    driver.emit(.resolved(resolution, board))
+    try await waitForSleepCall(gate, expectedTotal: 1)
+    #expect(model.revealBeat == .openingSpeaker)
+
+    // Manual skip jumps immediately to Beat 2 and arms the accidental double-tap guard
+    model.skipToVerdictBeat()
+    #expect(model.revealBeat == .verdict)
+    #expect(model.playerWinCount == 1)
+    #expect(audio.playedScaleSequences.count == 1)
+
+    // Rapid second tap on the same footer slot within 350ms is guarded
+    now += .milliseconds(150)
+    model.advanceAfterReveal()
+    #expect(model.isRevealingTurn == true)
+
+    // Releasing the cancelled sleep task and calling skip again must NOT double-fire
+    await gate.release(token: 0)
+    for _ in 0..<20 { await Task.yield() }
+    model.skipToVerdictBeat()
+    #expect(model.playerWinCount == 1)
+    #expect(audio.playedScaleSequences.count == 1)
+
+    now += .milliseconds(250)
+    model.advanceAfterReveal()
+    #expect(model.isRevealingTurn == false)
+  }
+
+  @Test("Deadlock opening speaker splits deterministically by (turnIndex + seed) % 2")
+  func deadlockSpeakerOrderIsDeterministic() {
+    let modelEvenSeed = MatchFlowModel(
+      seed: 200,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .zero
+    )
+    let (tieTurn0, _) = makeResolution(
+      turnIndex: 0,
+      yourMove: .moderate,
+      opponentMove: .moderate,
+      yourDeltaHalfPoints: 0,
+      opponentDeltaHalfPoints: 0,
+      yourTotalHalfPoints: 100,
+      opponentTotalHalfPoints: 100,
+      resolutionKind: .deadlock
+    )
+    let (tieTurn1, _) = makeResolution(
+      turnIndex: 1,
+      yourMove: .moderate,
+      opponentMove: .moderate,
+      yourDeltaHalfPoints: 0,
+      opponentDeltaHalfPoints: 0,
+      yourTotalHalfPoints: 100,
+      opponentTotalHalfPoints: 100,
+      resolutionKind: .deadlock
+    )
+    #expect(modelEvenSeed.deterministicOpeningSpeaker(for: tieTurn0) == .you)
+    #expect(modelEvenSeed.deterministicOpeningSpeaker(for: tieTurn1) == .opponent)
+  }
+
+  @Test("Reduce Motion collapses Beat 1 to 0ms both on arrival and mid-beat toggle")
+  func reduceMotionCollapsesOpeningBeat() async throws {
+    let gate = SleepGate()
+    let audio = SilentSoundPlayer()
+    let driver = ChoreographyStubDriver()
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: audio,
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .milliseconds(1_050),
+      revealSleep: { await gate.sleep($0) },
+      driver: driver
+    )
+    let (resolution, board) = makeResolution()
+
+    // Enabling Reduce Motion before reveal jumps directly to Beat 2 with zero sleep calls and zero guard delay
+    model.setReduceMotion(true)
+    driver.emit(.started(board))
+    driver.emit(.resolved(resolution, board))
+    #expect(model.revealBeat == .verdict)
+    #expect(model.playerWinCount == 1)
+    #expect(await gate.totalCalls() == 0)
+    model.advanceAfterReveal()
+    #expect(model.isRevealingTurn == false)
+
+    // Disabling Reduce Motion then toggling it on mid-Beat-1 promotes immediately
+    model.setReduceMotion(false)
+    driver.emit(.resolved(resolution, board))
+    try await waitForSleepCall(gate, expectedTotal: 1)
+    #expect(model.revealBeat == .openingSpeaker)
+    model.setReduceMotion(true)
+    #expect(model.revealBeat == .verdict)
+    #expect(model.playerWinCount == 2)
+  }
+
+  @Test(
+    "All four v9.2/v9.3 triggers, non-contradictory Mirror tags, and band-once Sweep fire cleanly")
+  func v9SignatureReactionTriggersAndHighlights() {
+    let driver = ChoreographyStubDriver()
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .zero,
+      driver: driver
+    )
+
+    // 1. Flip-Flop + Conviction Clash
+    let (clashTurn, board1) = makeResolution(
+      yourMove: .radical,
+      opponentMove: .reactionary,
+      yourDeltaHalfPoints: 12,
+      opponentDeltaHalfPoints: -12,
+      yourTotalHalfPoints: 112,
+      opponentTotalHalfPoints: 88,
+      yourMoveWasFlipFlop: true,
+      opponentMoveWasFlipFlop: false,
+      resolutionKind: .convictionClash
+    )
+    driver.emit(.started(board1))
+    driver.emit(.resolved(clashTurn, board1))
+    #expect(model.playerFlipFlopCount == 1)
+    #expect(model.opponentFlipFlopCount == 0)
+    #expect(model.playerClashCount == 1)
+    #expect(model.opponentClashCount == 1)
+    #expect(model.revealExtraStingerTitle == "CONVICTION CLASH DECIDED")
+    // band-once: EXTRA! stinger already shows Conviction Clash visually; VoiceOver keeps it on the clipping
+    #expect(model.activeRevealSpeechCard?.verdictRuleBadge == nil)
+    #expect(model.activeRevealSpeechCard?.accessibilityRuleSummary == "Conviction Clash")
+    #expect(model.activeRevealSpeechCard?.modifierBadges.contains("FLIP-FLOP -1%") == true)
+
+    // 2. Authentic Mirror (+1%): descriptive tags ONLY + band-once (ribbon owns visual headline, VoiceOver keeps it)
+    let (mirrorTurn, board2) = makeResolution(
+      turnIndex: 1,
+      yourMove: .liberal,
+      opponentMove: .liberal,
+      yourBase: .liberal,
+      opponentBase: .conservative,
+      yourPartyBase: .liberal,
+      opponentPartyBase: .conservative,
+      yourDeltaHalfPoints: 2,
+      opponentDeltaHalfPoints: -2,
+      yourTotalHalfPoints: 114,
+      opponentTotalHalfPoints: 86,
+      resolutionKind: .authenticMirror
+    )
+    driver.emit(.resolved(mirrorTurn, board2))
+    #expect(model.playerAuthenticMirrorCount == 1)
+    #expect(model.opponentAuthenticMirrorCount == 0)
+    #expect(model.revealHighlight == .authenticMirror)
+    #expect(model.activeRevealSpeechCard?.verdictRuleBadge == nil)
+    #expect(model.activeRevealSpeechCard?.accessibilityRuleSummary == "Authentic Mirror +1%")
+    #expect(model.activeRevealSpeechCard?.deltaBadge == "+1%")
+    #expect(model.activeRevealSpeechCard?.modifierBadges == ["PERSONAL BASE", "PARTY LINE"])
+
+    // 3. 100% Poll Sweep: RevealSurrealOverlay owns "EXTRA! 100% SWEEP" solely (band-once -> nil stinger!)
+    let (sweepTurn, board3) = makeResolution(
+      turnIndex: 8,
+      yourMove: .radical,
+      opponentMove: .liberal,
+      yourDeltaHalfPoints: 14,
+      opponentDeltaHalfPoints: -14,
+      yourTotalHalfPoints: 200,
+      opponentTotalHalfPoints: 0,
+      resolutionKind: .standardWin
+    )
+    driver.emit(.resolved(sweepTurn, board3))
+    #expect(model.playerPollSweepCount == 1)
+    #expect(model.revealHighlight == .pollSweep)
+    #expect(model.revealExtraStingerTitle == nil)
+    #expect(model.playerScoreText == "100%")
+    #expect(model.opponentScoreText == "0%")
+
+    // 4. Mathematical Knockout (non-sweep) surfaces the single EXTRA! stinger cleanly
+    let (koTurn, board4) = makeResolution(
+      turnIndex: 12,
+      yourMove: .radical,
+      opponentMove: .liberal,
+      yourDeltaHalfPoints: 14,
+      opponentDeltaHalfPoints: -14,
+      yourTotalHalfPoints: 160,
+      opponentTotalHalfPoints: 40,
+      resolutionKind: .standardWin
+    )
+    driver.emit(.resolved(koTurn, board4))
+    #expect(model.revealHighlight == .standard)
+    #expect(model.revealExtraStingerTitle == "EXTRA! MATHEMATICAL KNOCKOUT")
+  }
+
+  @Test("Stale Beat 1 timer from an earlier turn cannot prematurely end a later turn's Beat 1")
+  func staleBeat1TimerCannotCutNextTurnShort() async throws {
+    let gate = SleepGate()
+    let audio = SilentSoundPlayer()
+    let driver = ChoreographyStubDriver()
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: audio,
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .milliseconds(1_050),
+      revealVerdictGuardDuration: .zero,
+      revealSleep: { await gate.sleep($0) },
+      driver: driver
+    )
+    let (turn0, board0) = makeResolution(turnIndex: 0)
+    let (turn1, board1) = makeResolution(turnIndex: 1)
+
+    // Turn 0 enters Beat 1 -> sleeper token 0 pending
+    driver.emit(.started(board0))
+    driver.emit(.resolved(turn0, board0))
+    try await waitForSleepCall(gate, expectedTotal: 1)
+    #expect(model.revealBeat == .openingSpeaker)
+
+    // Advance straight past Turn 0 while sleeper 0 was pending, then resolve Turn 1 -> sleeper token 1 pending
+    model.advanceAfterReveal()
+    driver.emit(.resolved(turn1, board1))
+    try await waitForSleepCall(gate, expectedTotal: 2)
+    #expect(model.revealBeat == .openingSpeaker)
+    #expect(model.lastResolution?.turnIndex == 1)
+    #expect(model.playerWinCount == 0)
+
+    // Releasing ONLY stale sleeper 0 must NOT advance Turn 1 out of Beat 1
+    await gate.release(token: 0)
+    for _ in 0..<20 { await Task.yield() }
+    #expect(model.revealBeat == .openingSpeaker)
+    #expect(model.playerWinCount == 0)
+    #expect(audio.playedScaleSequences.isEmpty)
+
+    // Now releasing sleeper 1 advances Turn 1 cleanly into Beat 2
+    await gate.release(token: 1)
+    for _ in 0..<40 where model.revealBeat != .verdict {
+      await Task.yield()
+    }
+    #expect(model.revealBeat == .verdict)
+    #expect(model.playerWinCount == 1)
+    #expect(audio.playedScaleSequences.count == 1)
+  }
+
+  @Test("Sync, leave, returnToHome, and finished mid-Beat-1 obey cancellation & presentation rules")
+  func beat1CancellationHygieneAcrossAllExits() async throws {
+    let gate = SleepGate()
+    let audio = SilentSoundPlayer()
+    let driver = ChoreographyStubDriver()
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: audio,
+      focusGuardDuration: .zero,
+      revealOpeningBeatDuration: .milliseconds(1_050),
+      revealVerdictGuardDuration: .zero,
+      revealSleep: { await gate.sleep($0) },
+      driver: driver
+    )
+    let (resolution, board) = makeResolution()
+
+    // Case A: `.synced` mid-Beat-1 cancels pending Beat 2
+    driver.emit(.started(board))
+    driver.emit(.resolved(resolution, board))
+    try await waitForSleepCall(gate, expectedTotal: 1)
+    driver.emit(.synced(board))
+    await gate.release(token: 0)
+    for _ in 0..<15 { await Task.yield() }
+    #expect(model.isRevealingTurn == false)
+    #expect(model.playerWinCount == 0)
+    #expect(audio.playedScaleSequences.isEmpty)
+
+    // Case B: `leavePracticeMatch()` mid-Beat-1 cancels pending Beat 2
+    driver.emit(.resolved(resolution, board))
+    try await waitForSleepCall(gate, expectedTotal: 2)
+    model.leavePracticeMatch()
+    await gate.release(token: 1)
+    for _ in 0..<15 { await Task.yield() }
+    #expect(model.screen == .home)
+    #expect(model.playerWinCount == 0)
+    #expect(audio.playedScaleSequences.isEmpty)
+
+    // Case C: `returnToHome()` mid-Beat-1 cancels pending Beat 2
+    driver.emit(.started(board))
+    driver.emit(.resolved(resolution, board))
+    try await waitForSleepCall(gate, expectedTotal: 3)
+    model.returnToHome()
+    await gate.release(token: 2)
+    for _ in 0..<15 { await Task.yield() }
+    #expect(model.screen == .home)
+    #expect(model.playerWinCount == 0)
+    #expect(audio.playedScaleSequences.isEmpty)
+
+    // Case D: `.finished` arriving mid-Beat-1 keeps reveal on screen until Beat 2 + advanceAfterReveal()
+    driver.emit(.started(board))
+    driver.emit(.resolved(resolution, board))
+    try await waitForSleepCall(gate, expectedTotal: 4)
+    driver.emit(
+      .finished(
+        MatchEnding(
+          outcome: .youWon,
+          endReason: .completed,
+          yourTotalHalfPoints: 114,
+          opponentTotalHalfPoints: 86
+        )
+      )
+    )
+    #expect(model.screen == .debate)
+    #expect(model.revealBeat == .openingSpeaker)
+    model.skipToVerdictBeat()
+    #expect(model.revealBeat == .verdict)
+    #expect(model.advanceButtonTitle == "Results")
+    model.advanceAfterReveal()
+    #expect(model.screen == .result)
+    #expect(model.playerWinCount == 1)
+  }
+
+  // MARK: - Phase 3: Programmatic WCAG AAA Contrast Across All 3 Chromes & All 8 Parties
+
+  @Test(
+    "GazetteClippingCard, Extra Stinger, Horseshoe Help, and all 8 party pigments stay WCAG AAA")
+  func newBroadsheetSurfacesMeetStrictAAAContrast() {
+    let chromes: [StageLook] = [
+      StageLook(
+        themeId: StageCatalog.standardBroadsheetId, chromeId: StageCatalog.fineCottonChromeId),
+      StageLook(
+        themeId: StageCatalog.parlorEmeraldId, chromeId: StageCatalog.parchmentGildedChromeId),
+      StageLook(
+        themeId: StageCatalog.midnightGrandOperaId, chromeId: StageCatalog.velvetPlaybillChromeId),
+    ]
+
+    for look in chromes {
+      let theme = SurrealpolitikTheme.resolve(for: look)
+      let extraContrast = contrastRatio(theme.palette.inkOnDark, theme.palette.hudEspresso)
+      #expect(
+        extraContrast >= 7.0,
+        "BroadsheetExtraStingerBanner contrast \(extraContrast) fell below AAA on \(look.chromeId)"
+      )
+
+      let helpTitleContrast = contrastRatio(theme.palette.inkPrimary, theme.palette.vellumSheet)
+      #expect(
+        helpTitleContrast >= 7.0,
+        "Horseshoe tier node primary contrast \(helpTitleContrast) fell below AAA on \(look.chromeId)"
+      )
+
+      let helpSecondaryContrast = contrastRatio(
+        theme.palette.inkSecondary, theme.palette.vellumSheet)
+      #expect(
+        helpSecondaryContrast >= 7.0,
+        "Horseshoe tier node secondary contrast \(helpSecondaryContrast) fell below AAA on \(look.chromeId)"
+      )
+    }
+
+    // GazetteClippingCard always renders dark archival inks & daylight party pigments on archivalLinen
+    let paper = DebateCurtainPalette.archivalLinen
+    #expect(contrastRatio(paper.inkPrimary, paper.fabricBase) >= 10.0)
+    #expect(contrastRatio(paper.inkSecondary, paper.fabricBase) >= 7.0)
+    #expect(contrastRatio(paper.inkError, paper.fabricBase) >= 7.0)
+    #expect(contrastRatio(paper.inkOrnament, paper.fabricBase) >= 7.0)
+
+    for party in PoliticalPartyCatalog.all {
+      let daylight = PartyColorPalette.resolveMatchup(
+        yourPartyId: party.id,
+        opponentPartyId: party.id,
+        isDarkChrome: false,
+        isDarkDial: false
+      )
+      for pigment in [daylight.you.fill, daylight.opponent.fill] {
+        // Delta badge text (#FAF7F0 archival highlight) on party fill stays WCAG AAA (>= 7.0:1)
+        let badgeContrast = contrastRatio(paper.fabricHighlight, pigment)
+        #expect(
+          badgeContrast >= 7.0,
+          "Clipping delta badge contrast \(badgeContrast) fell below AAA for party \(party.id)"
+        )
+        // Accent stripe / icon on archival paper stays bold and legible (>= 5.5:1)
+        let accentOnPaper = contrastRatio(pigment, paper.fabricBase)
+        #expect(
+          accentOnPaper >= 5.5,
+          "Clipping party accent contrast \(accentOnPaper) too faint for party \(party.id)"
+        )
+      }
+    }
+  }
+
+  private func contrastRatio(_ lhs: Color, _ rhs: Color) -> Double {
+    let l1 = relativeLuminance(lhs)
+    let l2 = relativeLuminance(rhs)
+    let lighter = max(l1, l2)
+    let darker = min(l1, l2)
+    return (lighter + 0.05) / (darker + 0.05)
+  }
+
+  private func relativeLuminance(_ color: Color) -> Double {
+    var r: CGFloat = 0
+    var g: CGFloat = 0
+    var b: CGFloat = 0
+    var a: CGFloat = 0
+    UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+    func linearize(_ channel: CGFloat) -> Double {
+      let c = Double(channel)
+      return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b)
+  }
+}
+
+@MainActor
+private final class ChoreographyStubDriver: MatchDriving {
+  private var onUpdate: (@MainActor (MatchUpdate) -> Void)?
+
+  func attach(_ onUpdate: @escaping @MainActor (MatchUpdate) -> Void) {
+    self.onUpdate = onUpdate
+  }
+
+  func begin(_ request: MatchRequest) {}
+  func submit(turnIndex: Int, ideology: Ideology) {}
+  func leave() {}
+
+  func emit(_ update: MatchUpdate) {
+    onUpdate?(update)
+  }
+}

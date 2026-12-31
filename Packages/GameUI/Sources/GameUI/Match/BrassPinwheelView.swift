@@ -25,12 +25,15 @@ public struct BrassPinwheelView: View {
   public let isEnabled: Bool
   public let rivalAccentFill: Color?
   public let rivalWheelInk: Color?
+  public let castConfirmPulseCount: Int
   public let onTapSlice: (Ideology) -> Void
   public let onTapCast: () -> Void
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var shutterRotationDegrees: Double
+  @State private var isCastPulseVisible: Bool = false
+  @State private var castPulseTask: Task<Void, Never>?
 
   public init(
     anchor: Ideology,
@@ -47,6 +50,7 @@ public struct BrassPinwheelView: View {
     isEnabled: Bool = true,
     rivalAccentFill: Color? = nil,
     rivalWheelInk: Color? = nil,
+    castConfirmPulseCount: Int = 0,
     onTapSlice: @escaping (Ideology) -> Void,
     onTapCast: @escaping () -> Void
   ) {
@@ -64,6 +68,7 @@ public struct BrassPinwheelView: View {
     self.isEnabled = isEnabled
     self.rivalAccentFill = rivalAccentFill
     self.rivalWheelInk = rivalWheelInk
+    self.castConfirmPulseCount = castConfirmPulseCount
     self.onTapSlice = onTapSlice
     self.onTapCast = onTapCast
     _shutterRotationDegrees = State(initialValue: Self.fixedCompassDegrees(for: anchor))
@@ -391,9 +396,43 @@ public struct BrassPinwheelView: View {
         wedgeCentroidButton(for: slot, radius: radius)
           .offset(y: centerYOffset)
       }
+
+      // 5. Tactile rubber-stamp ink confirmation ring emitted when the wheel stays visible after a
+      // live ballot cast (online lock-in while awaiting rival; offline practice resolves directly
+      // into Reveal without delaying input). Skipped in Reduce Motion; driven via `.onChange` so
+      // recreating the wheel on later turns never replays a stale ring.
+      if !reduceMotion && isCastPulseVisible {
+        Circle()
+          .stroke(theme.palette.brassGoldBright.opacity(0.78), lineWidth: 2.5)
+          .frame(width: diameter + 10, height: diameter + 10)
+          .scaleEffect(1.06)
+          .offset(y: centerYOffset)
+          .transition(.opacity.combined(with: .scale(scale: 0.96)))
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
     }
     .frame(width: diameter + sidePad * 2, height: diameter + topPad + bottomPad)
     .dynamicTypeSize(...DynamicTypeSize.large)
+    .onChange(of: castConfirmPulseCount) { oldCount, newCount in
+      guard newCount > oldCount, !reduceMotion else { return }
+      castPulseTask?.cancel()
+      withAnimation(.easeOut(duration: 0.14)) {
+        isCastPulseVisible = true
+      }
+      castPulseTask = Task {
+        try? await Task.sleep(for: .milliseconds(160))
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeOut(duration: 0.14)) {
+          isCastPulseVisible = false
+        }
+      }
+    }
+    .onDisappear {
+      castPulseTask?.cancel()
+      castPulseTask = nil
+      isCastPulseVisible = false
+    }
     .onChange(of: anchor) { _, newAnchor in
       let target = Self.fixedCompassDegrees(for: newAnchor)
       let delta = Self.shortestSignedDelta(from: shutterRotationDegrees, to: target)

@@ -19,194 +19,396 @@ public struct DebatePrompt: Codable, Hashable, Sendable, Identifiable {
 
 public enum DebatePrompts {
   public static let all: [DebatePrompt] = [
-    // MARK: - Monetary Surrealism
+    // MARK: - Taxes & Currency (monetarySurrealism)
     DebatePrompt(
       id: "gold-standard-butter",
       category: .monetarySurrealism,
-      headline: "Pegging Currency to Salted Butter",
-      detail: "Economists split over whether churns can back the treasury."
+      headline: "Should we ditch gold and back the treasury with salted butter?",
+      detail: "Dairy barons cheer inflation-proof churns while central bankers faint."
     ),
     DebatePrompt(
       id: "mustard-tariff",
       category: .monetarySurrealism,
-      headline: "Tariff on Imported Mustaches",
-      detail: "Domestic waxers warn of a surrealist surplus at the docks."
+      headline: "Will you slap a luxury excise tax on imported mustache wax?",
+      detail: "Domestic waxers demand protection while dandies threaten tax revolts."
     ),
     DebatePrompt(
       id: "calendar-reform",
       category: .monetarySurrealism,
-      headline: "The Thirteen-Month Compromise",
-      detail: "Adding an extra Thursday in November to balance the municipal ledger."
+      headline: "Should parliament add a thirteenth tax month to plug the deficit?",
+      detail: "An extra November payday fills the treasury if voters do not riot."
     ),
     DebatePrompt(
       id: "banknote-perfume",
       category: .monetarySurrealism,
-      headline: "Scenting Banknotes with Lavender",
-      detail: "Central bankers insist aromatic bills deter counterfeit laundries."
+      headline: "Will you print lavender banknotes to curb tax-dodging cash?",
+      detail: "Treasury agents swear perfumed bills expose hidden parlor mattresses."
     ),
     DebatePrompt(
       id: "debt-balloon-bond",
       category: .monetarySurrealism,
-      headline: "Floating Municipal Debt on Dirigibles",
-      detail: "Creditors must climb rope ladders to collect quarterly interest."
+      headline: "Should municipal debt float on zeppelins out of creditors' reach?",
+      detail: "Bondholders must climb rope ladders just to collect quarterly interest."
     ),
     DebatePrompt(
       id: "triangular-coins",
       category: .monetarySurrealism,
-      headline: "Minting Triangular Coins for Clumsy Pockets",
-      detail: "Tailors warn sharp change shreds waistcoats faster than inflation."
+      headline: "Will you mint razor-edged triangular coins to punish hoarding?",
+      detail: "Treasury hawks claim pocket-shredding change forces brisk spending."
+    ),
+    DebatePrompt(
+      id: "accordion-interest-rates",
+      category: .monetarySurrealism,
+      headline: "Should central bank rates expand and shrink by brass accordion?",
+      detail: "Bankers want credit squeezed to a waltz while borrowers gasp for air."
+    ),
+    DebatePrompt(
+      id: "velvet-tax-receipts",
+      category: .monetarySurrealism,
+      headline: "Will you print tax receipts on edible licorice to simplify audits?",
+      detail: "Tycoons keep eating their deductions before inspectors reach the desk."
+    ),
+    DebatePrompt(
+      id: "monogrammed-nickel",
+      category: .monetarySurrealism,
+      headline: "Should every nickel carry a winking mayor to discourage thrift?",
+      detail: "Mint bosses claim blinking coins shame misers into spending more."
     ),
 
-    // MARK: - Impossible Transit
+    // MARK: - Labor & Infrastructure (impossibleTransit)
     DebatePrompt(
       id: "clockwork-tram",
       category: .impossibleTransit,
-      headline: "The Clockwork Tramway Strike",
-      detail: "Automaton conductors demand Tuesdays off for existential maintenance."
+      headline: "Should clockwork tram conductors win Tuesdays off at full wages?",
+      detail: "Automaton unions threaten a rail strike over existential maintenance."
     ),
     DebatePrompt(
       id: "zeppelins-over-opera",
       category: .impossibleTransit,
-      headline: "Midnight Zeppelin Berths",
-      detail: "Should dirigibles moor to the municipal opera spire after curfew?"
+      headline: "Will you let private cargo zeppelins dock on the opera spire?",
+      detail: "Shipping magnates want midnight freight lanes right over public seats."
     ),
     DebatePrompt(
       id: "umbrella-licensing",
       category: .impossibleTransit,
-      headline: "Compulsory Umbrella Signals",
-      detail: "Pedestrians must indicate left turns with brass ferrule taps."
+      headline: "Should commuters pass a brass umbrella turn-signal license exam?",
+      detail: "Sidewalk congestion sparks a row over transit rules vs free passage."
     ),
     DebatePrompt(
       id: "pneumatic-commuter",
       category: .impossibleTransit,
-      headline: "Pneumatic Tubes for Suburban Commuters",
-      detail: "Velvet-lined capsules promise three-minute arrivals and mild vertigo."
+      headline: "Will you replace public buses with high-speed pneumatic tubes?",
+      detail: "Velvet commuter capsules promise three-minute shifts and mild vertigo."
     ),
     DebatePrompt(
       id: "escalator-ferry",
       category: .impossibleTransit,
-      headline: "Staircase Ferries Across the Harbor",
-      detail: "Engineers propose an endless oak escalator spanning the foggy narrows."
+      headline: "Should a city-owned oak escalator replace private harbor ferries?",
+      detail: "Dock unions back the endless steps while ferry owners cry socialism."
     ),
     DebatePrompt(
       id: "velvet-trampoline-boulevard",
       category: .impossibleTransit,
-      headline: "Paving Boulevards in Velvet Trampolines",
-      detail: "Commuters bounce to work while hatmakers report record wind damage."
+      headline: "Will you pave Grand Boulevard in springs to cut commute hours?",
+      detail: "Workers bounce to factories faster while hatmakers bill the city."
+    ),
+    DebatePrompt(
+      id: "swan-boat-subway",
+      category: .impossibleTransit,
+      headline: "Should flooded subway tunnels hire unionized swan-boat paddlers?",
+      detail: "Transit chiefs promise scenic public jobs and only slightly damp spats."
+    ),
+    DebatePrompt(
+      id: "stilt-express-lane",
+      category: .impossibleTransit,
+      headline: "Will you carve an express avenue lane for guild workers on stilts?",
+      detail: "Stilt unions argue elevated strides beat millionaire motorcades."
+    ),
+    DebatePrompt(
+      id: "accordion-drawbridge",
+      category: .impossibleTransit,
+      headline: "Should the harbor bridge fold like a concertina for cargo barges?",
+      detail: "Public engineers vow musical crossings while commuters fume in line."
     ),
 
-    // MARK: - Public Spectacle
+    // MARK: - Speech & Culture (publicSpectacle)
     DebatePrompt(
       id: "gaslamp-curfew",
       category: .publicSpectacle,
-      headline: "Dimming the Boulevard Gaslamps",
-      detail: "Poets petition for twilight; merchants demand full wattage."
+      headline: "Will you dim street gaslamps for poets or keep full glare?",
+      detail: "Bohemian salons petition for twilight while merchants demand bright signs."
     ),
     DebatePrompt(
       id: "monocle-subsidy",
       category: .publicSpectacle,
-      headline: "Universal Monocle Endowment",
-      detail: "Critics argue one-eyed clarity leaves half the electorate squinting."
+      headline: "Should taxpayers fund a free brass monocle for every citizen?",
+      detail: "Critics warn one-eyed civic subsidies leave half the public squinting."
     ),
     DebatePrompt(
       id: "dream-zoning",
       category: .publicSpectacle,
-      headline: "Municipal Zoning for Daydreams",
-      detail: "Industrialists want surrealist reveries confined to the harbor ward."
+      headline: "Will you confine avant-garde daydreaming to the harbor ward?",
+      detail: "Censors want surrealist reveries zoned out of respectable boulevards."
     ),
     DebatePrompt(
       id: "orchestra-foghorns",
       category: .publicSpectacle,
-      headline: "Tuning Harbor Foghorns to C Minor",
-      detail: "Conservatory directors demand shipping lanes harmonize at dusk."
+      headline: "Should port foghorns tune to C minor under a cultural mandate?",
+      detail: "Conservatory chiefs demand artistic shipping lanes at public expense."
     ),
     DebatePrompt(
       id: "statue-rotation",
       category: .publicSpectacle,
-      headline: "Rotating Civic Statues by Lottery",
-      detail: "Bronze dignitaries would face a new avenue every Tuesday morning."
+      headline: "Will you spin civic bronze statues by weekly public lottery?",
+      detail: "Heritage leagues gasp as monuments face a new ward every Tuesday."
     ),
     DebatePrompt(
       id: "kazoo-sneeze-fanfare",
       category: .publicSpectacle,
-      headline: "Mandatory Kazoo Fanfares Before Sneezes",
-      detail: "Etiquette guilds insist brass warning trills protect theater acoustics."
+      headline: "Should theater bylaws require a kazoo warning before sneezing?",
+      detail: "Decorum censors insist brass trills defend refined opera culture."
+    ),
+    DebatePrompt(
+      id: "confetti-street-sweeping",
+      category: .publicSpectacle,
+      headline: "Will you fund brass confetti cannons for every civic parade?",
+      detail: "Festival boards cheer public spectacle while taxpayers sweep the curb."
+    ),
+    DebatePrompt(
+      id: "echo-licensing",
+      category: .publicSpectacle,
+      headline: "Should city censors license every loud plaza speech and echo?",
+      detail: "Acoustic wardens want unpaid soapbox reverberations capped at two."
+    ),
+    DebatePrompt(
+      id: "megaphone-quiet-hour",
+      category: .publicSpectacle,
+      headline: "Will you enforce civic quiet hours by brass megaphone chorus?",
+      detail: "Cultural heralds plan to shout state lullabies from every clocktower."
     ),
 
-    // MARK: - Parlor Bureaucracy
+    // MARK: - Power & Courts (parlorBureaucracy)
     DebatePrompt(
       id: "telegraph-censorship",
       category: .parlorBureaucracy,
-      headline: "The Metaphorical Telegraph Act",
-      detail: "Regulators propose taxing adverbs sent across provincial wires."
+      headline: "Will you let courts tax dramatic adverbs wired by telegraph?",
+      detail: "Magistrates want seditious modifiers billed across provincial wires."
     ),
     DebatePrompt(
       id: "phantom-census",
       category: .parlorBureaucracy,
-      headline: "Counting Mirrors in the Census",
-      detail: "Reflected citizens threaten to double representation in parlor districts."
+      headline: "Should parlor mirrors count as extra voters in gerrymandered wards?",
+      detail: "Reflected aristocrats threaten to double wealthy districts' seats."
     ),
     DebatePrompt(
       id: "espresso-ration",
       category: .parlorBureaucracy,
-      headline: "Parliamentary Espresso Ration",
-      detail: "Filibusters now run on steam pressure rather than constitutional law."
+      headline: "Will you ration senate espresso to break marathon filibusters?",
+      detail: "Floor obstruction now runs on steam pressure instead of law."
     ),
     DebatePrompt(
       id: "phonograph-ballot",
       category: .parlorBureaucracy,
-      headline: "Wax Cylinder Ballots",
-      detail: "Voters may sing their preferences into the brass horn at noon."
+      headline: "Should voters sing their ballots into a public brass phonograph?",
+      detail: "Ballot reformers clash with privacy hawks over vocal voting horns."
     ),
     DebatePrompt(
       id: "pigeon-post",
       category: .parlorBureaucracy,
-      headline: "Abolishing the Pigeon Ministry",
-      detail: "Carrier birds insist on diplomatic immunity for rooftop dispatches."
+      headline: "Will you abolish the Pigeon Ministry or grant birds immunity?",
+      detail: "Carrier birds claim executive privilege over rooftop state cables."
     ),
     DebatePrompt(
       id: "tuba-sigh-tax",
       category: .parlorBureaucracy,
-      headline: "Taxing Sighs Louder Than a Brass Tuba",
-      detail: "Clerks carry acoustic horns to bill melodramatic floor speeches."
+      headline: "Should parliamentary clerks fine floor sighs louder than a tuba?",
+      detail: "Chamber whips carry acoustic horns to silence opposition speeches."
+    ),
+    DebatePrompt(
+      id: "wax-seal-weight-limit",
+      category: .parlorBureaucracy,
+      headline: "Should courts cap ministerial wax seals to curb red-tape bloat?",
+      detail: "Couriers nurse sprained wrists under brick-sized judicial stamps."
+    ),
+    DebatePrompt(
+      id: "teacup-quorum",
+      category: .parlorBureaucracy,
+      headline: "Will you let empty teacups count toward legislative quorum?",
+      detail: "Party whips insist warm saucers prove absent deputies still voted."
+    ),
+    DebatePrompt(
+      id: "stovepipe-filing-cabinet",
+      category: .parlorBureaucracy,
+      headline: "Should bureaucrats hide public charters inside tall stovepipe hats?",
+      detail: "Watchdogs demand open archives instead of wearable state secrets."
     ),
 
-    // MARK: - Celestial Customs
+    // MARK: - Borders & Empire (celestialCustoms)
     DebatePrompt(
       id: "eclipse-toll",
       category: .celestialCustoms,
-      headline: "Levying a Toll on Solar Eclipses",
-      detail: "Customs officers want smoked-glass stamps sold before totality."
+      headline: "Will you charge a border customs stamp to watch the eclipse?",
+      detail: "Port wardens want smoked-glass duties collected before totality."
     ),
     DebatePrompt(
       id: "moonlight-excise",
       category: .celestialCustoms,
-      headline: "Excise Duty on Imported Moonlight",
-      detail: "Rooftop astronomers accuse the port authority of taxing silver beams."
+      headline: "Should harbor customs levy a tariff on imported foreign moonlight?",
+      detail: "Protectionists want silver beams taxed like rival clockwork cargo."
     ),
     DebatePrompt(
       id: "comet-quarantine",
       category: .celestialCustoms,
-      headline: "Fourteen-Day Comet Quarantine",
-      detail: "Health inspectors fear trailing stardust encourages eccentric waltzes."
+      headline: "Will you quarantine passing comets fourteen days at the border?",
+      detail: "Customs hawks fear foreign stardust spreads unpatriotic waltzes."
     ),
     DebatePrompt(
       id: "cloud-anchorage",
       category: .celestialCustoms,
-      headline: "Harbor Fees for Low-Hanging Clouds",
-      detail: "Cumulus formations lingering past noon must file a coastal manifest."
+      headline: "Should foreign harbor clouds pay coastal anchorage tariffs?",
+      detail: "Border guards insist drifting cumulus must file a port manifest."
     ),
     DebatePrompt(
       id: "aurora-permit",
       category: .celestialCustoms,
-      headline: "Licensing Nocturnal Aurora Displays",
-      detail: "Northern skies may shimmer only with a countersigned municipal ribbon."
+      headline: "Will northern auroras need a stamped customs entry ribbon?",
+      detail: "Sovereignty hawks demand foreign skies clear passport inspection."
     ),
     DebatePrompt(
       id: "shooting-star-deposit",
       category: .celestialCustoms,
-      headline: "Refundable Deposits on Falling Stars",
-      detail: "Wishing committees demand brass receipts before granting rooftop wishes."
+      headline: "Should citizens post a customs bond before wishing on meteors?",
+      detail: "Imperial auditors claim cross-border wishes dodge harbor duties."
+    ),
+    DebatePrompt(
+      id: "thunder-import-duty",
+      category: .celestialCustoms,
+      headline: "Should foreign thunderclaps pay a steep acoustic border tariff?",
+      detail: "Customs officers want imported storms weighed by brass barometer."
+    ),
+    DebatePrompt(
+      id: "rainbow-right-of-way",
+      category: .celestialCustoms,
+      headline: "Will you auction imperial charter flags across harbor rainbows?",
+      detail: "Trade syndicates bid for violet arches while neutral ships protest."
+    ),
+    DebatePrompt(
+      id: "fog-bottling-monopoly",
+      category: .celestialCustoms,
+      headline: "Should the customs house monopolize exported midnight fog?",
+      detail: "Harbor smugglers already ship untaxed mist to rival capitals."
+    ),
+
+    // MARK: - Land & Industry
+    DebatePrompt(
+      id: "coal-smog-tax",
+      category: .landAndIndustry,
+      headline: "Will you bill iron foundries for every black cloud over the docks?",
+      detail: "Smokestack soot ruins tenement washdays while mill shares hit highs."
+    ),
+    DebatePrompt(
+      id: "royal-park-copper",
+      category: .landAndIndustry,
+      headline: "Should copper prospectors tunnel beneath the Grand Elm Promenade?",
+      detail: "Mining trusts dangle treasury gold to sink shafts under picnic lawns."
+    ),
+    DebatePrompt(
+      id: "child-hat-press",
+      category: .landAndIndustry,
+      headline: "Will you raid felt-hat mills running midnight shifts for youths?",
+      detail: "Haberdashery bosses warn age bans will double the price of derbies."
+    ),
+    DebatePrompt(
+      id: "river-dye-dump",
+      category: .landAndIndustry,
+      headline: "Should textile mills pay fines for dyeing the river magenta?",
+      detail: "Harbor fish now glow fuchsia while dyehouses claim boom-year growth."
+    ),
+    DebatePrompt(
+      id: "rail-land-grab",
+      category: .landAndIndustry,
+      headline: "Will you seize private orchards for a gilded express railway?",
+      detail: "Rail barons demand eminent domain straight through small farms."
+    ),
+    DebatePrompt(
+      id: "timber-clearcut",
+      category: .landAndIndustry,
+      headline: "Should lumber syndicates clear-cut the watershed for parlor oak?",
+      detail: "Logging chiefs promise cheap parquet while hill towns fear mudslides."
+    ),
+    DebatePrompt(
+      id: "factory-boiler-valve",
+      category: .landAndIndustry,
+      headline: "Will you mandate surprise safety inspections on factory boilers?",
+      detail: "Boiler explosions rattle the wharf while owners call inspectors meddling."
+    ),
+    DebatePrompt(
+      id: "oil-derrick-plaza",
+      category: .landAndIndustry,
+      headline: "Should wildcatters drill a brass oil derrick in Opera Plaza?",
+      detail: "Geologists swear crude lies beneath the fountain and symphony hall."
+    ),
+    DebatePrompt(
+      id: "mineral-monopoly",
+      category: .landAndIndustry,
+      headline: "Will you break up the steel cartel fixing girders and bridge rivets?",
+      detail: "One trust controls every foundry from the dockyard to the spire."
+    ),
+
+    // MARK: - Health & Welfare
+    DebatePrompt(
+      id: "snake-oil-hospitals",
+      category: .healthAndWelfare,
+      headline: "Will you replace glowing elixir peddlers with free ward clinics?",
+      detail: "Patients buy radium syrup because private infirmaries charge a fortune."
+    ),
+    DebatePrompt(
+      id: "apprentice-debt-wipe",
+      category: .healthAndWelfare,
+      headline: "Should parliament wipe out predatory guild-school loan ledgers?",
+      detail: "Young draftsmen spend a decade paying compound interest to lenders."
+    ),
+    DebatePrompt(
+      id: "estate-tax-pensions",
+      category: .healthAndWelfare,
+      headline: "Will you tax mansion heirlooms to guarantee dockworker pensions?",
+      detail: "Retired stevedores face poorhouses while grand estates pass untaxed."
+    ),
+    DebatePrompt(
+      id: "milk-adulteration",
+      category: .healthAndWelfare,
+      headline: "Should city chemists jail dairies that water milk with chalk?",
+      detail: "Tenement nurseries demand pure milk inspections at every creamery."
+    ),
+    DebatePrompt(
+      id: "orphan-workhouse",
+      category: .healthAndWelfare,
+      headline: "Will you close harsh workhouses in favor of public family stipends?",
+      detail: "Reformers call workhouses cruel while hawks fear idle parlors."
+    ),
+    DebatePrompt(
+      id: "rent-strike-freeze",
+      category: .healthAndWelfare,
+      headline: "Should parliament cap tenement rents during winter coal shortages?",
+      detail: "Landlords double leases as frost creeps up the brick stairwells."
+    ),
+    DebatePrompt(
+      id: "asylum-reform",
+      category: .healthAndWelfare,
+      headline: "Will you replace locked charity wards with funded neighborhood care?",
+      detail: "Doctors beg for modern clinics instead of Dickensian stone halls."
+    ),
+    DebatePrompt(
+      id: "soup-kitchen-voucher",
+      category: .healthAndWelfare,
+      headline: "Should the treasury fund hot school lunches in every tenement ward?",
+      detail: "Teachers report hungry pupils nodding off over arithmetic slates."
+    ),
+    DebatePrompt(
+      id: "factory-injury-fund",
+      category: .healthAndWelfare,
+      headline: "Will you force employers to pay into a disabled workers' pension?",
+      detail: "Injured machinists currently receive a brass pocket watch and a dismissal."
     ),
   ]
 
@@ -235,57 +437,122 @@ public enum DebatePrompts {
   }
 
   public static func drawSchedule(
+    rules: RuleSet,
+    using rng: inout some RandomNumberGenerator,
+    from pool: [DebatePrompt] = all,
+    excludedPromptIds: Set<String> = [],
+    preferredCategories: [TopicCategory] = [],
+    priorCategories: Set<TopicCategory> = []
+  ) -> TopicSchedule {
+    drawSchedule(
+      categoriesCount: rules.categoriesPerMatch,
+      questionsPerCategory: rules.questionsPerCategory,
+      totalStandardTurns: rules.standardTurns,
+      suddenDeathTurns: rules.maxSuddenDeathTurns,
+      using: &rng,
+      from: pool,
+      excludedPromptIds: excludedPromptIds,
+      preferredCategories: preferredCategories,
+      priorCategories: priorCategories,
+      allowedCategories: TopicCategory.categories(forRulesVersion: rules.version)
+    )
+  }
+
+  public static func drawSchedule(
     categoriesCount: Int = 3,
     questionsPerCategory: Int = 3,
     totalStandardTurns: Int? = nil,
     suddenDeathTurns: Int = 3,
     using rng: inout some RandomNumberGenerator,
-    from pool: [DebatePrompt] = all
+    from pool: [DebatePrompt] = all,
+    excludedPromptIds: Set<String> = [],
+    preferredCategories: [TopicCategory] = [],
+    priorCategories: Set<TopicCategory> = [],
+    allowedCategories: [TopicCategory]? = nil
   ) -> TopicSchedule {
-    let availableCategories = TopicCategory.allCases.filter { category in
+    let permittedCategories = allowedCategories ?? TopicCategory.allCases
+    let availableCategories = permittedCategories.filter { category in
       pool.contains { $0.category == category }
     }
-    var shuffledCategories =
-      availableCategories.isEmpty ? TopicCategory.allCases : availableCategories
-    shuffledCategories.shuffle(using: &rng)
+    let categoryPool = availableCategories.isEmpty ? permittedCategories : availableCategories
+    let availableSet = Set(categoryPool)
 
+    var orderedCategories: [TopicCategory] = []
+    var seenCategories: Set<TopicCategory> = []
+
+    for preferred in preferredCategories where availableSet.contains(preferred) {
+      if seenCategories.insert(preferred).inserted {
+        orderedCategories.append(preferred)
+      }
+    }
+
+    var remainingCandidates = categoryPool.filter { !seenCategories.contains($0) }
+    remainingCandidates.shuffle(using: &rng)
+    var tieBreakRank: [TopicCategory: Int] = [:]
+    for (index, category) in remainingCandidates.enumerated() {
+      tieBreakRank[category] = index
+    }
     let targetTurns = max(
       0, totalStandardTurns ?? (max(0, categoriesCount) * max(0, questionsPerCategory)))
     let perBlockLimit = max(1, questionsPerCategory)
-    let distinctBlockTarget = min(max(0, categoriesCount), shuffledCategories.count)
-    let preferredCategories =
+    var unseenCounts: [TopicCategory: Int] = [:]
+    for category in remainingCandidates {
+      unseenCounts[category] = pool.count {
+        $0.category == category && !excludedPromptIds.contains($0.id)
+      }
+    }
+    remainingCandidates.sort { lhs, rhs in
+      let lhsUnseen = unseenCounts[lhs] ?? 0
+      let rhsUnseen = unseenCounts[rhs] ?? 0
+      let lhsHasFullBlock = lhsUnseen >= perBlockLimit
+      let rhsHasFullBlock = rhsUnseen >= perBlockLimit
+      if lhsHasFullBlock != rhsHasFullBlock {
+        return lhsHasFullBlock
+      }
+      let lhsSatOut = !priorCategories.contains(lhs)
+      let rhsSatOut = !priorCategories.contains(rhs)
+      if lhsSatOut != rhsSatOut {
+        return lhsSatOut
+      }
+      if lhsUnseen != rhsUnseen {
+        return lhsUnseen > rhsUnseen
+      }
+      return (tieBreakRank[lhs] ?? 0) < (tieBreakRank[rhs] ?? 0)
+    }
+    orderedCategories.append(contentsOf: remainingCandidates)
+
+    let distinctBlockTarget = min(max(0, categoriesCount), orderedCategories.count)
+    var selectedCategories =
       distinctBlockTarget > 0
-      ? Array(shuffledCategories.prefix(distinctBlockTarget))
-      : shuffledCategories
+      ? Array(orderedCategories.prefix(distinctBlockTarget))
+      : orderedCategories
+    if preferredCategories.isEmpty && (!priorCategories.isEmpty || !excludedPromptIds.isEmpty) {
+      selectedCategories.shuffle(using: &rng)
+    }
 
     var usedPromptIDs: Set<String> = []
     var blocks: [TopicBlock] = []
     var remainingTurns = targetTurns
 
-    if !pool.isEmpty, remainingTurns > 0, !preferredCategories.isEmpty {
+    if !pool.isEmpty, remainingTurns > 0, !selectedCategories.isEmpty {
       var categoryCursor = 0
       while remainingTurns > 0 {
-        let category = preferredCategories[categoryCursor % preferredCategories.count]
+        let category = selectedCategories[categoryCursor % selectedCategories.count]
         categoryCursor += 1
 
         let countForBlock = min(perBlockLimit, remainingTurns)
         let categoryPool = prompts(for: category, from: pool)
-        let unusedInCategory = categoryPool.filter { !usedPromptIDs.contains($0.id) }
-        let sourcePool =
-          if !unusedInCategory.isEmpty {
-            unusedInCategory
-          } else if !categoryPool.isEmpty {
-            categoryPool
-          } else {
-            pool
-          }
-        let drawn = draw(count: countForBlock, using: &rng, from: sourcePool)
+        let drawn = drawTiered(
+          count: countForBlock,
+          categoryPool: categoryPool,
+          fullPool: pool,
+          usedInMatch: &usedPromptIDs,
+          excludedAcrossGames: excludedPromptIds,
+          using: &rng
+        )
         guard !drawn.isEmpty else { break }
-        for prompt in drawn {
-          usedPromptIDs.insert(prompt.id)
-        }
         if let existingIndex = blocks.firstIndex(where: { $0.category == category }),
-          categoryCursor > preferredCategories.count
+          categoryCursor > selectedCategories.count
         {
           let combined = blocks[existingIndex].prompts + drawn
           blocks[existingIndex] = TopicBlock(category: category, prompts: combined)
@@ -296,24 +563,36 @@ public enum DebatePrompts {
       }
     }
 
-    // Sudden death stays on the final scheduled category so players always know and have quizzed on it.
-    let suddenDeathCategory =
-      blocks.last?.category ?? shuffledCategories.first ?? .monetarySurrealism
+    // Pick the scheduled block with the highest remaining unseen prompts for sudden death,
+    // breaking ties toward the final block so sudden death naturally stays on the closing category
+    // while guaranteeing zero repeats across a full Best-of-3 series.
+    let suddenDeathCategory: TopicCategory =
+      if let bestBlock = blocks.reversed().max(by: { lhs, rhs in
+        let lhsUnseen = pool.count {
+          $0.category == lhs.category
+            && !usedPromptIDs.contains($0.id)
+            && !excludedPromptIds.contains($0.id)
+        }
+        let rhsUnseen = pool.count {
+          $0.category == rhs.category
+            && !usedPromptIDs.contains($0.id)
+            && !excludedPromptIds.contains($0.id)
+        }
+        return lhsUnseen < rhsUnseen
+      }) {
+        bestBlock.category
+      } else {
+        selectedCategories.first ?? .monetarySurrealism
+      }
 
     let sdCategoryPool = prompts(for: suddenDeathCategory, from: pool)
-    let unusedSDPool = sdCategoryPool.filter { !usedPromptIDs.contains($0.id) }
-    let sdSourcePool =
-      if !unusedSDPool.isEmpty {
-        unusedSDPool
-      } else if !sdCategoryPool.isEmpty {
-        sdCategoryPool
-      } else {
-        pool
-      }
-    let suddenDeathPrompts = draw(
+    let suddenDeathPrompts = drawTiered(
       count: max(0, suddenDeathTurns),
-      using: &rng,
-      from: sdSourcePool
+      categoryPool: sdCategoryPool,
+      fullPool: pool,
+      usedInMatch: &usedPromptIDs,
+      excludedAcrossGames: excludedPromptIds,
+      using: &rng
     )
 
     return TopicSchedule(
@@ -321,5 +600,58 @@ public enum DebatePrompts {
       suddenDeathCategory: suddenDeathCategory,
       suddenDeathPrompts: suddenDeathPrompts
     )
+  }
+
+  /// Draws `count` prompts prioritizing:
+  /// 1. Category prompts unused in this match AND not in `excludedAcrossGames` (unseen across series)
+  /// 2. Category prompts unused in this match (seen in an earlier game, avoiding intra-match repeats)
+  /// 3. Full category pool, then full prompt pool (only if a custom pool is smaller than `count`).
+  private static func drawTiered(
+    count: Int,
+    categoryPool: [DebatePrompt],
+    fullPool: [DebatePrompt],
+    usedInMatch: inout Set<String>,
+    excludedAcrossGames: Set<String>,
+    using rng: inout some RandomNumberGenerator
+  ) -> [DebatePrompt] {
+    guard count > 0 else { return [] }
+    var result: [DebatePrompt] = []
+    result.reserveCapacity(count)
+
+    func takeWithoutReplacement(from candidates: [DebatePrompt]) {
+      let remaining = count - result.count
+      guard remaining > 0, !candidates.isEmpty else { return }
+      var shuffled = candidates
+      shuffled.shuffle(using: &rng)
+      let slice = shuffled.prefix(remaining)
+      for prompt in slice {
+        result.append(prompt)
+        usedInMatch.insert(prompt.id)
+      }
+    }
+
+    // Tier 1: unseen across series and unused in this match
+    let unseen = categoryPool.filter {
+      !usedInMatch.contains($0.id) && !excludedAcrossGames.contains($0.id)
+    }
+    takeWithoutReplacement(from: unseen)
+
+    // Tier 2: unused in this match (may have appeared in a prior game of a long series)
+    if result.count < count {
+      let unusedInCategory = categoryPool.filter { !usedInMatch.contains($0.id) }
+      takeWithoutReplacement(from: unusedInCategory)
+    }
+
+    // Tier 3: fallback with replacement only if categoryPool itself has fewer than `count` prompts
+    if result.count < count {
+      let fallbackSource = categoryPool.isEmpty ? fullPool : categoryPool
+      let extra = draw(count: count - result.count, using: &rng, from: fallbackSource)
+      for prompt in extra {
+        result.append(prompt)
+        usedInMatch.insert(prompt.id)
+      }
+    }
+
+    return result
   }
 }

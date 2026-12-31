@@ -57,12 +57,7 @@ public struct MetaReportsTabView: View {
         Button {
           Task { await model.retryActiveTab() }
         } label: {
-          Text("Retry")
-            .font(theme.typography.actionButton)
-            .foregroundStyle(theme.palette.inkOnDark)
-            .padding(.horizontal, 24)
-            .frame(minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.hudEspresso, in: Capsule())
+          BroadsheetButtonLabel("Retry", role: .primary, expandsHorizontally: false)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("league.reportsRetryButton")
@@ -80,8 +75,9 @@ public struct MetaReportsTabView: View {
         Button {
           model.selectReportSection(section)
         } label: {
-          Text(section.title)
-            .font(theme.typography.sliceMeta)
+          Text(section.title.uppercased())
+            .font(.system(.caption, design: .serif, weight: isSelected ? .bold : .semibold))
+            .tracking(0.45)
             .foregroundStyle(isSelected ? theme.palette.inkOnDark : theme.palette.inkPrimary)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
@@ -92,10 +88,10 @@ public struct MetaReportsTabView: View {
             )
             .background(
               isSelected ? theme.palette.hudEspresso : theme.palette.vellumElevated,
-              in: Capsule()
+              in: RoundedRectangle(cornerRadius: 2)
             )
             .overlay(
-              Capsule().stroke(
+              RoundedRectangle(cornerRadius: 2).stroke(
                 isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
                 lineWidth: theme.metrics.hairlineWidth
               )
@@ -142,8 +138,8 @@ public struct MetaReportsTabView: View {
           .padding(.horizontal, 14)
           .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
           .fixedSize(horizontal: true, vertical: false)
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.doubleRule, lineWidth: 1))
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(RoundedRectangle(cornerRadius: 2).stroke(theme.palette.doubleRule, lineWidth: 1))
         }
         .accessibilityIdentifier("league.metaSeasonMenu")
         .accessibilityLabel("Select report season, currently \(meta.seasonId)")
@@ -156,8 +152,8 @@ public struct MetaReportsTabView: View {
           .padding(.horizontal, 14)
           .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
           .fixedSize(horizontal: true, vertical: false)
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(RoundedRectangle(cornerRadius: 2).stroke(theme.palette.hairline, lineWidth: 1))
       }
 
       Spacer(minLength: 4)
@@ -171,8 +167,8 @@ public struct MetaReportsTabView: View {
         .minimumScaleFactor(0.82)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(theme.palette.vellumSheet, in: Capsule())
-        .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+        .overlay(RoundedRectangle(cornerRadius: 2).stroke(theme.palette.hairline, lineWidth: 1))
     }
   }
 
@@ -196,7 +192,7 @@ public struct MetaReportsTabView: View {
 
       HStack(spacing: 4) {
         ForEach(0..<totalPips, id: \.self) { index in
-          Capsule()
+          RoundedRectangle(cornerRadius: 1)
             .fill(index < filledPips ? theme.palette.chartInkStrong : theme.palette.chartTrack)
             .frame(height: 8)
         }
@@ -210,9 +206,9 @@ public struct MetaReportsTabView: View {
     }
     .padding(18)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 16))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 16)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.doubleRule, lineWidth: 1)
     )
     .accessibilityElement(children: .combine)
@@ -265,9 +261,9 @@ public struct MetaReportsTabView: View {
           }
         }
         .padding(isCompactSE ? 6 : 10)
-        .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+        .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
         .overlay(
-          RoundedRectangle(cornerRadius: 14)
+          RoundedRectangle(cornerRadius: 2)
             .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
         )
 
@@ -280,9 +276,9 @@ public struct MetaReportsTabView: View {
             .foregroundStyle(theme.palette.inkSecondary)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
+            .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
             .overlay(
-              RoundedRectangle(cornerRadius: 12)
+              RoundedRectangle(cornerRadius: 2)
                 .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
             )
         }
@@ -313,6 +309,8 @@ public struct MetaReportsTabView: View {
         return theme.palette.chartInkStrong.opacity(0.14)
       case .defeatedBy:
         return theme.palette.vellumSheet
+      case .clash:
+        return theme.palette.youGoldSurface
       }
     }()
 
@@ -335,9 +333,9 @@ public struct MetaReportsTabView: View {
           .minimumScaleFactor(0.72)
       }
       .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-      .background(fillColor, in: RoundedRectangle(cornerRadius: 8))
+      .background(fillColor, in: RoundedRectangle(cornerRadius: 2))
       .overlay(
-        RoundedRectangle(cornerRadius: 8)
+        RoundedRectangle(cornerRadius: 2)
           .stroke(
             isSelected ? theme.palette.inkPrimary : theme.palette.hairline,
             lineWidth: isSelected ? 2 : theme.metrics.hairlineWidth
@@ -381,9 +379,9 @@ public struct MetaReportsTabView: View {
     }
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 12)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.doubleRule, lineWidth: 1)
     )
     .accessibilityElement(children: .combine)
@@ -426,9 +424,9 @@ public struct MetaReportsTabView: View {
 
               GeometryReader { barProxy in
                 ZStack(alignment: .leading) {
-                  Capsule()
+                  Rectangle()
                     .fill(theme.palette.chartTrack)
-                  Capsule()
+                  Rectangle()
                     .fill(barColor)
                     .frame(
                       width: max(4, barProxy.size.width * CGFloat(share) / 100.0)
@@ -442,9 +440,9 @@ public struct MetaReportsTabView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+        .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
         .overlay(
-          RoundedRectangle(cornerRadius: 14)
+          RoundedRectangle(cornerRadius: 2)
             .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
         )
 
@@ -465,7 +463,7 @@ public struct MetaReportsTabView: View {
             ForEach(speedBuckets, id: \.secondBucket) { bucket in
               let ratio = CGFloat(bucket.picks) / CGFloat(maxSpeed)
               let isPeak = peakBucket?.secondBucket == bucket.secondBucket
-              RoundedRectangle(cornerRadius: 3)
+              RoundedRectangle(cornerRadius: 1)
                 .fill(isPeak ? theme.palette.chartInkStrong : theme.palette.chartInkMid)
                 .frame(maxWidth: .infinity)
                 .frame(height: max(4, ratio * 84))
@@ -520,9 +518,9 @@ public struct MetaReportsTabView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+        .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
         .overlay(
-          RoundedRectangle(cornerRadius: 14)
+          RoundedRectangle(cornerRadius: 2)
             .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
         )
       }
@@ -549,18 +547,19 @@ public struct MetaReportsTabView: View {
             Button {
               model.selectPartSlot(slot)
             } label: {
-              Text(LeagueViewModel.slotDisplayName(slot))
-                .font(theme.typography.sliceMeta)
+              Text(LeagueViewModel.slotDisplayName(slot).uppercased())
+                .font(.system(.caption, design: .serif, weight: isSelected ? .bold : .semibold))
+                .tracking(0.4)
                 .foregroundStyle(isSelected ? theme.palette.inkOnDark : theme.palette.inkPrimary)
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
                 .background(
                   isSelected ? theme.palette.hudEspresso : theme.palette.vellumElevated,
-                  in: Capsule()
+                  in: RoundedRectangle(cornerRadius: 2)
                 )
                 .overlay(
-                  Capsule().stroke(
+                  RoundedRectangle(cornerRadius: 2).stroke(
                     isSelected ? theme.palette.hudEspresso : theme.palette.hairline,
                     lineWidth: theme.metrics.hairlineWidth
                   )
@@ -591,9 +590,9 @@ public struct MetaReportsTabView: View {
             .foregroundStyle(theme.palette.inkSecondary)
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
+            .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
             .overlay(
-              RoundedRectangle(cornerRadius: 14)
+              RoundedRectangle(cornerRadius: 2)
                 .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
             )
         }
@@ -620,9 +619,9 @@ public struct MetaReportsTabView: View {
 
                 GeometryReader { barProxy in
                   ZStack(alignment: .leading) {
-                    Capsule()
+                    Rectangle()
                       .fill(theme.palette.chartTrack)
-                    Capsule()
+                    Rectangle()
                       .fill(theme.palette.chartInkStrong)
                       .frame(width: max(6, barProxy.size.width * CGFloat(share) / 100.0))
                   }
@@ -636,9 +635,9 @@ public struct MetaReportsTabView: View {
               }
               .padding(.horizontal, 12)
               .padding(.vertical, 10)
-              .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
+              .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
               .overlay(
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: 2)
                   .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
               )
               .accessibilityElement(children: .combine)

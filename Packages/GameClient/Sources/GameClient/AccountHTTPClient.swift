@@ -1,4 +1,5 @@
 import Foundation
+import GameCore
 internal import GameWire
 
 /// HTTP client for authentication, account profile, username, consent, and account deletion.
@@ -6,6 +7,8 @@ internal import GameWire
 /// Decodes via `WireJSON`, attaches `Authorization: Bearer <token>`, wipes stored tokens
 /// on `401`, and maps every wire error into `ClientHTTPError`.
 public struct AccountHTTPClient: Sendable {
+  public static let currentConsentVersion: Int = GameWire.currentConsentVersion
+
   public let baseURL: URL
   private let transport: any HTTPTransport
   private let tokenStore: any TokenStoring
@@ -92,7 +95,9 @@ public struct AccountHTTPClient: Sendable {
     return ClientAccount(wire: wire)
   }
 
-  public func acceptConsent(version: Int = 1) async throws(ClientHTTPError) -> ClientAccount {
+  public func acceptConsent(
+    version: Int = AccountHTTPClient.currentConsentVersion
+  ) async throws(ClientHTTPError) -> ClientAccount {
     let body = try encode(UpdateConsentRequest(version: version))
     let response = try await perform(
       method: "PUT",
@@ -178,7 +183,240 @@ public struct AccountHTTPClient: Sendable {
     return ClientMetaReports(wire: wire)
   }
 
+  public func fetchPassStatus() async throws(ClientHTTPError) -> ClientPassStatus {
+    let response = try await perform(
+      method: "GET",
+      path: "/v1/passes",
+      requiresAuth: true
+    )
+    let wire: PassStatusResponse = try decode(response.body)
+    return ClientPassStatus(wire: wire)
+  }
+
+  public func setActivePass(seasonId: String) async throws(ClientHTTPError) -> ClientPassStatus {
+    let body = try encode(SetActivePassRequest(seasonId: seasonId))
+    let response = try await perform(
+      method: "PUT",
+      path: "/v1/passes/active",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: PassStatusResponse = try decode(response.body)
+    return ClientPassStatus(wire: wire)
+  }
+
+  public func verifyPurchase(
+    signedTransactionInfo: String
+  ) async throws(ClientHTTPError) -> ClientPassStatus {
+    let body = try encode(VerifyPurchaseRequest(signedTransactionInfo: signedTransactionInfo))
+    let response = try await perform(
+      method: "POST",
+      path: "/v1/purchases/verify",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: PassStatusResponse = try decode(response.body)
+    return ClientPassStatus(wire: wire)
+  }
+
+  public func fetchYourStats() async throws(ClientHTTPError) -> ClientYourStats {
+    let response = try await perform(
+      method: "GET",
+      path: "/v1/stats/me",
+      requiresAuth: true
+    )
+    let wire: WireYourStatsResponse = try decode(response.body)
+    return ClientYourStats(wire: wire)
+  }
+
+  public func fetchPlayerProfile(userId: UUID) async throws(ClientHTTPError) -> ClientPlayerProfile
+  {
+    let response = try await perform(
+      method: "GET",
+      path: "/v1/players/\(userId.uuidString)/profile",
+      requiresAuth: true
+    )
+    let wire: WirePlayerProfileResponse = try decode(response.body)
+    return ClientPlayerProfile(wire: wire)
+  }
+
+  public func reportPlayer(
+    userId: UUID,
+    reason: ClientReportReason,
+    details: String? = nil
+  ) async throws(ClientHTTPError) -> UUID {
+    let body = try encode(
+      ReportPlayerRequest(
+        reportedUserId: userId,
+        reason: reason.wireReason,
+        details: details
+      )
+    )
+    let response = try await perform(
+      method: "POST",
+      path: "/v1/moderation/report",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: ReportPlayerResponse = try decode(response.body)
+    return wire.reportId
+  }
+
+  public func blockPlayer(userId: UUID) async throws(ClientHTTPError) {
+    let body = try encode(BlockPlayerRequest(blockedUserId: userId))
+    _ = try await perform(
+      method: "POST",
+      path: "/v1/moderation/blocks",
+      body: body,
+      requiresAuth: true
+    )
+  }
+
+  public func unblockPlayer(userId: UUID) async throws(ClientHTTPError) {
+    _ = try await perform(
+      method: "DELETE",
+      path: "/v1/moderation/blocks/\(userId.uuidString)",
+      requiresAuth: true
+    )
+  }
+
+  public func fetchBlockedPlayers() async throws(ClientHTTPError) -> [UUID] {
+    let response = try await perform(
+      method: "GET",
+      path: "/v1/moderation/blocks",
+      requiresAuth: true
+    )
+    let wire: BlockedPlayersResponse = try decode(response.body)
+    return wire.blockedUserIds
+  }
+
+  public func fetchBlockedPlayerProfiles() async throws(ClientHTTPError) -> [ClientBlockedPlayer] {
+    let response = try await perform(
+      method: "GET",
+      path: "/v1/moderation/blocks",
+      requiresAuth: true
+    )
+    let wire: BlockedPlayersResponse = try decode(response.body)
+    if let players = wire.blockedPlayers {
+      return players.map(ClientBlockedPlayer.init(wire:))
+    }
+    return wire.blockedUserIds.map {
+      ClientBlockedPlayer(userId: $0, username: nil, blockedAt: Date(timeIntervalSince1970: 0))
+    }
+  }
+
+  // MARK: - Party Elections
+
+  public func fetchElectionStandings(seasonId: String? = nil) async throws(ClientHTTPError)
+    -> ClientElectionStandings
+  {
+    var components = URLComponents()
+    components.path = "/v1/elections/standings"
+    if let seasonId {
+      components.queryItems = [URLQueryItem(name: "season", value: seasonId)]
+    }
+    let response = try await perform(
+      method: "GET",
+      path: components.string ?? components.path,
+      requiresAuth: true
+    )
+    let wire: ElectionStandingsResponse = try decode(response.body)
+    return ClientElectionStandings(wire: wire)
+  }
+
+  public func switchParty(
+    partyId: String,
+    bases: CategoryBaseProfile
+  ) async throws(ClientHTTPError) -> ClientSwitchPartyResult {
+    let body = try encode(SwitchPartyRequest(partyId: partyId, bases: bases.normalized().bases))
+    let response = try await perform(
+      method: "PUT",
+      path: "/v1/account/party",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: SwitchPartyResponse = try decode(response.body)
+    return ClientSwitchPartyResult(wire: wire)
+  }
+
+  // MARK: - Friend Challenges
+
+  public func createFriendChallenge(
+    bases: CategoryBaseProfile,
+    partyId: String,
+    look: CandidateLook,
+    stageLook: StageLook?
+  ) async throws(ClientHTTPError) -> ClientCreatedFriendChallenge {
+    let body = try encode(
+      CreateFriendChallengeRequest(
+        bases: bases.normalized().bases, partyId: partyId, look: look, stageLook: stageLook))
+    let response = try await perform(
+      method: "POST",
+      path: "/v1/challenges",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: CreateFriendChallengeResponse = try decode(response.body)
+    return ClientCreatedFriendChallenge(wire: wire)
+  }
+
+  /// Pass the `etag` of the last `.updated` result as `ifNoneMatch` to poll cheaply.
+  public func fetchFriendChallengeStatus(
+    code: String,
+    ifNoneMatch: String? = nil
+  ) async throws(ClientHTTPError) -> ClientFriendChallengePollResult {
+    let response = try await perform(
+      method: "GET",
+      path: challengePath(code),
+      requiresAuth: true,
+      ifNoneMatch: ifNoneMatch
+    )
+    if response.statusCode == 304 {
+      return .notModified
+    }
+    let wire: FriendChallengeStatusResponse = try decode(response.body)
+    let etag = response.headers.first { $0.key.caseInsensitiveCompare("ETag") == .orderedSame }
+    return .updated(ClientFriendChallengeStatusSnapshot(wire: wire), etag: etag?.value)
+  }
+
+  public func acceptFriendChallenge(
+    code: String,
+    bases: CategoryBaseProfile,
+    partyId: String,
+    look: CandidateLook,
+    stageLook: StageLook?
+  ) async throws(ClientHTTPError) -> ClientAcceptedFriendChallenge {
+    let body = try encode(
+      AcceptFriendChallengeRequest(
+        bases: bases.normalized().bases, partyId: partyId, look: look, stageLook: stageLook))
+    let response = try await perform(
+      method: "POST",
+      path: "\(challengePath(code))/accept",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: AcceptFriendChallengeResponse = try decode(response.body)
+    return ClientAcceptedFriendChallenge(wire: wire)
+  }
+
+  public func cancelFriendChallenge(code: String) async throws(ClientHTTPError) {
+    _ = try await perform(
+      method: "DELETE",
+      path: challengePath(code),
+      requiresAuth: true
+    )
+  }
+
   // MARK: - Internal Helpers
+
+  /// Sends a typed or pasted code in its canonical form. Anything else is escaped into one path
+  /// segment, so the server answers it as an unknown challenge.
+  private func challengePath(_ code: String) -> String {
+    let segment =
+      FriendInviteCode(normalizing: code)?.value
+      ?? code.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+    return "/v1/challenges/\(segment)"
+  }
 
   internal func loadStoredToken() async throws(ClientHTTPError) -> String? {
     do {
@@ -208,7 +446,8 @@ public struct AccountHTTPClient: Sendable {
     method: String,
     path: String,
     body: Data? = nil,
-    requiresAuth: Bool
+    requiresAuth: Bool,
+    ifNoneMatch: String? = nil
   ) async throws(ClientHTTPError) -> HTTPResponse {
     var request = URLRequest(url: endpointURL(path: path))
     request.httpMethod = method
@@ -217,6 +456,12 @@ public struct AccountHTTPClient: Sendable {
     if let body {
       request.httpBody = body
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    }
+
+    if let ifNoneMatch {
+      request.setValue(ifNoneMatch, forHTTPHeaderField: "If-None-Match")
+      // The caller holds the cached copy, so a 304 must reach it rather than URLSession's cache.
+      request.cachePolicy = .reloadIgnoringLocalCacheData
     }
 
     var attachedToken: String?
@@ -265,7 +510,8 @@ public struct AccountHTTPClient: Sendable {
       )
     }
 
-    guard (200...299).contains(response.statusCode) else {
+    let isExpectedNotModified = response.statusCode == 304 && ifNoneMatch != nil
+    guard (200...299).contains(response.statusCode) || isExpectedNotModified else {
       if let wireError = try? WireJSON.makeDecoder().decode(
         HTTPErrorResponse.self,
         from: response.body

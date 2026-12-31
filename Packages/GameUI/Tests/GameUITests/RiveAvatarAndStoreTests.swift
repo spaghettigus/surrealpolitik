@@ -1,17 +1,72 @@
 import Foundation
 import GameCore
-import GameUI
 import RiveRuntime
+import SwiftUI
 import Testing
 
+@testable import GameUI
+
 @MainActor
-@Suite("Rive Multi-Species Assets, Profile Store & Audio")
+@Suite("Rive Unified 9-Slot Rig, Profile Store & Audio")
 struct RiveAvatarAndStoreTests {
-  @Test("All 4 studio species .riv assets are bundled in GameUI resources")
-  func allFourSpeciesRigsAreBundled() {
-    for species in CandidateLook.faces {
-      let url = RiveAvatarLoader.bundledRigURL(forSpecies: species)
-      #expect(url != nil, "Missing bundled \(species).riv in GameUI Resources")
+  @Test("Single unified candidate.riv asset is bundled in GameUI resources and under 5 MB cap")
+  func unifiedCandidateRigIsBundledAndUnderFiveMegabytes() throws {
+    let url = try #require(
+      RiveAvatarLoader.bundledCandidateRigURL(),
+      "Missing bundled candidate.riv in GameUI Resources"
+    )
+    let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+    let byteCount = try #require(attrs[.size] as? NSNumber).intValue
+    #expect(byteCount > 100_000, "candidate.riv unexpectedly tiny (\(byteCount) bytes)")
+    #expect(
+      byteCount < RiveAvatarLoader.maxAllowedRigBytes,
+      "candidate.riv exceeds 5 MB hard cap (\(byteCount) bytes)"
+    )
+  }
+
+  @Test("Modular stage themes stay <= 1.2 MB each and podiums stay <= 80 KB each")
+  func modularStageAssetSizeCaps() throws {
+    func totalBytes(_ assets: [StageArtAsset]) throws -> Int {
+      var sum = 0
+      for asset in assets {
+        let url = try #require(
+          StageArtAsset.url(for: asset), "Missing modular stage asset \(asset.rawValue)")
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        let bytes = try #require(attrs[.size] as? NSNumber).intValue
+        #expect(bytes > 0)
+        #expect(
+          bytes <= StageArtAsset.maxStageFlatBytes,
+          "Stage flat \(asset.rawValue) exceeds 250 KB cap (\(bytes) bytes)"
+        )
+        #expect(StageArtAsset.image(for: asset) != nil)
+        sum += bytes
+      }
+      return sum
+    }
+
+    let broadsheetBytes = try totalBytes(StageArtAsset.broadsheetThemeAssets)
+    let speakeasyBytes = try totalBytes(StageArtAsset.speakeasyThemeAssets)
+    let operaBytes = try totalBytes(StageArtAsset.operaThemeAssets)
+    #expect(
+      broadsheetBytes <= StageArtAsset.maxThemeBytes,
+      "Standard Broadsheet exceeds 1.2 MB cap (\(broadsheetBytes) bytes)"
+    )
+    #expect(
+      speakeasyBytes <= StageArtAsset.maxThemeBytes,
+      "Parlor Emerald Speakeasy exceeds 1.2 MB cap (\(speakeasyBytes) bytes)"
+    )
+    #expect(
+      operaBytes <= StageArtAsset.maxThemeBytes,
+      "Midnight Grand Opera exceeds 1.2 MB cap (\(operaBytes) bytes)"
+    )
+
+    #expect(StageArtAsset.podiumAssets.count == 3)
+    for podium in StageArtAsset.podiumAssets {
+      let bytes = try totalBytes([podium])
+      #expect(
+        bytes <= StageArtAsset.maxPodiumBytes,
+        "Podium \(podium.rawValue) exceeds 80 KB cap (\(bytes) bytes)"
+      )
     }
   }
 
@@ -35,17 +90,34 @@ struct RiveAvatarAndStoreTests {
     }
   }
 
-  @Test("Profile store round-trips valid 9-slot CandidateLook and CategoryBaseProfile")
+  @Test("Profile store round-trips valid 9-slot CandidateLook (v3 key) and CategoryBaseProfile")
   func storeRoundTripsValidData() throws {
     let suiteName = "surrealpolitik.test.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
+    #expect(
+      UserDefaultsCandidateProfileStore.lookKey(for: "guest")
+        == "surrealpolitik.v3.profile.guest.look"
+    )
+
     let store = UserDefaultsCandidateProfileStore(defaults: defaults)
-    try store.saveLook(.octopusDiva, accountKey: "guest")
+    let unhinged = CandidateLook(
+      head: "boar",
+      arms: "tentacles",
+      legs: "talons",
+      body: "vulture_ruff",
+      outfit: "opera_tux",
+      hair: "slicked_part",
+      hat: "homburg",
+      glasses: "none",
+      lapel: "carnation",
+      silkColor: AccessoryPalette.emerald.rawValue
+    )
+    try store.saveLook(unhinged, accountKey: "guest")
     try store.saveBaseProfile(.defaultSurrealProfile, accountKey: "guest")
 
-    #expect(try store.loadLook(accountKey: "guest") == .octopusDiva)
+    #expect(try store.loadLook(accountKey: "guest") == unhinged)
     #expect(try store.loadBaseProfile(accountKey: "guest") == .defaultSurrealProfile)
   }
 
@@ -59,8 +131,9 @@ struct RiveAvatarAndStoreTests {
   }
 
   @Test(
-    "RiveAvatarController loads boar.riv once and mutates accessory/tint/pose with zero rebuilds")
-  func riveControllerMutatesInPlaceWithoutRebuild() async throws {
+    "RiveAvatarController loads candidate.riv once and swaps all 9 slots, species, Pass #1 items & silk tint with ZERO rebuilds"
+  )
+  func riveControllerSwapsEverySlotWithoutRebuild() async throws {
     let controller = RiveAvatarController()
     await controller.loadIfNeeded(
       initialLook: .boarMagnate,
@@ -72,100 +145,617 @@ struct RiveAvatarAndStoreTests {
     #expect(controller.loadErrorMessage == nil)
     #expect(controller.playerCreationCount == 1)
 
-    var updatedLook = CandidateLook.boarMagnate
-    updatedLook.accessory = "bowler"
-    updatedLook.accessoryColor = AccessoryPalette.cobalt.rawValue
-    controller.apply(look: updatedLook, pose: .victorious, mirrored: false, reduceMotion: true)
+    // Swap EVERY single slot (including head, arms, legs, body, outfit, hair, hat, glasses, lapel, silkColor)!
+    let unhingedPass1 = CandidateLook(
+      head: "octopus",
+      arms: "mechanical",
+      legs: "talons",
+      body: "velvet_bow",
+      outfit: "brass_vest",
+      hair: "powdered_wig",
+      hat: "gilded_fez",
+      glasses: "cat_eye",
+      lapel: "gilded_gavel",
+      silkColor: AccessoryPalette.cobalt.rawValue
+    )
+    controller.apply(look: unhingedPass1, pose: .victorious, mirrored: false, reduceMotion: true)
 
     // Yield and dwell briefly so any wrongly-scheduled rebuild Task would actually execute.
     try await Task.sleep(for: .milliseconds(60))
 
     #expect(controller.playerCreationCount == 1)
-    #expect(try await controller.currentBoundEnumValue(path: "accessory") == "bowler")
+    #expect(try await controller.currentBoundEnumValue(path: "head") == "octopus")
+    #expect(try await controller.currentBoundEnumValue(path: "arms") == "mechanical")
+    #expect(try await controller.currentBoundEnumValue(path: "legs") == "talons")
+    #expect(try await controller.currentBoundEnumValue(path: "body") == "velvet_bow")
+    #expect(try await controller.currentBoundEnumValue(path: "outfit") == "brass_vest")
+    #expect(try await controller.currentBoundEnumValue(path: "hair") == "powdered_wig")
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "gilded_fez")
+    #expect(try await controller.currentBoundEnumValue(path: "glasses") == "cat_eye")
+    #expect(try await controller.currentBoundEnumValue(path: "lapel") == "gilded_gavel")
     #expect(try await controller.currentBoundEnumValue(path: "pose") == "victorious")
     #expect(try await controller.currentBoundBoolValue(path: "mirrored") == false)
     #expect(try await controller.currentBoundBoolValue(path: "reduceMotion") == true)
     let boundTint = try await controller.currentBoundColorValue(path: "accessoryTint")
     let expectedCobalt = SurrealpolitikTheme.lightSurreal.palette.accessoryARGB(for: "cobalt")
     #expect(boundTint == RiveRuntime.Color(expectedCobalt))
-  }
 
-  @Test(
-    "RiveAvatarController switches across all 4 species and recovers after rapid back-and-forth")
-  func riveControllerSwitchesSpeciesWithoutSticking() async throws {
-    let controller = RiveAvatarController()
-    await controller.loadIfNeeded(
-      initialLook: .boarMagnate, pose: .idle, mirrored: true, reduceMotion: false)
-    #expect(controller.loadedSpecies == "boar")
-
-    // Rapid switch boar -> octopus -> boar -> octopus must never stick on stale activeLoadSpecies
-    controller.apply(look: .octopusDiva, pose: .smug, mirrored: true, reduceMotion: false)
-    controller.apply(look: .boarMagnate, pose: .idle, mirrored: true, reduceMotion: false)
-    controller.apply(look: .octopusDiva, pose: .speaking, mirrored: true, reduceMotion: false)
-    await controller.waitForPendingLoad()
-    #expect(controller.loadedSpecies == "octopus")
-    #expect(controller.loadErrorMessage == nil)
-
-    controller.apply(look: .vultureSenator, pose: .idle, mirrored: false, reduceMotion: false)
-    await controller.waitForPendingLoad()
-    #expect(controller.loadedSpecies == "vulture")
-    #expect(controller.loadErrorMessage == nil)
-
-    controller.apply(look: .elephantPomp, pose: .idle, mirrored: false, reduceMotion: false)
-    await controller.waitForPendingLoad()
-    #expect(controller.loadedSpecies == "elephant")
-    #expect(controller.loadErrorMessage == nil)
+    // Also swap rapidly across all 4 presets -> still exactly 1 player created!
+    for preset in [CandidateLook.vultureSenator, .elephantPomp, .octopusDiva, .boarMagnate] {
+      controller.apply(look: preset, pose: .speaking, mirrored: true, reduceMotion: false)
+    }
+    try await Task.sleep(for: .milliseconds(40))
+    #expect(controller.playerCreationCount == 1)
+    #expect(try await controller.currentBoundEnumValue(path: "head") == "boar")
   }
 
   @Test("RiveAvatarLoader drops failed load tasks so subsequent retry succeeds")
   func loaderRetriesAfterFailure() async throws {
     enum TestLoadError: Error { case transient }
     var shouldFail = true
-    let loader = RiveAvatarLoader { species, worker in
+    let loader = RiveAvatarLoader { worker in
       if shouldFail {
         shouldFail = false
         throw TestLoadError.transient
       }
-      return try await RiveAvatarLoader.loadBundledSpecies(species, worker: worker)
+      return try await RiveAvatarLoader.loadBundledCandidateRig(worker: worker)
     }
 
     await #expect(throws: TestLoadError.transient) {
-      _ = try await loader.load(species: "boar")
+      _ = try await loader.loadCandidateRig()
     }
-    let recovered = try await loader.load(species: "boar")
-    #expect(recovered.species == "boar")
-    #expect(loader.loadAttemptCounts["boar"] == 2)
+    let recovered = try await loader.loadCandidateRig()
+    #expect(recovered.resourceName == RiveAvatarLoader.candidateResourceName)
+    #expect(loader.loadAttemptCount == 2)
   }
 
-  @Test("Simultaneous RiveAvatarLoader loads coalesce into one parse and fast-path clears errors")
-  func loaderCoalescesSimultaneousLoadsAndFastPathClearsError() async throws {
-    enum TestLoadError: Error { case octopusUnavailable }
-    let loader = RiveAvatarLoader { species, worker in
-      if species == "octopus" {
-        throw TestLoadError.octopusUnavailable
+  @Test("Simultaneous RiveAvatarLoader loads coalesce into one parse")
+  func loaderCoalescesSimultaneousLoads() async throws {
+    let loader = RiveAvatarLoader()
+
+    async let first = loader.loadCandidateRig()
+    async let second = loader.loadCandidateRig()
+    let (a, b) = try await (first, second)
+    #expect(a.resourceName == RiveAvatarLoader.candidateResourceName)
+    #expect(b.resourceName == RiveAvatarLoader.candidateResourceName)
+    #expect(loader.loadAttemptCount == 1)
+  }
+
+  @Test(
+    "RiveAvatarController applies mid-load swaps and recovers cleanly after a transient load failure"
+  )
+  func controllerAppliesMidLoadSwapsAndRecoversAfterError() async throws {
+    enum TestLoadError: Error { case transient }
+    var shouldFail = true
+    let loader = RiveAvatarLoader { worker in
+      try await Task.sleep(for: .milliseconds(35))
+      if shouldFail {
+        shouldFail = false
+        throw TestLoadError.transient
       }
-      return try await RiveAvatarLoader.loadBundledSpecies(species, worker: worker)
+      return try await RiveAvatarLoader.loadBundledCandidateRig(worker: worker)
     }
 
-    async let first = loader.load(species: "boar")
-    async let second = loader.load(species: "boar")
-    let (a, b) = try await (first, second)
-    #expect(a.species == "boar")
-    #expect(b.species == "boar")
-    #expect(loader.loadAttemptCounts["boar"] == 1)
-
     let controller = RiveAvatarController(loader: loader)
+    // First attempt fails and surfaces loadErrorMessage honestly
     await controller.loadIfNeeded(
       initialLook: .boarMagnate, pose: .idle, mirrored: true, reduceMotion: false)
-    #expect(controller.loadErrorMessage == nil)
-
-    // Failing switch sets loadErrorMessage; returning to already-loaded boar clears it cleanly
-    controller.apply(look: .octopusDiva, pose: .idle, mirrored: true, reduceMotion: false)
-    await controller.waitForPendingLoad()
+    #expect(!controller.isLoaded)
     #expect(controller.loadErrorMessage != nil)
+    #expect(controller.playerCreationCount == 0)
 
-    controller.apply(look: .boarMagnate, pose: .smug, mirrored: true, reduceMotion: false)
+    // Kick off recovery load and swap look BEFORE the async parse finishes
+    let loadTask = Task {
+      await controller.loadIfNeeded(
+        initialLook: .boarMagnate, pose: .idle, mirrored: true, reduceMotion: false)
+    }
+    var midLoadSwap = CandidateLook.octopusDiva
+    midLoadSwap.hat = "gilded_fez"
+    midLoadSwap.glasses = "cat_eye"
+    controller.apply(look: midLoadSwap, pose: .smug, mirrored: false, reduceMotion: true)
+    await loadTask.value
+
+    #expect(controller.isLoaded)
     #expect(controller.loadErrorMessage == nil)
-    #expect(controller.loadedSpecies == "boar")
+    #expect(controller.playerCreationCount == 1)
+    #expect(try await controller.currentBoundEnumValue(path: "head") == "octopus")
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "gilded_fez")
+    #expect(try await controller.currentBoundEnumValue(path: "glasses") == "cat_eye")
+    #expect(try await controller.currentBoundEnumValue(path: "pose") == "smug")
+  }
+
+  @Test(
+    "Every CosmeticCatalog item, Emote, Pose, and per-slot custom color binds cleanly to candidate.riv with ZERO rebuilds and zero stale color leaks"
+  )
+  func everyCatalogItemEmoteAndColorBindsToUnifiedRig() async throws {
+    let controller = RiveAvatarController()
+    await controller.loadIfNeeded(
+      initialLook: .boarMagnate, pose: .idle, mirrored: true, reduceMotion: false)
+    #expect(controller.isLoaded)
+
+    var look = CandidateLook.boarMagnate
+    for item in CosmeticCatalog.allItems {
+      look.setValue(item.id, for: item.slot)
+      controller.apply(look: look, pose: .idle, mirrored: true, reduceMotion: false)
+      let bound = try await controller.currentBoundEnumValue(path: item.slot.rawValue)
+      #expect(
+        bound == item.id,
+        "Catalog item \(item.slot.rawValue)=\(item.id) failed to bind (got \(String(describing: bound)))"
+      )
+    }
+
+    for emote in CosmeticCatalog.allEmotes {
+      look.setEmoteValue(emote.id, for: emote.slot)
+      let pose: CandidatePose =
+        switch emote.slot {
+        case .celebration: .victorious
+        case .reaction: .shocked
+        case .dance: .dancing
+        }
+      controller.apply(look: look, pose: pose, mirrored: true, reduceMotion: false)
+      #expect(try await controller.currentBoundEnumValue(path: emote.slot.rawValue) == emote.id)
+      #expect(try await controller.currentBoundEnumValue(path: "pose") == pose.rawValue)
+    }
+
+    // Per-slot custom color binding + explicit reset back to 0x00FFFFFF (no stale tint leak!)
+    look.setTintRGB(0x2855C7, for: .head)
+    look.setTintRGB(0x96B82E, for: .arms)
+    look.setTintRGB(0x993440, for: .outfit)
+    controller.apply(look: look, pose: .idle, mirrored: true, reduceMotion: false)
+    #expect(
+      try await controller.currentBoundColorValue(path: "headTint")
+        == RiveRuntime.Color(0xFF28_55C7)
+    )
+    #expect(
+      try await controller.currentBoundColorValue(path: "armsTint")
+        == RiveRuntime.Color(0xFF96_B82E)
+    )
+    #expect(
+      try await controller.currentBoundColorValue(path: "outfitTint")
+        == RiveRuntime.Color(0xFF99_3440)
+    )
+
+    look.clearAllCustomColors()
+    controller.apply(look: look, pose: .idle, mirrored: true, reduceMotion: false)
+    #expect(
+      try await controller.currentBoundColorValue(path: "headTint")
+        == RiveRuntime.Color(0x00FF_FFFF)
+    )
+    #expect(
+      try await controller.currentBoundColorValue(path: "armsTint")
+        == RiveRuntime.Color(0x00FF_FFFF)
+    )
+    #expect(
+      try await controller.currentBoundColorValue(path: "outfitTint")
+        == RiveRuntime.Color(0x00FF_FFFF)
+    )
+
+    // Verify newly added Speakeasy / Opera / Surrealist wearables and Looney emotes bind cleanly with 0 rebuilds
+    var speakeasyLook = CandidateLook.boarMagnate
+    speakeasyLook.hat = "opera_crown"
+    speakeasyLook.glasses = "brass_pince_nez"
+    speakeasyLook.lapel = "brass_key"
+    speakeasyLook.dance = "speakeasy_shimmy"
+    controller.apply(look: speakeasyLook, pose: .dancing, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "opera_crown")
+    #expect(try await controller.currentBoundEnumValue(path: "glasses") == "brass_pince_nez")
+    #expect(try await controller.currentBoundEnumValue(path: "lapel") == "brass_key")
+    #expect(try await controller.currentBoundEnumValue(path: "dance") == "speakeasy_shimmy")
+
+    var surrealLook = CandidateLook.octopusDiva
+    surrealLook.hat = "surreal_birdcage"
+    surrealLook.lapel = "brass_monocle_fob"
+    surrealLook.celebration = "victorious_cakewalk"
+    surrealLook.reaction = "steam_kettle"
+    controller.apply(look: surrealLook, pose: .victorious, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "surreal_birdcage")
+    #expect(try await controller.currentBoundEnumValue(path: "lapel") == "brass_monocle_fob")
+    #expect(
+      try await controller.currentBoundEnumValue(path: "celebration") == "victorious_cakewalk")
+    #expect(try await controller.currentBoundEnumValue(path: "reaction") == "steam_kettle")
+
+    surrealLook.hat = "jazz_cloche"
+    surrealLook.celebration = "vaudeville_cane_bow"
+    surrealLook.dance = "cape_flourish_waltz"
+    controller.apply(look: surrealLook, pose: .victorious, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "jazz_cloche")
+    #expect(
+      try await controller.currentBoundEnumValue(path: "celebration") == "vaudeville_cane_bow")
+    controller.apply(look: surrealLook, pose: .dancing, mirrored: true, reduceMotion: false)
+    #expect(
+      try await controller.currentBoundEnumValue(path: "dance") == "cape_flourish_waltz")
+
+    // Verify new Presidential & 1920s Election wearables + Inaugural Salute bind cleanly with 0 rebuilds
+    var electionLook = CandidateLook.elephantPomp
+    electionLook.hat = "press_fedora"
+    electionLook.lapel = "presidential_sash"
+    electionLook.celebration = "inaugural_salute"
+    electionLook.setTintRGB(0x2855C7, for: .hat)
+    controller.apply(look: electionLook, pose: .victorious, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "press_fedora")
+    #expect(try await controller.currentBoundEnumValue(path: "lapel") == "presidential_sash")
+    #expect(try await controller.currentBoundEnumValue(path: "celebration") == "inaugural_salute")
+    #expect(
+      try await controller.currentBoundColorValue(path: "hatTint")
+        == RiveRuntime.Color(0xFF28_55C7)
+    )
+
+    electionLook.hat = "filibuster_laurel"
+    controller.apply(look: electionLook, pose: .idle, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "filibuster_laurel")
+    #expect(try await controller.currentBoundEnumValue(path: "hatProfile") == "standard")
+    #expect(try await controller.currentBoundEnumValue(path: "pose") == "idle")
+
+    // Verify profile-driven conditional clearance enums bind cleanly across eyewear, hat & hair profiles
+    var clearanceLook = CandidateLook.boarMagnate
+    clearanceLook.hat = "press_fedora"
+    clearanceLook.glasses = "cat_eye"
+    clearanceLook.hair = "powdered_wig"
+    controller.apply(look: clearanceLook, pose: .smug, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "eyewearProfile") == "opaque_shades")
+    #expect(try await controller.currentBoundEnumValue(path: "hatProfile") == "low_brim")
+    #expect(try await controller.currentBoundEnumValue(path: "hairProfile") == "voluminous")
+
+    clearanceLook.hat = "surreal_birdcage"
+    clearanceLook.glasses = "brass_pince_nez"
+    clearanceLook.hair = "none"
+    controller.apply(look: clearanceLook, pose: .defeated, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "eyewearProfile") == "open_rim")
+    #expect(try await controller.currentBoundEnumValue(path: "hatProfile") == "tall_crown")
+    #expect(try await controller.currentBoundEnumValue(path: "hairProfile") == "flat")
+
+    // One unknown future item falls back per-slot without blanking valid slots
+    var futureLook = CandidateLook.octopusDiva
+    futureLook.hat = "future_season_crown"
+    controller.apply(look: futureLook, pose: .idle, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "head") == "octopus")
+    #expect(try await controller.currentBoundEnumValue(path: "hat") == "none")
+
+    #expect(controller.playerCreationCount == 1)
+  }
+
+  @Test(
+    "UserDefaultsCandidateProfileStore stage look round-trips, handles missing, and rejects corrupt data"
+  )
+  func stageLookPersistenceRoundTripAndCorruption() throws {
+    let suiteName = "surrealpolitik.test.stage.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let store = UserDefaultsCandidateProfileStore(defaults: defaults)
+    #expect(try store.loadStageLook(accountKey: "guest") == nil)
+
+    try store.saveStageLook(.midnightGrandOpera, accountKey: "guest")
+    #expect(try store.loadStageLook(accountKey: "guest") == .midnightGrandOpera)
+
+    // Corrupt stage payload throws `.corruptedStageData`, separate from `.corruptedLookData`
+    defaults.set(
+      Data("not-json".utf8), forKey: UserDefaultsCandidateProfileStore.stageLookKey(for: "guest"))
+    #expect(throws: CandidateProfileError.corruptedStageData(accountKey: "guest")) {
+      _ = try store.loadStageLook(accountKey: "guest")
+    }
+
+    // Opening and closing Wardrobe without editing stage must NOT overwrite corrupt saved stage
+    let model = MatchFlowModel(profileStore: store)
+    #expect(model.stagePersistenceError != nil)
+    #expect(model.lookPersistenceError == nil)
+    model.openCustomizer()
+    model.closeCustomizer()
+    #expect(throws: CandidateProfileError.corruptedStageData(accountKey: "guest")) {
+      _ = try store.loadStageLook(accountKey: "guest")
+    }
+
+    // Saving a valid stage explicitly clears `stagePersistenceError` without touching `lookPersistenceError`
+    model.selectStagePart(StageCatalog.standardBroadsheetId, for: .theme)
+    #expect(model.stagePersistenceError == nil)
+    #expect(try store.loadStageLook(accountKey: "guest") == .standardBroadsheet)
+  }
+
+  @Test(
+    "Modular RiveRigSchema and nested LooneyFaceVM bind pose, gaze, per-species eyelids, headTint, blink, and reactions with ZERO rebuilds"
+  )
+  func modularRiveSchemaAndNestedLooneyFaceVMContract() async throws {
+    // 1. Schema covers every single wearable slot & emote slot in GameCore
+    #expect(
+      Set(RiveRigSchema.wearableSlots.map(\.slot)) == Set(CandidatePartSlot.wearableSlots)
+    )
+    #expect(Set(RiveRigSchema.emoteSlots.map(\.slot)) == Set(CandidateEmoteSlot.allCases))
+    for headItem in CosmeticCatalog.items(for: .head) {
+      #expect(
+        RiveRigSchema.speciesFaceProfiles[headItem.id] != nil,
+        "Missing RiveSpeciesFaceProfile for head species \(headItem.id)"
+      )
+    }
+
+    // 2. Live nested LooneyFaceVM contract against bundled unwatermarked candidate.riv
+    let controller = RiveAvatarController()
+    var look = CandidateLook.octopusDiva
+    look.setTintRGB(0x2855C7, for: .head)
+    await controller.loadIfNeeded(
+      initialLook: look,
+      pose: .shocked,
+      mirrored: true,
+      reduceMotion: false,
+      gaze: .opponent
+    )
+    #expect(controller.isLoaded)
+    #expect(controller.playerCreationCount == 1)
+
+    #expect(
+      try await controller.currentBoundFaceEnumValue(path: RiveRigSchema.FacePropertyPath.pose)
+        == "shocked"
+    )
+    let gx = try await controller.currentBoundFaceNumberValue(
+      path: RiveRigSchema.FacePropertyPath.gazeX)
+    let gy = try await controller.currentBoundFaceNumberValue(
+      path: RiveRigSchema.FacePropertyPath.gazeY)
+    #expect(gx == AvatarGazeTarget.opponent.normalizedOffset.x)
+    #expect(gy == AvatarGazeTarget.opponent.normalizedOffset.y)
+    #expect(
+      try await controller.currentBoundFaceColorValue(
+        path: RiveRigSchema.FacePropertyPath.eyelidColor)
+        == RiveRuntime.Color(RiveRigSchema.eyelidARGB(forHead: "octopus"))
+    )
+    #expect(
+      try await controller.currentBoundFaceColorValue(path: RiveRigSchema.FacePropertyPath.headTint)
+        == RiveRuntime.Color(0xFF28_55C7)
+    )
+
+    // Switch species + gaze to pinwheel + reduceMotion true -> zeros gaze and swaps eyelid color with 0 rebuilds
+    controller.apply(
+      look: .vultureSenator,
+      pose: .smug,
+      mirrored: false,
+      reduceMotion: true,
+      gaze: .pinwheel
+    )
+    #expect(
+      try await controller.currentBoundFaceEnumValue(path: RiveRigSchema.FacePropertyPath.pose)
+        == "smug"
+    )
+    #expect(
+      try await controller.currentBoundFaceNumberValue(path: RiveRigSchema.FacePropertyPath.gazeX)
+        == 0.0
+    )
+    #expect(
+      try await controller.currentBoundFaceNumberValue(path: RiveRigSchema.FacePropertyPath.gazeY)
+        == 0.0
+    )
+    #expect(
+      try await controller.currentBoundFaceColorValue(
+        path: RiveRigSchema.FacePropertyPath.eyelidColor)
+        == RiveRuntime.Color(RiveRigSchema.eyelidARGB(forHead: "vulture"))
+    )
+    #expect(controller.fireBlink(reduceMotion: true) == false)
+    #expect(controller.fireBlink(reduceMotion: false) == true)
+    #expect(controller.fireReaction(.loseWince, reduceMotion: false) == true)
+    #expect(controller.fireReaction(.winFlourish, reduceMotion: false) == true)
+    #expect(controller.fireReaction(.shout, reduceMotion: false) == true)
+    #expect(AvatarGazeTarget.contextual(for: .speaking) == .opponent)
+    #expect(AvatarGazeTarget.contextual(for: .smug) == .sideEye)
+    #expect(AvatarGazeTarget.contextual(for: .victorious) == .skyward)
+    #expect(AvatarGazeTarget.contextual(for: .idle) == .center)
+    #expect(controller.playerCreationCount == 1)
+  }
+
+  @Test(
+    "AvatarView and RiveAvatarController halt RiveUIView cleanly when isActive is false and suppress triggers while paused"
+  )
+  func avatarViewHaltsCleanlyWhenInactive() async throws {
+    // 1. Pure pause truth table: any of inactive, off-screen, or non-active scenePhase halts playback
+    #expect(AvatarView.shouldPause(isActive: true, isOnScreen: true, scenePhase: .active) == false)
+    #expect(AvatarView.shouldPause(isActive: false, isOnScreen: true, scenePhase: .active) == true)
+    #expect(AvatarView.shouldPause(isActive: true, isOnScreen: false, scenePhase: .active) == true)
+    #expect(AvatarView.shouldPause(isActive: true, isOnScreen: true, scenePhase: .inactive) == true)
+    #expect(
+      AvatarView.shouldPause(isActive: true, isOnScreen: true, scenePhase: .background) == true)
+
+    // 2. Controller initialized paused starts paused from Frame 0 and suppresses reactions/blinks
+    let controller = RiveAvatarController(initiallyPaused: true)
+    #expect(controller.isPaused == true)
+    await controller.loadIfNeeded(
+      initialLook: .boarMagnate,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false
+    )
+    #expect(controller.isLoaded)
+    #expect(controller.isPaused == true)
+    #expect(controller.fireReaction(.shout, reduceMotion: false) == false)
+    #expect(controller.fireBlink(reduceMotion: false) == false)
+
+    // Look updates still bind cleanly while paused with zero player rebuilds
+    controller.apply(look: .vultureSenator, pose: .smug, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "head") == "vulture")
+    #expect(controller.playerCreationCount == 1)
+
+    // Resuming re-enables one-shot reactions & blinks cleanly
+    controller.setPaused(false)
+    #expect(controller.isPaused == false)
+    #expect(controller.fireReaction(.winFlourish, reduceMotion: false) == true)
+    #expect(controller.fireBlink(reduceMotion: false) == true)
+
+    // 3. End-to-end RiveAvatarPlayerView & RiveUIView check: isActive == false -> .paused(true) & RiveUIView.isPaused == true
+    let liveController = RiveAvatarController(initiallyPaused: true)
+    await liveController.loadIfNeeded(
+      initialLook: .elephantPomp,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false
+    )
+    let livePlayer = try #require(liveController.player)
+
+    let pausedRep = RiveAvatarPlayerView(controller: liveController, isPaused: true)
+      .representable()
+    let expectedPausedRep = RiveUIViewRepresentable(rive: livePlayer, delegate: liveController)
+      .paused(true)
+    let expectedRunningRep = RiveUIViewRepresentable(rive: livePlayer, delegate: liveController)
+      .paused(false)
+    #expect(pausedRep == expectedPausedRep)
+    #expect(pausedRep != expectedRunningRep)
+
+    // Even if isPaused arg is false, controller.isPaused == true keeps representable paused
+    let controllerPausedRep = RiveAvatarPlayerView(controller: liveController, isPaused: false)
+      .representable()
+    #expect(controllerPausedRep == expectedPausedRep)
+
+    // Once controller resumes AND isActive is true, representable switches to .paused(false)
+    liveController.setPaused(false)
+    let runningRep = RiveAvatarPlayerView(controller: liveController, isPaused: false)
+      .representable()
+    #expect(runningRep == expectedRunningRep)
+
+    // Direct RiveUIView verification matching RiveUIViewRepresentable.makeUIView / updateUIView
+    let riveView = RiveUIView(rive: livePlayer, delegate: liveController, isPaused: true)
+    #expect(riveView.isPaused == true)
+    riveView.isPaused = false
+    #expect(riveView.isPaused == false)
+    riveView.isPaused = true
+    #expect(riveView.isPaused == true)
+    #expect(liveController.playerCreationCount == 1)
+  }
+
+  @Test(
+    "v8 Modular 5-Socket Head binds eyeStyle, noseProfile, Match-Head inheritance, dual Base/Shading tints, and loads every Wardrobe thumbnail"
+  )
+  func modularHeadV8BindingMatchHeadShadingAndThumbnails() async throws {
+    let controller = RiveAvatarController()
+    await controller.loadIfNeeded(
+      initialLook: .donkeyFirebrand,
+      pose: .speaking,
+      mirrored: true,
+      reduceMotion: false
+    )
+    #expect(controller.isLoaded)
+    #expect(try await controller.currentBoundEnumValue(path: "head") == "equine")
+    #expect(try await controller.currentBoundEnumValue(path: "ears") == "donkey_ears")
+    #expect(try await controller.currentBoundEnumValue(path: "nose") == "equine_nostrils")
+    #expect(try await controller.currentBoundEnumValue(path: "mouth") == "donkey_buck")
+    #expect(try await controller.currentBoundEnumValue(path: "noseProfile") == "independent")
+    #expect(
+      try await controller.currentBoundFaceEnumValue(path: RiveRigSchema.FacePropertyPath.eyeStyle)
+        == "fleischer_pie"
+    )
+
+    // Cross-species Match-Head inheritance: Boar Ears on Elephant Dome inherits Elephant grey automatically!
+    var cross = CandidateLook.elephantPomp
+    cross.ears = "boar_ears"
+    cross.eyes = "unhinged_dada"
+    cross.nose = "vulture_beak"
+    controller.apply(look: cross, pose: .speaking, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "noseProfile") == "full_beak")
+    #expect(
+      try await controller.currentBoundFaceEnumValue(path: RiveRigSchema.FacePropertyPath.eyeStyle)
+        == "unhinged_dada"
+    )
+    let expectedEleGrey = 0xFF00_0000 | UInt32(CosmeticCatalog.nativeHeadSkinRGB(for: "elephant"))
+    #expect(
+      try await controller.currentBoundColorValue(path: "earsTint")
+        == RiveRuntime.Color(expectedEleGrey)
+    )
+
+    // Custom Base Hue + Auto Shading + Explicit Shading Override propagate to Match-Head ears cleanly!
+    var customDonkey = CandidateLook.donkeyFirebrand
+    customDonkey.setTintRGB(0x2855C7, for: .head)
+    controller.apply(look: customDonkey, pose: .idle, mirrored: true, reduceMotion: false)
+    let autoShade = 0xFF00_0000 | UInt32(TintGamut.harmonizedShadingRGB(forBaseRGB: 0x2855C7))
+    #expect(
+      try await controller.currentBoundColorValue(path: "headTint")
+        == RiveRuntime.Color(0xFF28_55C7)
+    )
+    #expect(
+      try await controller.currentBoundColorValue(path: "headShadeTint")
+        == RiveRuntime.Color(autoShade)
+    )
+    #expect(
+      try await controller.currentBoundColorValue(path: "earsTint")
+        == RiveRuntime.Color(0xFF28_55C7)
+    )
+
+    customDonkey.setShadingTintRGB(0xCF387A, for: .head)
+    controller.apply(look: customDonkey, pose: .idle, mirrored: true, reduceMotion: false)
+    #expect(
+      try await controller.currentBoundColorValue(path: "headShadeTint")
+        == RiveRuntime.Color(0xFFCF_387A)
+    )
+    #expect(
+      try await controller.currentBoundColorValue(path: "earsShadeTint")
+        == RiveRuntime.Color(0xFFCF_387A)
+    )
+    #expect(controller.playerCreationCount == 1)
+
+    // Every non-'none' wearable item across all 13 slots resolves a bundled Wardrobe thumbnail!
+    for item in CosmeticCatalog.allItems where item.id != "none" {
+      #expect(
+        WardrobeThumbnailAsset.image(slot: item.slot, itemId: item.id) != nil,
+        "Missing bundled Wardrobe thumbnail for \(item.slot.rawValue).\(item.id)"
+      )
+    }
+  }
+
+  @Test(
+    "RuleSet v6 signature reactions (flipFlopWince, convictionClash, authenticMirror, pollSweepWin) fire cleanly with zero rebuilds and honor Reduce Motion & Pause"
+  )
+  func ruleSetV6SignatureReactionsAndReduceMotion() async throws {
+    let controller = RiveAvatarController()
+    await controller.loadIfNeeded(
+      initialLook: .boarMagnate,
+      pose: .speaking,
+      mirrored: true,
+      reduceMotion: false
+    )
+    #expect(controller.isLoaded)
+
+    let v6Reactions: [CandidateReaction] = [
+      .flipFlopWince, .convictionClash, .authenticMirror, .pollSweepWin,
+    ]
+
+    // All 4 v6 signature triggers fire cleanly on live active avatar with zero player rebuilds
+    for reaction in v6Reactions {
+      #expect(controller.fireReaction(reaction, reduceMotion: false) == true)
+    }
+
+    // Reduce Motion cleanly suppresses all one-shot triggers while binding reduceMotion=true across poses
+    for reaction in v6Reactions {
+      #expect(controller.fireReaction(reaction, reduceMotion: true) == false)
+    }
+
+    for pose in CandidatePose.allCases {
+      controller.apply(look: .boarMagnate, pose: pose, mirrored: true, reduceMotion: true)
+      #expect(try await controller.currentBoundEnumValue(path: "pose") == pose.rawValue)
+      #expect(try await controller.currentBoundBoolValue(path: "reduceMotion") == true)
+    }
+
+    // Paused off-screen avatar suppresses all v6 triggers cleanly
+    controller.setPaused(true)
+    for reaction in v6Reactions {
+      #expect(controller.fireReaction(reaction, reduceMotion: false) == false)
+    }
+    #expect(controller.playerCreationCount == 1)
+
+    // Backward-compatible AvatarView & RevealSurrealOverlay highlight initializers compile cleanly
+    let avatar = AvatarView(
+      look: .boarMagnate,
+      pose: .victorious,
+      flipFlopTriggerCount: 1,
+      clashTriggerCount: 1,
+      authenticMirrorTriggerCount: 1,
+      pollSweepTriggerCount: 1
+    )
+    #expect(avatar.authenticMirrorTriggerCount == 1)
+    #expect(avatar.pollSweepTriggerCount == 1)
+
+    let mirrorOverlay = RevealSurrealOverlay(
+      winner: .you,
+      deltaText: "+1%",
+      highlight: .authenticMirror
+    )
+    let sweepOverlay = RevealSurrealOverlay(
+      winner: .you,
+      deltaText: "100%",
+      highlight: .pollSweep
+    )
+    #expect(mirrorOverlay.highlight == .authenticMirror)
+    #expect(sweepOverlay.highlight == .pollSweep)
   }
 }

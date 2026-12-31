@@ -23,6 +23,19 @@ public struct DialTransition: Codable, Hashable, Sendable {
   }
 }
 
+public enum HorseshoeTier: Int, Codable, Hashable, Sendable {
+  case extreme = 0
+  case mainstream = 1
+  case moderate = 2
+}
+
+public enum HorseshoeMatchup: String, Codable, Hashable, Sendable {
+  case defeats
+  case losesTo
+  case clash
+  case mirror
+}
+
 public enum Ideology: Int, CaseIterable, Codable, Hashable, Sendable {
   case radical = 0
   case liberal = 1
@@ -40,10 +53,45 @@ public enum Ideology: Int, CaseIterable, Codable, Hashable, Sendable {
     }
   }
 
-  /// Ideology `i` defeats `(i + 1) % 5` and `(i + 3) % 5`.
+  /// Legacy v3/v4/v5 5-cycle comparison: ideology `i` defeats `(i + 1) % 5` and `(i + 3) % 5`.
   public func defeats(_ other: Ideology) -> Bool {
     let diff = (other.rawValue - self.rawValue + 5) % 5
     return diff == 1 || diff == 3
+  }
+
+  /// v6 3-tier horseshoe classification:
+  /// Extremes (`radical`, `reactionary`) > Mainstream (`liberal`, `conservative`) > `moderate` > Extremes.
+  public var horseshoeTier: HorseshoeTier {
+    switch self {
+    case .radical, .reactionary: .extreme
+    case .liberal, .conservative: .mainstream
+    case .moderate: .moderate
+    }
+  }
+
+  /// Mirror-opposite ideology across the left-right axis (`radical <-> reactionary`,
+  /// `liberal <-> conservative`). `moderate` has `nil` (centrist flexibility, zero betrayal).
+  public var mirrorOpposite: Ideology? {
+    switch self {
+    case .radical: .reactionary
+    case .liberal: .conservative
+    case .moderate: nil
+    case .conservative: .liberal
+    case .reactionary: .radical
+    }
+  }
+
+  /// v6 3-tier horseshoe matchup between `self` and `other`:
+  /// - Extremes defeat Mainstream; Mainstream defeats Moderate; Moderate defeats Extremes.
+  /// - Same-tier distinct stances (`liberal` vs `conservative`, `radical` vs `reactionary`) are a `.clash`
+  ///   decided by higher Conviction Score.
+  /// - Identical stances are a `.mirror` decided by Authentic Voice (`+1%`) if one has higher Conviction.
+  public func horseshoeMatchup(against other: Ideology) -> HorseshoeMatchup {
+    if self == other { return .mirror }
+    let myTier = horseshoeTier.rawValue
+    let theirTier = other.horseshoeTier.rawValue
+    if myTier == theirTier { return .clash }
+    return (theirTier - myTier + 3) % 3 == 1 ? .defeats : .losesTo
   }
 
   public func circularDistance(to other: Ideology) -> Int {

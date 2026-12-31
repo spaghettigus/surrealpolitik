@@ -4,14 +4,39 @@ import GameCore
 /// Narrow actor-safe surface `OnlineMatchDriver` needs from `GameClient`.
 public nonisolated protocol OnlineMatchClient: Sendable {
   nonisolated var events: AsyncStream<ClientMatchEvent> { get }
-  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook) async
+  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook, stageLook: StageLook?) async
+  func joinQueue(
+    bases: CategoryBaseProfile,
+    look: CandidateLook,
+    stageLook: StageLook?,
+    partyId: String?
+  ) async
   func leaveQueue() async
+  func acceptComputerMatch(difficulty: ComputerMatchDifficulty) async
+  func offerRematch() async
+  func acceptRematch() async
+  func declineRematch() async
   func submitMove(turnIndex: Int, ideology: Ideology) async
   func quitMatch() async
   func reconnectToActiveMatch() async
   func handleAppBackground() async
   func handleAppForeground() async
   func close() async
+}
+
+extension OnlineMatchClient {
+  public func joinQueue(
+    bases: CategoryBaseProfile,
+    look: CandidateLook,
+    stageLook: StageLook?,
+    partyId: String?
+  ) async {
+    await joinQueue(bases: bases, look: look, stageLook: stageLook)
+  }
+  public func acceptComputerMatch(difficulty: ComputerMatchDifficulty) async {}
+  public func offerRematch() async {}
+  public func acceptRematch() async {}
+  public func declineRematch() async {}
 }
 
 extension GameClient: OnlineMatchClient {}
@@ -55,7 +80,12 @@ public final class OnlineMatchDriver: MatchDriving {
   public func begin(_ request: MatchRequest) {
     let client = ensureClientAndListener()
     Task {
-      await client.joinQueue(bases: request.playerBases, look: request.playerLook)
+      await client.joinQueue(
+        bases: request.playerBases,
+        look: request.playerLook,
+        stageLook: request.playerStageLook,
+        partyId: request.playerPartyId
+      )
     }
   }
 
@@ -106,6 +136,37 @@ public final class OnlineMatchDriver: MatchDriving {
     }
     Task {
       await client.quitMatch()
+    }
+  }
+
+  public func acceptComputerMatch(difficulty: ComputerMatchDifficulty) {
+    guard let client = activeClient else {
+      sink?(.rejected(.transportError("Not connected to matchmaking.")))
+      return
+    }
+    Task {
+      await client.acceptComputerMatch(difficulty: difficulty)
+    }
+  }
+
+  public func offerRematch() {
+    guard let client = activeClient else { return }
+    Task {
+      await client.offerRematch()
+    }
+  }
+
+  public func acceptRematch() {
+    guard let client = activeClient else { return }
+    Task {
+      await client.acceptRematch()
+    }
+  }
+
+  public func declineRematch() {
+    guard let client = activeClient else { return }
+    Task {
+      await client.declineRematch()
     }
   }
 
@@ -161,7 +222,8 @@ public final class OnlineMatchDriver: MatchDriving {
           QueueProgress(
             waitedMs: progress.waitedMs,
             ratingBracket: progress.ratingWindow,
-            hold: progress.hold
+            hold: progress.hold,
+            computerOffer: progress.computerOffer
           )
         )
       )
@@ -186,6 +248,12 @@ public final class OnlineMatchDriver: MatchDriving {
 
     case .finished(let finished):
       sink?(.finished(Self.mapEnding(finished)))
+
+    case .rematchOffer(let offer):
+      sink?(.rematchOffer(offer))
+
+    case .rematchUnavailable(let reason):
+      sink?(.rematchUnavailable(reason))
 
     case .rejected(let rejection):
       sink?(.rejected(Self.mapRejection(rejection)))
@@ -265,7 +333,15 @@ public final class OnlineMatchDriver: MatchDriving {
       yourUsername: board.yourUsername,
       opponentUsername: board.opponentUsername,
       deadline: deadline,
-      isOnline: true
+      isOnline: true,
+      stage: board.stage,
+      opponentUserId: board.opponentUserId,
+      opponentIsComputer: board.opponentIsComputer,
+      opponentComputerDifficulty: board.opponentComputerDifficulty,
+      series: board.series?.visibleSeries,
+      opponentReportCard: board.opponentReportCard,
+      opponentStageLook: board.opponentStageLook,
+      electionBanner: board.electionBanner
     )
   }
 
@@ -300,7 +376,11 @@ public final class OnlineMatchDriver: MatchDriving {
       yourTotalHalfPoints: finished.yourTotalHalfPoints,
       opponentTotalHalfPoints: finished.opponentTotalHalfPoints,
       summaryMessage: summary,
-      yourRating: finished.yourRating
+      yourRating: finished.yourRating,
+      series: finished.series?.visibleSeries,
+      rematchWindowMs: finished.rematchWindowMs,
+      opponentIsComputer: finished.opponentIsComputer,
+      electionResult: finished.electionResult
     )
   }
 
@@ -332,13 +412,26 @@ public final class OnlineMatchDriver: MatchDriving {
       return "Complete your candidate's stances before debating online."
     case .invalidLook:
       return "Your candidate's wardrobe contains an unrecognized part."
+    case .invalidParty:
+      return "Pick a political party that matches your quiz stances before joining."
+    case .unownedItem:
+      return "Unequip locked Pass items or complete your Pass before debating online."
+    case .computerOfferNotReady:
+      return "Still searching for a human rival. Computer fallback opens after 30 seconds."
+    case .queueCooldown:
+      if let seconds = serverError.retryAfterSeconds, seconds > 0 {
+        return "Queue cooldown active after repeated leaves. Try again in \(seconds)s."
+      }
+      return "Queue cooldown active after repeated leaves. Please wait a moment."
+    case .rematchUnavailable:
+      return "That rematch offer is no longer available."
     case .unknownMessageType, .invalidPayload, .unknown:
       return "Could not complete that request. Try again."
     }
   }
 
   private nonisolated static func fallbackOpponentName(for look: CandidateLook) -> String {
-    switch look.face {
+    switch look.head {
     case "octopus": "Octopus Diva"
     case "elephant": "Elephant Pomp"
     case "boar": "Boar Magnate"

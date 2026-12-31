@@ -9,6 +9,7 @@ private actor FakeOnlineMatchClient: OnlineMatchClient {
   private let continuation: AsyncStream<ClientMatchEvent>.Continuation
 
   private(set) var joinedCount = 0
+  private(set) var joinedPartyIds: [String?] = []
   private(set) var leftQueueCount = 0
   private(set) var quitCount = 0
   private(set) var closedCount = 0
@@ -28,8 +29,18 @@ private actor FakeOnlineMatchClient: OnlineMatchClient {
     continuation.finish()
   }
 
-  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook) async {
+  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook, stageLook: StageLook?) async {
+    await joinQueue(bases: bases, look: look, stageLook: stageLook, partyId: nil)
+  }
+
+  func joinQueue(
+    bases: CategoryBaseProfile,
+    look: CandidateLook,
+    stageLook: StageLook?,
+    partyId: String?
+  ) async {
     joinedCount += 1
+    joinedPartyIds.append(partyId)
   }
 
   func leaveQueue() async {
@@ -99,11 +110,15 @@ struct OnlineMatchDriverTests {
     driver.begin(
       MatchRequest(
         playerBases: .defaultSurrealProfile,
+        playerPartyId: PoliticalPartyCatalog.cryptoKeepersID,
         playerLook: .boarMagnate,
         opponentStrategy: .strategist,
         rules: .standardOnline
       )
     )
+
+    await waitUntil { await client.joinedCount == 1 }
+    #expect(await client.joinedPartyIds == [PoliticalPartyCatalog.cryptoKeepersID])
 
     let now = ContinuousClock.now
     let deadline = ClientTurnDeadline(
@@ -179,11 +194,15 @@ struct OnlineMatchDriverTests {
     driver.begin(
       MatchRequest(
         playerBases: .defaultSurrealProfile,
+        playerPartyId: PoliticalPartyCatalog.cryptoKeepersID,
         playerLook: .boarMagnate,
         opponentStrategy: .strategist,
         rules: .standardOnline
       )
     )
+
+    await waitUntil { await client.joinedCount == 1 }
+    #expect(await client.joinedPartyIds == [PoliticalPartyCatalog.cryptoKeepersID])
 
     await client.emit(.linkChanged(.stopped(reason: .sessionReplaced)))
     await client.emit(.linkChanged(.stopped(reason: .unauthorized)))
@@ -499,6 +518,72 @@ struct OnlineMatchDriverTests {
     await waitUntil { model.screen == .debate }
     #expect(model.screen == .debate)
     #expect(model.isOnlineMatch == true)
+    driver.leave()
+  }
+
+  @Test(
+    "Online activeWheelCue covers locked, expired & reconnecting; forfeit, sync & stop clear help sheet"
+  )
+  func onlineHelpSheetCleanupAndWheelCueStates() async {
+    let start = ContinuousClock.now
+    var fakeNow = start
+    let client = FakeOnlineMatchClient()
+    let driver = OnlineMatchDriver(client: client)
+    let model = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .zero,
+      nowProvider: { fakeNow },
+      onlineDriver: driver
+    )
+
+    model.startOnlineMatch()
+    let deadline = ClientTurnDeadline(
+      turnIndex: 0,
+      opensAt: start,
+      closesAt: start + .seconds(15),
+      limitMs: 15_000
+    )
+    await client.emit(.started(makeSampleClientBoard(turnDeadline: deadline)))
+    await waitUntil { model.screen == .debate }
+    #expect(model.activeWheelCue == nil)
+
+    // Locked move cue
+    await client.emit(.moveLocked(turnIndex: 0))
+    await waitUntil { model.isMyPickLockedCurrentTurn }
+    #expect(model.activeWheelCue?.contains("Stance locked") == true)
+
+    // Expired deadline cue
+    fakeNow = start + .seconds(16)
+    #expect(model.activeWheelCue?.contains("Time's up") == true)
+
+    // Reconnecting cue
+    await client.emit(.linkChanged(.reconnecting))
+    await waitUntil { model.isReconnectingOnline }
+    #expect(model.activeWheelCue?.contains("automatically once connected") == true)
+
+    // Forfeit confirmation clears an open help sheet
+    model.openHelpSheet()
+    #expect(model.isShowingHelpSheet == true)
+    model.openForfeitConfirmation()
+    #expect(model.isShowingForfeitConfirm == true)
+    #expect(model.isShowingHelpSheet == false)
+    model.dismissForfeitConfirmation()
+
+    // Synced snapshot clears an open help sheet
+    model.openHelpSheet()
+    #expect(model.isShowingHelpSheet == true)
+    await client.emit(.synced(makeSampleClientBoard(turnDeadline: deadline)))
+    await waitUntil { !model.isShowingHelpSheet }
+    #expect(model.isShowingHelpSheet == false)
+
+    // Stopped connection clears an open help sheet so VoiceOver reaches Home/Retry
+    model.openHelpSheet()
+    #expect(model.isShowingHelpSheet == true)
+    await client.emit(.linkChanged(.stopped(reason: .reconnectBudgetExhausted)))
+    await waitUntil { model.connectionStoppedNotice != nil }
+    #expect(model.isShowingHelpSheet == false)
     driver.leave()
   }
 }

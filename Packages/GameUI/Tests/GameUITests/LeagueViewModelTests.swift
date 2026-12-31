@@ -151,7 +151,7 @@ private actor StubOnlineMatchClient: OnlineMatchClient {
     continuation.yield(event)
   }
 
-  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook) async {}
+  func joinQueue(bases: CategoryBaseProfile, look: CandidateLook, stageLook: StageLook?) async {}
   func leaveQueue() async {}
   func submitMove(turnIndex: Int, ideology: Ideology) async {}
   func quitMatch() async {}
@@ -532,9 +532,9 @@ struct LeagueViewModelTests {
         ClientPickSpeedBucket(secondBucket: 15, picks: 20),
       ],
       popularParts: [
-        ClientPopularPartCount(slot: "face", value: "boar", players: 25, matches: 100),
-        ClientPopularPartCount(slot: "face", value: "octopus", players: 10, matches: 40),
-        ClientPopularPartCount(slot: "accessory", value: "top_hat", players: 20, matches: 80),
+        ClientPopularPartCount(slot: "head", value: "boar", players: 25, matches: 100),
+        ClientPopularPartCount(slot: "head", value: "octopus", players: 10, matches: 40),
+        ClientPopularPartCount(slot: "hat", value: "top_hat", players: 20, matches: 80),
       ]
     )
 
@@ -546,6 +546,11 @@ struct LeagueViewModelTests {
     #expect(model.matchupRelation(pick: .radical, opponent: .liberal) == .defeats)
     #expect(model.matchupRelation(pick: .radical, opponent: .radical) == .tie)
     #expect(model.matchupRelation(pick: .liberal, opponent: .radical) == .defeatedBy)
+    #expect(model.matchupRelation(pick: .moderate, opponent: .radical) == .defeats)
+    #expect(model.matchupRelation(pick: .moderate, opponent: .reactionary) == .defeats)
+    #expect(model.matchupRelation(pick: .moderate, opponent: .liberal) == .defeatedBy)
+    #expect(model.matchupRelation(pick: .liberal, opponent: .conservative) == .clash)
+    #expect(model.matchupRelation(pick: .radical, opponent: .reactionary) == .clash)
     #expect(model.matchWinRatePercent(for: cell) == 58)
     #expect(model.averagePointsText(for: cell) == "+1.50")
     #expect(model.matchLosses(for: cell) == 35)
@@ -562,7 +567,7 @@ struct LeagueViewModelTests {
 
     #expect(model.filteredPopularParts.map(\.value) == ["boar", "octopus"])
     #expect(model.partSharePercent(for: model.filteredPopularParts[0]) == 50)
-    model.selectPartSlot(.accessory)
+    model.selectPartSlot(.hat)
     #expect(model.filteredPopularParts.map(\.value) == ["top_hat"])
   }
 
@@ -577,8 +582,8 @@ struct LeagueViewModelTests {
         "username": "BaronessVex",
         "currentSeasonElo": 1300,
         "lifetimeBestElo": 1310,
-        "consentVersion": 1,
-        "requiredConsentVersion": 1,
+        "consentVersion": \(AccountHTTPClient.currentConsentVersion),
+        "requiredConsentVersion": \(AccountHTTPClient.currentConsentVersion),
         "activeMatchId": null
       }
       """.utf8
@@ -700,8 +705,8 @@ struct LeagueViewModelTests {
         "username": "BaronessVex",
         "currentSeasonElo": 1284,
         "lifetimeBestElo": 1512,
-        "consentVersion": 1,
-        "requiredConsentVersion": 1,
+        "consentVersion": \(AccountHTTPClient.currentConsentVersion),
+        "requiredConsentVersion": \(AccountHTTPClient.currentConsentVersion),
         "activeMatchId": null
       }
       """.utf8

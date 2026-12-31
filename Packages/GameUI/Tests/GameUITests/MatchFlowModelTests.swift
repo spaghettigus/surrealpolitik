@@ -1,7 +1,9 @@
 import Foundation
 import GameCore
 import GameUI
+import SwiftUI
 import Testing
+import UIKit
 
 @MainActor
 @Suite("V2 MatchFlowModel")
@@ -55,19 +57,94 @@ struct MatchFlowModelTests {
     #expect(model.ballotCastHapticCount == 2)
   }
 
-  @Test("Locked slice taps are ignored cleanly")
-  func lockedSliceIsIgnored() {
-    let model = MatchFlowModel(
+  @Test("Legacy v5 ignores locked slices; v6 focuses and casts shuttered Flip-Flop moves")
+  func lockedSliceAndV6FlipFlop() {
+    // 1. Legacy v5 (allowFlipFlop == false): shuttered slice is ignored cleanly
+    let v5Model = MatchFlowModel(
+      rules: .v5Offline,
       seed: 42,
       profileStore: InMemoryCandidateProfileStore(),
       soundPlayer: SilentSoundPlayer()
     )
-    model.startMatch()
-    let locked = model.currentAnchor.shifted(by: 2)
-    #expect(!model.availableOptions.contains(locked))
-    model.tapPinwheelSlice(locked)
-    #expect(model.focusedIdeology == nil)
-    #expect(!model.isRevealingTurn)
+    v5Model.startMatch()
+    let v5Locked = v5Model.currentAnchor.shifted(by: 2)
+    #expect(!v5Model.availableOptions.contains(v5Locked))
+    v5Model.tapPinwheelSlice(v5Locked)
+    #expect(v5Model.focusedIdeology == nil)
+    #expect(!v5Model.isRevealingTurn)
+
+    // 2. Default v6 (allowFlipFlop == true): shuttered slice focuses as Flip-Flop and casts on 2nd tap
+    let clock = ContinuousClock()
+    var now = clock.now
+    let v6Model = MatchFlowModel(
+      seed: 42,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .milliseconds(250),
+      nowProvider: { now }
+    )
+    v6Model.startMatch()
+    let flipTarget = v6Model.currentAnchor.shifted(by: 2)
+    #expect(!v6Model.availableOptions.contains(flipTarget))
+    #expect(v6Model.legalMoves.contains(flipTarget))
+    let untaxedWinPts = Scoring.halfPointsForWin(
+      pick: flipTarget,
+      base: v6Model.currentPlayerBase,
+      partyBase: v6Model.currentPlayerPartyBase,
+      isFlipFlop: false,
+      rules: v6Model.rules
+    )
+    let taxedWinPts = v6Model.winHalfPoints(for: flipTarget)
+    #expect(taxedWinPts == max(v6Model.rules.minWinHalfPoints, untaxedWinPts - 2))
+
+    v6Model.tapPinwheelSlice(flipTarget)
+    #expect(v6Model.focusedIdeology == flipTarget)
+    #expect(v6Model.isFocusedFlipFlop == true)
+    #expect(v6Model.pinwheelCaption.contains("Flip-Flop"))
+
+    // 250ms focus guard protects against accidental double-tap on Flip-Flop too
+    now = now.advanced(by: .milliseconds(100))
+    v6Model.tapPinwheelSlice(flipTarget)
+    #expect(!v6Model.isRevealingTurn)
+
+    now = now.advanced(by: .milliseconds(200))
+    v6Model.tapPinwheelSlice(flipTarget)
+    #expect(v6Model.isRevealingTurn)
+    #expect(v6Model.lastResolution?.yourMove == flipTarget)
+    #expect(v6Model.lastResolution?.yourMoveWasFlipFlop == true)
+    #expect(v6Model.lastResolution?.yourAnchorAfter == flipTarget)
+    if v6Model.lastResolution?.winner == .you {
+      #expect(v6Model.lastResolution?.yourDeltaHalfPoints == taxedWinPts)
+    }
+  }
+
+  @Test("Practice Leave button and Party Reveal Close exit cleanly to Home without hardstuck state")
+  func antiHardstuckExitsToHome() {
+    let store = InMemoryCandidateProfileStore()
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: store,
+      soundPlayer: SilentSoundPlayer()
+    )
+    let originalParty = model.activeParty.id
+
+    // Practice match -> leavePracticeMatch() returns cleanly to Home
+    model.startMatch(playSound: false)
+    #expect(model.screen == .debate)
+    model.leavePracticeMatch()
+    #expect(model.screen == .home)
+    #expect(model.visibleState == nil)
+
+    // Quiz -> PartyReveal -> exitQuizToHome() returns cleanly to Home without overwriting saved party
+    model.openAlignmentQuiz(questionsPerCategory: 1)
+    while model.screen == .quiz {
+      model.selectQuizAnswer(.conservative)
+      model.advanceQuiz()
+    }
+    #expect(model.screen == .quizResult)
+    model.exitQuizToHome()
+    #expect(model.screen == .home)
+    #expect(model.activeParty.id == originalParty)
   }
 
   @Test("Alignment Quiz offers 3 questions per category across all 5 ideologies")
@@ -111,18 +188,23 @@ struct MatchFlowModelTests {
       model.advanceQuiz()
     }
 
-    #expect(model.screen == .debate)
+    #expect(model.screen == .quizResult)
+    #expect(model.latestQuizEvaluation != nil)
+    #expect(model.selectedPartyIdInReveal != nil)
+    model.confirmPartySelectionAndFinishQuiz()
+    #expect(model.screen == .home)
     let saved = try store.loadBaseProfile(accountKey: ProfileAccountKey.guest)
     #expect(saved?.base(for: .monetarySurrealism) == .reactionary)
     #expect(saved?.base(for: .impossibleTransit) == .conservative)
     #expect(saved?.base(for: .publicSpectacle) == .radical)
+    #expect(store.loadPartyId(accountKey: ProfileAccountKey.guest) == model.activeParty.id)
   }
 
   @Test("Invalid saved look is preserved for fallback UI and errors survive startMatch")
   func invalidLookPreservedAndErrorsSurvive() throws {
     let store = InMemoryCandidateProfileStore()
     var invalidLook = CandidateLook.boarMagnate
-    invalidLook.accessory = "mystery_monocle_v99"
+    invalidLook.hat = "mystery_monocle_v99"
     try store.saveLook(invalidLook, accountKey: ProfileAccountKey.guest)
     var customMap = CategoryBaseProfile.defaultSurrealProfile.bases
     customMap[.monetarySurrealism] = .reactionary
@@ -136,7 +218,7 @@ struct MatchFlowModelTests {
     )
 
     #expect(!model.playerLook.isValid)
-    #expect(model.playerLook.accessory == "mystery_monocle_v99")
+    #expect(model.playerLook.hat == "mystery_monocle_v99")
     #expect(model.playerBases.base(for: .monetarySurrealism) == .reactionary)
     #expect(model.errorMessage != nil)
 
@@ -178,6 +260,7 @@ struct MatchFlowModelTests {
       var now = clock.now
       let sound = SilentSoundPlayer()
       let model = MatchFlowModel(
+        rules: .standardOffline,
         seed: seed,
         profileStore: InMemoryCandidateProfileStore(),
         soundPlayer: sound,
@@ -221,8 +304,10 @@ struct MatchFlowModelTests {
     }
   }
 
-  @Test("Wardrobe customizer persists archetype, accessory, and silk tint")
-  func customizerPersistsLook() throws {
+  @Test(
+    "Wardrobe Option A persists free 9-slot mixes, previews Pass #1 live, and reverts locked preview on Done"
+  )
+  func customizerPersistsLookAndHandlesPassPreview() throws {
     let store = InMemoryCandidateProfileStore()
     let model = MatchFlowModel(
       seed: 7,
@@ -231,15 +316,600 @@ struct MatchFlowModelTests {
     )
 
     model.openCustomizer()
-    model.selectArchetype(face: "octopus")
-    model.selectAccessory("top_hat")
-    model.selectAccessoryColor("cobalt")
+    model.selectPart("octopus", for: .head)
+    model.selectPart("tentacles", for: .arms)
+    model.selectPart("talons", for: .legs)
+    model.selectPart("carnation", for: .lapel)
+    model.selectSilkColor("cobalt")
+    #expect(!model.isPreviewingLockedPassItems)
+
+    // Audition Pass #1 items live on stage without polluting owned playerLook
+    model.selectPart("gilded_fez", for: .hat)
+    model.selectPart("cat_eye", for: .glasses)
+    #expect(model.isPreviewingLockedPassItems)
+    #expect(model.previewedLockedPassItems.count == 2)
+    #expect(model.activeWardrobeLook.hat == "gilded_fez")
+    #expect(model.activeWardrobeLook.glasses == "cat_eye")
+    #expect(model.playerLook.hat == "top_hat")
+    #expect(model.playerLook.glasses == "none")
+
+    // Picking a free base item during a Pass preview updates BOTH owned playerLook AND live preview
+    model.selectPart("pistons", for: .legs)
+    model.selectSilkColor("emerald")
+    #expect(model.playerLook.legs == "pistons")
+    #expect(model.activeWardrobeLook.legs == "pistons")
+    #expect(model.activeWardrobeLook.silkColor == "emerald")
+    #expect(model.activeWardrobeLook.hat == "gilded_fez")
+    #expect(model.isPreviewingLockedPassItems)
+
+    // Explicit Revert restores owned look on stage immediately without losing the free picks
+    model.revertLockedWardrobePreview()
+    #expect(!model.isPreviewingLockedPassItems)
+    #expect(model.activeWardrobeLook.hat == "top_hat")
+    #expect(model.activeWardrobeLook.glasses == "none")
+    #expect(model.activeWardrobeLook.legs == "pistons")
+
+    // Custom per-element coloring clamps via TintGamut and persists across slots
+    model.selectSlotColor(0x00FF00, for: .head)  // raw neon green -> clamped into TintGamut!
+    let clampedHead = try #require(model.playerLook.tintRGB(for: .head))
+    #expect(TintGamut.isAllowed(clampedHead))
+    #expect(clampedHead != 0x00FF00)
+    model.selectSlotColor(0x993440, for: .outfit)
+    #expect(model.playerLook.tintRGB(for: .outfit) == 0x993440)
+
+    // Auditioning a Season 1 Dance emote previews live (.dancing pose) without overwriting saved dance
+    model.selectEmote("charleston", for: .dance)
+    #expect(model.customizerPreviewPose == .dancing)
+    #expect(model.isPreviewingLockedPassItems)
+    #expect(model.activeWardrobeLook.dance == "charleston")
+    #expect(model.playerLook.dance == "gentle_sway")
+
+    // Re-enter Pass preview, cycle pose, and verify Done reverts locked items & emotes while saving owned mix & colors
+    model.selectPart("gilded_fez", for: .hat)
+    #expect(model.isPreviewingLockedPassItems)
+    model.setCustomizerPreviewPose(.idle)
+    model.cycleCustomizerPreviewPose()
+    #expect(model.customizerPreviewPose == .speaking)
+
     model.closeCustomizer()
 
     #expect(model.screen == .home)
+    #expect(!model.isPreviewingLockedPassItems)
     let persisted = try store.loadLook(accountKey: ProfileAccountKey.guest)
-    #expect(persisted?.face == "octopus")
-    #expect(persisted?.accessory == "top_hat")
-    #expect(persisted?.accessoryColor == "cobalt")
+    #expect(persisted?.head == "octopus")
+    #expect(persisted?.arms == "tentacles")
+    #expect(persisted?.legs == "pistons")
+    #expect(persisted?.lapel == "carnation")
+    #expect(persisted?.hat == "top_hat")
+    #expect(persisted?.glasses == "none")
+    #expect(persisted?.silkColor == "emerald")
+    #expect(persisted?.dance == "gentle_sway")
+    #expect(persisted?.tintRGB(for: .outfit) == 0x993440)
+    #expect(persisted?.tintRGB(for: .head) == clampedHead)
+  }
+
+  @Test(
+    "focusedRebuttal updates immediately on slice tap and clears on reveal; tie title has no em dash"
+  )
+  func focusedRebuttalAndTieTitle() {
+    let clock = ContinuousClock()
+    var now = clock.now
+    let model = MatchFlowModel(
+      rules: .standardOffline,
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      focusGuardDuration: .milliseconds(250),
+      nowProvider: { now }
+    )
+
+    model.startMatch()
+    #expect(model.focusedRebuttal == nil)
+    #expect(model.focusedRebuttalLine == nil)
+
+    let target = model.currentAnchor.shifted(by: -1)
+    model.tapPinwheelSlice(target)
+    #expect(model.focusedRebuttal?.ideology == target)
+    #expect(model.focusedRebuttalLine?.isEmpty == false)
+
+    now = now.advanced(by: .milliseconds(300))
+    model.tapPinwheelSlice(target)
+    #expect(model.isRevealingTurn)
+    #expect(model.focusedRebuttal == nil)
+    #expect(model.revealPunchline?.line.isEmpty == false)
+
+    // Verify tie revealTitle has no em dash
+    let tieModel = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      launchConfiguration: MatchLaunchConfiguration(initialSeed: 1924, initialStage: "reveal-tie")
+    )
+    #expect(tieModel.revealTitle == "Tie: Deadlock (0%)")
+    #expect(!tieModel.revealTitle.contains("—"))
+  }
+
+  @Test(
+    "Margin-scaled outcomeTitle distinguishes narrow, decisive, and landslide wins across v6 and v5"
+  )
+  func marginScaledOutcomeTitles() {
+    final class StubDriver: MatchDriving {
+      var sink: (@MainActor (MatchUpdate) -> Void)?
+      func attach(_ sink: @escaping @MainActor (MatchUpdate) -> Void) { self.sink = sink }
+      func begin(_ request: MatchRequest) {}
+      func submit(turnIndex: Int, ideology: Ideology) {}
+      func leave() {}
+    }
+
+    func titleForMargin(
+      rules: RuleSet,
+      yourHalfPoints: Int,
+      oppHalfPoints: Int
+    ) -> String {
+      let driver = StubDriver()
+      let model = MatchFlowModel(
+        rules: rules,
+        seed: 1,
+        profileStore: InMemoryCandidateProfileStore(),
+        soundPlayer: SilentSoundPlayer(),
+        driver: driver
+      )
+      driver.sink?(
+        .finished(
+          MatchEnding(
+            outcome: .youWon,
+            endReason: .completed,
+            yourTotalHalfPoints: yourHalfPoints,
+            opponentTotalHalfPoints: oppHalfPoints
+          )
+        )
+      )
+      return model.outcomeTitle
+    }
+
+    // RuleSet v6 Live Poll (0..200 scale) — exact 30 Narrow vs 32 Decisive boundary & 100% Sweep
+    #expect(
+      titleForMargin(rules: .v6Offline, yourHalfPoints: 115, oppHalfPoints: 85) == "Narrow Victory")
+    #expect(
+      titleForMargin(rules: .v6Offline, yourHalfPoints: 116, oppHalfPoints: 84)
+        == "Decisive Victory")
+    #expect(
+      titleForMargin(rules: .v6Offline, yourHalfPoints: 200, oppHalfPoints: 0)
+        == "100% Landslide Sweep!")
+
+    // RuleSet v6 Mathematical Knockout (< 15 turns played) & 100% Landslide Defeat
+    func titleWithTurns(
+      outcome: VisibleMatchOutcome,
+      turnsPlayed: Int,
+      yourHalfPoints: Int,
+      oppHalfPoints: Int
+    ) -> String {
+      let driver = StubDriver()
+      let model = MatchFlowModel(
+        rules: .v6Offline,
+        seed: 7,
+        profileStore: InMemoryCandidateProfileStore(),
+        soundPlayer: SilentSoundPlayer(),
+        driver: driver
+      )
+      var rng = SeededRandomNumberGenerator(seed: 7)
+      var state = MatchState.start(
+        p1Bases: .defaultSurrealProfile,
+        p2Bases: .uniform(.conservative),
+        rules: .v6Offline,
+        using: &rng
+      )
+      for t in 0..<turnsPlayed {
+        let p1 = state.availableOptions(for: .playerOne)[0]
+        let p2 = state.availableOptions(for: .playerTwo)[0]
+        if let s1 = try? MatchReducer.reduce(
+          state: state, event: .submitMove(seat: .playerOne, turnIndex: t, ideology: p1)
+        ),
+          let s2 = try? MatchReducer.reduce(
+            state: s1.state, event: .submitMove(seat: .playerTwo, turnIndex: t, ideology: p2)
+          )
+        {
+          state = s2.state
+        }
+      }
+      let board = MatchBoard(
+        visibleState: state.visibleState(for: .playerOne),
+        rules: .v6Offline,
+        opponentLook: .vultureSenator,
+        opponentName: "Rival"
+      )
+      driver.sink?(.started(board))
+      driver.sink?(
+        .finished(
+          MatchEnding(
+            outcome: outcome,
+            endReason: .completed,
+            yourTotalHalfPoints: yourHalfPoints,
+            opponentTotalHalfPoints: oppHalfPoints
+          )
+        )
+      )
+      return model.outcomeTitle
+    }
+
+    #expect(
+      titleWithTurns(outcome: .youWon, turnsPlayed: 8, yourHalfPoints: 164, oppHalfPoints: 36)
+        == "Projected Winner!"
+    )
+    #expect(
+      titleWithTurns(outcome: .opponentWon, turnsPlayed: 8, yourHalfPoints: 36, oppHalfPoints: 164)
+        == "Projected Defeat"
+    )
+    #expect(
+      titleWithTurns(outcome: .opponentWon, turnsPlayed: 15, yourHalfPoints: 0, oppHalfPoints: 200)
+        == "Opposition Landslide"
+    )
+
+    // Legacy RuleSet v5 scale
+    #expect(
+      titleForMargin(rules: .v5Offline, yourHalfPoints: 5, oppHalfPoints: 4) == "Narrow Victory")
+    #expect(
+      titleForMargin(rules: .v5Offline, yourHalfPoints: 7, oppHalfPoints: 4) == "Narrow Victory")
+    #expect(
+      titleForMargin(rules: .v5Offline, yourHalfPoints: 8, oppHalfPoints: 4) == "Decisive Victory")
+    #expect(
+      titleForMargin(rules: .v5Offline, yourHalfPoints: 11, oppHalfPoints: 4) == "Decisive Victory")
+    #expect(
+      titleForMargin(rules: .v5Offline, yourHalfPoints: 12, oppHalfPoints: 4) == "Landslide Victory"
+    )
+  }
+
+  @Test(
+    "v6 Conviction Clash and Authentic Mirror reveal titles, and leavePracticeMatch ignores online matches"
+  )
+  func v6RevealTitlesAndOnlineLeaveGuard() {
+    final class StubDriver: MatchDriving {
+      var sink: (@MainActor (MatchUpdate) -> Void)?
+      func attach(_ sink: @escaping @MainActor (MatchUpdate) -> Void) { self.sink = sink }
+      func begin(_ request: MatchRequest) {}
+      func submit(turnIndex: Int, ideology: Ideology) {}
+      func leave() {}
+    }
+
+    let driver = StubDriver()
+    let model = MatchFlowModel(
+      rules: .v6Offline,
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      driver: driver
+    )
+    var rng = SeededRandomNumberGenerator(seed: 1926)
+    let state = MatchState.start(
+      p1Bases: .uniform(.liberal),
+      p2Bases: .uniform(.conservative),
+      rules: .v6Online,
+      using: &rng
+    )
+    let onlineBoard = MatchBoard(
+      visibleState: state.visibleState(for: .playerOne),
+      rules: .v6Online,
+      opponentLook: .vultureSenator,
+      opponentName: "Rival",
+      isOnline: true
+    )
+    driver.sink?(.started(onlineBoard))
+    #expect(model.screen == .debate)
+    #expect(model.isOnlineMatch == true)
+
+    // leavePracticeMatch() must be a safe no-op during an online match
+    model.leavePracticeMatch()
+    #expect(model.screen == .debate)
+    #expect(model.visibleState != nil)
+
+    let prompt = state.currentPrompt ?? DebatePrompts.all[0]
+    let clashWin = VisibleTurnResolution(
+      turnIndex: 0,
+      isSuddenDeath: false,
+      category: state.currentCategory,
+      prompt: prompt,
+      yourBase: .liberal,
+      opponentBase: .conservative,
+      yourMove: .liberal,
+      opponentMove: .conservative,
+      yourAnchorAfter: .liberal,
+      opponentAnchorAfter: .conservative,
+      yourDeltaHalfPoints: 12,
+      opponentDeltaHalfPoints: -12,
+      yourTotalHalfPoints: 112,
+      opponentTotalHalfPoints: 88,
+      resolutionKind: .convictionClash
+    )
+    driver.sink?(.resolved(clashWin, onlineBoard))
+    #expect(model.revealTitle == "Conviction Clash! (+6%)")
+
+    let mirrorWin = VisibleTurnResolution(
+      turnIndex: 1,
+      isSuddenDeath: false,
+      category: state.currentCategory,
+      prompt: prompt,
+      yourBase: .liberal,
+      opponentBase: .conservative,
+      yourMove: .liberal,
+      opponentMove: .liberal,
+      yourAnchorAfter: .liberal,
+      opponentAnchorAfter: .liberal,
+      yourDeltaHalfPoints: 2,
+      opponentDeltaHalfPoints: -2,
+      yourTotalHalfPoints: 114,
+      opponentTotalHalfPoints: 86,
+      resolutionKind: .authenticMirror
+    )
+    driver.sink?(.resolved(mirrorWin, onlineBoard))
+    #expect(model.revealTitle == "Authentic Voice! (+1%)")
+  }
+
+  @Test("MatchLaunchConfiguration parses --surrealpolitik-arena-preset cleanly")
+  func arenaPresetLaunchParsing() {
+    let defaultConfig = MatchLaunchConfiguration.fromProcessArguments(["Surrealpolitik"])
+    #expect(defaultConfig.arenaPreset == nil)
+    #expect(defaultConfig.resolvedArenaMetrics == .frostedEditorial)
+
+    let sheerConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "sheer",
+    ])
+    #expect(sheerConfig.arenaPreset == "sheer")
+    #expect(sheerConfig.resolvedArenaMetrics == .sheerStage)
+
+    let belowDialConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "belowDial",
+    ])
+    #expect(belowDialConfig.arenaPreset == "belowDial")
+    #expect(belowDialConfig.resolvedArenaMetrics == .belowDialFooter)
+
+    let broadsheetConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "broadsheetCurtain",
+    ])
+    #expect(broadsheetConfig.resolvedArenaMetrics == .broadsheetCurtain)
+
+    let dualConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "dualCurtain",
+    ])
+    #expect(dualConfig.resolvedArenaMetrics == .dualCurtain)
+
+    let velvetConfig = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "velvetCurtain",
+    ])
+    #expect(velvetConfig.resolvedArenaMetrics == .velvetCurtain)
+
+    let expandingCrimson = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "expandingCurtain",
+      "--surrealpolitik-curtain-tint", "crimson",
+    ])
+    #expect(
+      expandingCrimson.resolvedArenaMetrics
+        == DebateArenaMetrics.expandingCurtain.withCurtainPalette(.operaCrimson)
+    )
+
+    let hangingCobalt = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "hangingSign",
+      "--surrealpolitik-curtain-tint", "cobalt",
+    ])
+    #expect(
+      hangingCobalt.resolvedArenaMetrics
+        == DebateArenaMetrics.hangingSign.withCurtainPalette(.midnightCobalt)
+    )
+
+    let marqueeEmerald = MatchLaunchConfiguration.fromProcessArguments([
+      "Surrealpolitik", "--surrealpolitik-arena-preset", "marqueeBanner",
+      "--surrealpolitik-curtain-tint", "emerald",
+    ])
+    #expect(
+      marqueeEmerald.resolvedArenaMetrics
+        == DebateArenaMetrics.marqueeBanner.withCurtainPalette(.parlorEmerald)
+    )
+
+    let defaultModel = MatchFlowModel(
+      seed: 1,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      launchConfiguration: defaultConfig
+    )
+    #expect(defaultModel.debugArenaPresetOverride == nil)
+    #expect(defaultModel.arenaMetrics == .frostedEditorial)
+
+    let model = MatchFlowModel(
+      seed: 1,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      launchConfiguration: sheerConfig
+    )
+    #expect(model.debugArenaPresetOverride == .sheerStage)
+    #expect(model.arenaMetrics == .sheerStage)
+  }
+
+  @Test("Double-timeout reveal uses distinct subtitle instead of same-stance copy")
+  func doubleTimeoutRevealSubtitle() {
+    final class StubDriver: MatchDriving {
+      var sink: (@MainActor (MatchUpdate) -> Void)?
+      func attach(_ sink: @escaping @MainActor (MatchUpdate) -> Void) { self.sink = sink }
+      func begin(_ request: MatchRequest) {}
+      func submit(turnIndex: Int, ideology: Ideology) {}
+      func leave() {}
+    }
+
+    let driver = StubDriver()
+    let model = MatchFlowModel(
+      seed: 1,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer(),
+      driver: driver
+    )
+    var rng = SeededRandomNumberGenerator(seed: 1)
+    let state = MatchState.start(
+      p1Bases: .defaultSurrealProfile,
+      p2Bases: .uniform(.conservative),
+      rules: .standardOnline,
+      using: &rng
+    )
+    let board = MatchBoard(
+      visibleState: state.visibleState(for: .playerOne),
+      rules: .standardOnline,
+      opponentLook: .vultureSenator,
+      opponentName: "Rival",
+      isOnline: true
+    )
+    let doubleTimeout = VisibleTurnResolution(
+      turnIndex: 0,
+      isSuddenDeath: false,
+      category: state.currentCategory,
+      prompt: state.currentPrompt ?? DebatePrompts.all[0],
+      yourBase: .liberal,
+      opponentBase: .conservative,
+      yourMove: nil,
+      opponentMove: nil,
+      yourAnchorAfter: .liberal,
+      opponentAnchorAfter: .conservative,
+      yourDeltaHalfPoints: 0,
+      opponentDeltaHalfPoints: 0,
+      yourTotalHalfPoints: 0,
+      opponentTotalHalfPoints: 0
+    )
+    driver.sink?(.started(board))
+    driver.sink?(.resolved(doubleTimeout, board))
+
+    #expect(model.revealTitle == "Tie: Deadlock (0.0)")
+    #expect(model.revealSubtitle == "Both lecterns missed the bell.")
+    #expect(model.revealPunchline?.line.lowercased().contains("silent") == true)
+  }
+
+  @Test("Debate curtains, custom tints, and 5-shade pinwheels meet strict WCAG AAA (>= 7.0:1)")
+  func debateCurtainsAndPinwheelsMeetWCAGAAA() {
+    func relativeLuminance(_ color: SwiftUI.Color) -> Double {
+      var r: CGFloat = 0
+      var g: CGFloat = 0
+      var b: CGFloat = 0
+      var a: CGFloat = 0
+      UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+      return DebateCurtainPalette.relativeLuminance(
+        red: Double(r), green: Double(g), blue: Double(b)
+      )
+    }
+
+    func contrastRatio(_ fg: SwiftUI.Color, on bg: SwiftUI.Color) -> Double {
+      let l1 = relativeLuminance(fg)
+      let l2 = relativeLuminance(bg)
+      return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+    }
+
+    let curtainPalettes: [(String, DebateCurtainPalette)] = [
+      ("archivalLinen", .archivalLinen),
+      ("gildedParchment", .gildedParchment),
+      ("operaCrimson", .operaCrimson),
+      ("parlorEmerald", .parlorEmerald),
+      ("midnightCobalt", .midnightCobalt),
+      (
+        "customBrightRedDark",
+        .tinted(id: "brightRed", red: 1.0, green: 0.15, blue: 0.15, isDarkFabric: true)
+      ),
+      (
+        "customBrightMintDark",
+        .tinted(id: "brightMint", red: 0.25, green: 0.95, blue: 0.65, isDarkFabric: true)
+      ),
+      (
+        "customMidGreyLight",
+        .tinted(id: "midGrey", red: 0.45, green: 0.45, blue: 0.48, isDarkFabric: false)
+      ),
+      ("customTintGamutGold", .fromRGB(AccessoryPalette.gold.rgb, id: "gamutGold")),
+      ("customTintGamutPlum", .fromRGB(AccessoryPalette.plum.rgb, id: "gamutPlum")),
+      ("customTintGamutIvory", .fromRGB(AccessoryPalette.ivory.rgb, id: "gamutIvory")),
+    ]
+
+    for (name, p) in curtainPalettes {
+      let worstSurface = p.isDarkFabric ? p.fabricHighlight : p.fabricPleat
+      for (surfaceName, bg) in [("base", p.fabricBase), ("worstFold", worstSurface)] {
+        #expect(
+          contrastRatio(p.inkPrimary, on: bg) >= 7.0,
+          "\(name) inkPrimary on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkSecondary, on: bg) >= 7.0,
+          "\(name) inkSecondary on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkMuted, on: bg) >= 7.0,
+          "\(name) inkMuted on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkOrnament, on: bg) >= 7.0,
+          "\(name) inkOrnament on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkAccent, on: bg) >= 7.0,
+          "\(name) inkAccent on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkError, on: bg) >= 7.0,
+          "\(name) inkError on \(surfaceName)")
+        #expect(
+          contrastRatio(p.inkWin, on: bg) >= 7.0,
+          "\(name) inkWin on \(surfaceName)")
+      }
+      #expect(contrastRatio(p.ctaInk, on: p.ctaStart) >= 7.0, "\(name) ctaInk on ctaStart")
+      #expect(contrastRatio(p.ctaInk, on: p.ctaEnd) >= 7.0, "\(name) ctaInk on ctaEnd")
+    }
+
+    // Verify every fixed-dial PinwheelStyle finish meets AAA >= 7.0:1 across open, focused, and shuttered surfaces
+    let pinwheelFinishes: [(String, SurrealpolitikTheme.PinwheelStyle)] = [
+      ("classicVellum", .classicVellum),
+      ("brassFiligree", .brassFiligree),
+      ("gildedOpera", .gildedOpera),
+    ]
+    for (name, pw) in pinwheelFinishes {
+      #expect(
+        contrastRatio(pw.activeTitleInk, on: pw.activeWedgeFill) >= 7.0,
+        "\(name) activeTitleInk")
+      #expect(
+        contrastRatio(pw.activeTitleInk, on: pw.focusedWedgeFill) >= 7.0,
+        "\(name) focusedTitleInk")
+      #expect(
+        contrastRatio(pw.lockedTitleInk, on: pw.shutterFill) >= 7.0,
+        "\(name) lockedTitleInk")
+      #expect(
+        contrastRatio(pw.metaInk, on: pw.activeWedgeFill) >= 7.0,
+        "\(name) metaInk")
+      #expect(
+        contrastRatio(pw.baseMetaInk, on: pw.activeWedgeFill) >= 7.0,
+        "\(name) baseMetaInk")
+      #expect(
+        contrastRatio(pw.partyMetaInk, on: pw.activeWedgeFill) >= 7.0,
+        "\(name) partyMetaInk")
+      #expect(
+        contrastRatio(pw.winInk, on: pw.activeWedgeFill) >= 7.0,
+        "\(name) winInk")
+      #expect(
+        contrastRatio(pw.loseInk, on: pw.activeWedgeFill) >= 7.0,
+        "\(name) loseInk")
+      #expect(
+        contrastRatio(pw.castPillInk, on: pw.castPillBackground) >= 7.0,
+        "\(name) castPill")
+      #expect(
+        contrastRatio(pw.jewelInk, on: pw.jewelYouFill) >= 7.0,
+        "\(name) jewelYou")
+      #expect(
+        contrastRatio(pw.jewelInk, on: pw.jewelPartyFill) >= 7.0,
+        "\(name) jewelParty")
+      #expect(
+        contrastRatio(pw.jewelInk, on: pw.jewelOppFill) >= 7.0,
+        "\(name) jewelOpp")
+    }
+
+    // Verify StageLook theme resolution honors signStyleId and custom curtainColor
+    let broadsheetTheme = SurrealpolitikTheme.resolve(for: .standardBroadsheet)
+    #expect(broadsheetTheme.debateArena.topPresentation == .hangingSign)
+    #expect(broadsheetTheme.debateArena.curtainPalette == .archivalLinen)
+
+    let operaTheme = SurrealpolitikTheme.resolve(for: .midnightGrandOpera)
+    #expect(operaTheme.debateArena.topPresentation == .marqueeBanner)
+    #expect(operaTheme.debateArena.curtainPalette == .operaCrimson)
+
+    let customStage = StageLook(
+      themeId: StageCatalog.parlorEmeraldId,
+      curtainColor: 0x1A5E3A,
+      signStyleId: StageCatalog.expandingCurtainSignId
+    )
+    let customTheme = SurrealpolitikTheme.resolve(for: customStage)
+    #expect(customTheme.debateArena.topPresentation == .expandingCurtain)
+    #expect(customTheme.debateArena.curtainPalette == DebateCurtainPalette.fromRGB(0x1A5E3A))
   }
 }

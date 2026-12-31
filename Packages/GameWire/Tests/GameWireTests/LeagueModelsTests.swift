@@ -34,7 +34,7 @@ struct LeagueModelsTests {
       ]
     )
     let expected =
-      #"{"badges":[{"awardedAt":"2026-04-01T00:01:00Z","badge":"season_champion","seasonId":"2026-Q1"},{"awardedAt":"2026-04-01T00:01:00Z","badge":"season_podium","seasonId":"2025-Q4"}],"consentVersion":1,"currentSeasonElo":1410,"lifetimeBestElo":1500,"requiredConsentVersion":1,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","username":"Duke_Surreal"}"#
+      #"{"badges":[{"awardedAt":"2026-04-01T00:01:00Z","badge":"season_champion","seasonId":"2026-Q1"},{"awardedAt":"2026-04-01T00:01:00Z","badge":"season_podium","seasonId":"2025-Q4"}],"consentVersion":1,"currentSeasonElo":1410,"lifetimeBestElo":1500,"requiredConsentVersion":3,"userId":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","username":"Duke_Surreal"}"#
     #expect(try Self.encodeJSON(profile) == expected)
     #expect(try Self.decodeJSON(expected, as: AccountProfile.self) == profile)
   }
@@ -134,7 +134,7 @@ struct LeagueModelsTests {
       ]
     )
     let expectedFinal =
-      #"{"availableSeasons":["2025-Q4"],"entries":[{"badge":"season_champion","displayName":"Duke_Surreal","finalElo":1510,"isFormerCandidate":false,"look":{"accessory":"top_hat","accessoryColor":"vermilion","arms":"claws","ears":"tusked","eyes":"monocle","face":"boar","legs":"spats","mouth":"snout_cigar","outfit":"morning_coat"},"rank":1},{"displayName":"Former Candidate","isFormerCandidate":true,"rank":2}],"seasonId":"2025-Q4","status":"final"}"#
+      #"{"availableSeasons":["2025-Q4"],"entries":[{"badge":"season_champion","displayName":"Duke_Surreal","finalElo":1510,"isFormerCandidate":false,"look":{"emotes":{"celebration":"classic_bow","dance":"gentle_sway","reaction":"classic_gasp"},"parts":{"arms":{"item":"claws"},"body":{"item":"boar_ruff"},"glasses":{"item":"none"},"hair":{"item":"none"},"hat":{"item":"top_hat"},"head":{"item":"boar"},"lapel":{"item":"none"},"legs":{"item":"spats"},"outfit":{"item":"morning_coat"}},"silkColor":"vermilion"},"rank":1},{"displayName":"Former Candidate","isFormerCandidate":true,"rank":2}],"seasonId":"2025-Q4","status":"final"}"#
     #expect(try Self.encodeJSON(final) == expectedFinal)
     #expect(try Self.decodeJSON(expectedFinal, as: HallOfFameResponse.self) == final)
   }
@@ -189,11 +189,11 @@ struct LeagueModelsTests {
         PickSpeedBucket(secondBucket: 2, picks: 15),
       ],
       popularParts: [
-        PopularPartCount(slot: "face", value: "boar", players: 7, matches: 24)
+        PopularPartCount(slot: "head", value: "boar", players: 7, matches: 24)
       ]
     )
     let expectedAvailable =
-      #"{"availableSeasons":["2026-Q1","2025-Q4"],"baseLoyalty":[{"distance":0,"halfPoints":36,"matchWins":11,"picks":20,"ties":4,"turnWins":9}],"distinctPlayers":12,"isAvailable":true,"matchupMatrix":[{"halfPoints":32,"matchDraws":1,"matchWins":6,"opponent":1,"pick":0,"picks":10,"turnWins":10}],"minimumPlayers":10,"pickSpeed":[{"picks":3,"secondBucket":-1},{"picks":15,"secondBucket":2}],"popularParts":[{"matches":24,"players":7,"slot":"face","value":"boar"}],"seasonId":"2026-Q1"}"#
+      #"{"availableSeasons":["2026-Q1","2025-Q4"],"baseLoyalty":[{"distance":0,"halfPoints":36,"matchWins":11,"picks":20,"ties":4,"turnWins":9}],"distinctPlayers":12,"isAvailable":true,"matchupMatrix":[{"halfPoints":32,"matchDraws":1,"matchWins":6,"opponent":1,"pick":0,"picks":10,"turnWins":10}],"minimumPlayers":10,"pickSpeed":[{"picks":3,"secondBucket":-1},{"picks":15,"secondBucket":2}],"popularParts":[{"matches":24,"players":7,"slot":"head","value":"boar"}],"seasonId":"2026-Q1"}"#
     #expect(try Self.encodeJSON(available) == expectedAvailable)
     #expect(try Self.decodeJSON(expectedAvailable, as: MetaReportsResponse.self) == available)
   }

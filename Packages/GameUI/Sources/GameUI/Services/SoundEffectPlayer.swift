@@ -108,7 +108,9 @@ public protocol AudioControlling: SoundPlaying {
   var activeKey: MusicalKey { get }
 
   func playScaleDegree(_ degree: Int, octave: Int)
+  func playScaleSequence(_ notes: [(degree: Int, octave: Int)], stepDuration: Duration)
   func setMusic(_ track: MusicTrack?)
+  func setMusic(_ track: MusicTrack?, forceRestart: Bool)
   func playStinger(_ track: MusicTrack)
   func handleAppBackground()
   func handleAppForeground()
@@ -117,6 +119,19 @@ public protocol AudioControlling: SoundPlaying {
 extension AudioControlling {
   public func playScaleDegree(_ degree: Int) {
     playScaleDegree(degree, octave: 3)
+  }
+
+  public func playScaleSequence(
+    _ notes: [(degree: Int, octave: Int)],
+    stepDuration: Duration = .milliseconds(85)
+  ) {
+    for note in notes {
+      playScaleDegree(note.degree, octave: note.octave)
+    }
+  }
+
+  public func setMusic(_ track: MusicTrack?, forceRestart: Bool) {
+    setMusic(track)
   }
 
   public func playStinger() {
@@ -272,7 +287,9 @@ public final class SilentSoundPlayer: AudioControlling {
   public private(set) var activeKey: MusicalKey = .cMajor
   public private(set) var playedCues: [SoundCue] = []
   public private(set) var playedScaleDegrees: [(degree: Int, octave: Int)] = []
+  public private(set) var playedScaleSequences: [[(degree: Int, octave: Int)]] = []
   public private(set) var requestedMusicTracks: [MusicTrack?] = []
+  public private(set) var musicRequests: [(track: MusicTrack?, forceRestart: Bool)] = []
   public private(set) var playedStingers: [MusicTrack] = []
 
   public init(isMuted: Bool = false) {
@@ -290,10 +307,26 @@ public final class SilentSoundPlayer: AudioControlling {
     playedScaleDegrees.append((degree: degree, octave: octave))
   }
 
+  public func playScaleSequence(
+    _ notes: [(degree: Int, octave: Int)],
+    stepDuration: Duration = .milliseconds(85)
+  ) {
+    guard !isSfxMuted, !notes.isEmpty else { return }
+    playedScaleSequences.append(notes)
+    for note in notes {
+      playedScaleDegrees.append(note)
+    }
+  }
+
   public func setMusic(_ track: MusicTrack?) {
+    setMusic(track, forceRestart: false)
+  }
+
+  public func setMusic(_ track: MusicTrack?, forceRestart: Bool) {
     activeMusicTrack = track
     activeKey = track?.key ?? .cMajor
     requestedMusicTracks.append(track)
+    musicRequests.append((track: track, forceRestart: forceRestart))
   }
 
   public func playStinger(_ track: MusicTrack = .campaignStinger) {

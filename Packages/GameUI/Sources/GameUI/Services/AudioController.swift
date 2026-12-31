@@ -31,6 +31,10 @@ public final class AudioController: AudioControlling {
   public var isSfxMuted: Bool {
     didSet {
       defaults.set(isSfxMuted, forKey: Self.sfxMuteDefaultsKey)
+      if isSfxMuted {
+        bellPhraseTask?.cancel()
+        bellPhraseTask = nil
+      }
     }
   }
 
@@ -61,6 +65,7 @@ public final class AudioController: AudioControlling {
   private var stingerPlayer: AVAudioPlayer?
   private var stingerDelegate: AudioPlayerCompletionDelegate?
   private var fadeCleanupTask: Task<Void, Never>?
+  private var bellPhraseTask: Task<Void, Never>?
   private var isAudioSessionConfigured = false
 
   public init(defaults: UserDefaults = .standard) {
@@ -91,6 +96,33 @@ public final class AudioController: AudioControlling {
   }
 
   public func playScaleDegree(_ degree: Int, octave: Int = 3) {
+    bellPhraseTask?.cancel()
+    bellPhraseTask = nil
+    playSingleBellNote(degree: degree, octave: octave)
+  }
+
+  public func playScaleSequence(
+    _ notes: [(degree: Int, octave: Int)],
+    stepDuration: Duration = .milliseconds(85)
+  ) {
+    bellPhraseTask?.cancel()
+    bellPhraseTask = nil
+    guard !isSfxMuted, !notes.isEmpty else { return }
+
+    playSingleBellNote(degree: notes[0].degree, octave: notes[0].octave)
+    guard notes.count > 1 else { return }
+
+    let remaining = Array(notes.dropFirst())
+    bellPhraseTask = Task { [weak self] in
+      for note in remaining {
+        try? await Task.sleep(for: stepDuration)
+        guard !Task.isCancelled, let self, !self.isSfxMuted else { return }
+        self.playSingleBellNote(degree: note.degree, octave: note.octave)
+      }
+    }
+  }
+
+  private func playSingleBellNote(degree: Int, octave: Int) {
     guard !isSfxMuted else { return }
     guard ensureEngineReady(), let bellNode, let bellVarispeed else { return }
 
@@ -207,6 +239,8 @@ public final class AudioController: AudioControlling {
   }
 
   public func handleAppBackground() {
+    bellPhraseTask?.cancel()
+    bellPhraseTask = nil
     musicPlayer?.pause()
     stingerPlayer?.pause()
     engine?.pause()

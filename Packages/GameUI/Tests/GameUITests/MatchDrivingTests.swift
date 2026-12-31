@@ -1,3 +1,4 @@
+import GameClient
 import GameCore
 import GameUI
 import Testing
@@ -69,7 +70,11 @@ struct LocalMatchDriverTests {
     )
     func board() -> MatchBoard {
       MatchBoard(
-        visibleState: state.visibleState(for: .playerOne), opponentLook: look, opponentName: name)
+        visibleState: state.visibleState(for: .playerOne),
+        opponentLook: look,
+        opponentName: name,
+        stage: ClientMatchStage(host: .you)
+      )
     }
 
     var updates: [MatchUpdate] = [.started(board())]
@@ -440,7 +445,7 @@ struct MatchFlowModelDriverTests {
       opponentLook: script.boards[0].opponentLook,
       opponentName: script.boards[0].opponentName
     )
-    #expect(model.rules == .standardOffline)
+    #expect(model.rules == .v6Offline)
     driver.send(.started(serverBoard))
     #expect(model.rules == customRules)
 
@@ -455,6 +460,6 @@ struct MatchFlowModelDriverTests {
     #expect(model.matchEnding?.endReason == .forfeitQuit)
 
     model.returnToHome()
-    #expect(model.rules == .standardOffline)
+    #expect(model.rules == .v6Offline)
   }
 }

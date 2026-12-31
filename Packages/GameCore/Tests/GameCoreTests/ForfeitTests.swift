@@ -44,10 +44,14 @@ struct ForfeitTests {
     return next
   }
 
-  @Test("Rule presets carry version 3 and forfeit only online")
+  @Test("Rule presets carry consistent version defaults and legacy v3 presets forfeit only online")
   func rulePresets() {
-    #expect(RuleSet.currentVersion == 3)
+    #expect(RuleSet.currentVersion == 6)
     #expect(RuleSet().version == 3)
+    #expect(RuleSet().useDualPartyScoring == false)
+    #expect(RuleSet(version: 5).useDualPartyScoring == true)
+    #expect(RuleSet.standardOffline.version == 3)
+    #expect(RuleSet.standardOnline.version == 3)
     #expect(RuleSet.standardOffline.forfeitAfterConsecutiveMisses == nil)
     #expect(RuleSet.standardOnline.forfeitAfterConsecutiveMisses == 2)
   }

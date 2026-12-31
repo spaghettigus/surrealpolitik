@@ -18,7 +18,10 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(accountBtn.waitForExistence(timeout: 3))
     accountBtn.tap()
     let signInCancel = app.buttons["signin.cancelButton"]
-    XCTAssertTrue(signInCancel.waitForExistence(timeout: 4))
+    XCTAssertTrue(
+      signInCancel.waitForExistence(timeout: 3),
+      "Expected Sign In sheet when launching signed-out home stage"
+    )
     signInCancel.tap()
 
     // 1. Home -> Alignment Quiz -> verify all 5 ideologies including Conservative/Reactionary exist -> Back
@@ -36,18 +39,60 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(quizBackBtn.waitForExistence(timeout: 3))
     quizBackBtn.tap()
 
-    // 2. Home screen -> Wardrobe -> swap archetype & accessory -> Done
+    // 2. Home screen -> Wardrobe Option A -> swap head, arms, audition Pass #1 hat + Revert, equip free hat & cycle pose -> Done
     let wardrobeBtn = app.buttons["home.wardrobeButton"]
     XCTAssertTrue(wardrobeBtn.waitForExistence(timeout: 4))
     wardrobeBtn.tap()
 
-    let octopusBtn = app.buttons["customizer.face.octopus"]
+    let octopusBtn = app.buttons["customizer.head.octopus"]
     XCTAssertTrue(octopusBtn.waitForExistence(timeout: 3))
     octopusBtn.tap()
 
-    let topHatBtn = app.buttons["customizer.accessory.top_hat"]
+    selectWardrobeSlot(app, id: "arms", label: "Arms")
+
+    let tentaclesBtn = app.buttons["customizer.arms.tentacles"]
+    XCTAssertTrue(tentaclesBtn.waitForExistence(timeout: 3))
+    tentaclesBtn.tap()
+
+    selectWardrobeSlot(app, id: "hat", label: "Hat")
+
+    let fezBtn = app.buttons["customizer.hat.gilded_fez"]
+    XCTAssertTrue(fezBtn.waitForExistence(timeout: 3))
+    fezBtn.tap()
+
+    let revertBtn = app.buttons["customizer.revertPreviewButton"]
+    XCTAssertTrue(revertBtn.waitForExistence(timeout: 3))
+    revertBtn.tap()
+
+    let topHatBtn = app.buttons["customizer.hat.top_hat"]
     XCTAssertTrue(topHatBtn.waitForExistence(timeout: 3))
     topHatBtn.tap()
+
+    // Apply per-slot custom color + toggle inline Custom Ink Mixer
+    let cobaltColorBtn = app.buttons["customizer.color.cobalt"]
+    XCTAssertTrue(cobaltColorBtn.waitForExistence(timeout: 3))
+    cobaltColorBtn.tap()
+
+    let mixBtn = app.buttons["customizer.color.mixButton"]
+    XCTAssertTrue(mixBtn.waitForExistence(timeout: 3))
+    mixBtn.tap()
+    let mixDoneBtn = app.buttons["customizer.mixer.doneButton"]
+    XCTAssertTrue(mixDoneBtn.waitForExistence(timeout: 3))
+    mixDoneBtn.tap()
+
+    // Switch to Emotes tab, preview Season 1 Charleston dance, and revert
+    let emotesTab = app.buttons["customizer.tab.emotes"]
+    XCTAssertTrue(emotesTab.waitForExistence(timeout: 3))
+    emotesTab.tap()
+    let charlestonBtn = app.buttons["customizer.emote.dance.charleston"]
+    XCTAssertTrue(charlestonBtn.waitForExistence(timeout: 3))
+    charlestonBtn.tap()
+    XCTAssertTrue(revertBtn.waitForExistence(timeout: 3))
+    revertBtn.tap()
+
+    let poseCycleBtn = app.buttons["customizer.poseCycleButton"]
+    XCTAssertTrue(poseCycleBtn.waitForExistence(timeout: 3))
+    poseCycleBtn.tap()
 
     app.buttons["customizer.doneButton"].tap()
 
@@ -71,7 +116,7 @@ final class SurrealpolitikUITests: XCTestCase {
     let resultTitle = app.staticTexts["result.outcomeTitle"]
 
     var turn = 0
-    while !resultTitle.exists && turn < 12 {
+    while !resultTitle.exists && turn < 19 {
       let targetSlice = turn.isMultiple(of: 2) ? leftSlice : centerSlice
       XCTAssertTrue(
         targetSlice.waitForExistence(timeout: 4), "Missing pinwheel slice on turn \(turn)")
@@ -93,13 +138,17 @@ final class SurrealpolitikUITests: XCTestCase {
       turn += 1
     }
 
-    // 5. Verify Match Result screen and Play Again loop
+    // 5. Verify Match Result screen and explicit Double Down 2x Rematch loop
     XCTAssertTrue(
       resultTitle.waitForExistence(timeout: 4), "Expected Match Result screen after full match")
-    let playAgainBtn = app.buttons["result.playAgainButton"]
-    XCTAssertTrue(playAgainBtn.waitForExistence(timeout: 3))
-    playAgainBtn.tap()
+    let rematchBtn = app.buttons["result.rematchButton"]
+    XCTAssertTrue(
+      rematchBtn.waitForExistence(timeout: 3),
+      "Expected Double Down 2x rematch button on Practice Match Result"
+    )
+    rematchBtn.tap()
     XCTAssertTrue(app.staticTexts["debate.promptHeadline"].waitForExistence(timeout: 4))
+    XCTAssertTrue(app.staticTexts["debate.seriesBadge"].waitForExistence(timeout: 3))
   }
 
   func testPlaytestAllStrategiesFullMatches() throws {
@@ -155,26 +204,44 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(wardrobe.waitForExistence(timeout: 5))
     wardrobe.tap()
 
-    for face in ["boar", "vulture", "octopus", "elephant"] {
-      tapSelecting(app.buttons["customizer.face.\(face)"])
-      // Positive control: the live avatar names its species, so the fallback query can see it.
+    for (face, expectedHeadLabel) in [
+      ("boar", "Boar / Bear"),
+      ("vulture", "Vulture"),
+      ("octopus", "Octopus"),
+      ("elephant", "Elephant"),
+    ] {
+      tapSelecting(app.buttons["customizer.head.\(face)"])
+      // Positive control: the live avatar names its head shortLabel, so the fallback query can see it.
       let avatar = app.descendants(matching: .any).matching(
-        NSPredicate(format: "label BEGINSWITH %@", "\(face.capitalized) candidate wearing"))
+        NSPredicate(format: "label BEGINSWITH %@", "\(expectedHeadLabel) candidate wearing"))
       XCTAssertTrue(avatar.firstMatch.waitForExistence(timeout: 4), "No live \(face) avatar")
       assertNoFallbacksOrErrors(app)
     }
 
-    for accessory in ["top_hat", "bowler", "slicked_part", "opera_glasses", "carnation"] {
-      tapSelecting(app.buttons["customizer.accessory.\(accessory)"])
+    selectWardrobeSlot(app, id: "hat", label: "Hat")
+    for hat in ["top_hat", "bowler", "homburg"] {
+      tapSelecting(app.buttons["customizer.hat.\(hat)"])
       assertNoFallbacksOrErrors(app)
     }
-    for color in ["vermilion", "gold", "cobalt", "emerald", "plum", "ivory"] {
+
+    for color in ["vermilion", "cobalt", "original"] {
       tapSelecting(app.buttons["customizer.color.\(color)"])
     }
-    for pose in ["idle", "speaking", "smug", "shocked", "victorious", "defeated", "deadlock"] {
-      tapSelecting(app.buttons["customizer.pose.\(pose)"])
+
+    // Cycle poses via top-bar pose pill
+    let poseCycle = app.buttons["customizer.poseCycleButton"]
+    XCTAssertTrue(poseCycle.waitForExistence(timeout: 3))
+    for _ in 0..<4 {
+      poseCycle.tap()
       assertNoFallbacksOrErrors(app)
     }
+
+    // Stage tab: verify 5-slot modular Stage + UI Chrome + Pinwheel Finish + Full Set preset
+    tapSelecting(app.buttons["customizer.tab.stage"])
+    tapSelecting(app.buttons["customizer.stage.preset.midnight_grand_opera"])
+    let revertBtn = app.buttons["customizer.revertPreviewButton"]
+    XCTAssertTrue(revertBtn.waitForExistence(timeout: 3))
+    revertBtn.tap()
 
     app.buttons["customizer.doneButton"].tap()
     XCTAssertTrue(app.buttons["home.startDebateButton"].waitForExistence(timeout: 4))
@@ -205,19 +272,37 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(next.isEnabled, "Prior answer was not restored")
     XCTAssertTrue(firstChoice.isSelected, "Prior choice is not marked selected")
 
-    let headline = app.staticTexts["debate.promptHeadline"]
+    let revealTitle = app.staticTexts["quizResult.title"]
     var question = 1
-    while !headline.exists && question <= 15 {
+    while !revealTitle.exists && question <= 21 {
       let current = prompt.label
       tapVisibleQuizChoice(app)
       next.tap()
-      XCTAssertTrue(
-        headline.exists || waitForLabel(of: prompt, toDifferFrom: current),
-        "Quiz stuck on question \(question)")
+      if question == 21 {
+        XCTAssertTrue(
+          revealTitle.waitForExistence(timeout: 5),
+          "21-question quiz did not transition to Party Reveal screen"
+        )
+      } else {
+        XCTAssertTrue(
+          revealTitle.exists || waitForLabel(of: prompt, toDifferFrom: current),
+          "Quiz stuck on question \(question)")
+      }
       question += 1
     }
 
-    XCTAssertTrue(headline.waitForExistence(timeout: 5), "Quiz did not start the debate")
+    XCTAssertTrue(
+      revealTitle.waitForExistence(timeout: 5),
+      "21-question quiz did not transition to Party Reveal screen"
+    )
+    let confirmTicket = app.buttons["quizResult.confirmButton"]
+    XCTAssertTrue(confirmTicket.waitForExistence(timeout: 3))
+    confirmTicket.tap()
+
+    XCTAssertTrue(
+      app.buttons["home.playOnlineButton"].waitForExistence(timeout: 5),
+      "Claim Ticket did not return to Home"
+    )
     assertNoFallbacksOrErrors(app)
   }
 
@@ -284,7 +369,7 @@ final class SurrealpolitikUITests: XCTestCase {
     let result = app.staticTexts["result.outcomeTitle"]
 
     var turn = 0
-    while !result.exists && turn < 13 {
+    while !result.exists && turn < 19 {
       let slice = slices[turn % slices.count]
       XCTAssertTrue(slice.waitForExistence(timeout: 4), "Missing pinwheel slice on turn \(turn)")
       slice.tap()
@@ -304,9 +389,35 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(button.isSelected, "Not selected after tap: \(button)")
   }
 
+  /// Selects a Wardrobe Candidate slot via the iPad direct tab when present, or the compact
+  /// Gazette stepper (`customizer.slotNext` beside `customizer.slotPicker`) so 13-slot grouped
+  /// menus never flake on iOS Simulator menu scrolling.
+  private func selectWardrobeSlot(_ app: XCUIApplication, id: String, label: String) {
+    let direct = app.buttons["customizer.slot.\(id)"]
+    if direct.exists && direct.isHittable {
+      direct.tap()
+      return
+    }
+    let picker = app.buttons["customizer.slotPicker"]
+    XCTAssertTrue(picker.waitForExistence(timeout: 3), "Missing customizer.slotPicker")
+    let nextButton = app.buttons["customizer.slotNext"]
+    XCTAssertTrue(nextButton.waitForExistence(timeout: 3), "Missing customizer.slotNext")
+    let targetGrid = app.descendants(matching: .any)["customizer.itemGrid.\(id)"]
+    for _ in 0..<14 {
+      if targetGrid.exists {
+        return
+      }
+      nextButton.tap()
+    }
+    XCTAssertTrue(
+      targetGrid.waitForExistence(timeout: 2), "Could not step to slot \(label) (\(id))")
+  }
+
   @discardableResult
   private func tapVisibleQuizChoice(_ app: XCUIApplication) -> XCUIElement {
-    let choices = ["radical", "liberal", "moderate"].map { app.buttons["quiz.choice.\($0)"] }
+    let choices = ["radical", "liberal", "moderate", "conservative", "reactionary"].map {
+      app.buttons["quiz.choice.\($0)"]
+    }
     XCTAssertTrue(choices[0].waitForExistence(timeout: 4))
     guard let choice = choices.first(where: \.isHittable) else {
       XCTFail("No visible quiz choice")

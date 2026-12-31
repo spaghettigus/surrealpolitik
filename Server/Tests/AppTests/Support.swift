@@ -2,6 +2,7 @@ import Fluent
 import FluentPostgresDriver
 import Foundation
 import GameCore
+import GameWire
 import Synchronization
 import Testing
 import VaporTesting
@@ -26,9 +27,9 @@ func migrateTestSchema(_ app: Application) async throws {
   else {
     return
   }
-  // An earlier run may have left season results, which M7 refuses to revert.
+  // Earlier runs may have left Hall of Fame or purchase ledger rows, which M7/M14 refuse to revert.
   let sql = try #require(app.db(.psql) as? any SQLDatabase)
-  try await sql.raw("TRUNCATE seasonal_hall_of_fame").run()
+  try await sql.raw("TRUNCATE seasonal_hall_of_fame, purchase_transactions").run()
   try await app.autoRevert()
   try await app.autoMigrate()
 }
@@ -50,7 +51,7 @@ func withPostgres(
       try await migrateTestSchema(app)
       let sql = try #require(app.db(.psql) as? any SQLDatabase)
       try await sql.raw(
-        "TRUNCATE users, seasons, matches, auth_nonces, apple_revocations CASCADE"
+        "TRUNCATE users, seasons, matches, auth_nonces, apple_revocations, purchase_transactions CASCADE"
       ).run()
       try await sql.raw("ALTER SEQUENCE server_deploy_generation RESTART").run()
       try await body(app, sql)
@@ -128,7 +129,7 @@ func insertUser(elo: Int, on sql: any SQLDatabase) async throws -> UUID {
     INSERT INTO users (id, username, current_season_elo, lifetime_best_elo, look,
                        bases_consent_version, bases_consent_at, created_at, updated_at)
     VALUES (\(bind: id), \(bind: username), \(bind: elo), \(bind: elo), \(bind: look)::jsonb,
-            1, now(), now(), now())
+            \(bind: Int16(GameWire.currentConsentVersion)), now(), now(), now())
     """
   ).run()
   return id

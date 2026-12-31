@@ -64,6 +64,7 @@ public struct ClientLastMatch: Equatable, Hashable, Sendable {
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
   public let finishedAt: Date
+  public let electionResult: ClientMatchElectionResult?
 
   public init(
     matchId: UUID,
@@ -74,7 +75,8 @@ public struct ClientLastMatch: Equatable, Hashable, Sendable {
     opponentLook: CandidateLook? = nil,
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int,
-    finishedAt: Date
+    finishedAt: Date,
+    electionResult: ClientMatchElectionResult? = nil
   ) {
     self.matchId = matchId
     self.outcome = outcome
@@ -85,6 +87,7 @@ public struct ClientLastMatch: Equatable, Hashable, Sendable {
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
     self.finishedAt = finishedAt
+    self.electionResult = electionResult
   }
 }
 
@@ -99,6 +102,7 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
   public let activeMatchId: UUID?
   public let lastMatch: ClientLastMatch?
   public let badges: [ClientSeasonBadge]
+  public let partyId: String?
 
   public init(
     userId: UUID,
@@ -107,10 +111,11 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
     currentSeasonElo: Int,
     lifetimeBestElo: Int,
     consentVersion: Int? = nil,
-    requiredConsentVersion: Int = 1,
+    requiredConsentVersion: Int = AccountHTTPClient.currentConsentVersion,
     activeMatchId: UUID? = nil,
     lastMatch: ClientLastMatch? = nil,
-    badges: [ClientSeasonBadge] = []
+    badges: [ClientSeasonBadge] = [],
+    partyId: String? = nil
   ) {
     self.userId = userId
     self.username = username
@@ -122,6 +127,7 @@ public struct ClientAccount: Equatable, Hashable, Sendable {
     self.activeMatchId = activeMatchId
     self.lastMatch = lastMatch
     self.badges = badges
+    self.partyId = partyId
   }
 }
 
@@ -172,19 +178,22 @@ public struct ClientQueueProgress: Equatable, Hashable, Sendable {
   public let ratingWindow: Int
   public let queueSize: Int?
   public let hold: ClientQueueHoldReason?
+  public let computerOffer: ClientComputerOffer?
 
   public init(
     waitSeconds: Int,
     waitedMs: Int? = nil,
     ratingWindow: Int,
     queueSize: Int? = nil,
-    hold: ClientQueueHoldReason? = nil
+    hold: ClientQueueHoldReason? = nil,
+    computerOffer: ClientComputerOffer? = nil
   ) {
     self.waitSeconds = waitSeconds
     self.waitedMs = waitedMs ?? (waitSeconds * 1_000)
     self.ratingWindow = ratingWindow
     self.queueSize = queueSize
     self.hold = hold
+    self.computerOffer = computerOffer
   }
 }
 
@@ -207,15 +216,68 @@ public struct ClientTurnDeadline: Equatable, Sendable {
   }
 }
 
+public struct ClientMatchStage: Equatable, Hashable, Sendable {
+  /// Always `.you` for active-player-owned stage presentation (`nil` on older servers omitting `stage`).
+  public let host: RelativeStageHost?
+  public let activeThemeId: String
+  public let activeLightingId: String
+  public let activeChromeId: String
+  public let activePinwheelId: String
+  public let yourPodiumId: String
+  public let opponentPodiumId: String
+
+  public init(
+    host: RelativeStageHost? = .you,
+    activeThemeId: String = StageCatalog.standardBroadsheetId,
+    activeLightingId: String = StageCatalog.parlorDaylightId,
+    activeChromeId: String = StageCatalog.fineCottonChromeId,
+    activePinwheelId: String = StageCatalog.classicVellumPinwheelId,
+    yourPodiumId: String = StageCatalog.broadsheetLecternId,
+    opponentPodiumId: String = StageCatalog.broadsheetLecternId
+  ) {
+    self.host = host
+    self.activeThemeId = activeThemeId
+    self.activeLightingId = activeLightingId
+    self.activeChromeId = activeChromeId
+    self.activePinwheelId = activePinwheelId
+    self.yourPodiumId = yourPodiumId
+    self.opponentPodiumId = opponentPodiumId
+  }
+
+  /// Complete 5-slot active-player stage & UI/UX presentation.
+  public var activeStageLook: StageLook {
+    StageLook(
+      themeId: activeThemeId,
+      podiumId: yourPodiumId,
+      lightingId: activeLightingId,
+      chromeId: activeChromeId,
+      pinwheelId: activePinwheelId
+    )
+  }
+
+  /// Legacy alias returning the active player's stage presentation.
+  public var hostStageLook: StageLook {
+    activeStageLook
+  }
+}
+
 public struct ClientMatchBoard: Equatable, Sendable {
   public let visibleState: PlayerVisibleMatchState
   public let rules: RuleSet
   public let opponentLook: CandidateLook
   public let yourUsername: String?
   public let opponentUsername: String?
+  public let opponentUserId: UUID?
   public let deadline: ClientTurnDeadline?
   public let opponentConnected: Bool
   public let opponentHasLocked: Bool
+  public let stage: ClientMatchStage
+  public let opponentIsComputer: Bool
+  public let opponentComputerDifficulty: ComputerMatchDifficulty?
+  public let series: ClientRematchSeries?
+  public let opponentReportCard: PlayerReportCard?
+  public let opponentStageLook: StageLook?
+  public let electionBanner: ClientMatchElectionBanner?
 
   public init(
     visibleState: PlayerVisibleMatchState,
@@ -223,18 +285,34 @@ public struct ClientMatchBoard: Equatable, Sendable {
     opponentLook: CandidateLook,
     yourUsername: String? = nil,
     opponentUsername: String? = nil,
+    opponentUserId: UUID? = nil,
     deadline: ClientTurnDeadline? = nil,
     opponentConnected: Bool = true,
-    opponentHasLocked: Bool = false
+    opponentHasLocked: Bool = false,
+    stage: ClientMatchStage = ClientMatchStage(),
+    opponentIsComputer: Bool = false,
+    opponentComputerDifficulty: ComputerMatchDifficulty? = nil,
+    series: ClientRematchSeries? = nil,
+    opponentReportCard: PlayerReportCard? = nil,
+    opponentStageLook: StageLook? = nil,
+    electionBanner: ClientMatchElectionBanner? = nil
   ) {
     self.visibleState = visibleState
     self.rules = rules
     self.opponentLook = opponentLook
     self.yourUsername = yourUsername
     self.opponentUsername = opponentUsername
+    self.opponentUserId = opponentUserId
     self.deadline = deadline
     self.opponentConnected = opponentConnected
     self.opponentHasLocked = opponentHasLocked
+    self.stage = stage
+    self.opponentIsComputer = opponentIsComputer
+    self.opponentComputerDifficulty = opponentComputerDifficulty
+    self.series = series
+    self.opponentReportCard = opponentReportCard
+    self.opponentStageLook = opponentStageLook
+    self.electionBanner = electionBanner
   }
 }
 
@@ -256,6 +334,10 @@ public struct ClientMatchFinished: Equatable, Hashable, Sendable {
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
   public let yourRating: ClientRatingChange?
+  public let series: ClientRematchSeries?
+  public let rematchWindowMs: Int?
+  public let opponentIsComputer: Bool
+  public let electionResult: ClientMatchElectionResult?
 
   public init(
     outcome: ClientMatchOutcome,
@@ -263,7 +345,11 @@ public struct ClientMatchFinished: Equatable, Hashable, Sendable {
     forfeitedBy: ClientForfeitSide? = nil,
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int,
-    yourRating: ClientRatingChange? = nil
+    yourRating: ClientRatingChange? = nil,
+    series: ClientRematchSeries? = nil,
+    rematchWindowMs: Int? = nil,
+    opponentIsComputer: Bool = false,
+    electionResult: ClientMatchElectionResult? = nil
   ) {
     self.outcome = outcome
     self.reason = reason
@@ -271,6 +357,10 @@ public struct ClientMatchFinished: Equatable, Hashable, Sendable {
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
     self.yourRating = yourRating
+    self.series = series
+    self.rematchWindowMs = rematchWindowMs
+    self.opponentIsComputer = opponentIsComputer
+    self.electionResult = electionResult
   }
 }
 
@@ -303,22 +393,33 @@ public enum ClientServerErrorCode: Equatable, Hashable, Sendable {
   case invalidPayload
   case incompleteBases
   case invalidLook
+  case invalidParty
   case alreadyInMatch
   case notInMatch
   case serverBusy
   case unsupportedProtocol
   case usernameRequired
   case consentRequired
+  case unownedItem
+  case computerOfferNotReady
+  case queueCooldown
+  case rematchUnavailable
   case unknown(String)
 }
 
 public struct ClientServerError: Equatable, Hashable, Sendable {
   public let code: ClientServerErrorCode
   public let unknownParts: [String: String]?
+  public let retryAfterSeconds: Int?
 
-  public init(code: ClientServerErrorCode, unknownParts: [String: String]? = nil) {
+  public init(
+    code: ClientServerErrorCode,
+    unknownParts: [String: String]? = nil,
+    retryAfterSeconds: Int? = nil
+  ) {
     self.code = code
     self.unknownParts = unknownParts
+    self.retryAfterSeconds = retryAfterSeconds
   }
 }
 
@@ -351,6 +452,8 @@ public enum ClientMatchEvent: Equatable, Sendable {
   case opponentPresence(isConnected: Bool)
   case resolved(VisibleTurnResolution, ClientMatchBoard)
   case finished(ClientMatchFinished)
+  case rematchOffer(ClientRematchOffer)
+  case rematchUnavailable(ClientRematchUnavailableReason)
   case rejected(ClientMoveRejection)
   case quitFailed(message: String)
   case linkChanged(ClientLinkState)
@@ -373,8 +476,40 @@ public enum ClientHTTPErrorCode: Equatable, Hashable, Sendable {
   case activeMatchInProgress
   case invalidSeasonId
   case seasonNotFound
+  case invalidPassSeason
+  case passNotOwned
+  case passAlreadyCompleted
+  case purchasesDisabled
+  case invalidPurchaseReceipt
+  case purchaseBoundToAnotherAccount
+  case purchaseRevoked
+  case inappropriateUsername
+  case playerNotFound
+  case cannotReportSelf
+  case reportAlreadySubmitted
+  case userBlocked
   case internalError
   case unknown(String)
+}
+
+/// Public client representation of a player's non-expiring Content Pass library and progress.
+public struct ClientPassStatus: Equatable, Hashable, Sendable {
+  public let activeSeasonId: String
+  public let selectedActivePassId: String
+  public let purchasesEnabled: Bool
+  public let entitlements: [String: PassEntitlement]
+
+  public init(
+    activeSeasonId: String = PassCatalog.activeSeasonId,
+    selectedActivePassId: String = PassCatalog.activeSeasonId,
+    purchasesEnabled: Bool = false,
+    entitlements: [String: PassEntitlement] = [:]
+  ) {
+    self.activeSeasonId = activeSeasonId
+    self.selectedActivePassId = selectedActivePassId
+    self.purchasesEnabled = purchasesEnabled
+    self.entitlements = entitlements
+  }
 }
 
 public enum ClientHTTPError: Error, Equatable, Sendable {
@@ -465,7 +600,8 @@ extension ClientLastMatch {
       opponentLook: wire.opponentLook,
       yourTotalHalfPoints: wire.yourTotalHalfPoints,
       opponentTotalHalfPoints: wire.opponentTotalHalfPoints,
-      finishedAt: wire.finishedAt
+      finishedAt: wire.finishedAt,
+      electionResult: wire.electionResult.map(ClientMatchElectionResult.init(wire:))
     )
   }
 }
@@ -482,7 +618,8 @@ extension ClientAccount {
       requiredConsentVersion: wire.requiredConsentVersion,
       activeMatchId: wire.activeMatchId,
       lastMatch: wire.lastMatch.map(ClientLastMatch.init(wire:)),
-      badges: wire.badges.map(ClientSeasonBadge.init(wire:))
+      badges: wire.badges.map(ClientSeasonBadge.init(wire:)),
+      partyId: wire.partyId
     )
   }
 }
@@ -522,12 +659,17 @@ extension ClientServerErrorCode {
     case .invalidPayload: self = .invalidPayload
     case .incompleteBases: self = .incompleteBases
     case .invalidLook: self = .invalidLook
+    case .invalidParty: self = .invalidParty
     case .alreadyInMatch: self = .alreadyInMatch
     case .notInMatch: self = .notInMatch
     case .serverBusy: self = .serverBusy
     case .unsupportedProtocol: self = .unsupportedProtocol
     case .usernameRequired: self = .usernameRequired
     case .consentRequired: self = .consentRequired
+    case .unownedItem: self = .unownedItem
+    case .computerOfferNotReady: self = .computerOfferNotReady
+    case .queueCooldown: self = .queueCooldown
+    case .rematchUnavailable: self = .rematchUnavailable
     case .unknown(let raw): self = .unknown(raw)
     }
   }
@@ -548,8 +690,41 @@ extension ClientHTTPErrorCode {
     case .activeMatchInProgress: self = .activeMatchInProgress
     case .invalidSeasonId: self = .invalidSeasonId
     case .seasonNotFound: self = .seasonNotFound
+    case .invalidPassSeason: self = .invalidPassSeason
+    case .passNotOwned: self = .passNotOwned
+    case .passAlreadyCompleted: self = .passAlreadyCompleted
+    case .purchasesDisabled: self = .purchasesDisabled
+    case .invalidPurchaseReceipt: self = .invalidPurchaseReceipt
+    case .purchaseBoundToAnotherAccount: self = .purchaseBoundToAnotherAccount
+    case .purchaseRevoked: self = .purchaseRevoked
+    case .inappropriateUsername: self = .inappropriateUsername
+    case .playerNotFound: self = .playerNotFound
+    case .cannotReportSelf: self = .cannotReportSelf
+    case .reportAlreadySubmitted: self = .reportAlreadySubmitted
+    case .userBlocked: self = .userBlocked
     case .internalError: self = .internalError
+    case .challengeNotFound: self = .challengeNotFound
+    case .challengeExpired: self = .challengeExpired
+    case .cannotChallengeSelf: self = .cannotChallengeSelf
+    case .partySwitchDenied: self = .partySwitchDenied
+    case .filingFreezeActive: self = .filingFreezeActive
+    case .frontrunnerEmbargo: self = .frontrunnerEmbargo
     case .unknown(let raw): self = .unknown(raw)
     }
+  }
+}
+
+extension ClientPassStatus {
+  internal init(wire: PassStatusResponse) {
+    var map: [String: PassEntitlement] = [:]
+    for entry in wire.entitlements {
+      map[entry.seasonId] = entry.coreEntitlement
+    }
+    self.init(
+      activeSeasonId: wire.activeSeasonId,
+      selectedActivePassId: wire.selectedActivePassId,
+      purchasesEnabled: wire.purchasesEnabled,
+      entitlements: map
+    )
   }
 }

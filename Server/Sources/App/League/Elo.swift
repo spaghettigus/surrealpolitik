@@ -5,16 +5,32 @@ import GameWire
 public struct MatchRatingChanges: Sendable, Equatable {
   public let playerOne: WireRatingChange
   public let playerTwo: WireRatingChange
+  public let p1ElectionResult: WireMatchElectionResult?
+  public let p2ElectionResult: WireMatchElectionResult?
 
-  public init(playerOne: WireRatingChange, playerTwo: WireRatingChange) {
+  public init(
+    playerOne: WireRatingChange,
+    playerTwo: WireRatingChange,
+    p1ElectionResult: WireMatchElectionResult? = nil,
+    p2ElectionResult: WireMatchElectionResult? = nil
+  ) {
     self.playerOne = playerOne
     self.playerTwo = playerTwo
+    self.p1ElectionResult = p1ElectionResult
+    self.p2ElectionResult = p2ElectionResult
   }
 
   public func rating(for seat: PlayerSeat) -> WireRatingChange {
     switch seat {
     case .playerOne: playerOne
     case .playerTwo: playerTwo
+    }
+  }
+
+  public func electionResult(for seat: PlayerSeat) -> WireMatchElectionResult? {
+    switch seat {
+    case .playerOne: p1ElectionResult
+    case .playerTwo: p2ElectionResult
     }
   }
 }

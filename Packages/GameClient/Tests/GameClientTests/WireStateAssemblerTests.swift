@@ -244,6 +244,69 @@ struct WireStateAssemblerTests {
     #expect(ClientMatchEndReason(wire: .unknown("futureReason")) == .unknown("futureReason"))
   }
 
+  @Test(
+    "WireStateAssembler maps stage host, omits badge on nil/unknown host, and picks host podium")
+  func stageAssemblyAndHostPodiumSelection() throws {
+    let state = try makeMultiTurnMidMatchState()
+    let now = ContinuousClock().now
+    let progress = WireProjector.progress(state: state, seat: .playerOne)
+
+    // Omitted stage (older server) -> host == nil
+    let setupNoStage = WireProjector.setup(
+      state: state, seat: .playerOne, yourLook: .boarMagnate, opponentLook: .vultureSenator)
+    var assembler = WireStateAssembler()
+    let boardNoStage = assembler.assemble(
+      setup: setupNoStage, progress: progress, history: [], receivedAt: now)
+    #expect(boardNoStage.stage.host == nil)
+    #expect(boardNoStage.stage.hostStageLook.podiumId == StageCatalog.broadsheetLecternId)
+
+    // Active viewer stage carries 5-slot theme/chrome/pinwheel + yourPodium while preserving opponent's podium
+    let customStage = WireMatchStage(
+      host: .you,
+      activeThemeId: StageCatalog.midnightGrandOperaId,
+      activeLightingId: StageCatalog.gildedFootlightsId,
+      activeChromeId: StageCatalog.velvetPlaybillChromeId,
+      activePinwheelId: StageCatalog.gildedOperaPinwheelId,
+      yourPodiumId: StageCatalog.broadsheetLecternId,
+      opponentPodiumId: StageCatalog.grandOperaPodiumId
+    )
+    let setupCustom = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator,
+      stage: customStage
+    )
+    let boardCustom = assembler.assemble(
+      setup: setupCustom, progress: progress, history: [], receivedAt: now)
+    #expect(boardCustom.stage.host == .you)
+    #expect(boardCustom.stage.activeStageLook.themeId == StageCatalog.midnightGrandOperaId)
+    #expect(boardCustom.stage.activeStageLook.chromeId == StageCatalog.velvetPlaybillChromeId)
+    #expect(boardCustom.stage.activeStageLook.pinwheelId == StageCatalog.gildedOperaPinwheelId)
+    #expect(boardCustom.stage.activeStageLook.podiumId == StageCatalog.broadsheetLecternId)
+    #expect(boardCustom.stage.opponentPodiumId == StageCatalog.grandOperaPodiumId)
+
+    // Unknown wire host -> client host == nil (neutral badge hidden)
+    let unknownHostStage = WireMatchStage(
+      host: .unknown("neutralEvent"),
+      activeThemeId: StageCatalog.midnightGrandOperaId,
+      activeLightingId: StageCatalog.parlorDaylightId,
+      yourPodiumId: StageCatalog.grandOperaPodiumId,
+      opponentPodiumId: StageCatalog.broadsheetLecternId
+    )
+    let setupUnknownHost = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator,
+      stage: unknownHostStage
+    )
+    let boardUnknownHost = assembler.assemble(
+      setup: setupUnknownHost, progress: progress, history: [], receivedAt: now)
+    #expect(boardUnknownHost.stage.host == nil)
+    #expect(boardUnknownHost.stage.activeThemeId == StageCatalog.midnightGrandOperaId)
+  }
+
   // MARK: - Scenario Builders
 
   private func sampleBasesA() -> CategoryBaseProfile {
@@ -383,6 +446,269 @@ struct WireStateAssemblerTests {
       )
     }
     return state
+  }
+
+  @Test(
+    "v5 non-uniform party fields assemble and persist across snapshot, presence, moves, turns, and matchFinished"
+  )
+  func v5PartyFieldsAssembleAndPersist() throws {
+    var rng = DeterministicRNG(seed: 1927)
+    let p1Bases = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .conservative,
+      .impossibleTransit: .conservative,
+      .publicSpectacle: .radical,
+      .parlorBureaucracy: .radical,
+      .celestialCustoms: .liberal,
+      .landAndIndustry: .conservative,
+      .healthAndWelfare: .moderate,
+    ])
+    let p2Bases = CategoryBaseProfile(bases: [
+      .monetarySurrealism: .radical,
+      .impossibleTransit: .liberal,
+      .publicSpectacle: .conservative,
+      .parlorBureaucracy: .conservative,
+      .celestialCustoms: .reactionary,
+      .landAndIndustry: .moderate,
+      .healthAndWelfare: .liberal,
+    ])
+    let p1Party = PoliticalPartyCatalog.cryptoKeepers
+    let p2Party = PoliticalPartyCatalog.prairiePansies
+    let p1Platform = p1Party.platformProfile(for: p1Bases)
+    let p2Platform = p2Party.platformProfile(for: p2Bases)
+
+    var state = MatchState.start(
+      p1Bases: p1Bases,
+      p2Bases: p2Bases,
+      rules: .v5Online,
+      using: &rng,
+      p1PartyId: p1Party.id,
+      p2PartyId: p2Party.id,
+      p1PartyBases: p1Platform,
+      p2PartyBases: p2Platform
+    )
+    let setup = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let now = ContinuousClock.now
+    var assembler = WireStateAssembler()
+    let initial = assembler.assemble(
+      setup: setup,
+      progress: WireProjector.progress(state: state, seat: .playerOne),
+      history: [],
+      receivedAt: now
+    )
+    #expect(initial.visibleState.myPartyId == p1Party.id)
+    #expect(initial.visibleState.opponentPartyId == p2Party.id)
+    #expect(initial.visibleState.myPartyBase == state.currentP1PartyBase)
+    #expect(initial.visibleState.opponentPartyBase == state.currentP2PartyBase)
+    #expect(initial.visibleState.myPartyBases?.bases.count == 5)
+    #expect(initial.visibleState.opponentPartyBases?.bases.count == 5)
+    // Verify non-uniformity so category indexing is genuinely exercised.
+    #expect(Set(initial.visibleState.myPartyBases?.bases.values.map(\.self) ?? []).count > 1)
+
+    let afterPresenceOpt = assembler.applyOpponentPresence(isConnected: false)
+    let afterPresence = try #require(afterPresenceOpt)
+    #expect(afterPresence.visibleState.myPartyId == p1Party.id)
+    #expect(afterPresence.visibleState.opponentPartyId == p2Party.id)
+    #expect(afterPresence.visibleState.myPartyBase == state.currentP1PartyBase)
+    #expect(afterPresence.visibleState.opponentPartyBase == state.currentP2PartyBase)
+    #expect(afterPresence.visibleState.myPartyBases == initial.visibleState.myPartyBases)
+    #expect(
+      afterPresence.visibleState.opponentPartyBases == initial.visibleState.opponentPartyBases)
+
+    let afterAckOpt = assembler.applyMoveAccepted(ideology: .liberal)
+    let afterAck = try #require(afterAckOpt)
+    #expect(afterAck.visibleState.myPartyId == p1Party.id)
+    #expect(afterAck.visibleState.opponentPartyId == p2Party.id)
+    #expect(afterAck.visibleState.myPartyBase == state.currentP1PartyBase)
+    #expect(afterAck.visibleState.opponentPartyBase == state.currentP2PartyBase)
+
+    let afterOppLockedOpt = assembler.applyOpponentLocked()
+    let afterOppLocked = try #require(afterOppLockedOpt)
+    #expect(afterOppLocked.visibleState.myPartyId == p1Party.id)
+    #expect(afterOppLocked.visibleState.opponentPartyId == p2Party.id)
+    #expect(afterOppLocked.visibleState.myPartyBases == initial.visibleState.myPartyBases)
+    #expect(
+      afterOppLocked.visibleState.opponentPartyBases == initial.visibleState.opponentPartyBases
+    )
+
+    // Advance across block boundary (turns 0..3) so finishedCategory differs from turn 0's category.
+    var wireHistory: [WireTurnResult] = []
+    for turn in 0..<4 {
+      let m1 = try #require(state.availableOptions(for: .playerOne).first)
+      let m2 = try #require(state.availableOptions(for: .playerTwo).last)
+      (state, _) = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerOne, turnIndex: turn, ideology: m1)
+      )
+      let resolved: TurnResolution?
+      (state, resolved) = try MatchReducer.reduce(
+        state: state,
+        event: .submitMove(seat: .playerTwo, turnIndex: turn, ideology: m2)
+      )
+      let turnResult = WireProjector.turnResult(try #require(resolved), for: .playerOne)
+      wireHistory.append(turnResult)
+      let afterTurnOpt = assembler.apply(
+        turnResolved: TurnResolved(
+          result: turnResult,
+          progress: WireProjector.progress(state: state, seat: .playerOne)
+        ),
+        receivedAt: now
+      )
+      let (visibleTurn, afterTurn) = try #require(afterTurnOpt)
+      #expect(visibleTurn.yourPartyBase == resolved?.p1PartyBase)
+      #expect(visibleTurn.opponentPartyBase == resolved?.p2PartyBase)
+      #expect(afterTurn.visibleState.myPartyId == p1Party.id)
+      #expect(afterTurn.visibleState.opponentPartyId == p2Party.id)
+      #expect(afterTurn.visibleState.myPartyBase == state.currentP1PartyBase)
+      #expect(afterTurn.visibleState.opponentPartyBase == state.currentP2PartyBase)
+    }
+
+    // Re-assemble from an active mid-match snapshot (turn 4)
+    let activeSnapshotBoard = assembler.assemble(
+      setup: setup,
+      progress: WireProjector.progress(state: state, seat: .playerOne),
+      history: wireHistory,
+      receivedAt: now
+    )
+    #expect(activeSnapshotBoard.visibleState.myPartyId == p1Party.id)
+    #expect(activeSnapshotBoard.visibleState.opponentPartyId == p2Party.id)
+    #expect(activeSnapshotBoard.visibleState.myPartyBase == state.currentP1PartyBase)
+    #expect(activeSnapshotBoard.visibleState.opponentPartyBase == state.currentP2PartyBase)
+
+    let finishedCategory = try #require(wireHistory.last?.category)
+    let afterFinishedOpt = assembler.apply(
+      matchFinished: MatchFinished(
+        outcome: .youWon,
+        reason: .completed,
+        forfeitedBy: nil,
+        yourTotalHalfPoints: 30,
+        opponentTotalHalfPoints: 12
+      )
+    )
+    let afterFinished = try #require(afterFinishedOpt)
+    #expect(afterFinished.visibleState.myPartyId == p1Party.id)
+    #expect(afterFinished.visibleState.opponentPartyId == p2Party.id)
+    #expect(afterFinished.visibleState.myPartyBase == p1Platform.base(for: finishedCategory))
+    #expect(afterFinished.visibleState.opponentPartyBase == p2Platform.base(for: finishedCategory))
+    #expect(afterFinished.visibleState.myPartyBases == initial.visibleState.myPartyBases)
+    #expect(
+      afterFinished.visibleState.opponentPartyBases == initial.visibleState.opponentPartyBases
+    )
+
+    // Re-assemble from a finished snapshot
+    let (finishedState, _) = try MatchReducer.reduce(
+      state: state,
+      event: .forfeit(seat: .playerTwo, turnIndex: 4)
+    )
+    let finishedProgress = WireProjector.progress(state: finishedState, seat: .playerOne)
+    let finishedSnapshotBoard = assembler.assemble(
+      setup: setup,
+      progress: finishedProgress,
+      history: wireHistory,
+      receivedAt: now
+    )
+    #expect(finishedSnapshotBoard.visibleState.myPartyId == p1Party.id)
+    #expect(finishedSnapshotBoard.visibleState.opponentPartyId == p2Party.id)
+    #expect(
+      finishedSnapshotBoard.visibleState.myPartyBase == p1Platform.base(for: finishedCategory))
+    #expect(
+      finishedSnapshotBoard.visibleState.opponentPartyBase == p2Platform.base(for: finishedCategory)
+    )
+  }
+
+  @Test(
+    "WireStateAssembler preserves RuleSet v6 50/50 poll totals, Flip-Flop, and Conviction Clash")
+  func v6PollAndFlipFlopAssembly() throws {
+    let prompts = DebatePrompts.prompts(for: .monetarySurrealism)
+    let schedule = TopicSchedule(
+      blocks: [TopicBlock(category: .monetarySurrealism, prompts: Array(prompts.prefix(3)))],
+      suddenDeathCategory: .monetarySurrealism,
+      suddenDeathPrompts: [prompts[3]]
+    )
+    var state = MatchState(
+      p1Bases: .uniform(.liberal),
+      p2Bases: .uniform(.conservative),
+      rules: .v6Online,
+      schedule: schedule,
+      p1PartyId: PoliticalPartyCatalog.witchesAndStitchesID,
+      p2PartyId: PoliticalPartyCatalog.bleachedBrassID,
+      p1PartyBases: .uniform(.liberal),
+      p2PartyBases: .uniform(.conservative)
+    )
+    let setup = WireProjector.setup(
+      state: state,
+      seat: .playerOne,
+      yourLook: .boarMagnate,
+      opponentLook: .vultureSenator
+    )
+    let now = ContinuousClock.now
+    var assembler = WireStateAssembler()
+    let initial = assembler.assemble(
+      setup: setup,
+      progress: WireProjector.progress(state: state, seat: .playerOne),
+      history: [],
+      receivedAt: now
+    )
+    #expect(initial.rules == RuleSet.v6Online)
+    #expect(initial.visibleState.myHalfPoints == 100)
+    #expect(initial.visibleState.opponentHalfPoints == 100)
+
+    // Turn 0: P1 plays Liberal, P2 Flip-Flops to Radical -> Extreme beats Mainstream.
+    (state, _) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerOne, turnIndex: 0, ideology: .liberal))
+    let resolved0: TurnResolution?
+    (state, resolved0) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerTwo, turnIndex: 0, ideology: .radical))
+    let turn0Wire = WireProjector.turnResult(try #require(resolved0), for: .playerOne)
+    let applied0 = assembler.apply(
+      turnResolved: TurnResolved(
+        result: turn0Wire,
+        progress: WireProjector.progress(state: state, seat: .playerOne)),
+      receivedAt: now
+    )
+    let (visible0, board0) = try #require(applied0)
+    #expect(visible0.opponentMoveWasFlipFlop == true)
+    #expect(visible0.yourMoveWasFlipFlop == false)
+    #expect(board0.visibleState.myHalfPoints + board0.visibleState.opponentHalfPoints == 200)
+    #expect(board0.visibleState.myHalfPoints < 100)
+    #expect(board0.visibleState.opponentHalfPoints > 100)
+
+    // Turn 1: P1 (anchor Liberal, Lib+Lib=+2) plays Liberal vs P2 (anchor Radical, Con+Con=+2)
+    // Flip-Flops to Conservative (+2 - 1 = +1) -> Conviction Clash won by P1!
+    (state, _) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerOne, turnIndex: 1, ideology: .liberal))
+    let resolved1: TurnResolution?
+    (state, resolved1) = try MatchReducer.reduce(
+      state: state, event: .submitMove(seat: .playerTwo, turnIndex: 1, ideology: .conservative))
+    let turn1Wire = WireProjector.turnResult(try #require(resolved1), for: .playerOne)
+    let applied1 = assembler.apply(
+      turnResolved: TurnResolved(
+        result: turn1Wire,
+        progress: WireProjector.progress(state: state, seat: .playerOne)),
+      receivedAt: now
+    )
+    let (visible1, board1) = try #require(applied1)
+    #expect(visible1.resolutionKind == .convictionClash)
+    #expect(visible1.opponentMoveWasFlipFlop == true)
+    #expect(board1.visibleState.myHalfPoints + board1.visibleState.opponentHalfPoints == 200)
+
+    // Reconnect snapshot assembly preserves Flip-Flop, Conviction Clash, and exact poll totals.
+    var reconnected = WireStateAssembler()
+    let snapshotBoard = reconnected.assemble(
+      setup: setup,
+      progress: WireProjector.progress(state: state, seat: .playerOne),
+      history: [turn0Wire, turn1Wire],
+      receivedAt: now
+    )
+    #expect(snapshotBoard.visibleState.history.count == 2)
+    #expect(snapshotBoard.visibleState.history[0].opponentMoveWasFlipFlop == true)
+    #expect(snapshotBoard.visibleState.history[1].resolutionKind == .convictionClash)
+    #expect(snapshotBoard.visibleState.myHalfPoints == board1.visibleState.myHalfPoints)
+    #expect(snapshotBoard.visibleState.opponentHalfPoints == board1.visibleState.opponentHalfPoints)
   }
 }
 

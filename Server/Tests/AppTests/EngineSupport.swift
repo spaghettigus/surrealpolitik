@@ -188,6 +188,37 @@ final class FlakyStore: MatchStore {
   func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo? {
     try await base.loadUserQueueInfo(userId: userId)
   }
+  func loadUserPassLibrary(userId: UUID) async throws -> UserPassLibrary {
+    try await base.loadUserPassLibrary(userId: userId)
+  }
+  func setActivePass(userId: UUID, seasonId: String) async throws -> UserPassLibrary {
+    try await base.setActivePass(userId: userId, seasonId: seasonId)
+  }
+  func grantPassEntitlement(
+    userId: UUID, seasonId: String, ownsPass: Bool, ownsCompletion: Bool
+  ) async throws -> UserPassLibrary {
+    try await base.grantPassEntitlement(
+      userId: userId, seasonId: seasonId, ownsPass: ownsPass, ownsCompletion: ownsCompletion)
+  }
+  func recordVerifiedPurchase(
+    userId: UUID, transaction: VerifiedAppStoreTransaction, seasonId: String, kind: PurchaseKind
+  ) async throws -> UserPassLibrary {
+    try await base.recordVerifiedPurchase(
+      userId: userId, transaction: transaction, seasonId: seasonId, kind: kind)
+  }
+  @discardableResult
+  func applyPurchaseRevocation(
+    transaction: VerifiedAppStoreTransaction, seasonId: String, kind: PurchaseKind, revokedAt: Date
+  ) async throws -> UUID? {
+    try await base.applyPurchaseRevocation(
+      transaction: transaction, seasonId: seasonId, kind: kind, revokedAt: revokedAt)
+  }
+  @discardableResult
+  func applyPurchaseReversal(
+    transaction: VerifiedAppStoreTransaction, seasonId: String, kind: PurchaseKind
+  ) async throws -> UUID? {
+    try await base.applyPurchaseReversal(transaction: transaction, seasonId: seasonId, kind: kind)
+  }
   func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date {
     try await base.storeAuthNonce(hash: hash, ttlSeconds: ttlSeconds)
   }
@@ -249,6 +280,86 @@ final class FlakyStore: MatchStore {
       id: id, nextAttemptDelaySeconds: nextAttemptDelaySeconds,
       incrementAttempts: incrementAttempts)
   }
+  func loadPlayerReportCard(userId: UUID) async throws -> PlayerReportCard {
+    try await base.loadPlayerReportCard(userId: userId)
+  }
+  func loadYourStats(userId: UUID) async throws -> WireYourStatsResponse {
+    try await base.loadYourStats(userId: userId)
+  }
+  func loadPlayerProfile(targetUserId: UUID, viewerUserId: UUID) async throws
+    -> WirePlayerProfileResponse?
+  {
+    try await base.loadPlayerProfile(targetUserId: targetUserId, viewerUserId: viewerUserId)
+  }
+  func submitPlayerReport(
+    reporterId: UUID, reportedId: UUID, reason: WireReportReason, details: String?
+  ) async throws -> UUID {
+    try await base.submitPlayerReport(
+      reporterId: reporterId, reportedId: reportedId, reason: reason, details: details)
+  }
+  func blockPlayer(blockerId: UUID, blockedId: UUID) async throws {
+    try await base.blockPlayer(blockerId: blockerId, blockedId: blockedId)
+  }
+  func unblockPlayer(blockerId: UUID, blockedId: UUID) async throws {
+    try await base.unblockPlayer(blockerId: blockerId, blockedId: blockedId)
+  }
+  func loadBlockedPlayers(userId: UUID) async throws -> BlockedPlayersResponse {
+    try await base.loadBlockedPlayers(userId: userId)
+  }
+  func areUsersBlocked(_ a: UUID, _ b: UUID) async throws -> Bool {
+    try await base.areUsersBlocked(a, b)
+  }
+  func countPriorRatedSeriesLast24h(between a: UUID, and b: UUID, excludingSeriesId: UUID?)
+    async throws -> Int
+  {
+    try await base.countPriorRatedSeriesLast24h(
+      between: a, and: b, excludingSeriesId: excludingSeriesId)
+  }
+  func loadLatestPartyMultiplierRanks() async throws -> (snapshotId: Int64?, ranks: [String: Int]) {
+    try await base.loadLatestPartyMultiplierRanks()
+  }
+  func loadElectionStandings(seasonId: String?, viewerUserId: UUID) async throws
+    -> ElectionStandingsResponse
+  {
+    try await base.loadElectionStandings(seasonId: seasonId, viewerUserId: viewerUserId)
+  }
+  func switchParty(userId: UUID, partyId: String, bases: CategoryBaseProfile) async throws
+    -> SwitchPartyResponse
+  {
+    try await base.switchParty(userId: userId, partyId: partyId, bases: bases)
+  }
+  func createFriendChallenge(
+    challengerId: UUID, bases: CategoryBaseProfile, partyId: String, look: CandidateLook,
+    stageLook: StageLook?
+  ) async throws -> CreateFriendChallengeResponse {
+    try await base.createFriendChallenge(
+      challengerId: challengerId, bases: bases, partyId: partyId, look: look, stageLook: stageLook)
+  }
+  func loadFriendChallengeStatus(code: String, viewerUserId: UUID) async throws
+    -> (response: FriendChallengeStatusResponse, etag: String)
+  {
+    try await base.loadFriendChallengeStatus(code: code, viewerUserId: viewerUserId)
+  }
+  func acceptFriendChallenge(
+    code: String, redeemerId: UUID, bases: CategoryBaseProfile, partyId: String,
+    look: CandidateLook, stageLook: StageLook?, ownerInstance: UUID, rules: RuleSet,
+    schedule: TopicSchedule, stageHostSeat: PlayerSeat?, introMs: Int, revealMs: Int, graceMs: Int
+  ) async throws -> AcceptFriendChallengeResponse {
+    try await base.acceptFriendChallenge(
+      code: code, redeemerId: redeemerId, bases: bases, partyId: partyId, look: look,
+      stageLook: stageLook, ownerInstance: ownerInstance, rules: rules, schedule: schedule,
+      stageHostSeat: stageHostSeat, introMs: introMs, revealMs: revealMs, graceMs: graceMs)
+  }
+  func cancelFriendChallenge(code: String, challengerId: UUID) async throws {
+    try await base.cancelFriendChallenge(code: code, challengerId: challengerId)
+  }
+  func markSeatJoined(matchId: UUID, roomEpoch: Int, seat: PlayerSeat) async throws {
+    try await base.markSeatJoined(matchId: matchId, roomEpoch: roomEpoch, seat: seat)
+  }
+  @discardableResult
+  func purgeExpiredFriendChallenges() async throws -> Int {
+    try await base.purgeExpiredFriendChallenges()
+  }
   #if DEBUG
     func createDebugTestSession(
       handle: String, withConsent: Bool, sessionTokenHash: Data, sessionLifetimeDays: Int
@@ -260,27 +371,49 @@ final class FlakyStore: MatchStore {
   #endif
 }
 
+private final class JoinPartyAlternator: Sendable {
+  let state = Mutex<[UUID: JoinQueue]>([:])
+}
+
 /// The whole engine on a test clock and the in-memory store.
 struct Engine {
   let clock = TestClock()
   let store: InMemoryMatchStore
   let flaky: FlakyStore
   let registry: RoomRegistry<TestClock>
+  let rematchCoordinator: RematchCoordinatorActor<TestClock>
   let matchmaker: MatchmakerActor<TestClock>
   let config = ConnectionConfig()
   let logger = Logger(label: "engine-tests")
+  let rules: RuleSet
+  private let joinParties = JoinPartyAlternator()
 
-  init() {
+  init(
+    rules: RuleSet = .legacyV3Online,
+    computerOfferDelay: Duration = .seconds(30),
+    rematchWindowDuration: Duration = .seconds(30),
+    drawSchedule: (@Sendable () -> TopicSchedule)? = nil
+  ) {
+    self.rules = rules
     let epoch = Date(timeIntervalSince1970: 1_800_000_000)
-    store = InMemoryMatchStore(now: { [clock] in
+    let nowProvider: @Sendable () -> Date = { [clock] in
       epoch.addingTimeInterval(Double(clock.now.offset.wholeMilliseconds) / 1_000)
-    })
+    }
+    store = InMemoryMatchStore(now: nowProvider)
     flaky = FlakyStore(store)
     registry = RoomRegistry(
       store: flaky, clock: clock, config: config, instanceId: UUID(), logger: logger)
+    rematchCoordinator = RematchCoordinatorActor(
+      store: flaky, registry: registry, clock: clock, logger: logger,
+      windowDuration: rematchWindowDuration)
+    let resolvedDraw: @Sendable () -> TopicSchedule =
+      drawSchedule ?? {
+        rules.version >= 4 ? MatchmakerSchedule.random(rules: rules) : Fixtures.schedule
+      }
     matchmaker = MatchmakerActor(
       store: flaky, registry: registry, clock: clock, logger: logger,
-      drawSchedule: { Fixtures.schedule })
+      matchRules: rules, computerOfferDelay: computerOfferDelay, wallNow: nowProvider,
+      drawSchedule: resolvedDraw)
   }
 
   func addUser(rating: Int = 1_200) async -> UUID {
@@ -295,8 +428,21 @@ struct Engine {
     return gate
   }
 
-  func join(_ user: UUID, on channel: FakeOutboundChannel, seq: Int = 1) async {
-    await matchmaker.joinQueue(userId: user, channel: channel, join: .valid, clientSeq: seq)
+  func join(
+    _ user: UUID, on channel: FakeOutboundChannel, seq: Int = 1, join: JoinQueue? = nil
+  ) async {
+    let resolved: JoinQueue
+    if let join {
+      resolved = join
+    } else {
+      resolved = joinParties.state.withLock { map in
+        if let existing = map[user] { return existing }
+        let pick: JoinQueue = map.count.isMultiple(of: 2) ? .valid : .validAlternate
+        map[user] = pick
+        return pick
+      }
+    }
+    await matchmaker.joinQueue(userId: user, channel: channel, join: resolved, clientSeq: seq)
   }
 
   /// A running room whose players have both read `matchFound`. Every base is Moderate.
@@ -308,7 +454,9 @@ struct Engine {
         userId: userId, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: 1_200)
     }
     let room = try await registry.createRoom(
-      schedule: Fixtures.schedule, playerOne: player(first), playerTwo: player(second),
+      rules: rules,
+      schedule: rules.version >= 4 ? MatchmakerSchedule.random(rules: rules) : Fixtures.schedule,
+      playerOne: player(first), playerTwo: player(second),
       looks: (.boarMagnate, .octopusDiva), channels: (p1, p2))
     for channel in [p1, p2] {
       guard case .matchFound = try await channel.next() else {
@@ -337,6 +485,8 @@ struct LiveMatch {
 extension JoinQueue {
   static let valid = JoinQueue(
     bases: CategoryBaseProfile.uniform(.moderate).bases, look: .boarMagnate)
+  static let validAlternate = JoinQueue(
+    bases: CategoryBaseProfile.uniform(.conservative).bases, look: .vultureSenator)
 }
 
 extension ServerMessage {

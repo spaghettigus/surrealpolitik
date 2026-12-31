@@ -6,13 +6,17 @@ import Observation
 /// Top-level tabs inside `LeagueView`.
 public nonisolated enum LeagueTab: String, CaseIterable, Equatable, Hashable, Sendable {
   case standings
+  case election
+  case stats
   case hallOfFame
   case reports
 
   public var title: String {
     switch self {
     case .standings: "Standings"
-    case .hallOfFame: "Hall of Fame"
+    case .election: "Election"
+    case .stats: "Stats"
+    case .hallOfFame: "Hall"
     case .reports: "Reports"
     }
   }
@@ -49,6 +53,7 @@ public nonisolated enum MatchupRelation: Equatable, Hashable, Sendable {
   case tie
   case defeats
   case defeatedBy
+  case clash
 }
 
 /// Owns League standings, Hall of Fame, and Meta Reports state, loading, and pure display math.
@@ -57,7 +62,9 @@ public nonisolated enum MatchupRelation: Equatable, Hashable, Sendable {
 public final class LeagueViewModel {
   public private(set) var activeTab: LeagueTab = .standings
   public private(set) var activeReportSection: LeagueReportSection = .matrix
+  public private(set) var electionStandings: ClientElectionStandings?
   public private(set) var leaderboard: ClientLeaderboard?
+  public private(set) var yourStats: ClientYourStats?
   public private(set) var hallOfFame: ClientHallOfFame?
   public private(set) var metaReports: ClientMetaReports?
   public private(set) var selectedHallSeasonId: String?
@@ -67,15 +74,25 @@ public final class LeagueViewModel {
   public private(set) var failedHallSeasonId: String?
   public private(set) var failedMetaSeasonId: String?
   public private(set) var selectedMatrixPair: MatrixPair?
-  public private(set) var selectedPartSlot: CandidatePartSlot = .face
+  public private(set) var selectedPartSlot: CandidatePartSlot = .head
+  public private(set) var isLoadingElection: Bool = false
   public private(set) var isLoadingStandings: Bool = false
+  public private(set) var isLoadingStats: Bool = false
   public private(set) var isLoadingHall: Bool = false
   public private(set) var isLoadingMeta: Bool = false
+  public private(set) var isLoadingProfile: Bool = false
+  public private(set) var isLoadingPlayerProfile: Bool = false
   public private(set) var errorMessage: String?
+  public private(set) var profileActionError: String?
+  public private(set) var profileActionNotice: String?
+  public private(set) var inspectedShowcase: CandidateShowcaseProfile?
+  public private(set) var inspectedPlayerProfile: ClientPlayerProfile?
 
   public var isLoading: Bool {
     switch activeTab {
+    case .election: isLoadingElection
     case .standings: isLoadingStandings
+    case .stats: isLoadingStats
     case .hallOfFame: isLoadingHall
     case .reports: isLoadingMeta
     }
@@ -87,15 +104,23 @@ public final class LeagueViewModel {
   private let nowProvider: @MainActor () -> Date
   private let staleInterval: TimeInterval
 
+  private var electionGeneration: UInt64 = 0
   private var standingsGeneration: UInt64 = 0
+  private var statsGeneration: UInt64 = 0
   private var hallGeneration: UInt64 = 0
   private var metaGeneration: UInt64 = 0
+  private var profileGeneration: UInt64 = 0
 
+  private var electionTask: Task<Void, Never>?
   private var standingsTask: Task<Void, Never>?
+  private var statsTask: Task<Void, Never>?
   private var hallTask: Task<Void, Never>?
   private var metaTask: Task<Void, Never>?
+  private var profileTask: Task<Void, Never>?
 
+  private var electionLoadedAt: Date?
   private var standingsLoadedAt: Date?
+  private var statsLoadedAt: Date?
   private var hallLoadedAt: Date?
   private var metaLoadedAt: Date?
 
@@ -113,12 +138,29 @@ public final class LeagueViewModel {
 
   public var activeSeasonLabel: String {
     switch activeTab {
-    case .standings:
-      return leaderboard?.seasonId ?? hallOfFame?.seasonId ?? metaReports?.seasonId ?? "SEASON"
+    case .election:
+      return electionStandings?.seasonId ?? leaderboard?.seasonId ?? "SEASON"
+    case .standings, .stats:
+      return leaderboard?.seasonId ?? electionStandings?.seasonId ?? hallOfFame?.seasonId
+        ?? metaReports?.seasonId ?? "SEASON"
     case .hallOfFame:
       return hallOfFame?.seasonId ?? selectedHallSeasonId ?? leaderboard?.seasonId ?? "SEASON"
     case .reports:
       return metaReports?.seasonId ?? selectedMetaSeasonId ?? leaderboard?.seasonId ?? "SEASON"
+    }
+  }
+
+  /// Pure-integer formatting for Electoral College basis points (`10 bps = 1.0 EV`, e.g., `1675 -> "167.5"`).
+  public nonisolated static func formatElectoralVotes(bps: Int) -> String {
+    let clamped = max(0, bps)
+    return "\(clamped / 10).\(clamped % 10)"
+  }
+
+  public nonisolated static func cabinetRoleLabel(_ role: ClientCabinetRole) -> String {
+    switch role {
+    case .president: "President"
+    case .vicePresident: "Vice President"
+    case .unknown: "Cabinet"
     }
   }
 
@@ -133,10 +175,12 @@ public final class LeagueViewModel {
   }
 
   public func matchupRelation(pick: Ideology, opponent: Ideology) -> MatchupRelation {
-    if pick == opponent {
-      return .tie
+    switch pick.horseshoeMatchup(against: opponent) {
+    case .mirror: .tie
+    case .defeats: .defeats
+    case .losesTo: .defeatedBy
+    case .clash: .clash
     }
-    return pick.defeats(opponent) ? .defeats : .defeatedBy
   }
 
   public var remainingQualificationMatches: Int {
@@ -318,16 +362,14 @@ public final class LeagueViewModel {
   }
 
   public nonisolated static func slotDisplayName(_ slot: CandidatePartSlot) -> String {
+    slot.displayName
+  }
+
+  public nonisolated static func emoteSlotDisplayName(_ slot: CandidateEmoteSlot) -> String {
     switch slot {
-    case .face: "Face"
-    case .eyes: "Eyes"
-    case .ears: "Ears"
-    case .mouth: "Mouth"
-    case .arms: "Arms"
-    case .legs: "Legs"
-    case .outfit: "Outfit"
-    case .accessory: "Accessory"
-    case .accessoryColor: "Color"
+    case .celebration: "Celebrate"
+    case .reaction: "React"
+    case .dance: "Dance"
     }
   }
 
@@ -352,16 +394,26 @@ public final class LeagueViewModel {
 
   /// Marks loaded standings and reports stale so the next League open automatically refetches.
   public func invalidateAfterMatch() {
+    electionLoadedAt = nil
     standingsLoadedAt = nil
+    statsLoadedAt = nil
     hallLoadedAt = nil
     metaLoadedAt = nil
   }
 
   public func loadInitialIfNeeded() async {
     switch activeTab {
+    case .election:
+      if electionStandings == nil || isStale(electionLoadedAt) {
+        await loadElectionStandings()
+      }
     case .standings:
       if leaderboard == nil || isStale(standingsLoadedAt) {
         await loadLeaderboard()
+      }
+    case .stats:
+      if yourStats == nil || isStale(statsLoadedAt) {
+        await loadYourStats()
       }
     case .hallOfFame:
       if hallOfFame == nil || isStale(hallLoadedAt) {
@@ -375,12 +427,21 @@ public final class LeagueViewModel {
   }
 
   public func selectTabAndLoad(_ tab: LeagueTab) async {
+    cancelPendingProfileLoad()
     activeTab = tab
     errorMessage = nil
     switch tab {
+    case .election:
+      if electionStandings == nil || isStale(electionLoadedAt) {
+        await loadElectionStandings()
+      }
     case .standings:
       if leaderboard == nil || isStale(standingsLoadedAt) {
         await loadLeaderboard()
+      }
+    case .stats:
+      if yourStats == nil || isStale(statsLoadedAt) {
+        await loadYourStats()
       }
     case .hallOfFame:
       if hallOfFame == nil || isStale(hallLoadedAt) {
@@ -394,14 +455,27 @@ public final class LeagueViewModel {
   }
 
   public func selectTab(_ tab: LeagueTab) {
+    cancelPendingProfileLoad()
     activeTab = tab
     errorMessage = nil
     switch tab {
+    case .election:
+      guard electionStandings == nil || isStale(electionLoadedAt) else { return }
+      electionTask?.cancel()
+      electionTask = Task { [weak self] in
+        await self?.loadElectionStandings()
+      }
     case .standings:
       guard leaderboard == nil || isStale(standingsLoadedAt) else { return }
       standingsTask?.cancel()
       standingsTask = Task { [weak self] in
         await self?.loadLeaderboard()
+      }
+    case .stats:
+      guard yourStats == nil || isStale(statsLoadedAt) else { return }
+      statsTask?.cancel()
+      statsTask = Task { [weak self] in
+        await self?.loadYourStats()
       }
     case .hallOfFame:
       guard hallOfFame == nil || isStale(hallLoadedAt) else { return }
@@ -477,8 +551,12 @@ public final class LeagueViewModel {
   public func refreshActiveTab() async {
     errorMessage = nil
     switch activeTab {
+    case .election:
+      await loadElectionStandings()
     case .standings:
       await loadLeaderboard()
+    case .stats:
+      await loadYourStats()
     case .hallOfFame:
       await loadHallOfFame(seasonId: selectedHallSeasonId)
     case .reports:
@@ -489,8 +567,12 @@ public final class LeagueViewModel {
   public func retryActiveTab() async {
     errorMessage = nil
     switch activeTab {
+    case .election:
+      await loadElectionStandings()
     case .standings:
       await loadLeaderboard()
+    case .stats:
+      await loadYourStats()
     case .hallOfFame:
       await loadHallOfFame(seasonId: failedHallSeasonId ?? selectedHallSeasonId)
     case .reports:
@@ -503,20 +585,31 @@ public final class LeagueViewModel {
   }
 
   public func resetOnSignOut() {
+    electionTask?.cancel()
+    electionTask = nil
     standingsTask?.cancel()
     standingsTask = nil
+    statsTask?.cancel()
+    statsTask = nil
     hallTask?.cancel()
     hallTask = nil
     metaTask?.cancel()
     metaTask = nil
+    profileTask?.cancel()
+    profileTask = nil
 
+    electionGeneration &+= 1
     standingsGeneration &+= 1
+    statsGeneration &+= 1
     hallGeneration &+= 1
     metaGeneration &+= 1
+    profileGeneration &+= 1
 
     activeTab = .standings
     activeReportSection = .matrix
+    electionStandings = nil
     leaderboard = nil
+    yourStats = nil
     hallOfFame = nil
     metaReports = nil
     selectedHallSeasonId = nil
@@ -526,20 +619,219 @@ public final class LeagueViewModel {
     failedHallSeasonId = nil
     failedMetaSeasonId = nil
     selectedMatrixPair = nil
-    selectedPartSlot = .face
+    selectedPartSlot = .head
+    isLoadingElection = false
     isLoadingStandings = false
+    isLoadingStats = false
     isLoadingHall = false
     isLoadingMeta = false
+    isLoadingProfile = false
+    isLoadingPlayerProfile = false
+    electionLoadedAt = nil
     standingsLoadedAt = nil
+    statsLoadedAt = nil
     hallLoadedAt = nil
     metaLoadedAt = nil
     errorMessage = nil
+    profileActionError = nil
+    profileActionNotice = nil
+    inspectedShowcase = nil
+    inspectedPlayerProfile = nil
+  }
+
+  public func inspectCabinetLeader(_ leader: ClientCabinetLeader, partyId: String, seasonId: String)
+  {
+    guard leader.username != "Former Candidate" else { return }
+    let partyName = PoliticalPartyCatalog.party(id: partyId)?.shortName ?? partyId
+    let roleName = Self.cabinetRoleLabel(leader.role)
+    let fallback = CandidateShowcaseProfile(
+      id: "cabinet.\(seasonId).\(partyId).\(leader.role).\(leader.username)",
+      displayName: leader.username,
+      subtitle: "\(roleName) · \(partyName) · \(seasonId)",
+      rank: leader.role == .president ? 1 : 2,
+      seasonElo: leader.seasonalElo > 0 ? leader.seasonalElo : nil,
+      peakElo: nil,
+      matchesPlayed: leader.publicGEMatches > 0 ? leader.publicGEMatches : nil,
+      look: leader.look ?? .boarMagnate,
+      stageLook: leader.stageLook ?? .standardBroadsheet,
+      badge: leader.role == .president ? .seasonChampion : .seasonPodium
+    )
+    if let userId = leader.userId {
+      openPlayerProfile(
+        userId: userId,
+        fallbackShowcase: (leader.look != nil || leader.stageLook != nil) ? fallback : nil
+      )
+      return
+    }
+    inspectedShowcase = fallback
+  }
+
+  // MARK: - Candidate Stage Showcases & Rival Profiles (Standings, Hall of Fame & Stats)
+
+  public func inspectStanding(_ entry: ClientSeasonStandingEntry, seasonId: String) {
+    let fallback = CandidateShowcaseProfile(
+      id: "standing.\(seasonId).\(entry.rank).\(entry.username)",
+      displayName: entry.username,
+      subtitle: "Rank #\(entry.rank) · \(seasonId)",
+      rank: entry.rank,
+      seasonElo: entry.currentSeasonElo,
+      peakElo: entry.lifetimeBestElo,
+      matchesPlayed: entry.matchesPlayed,
+      look: entry.look ?? .boarMagnate,
+      stageLook: entry.stageLook ?? .standardBroadsheet,
+      badge: entry.rank == 1
+        ? .seasonChampion
+        : (entry.rank <= 3 ? .seasonPodium : (entry.rank <= 10 ? .seasonTopTen : nil))
+    )
+    if let userId = entry.userId {
+      openPlayerProfile(
+        userId: userId,
+        fallbackShowcase: (entry.look != nil || entry.stageLook != nil) ? fallback : nil
+      )
+      return
+    }
+    inspectedShowcase = fallback
+  }
+
+  public func inspectYourStanding(
+    _ standing: ClientYourStanding,
+    seasonId: String,
+    look: CandidateLook,
+    stageLook: StageLook
+  ) {
+    let rankText = standing.rank.map { "Rank #\($0) · \(seasonId)" } ?? "Unranked · \(seasonId)"
+    inspectedShowcase = CandidateShowcaseProfile(
+      id: "your-standing.\(seasonId)",
+      displayName: standing.username ?? "Your Candidate",
+      subtitle: rankText,
+      rank: standing.rank,
+      seasonElo: standing.currentSeasonElo,
+      peakElo: standing.lifetimeBestElo,
+      matchesPlayed: standing.matchesPlayed,
+      look: look,
+      stageLook: stageLook,
+      badge: standing.rank.flatMap { r in
+        r == 1 ? .seasonChampion : (r <= 3 ? .seasonPodium : (r <= 10 ? .seasonTopTen : nil))
+      }
+    )
+  }
+
+  public func inspectHallEntry(_ entry: ClientHallOfFameEntry, seasonId: String) {
+    guard !entry.isFormerCandidate else { return }
+    let subtitle =
+      entry.badge.map { "\(seasonId) · \(Self.badgeTitle($0))" }
+      ?? "\(seasonId) · Hall of Fame #\(entry.rank)"
+    let fallback = CandidateShowcaseProfile(
+      id: "hall.\(seasonId).\(entry.rank)",
+      displayName: entry.displayName,
+      subtitle: subtitle,
+      rank: entry.rank,
+      seasonElo: entry.finalElo,
+      peakElo: nil,
+      matchesPlayed: nil,
+      look: entry.look ?? .boarMagnate,
+      stageLook: entry.stageLook ?? .standardBroadsheet,
+      badge: entry.badge
+    )
+    if let userId = entry.userId {
+      openPlayerProfile(
+        userId: userId,
+        fallbackShowcase: (entry.look != nil || entry.stageLook != nil) ? fallback : nil
+      )
+      return
+    }
+    inspectedShowcase = fallback
+  }
+
+  public func openPlayerProfile(
+    userId: UUID,
+    fallbackShowcase: CandidateShowcaseProfile? = nil
+  ) {
+    errorMessage = nil
+    profileActionError = nil
+    profileActionNotice = nil
+    profileTask?.cancel()
+    profileTask = Task { [weak self] in
+      await self?.loadPlayerProfile(userId: userId, fallbackShowcase: fallbackShowcase)
+    }
+  }
+
+  public func dismissPlayerProfile() {
+    profileTask?.cancel()
+    profileTask = nil
+    profileGeneration &+= 1
+    isLoadingProfile = false
+    isLoadingPlayerProfile = false
+    profileActionError = nil
+    profileActionNotice = nil
+    inspectedPlayerProfile = nil
+  }
+
+  public func toggleBlockInspectedPlayer() async {
+    guard let profile = inspectedPlayerProfile else { return }
+    let generation = profileGeneration
+    isLoadingProfile = true
+    profileActionError = nil
+    profileActionNotice = nil
+    defer {
+      if generation == profileGeneration {
+        isLoadingProfile = false
+      }
+    }
+    do {
+      if profile.isBlocked {
+        try await fetcher.unblockPlayer(userId: profile.userId)
+      } else {
+        try await fetcher.blockPlayer(userId: profile.userId)
+      }
+      guard generation == profileGeneration,
+        let current = inspectedPlayerProfile,
+        current.userId == profile.userId
+      else { return }
+      inspectedPlayerProfile = ClientPlayerProfile(
+        userId: current.userId,
+        username: current.username,
+        currentSeasonElo: current.currentSeasonElo,
+        lifetimeBestElo: current.lifetimeBestElo,
+        look: current.look,
+        stageLook: current.stageLook,
+        badges: current.badges,
+        reportCard: current.reportCard,
+        isBlocked: !profile.isBlocked
+      )
+      profileActionNotice = profile.isBlocked ? "Candidate unblocked." : "Candidate blocked."
+    } catch {
+      guard generation == profileGeneration else { return }
+      if case .server(let statusCode, let code, _, _) = error,
+        statusCode == 401 || code == .unauthorized || code == .invalidToken
+      {
+        handleFetchError(error)
+      } else if case .missingSessionToken = error {
+        handleFetchError(error)
+      } else {
+        profileActionError = describe(error)
+      }
+    }
+  }
+
+  private func cancelPendingProfileLoad() {
+    profileTask?.cancel()
+    profileTask = nil
+    profileGeneration &+= 1
+    isLoadingPlayerProfile = false
+    isLoadingProfile = false
+  }
+
+  public func dismissShowcase() {
+    inspectedShowcase = nil
   }
 
   // MARK: - Debug Visual Staging
 
   #if DEBUG
     public func applyDebugVisualStage(_ stage: String) {
+      electionTask?.cancel()
+      electionTask = nil
       standingsTask?.cancel()
       standingsTask = nil
       hallTask?.cancel()
@@ -547,9 +839,11 @@ public final class LeagueViewModel {
       metaTask?.cancel()
       metaTask = nil
 
+      electionGeneration &+= 1
       standingsGeneration &+= 1
       hallGeneration &+= 1
       metaGeneration &+= 1
+      isLoadingElection = false
       isLoadingStandings = false
       isLoadingHall = false
       isLoadingMeta = false
@@ -558,10 +852,24 @@ public final class LeagueViewModel {
       let now = nowProvider()
 
       switch stage {
+      case "league-election":
+        activeTab = .election
+        electionStandings = DebugLeagueFixtures.electionStandings
+        electionLoadedAt = now
+        inspectedShowcase = nil
+        inspectedPlayerProfile = nil
       case "league-standings":
         activeTab = .standings
         leaderboard = DebugLeagueFixtures.standingsQualified
         standingsLoadedAt = now
+        inspectedShowcase = nil
+      case "league-showcase":
+        activeTab = .standings
+        leaderboard = DebugLeagueFixtures.standingsQualified
+        standingsLoadedAt = now
+        if let top = DebugLeagueFixtures.standingsQualified.entries.first {
+          inspectStanding(top, seasonId: DebugLeagueFixtures.standingsQualified.seasonId)
+        }
       case "league-unranked":
         activeTab = .standings
         leaderboard = DebugLeagueFixtures.standingsUnranked
@@ -594,7 +902,7 @@ public final class LeagueViewModel {
         activeReportSection = .parts
         metaReports = DebugLeagueFixtures.metaReportsAvailable
         selectedMetaSeasonId = DebugLeagueFixtures.metaReportsAvailable.seasonId
-        selectedPartSlot = .face
+        selectedPartSlot = .head
         metaLoadedAt = now
       case "league-privacy-gate":
         activeTab = .reports
@@ -602,6 +910,19 @@ public final class LeagueViewModel {
         metaReports = DebugLeagueFixtures.metaReportsPrivacyGate
         selectedMetaSeasonId = DebugLeagueFixtures.metaReportsPrivacyGate.seasonId
         metaLoadedAt = now
+      case "league-stats":
+        activeTab = .stats
+        leaderboard = DebugLeagueFixtures.standingsQualified
+        yourStats = DebugLeagueFixtures.yourStats
+        statsLoadedAt = now
+        inspectedShowcase = nil
+        inspectedPlayerProfile = nil
+      case "league-player-profile":
+        activeTab = .standings
+        leaderboard = DebugLeagueFixtures.standingsQualified
+        standingsLoadedAt = now
+        inspectedShowcase = nil
+        inspectedPlayerProfile = DebugLeagueFixtures.samplePlayerProfile
       default:
         break
       }
@@ -613,6 +934,29 @@ public final class LeagueViewModel {
   private func isStale(_ loadedAt: Date?) -> Bool {
     guard let loadedAt else { return true }
     return nowProvider().timeIntervalSince(loadedAt) >= staleInterval
+  }
+
+  private func loadElectionStandings() async {
+    guard !Task.isCancelled else { return }
+    electionGeneration &+= 1
+    let generation = electionGeneration
+    isLoadingElection = true
+    errorMessage = nil
+    defer {
+      if generation == electionGeneration {
+        isLoadingElection = false
+      }
+    }
+
+    do {
+      let fetched = try await fetcher.fetchElectionStandings(seasonId: nil)
+      guard !Task.isCancelled, generation == electionGeneration else { return }
+      electionStandings = fetched
+      electionLoadedAt = nowProvider()
+    } catch {
+      guard !Task.isCancelled, generation == electionGeneration else { return }
+      handleFetchError(error)
+    }
   }
 
   private func loadLeaderboard() async {
@@ -635,6 +979,69 @@ public final class LeagueViewModel {
     } catch {
       guard !Task.isCancelled, generation == standingsGeneration else { return }
       handleFetchError(error)
+    }
+  }
+
+  private func loadYourStats() async {
+    guard !Task.isCancelled else { return }
+    statsGeneration &+= 1
+    let generation = statsGeneration
+    isLoadingStats = true
+    errorMessage = nil
+    defer {
+      if generation == statsGeneration {
+        isLoadingStats = false
+      }
+    }
+
+    do {
+      let fetched = try await fetcher.fetchYourStats()
+      guard !Task.isCancelled, generation == statsGeneration else { return }
+      yourStats = fetched
+      statsLoadedAt = nowProvider()
+    } catch {
+      guard !Task.isCancelled, generation == statsGeneration else { return }
+      handleFetchError(error)
+    }
+  }
+
+  private func loadPlayerProfile(
+    userId: UUID,
+    fallbackShowcase: CandidateShowcaseProfile? = nil
+  ) async {
+    guard !Task.isCancelled else { return }
+    profileGeneration &+= 1
+    let generation = profileGeneration
+    isLoadingProfile = true
+    isLoadingPlayerProfile = true
+    errorMessage = nil
+    profileActionError = nil
+    profileActionNotice = nil
+    defer {
+      if generation == profileGeneration {
+        isLoadingProfile = false
+        isLoadingPlayerProfile = false
+      }
+    }
+
+    do {
+      let fetched = try await fetcher.fetchPlayerProfile(userId: userId)
+      guard !Task.isCancelled, generation == profileGeneration else { return }
+      inspectedPlayerProfile = fetched
+    } catch {
+      guard !Task.isCancelled, generation == profileGeneration else { return }
+      handleFetchError(error)
+      let isAuthError: Bool =
+        if case .server(let statusCode, let code, _, _) = error {
+          statusCode == 401 || code == .unauthorized || code == .invalidToken
+        } else if case .missingSessionToken = error {
+          true
+        } else {
+          false
+        }
+      if !isAuthError, let fallbackShowcase {
+        inspectedShowcase = fallbackShowcase
+      }
     }
   }
 

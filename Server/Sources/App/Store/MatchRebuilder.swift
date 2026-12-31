@@ -6,11 +6,17 @@ public enum MatchRebuilder {
     guard bundle.rules.version <= RuleSet.currentVersion else {
       throw MatchStoreError.unsupportedRulesVersion(bundle.rules.version)
     }
+    let p1Player = bundle.players.first(where: { $0.seat == .playerOne })
+    let p2Player = bundle.players.first(where: { $0.seat == .playerTwo })
     var state = MatchState(
       p1Bases: try bases(.playerOne, in: bundle),
       p2Bases: try bases(.playerTwo, in: bundle),
       rules: bundle.rules,
-      schedule: bundle.schedule
+      schedule: bundle.schedule,
+      p1PartyId: p1Player?.partyId,
+      p2PartyId: p2Player?.partyId,
+      p1PartyBases: p1Player?.partyBases,
+      p2PartyBases: p2Player?.partyBases
     )
 
     var hasOpenTurn = false
@@ -83,15 +89,15 @@ public enum MatchRebuilder {
   ) throws {
     let index = turn.turnIndex
     var resolution: TurnResolution?
-    if let move = turn.p1Move {
+    if !turn.p1IsAutoPick, let move = turn.p1Move {
       resolution = try apply(
         .submitMove(seat: .playerOne, turnIndex: index, ideology: move), to: &state)
     }
-    if let move = turn.p2Move {
+    if !turn.p2IsAutoPick, let move = turn.p2Move {
       resolution = try apply(
         .submitMove(seat: .playerTwo, turnIndex: index, ideology: move), to: &state)
     }
-    if turn.p1Move == nil || turn.p2Move == nil {
+    if turn.p1Move == nil || turn.p2Move == nil || turn.p1IsAutoPick || turn.p2IsAutoPick {
       resolution = try apply(.turnTimedOut(turnIndex: index), to: &state)
     }
     guard let resolution else { throw mismatch(index, "the turn did not resolve") }
@@ -107,6 +113,8 @@ public enum MatchRebuilder {
     try check("p2 total", resolution.p2TotalHalfPoints, result.p2TotalHalfPoints)
     try check("p1 anchor", resolution.p1AnchorAfter, result.p1AnchorAfter)
     try check("p2 anchor", resolution.p2AnchorAfter, result.p2AnchorAfter)
+    try check("p1 auto pick", resolution.p1IsAutoPick, turn.p1IsAutoPick)
+    try check("p2 auto pick", resolution.p2IsAutoPick, turn.p2IsAutoPick)
   }
 
   @discardableResult

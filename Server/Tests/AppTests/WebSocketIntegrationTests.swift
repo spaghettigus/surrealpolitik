@@ -109,7 +109,7 @@ private struct RunningServer: Sendable {
     try await sql.raw(
       """
       INSERT INTO users (id, username, bases_consent_version, bases_consent_at, created_at, updated_at)
-      VALUES (\(bind: user), \(bind: username), 1, now(), now(), now())
+      VALUES (\(bind: user), \(bind: username), \(bind: Int16(GameWire.currentConsentVersion)), now(), now(), now())
       """
     ).run()
     try await sql.raw(
@@ -178,8 +178,10 @@ extension PostgresSuite {
         let client = try await server.connect(try await server.addPlayer())
         #expect(
           try await client.next()
-            == .hello(Hello(supportedProtocolVersions: [1], hasActiveMatch: false)))
-        try await client.send(#"{"protocolVersion":1,"seq":1,"type":"taunt","payload":{}}"#)
+            == .hello(
+              Hello(supportedProtocolVersions: [GameWire.protocolVersion], hasActiveMatch: false)))
+        try await client.send(
+          #"{"protocolVersion":\#(GameWire.protocolVersion),"seq":1,"type":"taunt","payload":{}}"#)
         #expect(
           try await client.next() == .error(WireError(code: .unknownMessageType, clientSeq: 1)))
         try await client.send(.joinQueue(.valid), seq: 2)
@@ -235,7 +237,7 @@ extension PostgresSuite {
         let client = try await server.connect(try await server.addPlayer())
         _ = try await client.next()
         func taunt(_ seq: Int) -> String {
-          #"{"protocolVersion":1,"seq":\#(seq),"type":"taunt","payload":{}}"#
+          #"{"protocolVersion":\#(GameWire.protocolVersion),"seq":\#(seq),"type":"taunt","payload":{}}"#
         }
         // An ordinary fragmented message still arrives.
         client.sendPadded(taunt(1), continuations: 8)
@@ -254,7 +256,7 @@ extension PostgresSuite {
         let tokens = [try await server.addPlayer(), try await server.addPlayer()]
         let (a, b) = (try await server.connect(tokens[0]), try await server.connect(tokens[1]))
         try await a.send(.joinQueue(.valid), seq: 1)
-        try await b.send(.joinQueue(.valid), seq: 1)
+        try await b.send(.joinQueue(.validAlternate), seq: 1)
         _ = try await b.next("matchFound")
         _ = try await a.next("matchFound")
         try await a.send(.submitMove(SubmitMove(turnIndex: 0, ideology: .liberal)), seq: 2)

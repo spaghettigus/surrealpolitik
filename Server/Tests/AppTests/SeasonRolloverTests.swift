@@ -259,11 +259,20 @@ extension PostgresSuite {
     func threshold(_ backend: Backend) async throws {
       try await withLeague(backend) { league in
         let (a, b) = (try await league.addUser(1_200), try await league.addUser(1_200))
-        for _ in 0..<4 { try await league.play(a, b, look: .boarMagnate) }
+        // 4 distinct filler opponents (2 matches each -> unranked) plus 1 match a vs b = 5 rated each.
+        for _ in 0..<4 {
+          let filler = try await league.addUser(1_200)
+          try await league.play(a, filler, look: .boarMagnate)
+          try await league.play(b, filler, look: .boarMagnate)
+        }
         try await league.play(a, b, look: .octopusDiva)
-        // Four rated matches, one nobody played and one from before ratings.
+        // Four rated matches against distinct opponents, one nobody played and one from before ratings.
         let (c, d) = (try await league.addUser(1_200), try await league.addUser(1_200))
-        for _ in 0..<4 { try await league.play(c, d) }
+        for _ in 0..<4 {
+          let filler = try await league.addUser(1_200)
+          try await league.play(c, filler)
+          try await league.play(d, filler)
+        }
         try await league.unrate(try await league.play(c, d))
         var abandoned = try await Room(store: league.store, input: Fixtures.input(c, d))
         while abandoned.state.currentTurnIndex != nil { try await abandoned.turn(nil, nil) }
@@ -453,7 +462,12 @@ extension PostgresSuite {
       try await withLeague(backend) { league in
         let champion = try await league.addUser(1_600)
         let rival = try await league.addUser(1_200)
-        for _ in 0..<5 { try await league.play(champion, rival) }
+        for _ in 0..<4 {
+          let filler = try await league.addUser(1_100)
+          try await league.play(champion, filler)
+          try await league.play(rival, filler)
+        }
+        try await league.play(champion, rival)
         try await league.endSeason()
         _ = try await league.store.runSeasonRollover()
         #expect(try await league.badge(champion) == "season_champion")
@@ -497,8 +511,9 @@ extension PostgresSuite {
             decode(repeat('ab', 32), 'hex'), now(), now() + interval '1 day')
           """
         ).run()
-        for _ in 0..<5 {
-          var room = try await Room(store: store, input: Fixtures.input(rival, champion))
+        for i in 0..<5 {
+          let opponent = i == 0 ? rival : try await insertUser(elo: 1_200, on: sql)
+          var room = try await Room(store: store, input: Fixtures.input(opponent, champion))
           try await room.turn(.moderate, .moderate)
           try await store.recordQuitForfeit(
             QuitForfeitWrite(matchId: room.matchId, roomEpoch: 1, quitter: .playerOne))
@@ -526,7 +541,8 @@ extension PostgresSuite {
         }
         #expect(
           try await naming() == [
-            "match_players", "seasonal_hall_of_fame", "user_badges", "user_sessions", "users",
+            "match_players", "pass_match_credits", "player_rating_history",
+            "seasonal_hall_of_fame", "user_badges", "user_sessions", "users",
           ])
 
         _ = try await store.deleteAccount(userId: champion, enqueueRevocation: false)

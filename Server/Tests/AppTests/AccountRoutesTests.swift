@@ -372,10 +372,10 @@ extension PostgresSuite {
             })
 
           #expect(try await ch1.next() == .queueLeft(QueueLeft(reason: .requested)))
-          // Another player joins; user1 must NOT be paired.
+          // Another player (opposing party) joins; user1 must NOT be paired.
           let ch2 = FakeOutboundChannel()
           await runtime.matchmaker.joinQueue(
-            userId: user2, channel: ch2, join: .valid, clientSeq: 1)
+            userId: user2, channel: ch2, join: .validAlternate, clientSeq: 1)
           #expect(try await ch2.next().type == "queueStatus")
           #expect(try await runtime.store.findActiveMatch(for: user1) == nil)
           await runtime.matchmaker.leaveQueue(userId: user2, connectionId: ch2.id)

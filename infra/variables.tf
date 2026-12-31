@@ -171,3 +171,32 @@ variable "artifact_registry_repo_id" {
   type        = string
   default     = "surrealpolitik"
 }
+
+variable "purchases_enabled" {
+  description = "Enable Election Pass StoreKit 2 purchase verification endpoints (keep false for v1.0 launch; enable on Election Day 1)."
+  type        = bool
+  default     = false
+}
+
+variable "allow_sandbox_iap" {
+  description = "Allow Apple Sandbox IAP receipts alongside Production receipts (defaults true because Apple App Review and TestFlight validate purchases against Sandbox on the production binary; set false post-review only if explicitly rejecting Sandbox)."
+  type        = bool
+  default     = true
+}
+
+variable "apple_root_ca_pems_enabled" {
+  description = "Mount surrealpolitik-apple-root-ca-pems as SURREALPOLITIK_APPLE_ROOT_CA_PEMS (requires a populated secret version containing Apple Root CA - G3 PEM)."
+  type        = bool
+  default     = false
+}
+
+variable "apple_root_ca_pems_secret_version" {
+  description = "Pinned Secret Manager version number of surrealpolitik-apple-root-ca-pems."
+  type        = string
+  default     = "1"
+
+  validation {
+    condition     = can(regex("^[1-9][0-9]*$", var.apple_root_ca_pems_secret_version))
+    error_message = "apple_root_ca_pems_secret_version must be a positive version number, not an alias such as latest."
+  }
+}

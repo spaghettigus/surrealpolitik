@@ -42,18 +42,23 @@ public struct HallOfFameTabView: View {
 
           ScrollView {
             VStack(spacing: isCompactSE ? 10 : 12) {
+              if hall.winningPartyId != nil || !hall.cabinet.isEmpty {
+                cabinetPlaque(hall: hall)
+              }
+
               if !podium.isEmpty {
-                podiumView(entries: podium)
+                podiumView(entries: podium, seasonId: hall.seasonId)
               }
 
               if !remainder.isEmpty {
                 LazyVStack(spacing: 6) {
                   ForEach(remainder, id: \.rank) { entry in
-                    hallRow(entry)
+                    hallRow(entry, seasonId: hall.seasonId)
                   }
                 }
               }
             }
+            .padding(.horizontal, 2)
             .padding(.bottom, 18)
           }
           .scrollIndicators(.visible)
@@ -89,12 +94,7 @@ public struct HallOfFameTabView: View {
         Button {
           Task { await model.retryActiveTab() }
         } label: {
-          Text("Retry")
-            .font(theme.typography.actionButton)
-            .foregroundStyle(theme.palette.inkOnDark)
-            .padding(.horizontal, 24)
-            .frame(minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.hudEspresso, in: Capsule())
+          BroadsheetButtonLabel("Retry", role: .primary, expandsHorizontally: false)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("league.hallRetryButton")
@@ -130,8 +130,8 @@ public struct HallOfFameTabView: View {
           .foregroundStyle(theme.palette.inkPrimary)
           .padding(.horizontal, 14)
           .frame(minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.doubleRule, lineWidth: 1))
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(RoundedRectangle(cornerRadius: 2).stroke(theme.palette.doubleRule, lineWidth: 1))
         }
         .accessibilityIdentifier("league.hallSeasonMenu")
         .accessibilityLabel("Select Hall of Fame season, currently \(hall.seasonId)")
@@ -142,8 +142,8 @@ public struct HallOfFameTabView: View {
           .foregroundStyle(theme.palette.inkPrimary)
           .padding(.horizontal, 14)
           .frame(minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(RoundedRectangle(cornerRadius: 2).stroke(theme.palette.hairline, lineWidth: 1))
       }
 
       Spacer(minLength: 4)
@@ -165,8 +165,8 @@ public struct HallOfFameTabView: View {
       .foregroundStyle(tint)
       .padding(.horizontal, 10)
       .padding(.vertical, 6)
-      .background(fill, in: Capsule())
-      .overlay(Capsule().stroke(border, lineWidth: 1))
+      .background(fill, in: RoundedRectangle(cornerRadius: 2))
+      .overlay(RoundedRectangle(cornerRadius: 2).stroke(border, lineWidth: 1))
       .accessibilityIdentifier("league.hallStatusStamp")
   }
 
@@ -195,9 +195,9 @@ public struct HallOfFameTabView: View {
     }
     .padding(20)
     .frame(maxWidth: .infinity)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 16))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 16)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.doubleRule, lineWidth: 1)
     )
     .accessibilityIdentifier("league.hallClosingCard")
@@ -215,14 +215,98 @@ public struct HallOfFameTabView: View {
     }
     .padding(20)
     .frame(maxWidth: .infinity)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 16))
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
-      RoundedRectangle(cornerRadius: 16)
+      RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.hairline, lineWidth: 1)
     )
   }
 
-  private func podiumView(entries: [ClientHallOfFameEntry]) -> some View {
+  private func cabinetPlaque(hall: ClientHallOfFame) -> some View {
+    let winningParty = hall.winningPartyId.flatMap { PoliticalPartyCatalog.party(id: $0) }
+    return VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 6) {
+        if let winningParty {
+          Image(systemName: winningParty.crestSymbol)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(theme.palette.medalGold)
+        }
+        VStack(alignment: .leading, spacing: 1) {
+          Text("WINNING COALITION & CABINET")
+            .font(.caption2.weight(.heavy))
+            .tracking(0.8)
+            .foregroundStyle(theme.palette.medalGold)
+          Text(winningParty?.name ?? "Seasonal Administration")
+            .font(theme.typography.sectionHeader)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+        }
+        Spacer(minLength: 4)
+      }
+
+      if !hall.cabinet.isEmpty {
+        HStack(spacing: 6) {
+          ForEach(hall.cabinet, id: \.role) { leader in
+            let isFormer = leader.username == "Former Candidate"
+            let roleTitle = leader.role == .president ? "PRESIDENT" : "VICE PRESIDENT"
+            Button {
+              if let partyId = hall.winningPartyId {
+                model.inspectCabinetLeader(leader, partyId: partyId, seasonId: hall.seasonId)
+              }
+            } label: {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(roleTitle)
+                  .font(.caption2.weight(.heavy))
+                  .tracking(0.5)
+                  .foregroundStyle(
+                    leader.role == .president ? theme.palette.medalGold : theme.palette.medalSilver
+                  )
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.74)
+                Text(leader.username)
+                  .font(theme.typography.caption.weight(.bold))
+                  .foregroundStyle(isFormer ? theme.palette.inkMuted : theme.palette.inkPrimary)
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.78)
+                if !isFormer && leader.cabinetScore > 0 {
+                  Text("Score \(leader.cabinetScore)")
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(theme.palette.inkSecondary)
+                }
+              }
+              .padding(.horizontal, 10)
+              .padding(.vertical, 8)
+              .frame(
+                maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading
+              )
+              .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+              .overlay(
+                RoundedRectangle(cornerRadius: 2)
+                  .stroke(theme.palette.doubleRule, lineWidth: 1)
+              )
+            }
+            .buttonStyle(.plain)
+            .disabled(isFormer)
+            .accessibilityIdentifier(
+              "league.hallCabinet.\(leader.role == .president ? "president" : "vp")"
+            )
+          }
+        }
+      }
+    }
+    .padding(isCompactSE ? 10 : 12)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+    .overlay(
+      RoundedRectangle(cornerRadius: 2)
+        .stroke(theme.palette.medalGold.opacity(0.65), lineWidth: 1.4)
+    )
+    .accessibilityIdentifier("league.hallCabinetPlaque")
+  }
+
+  private func podiumView(entries: [ClientHallOfFameEntry], seasonId: String) -> some View {
     let first = entries.first { $0.rank == 1 }
     let second = entries.first { $0.rank == 2 }
     let third = entries.first { $0.rank == 3 }
@@ -230,13 +314,18 @@ public struct HallOfFameTabView: View {
 
     return HStack(alignment: .bottom, spacing: isCompactSE ? 6 : 10) {
       ForEach(ordered, id: \.rank) { entry in
-        podiumCard(entry: entry, isChampion: entry.rank == 1)
+        podiumCard(entry: entry, seasonId: seasonId, isChampion: entry.rank == 1)
+          .id("\(seasonId).\(entry.rank)")
       }
     }
     .accessibilityIdentifier("league.hallPodium")
   }
 
-  private func podiumCard(entry: ClientHallOfFameEntry, isChampion: Bool) -> some View {
+  private func podiumCard(
+    entry: ClientHallOfFameEntry,
+    seasonId: String,
+    isChampion: Bool
+  ) -> some View {
     let portraitSize: CGFloat =
       isRegular
       ? (isChampion ? 76 : 64)
@@ -250,37 +339,43 @@ public struct HallOfFameTabView: View {
     let titleLabel = entry.rank == 1 ? "Champion" : "Podium"
     let eloText = entry.finalElo.map(LeagueViewModel.formatElo) ?? "--"
 
-    return VStack(spacing: isCompactSE ? 4 : 6) {
-      RankSealBadge(rank: entry.rank)
+    return Button {
+      model.inspectHallEntry(entry, seasonId: seasonId)
+    } label: {
+      VStack(spacing: isCompactSE ? 4 : 6) {
+        RankSealBadge(rank: entry.rank)
 
-      portraitMedallion(entry: entry, size: portraitSize, ringColor: ringColor)
+        portraitMedallion(entry: entry, size: portraitSize, ringColor: ringColor)
 
-      Text(entry.isFormerCandidate ? "Former Candidate" : entry.displayName)
-        .font(theme.typography.sliceMeta)
-        .foregroundStyle(
-          entry.isFormerCandidate ? theme.palette.inkMuted : theme.palette.inkPrimary
-        )
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
+        Text(entry.isFormerCandidate ? "Former Candidate" : entry.displayName)
+          .font(theme.typography.sliceMeta)
+          .foregroundStyle(
+            entry.isFormerCandidate ? theme.palette.inkMuted : theme.palette.inkPrimary
+          )
+          .lineLimit(1)
+          .minimumScaleFactor(0.75)
 
-      Text(eloText)
-        .font(.system(.subheadline, design: .serif, weight: .bold))
-        .monospacedDigit()
-        .foregroundStyle(theme.palette.inkPrimary)
+        Text(eloText)
+          .font(.system(.subheadline, design: .serif, weight: .bold))
+          .monospacedDigit()
+          .foregroundStyle(theme.palette.inkPrimary)
 
-      Text(titleLabel)
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(ringColor)
-        .lineLimit(1)
+        Text(titleLabel)
+          .font(.caption2.weight(.semibold))
+          .foregroundStyle(ringColor)
+          .lineLimit(1)
+      }
+      .padding(.horizontal, isCompactSE ? 6 : 8)
+      .padding(.vertical, isChampion ? (isCompactSE ? 10 : 12) : (isCompactSE ? 8 : 10))
+      .frame(maxWidth: .infinity)
+      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+      .overlay(
+        RoundedRectangle(cornerRadius: 2)
+          .stroke(ringColor.opacity(isChampion ? 0.75 : 0.48), lineWidth: isChampion ? 1.5 : 1)
+      )
     }
-    .padding(.horizontal, isCompactSE ? 6 : 8)
-    .padding(.vertical, isChampion ? (isCompactSE ? 10 : 12) : (isCompactSE ? 8 : 10))
-    .frame(maxWidth: .infinity)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 14))
-    .overlay(
-      RoundedRectangle(cornerRadius: 14)
-        .stroke(ringColor.opacity(isChampion ? 0.7 : 0.45), lineWidth: isChampion ? 1.5 : 1)
-    )
+    .buttonStyle(.plain)
+    .disabled(entry.isFormerCandidate)
     .accessibilityElement(children: .combine)
     .accessibilityLabel(
       "Rank \(entry.rank), \(titleLabel), \(entry.isFormerCandidate ? "Former Candidate" : entry.displayName), final rating \(entry.finalElo.map(LeagueViewModel.formatElo) ?? "unavailable")"
@@ -297,10 +392,13 @@ public struct HallOfFameTabView: View {
       ZStack {
         Circle()
           .fill(theme.palette.stageSunlitBottom)
+        // Paused settled portrait eliminates 3 simultaneous 60 FPS Metal ticks while scrolling;
+        // tapping the podium opens the full live animated CandidateShowcaseSheet.
         AvatarView(
           look: look,
           pose: .idle,
-          mirrored: entry.rank == 1
+          mirrored: entry.rank == 1,
+          isActive: false
         )
         .frame(width: size * 2.25, height: size * 2.25)
         .offset(y: size * 0.44)
@@ -321,43 +419,57 @@ public struct HallOfFameTabView: View {
     }
   }
 
-  private func hallRow(_ entry: ClientHallOfFameEntry) -> some View {
+  private func hallRow(_ entry: ClientHallOfFameEntry, seasonId: String) -> some View {
     let eloText = entry.finalElo.map(LeagueViewModel.formatElo) ?? "--"
-    return HStack(spacing: 10) {
-      RankSealBadge(rank: entry.rank)
+    return Button {
+      model.inspectHallEntry(entry, seasonId: seasonId)
+    } label: {
+      HStack(spacing: 10) {
+        RankSealBadge(rank: entry.rank)
 
-      VStack(alignment: .leading, spacing: 2) {
-        Text(entry.isFormerCandidate ? "Former Candidate" : entry.displayName)
-          .font(theme.typography.sectionHeader)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(entry.isFormerCandidate ? "Former Candidate" : entry.displayName)
+            .font(theme.typography.sectionHeader)
+            .foregroundStyle(
+              entry.isFormerCandidate ? theme.palette.inkMuted : theme.palette.inkPrimary
+            )
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+
+          if let badge = entry.badge, !entry.isFormerCandidate {
+            Text(LeagueViewModel.badgeTitle(badge))
+              .font(.caption2)
+              .foregroundStyle(theme.palette.inkSecondary)
+          }
+        }
+
+        Spacer(minLength: 4)
+
+        Text(eloText)
+          .font(.system(.headline, design: .serif, weight: .bold))
+          .monospacedDigit()
           .foregroundStyle(
             entry.isFormerCandidate ? theme.palette.inkMuted : theme.palette.inkPrimary
           )
-          .lineLimit(1)
-          .minimumScaleFactor(0.8)
 
-        if let badge = entry.badge, !entry.isFormerCandidate {
-          Text(LeagueViewModel.badgeTitle(badge))
-            .font(.caption2)
-            .foregroundStyle(theme.palette.inkSecondary)
+        if !entry.isFormerCandidate {
+          Image(systemName: "chevron.right")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(theme.palette.inkMuted)
+            .accessibilityHidden(true)
         }
       }
-
-      Spacer(minLength: 4)
-
-      Text(eloText)
-        .font(.system(.headline, design: .serif, weight: .bold))
-        .monospacedDigit()
-        .foregroundStyle(
-          entry.isFormerCandidate ? theme.palette.inkMuted : theme.palette.inkPrimary
-        )
+      .padding(.horizontal, 12)
+      .padding(.vertical, isCompactSE ? 8 : 10)
+      .frame(minHeight: theme.metrics.minTapTarget)
+      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+      .overlay(
+        RoundedRectangle(cornerRadius: 2)
+          .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+      )
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, isCompactSE ? 8 : 10)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
-    .overlay(
-      RoundedRectangle(cornerRadius: 12)
-        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-    )
+    .buttonStyle(.plain)
+    .disabled(entry.isFormerCandidate)
     .accessibilityElement(children: .combine)
     .accessibilityLabel(
       "Rank \(entry.rank), \(entry.isFormerCandidate ? "Former Candidate" : entry.displayName), final rating \(entry.finalElo.map(LeagueViewModel.formatElo) ?? "unavailable")"

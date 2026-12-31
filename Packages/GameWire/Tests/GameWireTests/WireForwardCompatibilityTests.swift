@@ -102,6 +102,8 @@ struct WireForwardCompatibilityTests {
     #expect(try Self.decode(#""incompleteBases""#, as: WireErrorCode.self) == .incompleteBases)
     #expect(try Self.encode(WireErrorCode.invalidLook) == #""invalidLook""#)
     #expect(try Self.decode(#""invalidLook""#, as: WireErrorCode.self) == .invalidLook)
+    #expect(try Self.encode(WireErrorCode.invalidParty) == #""invalidParty""#)
+    #expect(try Self.decode(#""invalidParty""#, as: WireErrorCode.self) == .invalidParty)
     #expect(try Self.encode(WireErrorCode.alreadyInMatch) == #""alreadyInMatch""#)
     #expect(try Self.decode(#""alreadyInMatch""#, as: WireErrorCode.self) == .alreadyInMatch)
     #expect(try Self.encode(WireErrorCode.notInMatch) == #""notInMatch""#)

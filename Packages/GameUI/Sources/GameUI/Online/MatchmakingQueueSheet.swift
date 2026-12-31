@@ -1,15 +1,23 @@
 import GameClient
+import GameCore
 import SwiftUI
 
-/// Non-button flat telemetry matchmaking sheet with a single 44pt+ Cancel / Leave Queue button.
+/// Non-button flat telemetry matchmaking sheet with optional 30-second Clockwork Automaton fallback
+/// and a single 44pt+ Cancel / Leave Queue button.
 public struct MatchmakingQueueSheet: View {
   public let progress: QueueProgress?
+  public let onAcceptComputer: ((ComputerMatchDifficulty) -> Void)?
   public let onCancel: () -> Void
 
   @Environment(\.surrealpolitikTheme) private var theme
 
-  public init(progress: QueueProgress?, onCancel: @escaping () -> Void) {
+  public init(
+    progress: QueueProgress?,
+    onAcceptComputer: ((ComputerMatchDifficulty) -> Void)? = nil,
+    onCancel: @escaping () -> Void
+  ) {
     self.progress = progress
+    self.onAcceptComputer = onAcceptComputer
     self.onCancel = onCancel
   }
 
@@ -20,6 +28,7 @@ public struct MatchmakingQueueSheet: View {
   public var body: some View {
     EditorialModalCard(
       maxWidth: 380,
+      kicker: "CHAMBERS DISPATCH",
       isBarrierDismissDisabled: true
     ) {
       VStack(spacing: 16) {
@@ -42,6 +51,9 @@ public struct MatchmakingQueueSheet: View {
           .foregroundStyle(theme.palette.inkSecondary)
           .multilineTextAlignment(.center)
           .fixedSize(horizontal: false, vertical: true)
+
+          BroadsheetDoubleRule()
+            .padding(.top, 4)
         }
 
         // Flat non-button telemetry readout
@@ -58,7 +70,9 @@ public struct MatchmakingQueueSheet: View {
           Text(
             isSeasonClosing
               ? "Wait time preserved while final results settle"
-              : "Matching near rating ±\(progress?.ratingBracket ?? 100)"
+              : (progress?.computerOffer != nil
+                ? "Still searching for a human rival…"
+                : "Matching near rating ±\(progress?.ratingBracket ?? 100)")
           )
           .font(theme.typography.caption)
           .monospacedDigit()
@@ -66,32 +80,108 @@ public struct MatchmakingQueueSheet: View {
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
-        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
+        .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
         .overlay(
-          RoundedRectangle(cornerRadius: 12)
+          RoundedRectangle(cornerRadius: 2)
             .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
         )
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("online.queueStatus")
 
+        if let offer = progress?.computerOffer, !isSeasonClosing {
+          computerOfferCard(offer)
+        }
+
         // Sole 44pt+ Cancel / Leave Queue control
         Button {
           onCancel()
         } label: {
-          Text(isSeasonClosing ? "Leave Queue" : "Cancel")
-            .font(theme.typography.actionButton)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.vellumSheet, in: Capsule())
-            .overlay(
-              Capsule().stroke(theme.palette.inkPrimary.opacity(0.32), lineWidth: 1)
-            )
+          BroadsheetButtonLabel(isSeasonClosing ? "Leave Queue" : "Cancel", role: .secondary)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("online.queueCancelButton")
       }
       .padding(22)
     }
+  }
+
+  private func computerOfferCard(_ offer: ClientComputerOffer) -> some View {
+    let options: [ClientComputerStakeOption] =
+      offer.options.isEmpty
+      ? ComputerMatchDifficulty.allCases.map {
+        ClientComputerStakeOption(
+          difficulty: $0,
+          winDelta: offer.isCapped ? 0 : $0.winDelta,
+          lossDelta: offer.isCapped ? 0 : $0.lossDelta
+        )
+      }
+      : offer.options
+
+    return VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 6) {
+        Image(systemName: "cpu")
+          .font(.caption.weight(.bold))
+          .foregroundStyle(theme.palette.youGoldDeep)
+        Text("Play Clockwork Automaton")
+          .font(theme.typography.sectionHeader)
+          .foregroundStyle(theme.palette.inkPrimary)
+      }
+
+      Text(
+        offer.isCapped
+          ? "Season computer cap (+\(offer.seasonCap)) reached · play unrated, keep waiting for a human, or cancel."
+          : "Play an automaton now (0 Campaign Votes), keep waiting for a human rival, or cancel."
+      )
+      .font(theme.typography.questionDetail)
+      .foregroundStyle(theme.palette.inkSecondary)
+      .fixedSize(horizontal: false, vertical: true)
+
+      HStack(spacing: 6) {
+        ForEach(options, id: \.difficulty) { option in
+          let stakesText =
+            offer.isCapped
+            ? "0 / 0"
+            : "+\(option.winDelta) / \(option.lossDelta)"
+          Button {
+            onAcceptComputer?(option.difficulty)
+          } label: {
+            VStack(spacing: 2) {
+              Text(option.difficulty.displayName)
+                .font(theme.typography.actionButton)
+                .foregroundStyle(theme.palette.inkPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.76)
+              Text(stakesText)
+                .font(theme.typography.jewelBadge)
+                .monospacedDigit()
+                .foregroundStyle(theme.palette.youGoldDeep)
+                .lineLimit(1)
+                .minimumScaleFactor(0.76)
+            }
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget + 4)
+            .background(theme.palette.controlSelectedFill, in: RoundedRectangle(cornerRadius: 2))
+            .overlay(
+              RoundedRectangle(cornerRadius: 2)
+                .stroke(theme.palette.doubleRule, lineWidth: 1.2)
+            )
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("online.queueComputer.\(option.difficulty.rawValue)")
+          .accessibilityLabel(
+            "Play \(option.difficulty.displayName) Clockwork Automaton, rating stakes \(stakesText)"
+          )
+        }
+      }
+    }
+    .padding(12)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+    .overlay(
+      RoundedRectangle(cornerRadius: 2)
+        .stroke(theme.palette.doubleRule, lineWidth: 1)
+    )
+    .accessibilityIdentifier("online.queueComputerOffer")
   }
 
   private var formattedWait: String {

@@ -25,23 +25,35 @@ public struct ClientSeasonBadge: Equatable, Hashable, Sendable {
 
 public struct ClientSeasonStandingEntry: Equatable, Hashable, Sendable {
   public let rank: Int
+  public let userId: UUID?
   public let username: String
   public let currentSeasonElo: Int
   public let lifetimeBestElo: Int
   public let matchesPlayed: Int
+  public let look: CandidateLook?
+  public let stageLook: StageLook?
+  public let partyId: String?
 
   public init(
     rank: Int,
+    userId: UUID? = nil,
     username: String,
     currentSeasonElo: Int,
     lifetimeBestElo: Int,
-    matchesPlayed: Int
+    matchesPlayed: Int,
+    look: CandidateLook? = nil,
+    stageLook: StageLook? = nil,
+    partyId: String? = nil
   ) {
     self.rank = rank
+    self.userId = userId
     self.username = username
     self.currentSeasonElo = currentSeasonElo
     self.lifetimeBestElo = lifetimeBestElo
     self.matchesPlayed = matchesPlayed
+    self.look = look
+    self.stageLook = stageLook
+    self.partyId = partyId
   }
 }
 
@@ -100,26 +112,41 @@ public enum ClientHallOfFameStatus: Equatable, Hashable, Sendable {
 
 public struct ClientHallOfFameEntry: Equatable, Hashable, Sendable {
   public let rank: Int
+  public let userId: UUID?
   public let displayName: String
   public let isFormerCandidate: Bool
   public let finalElo: Int?
   public let look: CandidateLook?
+  public let stageLook: StageLook?
   public let badge: ClientBadgeTier?
+  public let partyId: String?
+  public let cabinetRole: ClientCabinetRole?
+  public let cabinetScore: Int?
 
   public init(
     rank: Int,
+    userId: UUID? = nil,
     displayName: String,
     isFormerCandidate: Bool,
     finalElo: Int? = nil,
     look: CandidateLook? = nil,
-    badge: ClientBadgeTier? = nil
+    stageLook: StageLook? = nil,
+    badge: ClientBadgeTier? = nil,
+    partyId: String? = nil,
+    cabinetRole: ClientCabinetRole? = nil,
+    cabinetScore: Int? = nil
   ) {
     self.rank = rank
+    self.userId = userId
     self.displayName = displayName
     self.isFormerCandidate = isFormerCandidate
     self.finalElo = finalElo
     self.look = look
+    self.stageLook = stageLook
     self.badge = badge
+    self.partyId = partyId
+    self.cabinetRole = cabinetRole
+    self.cabinetScore = cabinetScore
   }
 }
 
@@ -128,17 +155,23 @@ public struct ClientHallOfFame: Equatable, Hashable, Sendable {
   public let status: ClientHallOfFameStatus
   public let availableSeasons: [String]
   public let entries: [ClientHallOfFameEntry]
+  public let winningPartyId: String?
+  public let cabinet: [ClientCabinetLeader]
 
   public init(
     seasonId: String,
     status: ClientHallOfFameStatus,
     availableSeasons: [String],
-    entries: [ClientHallOfFameEntry]
+    entries: [ClientHallOfFameEntry],
+    winningPartyId: String? = nil,
+    cabinet: [ClientCabinetLeader] = []
   ) {
     self.seasonId = seasonId
     self.status = status
     self.availableSeasons = availableSeasons
     self.entries = entries
+    self.winningPartyId = winningPartyId
+    self.cabinet = cabinet
   }
 }
 
@@ -280,10 +313,14 @@ extension ClientSeasonStandingEntry {
   internal init(wire: SeasonStandingEntry) {
     self.init(
       rank: wire.rank,
+      userId: wire.userId,
       username: wire.username,
       currentSeasonElo: wire.currentSeasonElo,
       lifetimeBestElo: wire.lifetimeBestElo,
-      matchesPlayed: wire.matchesPlayed
+      matchesPlayed: wire.matchesPlayed,
+      look: wire.look,
+      stageLook: wire.stageLook,
+      partyId: wire.partyId
     )
   }
 }
@@ -327,11 +364,16 @@ extension ClientHallOfFameEntry {
   internal init(wire: HallOfFameEntry) {
     self.init(
       rank: wire.rank,
+      userId: wire.userId,
       displayName: wire.displayName,
       isFormerCandidate: wire.isFormerCandidate,
       finalElo: wire.finalElo,
       look: wire.look,
-      badge: wire.badge.map(ClientBadgeTier.init(wire:))
+      stageLook: wire.stageLook,
+      badge: wire.badge.map(ClientBadgeTier.init(wire:)),
+      partyId: wire.partyId,
+      cabinetRole: wire.cabinetRole.map(ClientCabinetRole.init(wire:)),
+      cabinetScore: wire.cabinetScore
     )
   }
 }
@@ -342,7 +384,9 @@ extension ClientHallOfFame {
       seasonId: wire.seasonId,
       status: ClientHallOfFameStatus(wire: wire.status),
       availableSeasons: wire.availableSeasons,
-      entries: wire.entries.map(ClientHallOfFameEntry.init(wire:))
+      entries: wire.entries.map(ClientHallOfFameEntry.init(wire:)),
+      winningPartyId: wire.winningPartyId,
+      cabinet: wire.cabinet?.map(ClientCabinetLeader.init(wire:)) ?? []
     )
   }
 }
@@ -375,7 +419,7 @@ extension ClientBaseLoyaltyBucket {
 }
 
 extension ClientPickSpeedBucket {
-  internal init(wire: PickSpeedBucket) {
+  internal init(wire: WirePickSpeedBucket) {
     self.init(secondBucket: wire.secondBucket, picks: wire.picks)
   }
 }

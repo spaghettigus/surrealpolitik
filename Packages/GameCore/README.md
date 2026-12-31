@@ -13,9 +13,11 @@ The package is small and stays flat. Files group like this:
 |---|---|
 | `Ideology`, `Scoring`, `RuleSet` | The circle, who defeats whom, the three-slice dial window, win values and every tunable number. |
 | `MatchState`, `MatchEvent`, `MatchReducer` | A match, what can happen to it (moves, timeouts, forfeits), and the one function that applies it. |
-| `TopicCategory`, `Prompts`, `AlignmentQuiz` | Categories, per-category bases, the turn schedule, and the written prompts and quiz questions. |
+| `TopicCategory`, `PoliticalParty`, `Prompts`, `DebateResponses`, `AlignmentQuiz` | Seven political categories, per-category bases, the 8 satirical 1920s political parties & qualification engine, the turn schedule (5-of-7 with sitting-out priority), 63 written prompts, loyalty & dual-alignment rebuttals and reveal punchlines, and the 21-question blind quiz. |
+| `PartyElection`, `FriendMatchPolicy` | Seasonal Party General Election (10,000-bps 3-tier Electoral College with Hamilton apportionment, 25-bps `multiplierRank` hysteresis, progressive voter units, underdog/frontrunner awards, Bo3 `+450` cap, Cabinet Score & tie-breakers, anti-carpetbagger switch rules, and 4-phase cross-party matchmaker) plus 5-layer friend match guardrails and 27-character vowel-free invite codes. Tunable numbers live in `PartyElectionConfig` and `FriendMatchConfig`. |
 | `ComputerOpponent` | The four computer strategies and the seeded random generator. |
-| `CandidateLook` | A candidate's parts and colours, and the check for unknown ones. |
+| `RatingSystem`, `RematchSeries`, `PlayerStats` | Pure integer/basis-point handicap rating & 30s computer fallback stakes, Double Down (2×) / REALPOLITIK (3×) Best-of-3 rematch ladder, and O(1) incremental player stats & 10-match privacy-gated report cards. |
+| `CandidateLook`, `CosmeticCatalog`, `TintGamut`, `StageCatalog`, `PassCatalog` | Extensible 13-slot mix-and-match look (6 shared head domes, 8 ears, 5 1920s editorial eyes, 8 noses/Full Beak, 6 standalone mouths + 8 body/wearable slots, 8 1-tap `CandidateArchetypePreset`s, `unhingedRandom`, backward-compatible species-default head sub-slot inheritance, per-item 3 curated `CosmeticColorPreset`s + dual Base/Shading custom ink), integer `TintGamut` editorial + harmonized shading + WCAG AAA (`>= 7.0:1`) curtain guardrails, modular `StageLook`, semi-annual 11-level Content Pass rules, and honest validation. |
 
 Why the rules are fair, with the exact balance table, is in
 [docs/design.md](../../docs/design.md).
@@ -37,10 +39,11 @@ Why the rules are fair, with the exact balance table, is in
 
 - Every type is `Codable`, `Hashable` and `Sendable`. They are saved on devices and sent to the
   server as they are.
-- Scores are whole half-points: `4`, `2`, `1`, `0`. No `Double` appears anywhere in the package.
+- Scores are whole half-points (`Int`). RuleSet v6 uses the 3-tier Horseshoe (`Extremes > Mainstream > Moderate > Extremes`), Conviction Clashes (`Lib vs Con`, `Rad vs Rea`), `+1%` Authentic Mirror tie-breakers, Mirror-Nemesis betrayal, `-1%` Flip-Flop on shuttered slices, and a `50% / 50%` poll tug-of-war (`100 / 100` half-points, `200 = 100%`, base `5%` = `10` hp, personal `+-1%` = `+-2` hp, party `+-1%` = `+-2` hp, `100%` sweep or mathematical knockout). Legacy v5 dual scoring (`2 / 4 / 6` hp, First to 15) and v3/v4 distance scoring (`4 / 2 / 1`) remain supported for replays. No `Double` appears anywhere in the package.
 - Tunable numbers live in `RuleSet`, never as literals in the reducer. `RuleSet` carries a
   `version`; raise `currentVersion` when a rule or default changes, so saved and sent rule sets
   can be told apart.
+  Election and friend-match numbers live in their own two configs, not in `RuleSet`.
 - Raw values and ids are data: ideology numbers, category names, part names, prompt and quiz ids.
   Add new ones. Never rename or renumber one that has shipped.
 - `CandidateLook` keeps part names as strings and reports the ones it does not know through

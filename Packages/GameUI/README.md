@@ -8,14 +8,15 @@ question goes to [`GameCore`](../GameCore/README.md).
 | Folder | What it holds |
 |---|---|
 | `Flow/` | Start here. `SurrealpolitikRootView` picks the screen and overlays online modals; `MatchFlowModel` owns match and screen state; `AccountSessionModel` owns Sign in with Apple, stage name, consent, and deletion; `MatchDriving`, `LocalMatchDriver`, and `OnlineMatchDriver` decouple match execution from the UI model. |
-| `Home/`, `Quiz/`, `Wardrobe/` | One screen each: the lobby (with Play Online, Practice, Quiz, Wardrobe, and League entry), the Alignment Quiz, and the candidate customizer. |
-| `League/` | Quarterly League hub: `LeagueDataFetching`, `LeagueViewModel`, `LeagueView` (with shared `RankSealBadge` and `SeasonBadgesShelfView`), `StandingsTabView`, `HallOfFameTabView`, and `MetaReportsTabView`. |
-| `Match/` | The debate arena (`DebateView`), its pinwheel and roadmap sheet, and `MatchResultView` (with post-match Season Rating Elo delta plaque). |
-| `Online/` | Fine Cotton Broadsheet online modals: `EditorialModalCard`, `MatchmakingQueueSheet` (including season-closing rollover hold notice), `SignInSheet`, `StageNameSheet`, `ConsentSheet`, `AccountSheet` (with earned Season Badges shelf), and confirmation/notice dialogs (`OnlineDialogs`, including R10 Hall of Fame notice on deletion). |
-| `Avatar/` | `AvatarView`, the only way a screen draws a candidate, and the Rive engine behind it. |
-| `Theme/` | `SurrealpolitikTheme` (Fine Cotton Broadsheet palette, typography, metrics) and shared theater pieces: illustrated backdrop, floor, editorial paper sheets, floating pills, and error banner. |
-| `Services/` | What touches the device: `AudioCatalog`, `AudioController`, `SoundEffectPlayer`, the saved profile, `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), and debug-only test launch support. Each is behind a protocol with a silent or in-memory stand-in. |
-| `Resources/` | The four built `.riv` rigs (sources in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md)), the five bundled Fine Cotton Broadsheet stage PNG assets (proscenium arch, left and right ink-engraved curtains, perspective floorboards, and cotton paper grain tile), and `Audio/` (9 mastered `.m4a` music tracks/stinger, 24 SFX, and 11 C-major bell tones). |
+| `Home/`, `Quiz/`, `Wardrobe/` | The brief 1920s Front-Page Broadsheet Masthead launch splash (`BroadsheetLaunchSplashView`, auto-turning the page into Home or instant tap-to-skip), the lobby (`HomeView`, with miniature Gazette masthead nameplate, active political party pill, Play Online, Practice, Quiz, Wardrobe, Pass, and League entry), the blind 21-question Alignment Quiz (`AlignmentQuizView` across all 7 arenas with non-cyclic shuffled choices and zero live spoilers) + post-quiz `PartyRevealView` (compass tally, 7-arena stance summary, best-match party recommendation, and Retake confirmation), and the clean 2-state 13-slot modular candidate + stage customizer (`CustomizerView`, `ArchivalColorWheel`, `WardrobePartThumbnail` — top-bar `PRESETS` dropdown with 8 archetypes & Unhinged Randomize, grouped `Face`/`Body` slot dropdown, visual art thumbnail grid, 3 artist defaults + on-demand Option A Base Hue Wheel & Tone/Shading drawer, single bottom `CANDIDATE | STAGE | EMOTES` tab bar). |
+| `Pass/` | Semi-annual Election Pass hub & StoreKit 2 purchasing: `PassViewModel`, `PassHubView` (non-expiring Pass Library + 11-level track), `StoreKitPurchaseService` (`PurchaseServing`, launch-owned `Transaction.updates`, `Transaction.unfinished` drain, `AppStore.sync()`, verify-before-finish), and `PassPurchaseSheet` (`displayPrice`-only localized pricing + Restore Purchases). |
+| `League/` | Quarterly League hub: `LeagueDataFetching`, `LeagueViewModel`, `LeagueView` (with calm paper Gazette backdrop on compact phones, bounded theater wings on iPad, shared `RankSealBadge` and `SeasonBadgesShelfView`), `ElectionTabView` (1,000.0 EV Electoral College race across all 8 parties, 3-tier breakdown, adaptive K2/K3 slates, President & VP Cabinet leaders, `< 10` privacy mask, and 2-sentence explainer), `StandingsTabView`, `YourStatsTabView` (record summary, rating sparkline, skill vs. luck, topic & base breakdowns, play tendencies), `HallOfFameTabView` (including Winning Coalition & Cabinet plaque), `MetaReportsTabView`, `CandidateShowcaseSheet`, and `PlayerProfileSheet` (2-segment Stage & Report Card dossier + Apple 1.2 Report/Block). |
+| `Match/` | The v6 15-turn / 50%-50% Live Poll Tug-of-War (100% Sweep or Mathematical Knockout, 5 of 7 arenas) debate arena (`DebateView`) on a unified 5-plane `TheaterStageBackdrop` (`showBoardFloor: true, floorHeight`, curtains clipped dead-flush at the wooden floor horizon, foreground podiums) above the Orchestra-Pit Apron Deck (`DebateCurtainChrome`), with hanging `StageValanceBannerBar` (top-left `FORFEIT` / `LEAVE`, top-right party-colored live `YOU 50% | 50% OPP` poll bar), suspended 1920s sign, `ElectionContextSplashCard` (General Election upset stakes vs. Party Primary caucus ranks vs. Custom Friend Match Personal Rating / 0 Campaign Votes), `PartyVotesResultPlaque`, `BrassPinwheelView` (Fixed 5-Slice Horseshoe Compass Dial in sunlit butter-yellow Moderate, sky-blue Liberal, blue-violet Radical, red-plum Reactionary, and terracotta Conservative, equally-spaced inline `+N | +N` You/Rival scores, tappable shuttered Flip-Flop wedges at `-1%` tax, and engraved brass bezel enamel inlay marking the rival's 3-slice window in their party color or same-team opposite variant), bottom Debate Schedule + stationary key + `?` Rules Help (`DebateRulesHelpSheet`) bar (`TopicRoadmapSheet` with per-arena 5-ideology `+N | +N` metrics matching the wheel 1:1), `RivalReportCardView`, and `MatchResultView` (unified 5-plane stage + `StageValanceBannerBar`, Double Down 2× -> REALPOLITIK 3× rematch ladder, Season Rating Elo delta plaque, and Party Votes plaque). |
+| `Online/` | 1920s broadsheet/letterpress online modals: `EditorialModalCard`, `FriendChallengeSheet` (stateless 6-character code issue/redeem, custom match round-only 8-party picker without altering seasonal party, Personal Rating only / 0 Campaign Votes, iOS ShareLink, foreground-only conditional `If-None-Match` 304 polling, and weekly stakes tier banner), `MatchmakingQueueSheet` (including 30s Clockwork Automaton fallback with Wait / Automaton / Cancel choices & season-closing rollover hold), `SignInSheet`, `StageNameSheet`, `ConsentSheet` (Consent v3 covering 5-of-7 drawn topics, political party affiliation & Rival Report Cards), `AccountSheet` (with inline Political Party crest, earned Season Badges & Blocked Players entry), `ReportPlayerSheet` (Apple 1.2 with single-select radio rows), `BlockedPlayersSheet`, and confirmation/notice dialogs (`OnlineDialogs`, including R10 Hall of Fame notice on deletion). |
+| `Avatar/` | `AvatarView` (the only way a screen draws a candidate), `RiveRigSchema` (declarative slot/emote/species/gaze Data Binding schema), and `RiveAvatarEngine` behind it. |
+| `Theme/` | `SurrealpolitikTheme` (`resolve(for: StageLook)` combining 3 strict WCAG AAA `>= 7.0:1` UI/UX Chrome palettes with 4-role intentional 1920s print tokens, lifted-selected interactive control tokens, 3 independent `PinwheelStyle` finishes, customizable AAA `DebateCurtainPalette`, `DebateArenaMetrics`, typography, and metrics), `BroadsheetFormChrome` (canonical Front-Page Gazette primitives: `BroadsheetCardBackground`, `GazetteMastheadStrip`, `BroadsheetDoubleRule`, `BroadsheetButtonLabel`, `BroadsheetBallotRow` with `.checkbox`/`.radio`, `BroadsheetLedgerRow`, `GazetteDottedLeader`, `BroadsheetInputFrame`, `gazettePaperSheet`, and `gazetteFloatingBadge`), and shared theater pieces: modular WebP stage backdrop & hand-inked podiums via `StageArtAsset` (`NSCache` + async `prewarm`), custom AAA curtain dye tinting, reusable `StageSignBannerView` (`hanging_sign`, `expanding_curtain`, `marquee_banner`), floor, integrated `PlaybillMarqueeHeader`, editorial paper sheets, floating pills, and error banner. |
+| `Services/` | What touches the device: `AudioCatalog` (`MusicTrack`, `BellPitchMapping`, and no-repeat `DebatePlaylistShuffleBag`), `AudioController` (menu bed, shuffle-bag debate soundtrack, game-over `mastheadCelebration` intro, and key-matched selection + correct/incorrect/deadlock bell sequences), `SoundEffectPlayer`, the saved profile, `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), and debug-only test launch support. Each is behind a protocol with a silent or in-memory stand-in. |
+| `Resources/` | One unified composite `candidate.riv` rig (source in [`Assets/RiveSrc`](../../Assets/RiveSrc/README.md)), modular WebP theater stage backdrops (`Standard Broadsheet`, `Parlor Emerald Speakeasy`, `Midnight Grand Opera`) & 3 sculpted podium overlays loaded via `StageArtAsset`, the cotton paper grain tile, and `Audio/` (9 mastered `.m4a` music tracks/stinger, 24 SFX, and 11 C-major bell tones). |
 
 A new screen gets its own folder. A file that two or more screens use goes in `Theme/` if it is
 about how things look, or `Services/` if it stores or plays something.
@@ -44,26 +45,25 @@ about how things look, or `Services/` if it stores or plays something.
   types. GameUI keeps no copies of them.
 - Scores stay whole half-points all the way to the screen. `HalfPointFormatter` is the only place
   they become text.
-- Device persistence is split by sensitivity: the player's look and quiz bases (`CandidateProfileStoring`, under `surrealpolitik.v2.profile.<account>.…`) and the independent music/SFX mute flags (`AudioController` / `ProceduralSoundPlayer`) live in `UserDefaults`, while online bearer session tokens and Apple user identifiers live in the Keychain via `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synced to iCloud).
+- Device persistence is split by sensitivity: the player's 9-slot look (`surrealpolitik.v3.profile.<account>.look`), modular stage look (`surrealpolitik.v1.profile.<account>.stageLook`), quiz bases (`surrealpolitik.v2.profile.<account>.baseProfile`), political party (`surrealpolitik.v1.profile.<account>.partyId` via `CandidateProfileStore`), and the independent music/SFX mute flags (`AudioController` / `ProceduralSoundPlayer`) live in `UserDefaults`, while online bearer session tokens and Apple user identifiers live in the Keychain via `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synced to iCloud).
 - Audio memory discipline: `AudioController` preloads short SFX and bell `.m4a` samples as `AVAudioPCMBuffer`s on demand, while music tracks and stingers are disk-streamed via `AVAudioPlayer` with at most one music player resident at a time (~1–2 MB RAM).
 - A saved value that cannot be read throws a typed error. The model shows the player a notice and
-  carries on with defaults. A look with an unknown part is kept and drawn as a marked fallback,
-  never quietly replaced.
-- Views never touch `UserDefaults`, `Bundle` or the file system directly. Rigs load through
-  `RiveAvatarLoader` once per species, and broadsheet stage PNGs load through `BroadsheetArtAsset`.
+  carries on with defaults. A look with an unknown part or emote is kept without silent mutation,
+  renders valid slots live with safe per-slot defaults for the unrecognized slot(s), and shows an
+  honest `"Update to see new gear"` badge.
+- Views never touch `UserDefaults`, `Bundle` or the file system directly. The unified rig loads
+  through `RiveAvatarLoader` once per process, and modular stage & podium WebPs load through
+  `StageArtAsset` (bounded `NSCache` + async `prewarm`).
 - The names and numbers inside saved values (part names, category names, ideology numbers) are
   data on people's devices. Add new ones; do not rename or renumber.
 
 ## Layout
 
-Every screen is the same theater, built the same way:
+Every screen shares the Fine Cotton Broadsheet theater:
 
 1. `TheaterStageBackdrop` fills the screen edge to edge.
-2. Over it, one `VStack`: floating white editorial paper top bar pills, a stage area that takes
-   whatever height is left, and a cotton-paper double-rule sheet at the bottom that holds the
-   controls.
-3. In the stage area, `StageFloorBand` and `AvatarView` are bottom-aligned together, so feet stay
-   on the boards at every size.
+2. Standard lobby, quiz, wardrobe, result, and league screens stack a top floating pill row, a stage area taking the remaining height, and a cotton-paper bottom sheet.
+3. `DebateView`, `HomeView`, and `MatchResultView` render a unified 5-plane theater stage box (`TheaterStageBackdrop(showBoardFloor: true, floorHeight: ...)` with curtains clipping dead-flush at the floorboard horizon, full-body `AvatarView`s, and foreground `StagePodiumView`s) directly above the active bottom deck, expanding cleanly on Turn Reveal with a raised wooden apron beneath the reveal quote bubble.
 4. Notices and reveal effects are overlays. They take no layout room, so nothing under them moves.
 
 - Colours, corner radii and the 44-point tap target come from
@@ -82,10 +82,12 @@ Every screen is the same theater, built the same way:
 
 ## Avatars
 
-Each `AvatarView` owns one `RiveAvatarController`, created once and never inside `body`. A new
-accessory, tint or pose updates the loaded rig in place; only a new species loads another rig.
-The view pauses its rig when it is off screen or the app is in the background. How the rigs are
-bound is in [docs/design.md](../../docs/design.md).
+Each `AvatarView` owns one `RiveAvatarController`, created once and never inside `body`. Because
+all four base species (split across 9 live slots), per-element custom color tinting (`TintGamut`),
+Season 1 items, and customizable Celebrations/Reactions/Dances live inside one unified `< 5 MB`
+`candidate.riv`, swapping any slot, color, emote, or pose mutates the retained `ViewModelInstance`
+in place with zero player rebuilds. The view pauses its rig when it is off screen or the app is in
+the background. How the rig is bound is in [docs/design.md](../../docs/design.md).
 
 ## Running and testing
 
@@ -94,9 +96,10 @@ GameUI builds for iOS only, so the app scheme builds and tests it (see the
 `SilentSoundPlayer`, a fixed seed and a hand-set clock, so nothing sleeps, plays sound or writes
 to the device.
 
-Two launch arguments make a run repeatable:
+Three launch arguments make a run repeatable:
 
 - `--surrealpolitik-seed <number>` fixes the random seed.
+- `--surrealpolitik-arena-preset <frosted|sheer|belowDial>` (debug builds only) selects a `DebateArenaMetrics` preset for the debate stage overlay tray.
 - `--surrealpolitik-stage <name>` (debug builds only) opens straight on `home`, `quiz`,
   `customizer`, `debate`, `focus`, `reveal-win`, `reveal-tie`, `roadmap`, `result`,
   `online-home`, `online-signin`, `online-username`, `online-consent`, `online-account`,
@@ -104,5 +107,11 @@ Two launch arguments make a run repeatable:
   `online-session-moved`, `online-queue`, `online-queue-closing`, `online-debate`,
   `online-reconnecting`, `online-forfeit-confirm`, `online-result-forfeit`,
   `online-result-elo`, `league-standings`, `league-unranked`, `league-hall`,
-  `league-hall-closing`, `league-matrix`, `league-loyalty`, `league-parts`, or
-  `league-privacy-gate`.
+  `league-hall-closing`, `league-matrix`, `league-loyalty`, `league-parts`,
+  `league-privacy-gate`, `customizer-unhinged`, `customizer-pass1`, `customizer-emotes`,
+  `customizer-stage-opera`, `debate-opera`, `debate-mix`, `debate-v4-stakes`,
+  `debate-rival-card`, `debate-flipflop`, `home-opera`, `result-opera`, `online-queue-computer`,
+  `online-result-rematch`, `league-showcase`, `league-stats`, `league-player-profile`,
+  `league-election`, `online-report-player`, `online-blocked-players`, `online-friend-challenge`,
+  `debate-general-election`, `debate-party-primary`, `debate-same-party`, `debate-help`,
+  `title-splash`, `result-election`, `pass-hub`, or `pass-purchase`.

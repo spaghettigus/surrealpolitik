@@ -19,7 +19,8 @@ public func configure(
     each, waiting at most \(settings.poolTimeoutSeconds) s for one
     """)
   ServerMigrations.register(on: app)
-  let store = PostgresMatchStore(database: { app.db(.psql) })
+  let store = PostgresMatchStore(
+    database: { app.db(.psql) }, reportsDatabase: { app.db(.reports) })
   let reportStore = PostgresLeagueReportStore(database: { app.db(.reports) })
   let appleSignIn: AppleSignInService<ContinuousClock>?
   if startsBackgroundWork {
@@ -56,6 +57,8 @@ public func configure<C: Clock>(
   reportStore: (any LeagueReportStore)? = nil,
   leagueCache: LeagueCache<C>? = nil,
   onLeagueDataChanged: (@Sendable () async -> Void)? = nil,
+  passConfig: PassFeatureConfig = .fromEnvironment(),
+  appStoreVerifier: (any AppStoreJWSVerifying)? = nil,
   checkDatabase: @escaping @Sendable () async throws -> Void = {}
 ) throws -> ServerRuntime<C> where C.Duration == Duration {
   let resolvedAppleSignIn: AppleSignInService<C>?
@@ -119,10 +122,32 @@ public func configure<C: Clock>(
   let notificationRateLimiter = AuthRateLimiter(
     limit: max(120, authRateLimit), window: authRateWindow,
     maxGlobalRequestsPerWindow: 1_000, clock: clock)
+  let appStoreNotificationRateLimiter = AuthRateLimiter(
+    limit: max(120, authRateLimit), window: authRateWindow,
+    maxGlobalRequestsPerWindow: 1_000, clock: clock)
+  let reportRateLimiter = AuthRateLimiter(
+    limit: 10, window: .seconds(3_600), maxGlobalRequestsPerWindow: 1_000, clock: clock)
+  let challengeRateLimiter = AuthRateLimiter(
+    limit: 5, window: .seconds(60), maxGlobalRequestsPerWindow: 1_000, clock: clock)
+  let challengeLookupRateLimiter = AuthRateLimiter(
+    limit: 30, window: .seconds(60), maxGlobalRequestsPerWindow: 1_000, clock: clock)
+  let resolvedAppStoreVerifier =
+    try appStoreVerifier
+    ?? PassFeatureConfig.makeAppStoreVerifier(
+      for: app.environment,
+      purchasesEnabled: passConfig.purchasesEnabled
+    )
   routes(
     app, runtime: runtime, appleSignIn: resolvedAppleSignIn,
     leagueCache: resolvedLeagueCache,
-    authRateLimiter: authRateLimiter, notificationRateLimiter: notificationRateLimiter,
+    passConfig: passConfig,
+    appStoreVerifier: resolvedAppStoreVerifier,
+    authRateLimiter: authRateLimiter,
+    notificationRateLimiter: notificationRateLimiter,
+    appStoreNotificationRateLimiter: appStoreNotificationRateLimiter,
+    reportRateLimiter: reportRateLimiter,
+    challengeRateLimiter: challengeRateLimiter,
+    challengeLookupRateLimiter: challengeLookupRateLimiter,
     checkDatabase: checkDatabase)
   return runtime
 }
@@ -131,8 +156,14 @@ private func routes<C: Clock>(
   _ app: Application, runtime: ServerRuntime<C>,
   appleSignIn: AppleSignInService<C>?,
   leagueCache: LeagueCache<C>,
+  passConfig: PassFeatureConfig,
+  appStoreVerifier: any AppStoreJWSVerifying,
   authRateLimiter: AuthRateLimiter<C>,
   notificationRateLimiter: AuthRateLimiter<C>,
+  appStoreNotificationRateLimiter: AuthRateLimiter<C>,
+  reportRateLimiter: AuthRateLimiter<C>,
+  challengeRateLimiter: AuthRateLimiter<C>,
+  challengeLookupRateLimiter: AuthRateLimiter<C>,
   checkDatabase: @escaping @Sendable () async throws -> Void
 ) where C.Duration == Duration {
   app.get("healthz", "live") { _ in HTTPStatus.ok }
@@ -177,6 +208,7 @@ private func routes<C: Clock>(
       store: runtime.store,
       matchmaker: runtime.matchmaker,
       registry: runtime.registry,
+      rematchCoordinator: runtime.rematchCoordinator,
       connections: runtime.connections,
       revocationOutbox: runtime.revocationOutbox,
       logger: app.logger,
@@ -187,6 +219,26 @@ private func routes<C: Clock>(
       notificationRateLimiter: notificationRateLimiter)
   }
   LeagueRoutes.register(on: app, sessions: sessions, cache: leagueCache)
+  ElectionAndChallengeRoutes.register(
+    on: app,
+    sessions: sessions,
+    runtime: runtime,
+    challengeRateLimiter: challengeRateLimiter,
+    challengeLookupRateLimiter: challengeLookupRateLimiter,
+    onLeagueDataChanged: runtime.onLeagueDataChanged ?? {}
+  )
+  StatsAndModerationRoutes.register(
+    on: app, sessions: sessions, store: runtime.store,
+    reportRateLimiter: reportRateLimiter,
+    rematchCoordinator: runtime.rematchCoordinator)
+  PassRoutes.register(
+    on: app,
+    sessions: sessions,
+    store: runtime.store,
+    config: passConfig,
+    appStoreVerifier: appStoreVerifier,
+    notificationRateLimiter: appStoreNotificationRateLimiter
+  )
   #if DEBUG
     DebugTestSignIn.register(on: app, store: runtime.store)
   #endif

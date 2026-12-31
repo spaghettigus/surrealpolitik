@@ -167,7 +167,7 @@ enum AuthRoutes {
           .badRequest, code: .reservedUsername, message: "That stage name is reserved.")
       } catch UsernameValidationError.profane {
         return try errorResponse(
-          .badRequest, code: .reservedUsername, message: "That stage name is not allowed.")
+          .badRequest, code: .inappropriateUsername, message: "That stage name is not allowed.")
       } catch UsernameValidationError.tooManyConsecutiveDigits {
         return try errorResponse(
           .badRequest, code: .invalidUsername,
@@ -221,6 +221,7 @@ enum AuthRoutes {
       let user = try request.auth.require(AuthenticatedUser.self)
       do {
         let profile = try await runtime.store.withdrawConsent(userId: user.userId)
+        await runtime.rematchCoordinator.cancelUser(user.userId, reason: .opponentLeft)
         await runtime.matchmaker.evictUser(user.userId)
         await runtime.onLeagueDataChanged?()
         return try wireResponse(.ok, profile)

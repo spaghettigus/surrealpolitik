@@ -24,6 +24,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
   private var matchIdByUser: [UUID: UUID] = [:]
   private var inFlight: [UUID: Task<Room, any Error>] = [:]
   private var isDraining = false
+  private var rematchCoordinator: RematchCoordinatorActor<C>?
 
   public init(
     store: any MatchStore, clock: C, config: ConnectionConfig, instanceId: UUID, logger: Logger
@@ -35,33 +36,159 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
     self.logger = logger
   }
 
+  public func setRematchCoordinator(_ coordinator: RematchCoordinatorActor<C>) {
+    rematchCoordinator = coordinator
+  }
+
   // MARK: - Rooms
 
-  /// Commits a new match (W0), then opens its room and sends `matchFound` to both players.
+  /// Commits a new human match (W0), then opens its room and sends `matchFound` to both players.
   public func createRoom(
+    rules: RuleSet = .v6Online,
     schedule: TopicSchedule, playerOne: NewMatchPlayer, playerTwo: NewMatchPlayer,
     looks: (CandidateLook, CandidateLook),
-    channels: (any OutboundChannel, any OutboundChannel)
+    channels: (any OutboundChannel, any OutboundChannel),
+    stageHostSeat: PlayerSeat? = nil,
+    stageLooks: (StageLook, StageLook) = (.standardBroadsheet, .standardBroadsheet),
+    seriesState: RematchSeriesState? = nil,
+    matchOrigin: MatchOrigin = .publicQueue,
+    electionContext: PersistedElectionContext? = nil,
+    friendEfficiencyBps: Int = 10_000,
+    standingsSnapshotId: Int64? = nil,
+    p1PartyMultRank: Int? = nil,
+    p2PartyMultRank: Int? = nil
   ) async throws -> Room {
+    let seriesUUID = seriesState.flatMap { UUID(uuidString: $0.seriesId) } ?? UUID()
+    let resolvedSeries =
+      seriesState ?? RematchSeriesState.start(seriesId: seriesUUID.uuidString.lowercased())
     let input = NewMatchInput(
-      matchId: UUID(), ownerInstance: instanceId, rules: .standardOnline, schedule: schedule,
-      playerOne: playerOne, playerTwo: playerTwo, introMs: config.introMs,
-      revealMs: config.revealMs, graceMs: config.graceMs)
+      matchId: UUID(), ownerInstance: instanceId, rules: rules, schedule: schedule,
+      playerOne: playerOne, playerTwo: playerTwo, stageHostSeat: stageHostSeat,
+      seriesId: seriesUUID, seriesGame: resolvedSeries.gameNumber,
+      stakesMultiplier: resolvedSeries.stakesMultiplier, isComputerMatch: false,
+      matchOrigin: matchOrigin, electionContext: electionContext,
+      friendEfficiencyBps: friendEfficiencyBps, standingsSnapshotId: standingsSnapshotId,
+      p1PartyMultRank: p1PartyMultRank, p2PartyMultRank: p2PartyMultRank,
+      introMs: config.introMs, revealMs: config.revealMs, graceMs: config.graceMs)
+
+    let p1Card =
+      if let uid = playerOne.userId {
+        (try? await store.loadPlayerReportCard(userId: uid)).map(WirePlayerReportCard.init(from:))
+      } else {
+        WirePlayerReportCard?.none
+      }
+    let p2Card =
+      if let uid = playerTwo.userId {
+        (try? await store.loadPlayerReportCard(userId: uid)).map(WirePlayerReportCard.init(from:))
+      } else {
+        WirePlayerReportCard?.none
+      }
+
     let seats = RoomSeats(
       p1UserId: playerOne.userId, p2UserId: playerTwo.userId, p1Look: looks.0, p2Look: looks.1,
-      p1Username: playerOne.username, p2Username: playerTwo.username)
+      p1Username: playerOne.username, p2Username: playerTwo.username,
+      stageHostSeat: stageHostSeat, p1StageLook: stageLooks.0, p2StageLook: stageLooks.1,
+      p1ComputerDifficulty: playerOne.computerDifficulty,
+      p2ComputerDifficulty: playerTwo.computerDifficulty,
+      series: resolvedSeries, p1ReportCard: p1Card, p2ReportCard: p2Card,
+      p1PartyId: playerOne.partyId, p2PartyId: playerTwo.partyId,
+      matchOrigin: matchOrigin,
+      rematchP1Bases: playerOne.bases, rematchP2Bases: playerTwo.bases,
+      rematchP1PartyBases: playerOne.partyBases, rematchP2PartyBases: playerTwo.partyBases)
+    let coordinator = rematchCoordinator
     return try await run(input.matchId) { [self] in
       let created = try await store.createMatch(input)
+      var resolvedSeats = seats
+      resolvedSeats.p1ElectionBanner = created.p1ElectionBanner
+      resolvedSeats.p2ElectionBanner = created.p2ElectionBanner
       let room = try makeRoom(
         matchId: created.matchId, epoch: created.roomEpoch,
         state: MatchState(
           p1Bases: created.p1Bases, p2Bases: created.p2Bases, rules: input.rules,
-          schedule: input.schedule),
-        seats: seats, revealMs: input.revealMs, graceMs: input.graceMs,
+          schedule: input.schedule,
+          p1PartyId: created.p1PartyId, p2PartyId: created.p2PartyId,
+          p1PartyBases: created.p1PartyBases, p2PartyBases: created.p2PartyBases),
+        seats: resolvedSeats, revealMs: input.revealMs, graceMs: input.graceMs,
         window: StoredTurnWindow(
           txnNow: created.txnNow, openedAt: created.openedAt, deadlineAt: created.deadlineAt),
-        seatChannels: [.playerOne: channels.0, .playerTwo: channels.1])
+        matchStartedAt: created.txnNow,
+        seatChannels: [.playerOne: channels.0, .playerTwo: channels.1],
+        rematchCoordinator: coordinator)
       // Before `matchFound` goes out: the client may act on it at once.
+      await publish(room)
+      await room.open()
+      return room
+    }
+  }
+
+  /// Commits a server-hosted computer fallback match (W0) and opens its room for the human player.
+  public func createComputerRoom(
+    rules: RuleSet = .v6Online,
+    schedule: TopicSchedule,
+    human: NewMatchPlayer,
+    humanLook: CandidateLook,
+    humanStageLook: StageLook = .standardBroadsheet,
+    humanChannel: any OutboundChannel,
+    difficulty: ComputerMatchDifficulty,
+    stageHostSeat: PlayerSeat? = nil
+  ) async throws -> Room {
+    var rng = SystemRandomNumberGenerator()
+    var computerBasesMap: [TopicCategory: Ideology] = [:]
+    for category in TopicCategory.allCases {
+      computerBasesMap[category] = Ideology.allCases.randomElement(using: &rng) ?? .moderate
+    }
+    let computerBases = CategoryBaseProfile(bases: computerBasesMap)
+    let computerParty = PoliticalPartyCatalog.bestMatch(for: computerBases)
+    let computerPartyBases = computerParty.platformProfile(for: computerBases)
+    let computerLook: CandidateLook =
+      switch difficulty {
+      case .easy: .octopusDiva
+      case .medium: .boarMagnate
+      case .hard: .vultureSenator
+      }
+    let computerName = MatchStatsHelper.computerStageName(for: difficulty)
+    let computerPlayer = NewMatchPlayer(
+      userId: nil,
+      bases: computerBases,
+      look: computerLook,
+      eloBefore: nil,
+      username: computerName,
+      stageLook: .standardBroadsheet,
+      computerDifficulty: difficulty,
+      partyId: computerParty.id,
+      partyBases: computerPartyBases
+    )
+    let input = NewMatchInput(
+      matchId: UUID(), ownerInstance: instanceId, rules: rules, schedule: schedule,
+      playerOne: human, playerTwo: computerPlayer, stageHostSeat: stageHostSeat,
+      seriesId: nil, seriesGame: 1, stakesMultiplier: 1, isComputerMatch: true,
+      introMs: config.introMs, revealMs: config.revealMs, graceMs: config.graceMs)
+    let seats = RoomSeats(
+      p1UserId: human.userId, p2UserId: nil, p1Look: humanLook, p2Look: computerLook,
+      p1Username: human.username, p2Username: computerName,
+      stageHostSeat: stageHostSeat, p1StageLook: humanStageLook, p2StageLook: .standardBroadsheet,
+      p1ComputerDifficulty: nil, p2ComputerDifficulty: difficulty,
+      series: nil, p1ReportCard: nil, p2ReportCard: nil,
+      p1PartyId: human.partyId, p2PartyId: computerParty.id,
+      matchOrigin: .computerFallback)
+    return try await run(input.matchId) { [self] in
+      let created = try await store.createMatch(input)
+      var resolvedSeats = seats
+      resolvedSeats.p1ElectionBanner = created.p1ElectionBanner
+      resolvedSeats.p2ElectionBanner = created.p2ElectionBanner
+      let room = try makeRoom(
+        matchId: created.matchId, epoch: created.roomEpoch,
+        state: MatchState(
+          p1Bases: created.p1Bases, p2Bases: created.p2Bases, rules: input.rules,
+          schedule: input.schedule,
+          p1PartyId: created.p1PartyId, p2PartyId: created.p2PartyId,
+          p1PartyBases: created.p1PartyBases, p2PartyBases: created.p2PartyBases),
+        seats: resolvedSeats, revealMs: input.revealMs, graceMs: input.graceMs,
+        window: StoredTurnWindow(
+          txnNow: created.txnNow, openedAt: created.openedAt, deadlineAt: created.deadlineAt),
+        matchStartedAt: created.txnNow,
+        seatChannels: [.playerOne: humanChannel],
+        rematchCoordinator: nil)
       await publish(room)
       await room.open()
       return room
@@ -72,16 +199,30 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
   public func roomForReconnect(matchId: UUID) async throws -> Room {
     if let room = rooms[matchId] { return room }
     if let task = inFlight[matchId] { return try await task.value }
+    let coordinator = rematchCoordinator
     return try await run(matchId) { [self] in
       let taken = try await store.takeoverMatch(
         matchId: matchId, newOwnerInstance: instanceId, resumeWindowMs: config.resumeWindowMs)
+      var builtSeats = Self.seats(in: taken.bundle)
+      if !builtSeats.isComputerMatch {
+        if let p1Id = builtSeats.p1UserId {
+          builtSeats.p1ReportCard = (try? await store.loadPlayerReportCard(userId: p1Id))
+            .map(WirePlayerReportCard.init(from:))
+        }
+        if let p2Id = builtSeats.p2UserId {
+          builtSeats.p2ReportCard = (try? await store.loadPlayerReportCard(userId: p2Id))
+            .map(WirePlayerReportCard.init(from:))
+        }
+      }
       let room = try makeRoom(
         matchId: matchId, epoch: taken.newEpoch, state: taken.rebuiltState,
-        seats: Self.seats(in: taken.bundle), revealMs: taken.bundle.revealMs,
+        seats: builtSeats, revealMs: taken.bundle.revealMs,
         graceMs: taken.bundle.graceMs,
         window: StoredTurnWindow(
           txnNow: taken.txnNow, openedAt: taken.openTurnOpenedAt,
-          deadlineAt: taken.openTurnDeadlineAt))
+          deadlineAt: taken.openTurnDeadlineAt),
+        matchStartedAt: taken.bundle.startedAt ?? taken.txnNow,
+        rematchCoordinator: builtSeats.isComputerMatch ? nil : coordinator)
       await publish(room)
       await room.resume()
       return room
@@ -111,7 +252,9 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
 
   private nonisolated func makeRoom(
     matchId: UUID, epoch: Int, state: MatchState, seats: RoomSeats, revealMs: Int, graceMs: Int,
-    window: StoredTurnWindow, seatChannels: [PlayerSeat: any OutboundChannel] = [:]
+    window: StoredTurnWindow, matchStartedAt: Date? = nil,
+    seatChannels: [PlayerSeat: any OutboundChannel] = [:],
+    rematchCoordinator: RematchCoordinatorActor<C>? = nil
   ) throws -> Room {
     // Both stores refuse such a match before it gets this far.
     guard let limitMs = state.rules.turnTimeLimitMilliseconds else {
@@ -119,21 +262,38 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
     }
     return Room(
       matchId: matchId, roomEpoch: epoch, state: state, seats: seats, revealMs: revealMs,
-      graceMs: graceMs, turnTimeLimitMs: limitMs, window: window, store: store, clock: clock,
+      graceMs: graceMs, turnTimeLimitMs: limitMs, window: window,
+      matchStartedAt: matchStartedAt ?? window.txnNow, store: store, clock: clock,
       lifecycle: RoomLifecycle(
         finished: { [weak self] in await self?.roomFinished($0) },
         evicted: { [weak self] in await self?.evict(matchId: $0, epoch: $1) }),
-      logger: logger, seatChannels: seatChannels)
+      logger: logger, seatChannels: seatChannels, rematchCoordinator: rematchCoordinator)
   }
 
   private static func seats(in bundle: PersistedMatchBundle) -> RoomSeats {
     let first = bundle.players.first { $0.seat == .playerOne }
     let second = bundle.players.first { $0.seat == .playerTwo }
+    let series: RematchSeriesState? =
+      bundle.seriesState
+      ?? bundle.seriesId.map {
+        RematchSeriesState(seriesId: $0.uuidString.lowercased(), gameNumber: bundle.seriesGame)
+      }
     // A look is only drawn, so a missing one gets a stand-in instead of blocking the match.
     return RoomSeats(
       p1UserId: first?.userId, p2UserId: second?.userId,
       p1Look: first?.look ?? .boarMagnate, p2Look: second?.look ?? .vultureSenator,
-      p1Username: first?.username, p2Username: second?.username)
+      p1Username: first?.username, p2Username: second?.username,
+      stageHostSeat: bundle.stageHostSeat,
+      p1StageLook: first?.stageLook ?? .standardBroadsheet,
+      p2StageLook: second?.stageLook ?? .standardBroadsheet,
+      p1ComputerDifficulty: first?.computerDifficulty,
+      p2ComputerDifficulty: second?.computerDifficulty,
+      series: series,
+      p1PartyId: first?.partyId,
+      p2PartyId: second?.partyId,
+      matchOrigin: bundle.matchOrigin,
+      p1ElectionBanner: bundle.p1ElectionBanner,
+      p2ElectionBanner: bundle.p2ElectionBanner)
   }
 
   public func roomFinished(_ matchId: UUID) {

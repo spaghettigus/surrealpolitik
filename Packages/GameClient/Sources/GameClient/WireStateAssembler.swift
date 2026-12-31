@@ -28,6 +28,7 @@ internal struct WireStateAssembler: Sendable {
     receivedAt: ContinuousClock.Instant
   ) -> ClientMatchBoard {
     self.setup = setup
+    self.opponentConnected = true
     let assembledHistory = history.map {
       Self.visibleTurnResolution(from: $0, schedule: setup.schedule)
     }
@@ -39,15 +40,43 @@ internal struct WireStateAssembler: Sendable {
     let deadline = progress.timer.map {
       TurnDeadlineAnchor.anchor(timer: $0, receivedAt: receivedAt)
     }
+    let clientStage: ClientMatchStage =
+      if let wireStage = setup.stage {
+        ClientMatchStage(
+          host: {
+            switch wireStage.host {
+            case .you: return .you
+            case .opponent: return .opponent
+            case .unknown: return nil
+            }
+          }(),
+          activeThemeId: wireStage.activeThemeId,
+          activeLightingId: wireStage.activeLightingId,
+          activeChromeId: wireStage.activeChromeId ?? StageCatalog.fineCottonChromeId,
+          activePinwheelId: wireStage.activePinwheelId ?? StageCatalog.classicVellumPinwheelId,
+          yourPodiumId: wireStage.yourPodiumId,
+          opponentPodiumId: wireStage.opponentPodiumId
+        )
+      } else {
+        ClientMatchStage(host: nil)
+      }
     let board = ClientMatchBoard(
       visibleState: visible,
       rules: setup.rules.ruleSet,
       opponentLook: setup.opponentLook,
       yourUsername: setup.yourUsername,
       opponentUsername: setup.opponentUsername,
+      opponentUserId: setup.opponentUserId,
       deadline: deadline,
       opponentConnected: opponentConnected,
-      opponentHasLocked: progress.opponentHasLocked
+      opponentHasLocked: progress.opponentHasLocked,
+      stage: clientStage,
+      opponentIsComputer: setup.opponentIsComputer ?? false,
+      opponentComputerDifficulty: setup.opponentComputerDifficulty?.coreDifficulty,
+      series: setup.series.map(ClientRematchSeries.init(wire:)),
+      opponentReportCard: setup.opponentReportCard?.coreReportCard,
+      opponentStageLook: setup.opponentStageLook,
+      electionBanner: setup.electionBanner.map(ClientMatchElectionBanner.init(wire:))
     )
     self.currentBoard = board
     return board
@@ -83,9 +112,17 @@ internal struct WireStateAssembler: Sendable {
       opponentLook: setup.opponentLook,
       yourUsername: setup.yourUsername,
       opponentUsername: setup.opponentUsername,
+      opponentUserId: setup.opponentUserId,
       deadline: deadline,
       opponentConnected: opponentConnected,
-      opponentHasLocked: turnResolved.progress.opponentHasLocked
+      opponentHasLocked: turnResolved.progress.opponentHasLocked,
+      stage: existing.stage,
+      opponentIsComputer: existing.opponentIsComputer,
+      opponentComputerDifficulty: existing.opponentComputerDifficulty,
+      series: existing.series,
+      opponentReportCard: existing.opponentReportCard,
+      opponentStageLook: existing.opponentStageLook,
+      electionBanner: existing.electionBanner
     )
     self.currentBoard = board
     return (resolution, board)
@@ -121,7 +158,19 @@ internal struct WireStateAssembler: Sendable {
       history: state.history,
       myConsecutiveMisses: state.myConsecutiveMisses,
       opponentConsecutiveMisses: state.opponentConsecutiveMisses,
-      endReason: MatchEndReason(wire: matchFinished.reason)
+      myConsecutiveAutoPicks: state.myConsecutiveAutoPicks,
+      opponentConsecutiveAutoPicks: state.opponentConsecutiveAutoPicks,
+      myFastForwardActive: state.myFastForwardActive,
+      opponentFastForwardActive: state.opponentFastForwardActive,
+      targetHalfPoints: state.targetHalfPoints,
+      endReason: MatchEndReason(wire: matchFinished.reason),
+      myPartyId: state.myPartyId,
+      opponentPartyId: state.opponentPartyId,
+      myPartyBase: state.myPartyBases?.base(for: finishedCategory) ?? state.myPartyBase,
+      opponentPartyBase: state.opponentPartyBases?.base(for: finishedCategory)
+        ?? state.opponentPartyBase,
+      myPartyBases: state.myPartyBases,
+      opponentPartyBases: state.opponentPartyBases
     )
     let board = ClientMatchBoard(
       visibleState: visible,
@@ -129,9 +178,17 @@ internal struct WireStateAssembler: Sendable {
       opponentLook: existing.opponentLook,
       yourUsername: existing.yourUsername,
       opponentUsername: existing.opponentUsername,
+      opponentUserId: existing.opponentUserId,
       deadline: nil,
       opponentConnected: opponentConnected,
-      opponentHasLocked: false
+      opponentHasLocked: false,
+      stage: existing.stage,
+      opponentIsComputer: matchFinished.opponentIsComputer ?? existing.opponentIsComputer,
+      opponentComputerDifficulty: existing.opponentComputerDifficulty,
+      series: matchFinished.series.map(ClientRematchSeries.init(wire:)) ?? existing.series,
+      opponentReportCard: existing.opponentReportCard,
+      opponentStageLook: existing.opponentStageLook,
+      electionBanner: existing.electionBanner
     )
     self.currentBoard = board
     return board
@@ -160,7 +217,18 @@ internal struct WireStateAssembler: Sendable {
       history: state.history,
       myConsecutiveMisses: state.myConsecutiveMisses,
       opponentConsecutiveMisses: state.opponentConsecutiveMisses,
-      endReason: state.endReason
+      myConsecutiveAutoPicks: state.myConsecutiveAutoPicks,
+      opponentConsecutiveAutoPicks: state.opponentConsecutiveAutoPicks,
+      myFastForwardActive: state.myFastForwardActive,
+      opponentFastForwardActive: state.opponentFastForwardActive,
+      targetHalfPoints: state.targetHalfPoints,
+      endReason: state.endReason,
+      myPartyId: state.myPartyId,
+      opponentPartyId: state.opponentPartyId,
+      myPartyBase: state.myPartyBase,
+      opponentPartyBase: state.opponentPartyBase,
+      myPartyBases: state.myPartyBases,
+      opponentPartyBases: state.opponentPartyBases
     )
     let board = ClientMatchBoard(
       visibleState: visible,
@@ -168,9 +236,17 @@ internal struct WireStateAssembler: Sendable {
       opponentLook: existing.opponentLook,
       yourUsername: existing.yourUsername,
       opponentUsername: existing.opponentUsername,
+      opponentUserId: existing.opponentUserId,
       deadline: existing.deadline,
       opponentConnected: opponentConnected,
-      opponentHasLocked: true
+      opponentHasLocked: true,
+      stage: existing.stage,
+      opponentIsComputer: existing.opponentIsComputer,
+      opponentComputerDifficulty: existing.opponentComputerDifficulty,
+      series: existing.series,
+      opponentReportCard: existing.opponentReportCard,
+      opponentStageLook: existing.opponentStageLook,
+      electionBanner: existing.electionBanner
     )
     self.currentBoard = board
     return board
@@ -199,7 +275,18 @@ internal struct WireStateAssembler: Sendable {
       history: state.history,
       myConsecutiveMisses: state.myConsecutiveMisses,
       opponentConsecutiveMisses: state.opponentConsecutiveMisses,
-      endReason: state.endReason
+      myConsecutiveAutoPicks: state.myConsecutiveAutoPicks,
+      opponentConsecutiveAutoPicks: state.opponentConsecutiveAutoPicks,
+      myFastForwardActive: state.myFastForwardActive,
+      opponentFastForwardActive: state.opponentFastForwardActive,
+      targetHalfPoints: state.targetHalfPoints,
+      endReason: state.endReason,
+      myPartyId: state.myPartyId,
+      opponentPartyId: state.opponentPartyId,
+      myPartyBase: state.myPartyBase,
+      opponentPartyBase: state.opponentPartyBase,
+      myPartyBases: state.myPartyBases,
+      opponentPartyBases: state.opponentPartyBases
     )
     let board = ClientMatchBoard(
       visibleState: visible,
@@ -207,9 +294,17 @@ internal struct WireStateAssembler: Sendable {
       opponentLook: existing.opponentLook,
       yourUsername: existing.yourUsername,
       opponentUsername: existing.opponentUsername,
+      opponentUserId: existing.opponentUserId,
       deadline: existing.deadline,
       opponentConnected: opponentConnected,
-      opponentHasLocked: existing.opponentHasLocked
+      opponentHasLocked: existing.opponentHasLocked,
+      stage: existing.stage,
+      opponentIsComputer: existing.opponentIsComputer,
+      opponentComputerDifficulty: existing.opponentComputerDifficulty,
+      series: existing.series,
+      opponentReportCard: existing.opponentReportCard,
+      opponentStageLook: existing.opponentStageLook,
+      electionBanner: existing.electionBanner
     )
     self.currentBoard = board
     return board
@@ -224,9 +319,17 @@ internal struct WireStateAssembler: Sendable {
       opponentLook: existing.opponentLook,
       yourUsername: existing.yourUsername,
       opponentUsername: existing.opponentUsername,
+      opponentUserId: existing.opponentUserId,
       deadline: existing.deadline,
       opponentConnected: isConnected,
-      opponentHasLocked: existing.opponentHasLocked
+      opponentHasLocked: existing.opponentHasLocked,
+      stage: existing.stage,
+      opponentIsComputer: existing.opponentIsComputer,
+      opponentComputerDifficulty: existing.opponentComputerDifficulty,
+      series: existing.series,
+      opponentReportCard: existing.opponentReportCard,
+      opponentStageLook: existing.opponentStageLook,
+      electionBanner: existing.electionBanner
     )
     self.currentBoard = board
     return board
@@ -241,6 +344,8 @@ internal struct WireStateAssembler: Sendable {
   ) -> PlayerVisibleMatchState {
     let myBases = CategoryBaseProfile(bases: setup.yourBases)
     let opponentBases = CategoryBaseProfile(bases: setup.opponentBases)
+    let myPartyBases = setup.yourPartyBases.map { CategoryBaseProfile(bases: $0) }
+    let opponentPartyBases = setup.opponentPartyBases.map { CategoryBaseProfile(bases: $0) }
     let phase: VisibleMatchPhase
     let endReason: MatchEndReason?
 
@@ -282,7 +387,18 @@ internal struct WireStateAssembler: Sendable {
       history: history,
       myConsecutiveMisses: progress.yourConsecutiveMisses,
       opponentConsecutiveMisses: progress.opponentConsecutiveMisses,
-      endReason: endReason
+      myConsecutiveAutoPicks: progress.yourConsecutiveAutoPicks ?? 0,
+      opponentConsecutiveAutoPicks: progress.opponentConsecutiveAutoPicks ?? 0,
+      myFastForwardActive: progress.yourFastForwardActive ?? false,
+      opponentFastForwardActive: progress.opponentFastForwardActive ?? false,
+      targetHalfPoints: setup.rules.targetHalfPoints,
+      endReason: endReason,
+      myPartyId: setup.yourPartyId,
+      opponentPartyId: setup.opponentPartyId,
+      myPartyBase: myPartyBases?.base(for: progress.currentCategory),
+      opponentPartyBase: opponentPartyBases?.base(for: progress.currentCategory),
+      myPartyBases: myPartyBases,
+      opponentPartyBases: opponentPartyBases
     )
   }
 
@@ -297,6 +413,8 @@ internal struct WireStateAssembler: Sendable {
       prompt: resolvePrompt(id: wire.promptId, in: schedule),
       yourBase: wire.yourBase,
       opponentBase: wire.opponentBase,
+      yourPartyBase: wire.yourPartyBase,
+      opponentPartyBase: wire.opponentPartyBase,
       yourMove: wire.yourMove,
       opponentMove: wire.opponentMove,
       yourAnchorAfter: wire.yourAnchorAfter,
@@ -304,7 +422,12 @@ internal struct WireStateAssembler: Sendable {
       yourDeltaHalfPoints: wire.yourDeltaHalfPoints,
       opponentDeltaHalfPoints: wire.opponentDeltaHalfPoints,
       yourTotalHalfPoints: wire.yourTotalHalfPoints,
-      opponentTotalHalfPoints: wire.opponentTotalHalfPoints
+      opponentTotalHalfPoints: wire.opponentTotalHalfPoints,
+      yourMoveWasAutoPick: wire.yourMoveWasAutoPick ?? false,
+      opponentMoveWasAutoPick: wire.opponentMoveWasAutoPick ?? false,
+      yourMoveWasFlipFlop: wire.yourMoveWasFlipFlop ?? false,
+      opponentMoveWasFlipFlop: wire.opponentMoveWasFlipFlop ?? false,
+      resolutionKind: wire.resolutionKind
     )
   }
 

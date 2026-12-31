@@ -1,6 +1,6 @@
 # Server
 
-Vapor 4 + Postgres 17 backend for online matches. `ServerRuntime` owns and orders the parts:
+Vapor 4 + Postgres 18 backend for online matches. `ServerRuntime` owns and orders the parts:
 
 - `Connections`: one `ClientConnectionHandler` per socket, reading its messages in one loop.
   `ConnectionTracker` keeps one live socket per user; `WebSocketLimitHandler` enforces size limits.
@@ -17,13 +17,29 @@ Vapor 4 + Postgres 17 backend for online matches. `ServerRuntime` owns and order
 | `GET /v1/account` | Authenticated. Returns `AccountProfile` (stage name, cooldown, Elo, consent version, `activeMatchId`, `lastMatch`, `badges`). |
 | `PUT /v1/account/username` | Authenticated. Claims or updates the player's stage name (`409` on case-insensitive clash, `429` during 30-day cooldown). |
 | `PUT /v1/account/consent` | Authenticated. Records acceptance of the current `bases_consent_version`. |
-| `DELETE /v1/account/consent` | Authenticated. Withdraws consent, evicts any queued ticket, clears finished match bases, and clears active match bases when the match finishes. |
-| `DELETE /v1/account` | Authenticated. Evicts any queued ticket, forfeits any active match (`forfeitQuit`), atomically scrubs match seats, turn latency and Hall of Fame places, deletes the user, sessions and badges, closes live sockets (`4004`), and revokes the Apple refresh token via the `apple_revocations` outbox (`204`, or `409 activeMatchInProgress` on race). |
-| `GET /v1/leaderboard` | Authenticated. Returns current season top-100 ranked players and the caller's standing (cached 60 s via `LeagueCache` over the dedicated `.reports` pool). |
+| `DELETE /v1/account/consent` | Authenticated. Withdraws consent, evicts any queued ticket, clears `party_id` and finished match bases/party data, and clears active match bases/party data when the match finishes. |
+| `DELETE /v1/account` | Authenticated. Evicts any queued ticket, forfeits any active match (`forfeitQuit`), atomically scrubs match seats (including `party_id`/`party_bases`), turn latency and Hall of Fame places, deletes the user, sessions and badges, closes live sockets (`4004`), and revokes the Apple refresh token via the `apple_revocations` outbox (`204`, or `409 activeMatchInProgress` on race). |
+| `PUT /v1/account/party` | Authenticated. Validates party qualification and anti-carpetbagger rules (grace switch, frontrunner embargo after Day 7, 14-day filing freeze), folds prior votes into `party_season_anon_rollups`, and activates the new party at 0 votes and 0 GE tenure. |
+| `GET /v1/elections/standings` | Authenticated. Returns the 8-party 1,000.0 EV Electoral College race, dynamic `K2`/`K3` slate sizes, Cabinet leaders (gated at 10 active members per party, excluding masked parties from `totalActiveVoters`), and the caller's personal totals and switch eligibility over the dedicated `.reports` pool using a lazy `<= 15s` `pg_try_advisory_xact_lock` snapshot (frozen without recomputation for finalized seasons). |
+| `POST /v1/challenges` | Authenticated, rate-limited (`5/min/user`). Issues a stateless 6-character vowel-free friend challenge (`15 min` TTL, zero open WebSockets), lets players pick any known party for that round only without touching seasonal party affiliation, scrubs `challenger_bases` on close, and returns starter weekly efficiency. |
+| `GET /v1/challenges/:code` | Authenticated, rate-limited (`30/min/user`). Returns friend challenge status with strong `ETag` (`304 Not Modified` on `If-None-Match`); returns generic `404 challengeNotFound` on bidirectional `player_blocks`. |
+| `POST /v1/challenges/:code/accept` | Authenticated, rate-limited (`30/min/user`). Atomically validates draining, blocks, expiry, queue cooldown, cosmetic ownership, active matches, and weekly `friend_pair_weekly_usage` / `friend_user_weekly_usage` in canonical lock order, creates a live `RuleSet.v6Online` custom friend match (Personal Elo only with weekly efficiency caps, `0` Campaign Votes, zero seasonal affiliation mutation), scrubs `challenger_bases`, and returns `matchId` and efficiency tier. |
+| `DELETE /v1/challenges/:code` | Authenticated (challenger-only). Cancels an open friend challenge (`204`). |
+| `GET /v1/leaderboard` | Authenticated. Returns current season top-100 ranked players and the caller's standing (cached 60 s via `LeagueCache` over the dedicated `.reports` pool; requires at least 3 public human matches plus up to 2 rated friend matches for 5-game qualification). |
 | `GET /v1/hall-of-fame` | Authenticated. Returns the latest finalized (or currently closing) season's Hall of Fame and available seasons (cached 60 s). |
 | `GET /v1/seasons/:seasonId/hall-of-fame` | Authenticated. Returns the requested `YYYY-QN` season's Hall of Fame (`400 invalidSeasonId`, `404 seasonNotFound`; cached 1 h when final, 60 s while closing). |
-| `GET /v1/reports/meta` | Authenticated. Returns whole-count matchup matrix, base loyalty, pick speed, and popular parts reports for the current or `?season=YYYY-QN` season once at least 10 distinct players have finished matches (`400 invalidSeasonId`; cached 1 h for available explicit seasons, 60 s otherwise). |
+| `GET /v1/reports/meta` | Authenticated. Returns whole-count matchup matrix, base loyalty, pick speed, and popular parts reports for the current or `?season=YYYY-QN` season once at least 10 distinct players have finished human matches (excludes computer matches and auto-picked turns; `400 invalidSeasonId`; cached 1 h for available explicit seasons, 60 s otherwise). |
+| `GET /v1/stats/me` | Authenticated. Returns the caller's `WireYourStatsResponse` (report card, detailed tendencies, rating history, computer season net gain & cap, and latest stage look). |
+| `GET /v1/players/:userId/profile` | Authenticated. Returns `WirePlayerProfileResponse` (Elo, avatar & stage look, badges, scouting report card with tendencies gated at 10 completed human matches, and block status; `404 playerNotFound`). |
+| `POST /v1/moderation/report` | Authenticated. Records a player moderation report (`400 cannotReportSelf`, `404 playerNotFound`, `409 reportAlreadySubmitted`). |
+| `POST /v1/moderation/blocks` | Authenticated. Blocks a player idempotently (`204`, `400 cannotReportSelf`, `404 playerNotFound`). Blocked users are never paired and cannot start rematches. |
+| `DELETE /v1/moderation/blocks/:userId` | Authenticated. Removes a player block (`204`). |
+| `GET /v1/moderation/blocks` | Authenticated. Returns `BlockedPlayersResponse` (`blockedUserIds` and `blockedPlayers`). |
 | `POST /v1/apple/notifications` | Public, rate-limited. Verifies Apple's signed RS256 Server-to-Server notification JWT against cached JWKS (`401` on invalid signature/aud/iss). Revokes all sessions and closes sockets (`4004`) on `consent-revoked`; forfeits, scrubs, and deletes the account without enqueuing `/auth/revoke` on `account-deleted`; returns `200` idempotently for unknown subjects or event types. |
+| `GET /v1/passes` | Authenticated. Returns active Content Pass season, selected non-expiring active pass, `purchasesEnabled` feature flag, and owned pass entitlements/points. |
+| `PUT /v1/passes/active` | Authenticated. Switches which owned non-expiring Content Pass receives post-match points (`403 passNotOwned` on unowned historical pass, `400 invalidPassSeason` on unknown season). |
+| `POST /v1/purchases/verify` | Authenticated, `64kb` body cap. Verifies a StoreKit 2 `x5c` ES256 JWS against pinned Apple Root CAs + Apple leaf/WWDR OID policy (`403 purchasesDisabled` while kill switch is off, `409 passNotOwned` / `purchaseBoundToAnotherAccount` / `purchaseRevoked`, `503` if verifier unconfigured). |
+| `POST /v1/apple/appstore-notifications` | Public, dedicated proxy-aware rate limiter, `64kb` body cap. Verifies App Store Server Notifications V2 `x5c` JWS (`REFUND`, `REVOKE`, `REFUND_REVERSED`), enforces monotonic `signed_at`, persists unknown pre-verify revocations, and recomputes `user_passes` while preserving `earned_points` (`401` on bad signature, `503` on store/config error so Apple retries). |
 | `POST /v1/auth/test-signin-local` | Debug builds only (`#if DEBUG`), non-production, and only when `SURREALPOLITIK_TEST_SIGNIN=1`. Issues a local test session. |
 | `WS /v1/ws` | Upgrades a request with a valid `Authorization: Bearer` token. `401` without one, `503` while draining or when too many tokens are being looked up at once. Re-verifies session activity before sending `hello`. |
 | `GET /healthz/live` | The process is up. |
@@ -38,7 +54,7 @@ Sessions are stored as 32-byte SHA-256 digests in `user_sessions` and remain val
 
 ## Running
 
-The repository README shows how to start Postgres 17. From this directory:
+The repository README shows how to start Postgres 18. From this directory:
 
     swift run Run migrate
     swift run Run serve
@@ -71,6 +87,9 @@ listens on `--port` if given, else on `PORT` (1 to 65535, which Cloud Run sets),
 | `SURREALPOLITIK_APPLE_TOKEN_KEY_VERSION` | `1` (active AES-256-GCM key version) |
 | `SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS` | unset; comma-separated `version:base64` historical decryption keys for rotation |
 | `SURREALPOLITIK_TEST_SIGNIN` | unset; set to `1` in Debug non-production builds to enable `/v1/auth/test-signin-local` |
+| `SURREALPOLITIK_PURCHASES_ENABLED` | `false`; launch kill switch gating `POST /v1/purchases/verify` (leave `false` until Election Day 1; refund webhooks remain active whenever Apple Root CAs are configured) |
+| `SURREALPOLITIK_APPLE_ROOT_CA_PEMS` | unset (fail-closed `UnconfiguredAppStoreJWSVerifier`; required concatenated PEM root cert(s), normally Apple Root CA G3, whenever `SURREALPOLITIK_PURCHASES_ENABLED=true` in `--env production`) |
+| `SURREALPOLITIK_ALLOW_SANDBOX_IAP` | `true` (required during Apple App Review since Review tests production binaries against Sandbox; set `false` post-review to reject Sandbox receipts; production logs a warning whenever a Sandbox receipt is accepted) |
 
 `--env production` has no defaults for credentials or host, accepts TCP only with TLS `require`,
 and fails closed if Apple credentials or the token encryption key are missing when serving.
@@ -151,16 +170,24 @@ Three things run it:
 - A refused pairing on the serving instance.
 - Every serving boot, in case the schedule was missed.
 
-A Hall of Fame row has no stored name. Deleting an account empties its row's player, rating and look
-and keeps the rank. The foreign key has no `ON DELETE`, so a deletion that forgets this fails.
+A Hall of Fame row has no stored name. Rollover snapshots each placed candidate's `look`,
+5-slot `stage_look` (`M15AddHallOfFameStageLook`), and `party_id` (`M18AddPoliticalParties`), and
+crowns the season's `winning_party_id` plus its `#1 President` and `#2 Vice President` (`M19AddPartyElectionsAndFriendChallenges`)
+so League showcases display their debate stage, party crest, and Cabinet office. Deleting an account
+folds active party totals into `party_season_anon_rollups` (0 bps Tier 1 drift), anonymizes
+`party_vote_events`, empties its Hall of Fame row's player, rating, `look`, `stage_look`, `party_id`,
+`cabinet_role`, and `cabinet_score`, and keeps the rank. The foreign key has no `ON DELETE`, so a
+deletion that forgets this fails.
 
 ## Lock order
 
 Every transaction that locks rows in more than one of these takes them in this order, so writers
 cannot deadlock:
 
-`seasons` → `matches` → `match_turns` (by match and turn) → `users` (by id) →
-`seasonal_hall_of_fame`
+`seasons` -> `matches` -> `match_turns` (by match and turn) -> `users` (by id) ->
+`season_party_affiliations` / `player_season_party_totals` (by `user_id ASC`) ->
+`player_report_cards` -> `player_rating_history` -> `purchase_transactions` ->
+`user_passes` -> `user_active_pass` -> `seasonal_hall_of_fame` -> `friend_challenges` / `friend_pair_weekly_usage`
 
 ## Sockets
 

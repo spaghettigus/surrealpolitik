@@ -12,14 +12,16 @@ ends encode and decode with the same code.
 | `ClientMessage`, `ServerMessage` | Every WebSocket message each side may send, by `type`. |
 | `WirePayloads` | What the WebSocket messages carry, including optional stage names on `WireMatchSetup`. |
 | `WireEnums` | Reasons, error codes, outcomes and the match phase. |
-| `WireProjector` | Turns a `MatchState` into what one seat may see. `JoinQueueValidator` checks a request to queue. |
-| `HTTPModels` | Typed HTTP request and response DTOs for auth, account, consent, `LastMatchSummary`, `HTTPErrorResponse`, and `WireJSON`. |
+| `WireProjector` | Turns a `MatchState` into what one seat may see. `JoinQueueValidator` enforces strict quiz qualification for public queue, while `FriendChallengeRequestValidator` allows any known party for custom friend rounds. |
+| `ElectionAndFriendModels` | Party election standings, party switching and six-character friend challenge HTTP DTOs, plus the optional `electionBanner` (`WireMatchSetup`) and `electionResult` (`MatchFinished`). |
+| `HTTPModels` | Typed HTTP request and response DTOs for auth, account, consent, Content Passes (`PassStatusResponse`, `SetActivePassRequest`, `VerifyPurchaseRequest`), `LastMatchSummary`, `HTTPErrorResponse`, and `WireJSON`. |
 | `LeagueModels` | Typed HTTP response DTOs for seasonal badges, leaderboard, Hall of Fame, and the 4 meta reports. |
+| `StatsAndModerationModels` | Typed HTTP and scouting DTOs for `WirePlayerReportCard` (10-match privacy guard), `WireRatingHistoryPoint`, `WireYourStatsResponse`, `WirePlayerProfileResponse`, and Apple Guideline 1.2 UGC report/block payloads. |
 
 ## The envelope
 
 ```json
-{"protocolVersion":1,"matchId":null,"seq":1,"type":"leaveQueue","payload":{}}
+{"protocolVersion":3,"matchId":null,"seq":1,"type":"leaveQueue","payload":{}}
 ```
 
 - `seq` counts one connection's messages. The server numbers its own from 1, and names the client's
@@ -40,11 +42,11 @@ ends encode and decode with the same code.
 ## HTTP models and JSON dates
 
 - Auth, account, consent and last-match HTTP payloads live in `HTTPModels.swift`.
-- `GameWire.currentConsentVersion` pins the consent version shared by the server and the app.
+- `GameWire.currentConsentVersion` (`3`) pins the consent version shared by the server and the app (v5 7 topics & Political Party affiliation).
 - Always encode and decode HTTP payloads with `WireJSON.makeEncoder()` and
   `WireJSON.makeDecoder()`, which configure `.iso8601` dates and `.withoutEscapingSlashes` so Vapor
   and iOS `URLSession` never disagree on date encoding.
-- `HTTPErrorCode` decodes unknown codes to `.unknown(String)` just like socket enums.
+- `HTTPErrorCode` decodes unknown codes to `.unknown(String)` just like socket enums, and uses camelCase raw values across all shipped codes.
 
 ## Old and new versions together
 
@@ -59,10 +61,13 @@ ends encode and decode with the same code.
 
 ## What a player may see
 
-- Messages say "you" and "opponent". They never name a seat or a user ID.
+- Messages say "you" and "opponent" and never name a seat (`playerOne`/`playerTwo`). An optional
+  opaque `opponentUserId` / `userId` may accompany human matches and league entries strictly to
+  drive profile showcases and Apple Guideline 1.2 report/block endpoints (omitted for computer
+  matches and deleted accounts).
 - `opponentHasLocked` says that the opponent has picked. No field can hold what they picked until
   the turn has resolved.
-- Only the bases for the scheduled categories are sent. The others stay on the server.
+- Only the personal and party bases for the scheduled categories are sent. The sitting-out categories stay on the server.
 - No client message has a field for a user, a rating or a seed. The server takes those from the
   session.
 

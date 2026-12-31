@@ -6,6 +6,10 @@ public enum ClientMessage: WireMessage, Hashable {
   case submitMove(SubmitMove)
   case quitMatch
   case requestSnapshot
+  case acceptComputerMatch(AcceptComputerMatch)
+  case offerRematch
+  case acceptRematch
+  case declineRematch
   case unknown(type: String)
 
   public var type: String {
@@ -15,6 +19,10 @@ public enum ClientMessage: WireMessage, Hashable {
     case .submitMove: "submitMove"
     case .quitMatch: "quitMatch"
     case .requestSnapshot: "requestSnapshot"
+    case .acceptComputerMatch: "acceptComputerMatch"
+    case .offerRematch: "offerRematch"
+    case .acceptRematch: "acceptRematch"
+    case .declineRematch: "declineRematch"
     case .unknown(let type): type
     }
   }
@@ -25,7 +33,10 @@ public enum ClientMessage: WireMessage, Hashable {
       try payload.encode(to: encoder)
     case .submitMove(let payload):
       try payload.encode(to: encoder)
-    case .leaveQueue, .quitMatch, .requestSnapshot, .unknown:
+    case .acceptComputerMatch(let payload):
+      try payload.encode(to: encoder)
+    case .leaveQueue, .quitMatch, .requestSnapshot, .offerRematch, .acceptRematch, .declineRematch,
+      .unknown:
       try EmptyPayload().encode(to: encoder)
     }
   }
@@ -45,6 +56,17 @@ public enum ClientMessage: WireMessage, Hashable {
     case "requestSnapshot":
       _ = try payload.container(keyedBy: EmptyCodingKeys.self)
       self = .requestSnapshot
+    case "acceptComputerMatch":
+      self = .acceptComputerMatch(try AcceptComputerMatch(from: payload))
+    case "offerRematch":
+      _ = try payload.container(keyedBy: EmptyCodingKeys.self)
+      self = .offerRematch
+    case "acceptRematch":
+      _ = try payload.container(keyedBy: EmptyCodingKeys.self)
+      self = .acceptRematch
+    case "declineRematch":
+      _ = try payload.container(keyedBy: EmptyCodingKeys.self)
+      self = .declineRematch
     default:
       self = .unknown(type: type)
     }

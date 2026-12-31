@@ -1,0 +1,356 @@
+{
+  "schemaVersion": 9,
+  "paperMarionette": {
+    "paperModes": ["subtle", "ransom"],
+    "defaultPaperMode": "subtle",
+    "paperGrainAsset": "assets/v9_paper_grain.webp",
+    "vectorFaceEngine": "compile_vector_face_v9",
+    "brassPinJoints": true,
+    "concaveTintContours": true
+  },
+  "artboard": {
+    "name": "Candidate",
+    "stateMachine": "CandidateSM",
+    "viewModel": "CandidateVM",
+    "width": 680,
+    "height": 880,
+    "floorY": 796.0
+  },
+  "components": {
+    "faceViewModel": {
+      "name": "LooneyFaceVM",
+      "hostPropertyName": "face",
+      "properties": [
+        { "name": "pose", "type": "enum", "enum": "PoseState" },
+        { "name": "reduceMotion", "type": "boolean" },
+        { "name": "gazeX", "type": "number", "range": [-1.0, 1.0] },
+        { "name": "gazeY", "type": "number", "range": [-1.0, 1.0] },
+        { "name": "eyelidColor", "type": "color" },
+        { "name": "headTint", "type": "color" },
+        { "name": "shout", "type": "trigger" },
+        { "name": "winFlourish", "type": "trigger" },
+        { "name": "loseWince", "type": "trigger" },
+        { "name": "blinkNow", "type": "trigger" }
+      ]
+    },
+    "eyesComponent": {
+      "name": "LooneyEyesComponent",
+      "stateMachine": "LooneyEyesSM",
+      "width": 240,
+      "height": 140,
+      "halfEyeSpacing": 27.0,
+      "gazeRangeX": 7.0,
+      "gazeRangeY": 4.5,
+      "blinkLoopSeconds": 4.8
+    },
+    "fxComponent": {
+      "name": "CartoonFXComponent",
+      "stateMachine": "CartoonFXSM",
+      "width": 440,
+      "height": 340
+    }
+  },
+  "species": {
+    "boar": {
+      "faceOffset": { "x": -27.6, "y": -28.8, "scaleX": 1.0, "scaleY": 1.0 },
+      "fxOffset": { "x": -10.0, "y": -44.0, "scaleX": 1.0, "scaleY": 1.0 },
+      "hatOffset": { "x": -6.0, "y": -4.0, "scaleX": 0.90, "scaleY": 0.90 },
+      "glassesOffset": { "x": -22.0, "y": -18.0, "scaleX": 0.96, "scaleY": 0.96 },
+      "hairFrontOffset": { "x": -6.0, "y": -6.0, "scaleX": 0.94, "scaleY": 0.94 },
+      "hairBackOffset": { "x": -6.0, "y": -4.0, "scaleX": 0.96, "scaleY": 0.96 },
+      "eyelidColor": "FFB27B5A"
+    },
+    "vulture": {
+      "faceOffset": { "x": -40.4, "y": -41.1, "scaleX": 0.96, "scaleY": 0.84 },
+      "fxOffset": { "x": -16.0, "y": -54.0, "scaleX": 0.98, "scaleY": 0.98 },
+      "hatOffset": { "x": -14.0, "y": -16.0, "scaleX": 0.86, "scaleY": 0.86 },
+      "glassesOffset": { "x": -33.0, "y": -30.0, "scaleX": 0.85, "scaleY": 0.85 },
+      "hairFrontOffset": { "x": -15.0, "y": -18.0, "scaleX": 0.88, "scaleY": 0.88 },
+      "hairBackOffset": { "x": -15.0, "y": -14.0, "scaleX": 0.90, "scaleY": 0.90 },
+      "eyelidColor": "FFCFA5A9"
+    },
+    "octopus": {
+      "faceOffset": { "x": -31.8, "y": -4.0, "scaleX": 0.89, "scaleY": 1.46 },
+      "fxOffset": { "x": -14.0, "y": -26.0, "scaleX": 0.96, "scaleY": 0.96 },
+      "hatOffset": { "x": -2.0, "y": -8.0, "scaleX": 0.88, "scaleY": 0.88 },
+      "glassesOffset": { "x": -22.0, "y": -5.0, "scaleX": 0.95, "scaleY": 0.95 },
+      "hairFrontOffset": { "x": -3.0, "y": -10.0, "scaleX": 0.94, "scaleY": 0.94 },
+      "hairBackOffset": { "x": -3.0, "y": -6.0, "scaleX": 0.96, "scaleY": 0.96 },
+      "eyelidColor": "FFDE7C82"
+    },
+    "elephant": {
+      "faceOffset": { "x": -32.0, "y": -39.6, "scaleX": 0.82, "scaleY": 0.80 },
+      "fxOffset": { "x": -14.0, "y": -50.0, "scaleX": 0.98, "scaleY": 0.98 },
+      "hatOffset": { "x": -14.0, "y": -6.0, "scaleX": 0.80, "scaleY": 0.80 },
+      "glassesOffset": { "x": -24.0, "y": -24.0, "scaleX": 0.92, "scaleY": 0.92 },
+      "hairFrontOffset": { "x": -14.0, "y": -10.0, "scaleX": 0.84, "scaleY": 0.84 },
+      "hairBackOffset": { "x": -14.0, "y": -6.0, "scaleX": 0.92, "scaleY": 0.92 },
+      "eyelidColor": "FFA49F98"
+    }
+  },
+  "wearableSlots": [
+    { "slot": "head", "enumProperty": "head", "tintProperty": "headTint", "accentTintProperty": null, "fallback": "boar" },
+    { "slot": "arms", "enumProperty": "arms", "tintProperty": "armsTint", "accentTintProperty": null, "fallback": "claws" },
+    { "slot": "legs", "enumProperty": "legs", "tintProperty": "legsTint", "accentTintProperty": null, "fallback": "spats" },
+    { "slot": "body", "enumProperty": "body", "tintProperty": "bodyTint", "accentTintProperty": "bodyAccentTint", "fallback": "boar_ruff" },
+    { "slot": "outfit", "enumProperty": "outfit", "tintProperty": "outfitTint", "accentTintProperty": "outfitAccentTint", "fallback": "morning_coat" },
+    { "slot": "hair", "enumProperty": "hair", "tintProperty": "hairTint", "accentTintProperty": "hairAccentTint", "fallback": "none" },
+    { "slot": "hat", "enumProperty": "hat", "tintProperty": "hatTint", "accentTintProperty": "hatAccentTint", "fallback": "none" },
+    { "slot": "glasses", "enumProperty": "glasses", "tintProperty": "glassesTint", "accentTintProperty": "glassesAccentTint", "fallback": "none" },
+    { "slot": "lapel", "enumProperty": "lapel", "tintProperty": "lapelTint", "accentTintProperty": "lapelAccentTint", "fallback": "none" }
+  ],
+  "emoteSlots": [
+    { "slot": "celebration", "enumProperty": "celebration", "fallback": "classic_bow" },
+    { "slot": "reaction", "enumProperty": "reaction", "fallback": "classic_gasp" },
+    { "slot": "dance", "enumProperty": "dance", "fallback": "gentle_sway" }
+  ],
+  "upgradedSpritePlacements": {
+    "Hat_opera_crown": {
+      "x": 0.0,
+      "y": -22.0,
+      "rotation": 0.24,
+      "scaleX": 0.84,
+      "scaleY": 0.84,
+      "tintOpacity": 0.80,
+      "tintPolygons": [
+        [[-78, -28], [-32, -62], [38, -68], [86, -42], [72, 34], [12, 62], [-48, 66], [-64, 34]]
+      ]
+    },
+    "Glasses_brass_pince_nez": {
+      "x": -2.0,
+      "y": 27.0,
+      "rotation": 0.255,
+      "scaleX": 0.68,
+      "scaleY": 0.68,
+      "tintOpacity": 0.76,
+      "tintPolygons": [
+        [[-84, -34], [-60, -50], [-34, -42], [-24, -16], [-38, 8], [-66, 10], [-86, -8]],
+        [[6, -66], [34, -82], [62, -72], [72, -44], [56, -18], [28, -16], [6, -36]]
+      ]
+    },
+    "Lapel_brass_key": {
+      "x": 2.0,
+      "y": 2.0,
+      "rotation": 0.08,
+      "scaleX": 0.62,
+      "scaleY": 0.62,
+      "tintOpacity": 0.82,
+      "tintPolygons": [
+        [[-36, -34], [-12, -46], [8, -28], [40, 22], [28, 44], [8, 36], [-32, -12]]
+      ]
+    }
+  },
+  "baseNodePlacements": {
+    "Hat_top_hat": { "x": 2.0, "y": -22.0, "rotation": 0.00, "scaleX": 0.90, "scaleY": 0.90 },
+    "Hat_bowler": { "x": 0.0, "y": -4.0, "rotation": 0.00, "scaleX": 0.88, "scaleY": 0.88 },
+    "Hat_homburg": { "x": 0.0, "y": -4.0, "rotation": 0.00, "scaleX": 0.90, "scaleY": 0.90 },
+    "Hat_opera_plume": { "x": -8.0, "y": 8.0, "rotation": 0.00, "scaleX": 0.92, "scaleY": 0.92 },
+    "Hat_gilded_fez": { "x": 2.0, "y": -18.0, "rotation": 0.04, "scaleX": 0.84, "scaleY": 0.84 },
+    "Hat_straw_boater": { "x": 0.0, "y": -4.0, "rotation": 0.02, "scaleX": 0.92, "scaleY": 0.92 },
+    "Hat_giant_head_bow": { "x": 0.0, "y": -6.0, "rotation": 0.00, "scaleX": 0.90, "scaleY": 0.90 },
+    "Hat_feather_fascinator": { "x": 8.0, "y": -16.0, "rotation": 0.02, "scaleX": 0.88, "scaleY": 0.88 },
+    "HairFront_slicked_part": { "x": 0.0, "y": -72.0, "rotation": 0.01, "scaleX": 0.90, "scaleY": 0.90 },
+    "HairFront_powdered_wig": { "x": -2.0, "y": -78.0, "rotation": 0.00, "scaleX": 0.96, "scaleY": 0.96 },
+    "NeckFront_velvet_bow": { "x": -8.0, "y": -97.0, "rotation": 0.00, "scaleX": 0.78, "scaleY": 0.78 }
+  },
+  "outfitLapelOffsets": {
+    "velvet_cape": { "x": 26.0, "y": -53.0 }
+  },
+  "extraWearables": [
+    {
+      "slot": "hat",
+      "id": "surreal_birdcage",
+      "label": "Surreal Birdcage",
+      "assetName": "pass1_surreal_birdcage",
+      "assetFile": "assets/pass1_surreal_birdcage.webp",
+      "x": 4.0,
+      "y": -44.0,
+      "rotation": 0.15,
+      "scaleX": 0.90,
+      "scaleY": 0.90,
+      "tintOpacity": 0.78,
+      "tintPolygons": [
+        [[-74, 52], [-32, 34], [52, 42], [74, 62], [36, 78], [-38, 80], [-72, 68]],
+        [[-10, -22], [10, -24], [30, -4], [22, 22], [-8, 20], [-16, 0]]
+      ]
+    },
+    {
+      "slot": "hat",
+      "id": "jazz_cloche",
+      "label": "Jazz Cloche",
+      "assetName": "pass1_jazz_cloche",
+      "assetFile": "assets/pass1_jazz_cloche.webp",
+      "x": -2.0,
+      "y": -26.0,
+      "rotation": -0.18,
+      "scaleX": 0.88,
+      "scaleY": 0.88,
+      "tintOpacity": 0.80,
+      "tintPolygons": [
+        [[-96, 36], [-56, 2], [-34, -36], [20, -48], [62, -24], [82, 72], [22, 84], [-62, 62]]
+      ]
+    },
+    {
+      "slot": "lapel",
+      "id": "brass_monocle_fob",
+      "label": "Watch Fob",
+      "assetName": "pass1_brass_monocle_fob",
+      "assetFile": "assets/pass1_brass_monocle_fob.webp",
+      "x": 2.0,
+      "y": 6.0,
+      "rotation": 0.04,
+      "scaleX": 0.56,
+      "scaleY": 0.56,
+      "tintOpacity": 0.82,
+      "tintPolygons": [
+        [[-26, -56], [26, -56], [24, -40], [16, -2], [22, 26], [16, 54], [-16, 54], [-22, 26], [-16, -2], [-24, -40]]
+      ]
+    },
+    {
+      "slot": "hat",
+      "id": "press_fedora",
+      "label": "Press Pass Fedora",
+      "assetName": "pass1_press_fedora",
+      "assetFile": "assets/pass1_press_fedora.webp",
+      "x": 2.0,
+      "y": -13.0,
+      "rotation": 0.28,
+      "scaleX": 0.88,
+      "scaleY": 0.88,
+      "tintOpacity": 0.78,
+      "tintPolygons": [
+        [[-104, 34], [-68, -4], [-48, -68], [24, -72], [68, -46], [108, -2], [96, 30], [28, 66], [-48, 72], [-102, 56]]
+      ]
+    },
+    {
+      "slot": "hat",
+      "id": "filibuster_laurel",
+      "label": "Filibuster Laurel",
+      "assetName": "pass1_filibuster_laurel",
+      "assetFile": "assets/pass1_filibuster_laurel.webp",
+      "x": 0.0,
+      "y": -1.0,
+      "rotation": 0.02,
+      "scaleX": 0.90,
+      "scaleY": 0.90,
+      "tintOpacity": 0.80,
+      "tintPolygons": [
+        [[-108, -8], [-82, -52], [-14, -56], [-14, -22], [-58, -14], [-68, 12], [-34, 28], [0, 34], [0, 56], [-68, 48], [-98, 24]],
+        [[14, -56], [82, -52], [108, -8], [98, 24], [68, 48], [0, 56], [0, 34], [34, 28], [68, 12], [58, -14], [14, -22]]
+      ]
+    },
+    {
+      "slot": "lapel",
+      "id": "presidential_sash",
+      "label": "Presidential Sash",
+      "assetName": "pass1_presidential_sash",
+      "assetFile": "assets/pass1_presidential_sash.webp",
+      "x": -26.0,
+      "y": 28.0,
+      "rotation": -0.06,
+      "scaleX": 0.96,
+      "scaleY": 0.96,
+      "tintOpacity": 0.80,
+      "tintPolygons": [
+        [[22, -102], [60, -90], [48, -28], [16, 18], [-16, 98], [-52, 92], [-42, 38], [-20, -24], [4, -70]]
+      ]
+    }
+  ],
+  "extraEmotes": [
+    {
+      "slot": "celebration",
+      "id": "victorious_cakewalk",
+      "label": "Gilded Cakewalk",
+      "animName": "celeb_victorious_cakewalk",
+      "pose": "victorious",
+      "duration": 72,
+      "stateX": 1060,
+      "stateY": 360
+    },
+    {
+      "slot": "celebration",
+      "id": "vaudeville_cane_bow",
+      "label": "Vaudeville Cane Bow",
+      "animName": "celeb_vaudeville_cane_bow",
+      "pose": "victorious",
+      "duration": 84,
+      "stateX": 1060,
+      "stateY": 540
+    },
+    {
+      "slot": "celebration",
+      "id": "inaugural_salute",
+      "label": "Inaugural Salute",
+      "animName": "celeb_inaugural_salute",
+      "pose": "victorious",
+      "duration": 84,
+      "stateX": 1060,
+      "stateY": 720
+    },
+    {
+      "slot": "reaction",
+      "id": "steam_kettle",
+      "label": "Teakettle Blowoff",
+      "animName": "react_steam_kettle",
+      "pose": "shocked",
+      "duration": 60,
+      "stateX": 1280,
+      "stateY": 360
+    },
+    {
+      "slot": "dance",
+      "id": "cape_flourish_waltz",
+      "label": "Opera Cape Flourish",
+      "animName": "dance_cape_flourish_waltz",
+      "pose": "dancing",
+      "duration": 72,
+      "stateX": 1280,
+      "stateY": 540
+    }
+  ],
+  "clearanceProfiles": {
+    "eyewearProfile": {
+      "enumName": "EyewearProfileKind",
+      "values": ["none", "open_rim", "opaque_shades"],
+      "default": "none",
+      "mapping": {
+        "none": "none",
+        "brass_pince_nez": "open_rim",
+        "cat_eye": "opaque_shades",
+        "round_shades": "opaque_shades",
+        "aviator_goggles": "opaque_shades"
+      }
+    },
+    "hatProfile": {
+      "enumName": "HatProfileKind",
+      "values": ["none", "low_brim", "standard", "tall_crown"],
+      "default": "tall_crown",
+      "mapping": {
+        "none": "none",
+        "press_fedora": "low_brim",
+        "jazz_cloche": "low_brim",
+        "homburg": "low_brim",
+        "bowler": "low_brim",
+        "gilded_fez": "standard",
+        "straw_boater": "standard",
+        "giant_head_bow": "standard",
+        "filibuster_laurel": "standard",
+        "top_hat": "tall_crown",
+        "opera_plume": "tall_crown",
+        "surreal_birdcage": "tall_crown",
+        "feather_fascinator": "tall_crown",
+        "opera_crown": "tall_crown"
+      }
+    },
+    "hairProfile": {
+      "enumName": "HairProfileKind",
+      "values": ["flat", "voluminous"],
+      "default": "flat",
+      "mapping": {
+        "none": "flat",
+        "slicked_part": "flat",
+        "powdered_wig": "voluminous"
+      }
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import GameCore
 import SwiftUI
+import UIKit
 
 /// Fine Cotton Broadsheet Option A Home screen: live full-body Rive candidate center stage,
 /// editorial white-paper top pills (Brand, Account/Sign In, Mute), primary Play Online CTA,
@@ -7,13 +8,19 @@ import SwiftUI
 public struct HomeView: View {
   public let model: MatchFlowModel
   public let accountModel: AccountSessionModel?
+  public let isActive: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-  public init(model: MatchFlowModel, accountModel: AccountSessionModel? = nil) {
+  public init(
+    model: MatchFlowModel,
+    accountModel: AccountSessionModel? = nil,
+    isActive: Bool = true
+  ) {
     self.model = model
     self.accountModel = accountModel
+    self.isActive = isActive
   }
 
   public var body: some View {
@@ -24,59 +31,158 @@ public struct HomeView: View {
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
-      ZStack(alignment: .top) {
-        TheaterStageBackdrop(
-          route: .home,
-          showBoardFloor: false,
-          dimmed: false,
-          spotlightSide: .centerSolo
-        )
+      let isDarkStage = model.playerStageLook.resolvedThemeForRendering.isDarkBackdrop
+      let stageFloorH: CGFloat = isRegular ? 84 : (isCompactSE ? 44 : 56)
 
+      VStack(spacing: 0) {
+        // Unified 5-Plane Stage Box (Backdrop -> Curtains clipped dead-flush at floor -> Floor -> Candidate -> Foreground Podium)
         VStack(spacing: 0) {
-          topBar(isCompactSE: isCompactSE)
-            .frame(maxWidth: contentMaxW)
-            .padding(.horizontal, 16)
-            .padding(.top, isCompactSE ? 4 : 8)
-
-          // Stage viewport: fills exact room above sheet; floor & avatar always grounded together!
-          GeometryReader { stageProxy in
-            let stageH = stageProxy.size.height
-            let avatarH = min(max(160, stageH - 34), isRegular ? 580 : 375)
-
-            ZStack(alignment: .bottom) {
-              StageFloorBand(
-                height: isRegular ? 64 : 44,
-                horizontalInset: theme.curtainWidth(for: .home, containerWidth: w)
-              )
-
-              AvatarView(
-                look: model.playerLook,
-                pose: .idle,
-                mirrored: true,
-                shoutTriggerCount: model.playerShoutCount
-              )
-              .frame(height: avatarH)
-              .padding(.bottom, isRegular ? 14 : 4)
+          StageValanceBannerBar(
+            maxContentWidth: contentMaxW,
+            isDarkStageBackdrop: isDarkStage
+          ) {
+            VStack(spacing: 0.5) {
+              Text("THE GAZETTE")
+                .font(.system(.caption2, design: .serif, weight: .bold))
+                .tracking(isCompactSE ? 0.8 : 1.1)
+                .foregroundStyle(theme.palette.partyBrass)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+              Text("SURREALPOLITIK")
+                .font(
+                  .system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .black)
+                )
+                .tracking(isCompactSE ? 0.9 : 1.2)
+                .foregroundStyle(theme.palette.inkPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
             }
-            .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+            .padding(.horizontal, isCompactSE ? 8 : 11)
+            .gazetteFloatingBadge()
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("The Surrealpolitik Gazette")
+            .accessibilityAddTraits(.isHeader)
+          } center: {
+            EmptyView()
+          } trailing: {
+            HStack(spacing: 6) {
+              if let accountModel {
+                Button {
+                  accountModel.openAccountOrSignIn()
+                } label: {
+                  HStack(spacing: 5) {
+                    Image(
+                      systemName: accountModel.isSignedIn
+                        ? "person.crop.circle.fill" : "person.crop.circle"
+                    )
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(
+                      accountModel.isSignedIn
+                        ? theme.palette.youOxblood : theme.palette.inkSecondary
+                    )
+                    Text(accountModel.homeAccountPillTitle.uppercased())
+                      .font(.system(.caption, design: .serif, weight: .bold))
+                      .tracking(0.2)
+                      .foregroundStyle(theme.palette.inkPrimary)
+                      .lineLimit(1)
+                      .minimumScaleFactor(0.68)
+                  }
+                  .padding(.horizontal, isCompactSE ? 8 : 10)
+                  .gazetteFloatingBadge()
+                  .layoutPriority(1)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("home.accountButton")
+                .accessibilityLabel(
+                  accountModel.isSignedIn
+                    ? "Account, \(accountModel.homeAccountPillTitle)"
+                    : "Sign In"
+                )
+              }
+
+              Button {
+                model.toggleMute()
+              } label: {
+                Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                  .font(.footnote.weight(.bold))
+                  .foregroundStyle(theme.palette.inkPrimary)
+                  .gazetteFloatingBadge(isSquare: true)
+              }
+              .buttonStyle(.plain)
+              .accessibilityIdentifier("home.muteButton")
+              .accessibilityLabel(model.isMuted ? "Unmute sound effects" : "Mute sound effects")
+            }
+          }
+          .zIndex(2)
+
+          ZStack(alignment: .top) {
+            GeometryReader { stageProxy in
+              let stageH = stageProxy.size.height
+              let avatarH = min(max(150, stageH - 28), isRegular ? 540 : 345)
+              let avatarW = avatarH * (680.0 / 880.0)
+              let podiumH = max(68, avatarH * 0.34)
+
+              ZStack(alignment: .bottom) {
+                // Plane 4 (Candidate) + Plane 5 (Foreground Podium anchored right beside speaker on wooden apron)
+                ZStack(alignment: .bottom) {
+                  AvatarView(
+                    look: model.playerLook,
+                    pose: .idle,
+                    mirrored: true,
+                    shoutTriggerCount: model.playerShoutCount,
+                    isActive: isActive
+                  )
+                  .frame(width: avatarW, height: avatarH, alignment: .bottom)
+                  .offset(x: -avatarW * 0.10)
+
+                  StagePodiumView(
+                    podiumId: model.playerStageLook.resolvedPodiumForRendering.id,
+                    height: podiumH
+                  )
+                  .offset(x: avatarW * 0.28, y: isRegular ? 10 : 6)
+                }
+                .padding(.bottom, stageFloorH * 0.34)
+              }
+              .frame(width: stageProxy.size.width, height: stageH, alignment: .bottom)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if let notice = activeBannerMessage {
+              SurrealErrorBanner(message: notice) {
+                model.dismissError()
+                accountModel?.dismissBannerNotice()
+              }
+              .frame(maxWidth: contentMaxW)
+              .padding(.horizontal, 16)
+              .padding(.top, 8)
+            }
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+          TheaterStageBackdrop(
+            route: .home,
+            showBoardFloor: true,
+            floorHeight: stageFloorH,
+            dimmed: false,
+            spotlightSide: .centerSolo,
+            ignoresTopSafeArea: true,
+            stageLook: model.playerStageLook,
+            isActive: isActive
+          )
+        }
 
-          homeSheet(isCompactSE: isCompactSE)
+        // Bottom Gazette Lobby Deck (solid backing prevents curtains from bleeding beside the card on iPad)
+        ZStack {
+          (theme.isDarkChrome ? theme.palette.vellumSheet : theme.palette.vellumSheet)
+            .ignoresSafeArea(edges: .bottom)
+          homeSheet(isCompactSE: isCompactSE, isRegular: isRegular)
             .frame(maxWidth: contentMaxW)
         }
-        .frame(width: w, height: h)
-
-        if let notice = activeBannerMessage {
-          SurrealErrorBanner(message: notice) {
-            model.dismissError()
-            accountModel?.dismissBannerNotice()
-          }
-          .frame(maxWidth: contentMaxW)
-          .padding(.horizontal, 16)
-          .padding(.top, isCompactSE ? 58 : 70)
-        }
+        .fixedSize(horizontal: false, vertical: true)
       }
+      .frame(width: w, height: h)
     }
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
@@ -86,121 +192,137 @@ public struct HomeView: View {
     return parts.isEmpty ? nil : parts.joined(separator: " ")
   }
 
-  private func topBar(isCompactSE: Bool) -> some View {
-    HStack(spacing: 8) {
-      Text("SURREALPOLITIK")
-        .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
-        .tracking(isCompactSE ? 1.0 : 1.3)
-        .foregroundStyle(theme.palette.inkPrimary)
-        .lineLimit(1)
-        .minimumScaleFactor(0.85)
-        .padding(.horizontal, isCompactSE ? 10 : 12)
-        .frame(minHeight: theme.metrics.minTapTarget)
-        .editorialFloatingPill()
-        .layoutPriority(1)
-        .accessibilityAddTraits(.isHeader)
-
-      Spacer(minLength: 4)
-
-      if let accountModel {
-        Button {
-          accountModel.openAccountOrSignIn()
-        } label: {
-          HStack(spacing: 5) {
-            Image(
-              systemName: accountModel.isSignedIn ? "person.crop.circle.fill" : "person.crop.circle"
-            )
-            .font(.caption.weight(.bold))
-            .foregroundStyle(
-              accountModel.isSignedIn ? theme.palette.youGold : theme.palette.inkSecondary
-            )
-            Text(accountModel.homeAccountPillTitle)
-              .font(theme.typography.hudPill)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .lineLimit(1)
-              .minimumScaleFactor(0.76)
-          }
-          .padding(.horizontal, isCompactSE ? 10 : 13)
-          .frame(minHeight: theme.metrics.minTapTarget)
-          .editorialFloatingPill()
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("home.accountButton")
-        .accessibilityLabel(
-          accountModel.isSignedIn
-            ? "Account, \(accountModel.homeAccountPillTitle)"
-            : "Sign In"
-        )
-      }
-
-      Button {
-        model.toggleMute()
-      } label: {
-        Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-          .font(.footnote.weight(.bold))
-          .foregroundStyle(theme.palette.inkPrimary)
-          .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-          .editorialFloatingPill(isCircle: true)
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("home.muteButton")
-      .accessibilityLabel(model.isMuted ? "Unmute sound effects" : "Mute sound effects")
-    }
-    .dynamicTypeSize(...DynamicTypeSize.large)
-  }
-
-  private func homeSheet(isCompactSE: Bool) -> some View {
-    VStack(spacing: isCompactSE ? 10 : 12) {
-      VStack(spacing: 3) {
+  private func homeSheet(isCompactSE: Bool, isRegular: Bool) -> some View {
+    VStack(spacing: isCompactSE ? 10 : (isRegular ? 14 : 12)) {
+      VStack(spacing: isRegular ? 5 : 3) {
         Text("The Grand Debate")
           .font(
-            isCompactSE
-              ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle
+            isRegular
+              ? .system(.largeTitle, design: .serif, weight: .bold)
+              : (isCompactSE
+                ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle)
           )
           .foregroundStyle(theme.palette.inkPrimary)
 
-        Text("3 surreal topics · 9 turns · outspin your rival's wheel")
-          .font(theme.typography.questionDetail)
+        Text("5 of 7 arenas · 15 turns · 50/50 live poll")
+          .font(
+            isRegular ? .system(.body, design: .default) : theme.typography.questionDetail
+          )
           .foregroundStyle(theme.palette.inkSecondary)
           .multilineTextAlignment(.center)
           .lineLimit(1)
-          .minimumScaleFactor(0.8)
+          .minimumScaleFactor(0.78)
+
+        let partySwatch = PartyColorPalette.swatch(
+          for: model.activeParty.id,
+          isDarkChrome: theme.isDarkChrome,
+          isDarkDial: theme.pinwheel.isDarkDial
+        )
+        Button {
+          model.openAlignmentQuiz()
+        } label: {
+          HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 1)
+              .fill(partySwatch.fill)
+              .frame(width: 4, height: isRegular ? 20 : 16)
+            Image(systemName: model.activeParty.crestSymbol)
+              .font((isRegular ? Font.subheadline : Font.caption2).weight(.bold))
+              .foregroundStyle(partySwatch.fill)
+            Text(model.activeParty.name.uppercased())
+              .font(.system(isRegular ? .subheadline : .caption2, design: .serif, weight: .bold))
+              .tracking(0.6)
+              .foregroundStyle(theme.palette.inkPrimary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.78)
+            Image(systemName: "chevron.right")
+              .font((isRegular ? Font.footnote : Font.caption2).weight(.bold))
+              .foregroundStyle(theme.palette.inkSecondary)
+          }
+          .padding(.horizontal, 14)
+          .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+          .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+          .overlay(
+            RoundedRectangle(cornerRadius: 2)
+              .stroke(
+                theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.65),
+                lineWidth: 1.2
+              )
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: 1)
+              .stroke(theme.palette.doubleRule.opacity(0.70), lineWidth: 0.6)
+              .padding(2.5)
+          )
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home.partyBadge")
+        .accessibilityLabel("Political party \(model.activeParty.name), tap to retake quiz")
       }
 
-      // Primary full-width Editorial Ink Black CTA: Play Online
-      Button {
+      // Primary Front-Page Gazette CTA row: PLAY ONLINE -> + FRIEND invite button
+      HStack(spacing: 8) {
+        Button {
+          if let accountModel {
+            accountModel.requestPlayOnline()
+          } else {
+            model.startOnlineMatch()
+          }
+        } label: {
+          BroadsheetButtonLabel(
+            "Play Online",
+            role: .primary,
+            trailingIcon: "arrow.right"
+          )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home.playOnlineButton")
+
         if let accountModel {
-          accountModel.requestPlayOnline()
-        } else {
-          model.startOnlineMatch()
+          Button {
+            accountModel.requestFriendChallenge()
+          } label: {
+            HStack(spacing: 5) {
+              Image(systemName: "person.2.fill")
+                .font(.caption.weight(.bold))
+              Text("FRIEND")
+                .font(.system(.caption, design: .serif, weight: .bold))
+                .tracking(0.5)
+                .lineLimit(1)
+                .minimumScaleFactor(0.76)
+            }
+            .foregroundStyle(theme.palette.inkPrimary)
+            .padding(.horizontal, isCompactSE ? 10 : 12)
+            .frame(minWidth: isCompactSE ? 92 : 104, minHeight: theme.metrics.minTapTarget)
+            .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+            .overlay(
+              RoundedRectangle(cornerRadius: 2)
+                .stroke(
+                  theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.50 : 0.68),
+                  lineWidth: 1.3
+                )
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: 1)
+                .stroke(theme.palette.doubleRule.opacity(0.72), lineWidth: 0.6)
+                .padding(2.5)
+            )
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("home.friendChallengeButton")
+          .accessibilityLabel("Challenge a Friend with a private code")
         }
-      } label: {
-        HStack(spacing: 8) {
-          Text("Play Online")
-          Image(systemName: "arrow.right")
-            .font(.subheadline.weight(.bold))
-        }
-        .font(theme.typography.actionButton)
-        .foregroundStyle(theme.palette.inkOnDark)
-        .frame(maxWidth: .infinity, minHeight: 48)
-        .background(theme.palette.hudEspresso, in: Capsule())
       }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("home.playOnlineButton")
 
-      // Secondary row: Practice + Strategy menu pill
+      // Secondary row: PRACTICE + Strategy menu ticket
       HStack(spacing: 10) {
         Button {
-          model.startMatch()
+          model.startMatch(
+            assistiveTimer: UIAccessibility.isVoiceOverRunning
+              || UIAccessibility.isSwitchControlRunning
+          )
         } label: {
-          Text("Practice")
-            .font(theme.typography.actionButton)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .background(theme.palette.vellumElevated, in: Capsule())
-            .overlay(
-              Capsule().stroke(theme.palette.inkPrimary.opacity(0.65), lineWidth: 1.2)
-            )
+          BroadsheetButtonLabel("Practice", role: .secondary)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("home.startDebateButton")
@@ -222,19 +344,24 @@ public struct HomeView: View {
           }
         } label: {
           HStack(spacing: 5) {
-            Text(model.strategyDisplayName(model.selectedStrategy))
-              .font(theme.typography.actionButton)
+            Text(model.strategyDisplayName(model.selectedStrategy).uppercased())
+              .font(.system(.caption, design: .serif, weight: .bold))
+              .tracking(0.5)
               .lineLimit(1)
               .minimumScaleFactor(0.76)
             Image(systemName: "chevron.down")
               .font(.caption2.weight(.bold))
           }
           .foregroundStyle(theme.palette.inkPrimary)
-          .padding(.horizontal, 14)
-          .frame(minWidth: 124, minHeight: 46)
-          .background(theme.palette.lockedStone, in: Capsule())
+          .padding(.horizontal, 12)
+          .frame(minWidth: 124, minHeight: theme.metrics.minTapTarget)
+          .background(theme.palette.lockedStone, in: RoundedRectangle(cornerRadius: 2))
           .overlay(
-            Capsule().stroke(theme.palette.doubleRule, lineWidth: 1.2)
+            RoundedRectangle(cornerRadius: 2)
+              .stroke(
+                theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.42 : 0.55),
+                lineWidth: 1.2
+              )
           )
         }
         .accessibilityIdentifier("home.strategyMenu")
@@ -242,85 +369,51 @@ public struct HomeView: View {
           "Practice rival style, \(model.strategyDisplayName(model.selectedStrategy))")
       }
 
-      // Utility row: Quiz, Wardrobe, and League
-      HStack(spacing: isCompactSE ? 6 : 8) {
-        Button {
+      // Utility row: Quiz, Wardrobe, Pass, and League
+      HStack(spacing: isCompactSE ? 5 : 8) {
+        homeUtilityPill(
+          icon: "sparkles",
+          title: "Quiz",
+          accessibilityLabel: "Alignment Quiz",
+          identifier: "home.quizButton",
+          isCompactSE: isCompactSE
+        ) {
           model.openAlignmentQuiz()
-        } label: {
-          HStack(spacing: 5) {
-            Image(systemName: "sparkles")
-              .font(.caption.weight(.bold))
-              .foregroundStyle(theme.palette.inkPrimary)
-            Text("Quiz")
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-          }
-          .font(theme.typography.sliceMeta)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .frame(
-            minWidth: theme.metrics.minTapTarget,
-            maxWidth: .infinity,
-            minHeight: theme.metrics.minTapTarget
-          )
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("home.quizButton")
-        .accessibilityLabel("Alignment Quiz")
 
-        Button {
+        homeUtilityPill(
+          icon: "theatermasks",
+          title: "Wardrobe",
+          accessibilityLabel: "Candidate Wardrobe",
+          identifier: "home.wardrobeButton",
+          isCompactSE: isCompactSE
+        ) {
           model.openCustomizer()
-        } label: {
-          HStack(spacing: 5) {
-            Image(systemName: "theatermasks")
-              .font(.caption.weight(.bold))
-              .foregroundStyle(theme.palette.inkPrimary)
-            Text("Wardrobe")
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-          }
-          .font(theme.typography.sliceMeta)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .frame(
-            minWidth: theme.metrics.minTapTarget,
-            maxWidth: .infinity,
-            minHeight: theme.metrics.minTapTarget
-          )
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("home.wardrobeButton")
 
-        Button {
+        homeUtilityPill(
+          icon: "ticket",
+          title: "Pass",
+          accessibilityLabel: "Election Pass",
+          identifier: "home.passButton",
+          isCompactSE: isCompactSE
+        ) {
+          model.openPassHub()
+        }
+
+        homeUtilityPill(
+          icon: "trophy",
+          title: "League",
+          accessibilityLabel: "League Standings and Reports",
+          identifier: "home.leagueButton",
+          isCompactSE: isCompactSE
+        ) {
           if let accountModel {
             accountModel.requestOpenLeague()
           } else {
             model.openLeague()
           }
-        } label: {
-          HStack(spacing: 5) {
-            Image(systemName: "trophy")
-              .font(.caption.weight(.bold))
-              .foregroundStyle(theme.palette.inkPrimary)
-            Text("League")
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-          }
-          .font(theme.typography.sliceMeta)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .frame(
-            minWidth: theme.metrics.minTapTarget,
-            maxWidth: .infinity,
-            minHeight: theme.metrics.minTapTarget
-          )
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("home.leagueButton")
-        .accessibilityLabel("League Standings and Reports")
       }
 
       if let account = accountModel?.account {
@@ -339,6 +432,46 @@ public struct HomeView: View {
     .padding(.top, isCompactSE ? 14 : 18)
     .padding(.bottom, isCompactSE ? 10 : 16)
     .frame(maxWidth: .infinity)
-    .editorialPaperSheet()
+    .gazettePaperSheet()
+  }
+
+  private func homeUtilityPill(
+    icon: String,
+    title: String,
+    accessibilityLabel: String,
+    identifier: String,
+    isCompactSE: Bool,
+    action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      VStack(spacing: isCompactSE ? 2 : 3) {
+        Image(systemName: icon)
+          .font(.caption.weight(.bold))
+          .foregroundStyle(theme.palette.inkPrimary)
+        Text(title.uppercased())
+          .font(.system(.caption2, design: .serif, weight: .bold))
+          .tracking(0.45)
+          .foregroundStyle(theme.palette.inkPrimary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.75)
+      }
+      .padding(.horizontal, 4)
+      .frame(
+        minWidth: theme.metrics.minTapTarget,
+        maxWidth: .infinity,
+        minHeight: isCompactSE ? 44 : 48
+      )
+      .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+      .overlay(
+        RoundedRectangle(cornerRadius: 2)
+          .stroke(
+            theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.40 : 0.58),
+            lineWidth: 1.1
+          )
+      )
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier(identifier)
+    .accessibilityLabel(accessibilityLabel)
   }
 }

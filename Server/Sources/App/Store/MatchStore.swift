@@ -1,4 +1,5 @@
 import Foundation
+import GameCore
 import GameWire
 
 public enum MatchStoreError: Error, Equatable, Sendable {
@@ -24,6 +25,21 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case activeMatchInProgress
   /// A quarter has ended and its ratings are not reset yet, so no match may start.
   case seasonRollingOver
+  case invalidPassSeason
+  case passNotOwned
+  case passAlreadyCompleted
+  case purchaseBoundToAnotherAccount
+  case purchaseRevoked
+  case playerNotFound
+  case cannotReportSelf
+  case reportAlreadySubmitted
+  case invalidParty
+  case challengeNotFound
+  case challengeExpired
+  case cannotChallengeSelf
+  case partySwitchDenied(PartySwitchDecision)
+  case queueCooldown(remainingSeconds: Int)
+  case unownedItem([String: String])
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -62,6 +78,30 @@ public protocol MatchStore: Sendable {
   func isSessionActive(tokenHash: Data) async throws -> Bool
   func loadUserRating(userId: UUID) async throws -> Int?
   func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo?
+  func loadUserPassLibrary(userId: UUID) async throws -> UserPassLibrary
+  func setActivePass(userId: UUID, seasonId: String) async throws -> UserPassLibrary
+  func grantPassEntitlement(
+    userId: UUID, seasonId: String, ownsPass: Bool, ownsCompletion: Bool
+  ) async throws -> UserPassLibrary
+  func recordVerifiedPurchase(
+    userId: UUID,
+    transaction: VerifiedAppStoreTransaction,
+    seasonId: String,
+    kind: PurchaseKind
+  ) async throws -> UserPassLibrary
+  @discardableResult
+  func applyPurchaseRevocation(
+    transaction: VerifiedAppStoreTransaction,
+    seasonId: String,
+    kind: PurchaseKind,
+    revokedAt: Date
+  ) async throws -> UUID?
+  @discardableResult
+  func applyPurchaseReversal(
+    transaction: VerifiedAppStoreTransaction,
+    seasonId: String,
+    kind: PurchaseKind
+  ) async throws -> UUID?
 
   func storeAuthNonce(hash: Data, ttlSeconds: Int) async throws -> Date
   func consumeAuthNonce(hash: Data) async throws -> Bool
@@ -89,6 +129,54 @@ public protocol MatchStore: Sendable {
   func deleteAppleRevocation(id: UUID) async throws
   func recordAppleRevocationFailure(
     id: UUID, nextAttemptDelaySeconds: Int, incrementAttempts: Bool) async throws
+
+  func loadPlayerReportCard(userId: UUID) async throws -> PlayerReportCard
+  func loadYourStats(userId: UUID) async throws -> WireYourStatsResponse
+  func loadPlayerProfile(targetUserId: UUID, viewerUserId: UUID) async throws
+    -> WirePlayerProfileResponse?
+  func submitPlayerReport(
+    reporterId: UUID, reportedId: UUID, reason: WireReportReason, details: String?
+  ) async throws -> UUID
+  func blockPlayer(blockerId: UUID, blockedId: UUID) async throws
+  func unblockPlayer(blockerId: UUID, blockedId: UUID) async throws
+  func loadBlockedPlayers(userId: UUID) async throws -> BlockedPlayersResponse
+  func areUsersBlocked(_ a: UUID, _ b: UUID) async throws -> Bool
+  func countPriorRatedSeriesLast24h(between a: UUID, and b: UUID, excludingSeriesId: UUID?)
+    async throws -> Int
+
+  func loadLatestPartyMultiplierRanks() async throws -> (snapshotId: Int64?, ranks: [String: Int])
+  func loadElectionStandings(seasonId: String?, viewerUserId: UUID) async throws
+    -> ElectionStandingsResponse
+  func switchParty(userId: UUID, partyId: String, bases: CategoryBaseProfile) async throws
+    -> SwitchPartyResponse
+  func createFriendChallenge(
+    challengerId: UUID,
+    bases: CategoryBaseProfile,
+    partyId: String,
+    look: CandidateLook,
+    stageLook: StageLook?
+  ) async throws -> CreateFriendChallengeResponse
+  func loadFriendChallengeStatus(code: String, viewerUserId: UUID) async throws
+    -> (response: FriendChallengeStatusResponse, etag: String)
+  func acceptFriendChallenge(
+    code: String,
+    redeemerId: UUID,
+    bases: CategoryBaseProfile,
+    partyId: String,
+    look: CandidateLook,
+    stageLook: StageLook?,
+    ownerInstance: UUID,
+    rules: RuleSet,
+    schedule: TopicSchedule,
+    stageHostSeat: PlayerSeat?,
+    introMs: Int,
+    revealMs: Int,
+    graceMs: Int
+  ) async throws -> AcceptFriendChallengeResponse
+  func cancelFriendChallenge(code: String, challengerId: UUID) async throws
+  func markSeatJoined(matchId: UUID, roomEpoch: Int, seat: PlayerSeat) async throws
+  @discardableResult
+  func purgeExpiredFriendChallenges() async throws -> Int
 
   #if DEBUG
     func createDebugTestSession(

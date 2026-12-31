@@ -5,6 +5,7 @@ public enum DesiredConnection: Equatable, Hashable, Sendable {
   case none
   case queue
   case match
+  case rematchWindow
 }
 
 public enum ReconnectState: Equatable, Hashable, Sendable {
@@ -36,6 +37,8 @@ public enum ReconnectEvent: Equatable, Hashable, Sendable {
   case matchFound
   case queueLeft(requested: Bool)
   case matchFinished
+  case matchFinishedWithRematchWindow
+  case rematchUnavailable
   case closed(code: UInt16?, now: Duration, jitterUnit: Double = 1.0)
   case networkDrop(now: Duration, jitterUnit: Double = 1.0)
   case backoffElapsed
@@ -59,6 +62,7 @@ public enum ReconnectEffect: Equatable, Hashable, Sendable {
   case startBudgetTimer(duration: Duration)
   case cancelBudgetTimer
   case sendJoinQueue
+  case sendDeclineAndCloseSocket(nonBlocking: Bool)
   case fetchAccount
   case wipeToken
   case emitLinkState(ClientLinkState)
@@ -146,7 +150,7 @@ public struct ReconnectStateMachine: Equatable, Sendable {
       }
 
     case .matchFound:
-      if desired == .queue {
+      if desired == .queue || desired == .rematchWindow {
         desired = .match
       }
 
@@ -165,6 +169,28 @@ public struct ReconnectStateMachine: Equatable, Sendable {
       effects.append(.cancelReconnectTimer)
       closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
       transition(to: .idle, into: &effects)
+
+    case .matchFinishedWithRematchWindow:
+      guard desired == .match else {
+        desired = .none
+        resetRetryCounters(into: &effects)
+        effects.append(.cancelReconnectTimer)
+        closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
+        transition(to: .idle, into: &effects)
+        break
+      }
+      desired = .rematchWindow
+      resetRetryCounters(into: &effects)
+      effects.append(.cancelReconnectTimer)
+
+    case .rematchUnavailable:
+      if desired == .rematchWindow {
+        desired = .none
+        resetRetryCounters(into: &effects)
+        effects.append(.cancelReconnectTimer)
+        closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
+        transition(to: .idle, into: &effects)
+      }
 
     case .closed(let code, let now, let jitterUnit):
       openSocketCount = 0
@@ -207,6 +233,14 @@ public struct ReconnectStateMachine: Equatable, Sendable {
         resetRetryCounters(into: &effects)
         closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
         transition(to: .suspended, into: &effects)
+      case .rematchWindow:
+        desired = .none
+        resetRetryCounters(into: &effects)
+        transition(to: .idle, into: &effects)
+        if openSocketCount > 0 {
+          openSocketCount = 0
+          effects.append(.sendDeclineAndCloseSocket(nonBlocking: true))
+        }
       case .none:
         closeSocketIfOpen(sendLeaveQueue: false, into: &effects)
         if case .waiting = state {
@@ -266,11 +300,20 @@ public struct ReconnectStateMachine: Equatable, Sendable {
 
     case .userLeft:
       let shouldLeaveQueue = desired == .queue
+      let shouldDeclineRematch = desired == .rematchWindow
       desired = .none
       resetRetryCounters(into: &effects)
       effects.append(.cancelReconnectTimer)
-      closeSocketIfOpen(sendLeaveQueue: shouldLeaveQueue, into: &effects)
-      transition(to: .idle, into: &effects)
+      if shouldDeclineRematch {
+        transition(to: .idle, into: &effects)
+        if openSocketCount > 0 {
+          openSocketCount = 0
+          effects.append(.sendDeclineAndCloseSocket(nonBlocking: false))
+        }
+      } else {
+        closeSocketIfOpen(sendLeaveQueue: shouldLeaveQueue, into: &effects)
+        transition(to: .idle, into: &effects)
+      }
     }
 
     // Enforce the idle zero-socket invariant defensively.
@@ -302,7 +345,10 @@ public struct ReconnectStateMachine: Equatable, Sendable {
         stop(reason: .protocolError, wipeToken: false, into: &effects)
         return
       case .roomMoved:
-        guard desired != .none else {
+        guard desired != .none, desired != .rematchWindow else {
+          desired = .none
+          resetRetryCounters(into: &effects)
+          effects.append(.cancelReconnectTimer)
           transition(to: .idle, into: &effects)
           return
         }
@@ -319,7 +365,10 @@ public struct ReconnectStateMachine: Equatable, Sendable {
         }
         return
       case .serverDraining:
-        guard desired != .none else {
+        guard desired != .none, desired != .rematchWindow else {
+          desired = .none
+          resetRetryCounters(into: &effects)
+          effects.append(.cancelReconnectTimer)
           transition(to: .idle, into: &effects)
           return
         }
@@ -331,7 +380,10 @@ public struct ReconnectStateMachine: Equatable, Sendable {
     }
 
     // Network drop, abnormal close, pong timeout, or unmapped close code.
-    guard desired != .none else {
+    guard desired != .none, desired != .rematchWindow else {
+      desired = .none
+      resetRetryCounters(into: &effects)
+      effects.append(.cancelReconnectTimer)
       transition(to: .idle, into: &effects)
       return
     }

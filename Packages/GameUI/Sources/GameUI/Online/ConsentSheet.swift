@@ -14,6 +14,7 @@ public struct ConsentSheet: View {
   public var body: some View {
     EditorialModalCard(
       maxWidth: 440,
+      kicker: "ONLINE CONSENT · EDITION III",
       isBarrierDismissDisabled: model.isBarrierDismissDisabled
     ) {
       model.dismissModal()
@@ -26,15 +27,16 @@ public struct ConsentSheet: View {
             .foregroundStyle(theme.palette.inkPrimary)
             .accessibilityAddTraits(.isHeader)
 
-          Text("To run an online debate, our server needs your candidate's stances.")
+          Text("To run an online debate, our server needs your candidate's stances and party.")
             .font(theme.typography.questionDetail)
             .foregroundStyle(theme.palette.inkSecondary)
+
+          BroadsheetDoubleRule()
+            .padding(.top, 4)
         }
         .padding(.horizontal, 20)
-        .padding(.top, 20)
-        .padding(.bottom, 12)
-
-        Divider().overlay(theme.palette.hairline)
+        .padding(.top, 18)
+        .padding(.bottom, 8)
 
         // Disclosure cards: show in full when height allows; fall back to scroll on compact/AX sizes.
         ViewThatFits(in: .vertical) {
@@ -55,6 +57,7 @@ public struct ConsentSheet: View {
               endPoint: .bottom
             )
             .frame(height: 24)
+            .padding(.horizontal, 4)
             .allowsHitTesting(false)
           }
         }
@@ -75,12 +78,7 @@ public struct ConsentSheet: View {
           Button {
             model.dismissModal()
           } label: {
-            Text("Not now")
-              .font(theme.typography.actionButton)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-              .background(theme.palette.vellumSheet, in: Capsule())
-              .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: 1))
+            BroadsheetButtonLabel("Not now", role: .secondary, isEnabled: !model.isWorking)
           }
           .buttonStyle(.plain)
           .disabled(model.isWorking)
@@ -91,17 +89,12 @@ public struct ConsentSheet: View {
               await model.acceptConsent()
             }
           } label: {
-            HStack(spacing: 6) {
-              if model.isWorking {
-                ProgressView()
-                  .tint(theme.palette.inkOnDark)
-              }
-              Text("Agree")
-            }
-            .font(theme.typography.actionButton)
-            .foregroundStyle(theme.palette.inkOnDark)
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.hudEspresso, in: Capsule())
+            BroadsheetButtonLabel(
+              "Agree",
+              role: .primary,
+              isEnabled: !model.isWorking,
+              isWorking: model.isWorking
+            )
           }
           .buttonStyle(.plain)
           .disabled(model.isWorking)
@@ -114,23 +107,23 @@ public struct ConsentSheet: View {
   }
 
   private var disclosureContent: some View {
-    VStack(alignment: .leading, spacing: 7) {
+    VStack(alignment: .leading, spacing: 0) {
       disclosureCard(
         title: "Saved with each debate",
         detail:
-          "Your candidate's stance on that debate's 3 topics, your candidate's look, your stage name, and the moves you play."
+          "Your candidate's stances on 5 of 7 debate topics, your political party affiliation, your candidate's look, your stage name, and the moves you play."
       )
 
       disclosureCard(
         title: "Shared with your rival",
         detail:
-          "Your candidate's look, your 3 stances for the debate's topics, and your stage name are visible to your opponent during the debate."
+          "Your candidate's look, your political party affiliation, your drawn topic stances, and your stage name are visible to your rival during the debate."
       )
 
       disclosureCard(
-        title: "Sent only to pair, not saved",
+        title: "Rival report cards",
         detail:
-          "Your stances on the other 2 topics are sent to set up the debate and dropped when it starts."
+          "After 10 completed human debates, high-level play habits (strongest topic, loyalty, hold rate, pace, and recent form, excluding computer matches and auto-picks) appear on your rival report card. Raw past stances are never shown."
       )
 
       disclosureCard(
@@ -141,7 +134,8 @@ public struct ConsentSheet: View {
       disclosureCard(
         title: "Leaderboard & season stats",
         detail:
-          "Your stage name and rating appear in season standings. If you delete your account, finished debates remain in opponents' history as \"Former Candidate\" with your look and stances removed."
+          "Your stage name, party crest, and rating appear in season standings. If you delete your account, finished debates remain in opponents' history as \"Former Candidate\" with your look and stances removed.",
+        showBottomRule: false
       )
 
       Text(
@@ -150,7 +144,7 @@ public struct ConsentSheet: View {
       .font(theme.typography.questionDetail)
       .foregroundStyle(theme.palette.inkSecondary)
       .fixedSize(horizontal: false, vertical: true)
-      .padding(.top, 2)
+      .padding(.top, 8)
 
       Link(destination: AccountSessionModel.privacyPolicyURL) {
         HStack(spacing: 6) {
@@ -165,10 +159,14 @@ public struct ConsentSheet: View {
       .accessibilityIdentifier("consent.privacyPolicyLink")
     }
     .padding(.horizontal, 20)
-    .padding(.vertical, 10)
+    .padding(.vertical, 6)
   }
 
-  private func disclosureCard(title: String, detail: String) -> some View {
+  private func disclosureCard(
+    title: String,
+    detail: String,
+    showBottomRule: Bool = true
+  ) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(title)
         .font(theme.typography.sectionHeader)
@@ -177,13 +175,15 @@ public struct ConsentSheet: View {
         .font(theme.typography.questionDetail)
         .foregroundStyle(theme.palette.inkSecondary)
         .fixedSize(horizontal: false, vertical: true)
+
+      if showBottomRule {
+        Rectangle()
+          .fill(theme.palette.hairline)
+          .frame(height: theme.metrics.hairlineWidth)
+          .padding(.top, 6)
+      }
     }
-    .padding(10)
+    .padding(.vertical, 6)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 12))
-    .overlay(
-      RoundedRectangle(cornerRadius: 12)
-        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-    )
   }
 }

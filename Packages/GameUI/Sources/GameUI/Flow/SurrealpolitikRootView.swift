@@ -1,74 +1,193 @@
 import SwiftUI
 
 /// Top-level route-aware entry view rendered by `SurrealpolitikApp`.
+/// Dynamically injects the active player's chosen Stage & UI/UX theme across every screen.
 public struct SurrealpolitikRootView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var model: MatchFlowModel
   @State private var accountModel: AccountSessionModel?
   @State private var leagueModel: LeagueViewModel
-  private let theme: SurrealpolitikTheme
+  @State private var passModel: PassViewModel
+  private let themeOverride: SurrealpolitikTheme?
 
   public init(
     model: MatchFlowModel? = nil,
     accountModel: AccountSessionModel? = nil,
     leagueModel: LeagueViewModel? = nil,
-    theme: SurrealpolitikTheme = .lightSurreal
+    passModel: PassViewModel? = nil,
+    theme: SurrealpolitikTheme? = nil
   ) {
-    _model = State(
-      initialValue: model ?? MatchFlowModel(launchConfiguration: .fromProcessArguments())
-    )
+    let resolvedModel = model ?? MatchFlowModel(launchConfiguration: .fromProcessArguments())
+    let resolvedPassModel = passModel ?? PassViewModel()
+    resolvedPassModel.onEntitlementsChanged = { [weak resolvedModel] entitlements in
+      resolvedModel?.updatePassEntitlements(entitlements)
+    }
+    _model = State(initialValue: resolvedModel)
     _accountModel = State(initialValue: accountModel)
     _leagueModel = State(
       initialValue: leagueModel ?? LeagueViewModel(fetcher: InMemoryLeagueDataFetcher())
     )
-    self.theme = theme
+    _passModel = State(initialValue: resolvedPassModel)
+    self.themeOverride = theme
+  }
+
+  private var activeTheme: SurrealpolitikTheme {
+    themeOverride ?? SurrealpolitikTheme.resolve(for: model.currentStageLook)
+  }
+
+  /// Matches the iOS status bar ink to the top surface behind it:
+  /// - Full-view stage screens (`Home`, `Debate`, `Result`) render the painted theater curtain
+  ///   behind the top safe area via `StageValanceBannerBar`, so follow the stage backdrop tone.
+  /// - Paper/marquee screens (`Quiz`, `PartyReveal`, `Customizer`, `League`, `PassHub`) follow
+  ///   the active UI chrome.
+  private var isStatusBarDarkSurface: Bool {
+    if model.isShowingTitleSplash {
+      return activeTheme.isDarkChrome
+    }
+    switch model.screen {
+    case .home, .debate, .result:
+      return model.currentStageLook.resolvedThemeForRendering.isDarkBackdrop
+    case .quiz, .quizResult, .customizer, .league, .passHub:
+      return activeTheme.isDarkChrome
+    }
+  }
+
+  /// Subtle 1920s broadsheet page-turn transition between screens (collapses to opacity under Reduce Motion).
+  private var pageTurnTransition: AnyTransition {
+    guard !reduceMotion else { return .opacity }
+    return .asymmetric(
+      insertion: .move(edge: .trailing).combined(with: .opacity),
+      removal: .move(edge: .leading).combined(with: .opacity)
+    )
   }
 
   public var body: some View {
+    let resolvedTheme = activeTheme
+
     ZStack {
       Group {
         switch model.screen {
         case .home:
-          HomeView(model: model, accountModel: accountModel)
+          HomeView(model: model, accountModel: accountModel, isActive: !hasActiveOverlay)
+            .transition(pageTurnTransition)
         case .quiz:
-          AlignmentQuizView(model: model)
+          AlignmentQuizView(model: model, isActive: !hasActiveOverlay)
+            .transition(pageTurnTransition)
+        case .quizResult:
+          PartyRevealView(
+            model: model,
+            accountModel: accountModel,
+            isActive: !hasActiveOverlay
+          )
+          .transition(pageTurnTransition)
         case .customizer:
-          CustomizerView(model: model)
+          CustomizerView(model: model, isActive: !hasActiveOverlay)
+            .transition(pageTurnTransition)
         case .debate:
-          DebateView(model: model)
+          DebateView(
+            model: model,
+            accountModel: accountModel,
+            isActive: !hasActiveOverlay,
+            onReportRival: reportActiveRivalAction,
+            onBlockRival: blockActiveRivalAction
+          )
+          .transition(pageTurnTransition)
         case .result:
-          MatchResultView(model: model, accountModel: accountModel)
+          MatchResultView(
+            model: model,
+            accountModel: accountModel,
+            isActive: !hasActiveOverlay,
+            onReportRival: reportActiveRivalAction,
+            onBlockRival: blockActiveRivalAction
+          )
+          .transition(pageTurnTransition)
         case .league:
           LeagueView(
             model: leagueModel,
             accountModel: accountModel,
+            playerLook: model.playerLook,
+            playerStageLook: model.playerStageLook,
+            isActive: !hasActiveOverlay,
             onClose: { model.closeLeague() }
           )
+          .transition(pageTurnTransition)
+        case .passHub:
+          PassHubView(
+            model: passModel,
+            stageLook: model.playerStageLook,
+            onClose: { model.closePassHub() },
+            onTryOnInWardrobe: { model.openCustomizer() },
+            onOpenPurchaseSheet: { passModel.openPurchaseSheet() }
+          )
+          .transition(pageTurnTransition)
         }
       }
       .disabled(hasActiveOverlay)
       .accessibilityHidden(hasActiveOverlay)
 
-      if model.isSearchingOnline {
-        MatchmakingQueueSheet(
-          progress: model.queueProgress,
-          onCancel: { model.cancelOnlineQueue() }
+      if model.isShowingTitleSplash {
+        BroadsheetLaunchSplashView(
+          autoDismissDuration: model.titleSplashAutoDismissDuration,
+          onDismiss: { model.dismissTitleSplash() }
         )
-        .transition(.opacity)
-        .zIndex(30)
+        .transition(
+          reduceMotion
+            ? .opacity
+            : .asymmetric(
+              insertion: .opacity,
+              removal: .move(edge: .leading).combined(with: .opacity)
+            )
+        )
+        .zIndex(50)
       }
 
-      if let accountModel, let modal = accountModel.activeModal {
-        accountModalView(modal, accountModel: accountModel)
+      Group {
+        if model.isSearchingOnline {
+          MatchmakingQueueSheet(
+            progress: model.queueProgress,
+            onAcceptComputer: { model.acceptOnlineComputerMatch(difficulty: $0) },
+            onCancel: { model.cancelOnlineQueue() }
+          )
           .transition(.opacity)
-          .zIndex(40)
+          .zIndex(30)
+        }
+
+        if let accountModel, let modal = accountModel.activeModal {
+          accountModalView(modal, accountModel: accountModel)
+            .transition(.opacity)
+            .zIndex(40)
+        }
+
+        if passModel.isShowingPurchaseSheet, let season = passModel.activeSeasonDefinition {
+          PassPurchaseSheet(
+            model: passModel,
+            season: season,
+            appAccountToken: accountModel?.account?.userId,
+            onDismiss: { passModel.closePurchaseSheet() }
+          )
+          .transition(.opacity)
+          .zIndex(45)
+        }
       }
+      .disabled(model.isShowingTitleSplash)
+      .accessibilityHidden(model.isShowingTitleSplash)
     }
-    .environment(\.surrealpolitikTheme, theme)
-    .preferredColorScheme(.light)
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: model.screen)
+    .environment(\.surrealpolitikTheme, resolvedTheme)
+    .preferredColorScheme(isStatusBarDarkSurface ? .dark : .light)
+    .animation(
+      reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.90), value: model.screen
+    )
+    .animation(
+      reduceMotion ? nil : .easeInOut(duration: 0.30), value: model.isShowingTitleSplash
+    )
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.isSearchingOnline)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: accountModel?.activeModal)
+    .animation(
+      reduceMotion ? nil : .easeInOut(duration: 0.18), value: passModel.isShowingPurchaseSheet
+    )
+    .onAppear {
+      model.activateLobbyMusicIfNeeded()
+    }
     .sensoryFeedback(.success, trigger: model.matchCompleteHapticCount) { _, _ in
       !reduceMotion
     }
@@ -80,7 +199,37 @@ public struct SurrealpolitikRootView: View {
   }
 
   private var hasActiveOverlay: Bool {
-    model.isSearchingOnline || accountModel?.activeModal != nil
+    model.isShowingTitleSplash || model.isSearchingOnline || accountModel?.activeModal != nil
+      || passModel.isShowingPurchaseSheet
+  }
+
+  private var reportActiveRivalAction: (() -> Void)? {
+    guard let accountModel,
+      accountModel.isSignedIn,
+      let rivalId = model.board?.opponentUserId,
+      !model.isOpponentComputer
+    else {
+      return nil
+    }
+    let rivalName = model.board?.opponentUsername ?? model.board?.opponentName
+    return {
+      accountModel.openReportPlayer(userId: rivalId, username: rivalName)
+    }
+  }
+
+  private var blockActiveRivalAction: (() -> Void)? {
+    guard let accountModel,
+      accountModel.isSignedIn,
+      let rivalId = model.board?.opponentUserId,
+      !model.isOpponentComputer
+    else {
+      return nil
+    }
+    return {
+      Task {
+        await accountModel.blockPlayer(userId: rivalId)
+      }
+    }
   }
 
   @ViewBuilder
@@ -96,7 +245,30 @@ public struct SurrealpolitikRootView: View {
     case .consent:
       ConsentSheet(model: accountModel)
     case .account:
-      AccountSheet(model: accountModel)
+      AccountSheet(model: accountModel, activeParty: model.activeParty)
+    case .friendChallenge:
+      FriendChallengeSheet(
+        accountModel: accountModel,
+        playerBases: model.playerBases,
+        playerPartyId: model.activeParty.id,
+        playerLook: model.playerLook,
+        playerStageLook: model.playerStageLook
+      )
+    case .blockedPlayers:
+      BlockedPlayersSheet(model: accountModel)
+    case .reportPlayer(let userId, let username):
+      ReportPlayerSheet(
+        reportedUserId: userId,
+        reportedUsername: username,
+        isWorking: accountModel.isWorking,
+        errorMessage: accountModel.modalErrorMessage,
+        onSubmit: { reason, details in
+          Task {
+            await accountModel.reportPlayer(userId: userId, reason: reason, details: details)
+          }
+        },
+        onCancel: { accountModel.dismissModal() }
+      )
     case .deleteConfirm:
       DeleteAccountConfirmDialog(model: accountModel)
     case .deleting:

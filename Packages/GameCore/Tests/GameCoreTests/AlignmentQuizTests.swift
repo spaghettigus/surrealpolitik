@@ -6,11 +6,10 @@ import Testing
 struct AlignmentQuizTests {
   @Test("Question bank meets per-category counts and distinct ideology choice invariants")
   func questionBankInvariants() {
-    #expect(AlignmentQuiz.questions(for: .monetarySurrealism, count: 10).count >= 5)
-    #expect(AlignmentQuiz.questions(for: .impossibleTransit, count: 10).count >= 5)
-    #expect(AlignmentQuiz.questions(for: .publicSpectacle, count: 10).count >= 5)
-    #expect(AlignmentQuiz.questions(for: .parlorBureaucracy, count: 10).count >= 3)
-    #expect(AlignmentQuiz.questions(for: .celestialCustoms, count: 10).count >= 3)
+    #expect(AlignmentQuiz.allQuestions.count == 21)
+    for category in TopicCategory.allCases {
+      #expect(AlignmentQuiz.questions(for: category, count: 10).count == 3)
+    }
 
     let allIDs = AlignmentQuiz.allQuestions.map(\.id)
     #expect(Set(allIDs).count == allIDs.count)
@@ -33,7 +32,7 @@ struct AlignmentQuizTests {
     #expect(first3.count == 3)
     #expect(AlignmentQuiz.questions(for: .monetarySurrealism, count: 0).isEmpty)
     #expect(AlignmentQuiz.questions(for: .monetarySurrealism, count: -2).isEmpty)
-    #expect(AlignmentQuiz.questions(for: .monetarySurrealism, count: 99).count == 5)
+    #expect(AlignmentQuiz.questions(for: .monetarySurrealism, count: 99).count == 3)
   }
 
   @Test(

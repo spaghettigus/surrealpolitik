@@ -93,6 +93,7 @@ public struct AccountProfile: Codable, Hashable, Sendable {
   public let activeMatchId: UUID?
   public let lastMatch: LastMatchSummary?
   public let badges: [WireSeasonBadge]
+  public let partyId: String?
 
   public init(
     userId: UUID,
@@ -104,7 +105,8 @@ public struct AccountProfile: Codable, Hashable, Sendable {
     requiredConsentVersion: Int = GameWire.currentConsentVersion,
     activeMatchId: UUID? = nil,
     lastMatch: LastMatchSummary? = nil,
-    badges: [WireSeasonBadge] = []
+    badges: [WireSeasonBadge] = [],
+    partyId: String? = nil
   ) {
     self.userId = userId
     self.username = username
@@ -116,6 +118,7 @@ public struct AccountProfile: Codable, Hashable, Sendable {
     self.activeMatchId = activeMatchId
     self.lastMatch = lastMatch
     self.badges = badges
+    self.partyId = partyId
   }
 
   public init(from decoder: any Decoder) throws {
@@ -130,6 +133,7 @@ public struct AccountProfile: Codable, Hashable, Sendable {
     activeMatchId = try container.decodeIfPresent(UUID.self, forKey: .activeMatchId)
     lastMatch = try container.decodeIfPresent(LastMatchSummary.self, forKey: .lastMatch)
     badges = try container.decodeIfPresent([WireSeasonBadge].self, forKey: .badges) ?? []
+    partyId = try container.decodeIfPresent(String.self, forKey: .partyId)
   }
 }
 
@@ -144,6 +148,7 @@ public struct LastMatchSummary: Codable, Hashable, Sendable {
   public let yourTotalHalfPoints: Int
   public let opponentTotalHalfPoints: Int
   public let finishedAt: Date
+  public let electionResult: WireMatchElectionResult?
 
   public init(
     matchId: UUID,
@@ -154,7 +159,8 @@ public struct LastMatchSummary: Codable, Hashable, Sendable {
     opponentLook: CandidateLook? = nil,
     yourTotalHalfPoints: Int,
     opponentTotalHalfPoints: Int,
-    finishedAt: Date
+    finishedAt: Date,
+    electionResult: WireMatchElectionResult? = nil
   ) {
     self.matchId = matchId
     self.outcome = outcome
@@ -165,6 +171,7 @@ public struct LastMatchSummary: Codable, Hashable, Sendable {
     self.yourTotalHalfPoints = yourTotalHalfPoints
     self.opponentTotalHalfPoints = opponentTotalHalfPoints
     self.finishedAt = WireJSON.truncateToWholeSecond(finishedAt)
+    self.electionResult = electionResult
   }
 }
 
@@ -200,7 +207,25 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
   case activeMatchInProgress
   case invalidSeasonId
   case seasonNotFound
+  case invalidPassSeason
+  case passNotOwned
+  case passAlreadyCompleted
+  case purchasesDisabled
+  case invalidPurchaseReceipt
+  case purchaseBoundToAnotherAccount
+  case purchaseRevoked
+  case inappropriateUsername
+  case playerNotFound
+  case cannotReportSelf
+  case reportAlreadySubmitted
+  case userBlocked
   case internalError
+  case challengeNotFound
+  case challengeExpired
+  case cannotChallengeSelf
+  case partySwitchDenied
+  case filingFreezeActive
+  case frontrunnerEmbargo
   case unknown(String)
 
   public var rawValue: String {
@@ -217,7 +242,25 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case .activeMatchInProgress: "activeMatchInProgress"
     case .invalidSeasonId: "invalidSeasonId"
     case .seasonNotFound: "seasonNotFound"
+    case .invalidPassSeason: "invalidPassSeason"
+    case .passNotOwned: "passNotOwned"
+    case .passAlreadyCompleted: "passAlreadyCompleted"
+    case .purchasesDisabled: "purchasesDisabled"
+    case .invalidPurchaseReceipt: "invalidPurchaseReceipt"
+    case .purchaseBoundToAnotherAccount: "purchaseBoundToAnotherAccount"
+    case .purchaseRevoked: "purchaseRevoked"
+    case .inappropriateUsername: "inappropriateUsername"
+    case .playerNotFound: "playerNotFound"
+    case .cannotReportSelf: "cannotReportSelf"
+    case .reportAlreadySubmitted: "reportAlreadySubmitted"
+    case .userBlocked: "userBlocked"
     case .internalError: "internalError"
+    case .challengeNotFound: "challengeNotFound"
+    case .challengeExpired: "challengeExpired"
+    case .cannotChallengeSelf: "cannotChallengeSelf"
+    case .partySwitchDenied: "partySwitchDenied"
+    case .filingFreezeActive: "filingFreezeActive"
+    case .frontrunnerEmbargo: "frontrunnerEmbargo"
     case .unknown(let value): value
     }
   }
@@ -236,7 +279,25 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case "activeMatchInProgress": self = .activeMatchInProgress
     case "invalidSeasonId": self = .invalidSeasonId
     case "seasonNotFound": self = .seasonNotFound
+    case "invalidPassSeason": self = .invalidPassSeason
+    case "passNotOwned": self = .passNotOwned
+    case "passAlreadyCompleted": self = .passAlreadyCompleted
+    case "purchasesDisabled": self = .purchasesDisabled
+    case "invalidPurchaseReceipt": self = .invalidPurchaseReceipt
+    case "purchaseBoundToAnotherAccount": self = .purchaseBoundToAnotherAccount
+    case "purchaseRevoked": self = .purchaseRevoked
+    case "inappropriateUsername": self = .inappropriateUsername
+    case "playerNotFound": self = .playerNotFound
+    case "cannotReportSelf": self = .cannotReportSelf
+    case "reportAlreadySubmitted": self = .reportAlreadySubmitted
+    case "userBlocked": self = .userBlocked
     case "internalError": self = .internalError
+    case "challengeNotFound": self = .challengeNotFound
+    case "challengeExpired": self = .challengeExpired
+    case "cannotChallengeSelf": self = .cannotChallengeSelf
+    case "partySwitchDenied": self = .partySwitchDenied
+    case "filingFreezeActive": self = .filingFreezeActive
+    case "frontrunnerEmbargo": self = .frontrunnerEmbargo
     default: self = .unknown(rawValue)
     }
   }

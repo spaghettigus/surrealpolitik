@@ -53,23 +53,35 @@ public struct WireSeasonBadge: Codable, Hashable, Sendable {
 /// One ranked player row on `GET /v1/leaderboard`.
 public struct SeasonStandingEntry: Codable, Hashable, Sendable {
   public let rank: Int
+  public let userId: UUID?
   public let username: String
   public let currentSeasonElo: Int
   public let lifetimeBestElo: Int
   public let matchesPlayed: Int
+  public let look: CandidateLook?
+  public let stageLook: StageLook?
+  public let partyId: String?
 
   public init(
     rank: Int,
+    userId: UUID? = nil,
     username: String,
     currentSeasonElo: Int,
     lifetimeBestElo: Int,
-    matchesPlayed: Int
+    matchesPlayed: Int,
+    look: CandidateLook? = nil,
+    stageLook: StageLook? = nil,
+    partyId: String? = nil
   ) {
     self.rank = rank
+    self.userId = userId
     self.username = username
     self.currentSeasonElo = currentSeasonElo
     self.lifetimeBestElo = lifetimeBestElo
     self.matchesPlayed = matchesPlayed
+    self.look = look
+    self.stageLook = stageLook
+    self.partyId = partyId
   }
 }
 
@@ -158,26 +170,41 @@ public enum WireHallOfFameStatus: Codable, Hashable, Sendable {
 /// One placed candidate in a finalized season's Hall of Fame.
 public struct HallOfFameEntry: Codable, Hashable, Sendable {
   public let rank: Int
+  public let userId: UUID?
   public let displayName: String
   public let isFormerCandidate: Bool
   public let finalElo: Int?
   public let look: CandidateLook?
+  public let stageLook: StageLook?
   public let badge: WireBadgeTier?
+  public let partyId: String?
+  public let cabinetRole: WireCabinetRole?
+  public let cabinetScore: Int?
 
   public init(
     rank: Int,
+    userId: UUID? = nil,
     displayName: String,
     isFormerCandidate: Bool,
     finalElo: Int? = nil,
     look: CandidateLook? = nil,
-    badge: WireBadgeTier? = nil
+    stageLook: StageLook? = nil,
+    badge: WireBadgeTier? = nil,
+    partyId: String? = nil,
+    cabinetRole: WireCabinetRole? = nil,
+    cabinetScore: Int? = nil
   ) {
     self.rank = rank
+    self.userId = userId
     self.displayName = displayName
     self.isFormerCandidate = isFormerCandidate
     self.finalElo = finalElo
     self.look = look
+    self.stageLook = stageLook
     self.badge = badge
+    self.partyId = partyId
+    self.cabinetRole = cabinetRole
+    self.cabinetScore = cabinetScore
   }
 }
 
@@ -187,17 +214,23 @@ public struct HallOfFameResponse: Codable, Hashable, Sendable {
   public let status: WireHallOfFameStatus
   public let availableSeasons: [String]
   public let entries: [HallOfFameEntry]
+  public let winningPartyId: String?
+  public let cabinet: [WireCabinetLeader]?
 
   public init(
     seasonId: String,
     status: WireHallOfFameStatus,
     availableSeasons: [String],
-    entries: [HallOfFameEntry]
+    entries: [HallOfFameEntry],
+    winningPartyId: String? = nil,
+    cabinet: [WireCabinetLeader]? = nil
   ) {
     self.seasonId = seasonId
     self.status = status
     self.availableSeasons = availableSeasons
     self.entries = entries
+    self.winningPartyId = winningPartyId
+    self.cabinet = cabinet
   }
 }
 
@@ -266,6 +299,9 @@ public struct PickSpeedBucket: Codable, Hashable, Sendable {
     self.picks = picks
   }
 }
+
+/// Disambiguated alias for `PickSpeedBucket` when both `GameCore` and `GameWire` are imported.
+public typealias WirePickSpeedBucket = PickSpeedBucket
 
 /// Whole-count popularity row for one avatar part slot and value.
 public struct PopularPartCount: Codable, Hashable, Sendable {

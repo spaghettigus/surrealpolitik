@@ -12,6 +12,8 @@ public enum ServerMessage: WireMessage, Hashable {
   case opponentPresence(Presence)
   case turnResolved(TurnResolved)
   case matchFinished(MatchFinished)
+  case rematchOffer(RematchOffer)
+  case rematchUnavailable(RematchUnavailable)
   case error(WireError)
   case unknown(type: String)
 
@@ -28,6 +30,8 @@ public enum ServerMessage: WireMessage, Hashable {
     case .opponentPresence: "opponentPresence"
     case .turnResolved: "turnResolved"
     case .matchFinished: "matchFinished"
+    case .rematchOffer: "rematchOffer"
+    case .rematchUnavailable: "rematchUnavailable"
     case .error: "error"
     case .unknown(let type): type
     }
@@ -56,6 +60,10 @@ public enum ServerMessage: WireMessage, Hashable {
     case .turnResolved(let payload):
       try payload.encode(to: encoder)
     case .matchFinished(let payload):
+      try payload.encode(to: encoder)
+    case .rematchOffer(let payload):
+      try payload.encode(to: encoder)
+    case .rematchUnavailable(let payload):
       try payload.encode(to: encoder)
     case .error(let payload):
       try payload.encode(to: encoder)
@@ -88,6 +96,10 @@ public enum ServerMessage: WireMessage, Hashable {
       self = .turnResolved(try TurnResolved(from: payload))
     case "matchFinished":
       self = .matchFinished(try MatchFinished(from: payload))
+    case "rematchOffer":
+      self = .rematchOffer(try RematchOffer(from: payload))
+    case "rematchUnavailable":
+      self = .rematchUnavailable(try RematchUnavailable(from: payload))
     case "error":
       self = .error(try WireError(from: payload))
     default:

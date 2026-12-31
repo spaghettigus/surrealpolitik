@@ -531,7 +531,7 @@ struct MatchRoomTests {
     #expect(finished.forfeitedBy == (bothMiss ? nil : .opponent))
     #expect(
       finished.yourRating
-        == WireRatingChange(before: 1_200, after: bothMiss ? 1_200 : 1_216))
+        == WireRatingChange(before: 1_200, after: bothMiss ? 1_200 : 1_212))
     #expect(opponent.outcome == (bothMiss ? .draw : .opponentWon))
     #expect(
       opponent.yourRating
@@ -559,7 +559,7 @@ struct MatchRoomTests {
     #expect(mine.forfeitedBy == .you)
     #expect(mine.yourRating == WireRatingChange(before: 1_200, after: 1_184))
     #expect(theirs.outcome == .youWon)
-    #expect(theirs.yourRating == WireRatingChange(before: 1_200, after: 1_216))
+    #expect(theirs.yourRating == WireRatingChange(before: 1_200, after: 1_212))
     let stored = try await engine.store.loadMatch(matchId: match.room.matchId)
     #expect(stored.endReason == .forfeitQuit)
     try await eventually { await engine.registry.seat(of: match.p1User) == nil }
@@ -580,6 +580,7 @@ struct MatchRoomTests {
     let p1Channel = FakeOutboundChannel()
     let p2Channel = FakeOutboundChannel()
     let room = try await engine.registry.createRoom(
+      rules: .legacyV3Online,
       schedule: Fixtures.schedule,
       playerOne: NewMatchPlayer(
         userId: p1User, bases: .uniform(.moderate), look: .boarMagnate, eloBefore: 1_400),
@@ -605,9 +606,9 @@ struct MatchRoomTests {
       case .matchFinished(let p2Finished) = try await p2Channel.next("matchFinished")
     else { throw UnexpectedMessage() }
 
-    // 1400 beating 1200 -> +8 / -8.
+    // 1400 beating 1200 on first match -> +7 (calibration dampener) / -8.
     #expect(p1Finished.outcome == .youWon)
-    #expect(p1Finished.yourRating == WireRatingChange(before: 1_400, after: 1_408))
+    #expect(p1Finished.yourRating == WireRatingChange(before: 1_400, after: 1_407))
     #expect(p2Finished.outcome == .opponentWon)
     #expect(p2Finished.yourRating == WireRatingChange(before: 1_200, after: 1_192))
   }

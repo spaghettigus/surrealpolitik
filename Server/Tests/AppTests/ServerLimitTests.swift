@@ -332,7 +332,8 @@ struct ShutdownTests {
         try await server.connect(await server.addPlayer().token),
         try await server.connect(await server.addPlayer().token),
       ]
-      for client in queued { try await client.send(.joinQueue(.valid), seq: 1) }
+      try await queued[0].send(.joinQueue(.valid), seq: 1)
+      try await queued[1].send(.joinQueue(.validAlternate), seq: 1)
       // The pick, and the match being written for the two queued players.
       try await gate.waitForArrivals(2)
 

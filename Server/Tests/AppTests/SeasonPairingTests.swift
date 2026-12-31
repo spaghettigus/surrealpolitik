@@ -27,11 +27,12 @@ extension Engine {
 }
 
 private func status(
-  _ waitedMs: Int, held: Bool, bracket: Int = 100
+  _ waitedMs: Int, held: Bool, bracket: Int? = nil
 ) -> ServerMessage {
-  .queueStatus(
+  let expectedBracket = bracket ?? MatchmakerActor<TestClock>.bracket(.milliseconds(waitedMs))
+  return .queueStatus(
     QueueStatus(
-      waitedMs: waitedMs, ratingBracket: bracket, hold: held ? .seasonRollingOver : nil))
+      waitedMs: waitedMs, ratingBracket: expectedBracket, hold: held ? .seasonRollingOver : nil))
 }
 
 @Suite("Pairing during a season rollover", .timeLimit(.minutes(1)))
@@ -85,7 +86,7 @@ struct SeasonPairingTests {
   func refusalRefreshes() async throws {
     let engine = Engine()
     await engine.endSeason()
-    let (first, second) = (await engine.addUser(rating: 1_600), await engine.addUser(rating: 1_680))
+    let (first, second) = (await engine.addUser(rating: 1_600), await engine.addUser(rating: 1_660))
     // Changed while the refused match is being written.
     await engine.store.setBeforeWrite { [store = engine.store] in
       await store.setRating(second, current: 1_900, best: 1_900)
@@ -96,15 +97,21 @@ struct SeasonPairingTests {
     _ = try await a.next()
     #expect(try await a.next() == status(0, held: true))
     await engine.store.setBeforeWrite(nil)
-    // Ratings are now 1400 and 1550: the old tickets' gap of 80 would pair, the new 300 does not.
+    // Ratings were refreshed to 1600 and 1900 (gap 300) before rollover: the old 60 gap would pair,
+    // the new 300 gap waits until 9s (tol = 75 + 25*9 = 300; at 8s tol = 275 < 300).
     _ = try await engine.store.runSeasonRollover()
 
     await engine.matchmaker.start()
     try await engine.clock.waitForSleeper(at: .seconds(1))
-    engine.clock.advance(by: .seconds(39))
-    #expect(try await a.next() == status(39_000, held: false, bracket: 250))
+    engine.clock.advance(by: .seconds(8))
+    guard case .queueStatus(let waitedStatus) = try await a.next() else {
+      throw UnexpectedMessage()
+    }
+    #expect(waitedStatus.waitedMs == 8_000)
+    #expect(waitedStatus.hold == nil)
+    #expect(waitedStatus.ratingBracket == 275)
     #expect(await a.count("matchFound") == 0)
-    try await engine.clock.waitForSleeper(at: .seconds(40))
+    try await engine.clock.waitForSleeper(at: .seconds(9))
     engine.clock.advance(by: .seconds(1))
     #expect(try await a.next("matchFound").type == "matchFound")
     await engine.matchmaker.drain()
@@ -223,7 +230,7 @@ struct SeasonPairingTests {
     let store = InMemoryMatchStore()
     let (first, second) = (UUID(), UUID())
     await store.addUser(first, rating: 1_600)
-    await store.addUser(second, rating: 1_680)
+    await store.addUser(second, rating: 1_660)
     let runtime = Mutex<ServerRuntime<TestClock>?>(nil)
     try await withApp(
       configure: { app in
@@ -241,13 +248,13 @@ struct SeasonPairingTests {
         let matchmaker = server.matchmaker
         let (a, b) = (FakeOutboundChannel(), FakeOutboundChannel())
         await matchmaker.joinQueue(userId: first, channel: a, join: .valid, clientSeq: 1)
-        await matchmaker.joinQueue(userId: second, channel: b, join: .valid, clientSeq: 1)
+        await matchmaker.joinQueue(userId: second, channel: b, join: .validAlternate, clientSeq: 1)
 
         let found = try await a.next("matchFound")
         #expect(found.type == "matchFound")
         let matchId = try #require(await store.findActiveMatch(for: first))
         let stored = try await store.loadMatch(matchId: matchId)
-        #expect(stored.players.map(\.eloBefore) == [1_400, 1_440])
+        #expect(stored.players.map(\.eloBefore) == [1_400, 1_430])
       })
   }
 

@@ -88,9 +88,9 @@ public struct GazetteMastheadStrip: View {
 
   private var mastheadTitle: String {
     if let kicker, !kicker.isEmpty {
-      return "THE GAZETTE · \(kicker.uppercased())"
+      return "THE SPECTACLE · \(kicker.uppercased())"
     }
-    return "THE GAZETTE · EDITION 1926"
+    return "THE SPECTACLE · EDITION 1926"
   }
 
   public var body: some View {

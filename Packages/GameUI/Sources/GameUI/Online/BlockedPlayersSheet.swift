@@ -15,6 +15,7 @@ public struct BlockedPlayersSheet: View {
     EditorialModalCard(
       maxWidth: 420,
       kicker: "CHAMBERS RECORD",
+      sheetIdentifier: "online.blockedPlayersSheet",
       isBarrierDismissDisabled: model.isBarrierDismissDisabled
     ) {
       model.dismissModal()
@@ -87,7 +88,6 @@ public struct BlockedPlayersSheet: View {
       }
       .padding(20)
     }
-    .accessibilityIdentifier("online.blockedPlayersSheet")
   }
 
   private var blockedPlayersList: some View {

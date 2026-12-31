@@ -714,8 +714,10 @@ public struct MatchResultView: View {
     return EditorialModalCard(
       maxWidth: 420,
       kicker: "ELECTION PASS · \(reward.seasonSubtitle)",
-      onBarrierDismiss: { model.dismissResultOverlay() }
+      sheetIdentifier: "result.passInfoSheet"
     ) {
+      model.dismissResultOverlay()
+    } content: {
       VStack(alignment: .leading, spacing: isCompactSE ? 8 : 10) {
         BroadsheetKickerHeader(
           kicker: reward.didLevelUp
@@ -860,7 +862,6 @@ public struct MatchResultView: View {
       }
       .padding(isCompactSE ? 14 : 16)
     }
-    .accessibilityIdentifier("result.passInfoSheet")
   }
 
   private func rematchLadderHintModal(isCompactSE: Bool) -> some View {
@@ -876,8 +877,10 @@ public struct MatchResultView: View {
     return EditorialModalCard(
       maxWidth: 420,
       kicker: "BEST-OF-3 REMATCH LADDER",
-      onBarrierDismiss: { model.dismissResultOverlay() }
+      sheetIdentifier: "result.rematchHintSheet"
     ) {
+      model.dismissResultOverlay()
+    } content: {
       VStack(alignment: .leading, spacing: isCompactSE ? 10 : 12) {
         BroadsheetKickerHeader(
           kicker: "STAKES & VENUE ESCALATION",
@@ -922,7 +925,6 @@ public struct MatchResultView: View {
       }
       .padding(16)
     }
-    .accessibilityIdentifier("result.rematchHintSheet")
   }
 
   private func rematchTierRow(

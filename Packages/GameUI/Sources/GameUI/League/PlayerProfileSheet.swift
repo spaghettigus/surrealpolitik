@@ -67,6 +67,7 @@ public struct PlayerProfileSheet: View {
     EditorialModalCard(
       maxWidth: 440,
       kicker: "PLAYER DOSSIER",
+      sheetIdentifier: "league.playerProfileSheet",
       isBarrierDismissDisabled: isBusy
     ) {
       onDismiss()
@@ -229,7 +230,6 @@ public struct PlayerProfileSheet: View {
       }
       .padding(20)
     }
-    .accessibilityIdentifier("league.playerProfileSheet")
   }
 
   private var stagePreview: some View {

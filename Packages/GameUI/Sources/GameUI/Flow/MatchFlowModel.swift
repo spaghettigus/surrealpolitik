@@ -613,6 +613,7 @@ public final class MatchFlowModel {
   public private(set) var partySelectionError: String?
   /// Non-nil briefly after claiming a party ticket while the "ADMITTED TO THE ROLLS" wax seal stamps.
   public private(set) var admittedPartyCharterId: String?
+  public private(set) var isShowingPracticeSetup: Bool = false
   /// Election Pass reward delta captured after a completed match for `MatchResultView`'s staged XP bar.
   public private(set) var latestPassReward: PassMatchRewardSummary?
   /// Active Front-Page Gazette info modal presented over `MatchResultView` (Season Pass info or Double Down hint).
@@ -1930,7 +1931,20 @@ public final class MatchFlowModel {
     soundPlayer.play(.buttonTick)
   }
 
+  public func openPracticeSetup() {
+    guard screen == .home else { return }
+    isShowingPracticeSetup = true
+    soundPlayer.play(.paperRustle)
+  }
+
+  public func dismissPracticeSetup() {
+    guard isShowingPracticeSetup else { return }
+    isShowingPracticeSetup = false
+    soundPlayer.play(.buttonTick)
+  }
+
   public func openCustomizer() {
+    isShowingPracticeSetup = false
     teardownResultSessionIfLeaving()
     customizerPreviewPose = .idle
     customizerPreviewLook = nil
@@ -1959,6 +1973,7 @@ public final class MatchFlowModel {
   }
 
   public func openLeague() {
+    isShowingPracticeSetup = false
     soundPlayer.play(.paperRustle)
     screen = .league
   }
@@ -1969,6 +1984,7 @@ public final class MatchFlowModel {
   }
 
   public func openPassHub() {
+    isShowingPracticeSetup = false
     teardownResultSessionIfLeaving()
     soundPlayer.play(.paperRustle)
     screen = .passHub
@@ -2425,6 +2441,7 @@ public final class MatchFlowModel {
   }
 
   public func openAlignmentQuiz(questionsPerCategory: Int = 3) {
+    isShowingPracticeSetup = false
     cancelPendingPartySwitch()
     // 21 satirical dilemmas (3 per political arena across all 7 categories) with blind shuffled choices.
     var questions: [AlignmentQuizQuestion] = []
@@ -2675,6 +2692,7 @@ public final class MatchFlowModel {
   // MARK: - Match Intents
 
   public func startMatch(playSound: Bool = true, assistiveTimer: Bool = false) {
+    isShowingPracticeSetup = false
     isOnlineSession = false
     onlineDriver?.leave()
     isSearchingOnline = false
@@ -2743,6 +2761,7 @@ public final class MatchFlowModel {
   }
 
   public func startOnlineMatch() {
+    isShowingPracticeSetup = false
     guard let onlineDriver else {
       gameplayErrorMessage = "Online play is not configured in this build."
       return
@@ -2874,6 +2893,7 @@ public final class MatchFlowModel {
     clearMatchProgress()
     hasPresentedElectionSplashForMatch = false
     isShowingElectionSplash = false
+    isShowingPracticeSetup = false
     isShowingRoadmap = false
     screen = .home
     setLobbyMusic()
@@ -3070,6 +3090,7 @@ public final class MatchFlowModel {
     clearRematchState()
     hasPresentedElectionSplashForMatch = false
     isShowingElectionSplash = false
+    isShowingPracticeSetup = false
     isShowingRoadmap = false
     gameplayErrorMessage = nil
     soundPlayer.play(.paperRustle)
@@ -3393,6 +3414,7 @@ public final class MatchFlowModel {
     clearRematchState()
     hasPresentedElectionSplashForMatch = false
     isShowingElectionSplash = false
+    isShowingPracticeSetup = false
     isShowingRoadmap = false
     gameplayErrorMessage = nil
     setLobbyMusic()
@@ -3919,7 +3941,7 @@ public final class MatchFlowModel {
           "debate-party-primary", "result-election", "title-splash",
           "home-first-launch", "debate-first-turn", "reveal-beat1",
           "reveal-beat2-sweep", "reveal-beat2-clash", "result-pass-unlock",
-          "result-pass-info", "result-rematch-hint",
+          "result-pass-info", "result-rematch-hint", "home-practice-setup",
           "debate-realpolitik-flash", "quiz-party-stamped", "online-debate-locked":
           stageDebugTrack3D(stage)
       #endif
@@ -4568,6 +4590,10 @@ public final class MatchFlowModel {
         } else if stage == "result-rematch-hint" {
           activeResultOverlay = .rematchHint
         }
+
+      case "home-practice-setup":
+        screen = .home
+        isShowingPracticeSetup = true
 
       case "debate-realpolitik-flash":
         startMatch()

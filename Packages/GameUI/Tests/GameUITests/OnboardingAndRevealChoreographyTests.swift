@@ -1461,6 +1461,41 @@ struct OnboardingAndRevealChoreographyTests {
   }
 
   @Test(
+    "Practice Setup modal opens from Home, switches AI strategies, and dismisses cleanly on Cancel or Start"
+  )
+  func practiceSetupModalLifecycleAndStrategies() {
+    let model = MatchFlowModel(
+      seed: 1926,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer()
+    )
+    #expect(model.screen == .home)
+    #expect(model.isShowingPracticeSetup == false)
+
+    for strategy in ComputerStrategy.allCases {
+      #expect(!model.strategyDisplayName(strategy).isEmpty)
+      #expect(!model.strategySummary(strategy).isEmpty)
+    }
+
+    model.openPracticeSetup()
+    #expect(model.isShowingPracticeSetup == true)
+    model.selectStrategy(.loyal)
+    #expect(model.selectedStrategy == .loyal)
+    model.dismissPracticeSetup()
+    #expect(model.isShowingPracticeSetup == false)
+
+    model.openPracticeSetup()
+    #expect(model.isShowingPracticeSetup == true)
+    model.startMatch()
+    #expect(model.isShowingPracticeSetup == false)
+    #expect(model.screen == .debate)
+
+    // Opening Practice Setup off-home is ignored cleanly
+    model.openPracticeSetup()
+    #expect(model.isShowingPracticeSetup == false)
+  }
+
+  @Test(
     "Option C Velvet Theater Red core CTA, Marquee Gold escalation CTA, destructive CTA, and rubber ink stamps meet WCAG AAA across all 3 chromes"
   )
   func escalationButtonAndInkStampContrastMeetAAA() {

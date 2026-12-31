@@ -288,7 +288,7 @@ public final class AccountSessionModel {
     } else {
       pendingLeagueOpen = true
       bannerNotice =
-        "Sign in with Apple to view League standings, Hall of Fame, and season reports."
+        "Sign in with Apple to view Election standings, Hall of Fame, and season reports."
       activeModal = hasOfflineStoredSession ? .account : .signIn
     }
   }

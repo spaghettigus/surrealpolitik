@@ -71,6 +71,7 @@ public struct FriendChallengeSheet: View {
     EditorialModalCard(
       maxWidth: 400,
       kicker: "PRIVATE SALON DISPATCH",
+      sheetIdentifier: "online.friendChallengeSheet",
       isBarrierDismissDisabled: accountModel.isBarrierDismissDisabled,
       onBarrierDismiss: { accountModel.dismissModal() }
     ) {
@@ -125,7 +126,6 @@ public struct FriendChallengeSheet: View {
     .onDisappear {
       accountModel.stopFriendChallengePolling()
     }
-    .accessibilityIdentifier("online.friendChallengeSheet")
   }
 
   // MARK: - Mode Switcher

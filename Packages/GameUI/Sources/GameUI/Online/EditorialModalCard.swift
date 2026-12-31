@@ -5,6 +5,7 @@ import SwiftUI
 public struct EditorialModalCard<Content: View>: View {
   let maxWidth: CGFloat
   let kicker: String?
+  let sheetIdentifier: String?
   let isBarrierDismissDisabled: Bool
   let onBarrierDismiss: () -> Void
   @ViewBuilder let content: () -> Content
@@ -14,12 +15,14 @@ public struct EditorialModalCard<Content: View>: View {
   public init(
     maxWidth: CGFloat = 420,
     kicker: String? = nil,
+    sheetIdentifier: String? = nil,
     isBarrierDismissDisabled: Bool = false,
     onBarrierDismiss: @escaping () -> Void = {},
     @ViewBuilder content: @escaping () -> Content
   ) {
     self.maxWidth = maxWidth
     self.kicker = kicker
+    self.sheetIdentifier = sheetIdentifier
     self.isBarrierDismissDisabled = isBarrierDismissDisabled
     self.onBarrierDismiss = onBarrierDismiss
     self.content = content
@@ -35,11 +38,19 @@ public struct EditorialModalCard<Content: View>: View {
             onBarrierDismiss()
           }
         }
+        .accessibilityHidden(true)
 
       VStack(spacing: 0) {
-        GazetteMastheadStrip(kicker: kicker)
-          .padding(.horizontal, 16)
-          .padding(.top, 10)
+        if let sheetIdentifier {
+          GazetteMastheadStrip(kicker: kicker)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .accessibilityIdentifier(sheetIdentifier)
+        } else {
+          GazetteMastheadStrip(kicker: kicker)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+        }
 
         content()
       }

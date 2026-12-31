@@ -187,7 +187,7 @@ public struct LeagueView: View {
       ZStack(alignment: .top) {
         VStack(spacing: 0) {
           PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
-            Text("\(model.activeSeasonLabel) LEAGUE")
+            Text("\(model.activeSeasonLabel) ELECTION")
               .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
               .tracking(isCompactSE ? 1.0 : 1.4)
               .foregroundStyle(theme.palette.inkPrimary)
@@ -208,7 +208,7 @@ public struct LeagueView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("league.closeButton")
-            .accessibilityLabel("Close League")
+            .accessibilityLabel("Close Election")
           }
           .zIndex(2)
 

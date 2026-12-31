@@ -24,8 +24,8 @@ final class SurrealpolitikUITests: XCTestCase {
     )
     signInCancel.tap()
 
-    // 1. Home -> Alignment Quiz -> verify all 5 ideologies including Conservative/Reactionary exist -> Back
-    let quizBtn = app.buttons["home.quizButton"]
+    // 1. Home -> Alignment Quiz via Party pill -> verify all 5 ideologies including Conservative/Reactionary exist -> Back
+    let quizBtn = app.buttons["home.partyBadge"]
     XCTAssertTrue(quizBtn.waitForExistence(timeout: 5))
     quizBtn.tap()
 
@@ -96,10 +96,13 @@ final class SurrealpolitikUITests: XCTestCase {
 
     app.buttons["customizer.doneButton"].tap()
 
-    // 3. Start Debate -> open & dismiss Topic Roadmap
-    let startBtn = app.buttons["home.startDebateButton"]
-    XCTAssertTrue(startBtn.waitForExistence(timeout: 3))
-    startBtn.tap()
+    // 3. Open Practice Setup dialog -> Start Debate -> open & dismiss Topic Roadmap
+    let practiceBtn = app.buttons["home.startDebateButton"]
+    XCTAssertTrue(practiceBtn.waitForExistence(timeout: 3))
+    practiceBtn.tap()
+    let startPracticeBtn = app.buttons["practiceSetup.startButton"]
+    XCTAssertTrue(startPracticeBtn.waitForExistence(timeout: 3))
+    startPracticeBtn.tap()
 
     let roadmapBtn = app.buttons["debate.roadmapButton"]
     XCTAssertTrue(roadmapBtn.waitForExistence(timeout: 5))
@@ -190,20 +193,17 @@ final class SurrealpolitikUITests: XCTestCase {
 
     for strategy in strategies {
       let started = Date()
-      let menu = app.buttons["home.strategyMenu"]
-      XCTAssertTrue(menu.waitForExistence(timeout: 5))
-      menu.tap()
+      let practiceBtn = app.buttons["home.startDebateButton"]
+      XCTAssertTrue(practiceBtn.waitForExistence(timeout: 5))
+      practiceBtn.tap()
 
-      let identified = app.buttons["home.strategy.\(strategy.rawValue)"]
-      let item =
-        identified.waitForExistence(timeout: 2) ? identified : app.buttons[strategy.displayName]
-      XCTAssertTrue(item.waitForExistence(timeout: 3), "No menu item for \(strategy.displayName)")
+      let item = app.buttons["home.strategy.\(strategy.rawValue)"]
+      XCTAssertTrue(item.waitForExistence(timeout: 3), "No radio row for \(strategy.displayName)")
       item.tap()
-      XCTAssertTrue(
-        waitForLabel(of: menu, toContain: strategy.displayName),
-        "Strategy menu did not switch to \(strategy.displayName): \(menu.label)")
 
-      app.buttons["home.startDebateButton"].tap()
+      let startPractice = app.buttons["practiceSetup.startButton"]
+      XCTAssertTrue(startPractice.waitForExistence(timeout: 3))
+      startPractice.tap()
       let turns = playToResult(app)
 
       let outcome = app.staticTexts["result.outcomeTitle"]
@@ -278,7 +278,7 @@ final class SurrealpolitikUITests: XCTestCase {
 
   func testAlignmentQuizFullCompletionAndBack() throws {
     let app = launchApp(stage: "home")
-    let quiz = app.buttons["home.quizButton"]
+    let quiz = app.buttons["home.partyBadge"]
     XCTAssertTrue(quiz.waitForExistence(timeout: 5))
     quiz.tap()
 

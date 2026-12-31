@@ -11,7 +11,7 @@ masks, unified tactile broadsheet newsprint finish (`Option A / subtle`), live
 `<TransformConstraint>` tarnished-brass split-pin joint hardware with punched-cardstock shadows,
 12–15 fps stepped cutout stop-motion accents, mirror-safe 1920s newspaper/ransom-note collage FX,
 debate-floor idle gaze & fidget micro-animations, Pass #1 items, and a reusable Looney Tunes cartoon
-face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~1.72 MiB):
+face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~1.68 MiB):
 
 - `candidate/rig_manifest.json` (schema v9), `candidate/apply_broadsheet_finish.py`,
   `candidate/compile_modular_head_v8.py`, and `candidate/compile_vector_face_v9.py` declare and
@@ -100,28 +100,28 @@ face & FX engine inside a single `< 5 MB` file (`candidate.riv`, ~1.72 MiB):
     coattails/capes (`TorsoTailsBackPivot`), hand-inked vector props (`VaudevilleCaneProp` /
     `VaudevilleCaneLayer`, `CampaignGavelProp` / `CampaignGavelLayer`), plus smooth 165ms/95ms
     `PoseLayer` cross-fade transitions across all 15 customizable emotes.
-- `candidate/scene.rml` holds the full compiled RML (15 artboards: `Candidate` host + reusable
-  `LooneyEyesComponent` + `CartoonFXComponent` + 5 v10 Wave 1 ViewModel-bound nested wearable
-  sub-rigs: `BirdcageFX`, `TopHatSteamFX`, `PressCardFX`, `CarnationSquirtFX`, and `BullhornFX` +
-  7 v10 Wave 2 Collage/Riddler nested sub-rig prototypes ready for coordinated catalog wiring:
-  `RansomBowlerProto`, `SandwichBoardProto`, `PorkBarrelProto`, `FlipFlopPinwheelProto`,
-  `PinocchioNoseProto`, `ChainMonocleProto`, and `HypnoSpecsProto`, plus upgraded hollow O-smoke
-  rings on `cigar_smirk`, circular harmonized shoulder-socket overlap tabs, subtle `TorsoPivot`
-  breathing & `V10SecondaryPhysicsLayer` lagged coat-tail/plume/sash follow-through, mirror-safe
-  1920s newspaper/ransom-note collage FX (`V10RansomFXPoseLayer`, `V10RansomFXReactLayer`,
+- `candidate/scene.rml` holds the full compiled shipping RML (8 active artboards: `Candidate` host
+  + reusable `LooneyEyesComponent` + `CartoonFXComponent` + 5 v10 Wave 1 ViewModel-bound nested
+  wearable sub-rigs: `BirdcageFX`, `TopHatSteamFX`, `PressCardFX`, `CarnationSquirtFX`, and
+  `BullhornFX`, plus upgraded hollow O-smoke rings on `cigar_smirk`, circular harmonized
+  shoulder-socket overlap tabs, subtle `TorsoPivot` breathing & `V10SecondaryPhysicsLayer` lagged
+  coat-tail/plume/sash follow-through, mirror-safe 1920s newspaper/ransom-note collage FX &
+  unmirrored `PRESS`/`EXTRA!` clippings (`V10RansomFXPoseLayer`, `V10RansomFXReactLayer`,
   `V10RansomUnmirrorLayer`), `V10PaperFlexShadowLayer`, authored polygon material-protected
   `SlotTint` cutouts across all outfits, hats, hollow-frame glasses, lapels, ascot, hair, and
   legs, 42 disjoint state machine layers on `Candidate` + 5 on `LooneyEyesComponent`, shared 5-bone
   limb chains, waist-up theatrical debate poses, zero-drift Reduce Motion key-poses, 4 RuleSet v6
-  signature reactions, and 15 customizable emotes; `candidate.riv` ~1.72 MiB).
+  signature reactions, and 15 customizable emotes; shipping `candidate.riv` strictly `< 1.80 MB`).
 - `candidate/compile_v10_living_marionette.py` builds the v10 Wave 1 nested wearable sub-rigs,
   circular shoulder-socket tabs, secondary physics layer, and base outfit/fedora polygon
   material-protected tint masks (all 100% idempotent and `0.0000%` Reduce Motion verified).
-- `candidate/compile_v10_wave2_collage.py` builds the v10 Wave 2 paper-flex shadow layer,
+- `candidate/compile_v10_wave2_collage.py` builds the v10 Wave 2A paper-flex shadow layer,
   mirror-safe 1920s newspaper & "Riddler"-style ransom-note collage FX (`? ! ‽ $ %`, torn ballots,
-  `"FLIP!"`, `"SCOOP!"`, `"EXTRA!"`), full material-protected `SlotTint` mask rollout across
-  remaining hats, glasses, lapels, ascot, hair, and legs, and all 7 Wave 2 Collage/Riddler nested
-  sub-rig prototypes (all 100% idempotent and `0.0000%` Reduce Motion verified).
+  `"FLIP!"`, `"SCOOP!"`, `"EXTRA!"`, unmirrored `press_fedora` `"PRESS"` card and hoisted
+  `"EXTRA!"` broadsheet), full material-protected `SlotTint` mask rollout across remaining hats,
+  glasses, lapels, ascot, hair, and legs, and preview-only Wave 2 sub-rig scaffolding gated behind
+  `--include-wave2-protos` (excluded from shipping `candidate.riv`; all 100% idempotent and
+  `0.0000%` Reduce Motion verified).
 - `candidate/assets/` holds the 94 deduplicated Option A broadsheet-finished WebP sprites (including
   `v9_paper_grain.webp`).
 - `candidate/rive.yaml` names the artboard and Studio workspace file binding.

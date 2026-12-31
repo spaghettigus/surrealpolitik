@@ -71,9 +71,9 @@ NEWSPRINT_A = "FFF5E8C6"
 NEWSPRINT_B = "FFEBD6AC"
 NEWSPRINT_C = "FFE4CBA0"
 NEWSPRINT_D = "FFF2E4C4"
-SCRAP_EDGE = "FF4E4235"
-SHADOW_CAST = "5C1C1713"
-SHADOW_FLEX = "361B140E"
+SCRAP_EDGE = "FF2B221B"
+SHADOW_CAST = "8C1A140F"
+SHADOW_FLEX = "641B140E"
 VERMILION = "FFC2362A"
 PRUSSIAN = "FF2B4D7A"
 EMERALD = "FF2E6B58"
@@ -109,6 +109,8 @@ V10_W2_MOUNT_NODES = {
     "V10PaperFlexShadow_Head",
     "V10PaperFlexShadow_Torso",
     "V10RansomFXOverlay",
+    "PressCardMirroredPatch",
+    "GazetteExtraTextFace",
 }
 
 # Restored on strip_v10_wave2_blocks so double-compile is 100% byte-identical!
@@ -294,14 +296,15 @@ def _make_ransom_scrap_node(
     glyph_col: str,
     ids,
     seed: int = 0,
-    hw: float = 17.5,
-    hh: float = 20.5,
+    hw: float = 19.0,
+    hh: float = 22.0,
     ribbon_word: str | None = None,
     ballot: bool = False,
+    reverse_ink: bool = False,
 ) -> tuple[ET.Element, str]:
-    """Creates a tactile 1920s ransom-note cutout tile with an inner `TextFace` child node so
-    `V10RansomUnmirrorLayer` can counter-flip `scaleX = -1` when `mirrored == true`, guaranteeing
-    100% left-to-right legible typography on BOTH left & right debate seats!"""
+    """Creates a tactile 1920s ransom-note cutout tile scaled for 220pt mobile readability on bright
+    Fine Cotton Broadsheet AND dark stages, with an inner `TextFace` child node so
+    `V10RansomUnmirrorLayer` counter-flips `scaleX = -1` when `mirrored == true`!"""
     nd = ET.SubElement(
         parent,
         "Node",
@@ -311,27 +314,31 @@ def _make_ransom_scrap_node(
     face_id = face_nd.get("id")
     assert face_id
     outer = _jagged_rect_pts(hw, hh, seed=seed)
-    # Author BACK -> FRONT then reverse!
-    make_poly_shape(face_nd, f"{name}_Shd", outer, ids, x=2.4, y=3.0, fill=SHADOW_CAST, stroke=None)
-    rim = [(px * 1.11, py * 1.11) for (px, py) in outer]
-    make_poly_shape(face_nd, f"{name}_Rim", rim, ids, fill=PAPER_RIM, stroke=SCRAP_EDGE, stroke_w=0.95)
-    make_poly_shape(face_nd, f"{name}_Paper", outer, ids, fill=paper_col, stroke=INK, stroke_w=1.45)
-    # Two subtle broadsheet newsprint column rules
-    for row_i, ry in enumerate((-hh * 0.42, hh * 0.42)):
-        make_poly_shape(face_nd, f"{name}_Rule{row_i}", [(-hw * 0.70, ry), (hw * 0.70, ry)], ids, closed=False, stroke=INK_SOFT, stroke_w=0.75, opacity=0.30)
-    if ballot:
-        make_rect_shape(face_nd, f"{name}_Box", 11.5, 11.5, ids, x=-hw * 0.34, y=-1.5, fill=PAPER_CREAM, stroke=INK, stroke_w=1.5)
-        if seed % 2 == 0:
-            make_poly_shape(face_nd, f"{name}_X1", [(-hw * 0.34 - 4.0, -5.5), (-hw * 0.34 + 4.2, 2.5)], ids, closed=False, stroke=VERMILION, stroke_w=2.4)
-            make_poly_shape(face_nd, f"{name}_X2", [(-hw * 0.34 + 4.2, -5.5), (-hw * 0.34 - 4.0, 2.5)], ids, closed=False, stroke=VERMILION, stroke_w=2.4)
-        for bi, by in enumerate((-6.5, -0.5, 5.5)):
-            make_rect_shape(face_nd, f"{name}_BLine{bi}", hw * 0.74, 2.2, ids, x=hw * 0.28, y=by, fill=INK_SOFT)
-        make_rect_shape(face_nd, f"{name}_BHead", hw * 1.48, 4.2, ids, x=0.0, y=-hh * 0.62, fill=PRUSSIAN if seed % 2 == 0 else VERMILION)
-    elif ribbon_word:
-        make_rect_shape(face_nd, f"{name}_BannerBar", hw * 1.84, hh * 1.44, ids, x=0.0, y=0.0, fill=glyph_col, stroke=INK, stroke_w=1.4)
-        _draw_mini_word(face_nd, f"{name}_Txt", ribbon_word, 0.0, 0.0, letter_w=7.6, letter_h=11.8, col=PAPER_RIM, ids=ids, stroke_w=2.3)
+    # Author BACK -> FRONT then reverse! Bold dark-ink scissor border + crisp cast shadow for bright paper stages!
+    make_poly_shape(face_nd, f"{name}_Shd", outer, ids, x=3.8, y=4.6, fill=SHADOW_CAST, stroke=None)
+    rim = [(px * 1.14, py * 1.14) for (px, py) in outer]
+    make_poly_shape(face_nd, f"{name}_Rim", rim, ids, fill=PAPER_RIM, stroke=INK, stroke_w=2.4)
+    tile_fill = INK if reverse_ink else paper_col
+    make_poly_shape(face_nd, f"{name}_Paper", outer, ids, fill=tile_fill, stroke=INK, stroke_w=2.2)
+    # Mismatched broadsheet woodblock border rules
+    if not reverse_ink:
+        for row_i, ry in enumerate((-hh * 0.44, hh * 0.44)):
+            make_poly_shape(face_nd, f"{name}_Rule{row_i}", [(-hw * 0.72, ry), (hw * 0.72, ry)], ids, closed=False, stroke=INK_SOFT, stroke_w=1.0, opacity=0.38)
     else:
-        _draw_woodblock_glyph(face_nd, f"{name}_Glyph", glyph, glyph_col, ids, scale=1.0)
+        make_rect_shape(face_nd, f"{name}_RevFrame", hw * 1.70, hh * 1.68, ids, x=0.0, y=0.0, fill=None, stroke=BRASS_HI, stroke_w=1.15)
+    if ballot:
+        make_rect_shape(face_nd, f"{name}_Box", 13.0, 13.0, ids, x=-hw * 0.34, y=-1.0, fill=PAPER_CREAM, stroke=INK, stroke_w=2.0)
+        if seed % 2 == 0:
+            make_poly_shape(face_nd, f"{name}_X1", [(-hw * 0.34 - 4.6, -5.8), (-hw * 0.34 + 4.8, 3.2)], ids, closed=False, stroke=VERMILION, stroke_w=2.8)
+            make_poly_shape(face_nd, f"{name}_X2", [(-hw * 0.34 + 4.8, -5.8), (-hw * 0.34 - 4.6, 3.2)], ids, closed=False, stroke=VERMILION, stroke_w=2.8)
+        for bi, by in enumerate((-6.8, -0.5, 5.8)):
+            make_rect_shape(face_nd, f"{name}_BLine{bi}", hw * 0.74, 2.5, ids, x=hw * 0.28, y=by, fill=INK)
+        make_rect_shape(face_nd, f"{name}_BHead", hw * 1.54, 4.8, ids, x=0.0, y=-hh * 0.62, fill=PRUSSIAN if seed % 2 == 0 else VERMILION)
+    elif ribbon_word:
+        make_rect_shape(face_nd, f"{name}_BannerBar", hw * 1.88, hh * 1.48, ids, x=0.0, y=0.0, fill=glyph_col, stroke=INK, stroke_w=2.0)
+        _draw_mini_word(face_nd, f"{name}_Txt", ribbon_word, 0.0, 0.0, letter_w=8.4, letter_h=13.2, col=PAPER_RIM, ids=ids, stroke_w=2.8)
+    else:
+        _draw_woodblock_glyph(face_nd, f"{name}_Glyph", glyph, glyph_col, ids, scale=1.12)
     _reverse_visual_children(face_nd)
     return nd, face_id
 
@@ -394,27 +401,27 @@ def _build_paper_flex_shadow_layer(
 
     pf_rest = make_pf(
         "v10_pflex_rest", 6, "oneShot",
-        [(0, 4.5, "hold", None)], [(0, 6.0, "hold", None)], [(0, 0.16, "hold", None)],
-        [(0, 5.5, "hold", None)], [(0, 7.0, "hold", None)], [(0, 0.14, "hold", None)],
+        [(0, 5.5, "hold", None)], [(0, 7.0, "hold", None)], [(0, 0.24, "hold", None)],
+        [(0, 6.5, "hold", None)], [(0, 8.0, "hold", None)], [(0, 0.22, "hold", None)],
     )
-    # Shocked recoil: sharp 12-15 fps stepped diagonal paper-flex cast shadow pull-off!
+    # Shocked recoil: sharp 12-15 fps stepped diagonal paper-flex cast shadow pull-off (crisp on bright paper!)
     pf_shock = make_pf(
         "v10_pflex_shocked", 48, "loop",
-        [(0, 14.5, "hold", None), (6, 14.5, "cubic", (0.05, 0, 0.15, 1)), (24, 10.0, "cubic", (0.2, 0, 0.4, 1)), (48, 14.5, "linear", None)],
-        [(0, 16.0, "hold", None), (6, 16.0, "cubic", (0.05, 0, 0.15, 1)), (24, 11.5, "cubic", (0.2, 0, 0.4, 1)), (48, 16.0, "linear", None)],
-        [(0, 0.30, "hold", None)],
-        [(0, 13.0, "hold", None), (6, 13.0, "cubic", (0.05, 0, 0.15, 1)), (24, 9.5, "cubic", (0.2, 0, 0.4, 1)), (48, 13.0, "linear", None)],
-        [(0, 14.5, "hold", None)], [(0, 0.26, "hold", None)],
+        [(0, 17.5, "hold", None), (6, 17.5, "cubic", (0.05, 0, 0.15, 1)), (24, 12.0, "cubic", (0.2, 0, 0.4, 1)), (48, 17.5, "linear", None)],
+        [(0, 19.0, "hold", None), (6, 19.0, "cubic", (0.05, 0, 0.15, 1)), (24, 13.5, "cubic", (0.2, 0, 0.4, 1)), (48, 19.0, "linear", None)],
+        [(0, 0.44, "hold", None)],
+        [(0, 15.5, "hold", None), (6, 15.5, "cubic", (0.05, 0, 0.15, 1)), (24, 11.0, "cubic", (0.2, 0, 0.4, 1)), (48, 15.5, "linear", None)],
+        [(0, 17.0, "hold", None)], [(0, 0.40, "hold", None)],
     )
     # Victorious / dancing swing: lively diagonal shadow lift off the toy-theater flat!
     pf_swing = make_pf(
         "v10_pflex_swing", 48, "loop",
-        [(0, 11.5, "cubic", (0.08, 0, 0.20, 1)), (24, 5.5, "cubic", (0.08, 0, 0.20, 1)), (48, 11.5, "linear", None)],
-        [(0, 14.0, "cubic", (0.08, 0, 0.20, 1)), (24, 8.0, "cubic", (0.08, 0, 0.20, 1)), (48, 14.0, "linear", None)],
-        [(0, 0.27, "hold", None)],
-        [(0, 10.5, "cubic", (0.08, 0, 0.20, 1)), (24, 6.0, "cubic", (0.08, 0, 0.20, 1)), (48, 10.5, "linear", None)],
-        [(0, 12.5, "cubic", (0.08, 0, 0.20, 1)), (24, 8.5, "cubic", (0.08, 0, 0.20, 1)), (48, 12.5, "linear", None)],
-        [(0, 0.23, "hold", None)],
+        [(0, 14.0, "cubic", (0.08, 0, 0.20, 1)), (24, 7.0, "cubic", (0.08, 0, 0.20, 1)), (48, 14.0, "linear", None)],
+        [(0, 16.5, "cubic", (0.08, 0, 0.20, 1)), (24, 9.5, "cubic", (0.08, 0, 0.20, 1)), (48, 16.5, "linear", None)],
+        [(0, 0.38, "hold", None)],
+        [(0, 13.0, "cubic", (0.08, 0, 0.20, 1)), (24, 7.5, "cubic", (0.08, 0, 0.20, 1)), (48, 13.0, "linear", None)],
+        [(0, 15.0, "cubic", (0.08, 0, 0.20, 1)), (24, 10.0, "cubic", (0.08, 0, 0.20, 1)), (48, 15.0, "linear", None)],
+        [(0, 0.34, "hold", None)],
     )
 
     st_pf_r = ET.SubElement(pflex_layer, "AnimationState", {"x": "180", "y": "0", "animationId": pf_rest.get("id"), "id": ids.next()})
@@ -467,73 +474,111 @@ def _build_mirror_safe_ransom_fx(
 
     face_ids_to_unmirror: list[str] = []
 
-    # Group 1: Speaking spiraling rhetoric clippings (`?`, `!`, `$`, `%`) positioned in front of speaker (-x)
-    g_speak = ET.SubElement(overlay, "Node", {"x": "-106.0", "y": "44.0", "opacity": "0.0", "name": "RansomGrp_Speak", "id": ids.next()})
+    # Group 1: Speaking spiraling rhetoric clippings (`?`, `!`, `$`, `%`) ~1.4x mobile-scale punch!
+    g_speak = ET.SubElement(overlay, "Node", {"x": "-112.0", "y": "42.0", "opacity": "0.0", "name": "RansomGrp_Speak", "id": ids.next()})
     g_speak_id = g_speak.get("id")
     speak_nodes: list[tuple[str, float, float, float]] = []
-    for idx_s, (nm, gl, bx, by, rot, sc, pcol, gcol, sd) in enumerate((
-        ("RansomSpk_Q", "?", -38.0, -34.0, -0.22, 0.78, NEWSPRINT_A, INK, 1),
-        ("RansomSpk_E", "!", -54.0, 4.0, 0.16, 0.76, NEWSPRINT_B, VERMILION, 2),
-        ("RansomSpk_D", "$", -38.0, 40.0, -0.14, 0.74, NEWSPRINT_C, EMERALD, 3),
-        ("RansomSpk_P", "%", -76.0, -14.0, 0.24, 0.68, NEWSPRINT_D, PRUSSIAN, 4),
+    for idx_s, (nm, gl, bx, by, rot, sc, pcol, gcol, sd, rev) in enumerate((
+        ("RansomSpk_Q", "?", -42.0, -48.0, -0.24, 1.12, NEWSPRINT_A, PAPER_RIM, 1, True),
+        ("RansomSpk_E", "!", -64.0, 6.0, 0.19, 1.10, NEWSPRINT_B, VERMILION, 2, False),
+        ("RansomSpk_D", "$", -42.0, 56.0, -0.17, 1.06, NEWSPRINT_C, EMERALD, 3, False),
+        ("RansomSpk_P", "%", -96.0, -20.0, 0.26, 0.98, NEWSPRINT_D, BRASS_HI, 4, True),
     )):
-        nd, fid = _make_ransom_scrap_node(g_speak, nm, gl, x=bx, y=by, rotation=rot, scale=sc, paper_col=pcol, glyph_col=gcol, ids=ids, seed=sd)
+        nd, fid = _make_ransom_scrap_node(g_speak, nm, gl, x=bx, y=by, rotation=rot, scale=sc, paper_col=pcol, glyph_col=gcol, ids=ids, seed=sd, reverse_ink=rev)
         face_ids_to_unmirror.append(fid)
         speak_nodes.append((nd.get("id"), bx, by, rot))  # type: ignore[arg-type]
 
-    # Group 2: Deadlock swirling `? ! ‽` riddle-collage burst lifted cleanly ABOVE hat crown (y: -136..-156)!
+    # Group 2: Deadlock swirling `? ! ‽` riddle-collage burst (~1.4x scale, lifted cleanly ABOVE hat crown!)
     g_dlk = ET.SubElement(overlay, "Node", {"x": "0.0", "y": "0.0", "opacity": "0.0", "name": "RansomGrp_Deadlock", "id": ids.next()})
     g_dlk_id = g_dlk.get("id")
     dlk_nodes: list[tuple[str, float, float, float]] = []
-    for nm, gl, bx, by, rot, sc, pcol, gcol, sd in (
-        ("RansomDlk_I", "‽", -76.0, -138.0, -0.20, 0.88, NEWSPRINT_A, INK, 5),
-        ("RansomDlk_Q", "?", 0.0, -158.0, 0.12, 0.86, NEWSPRINT_C, PRUSSIAN, 6),
-        ("RansomDlk_E", "!", 76.0, -136.0, 0.22, 0.84, NEWSPRINT_B, VERMILION, 7),
+    for nm, gl, bx, by, rot, sc, pcol, gcol, sd, rev in (
+        ("RansomDlk_I", "‽", -92.0, -148.0, -0.22, 1.24, NEWSPRINT_A, PAPER_RIM, 5, True),
+        ("RansomDlk_Q", "?", 0.0, -172.0, 0.14, 1.22, NEWSPRINT_C, PRUSSIAN, 6, False),
+        ("RansomDlk_E", "!", 92.0, -146.0, 0.24, 1.20, NEWSPRINT_B, VERMILION, 7, False),
     ):
-        nd, fid = _make_ransom_scrap_node(g_dlk, nm, gl, x=bx, y=by, rotation=rot, scale=sc, paper_col=pcol, glyph_col=gcol, ids=ids, seed=sd)
+        nd, fid = _make_ransom_scrap_node(g_dlk, nm, gl, x=bx, y=by, rotation=rot, scale=sc, paper_col=pcol, glyph_col=gcol, ids=ids, seed=sd, reverse_ink=rev)
         face_ids_to_unmirror.append(fid)
         dlk_nodes.append((nd.get("id"), bx, by, rot))  # type: ignore[arg-type]
 
-    # Group 3: Conviction Clash exploding `? ! ‽ %` riddle-collage burst cleanly ABOVE clash starburst!
-    g_clash = ET.SubElement(overlay, "Node", {"x": "0.0", "y": "-126.0", "opacity": "0.0", "name": "RansomGrp_Clash", "id": ids.next()})
+    # Group 3: Conviction Clash exploding `? ! ‽ %` riddle-collage burst (~1.4x scale cleanly inside 680px frame!)
+    g_clash = ET.SubElement(overlay, "Node", {"x": "0.0", "y": "-134.0", "opacity": "0.0", "name": "RansomGrp_Clash", "id": ids.next()})
     g_clash_id = g_clash.get("id")
     clash_nodes: list[tuple[str, float, float, float]] = []
-    for nm, gl, bx, by, rot, sc, pcol, gcol, sd in (
-        ("RansomClash_I", "‽", -96.0, -48.0, -0.24, 0.90, NEWSPRINT_A, INK, 8),
-        ("RansomClash_Q", "?", 96.0, -46.0, 0.22, 0.88, NEWSPRINT_B, VERMILION, 9),
-        ("RansomClash_E", "!", -54.0, -82.0, 0.14, 0.80, NEWSPRINT_D, PRUSSIAN, 10),
-        ("RansomClash_P", "%", 54.0, -80.0, -0.16, 0.78, NEWSPRINT_C, EMERALD, 11),
+    for nm, gl, bx, by, rot, sc, pcol, gcol, sd, rev in (
+        ("RansomClash_I", "‽", -92.0, -54.0, -0.26, 1.24, NEWSPRINT_A, PAPER_RIM, 8, True),
+        ("RansomClash_Q", "?", 92.0, -52.0, 0.24, 1.22, NEWSPRINT_B, VERMILION, 9, False),
+        ("RansomClash_E", "!", -48.0, -100.0, 0.16, 1.14, NEWSPRINT_D, PRUSSIAN, 10, False),
+        ("RansomClash_P", "%", 48.0, -98.0, -0.18, 1.12, NEWSPRINT_C, BRASS_HI, 11, True),
     ):
-        nd, fid = _make_ransom_scrap_node(g_clash, nm, gl, x=bx, y=by, rotation=rot, scale=sc, paper_col=pcol, glyph_col=gcol, ids=ids, seed=sd)
+        nd, fid = _make_ransom_scrap_node(g_clash, nm, gl, x=bx, y=by, rotation=rot, scale=sc, paper_col=pcol, glyph_col=gcol, ids=ids, seed=sd, reverse_ink=rev)
         face_ids_to_unmirror.append(fid)
         clash_nodes.append((nd.get("id"), bx, by, rot))  # type: ignore[arg-type]
 
-    # Group 4: Flip-Flop torn ballot slips + `"FLIP!"` & `"SCOOP!"` broadsheet clippings (cleanly clear of hat!)
-    g_ff = ET.SubElement(overlay, "Node", {"x": "0.0", "y": "-146.0", "opacity": "0.0", "name": "RansomGrp_FlipFlop", "id": ids.next()})
+    # Group 4: Flip-Flop torn ballot slips + bold ~1.4x `"FLIP!"` & `"SCOOP!"` broadsheet clippings!
+    g_ff = ET.SubElement(overlay, "Node", {"x": "0.0", "y": "-154.0", "opacity": "0.0", "name": "RansomGrp_FlipFlop", "id": ids.next()})
     g_ff_id = g_ff.get("id")
     ff_items: list[tuple[str, float, float, float, float, float, float]] = []
     for nm, x0, x1, y0, y1, r0, r1, pcol, gcol, sd, hw, hh, rword, is_bal in (
-        ("FFBallotL", -72.0, -118.0, -10.0, 20.0, -0.12, -0.48, NEWSPRINT_A, INK, 12, 22.0, 16.5, None, True),
-        ("FFBallotR", 72.0, 118.0, -8.0, 22.0, 0.12, 0.46, NEWSPRINT_B, INK, 13, 22.0, 16.5, None, True),
-        ("FFFlipScrap", -48.0, -82.0, -32.0, -56.0, -0.06, -0.20, NEWSPRINT_D, VERMILION, 14, 30.0, 13.5, "FLIP!", False),
-        ("FFScoopScrap", 50.0, 86.0, -30.0, -54.0, 0.06, 0.18, NEWSPRINT_C, PRUSSIAN, 15, 35.0, 13.5, "SCOOP!", False),
+        ("FFBallotL", -84.0, -138.0, -8.0, 26.0, -0.12, -0.46, NEWSPRINT_A, INK, 12, 24.0, 18.0, None, True),
+        ("FFBallotR", 84.0, 138.0, -6.0, 28.0, 0.12, 0.44, NEWSPRINT_B, INK, 13, 24.0, 18.0, None, True),
+        ("FFFlipScrap", -54.0, -96.0, -38.0, -66.0, -0.08, -0.22, NEWSPRINT_D, VERMILION, 14, 34.0, 15.5, "FLIP!", False),
+        ("FFScoopScrap", 58.0, 102.0, -36.0, -64.0, 0.08, 0.20, NEWSPRINT_C, PRUSSIAN, 15, 40.0, 15.5, "SCOOP!", False),
     ):
-        nd, fid = _make_ransom_scrap_node(g_ff, nm, "", x=x1, y=y1, rotation=r1, scale=0.86, paper_col=pcol, glyph_col=gcol, ids=ids, seed=sd, hw=hw, hh=hh, ribbon_word=rword, ballot=is_bal)
+        nd, fid = _make_ransom_scrap_node(g_ff, nm, "", x=x1, y=y1, rotation=r1, scale=1.18, paper_col=pcol, glyph_col=gcol, ids=ids, seed=sd, hw=hw, hh=hh, ribbon_word=rword, ballot=is_bal)
         face_ids_to_unmirror.append(fid)
         ff_items.append((nd.get("id"), x0, x1, y0, y1, r0, r1))  # type: ignore[arg-type]
 
-    # Group 5: Poll Sweep bold `"EXTRA!"` headline banner + `%` & `!` scraps (left flank + high crown arc clear of newspaper!)
-    g_sw = ET.SubElement(overlay, "Node", {"x": "0.0", "y": "-32.0", "opacity": "0.0", "name": "RansomGrp_Sweep", "id": ids.next()})
+    # Group 5: Poll Sweep bold ~1.4x `"EXTRA!"` headline banner + `%` & `!` scraps!
+    g_sw = ET.SubElement(overlay, "Node", {"x": "0.0", "y": "-34.0", "opacity": "0.0", "name": "RansomGrp_Sweep", "id": ids.next()})
     g_sw_id = g_sw.get("id")
     sw_items: list[tuple[str, float, float, float, float, float, float]] = []
-    for nm, gl, x0, x1, y0, y1, r0, r1, pcol, gcol, sd, hw, hh, rword in (
-        ("SweepExtraBanner", "", -68.0, -108.0, -60.0, -96.0, -0.06, -0.15, NEWSPRINT_A, VERMILION, 16, 38.0, 14.5, "EXTRA!"),
-        ("SweepRansomPct", "%", -104.0, -158.0, -10.0, -24.0, -0.08, -0.28, NEWSPRINT_B, EMERALD, 17, 17.5, 20.5, None),
-        ("SweepRansomBang", "!", 4.0, 22.0, -70.0, -112.0, 0.04, 0.20, NEWSPRINT_D, VERMILION, 18, 17.5, 20.5, None),
+    for nm, gl, x0, x1, y0, y1, r0, r1, pcol, gcol, sd, hw, hh, rword, rev in (
+        ("SweepExtraBanner", "", -76.0, -124.0, -66.0, -108.0, -0.07, -0.16, NEWSPRINT_A, VERMILION, 16, 42.0, 16.5, "EXTRA!", False),
+        ("SweepRansomPct", "%", -114.0, -172.0, -10.0, -24.0, -0.08, -0.28, NEWSPRINT_B, BRASS_HI, 17, 19.0, 22.0, None, True),
+        ("SweepRansomBang", "!", 4.0, 24.0, -78.0, -126.0, 0.04, 0.22, NEWSPRINT_D, VERMILION, 18, 19.0, 22.0, None, False),
     ):
-        nd, fid = _make_ransom_scrap_node(g_sw, nm, gl, x=x1, y=y1, rotation=r1, scale=0.92 if rword else 0.82, paper_col=pcol, glyph_col=gcol, ids=ids, seed=sd, hw=hw, hh=hh, ribbon_word=rword)
+        nd, fid = _make_ransom_scrap_node(g_sw, nm, gl, x=x1, y=y1, rotation=r1, scale=1.24 if rword else 1.14, paper_col=pcol, glyph_col=gcol, ids=ids, seed=sd, hw=hw, hh=hh, ribbon_word=rword, reverse_ink=rev)
         face_ids_to_unmirror.append(fid)
         sw_items.append((nd.get("id"), x0, x1, y0, y1, r0, r1))  # type: ignore[arg-type]
+
+    # --- Upgrade Boar's hoisted ExtraGazetteProp (2E) from a plain yellow bar into a crisp mirror-safe `"EXTRA!"` front-page broadsheet! ---
+    gazette_prop = find_by_name(candidate_ab, "Node", "ExtraGazetteProp")
+    for ch in list(gazette_prop):
+        if ch.tag == "Shape" and ch.get("name") == "GazetteExtraStripe":
+            gazette_prop.remove(ch)
+    gz_face = ET.Element("Node", {"x": "-1.0", "y": "-111.0", "rotation": "-0.05", "scaleX": "1.0", "scaleY": "1.0", "name": "GazetteExtraTextFace", "id": ids.next()})
+    gz_face_id = gz_face.get("id")
+    assert gz_face_id
+    # Bold ivory woodblock "EXTRA!" inside the crimson masthead banner + miniature top-hat caricature silhouette in the photo box!
+    _draw_mini_word(gz_face, "GzExtraWord", "EXTRA!", 0.0, 0.0, letter_w=7.8, letter_h=14.6, col=PAPER_RIM, ids=ids, stroke_w=2.8)
+    # Miniature broadsheet front-page caricature bust & hat inside GazettePhotoBox (relative to (-1, -111) -> photo center (-17, +54))
+    make_poly_shape(gz_face, "GzCaricBrim", [(-29.0, 44.0), (-5.0, 44.0), (-6.5, 47.0), (-27.5, 47.0)], ids, fill=INK)
+    make_poly_shape(gz_face, "GzCaricCrown", [(-24.0, 35.0), (-10.0, 35.0), (-11.0, 44.5), (-23.0, 44.5)], ids, fill=INK)
+    make_ellipse_shape(gz_face, "GzCaricHead", 13.0, 14.0, ids, x=-17.0, y=54.5, fill=NEWSPRINT_A, stroke=INK, stroke_w=1.8)
+    make_poly_shape(gz_face, "GzCaricBust", [(-27.0, 68.0), (-23.0, 60.5), (-11.0, 60.5), (-7.0, 68.0)], ids, fill=PRUSSIAN, stroke=INK, stroke_w=1.6)
+    _reverse_visual_children(gz_face)
+    # Insert right in front of GazetteBanner (index 2 after GazetteStarL/R)
+    gazette_prop.insert(2, gz_face)
+    face_ids_to_unmirror.append(gz_face_id)
+
+    # --- Unmirror `Hat_press_fedora`'s tucked `"PRESS"` card when `mirrored == true` (zero backwards `"SSERP"`!) ---
+    press_hat = find_by_name(candidate_ab, "Node", "Hat_press_fedora")
+    press_patch = ET.Element("Node", {"x": "0.0", "y": "0.0", "opacity": "0.0", "name": "PressCardMirroredPatch", "id": ids.next()})
+    press_patch_id = press_patch.get("id")
+    assert press_patch_id
+    # Exact quadrilateral covering the tucked cream card in `pass1_press_fedora.webp` (behind crimson band!)
+    card_quad = [(-79.5, -28.0), (-38.0, -40.5), (-20.0, 12.0), (-67.0, 8.0)]
+    make_poly_shape(press_patch, "PressPatchBg", card_quad, ids, fill="FFEDE0C0", stroke="FF261E18", stroke_w=1.9)
+    # Subtle warm gouache crease along bottom-left matching `pass1_press_fedora.webp` shading
+    make_poly_shape(press_patch, "PressPatchShade", [(-68.0, 7.0), (-21.5, 11.0), (-26.0, -2.0), (-71.5, -5.0)], ids, fill="38B89E72", stroke=None)
+    # Crisp 1920s woodblock `"PRESS"` counter-flipped (`scaleX = -1.0`, `rotation = -0.289`) so mirrored screen reads L->R!
+    press_txt = ET.SubElement(press_patch, "Node", {"x": "-54.5", "y": "-20.5", "rotation": "-0.289", "scaleX": "-1.0", "scaleY": "1.0", "name": "PressPatchText", "id": ids.next()})
+    _draw_mini_word(press_txt, "PressCardWord", "PRESS", 0.0, 0.0, letter_w=5.1, letter_h=10.4, col="FF221812", ids=ids, stroke_w=2.15)
+    _reverse_visual_children(press_patch)
+    # Insert right BEFORE `HatImg_press_fedora` (and AFTER `PressCardFXMount` / `SlotTint_hat_MatMask_*`) so it stays archival cream!
+    img_indices = [i for i, ch in enumerate(list(press_hat)) if ch.tag == "Image"]
+    press_hat.insert(img_indices[0] if img_indices else len(list(press_hat)), press_patch)
 
     sm = candidate_ab.find("StateMachine")
     assert sm is not None
@@ -641,7 +686,7 @@ def _build_mirror_safe_ransom_fx(
         make_vm_cond(tr, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
         make_transition(st_t, st_rr_off.get("id"), ids, duration=0, exit_time=100)
 
-    # --- Layer 3: V10RansomUnmirrorLayer (counter-flips every tile's `TextFace` scaleX when mirrored == true!) ---
+    # --- Layer 3: V10RansomUnmirrorLayer (counter-flips every tile's `TextFace` scaleX & swaps `PressCardMirroredPatch` when mirrored == true!) ---
     cand_mir_prop = find_by_name(cand_vm, "ViewModelPropertyBoolean", "mirrored").get("id")
     assert cand_mir_prop
     u_norm = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "v10_rfx_unmirror_off", "id": ids.next()})
@@ -649,6 +694,8 @@ def _build_mirror_safe_ransom_fx(
     for fid in face_ids_to_unmirror:
         add_double_track(u_norm, fid, 16, [(0, 1.0, "hold", None)], ids)
         add_double_track(u_flip, fid, 16, [(0, -1.0, "hold", None)], ids)
+    add_double_track(u_norm, press_patch_id, 18, [(0, 0.0, "hold", None)], ids)
+    add_double_track(u_flip, press_patch_id, 18, [(0, 1.0, "hold", None)], ids)
 
     ul = ET.SubElement(sm, "StateMachineLayer", {"name": "V10RansomUnmirrorLayer", "id": ids.next()})
     u_entry = ET.SubElement(ul, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
@@ -1506,6 +1553,7 @@ def apply_v10_wave2_collage(
     make_transition,
     make_vm_cond,
     add_double_track,
+    include_wave2_protos: bool = False,
 ) -> None:
     del find_parent
     cand_vm_id = cand_vm.get("id")
@@ -1523,7 +1571,7 @@ def apply_v10_wave2_collage(
         ids, find_by_name, make_transition, make_vm_cond, add_double_track,
     )
 
-    # 2. Mirror-Safe 1920s Newspaper & "Riddler"-Style Ransom-Note Collage FX
+    # 2. Mirror-Safe 1920s Newspaper & "Riddler"-Style Ransom-Note Collage FX (+ Press Fedora & Extra Gazette unmirroring)
     _build_mirror_safe_ransom_fx(
         candidate_ab, cand_vm, cand_vm_id, cand_pose_prop, cand_rm_prop, pose_value_ids,
         ids, find_by_name, make_transition, make_vm_cond, add_double_track,
@@ -1532,11 +1580,13 @@ def apply_v10_wave2_collage(
     # 3. Full Material-Protected `SlotTint` Rollout across ALL remaining Hats, Glasses, Lapels, Hair & Legs
     _roll_out_material_protected_tints(candidate_ab, cand_vm, cand_vm_id, ids, find_by_name)
 
-    # 4. 7 Wave 2 Collage / Riddler Nested Sub-Rig Prototypes (ready for coordinated Wave 2 Catalog PR!)
-    _build_ransom_bowler_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, paper_asset_id, ids, make_transition, make_vm_cond, add_double_track)
-    _build_sandwich_board_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, paper_asset_id, ids, make_transition, make_vm_cond, add_double_track)
-    _build_pork_barrel_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, paper_asset_id, ids, make_transition, make_vm_cond, add_double_track)
-    _build_flipflop_pinwheel_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
-    _build_pinocchio_nose_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
-    _build_chain_monocle_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
-    _build_hypno_specs_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
+    # 4. Optional preview-only Wave 2 prototype artboards (stripped from shipping candidate.riv by default so
+    #    shipping candidate.riv stays < 1.80 MB with zero dead artboards until the Hybrid Gouache Catalog PR!)
+    if include_wave2_protos:
+        _build_ransom_bowler_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, paper_asset_id, ids, make_transition, make_vm_cond, add_double_track)
+        _build_sandwich_board_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, paper_asset_id, ids, make_transition, make_vm_cond, add_double_track)
+        _build_pork_barrel_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, paper_asset_id, ids, make_transition, make_vm_cond, add_double_track)
+        _build_flipflop_pinwheel_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
+        _build_pinocchio_nose_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
+        _build_chain_monocle_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
+        _build_hypno_specs_proto(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)

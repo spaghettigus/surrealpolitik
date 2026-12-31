@@ -1351,9 +1351,9 @@ def build_vector_mouth_rig(
         if mid not in ("octopus_tentacles", "cigar_smirk"):
             rest_teeth_ids.append(body.get("id"))  # type: ignore[arg-type]
 
-        # 0. ANTIQUE BRASS JAW-HINGE BRAD (pins the hinged lower paper cutout jaw at right cheek x=+26.5!)
+        # 0. ANTIQUE BRASS JAW-HINGE BRAD (pins the hinged lower paper cutout jaw back on the lower cheek/jaw hinge at x=+38.5, y=+4.0, clear of lips & teeth!)
         if mid != "octopus_tentacles":
-            make_brass_brad(body, f"JawPin_{mid}", ids, diameter=9.8, x=26.5, y=1.5, rotation=-0.28)
+            make_brass_brad(body, f"JawPin_{mid}", ids, diameter=9.2, x=38.5, y=4.0, rotation=-0.28)
 
         # 1. FRONT PROPS (Cigar + Cutout Billowing Smoke Puffs, Gold Sparkle, Lush Octopus Tentacles)
         if mid == "cigar_smirk":
@@ -1458,55 +1458,57 @@ def build_vector_mouth_rig(
         elif mid == "octopus_tentacles":
             make_ellipse_shape(body, "OctoMouthRim", 17.0, 13.0, ids, y=5.0, fill=None, stroke=INK, stroke_w=1.9)
 
-        # 3. HINGED TERRY-GILLIAM LOWER JAW CUTOUT FLAP (pivots directly around the brass brad at x=+26.5!)
+        # 3. HINGED TERRY-GILLIAM LOWER JAW CUTOUT FLAP (pivots directly around the brass cheek brad at x=+38.5, y=+4.0!)
         if mid == "octopus_tentacles":
             lower_jaw = ET.SubElement(body, "Node", {"x": "0.0", "y": "2.0", "rotation": "0.0", "name": f"V9LowerJaw_{mid}", "id": ids.next()})
             jaw_octo_ids.append(lower_jaw.get("id"))  # type: ignore[arg-type]
             make_poly_shape(lower_jaw, "OctoLowerLip", [(-9.5, 6.5), (0.0, 11.5), (9.5, 6.5)], ids, closed=False, stroke=INK, stroke_w=2.0)
         else:
-            HINGE_X = 26.5
-            lower_jaw = ET.SubElement(body, "Node", {"x": f"{HINGE_X:.1f}", "y": "1.5", "rotation": "0.0", "name": f"V9LowerJaw_{mid}", "id": ids.next()})
+            HINGE_X = 38.5
+            HINGE_Y = 4.0
+            DY_SHIFT = 1.5 - HINGE_Y  # Preserves exact resting vertical alignment of teeth & chin!
+            lower_jaw = ET.SubElement(body, "Node", {"x": f"{HINGE_X:.1f}", "y": f"{HINGE_Y:.1f}", "rotation": "0.0", "name": f"V9LowerJaw_{mid}", "id": ids.next()})
             jaw_hinge_ids.append(lower_jaw.get("id"))  # type: ignore[arg-type]
 
             if mid == "boar_tusks":
-                tusk_l = shift_pts([(-17.0, 4.0), (-30.0, -3.0), (-37.0, -20.0), (-31.0, -28.0), (-25.0, -13.0), (-14.0, -1.0)], -HINGE_X)
-                tusk_r = shift_pts([(17.0, 4.0), (30.0, -3.0), (37.0, -20.0), (31.0, -28.0), (25.0, -13.0), (14.0, -1.0)], -HINGE_X)
+                tusk_l = shift_pts([(-17.0, 4.0), (-30.0, -3.0), (-37.0, -20.0), (-31.0, -28.0), (-25.0, -13.0), (-14.0, -1.0)], -HINGE_X, DY_SHIFT)
+                tusk_r = shift_pts([(17.0, 4.0), (30.0, -3.0), (37.0, -20.0), (31.0, -28.0), (25.0, -13.0), (14.0, -1.0)], -HINGE_X, DY_SHIFT)
                 make_poly_shape(lower_jaw, "TuskL", tusk_l, ids, corner_radius=2.2, fill=PAPER, stroke=INK, stroke_w=1.9)
                 make_poly_shape(lower_jaw, "TuskR", tusk_r, ids, corner_radius=2.2, fill=PAPER, stroke=INK, stroke_w=1.9)
-                lt_pts = shift_pts(_smile_band_pts(20.0, 1.5, -2.0, 8.8, 3.8, steps=6), -HINGE_X)
+                lt_pts = shift_pts(_smile_band_pts(20.0, 1.5, -2.0, 8.8, 3.8, steps=6), -HINGE_X, DY_SHIFT)
                 for tx in (-9.0, 0.0, 9.0):
-                    make_poly_shape(lower_jaw, f"BLT_{int(tx)}", [(tx - HINGE_X, 1.8), (tx - HINGE_X, 7.8)], ids, closed=False, stroke=INK, stroke_w=1.2)
+                    make_poly_shape(lower_jaw, f"BLT_{int(tx)}", [(tx - HINGE_X, 1.8 + DY_SHIFT), (tx - HINGE_X, 7.8 + DY_SHIFT)], ids, closed=False, stroke=INK, stroke_w=1.2)
                 make_poly_shape(lower_jaw, "BoarLowerTeeth", lt_pts, ids, corner_radius=2.0, fill=PAPER, stroke=INK, stroke_w=1.9)
-                chin_card = shift_pts([(-24.0, 5.0), (25.0, 3.5), (22.0, 15.5), (0.0, 18.5), (-19.0, 15.5)], -HINGE_X)
+                chin_card = shift_pts([(-24.0, 5.0), (24.0, 3.5), (41.0, 0.5), (41.5, 8.5), (24.0, 15.5), (0.0, 18.5), (-19.0, 15.5)], -HINGE_X, DY_SHIFT)
                 add_paper_chin_flap(
                     lower_jaw, "BoarChinFlap", chin_card, PAPER_SHADE,
-                    [(-16.0 - HINGE_X, 13.5, -10.0 - HINGE_X, 8.0), (-6.0 - HINGE_X, 15.5, 0.0 - HINGE_X, 9.5), (4.0 - HINGE_X, 15.5, 10.0 - HINGE_X, 9.5), (14.0 - HINGE_X, 13.5, 19.0 - HINGE_X, 8.0)],
+                    [(-16.0 - HINGE_X, 13.5 + DY_SHIFT, -10.0 - HINGE_X, 8.0 + DY_SHIFT), (-6.0 - HINGE_X, 15.5 + DY_SHIFT, 0.0 - HINGE_X, 9.5 + DY_SHIFT), (4.0 - HINGE_X, 15.5 + DY_SHIFT, 10.0 - HINGE_X, 9.5 + DY_SHIFT), (14.0 - HINGE_X, 13.5 + DY_SHIFT, 19.0 - HINGE_X, 8.0 + DY_SHIFT)],
                 )
             elif mid == "donkey_buck":
-                chin_pts = shift_pts([(-21.5, 2.5), (25.5, 1.0), (22.0, 13.5), (0.0, 16.5), (-17.5, 13.5)], -HINGE_X)
+                chin_pts = shift_pts([(-21.5, 2.5), (24.0, 1.5), (41.0, 0.0), (41.5, 7.5), (24.0, 13.5), (0.0, 16.5), (-17.5, 13.5)], -HINGE_X, DY_SHIFT)
                 add_paper_chin_flap(
                     lower_jaw, "BuckChinFlap", chin_pts, PAPER_SHADE,
-                    [(-13.0 - HINGE_X, 12.0, -7.0 - HINGE_X, 6.5), (-3.0 - HINGE_X, 13.8, 3.0 - HINGE_X, 8.0), (7.0 - HINGE_X, 13.2, 13.0 - HINGE_X, 7.5), (15.0 - HINGE_X, 11.2, 20.0 - HINGE_X, 6.0)],
+                    [(-13.0 - HINGE_X, 12.0 + DY_SHIFT, -7.0 - HINGE_X, 6.5 + DY_SHIFT), (-3.0 - HINGE_X, 13.8 + DY_SHIFT, 3.0 - HINGE_X, 8.0 + DY_SHIFT), (7.0 - HINGE_X, 13.2 + DY_SHIFT, 13.0 - HINGE_X, 7.5 + DY_SHIFT), (15.0 - HINGE_X, 11.2 + DY_SHIFT, 20.0 - HINGE_X, 6.0 + DY_SHIFT)],
                 )
             elif mid in ("gold_smirk", "cigar_smirk"):
-                chin_pts = shift_pts([(-21.5, 1.8), (0.0, 3.8), (25.5, -1.5), (21.5, 11.5), (0.0, 15.5), (-17.5, 11.5)], -HINGE_X)
+                chin_pts = shift_pts([(-21.5, 1.8), (0.0, 3.8), (24.5, -0.5), (41.0, -0.5), (41.5, 7.5), (23.0, 11.5), (0.0, 15.5), (-17.5, 11.5)], -HINGE_X, DY_SHIFT)
                 add_paper_chin_flap(
                     lower_jaw, f"SmirkChinFlap_{mid}", chin_pts, PAPER_SHADE,
-                    [(-13.0 - HINGE_X, 10.5, -7.0 - HINGE_X, 5.5), (-3.0 - HINGE_X, 12.8, 3.0 - HINGE_X, 7.2), (7.0 - HINGE_X, 12.0, 13.0 - HINGE_X, 6.5), (15.0 - HINGE_X, 9.8, 20.0 - HINGE_X, 4.5)],
+                    [(-13.0 - HINGE_X, 10.5 + DY_SHIFT, -7.0 - HINGE_X, 5.5 + DY_SHIFT), (-3.0 - HINGE_X, 12.8 + DY_SHIFT, 3.0 - HINGE_X, 7.2 + DY_SHIFT), (7.0 - HINGE_X, 12.0 + DY_SHIFT, 13.0 - HINGE_X, 6.5 + DY_SHIFT), (15.0 - HINGE_X, 9.8 + DY_SHIFT, 20.0 - HINGE_X, 4.5 + DY_SHIFT)],
                 )
             else:  # magnate_grin
-                lt_pts = shift_pts(_smile_band_pts(22.5, 2.0, -3.5, 9.0, 2.0, steps=8), -HINGE_X)
+                lt_pts = shift_pts(_smile_band_pts(22.5, 2.0, -3.5, 9.0, 2.0, steps=8), -HINGE_X, DY_SHIFT)
                 for tx in (-12.0, -4.0, 4.0, 12.0):
                     t = tx / 22.5
                     c = t * t
                     ty = 2.0 + (-3.5 - 2.0) * c
                     by = 9.0 + (2.0 - 9.0) * c
-                    make_poly_shape(lower_jaw, f"LTLine_mag_{int(tx)}", [(tx - HINGE_X, ty + 0.6), (tx - HINGE_X, by - 0.6)], ids, closed=False, stroke=INK, stroke_w=1.1)
+                    make_poly_shape(lower_jaw, f"LTLine_mag_{int(tx)}", [(tx - HINGE_X, ty + 0.6 + DY_SHIFT), (tx - HINGE_X, by - 0.6 + DY_SHIFT)], ids, closed=False, stroke=INK, stroke_w=1.1)
                 make_poly_shape(lower_jaw, "LowerTeeth_magnate", lt_pts, ids, corner_radius=2.0, fill=PAPER, stroke=INK, stroke_w=1.9)
-                chin_card = shift_pts([(-25.0, 5.5), (26.0, 2.5), (22.5, 16.0), (0.0, 19.0), (-20.0, 16.0)], -HINGE_X)
+                chin_card = shift_pts([(-25.0, 5.5), (24.5, 2.5), (41.0, 0.0), (41.5, 8.5), (24.5, 16.0), (0.0, 19.0), (-20.0, 16.0)], -HINGE_X, DY_SHIFT)
                 add_paper_chin_flap(
                     lower_jaw, "MagChinFlap", chin_card, PAPER_SHADE,
-                    [(-17.0 - HINGE_X, 14.5, -10.5 - HINGE_X, 8.8), (-6.5 - HINGE_X, 16.8, -0.5 - HINGE_X, 10.5), (4.0 - HINGE_X, 16.5, 10.0 - HINGE_X, 10.2), (14.5 - HINGE_X, 14.0, 20.0 - HINGE_X, 8.0)],
+                    [(-17.0 - HINGE_X, 14.5 + DY_SHIFT, -10.5 - HINGE_X, 8.8 + DY_SHIFT), (-6.5 - HINGE_X, 16.8 + DY_SHIFT, -0.5 - HINGE_X, 10.5 + DY_SHIFT), (4.0 - HINGE_X, 16.5 + DY_SHIFT, 10.0 - HINGE_X, 10.2 + DY_SHIFT), (14.5 - HINGE_X, 14.0 + DY_SHIFT, 20.0 - HINGE_X, 8.0 + DY_SHIFT)],
                 )
 
         # 4. ANIMATED CURVED TONGUE (nested cleanly inside lower opening behind teeth!)

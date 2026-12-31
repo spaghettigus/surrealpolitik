@@ -2117,7 +2117,7 @@ def tune_pose_layer_transitions(candidate_ab: ET.Element) -> None:
                 tr.set("duration", "165")
 
 
-def main(paper_mode: str = "subtle") -> None:
+def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None:
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     tree = ET.parse(SCENE_PATH)
     root = tree.getroot()
@@ -4485,8 +4485,8 @@ def main(paper_mode: str = "subtle") -> None:
         add_double_track=add_double_track,
     )
 
-    # 15. v10 Wave 2 Broadsheet Collage, Ransom-Note FX, Paper-Flex Shadow,
-    #     Full Material-Protected SlotTint Rollout, & 7 Wave 2 Collage Sub-Rig Prototypes!
+    # 15. v10 Wave 2A Broadsheet Collage, Mirror-Safe Ransom-Note FX, Paper-Flex Shadow,
+    #     & Full Material-Protected SlotTint Rollout (Wave 2 prototypes gated behind --include-wave2-protos)
     v10wave2.apply_v10_wave2_collage(
         root=root,
         candidate_ab=candidate_ab,
@@ -4502,15 +4502,17 @@ def main(paper_mode: str = "subtle") -> None:
         make_transition=make_transition,
         make_vm_cond=make_vm_cond,
         add_double_track=add_double_track,
+        include_wave2_protos=include_wave2_protos,
     )
 
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)
-    print(f"Compiled Broadsheet Paper-Marionette rig v10 Wave 2 ({paper_mode}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
+    print(f"Compiled Broadsheet Paper-Marionette rig v10 Wave 2 ({paper_mode}, protos={include_wave2_protos}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--paper-mode", choices=("subtle", "ransom"), default="subtle")
+    ap.add_argument("--include-wave2-protos", action="store_true", help="Include preview-only unmounted Wave 2 prototype artboards")
     cli_args = ap.parse_args()
-    main(paper_mode=cli_args.paper_mode)
+    main(paper_mode=cli_args.paper_mode, include_wave2_protos=cli_args.include_wave2_protos)

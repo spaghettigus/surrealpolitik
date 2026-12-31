@@ -845,12 +845,20 @@ struct RiveAvatarAndStoreTests {
   }
 
   @Test(
-    "v10 Wave 2 Collage sub-rig prototypes load from bundled candidate.riv and idle gaze targets bind cleanly with zero rebuilds"
+    "v10 Wave 2A shipping candidate.riv stays under 1.80 MB with zero dead prototype artboards and binds idle debate-floor gaze targets cleanly"
   )
-  func wave2CollagePrototypesAndDebateFloorGazeBindings() async throws {
-    // 1. Verify all 7 Wave 2 nested sub-rig prototype artboards instantiate cleanly from candidate.riv
+  func wave2ShippingRigGazeBindingsAndZeroDeadProtoArtboards() async throws {
+    // 1. Shipping candidate.riv must stay strictly under the 1.80 MB soft budget and never ship
+    //    unmounted preview-only *Proto artboards.
+    let rivURL = try #require(
+      RiveAvatarLoader.bundledCandidateRigURL(),
+      "Missing bundled candidate.riv in GameUI Resources"
+    )
+    let rivBytes = try Data(contentsOf: rivURL).count
+    #expect(rivBytes < 1_800_000, "Shipping candidate.riv (\(rivBytes) bytes) must stay < 1.80 MB")
+
     let loaded = try await RiveAvatarLoader.shared.loadCandidateRig()
-    let expectedProtos = [
+    let excludedProtos = [
       "RansomBowlerProto",
       "SandwichBoardProto",
       "PorkBarrelProto",
@@ -859,16 +867,10 @@ struct RiveAvatarAndStoreTests {
       "ChainMonocleProto",
       "HypnoSpecsProto",
     ]
-    for protoName in expectedProtos {
-      let artboard = try await loaded.file.createArtboard(protoName)
-      let vmInstance = try await loaded.file.createViewModelInstance(
-        .viewModelDefault(from: .artboardDefault(artboard))
-      )
-      let sm = try await artboard.createStateMachine(binding: vmInstance)
-      vmInstance.setValue(of: EnumProperty(path: "pose"), to: "speaking")
-      vmInstance.setValue(of: BoolProperty(path: "reduceMotion"), to: true)
-      sm.advance(by: 0.05)
-      #expect(try await vmInstance.value(of: BoolProperty(path: "reduceMotion")) == true)
+    for protoName in excludedProtos {
+      await #expect(throws: (any Error).self) {
+        _ = try await loaded.file.createArtboard(protoName)
+      }
     }
 
     // 2. Verify live idle debate-floor gaze targets (.opponent, .pinwheel, .sideEye, .center) bind

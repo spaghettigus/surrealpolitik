@@ -754,15 +754,15 @@ def apply_v10_living_marionette(
     for side_nm, offset_nm in (("Right", "RightArmOutfitOffset"), ("Left", "LeftArmOutfitOffset")):
         arm_off = find_by_name(candidate_ab, "Node", offset_nm)
         # Seamlessly rounded sleeve-head cap tucked behind the shoulder brad (no white ring slicing the lapel!)
-        cap_nd = ET.Element("Node", {"x": "0.0", "y": "2.0", "name": f"V10ShoulderSocketCap_{side_nm}", "id": ids.next()})
+        cap_nd = ET.Element("Node", {"x": "0.0", "y": "0.0", "name": f"V10ShoulderSocketCap_{side_nm}", "id": ids.next()})
         tint_sh = ET.SubElement(cap_nd, "Shape", {"blendModeValue": "color", "opacity": "0.68", "name": f"V10CapTint_{side_nm}", "id": ids.next()})
-        ET.SubElement(tint_sh, "Ellipse", {"width": "34.0", "height": "34.0", "originX": "0.5", "originY": "0.5", "name": "P", "id": ids.next()})
+        ET.SubElement(tint_sh, "Ellipse", {"width": "38.0", "height": "38.0", "originX": "0.5", "originY": "0.5", "name": "P", "id": ids.next()})
         t_fill = ET.SubElement(tint_sh, "Fill", {"name": "Fill", "id": ids.next()})
         t_sc = ET.SubElement(t_fill, "SolidColor", {"colorValue": "00FFFFFF", "name": "C", "id": ids.next()})
         ET.SubElement(t_sc, "DataBindContext", {"sourcePathIds": outfit_tint_path, "propertyKey": "37", "id": ids.next()})
 
         base_sh = ET.SubElement(cap_nd, "Shape", {"name": f"V10CapFabric_{side_nm}", "id": ids.next()})
-        ET.SubElement(base_sh, "Ellipse", {"width": "34.0", "height": "34.0", "originX": "0.5", "originY": "0.5", "name": "P", "id": ids.next()})
+        ET.SubElement(base_sh, "Ellipse", {"width": "38.0", "height": "38.0", "originX": "0.5", "originY": "0.5", "name": "P", "id": ids.next()})
         b_fill = ET.SubElement(base_sh, "Fill", {"name": "Fill", "id": ids.next()})
         b_sc = ET.SubElement(b_fill, "SolidColor", {"colorValue": outfit_cap_colors["morning_coat"], "name": "C", "id": ids.next()})
         cap_color_ids.append(b_sc.get("id"))  # type: ignore[arg-type]

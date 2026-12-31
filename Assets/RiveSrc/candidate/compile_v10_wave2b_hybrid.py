@@ -302,9 +302,9 @@ def _build_hybrid_ransom_bowler(root, fvm_id, finst_id, vm_props, pose_vals, img
     # Animated flying ransom clippings (BACK -> FRONT order, reversed at end)
     slip_ids: list[str] = []
     for idx, (sx, sy, gl, col, rev) in enumerate((
-        (-92.0, -64.0, "?", PAPER_RIM, True),
-        (94.0, -70.0, "!", VERMILION, False),
-        (-66.0, -108.0, "‽", BRASS_HI, True),
+        (-88.0, -56.0, "?", PAPER_RIM, True),
+        (90.0, -62.0, "!", VERMILION, False),
+        (-56.0, -86.0, "‽", BRASS_HI, True),
     )):
         sn = ET.SubElement(ctr, "Node", {"x": f"{sx:.1f}", "y": f"{sy:.1f}", "rotation": f"{(-0.28 + idx * 0.25):.2f}", "scaleX": "0.86", "scaleY": "0.86", "opacity": "0.0", "name": f"HBowlSlip_{idx}", "id": ids.next()})
         outer = _jagged_rect_pts(17.0, 20.0, seed=20 + idx)
@@ -346,7 +346,7 @@ def _build_hybrid_ransom_bowler(root, fvm_id, finst_id, vm_props, pose_vals, img
     add_double_track(a_act, spr_id, 17, [(0, 0.84, "cubic", (0.05, 0, 0.15, 1)), (10, 1.24, "hold", None), (22, 0.94, "cubic", (0.1, 0, 0.2, 1)), (36, 0.84, "linear", None)], ids)
     for idx, sid in enumerate(slip_ids):
         add_double_track(a_act, sid, 18, [(0, 0.0, "linear", None), (6, 1.0, "hold", None), (26, 0.94, "linear", None), (36, 0.0, "linear", None)], ids)
-        base_y = -64.0 if idx == 0 else (-70.0 if idx == 1 else -108.0)
+        base_y = -56.0 if idx == 0 else (-62.0 if idx == 1 else -86.0)
         add_double_track(a_act, sid, 14, [(0, base_y + 18.0, "cubic", (0.05, 0, 0.15, 1)), (14, base_y - 12.0, "hold", None), (36, base_y + 18.0, "linear", None)], ids)
 
     a_rm = ET.SubElement(ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "hbowl_rm", "id": ids.next()})
@@ -561,8 +561,8 @@ def _build_hybrid_chain_monocle(root, fvm_id, finst_id, vm_props, pose_vals, img
     ln_id = lens_nd.get("id")
     ET.SubElement(lens_nd, "Image", {"x": "0.0", "y": "0.0", "scaleX": "0.44", "scaleY": "0.44", "assetId": img_id, "name": "GouacheMonocleImg", "id": ids.next()})
 
-    # Crisp Option A cream-rimmed comic pop rays flashing when monocle pops off!
-    sparks = ET.SubElement(ctr, "Node", {"x": "-36.0", "y": "-54.0", "opacity": "0.0", "name": "HMonoSparks", "id": ids.next()})
+    # Crisp Option A cream-rimmed comic pop rays flashing right beside the leaping monocle on light & dark stages!
+    sparks = ET.SubElement(ctr, "Node", {"x": "-12.0", "y": "-44.0", "opacity": "0.0", "name": "HMonoSparks", "id": ids.next()})
     sp_id = sparks.get("id")
     for idx_s, pts in enumerate(([(-22, -2), (-4, -14)], [(-16, 16), (4, 12)], [(32, -28), (46, -42)])):
         make_poly_shape(sparks, f"HMSpkRim_{idx_s}", pts, ids, closed=False, stroke=PAPER_RIM, stroke_w=6.2)

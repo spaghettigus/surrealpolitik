@@ -2068,14 +2068,18 @@ public struct StageGagOverlayView: View {
       inner.closeSubpath()
       ctx.fill(inner, with: .color(theme.palette.youGold.opacity(0.90)))
 
-      // Crisp 1920s copperplate woodcut impact hatch ticks around starburst
+      // Crisp 1920s copperplate woodcut impact hatch ticks around starburst (rim-aware on dark stages!)
+      let hatchColor =
+        isDarkBackdrop
+        ? theme.palette.vellumElevated.opacity(0.90)
+        : theme.palette.inkPrimary.opacity(0.85)
       for hIdx in 0..<8 {
         let a = (Double(hIdx) / 8.0) * .pi * 2.0 + 0.22
         var tick = Path()
         tick.move(to: CGPoint(x: impactX + cos(a) * (r * 0.85), y: impactY + sin(a) * (r * 0.85)))
         tick.addLine(
           to: CGPoint(x: impactX + cos(a) * (r * 1.18), y: impactY + sin(a) * (r * 1.18)))
-        ctx.stroke(tick, with: .color(theme.palette.inkPrimary.opacity(0.85)), lineWidth: 1.5)
+        ctx.stroke(tick, with: .color(hatchColor), lineWidth: isDarkBackdrop ? 2.0 : 1.5)
       }
     }
 
@@ -2341,7 +2345,11 @@ public struct StageGagOverlayView: View {
       var ray = Path()
       ray.move(to: CGPoint(x: cx + cos(a) * (baseR * 0.58), y: cy + sin(a) * (baseR * 0.45)))
       ray.addLine(to: CGPoint(x: cx + cos(a) * (baseR * 0.94), y: cy + sin(a) * (baseR * 0.74)))
-      ctx.stroke(ray, with: .color(glintColor.opacity(0.42)), lineWidth: 1.6)
+      ctx.stroke(
+        ray,
+        with: .color(glintColor.opacity(isDarkBackdrop ? 0.62 : 0.44)),
+        lineWidth: isDarkBackdrop ? 2.0 : 1.6
+      )
     }
 
     for idx in 0..<8 {

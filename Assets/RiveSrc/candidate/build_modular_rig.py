@@ -1702,10 +1702,11 @@ def wire_extra_emotes(
                 ("HatPivot", "x"): [(0, 10.0), (24, 42.0), (48, -30.0), (68, 28.0), (84, 10.0)],
                 ("HatPivot", "y"): [(0, -92.0), (24, -140.0), (48, -124.0), (68, -114.0), (84, -92.0)],
                 ("HatPivot", "rotation"): [(0, 0.04), (24, 0.44), (48, -0.44), (68, 0.28), (84, 0.04)],
-                # Cane-twirl front arm circle + sweeping courtly bow arm!
-                ("L_Shoulder", "rotation"): [(0, 2.55), (14, 3.40), (28, 2.05), (44, 1.55), (66, 3.15), (84, 2.55)],
-                ("L_ElbowA", "rotation"): [(0, -0.35), (14, -0.95), (28, 0.45), (44, -0.60), (66, -0.40), (84, -0.35)],
-                ("R_Shoulder", "rotation"): [(0, 0.72), (20, -0.58), (44, 1.32), (66, -0.42), (84, 0.72)],
+                # Cane-twirl front arm circle + sweeping courtly bow arm (tightened shoulder/elbow arcs — zero pinch or torso overlap!)
+                ("L_Shoulder", "rotation"): [(0, 2.48), (14, 2.92), (28, 2.25), (44, 2.08), (66, 2.86), (84, 2.48)],
+                ("L_ElbowA", "rotation"): [(0, -0.32), (14, -0.52), (28, 0.24), (44, -0.44), (66, -0.38), (84, -0.32)],
+                ("R_Shoulder", "rotation"): [(0, 0.68), (20, -0.48), (44, 0.98), (66, -0.38), (84, 0.68)],
+                ("R_ElbowA", "rotation"): [(0, 0.22), (20, 0.42), (44, 0.34), (66, 0.36), (84, 0.22)],
                 ("L_Hip", "rotation"): [(0, 1.62), (44, 2.02), (66, 1.52), (84, 1.62)],
                 ("R_Hip", "rotation"): [(0, 1.52), (44, 1.24), (66, 1.64), (84, 1.52)],
             },
@@ -1726,12 +1727,12 @@ def wire_extra_emotes(
                 ("HeadPivot", "rotation"): [(0, 0.05), (16, 0.14), (28, -0.14), (44, 0.15), (56, -0.16), (72, 0.08), (84, 0.05)],
                 ("HatPivot", "y"): [(0, -90.0), (16, -118.0), (30, -92.0), (46, -122.0), (60, -90.0), (84, -90.0)],
                 ("HatPivot", "rotation"): [(0, 0.04), (16, 0.22), (30, -0.16), (46, 0.26), (60, -0.18), (84, 0.04)],
-                # Left arm snaps up into a crisp presidential campaign salute / wave!
-                ("L_Shoulder", "rotation"): [(0, 2.85), (14, 3.42), (28, 2.65), (44, 3.48), (60, 2.40), (84, 2.85)],
-                ("L_ElbowA", "rotation"): [(0, -0.55), (14, -1.05), (28, -0.35), (44, -1.10), (60, -0.40), (84, -0.55)],
-                # Right arm raises the campaign gavel high and pounds down TWICE!
-                ("R_Shoulder", "rotation"): [(0, -0.42), (14, -0.95), (28, 0.88), (44, -0.98), (56, 0.96), (72, -0.35), (84, -0.42)],
-                ("R_ElbowA", "rotation"): [(0, 0.25), (14, 0.65), (28, -0.52), (44, 0.68), (56, -0.58), (72, 0.20), (84, 0.25)],
+                # Left arm snaps up into a crisp presidential campaign salute / wave (zero upper-shoulder pinch)!
+                ("L_Shoulder", "rotation"): [(0, 2.65), (14, 2.98), (28, 2.48), (44, 3.02), (60, 2.38), (84, 2.65)],
+                ("L_ElbowA", "rotation"): [(0, -0.42), (14, -0.68), (28, -0.32), (44, -0.72), (60, -0.36), (84, -0.42)],
+                # Right arm raises the campaign gavel high and pounds down TWICE cleanly inside the stage frame!
+                ("R_Shoulder", "rotation"): [(0, -0.36), (14, -0.78), (28, 0.52), (44, -0.82), (56, 0.56), (72, -0.30), (84, -0.36)],
+                ("R_ElbowA", "rotation"): [(0, 0.22), (14, 0.52), (28, -0.36), (44, 0.54), (56, -0.38), (72, 0.18), (84, 0.22)],
                 ("L_Hip", "rotation"): [(0, 1.62), (28, 1.84), (56, 1.90), (84, 1.62)],
                 ("R_Hip", "rotation"): [(0, 1.52), (28, 1.34), (56, 1.28), (84, 1.52)],
             },
@@ -2056,8 +2057,10 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
             ("HeadPivot", "rotation"): [(0, 0.04), (16, 0.20), (32, 0.04), (48, -0.20), (64, 0.04)],
             ("HatPivot", "y"): [(0, -84.0), (20, -96.0), (36, -84.0), (52, -96.0), (64, -84.0)],
             ("HatPivot", "rotation"): [(0, 0.12), (20, -0.28), (36, 0.12), (52, 0.30), (64, 0.12)],
-            ("L_Shoulder", "rotation"): [(0, 1.62), (16, 3.48), (32, 1.62), (48, 2.75), (64, 1.62)],
-            ("R_Shoulder", "rotation"): [(0, 1.48), (16, 0.36), (32, 1.48), (48, -0.44), (64, 1.48)],
+            ("L_Shoulder", "rotation"): [(0, 2.02), (16, 2.86), (32, 2.02), (48, 2.52), (64, 2.02)],
+            ("L_ElbowA", "rotation"): [(0, -0.34), (16, -0.68), (32, -0.34), (48, -0.26), (64, -0.34)],
+            ("R_Shoulder", "rotation"): [(0, 1.12), (16, 0.44), (32, 1.12), (48, 0.12), (64, 1.12)],
+            ("R_ElbowA", "rotation"): [(0, 0.34), (16, 0.28), (32, 0.34), (48, 0.66), (64, 0.34)],
             ("L_Hip", "rotation"): [(0, 1.34), (16, 2.74), (32, 1.34), (48, 1.62), (64, 1.34)],
             ("L_KneeA", "rotation"): [(0, 0.38), (16, -0.92), (32, 0.38), (48, -0.06), (64, 0.38)],
             ("R_Hip", "rotation"): [(0, 1.80), (16, 1.52), (32, 1.80), (48, 0.44), (64, 1.80)],
@@ -3073,6 +3076,15 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
         ids,
     )
 
+    cane_rm_id = ids.next()
+    cane_rm = ET.SubElement(
+        candidate_ab,
+        "LinearAnimation",
+        {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "cane_rm_static", "id": cane_rm_id},
+    )
+    add_double_track(cane_rm, cane_node_id, 18, [(0, 1.0, "hold", None)], ids)
+    add_double_track(cane_rm, cane_node_id, 15, [(0, -1.25, "hold", None)], ids)
+
     celeb_enum = find_by_name(root, "DataEnumCustom", "CelebrationKind")
     celeb_val_ids = {
         v.get("key"): v.get("id")
@@ -3085,13 +3097,16 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
     cane_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "VaudevilleCaneLayer", "id": ids.next()})
     cane_entry = ET.SubElement(cane_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
     ET.SubElement(cane_layer, "AnyState", {"x": "0", "y": "-140", "id": ids.next()})
-    ET.SubElement(cane_layer, "ExitState", {"x": "520", "y": "-140", "id": ids.next()})
+    ET.SubElement(cane_layer, "ExitState", {"x": "720", "y": "-140", "id": ids.next()})
 
     st_cane_hide = ET.SubElement(
         cane_layer, "AnimationState", {"x": "220", "y": "0", "animationId": cane_hidden_id, "id": ids.next()}
     )
     st_cane_show = ET.SubElement(
         cane_layer, "AnimationState", {"x": "480", "y": "0", "animationId": cane_shown_id, "id": ids.next()}
+    )
+    st_cane_rm = ET.SubElement(
+        cane_layer, "AnimationState", {"x": "480", "y": "140", "animationId": cane_rm_id, "id": ids.next()}
     )
     make_transition(cane_entry, st_cane_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
 
@@ -3103,15 +3118,27 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
         ids,
         enum_val_id=celeb_val_ids["vaudeville_cane_bow"],
     )
+    make_vm_cond(tr_show, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
 
-    for other_pose, other_pid in pose_value_ids.items():
-        if other_pose != "victorious":
-            tr_hide_p = make_transition(st_cane_show, st_cane_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
-            make_vm_cond(tr_hide_p, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=other_pid)
-    for other_celeb, other_cid in celeb_val_ids.items():
-        if other_celeb != "vaudeville_cane_bow":
-            tr_hide_c = make_transition(st_cane_show, st_cane_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
-            make_vm_cond(tr_hide_c, f"{cand_vm_id}-{cand_celeb_prop}", ids, enum_val_id=other_cid)
+    tr_cane_rm = make_transition(st_cane_hide, st_cane_rm.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_cane_rm, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["victorious"])
+    make_vm_cond(tr_cane_rm, f"{cand_vm_id}-{cand_celeb_prop}", ids, enum_val_id=celeb_val_ids["vaudeville_cane_bow"])
+    make_vm_cond(tr_cane_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+
+    tr_cane_show_to_rm = make_transition(st_cane_show, st_cane_rm.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_cane_show_to_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+    tr_cane_rm_to_show = make_transition(st_cane_rm, st_cane_show.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_cane_rm_to_show, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+
+    for src_st in (st_cane_show, st_cane_rm):
+        for other_pose, other_pid in pose_value_ids.items():
+            if other_pose != "victorious":
+                tr_hide_p = make_transition(src_st, st_cane_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+                make_vm_cond(tr_hide_p, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=other_pid)
+        for other_celeb, other_cid in celeb_val_ids.items():
+            if other_celeb != "vaudeville_cane_bow":
+                tr_hide_c = make_transition(src_st, st_cane_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+                make_vm_cond(tr_hide_c, f"{cand_vm_id}-{cand_celeb_prop}", ids, enum_val_id=other_cid)
 
     # 10. Hand-inked 1920s Campaign Gavel prop on `R_Wrist` + disjoint `CampaignGavelLayer`
     gavel_node_id = ids.next()
@@ -3261,6 +3288,15 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
         ids,
     )
 
+    gavel_rm_id = ids.next()
+    gavel_rm = ET.SubElement(
+        candidate_ab,
+        "LinearAnimation",
+        {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "gavel_rm_static", "id": gavel_rm_id},
+    )
+    add_double_track(gavel_rm, gavel_node_id, 18, [(0, 1.0, "hold", None)], ids)
+    add_double_track(gavel_rm, gavel_node_id, 15, [(0, 1.65, "hold", None)], ids)
+
     assert "inaugural_salute" in celeb_val_ids
     gavel_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "CampaignGavelLayer", "id": ids.next()})
     gavel_entry = ET.SubElement(gavel_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
@@ -3272,6 +3308,9 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
     )
     st_gavel_show = ET.SubElement(
         gavel_layer, "AnimationState", {"x": "480", "y": "0", "animationId": gavel_shown_id, "id": ids.next()}
+    )
+    st_gavel_rm = ET.SubElement(
+        gavel_layer, "AnimationState", {"x": "480", "y": "140", "animationId": gavel_rm_id, "id": ids.next()}
     )
     st_gavel_clash = ET.SubElement(
         gavel_layer, "AnimationState", {"x": "720", "y": "0", "animationId": gavel_clash_id, "id": ids.next()}
@@ -3292,14 +3331,27 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
         ids,
         enum_val_id=celeb_val_ids["inaugural_salute"],
     )
-    for other_pose, other_pid in pose_value_ids.items():
-        if other_pose != "victorious":
-            tr_gh_p = make_transition(st_gavel_show, st_gavel_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
-            make_vm_cond(tr_gh_p, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=other_pid)
-    for other_celeb, other_cid in celeb_val_ids.items():
-        if other_celeb != "inaugural_salute":
-            tr_gh_c = make_transition(st_gavel_show, st_gavel_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
-            make_vm_cond(tr_gh_c, f"{cand_vm_id}-{cand_celeb_prop}", ids, enum_val_id=other_cid)
+    make_vm_cond(tr_g_show, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+
+    tr_g_rm = make_transition(st_gavel_hide, st_gavel_rm.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_g_rm, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids["victorious"])
+    make_vm_cond(tr_g_rm, f"{cand_vm_id}-{cand_celeb_prop}", ids, enum_val_id=celeb_val_ids["inaugural_salute"])
+    make_vm_cond(tr_g_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+
+    tr_g_show_to_rm = make_transition(st_gavel_show, st_gavel_rm.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_g_show_to_rm, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=True)
+    tr_g_rm_to_show = make_transition(st_gavel_rm, st_gavel_show.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_g_rm_to_show, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+
+    for src_st in (st_gavel_show, st_gavel_rm):
+        for other_pose, other_pid in pose_value_ids.items():
+            if other_pose != "victorious":
+                tr_gh_p = make_transition(src_st, st_gavel_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+                make_vm_cond(tr_gh_p, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=other_pid)
+        for other_celeb, other_cid in celeb_val_ids.items():
+            if other_celeb != "inaugural_salute":
+                tr_gh_c = make_transition(src_st, st_gavel_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+                make_vm_cond(tr_gh_c, f"{cand_vm_id}-{cand_celeb_prop}", ids, enum_val_id=other_cid)
 
     # 10b. Hand-inked 1920s Antique Brass Hand-Mirror prop (`AuthenticMirrorProp` on `R_Wrist` + `AuthenticMirrorLayer`)
     mirror_node_id = ids.next()

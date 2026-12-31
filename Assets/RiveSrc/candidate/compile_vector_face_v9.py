@@ -395,7 +395,9 @@ def rebuild_vector_looney_eyes_component(
     lose_prop = vm_props["loseWince"]
     flipflop_prop = vm_props["flipFlopWince"]
     clash_prop = vm_props["convictionClash"]
-    assert gx_prop and gy_prop and pose_prop and rm_prop and blink_prop and win_prop and lose_prop and flipflop_prop and clash_prop
+    mirror_prop = vm_props["authenticMirror"]
+    sweep_prop = vm_props["pollSweepWin"]
+    assert gx_prop and gy_prop and pose_prop and rm_prop and blink_prop and win_prop and lose_prop and flipflop_prop and clash_prop and mirror_prop and sweep_prop
 
     gx_conv = [el for el in root.findall("DataConverterRangeMapper") if el.get("name") == "GazeXToPixels"][0].get("id")
     gy_conv = [el for el in root.findall("DataConverterRangeMapper") if el.get("name") == "GazeYToPixels"][0].get("id")
@@ -921,6 +923,44 @@ def rebuild_vector_looney_eyes_component(
     set_all_lids(a_cl1, pupil_pose_l_ids + pupil_pose_r_ids, 16, [(0, 0.78, "hold", None)])
     set_all_lids(a_cl1, pupil_pose_l_ids + pupil_pose_r_ids, 17, [(0, 0.78, "hold", None)])
 
+    # Authentic Mirror (+1%): smug aristocratic raised brow + golden mirror-glint twinkle stars!
+    a_mirror1 = make_eye_mode("eyes_mirror_oneshot", 60, "oneShot")
+    reset_fx(a_mirror1, star=1.0)
+    add_double_track(a_mirror1, star_fx_id, 18, [(0, 1.0, "hold", None), (48, 1.0, "cubic", (0.4, 0, 0.6, 1)), (60, 0.0, "hold", None)], ids)
+    add_double_track(a_mirror1, star_fx_id, 16, [(0, 0.75, "cubic", (0.2, 0, 0.4, 1)), (16, 1.12, "cubic", (0.2, 0, 0.4, 1)), (36, 0.92, "cubic", (0.2, 0, 0.4, 1)), (60, 1.0, "linear", None)], ids)
+    add_double_track(a_mirror1, star_fx_id, 17, [(0, 0.75, "cubic", (0.2, 0, 0.4, 1)), (16, 1.12, "cubic", (0.2, 0, 0.4, 1)), (36, 0.92, "cubic", (0.2, 0, 0.4, 1)), (60, 1.0, "linear", None)], ids)
+    add_double_track(a_mirror1, star_spin_ids[0], 15, [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (60, 6.2832, "linear", None)], ids)
+    add_double_track(a_mirror1, star_spin_ids[1], 15, [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (60, -6.2832, "linear", None)], ids)
+    add_double_track(a_mirror1, brow_l_id, 14, [(0, -21.0, "cubic", (0.2, 0, 0.4, 1)), (46, -21.0, "cubic", (0.3, 0, 0.5, 1)), (60, -26.0, "linear", None)], ids)
+    add_double_track(a_mirror1, brow_r_id, 14, [(0, -39.0, "cubic", (0.2, 0, 0.4, 1)), (46, -39.0, "cubic", (0.3, 0, 0.5, 1)), (60, -26.0, "linear", None)], ids)
+    add_double_track(a_mirror1, brow_l_id, 15, [(0, 0.16, "hold", None)], ids)
+    add_double_track(a_mirror1, brow_r_id, 15, [(0, -0.22, "hold", None)], ids)
+    set_all_lids(a_mirror1, upper_lid_l_ids, 14, [(0, -31.0, "hold", None)])
+    set_all_lids(a_mirror1, upper_lid_r_ids, 14, [(0, -42.0, "hold", None)])
+    set_all_lids(a_mirror1, lower_lid_l_ids + lower_lid_r_ids, 14, [(0, 31.0, "hold", None)])
+    set_all_lids(a_mirror1, pupil_pose_l_ids + pupil_pose_r_ids, 16, [(0, 0.01, "hold", None)])
+    set_all_lids(a_mirror1, pupil_pose_l_ids + pupil_pose_r_ids, 17, [(0, 0.01, "hold", None)])
+
+    # 100% Poll Sweep Win: ecstatic twin counter-spinning golden jackpot stars scaled 1.22x + high victory brows!
+    a_sweep1 = make_eye_mode("eyes_sweep_oneshot", 66, "oneShot")
+    reset_fx(a_sweep1, star=1.0)
+    add_double_track(a_sweep1, star_fx_id, 18, [(0, 1.0, "hold", None), (56, 1.0, "cubic", (0.4, 0, 0.6, 1)), (66, 0.0, "hold", None)], ids)
+    add_double_track(a_sweep1, star_fx_id, 16, [(0, 0.60, "cubic", (0.1, 0, 0.2, 1)), (10, 1.26, "elastic", (1, 1.0, 0.28)), (44, 1.18, "cubic", (0.2, 0, 0.4, 1)), (66, 1.0, "linear", None)], ids)
+    add_double_track(a_sweep1, star_fx_id, 17, [(0, 0.60, "cubic", (0.1, 0, 0.2, 1)), (10, 1.26, "elastic", (1, 1.0, 0.28)), (44, 1.18, "cubic", (0.2, 0, 0.4, 1)), (66, 1.0, "linear", None)], ids)
+    add_double_track(a_sweep1, star_spin_ids[0], 15, [(0, 0.0, "linear", None), (66, 12.5664, "linear", None)], ids)
+    add_double_track(a_sweep1, star_spin_ids[1], 15, [(0, 0.0, "linear", None), (66, -12.5664, "linear", None)], ids)
+    add_double_track(a_sweep1, brow_l_id, 14, [(0, -38.0, "cubic", (0.15, 0, 0.3, 1)), (52, -38.0, "cubic", (0.3, 0, 0.5, 1)), (66, -26.0, "linear", None)], ids)
+    add_double_track(a_sweep1, brow_r_id, 14, [(0, -39.0, "cubic", (0.15, 0, 0.3, 1)), (52, -39.0, "cubic", (0.3, 0, 0.5, 1)), (66, -26.0, "linear", None)], ids)
+    add_double_track(a_sweep1, brow_l_id, 15, [(0, -0.18, "hold", None)], ids)
+    add_double_track(a_sweep1, brow_r_id, 15, [(0, 0.18, "hold", None)], ids)
+    for sq in (squash_l_id, squash_r_id):
+        add_double_track(a_sweep1, sq, 16, [(0, 1.12, "hold", None)], ids)
+        add_double_track(a_sweep1, sq, 17, [(0, 1.12, "hold", None)], ids)
+    set_all_lids(a_sweep1, upper_lid_l_ids + upper_lid_r_ids, 14, [(0, -60.0, "hold", None)])
+    set_all_lids(a_sweep1, lower_lid_l_ids + lower_lid_r_ids, 14, [(0, 30.0, "hold", None)])
+    set_all_lids(a_sweep1, pupil_pose_l_ids + pupil_pose_r_ids, 16, [(0, 0.01, "hold", None)])
+    set_all_lids(a_sweep1, pupil_pose_l_ids + pupil_pose_r_ids, 17, [(0, 0.01, "hold", None)])
+
     # Static 1-frame Reduce-Motion expressive cutout eye key-poses (zero spin/jitter/drift!)
     def make_rm_eye(
         name: str,
@@ -1051,8 +1091,15 @@ def rebuild_vector_looney_eyes_component(
     st_v6e_off = ET.SubElement(v6el, "AnimationState", {"x": "200", "y": "0", "animationId": a_v6_eye_off.get("id"), "id": ids.next()})
     st_ff1 = ET.SubElement(v6el, "AnimationState", {"x": "460", "y": "0", "animationId": a_ff1.get("id"), "id": ids.next()})
     st_cl1 = ET.SubElement(v6el, "AnimationState", {"x": "700", "y": "0", "animationId": a_cl1.get("id"), "id": ids.next()})
+    st_mr1 = ET.SubElement(v6el, "AnimationState", {"x": "460", "y": "160", "animationId": a_mirror1.get("id"), "id": ids.next()})
+    st_sw1 = ET.SubElement(v6el, "AnimationState", {"x": "700", "y": "160", "animationId": a_sweep1.get("id"), "id": ids.next()})
     make_transition(v6el_entry, st_v6e_off.get("id"), ids, duration=0)
-    for trig_prop, trig_st in ((flipflop_prop, st_ff1), (clash_prop, st_cl1)):
+    for trig_prop, trig_st in (
+        (flipflop_prop, st_ff1),
+        (clash_prop, st_cl1),
+        (mirror_prop, st_mr1),
+        (sweep_prop, st_sw1),
+    ):
         tr_e = make_transition(v6el_any, trig_st.get("id"), ids, duration=0)
         make_vm_cond(tr_e, f"{fvm_id}-{trig_prop}", ids, is_trigger=True)
         make_vm_cond(tr_e, f"{fvm_id}-{rm_prop}", ids, bool_val=False)

@@ -25,6 +25,10 @@ public nonisolated enum CandidateReaction: String, CaseIterable, Equatable, Hash
   case flipFlopWince
   /// RuleSet v6 high-drama Conviction Clash gavel-slam & furrowed V-brow glare.
   case convictionClash
+  /// RuleSet v6 Authentic Mirror (+1%) antique brass hand-mirror flourish + woodcut `+1%` cutout.
+  case authenticMirror
+  /// RuleSet v6 100% Poll Sweep "EXTRA!" broadsheet hoist + vaudeville star-kick leap.
+  case pollSweepWin
 }
 
 /// Parsed unified `candidate.riv` asset + shared `Worker` thread that must outlive every player.

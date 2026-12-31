@@ -132,6 +132,8 @@ public nonisolated enum RiveRigSchema {
     public static let blinkNow = "blinkNow"
     public static let flipFlopWince = "flipFlopWince"
     public static let convictionClash = "convictionClash"
+    public static let authenticMirror = "authenticMirror"
+    public static let pollSweepWin = "pollSweepWin"
   }
 
   public static let wearableSlots: [RiveSlotBindingDescriptor] = [

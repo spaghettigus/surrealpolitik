@@ -1358,12 +1358,22 @@ extension View {
   }
 }
 
+/// Additive 1920s broadsheet cutout flourish styles for `RevealSurrealOverlay`.
+public nonisolated enum StageRevealHighlight: Equatable, Hashable, Sendable {
+  case standard
+  /// RuleSet v6 Authentic Mirror (+1%) emerald-and-brass cutout ribbon + mirror glint sparkles.
+  case authenticMirror
+  /// RuleSet v6 100% Poll Sweep "EXTRA!" broadsheet headline crest + wide ticker-tape confetti.
+  case pollSweep
+}
+
 /// Surreal 1920s comic-starburst point callout + orbiting dizzy stars & confetti motes on Reveal!
 public struct RevealSurrealOverlay: View {
   public let winner: RelativeWinner
   public let deltaText: String
   public let avatarHeight: CGFloat
   public let isDarkBackdrop: Bool
+  public let highlight: StageRevealHighlight
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1373,12 +1383,14 @@ public struct RevealSurrealOverlay: View {
     winner: RelativeWinner,
     deltaText: String,
     avatarHeight: CGFloat = 380,
-    isDarkBackdrop: Bool = false
+    isDarkBackdrop: Bool = false,
+    highlight: StageRevealHighlight = .standard
   ) {
     self.winner = winner
     self.deltaText = deltaText
     self.avatarHeight = avatarHeight
     self.isDarkBackdrop = isDarkBackdrop
+    self.highlight = highlight
   }
 
   public var body: some View {
@@ -1407,17 +1419,30 @@ public struct RevealSurrealOverlay: View {
           let burstX = isYou ? w * 0.34 : w * 0.66
           let dizzyX = isYou ? w * 0.70 : w * 0.30
           let accentColor = isYou ? theme.palette.winEmerald : theme.palette.loseCrimson
+          let confettiCount = highlight == .pollSweep ? 14 : 8
 
-          ForEach(0..<8, id: \.self) { idx in
-            let angle = Double(idx) * 0.78
-            let dx = CGFloat(cos(angle)) * (w * 0.14)
-            let dy = CGFloat(sin(angle)) * 26
+          ForEach(0..<confettiCount, id: \.self) { idx in
+            let spread = highlight == .pollSweep ? (w * 0.34) : (w * 0.14)
+            let originX = highlight == .pollSweep ? (w * 0.5) : burstX
+            let angle = Double(idx) * (highlight == .pollSweep ? 0.45 : 0.78)
+            let dx = CGFloat(cos(angle)) * spread
+            let dy = CGFloat(sin(angle)) * (highlight == .pollSweep ? 38 : 26)
             RoundedRectangle(cornerRadius: 2)
               .fill(confettiColor(idx))
-              .frame(width: idx.isMultiple(of: 2) ? 9 : 6, height: 5)
+              .frame(width: idx.isMultiple(of: 2) ? 10 : 7, height: 5)
               .rotationEffect(.degrees(Double(idx * 37) + (appeared ? 18 : 0)))
-              .position(x: burstX + dx, y: max(minBurstY - 22, burstY - 26 + dy))
-              .opacity(appeared ? 0.92 : 0)
+              .position(x: originX + dx, y: max(minBurstY - 24, burstY - 26 + dy))
+              .opacity(appeared ? 0.94 : 0)
+          }
+
+          if highlight != .standard {
+            highlightRibbonBanner(
+              title: highlight == .pollSweep ? "EXTRA! 100% SWEEP" : "AUTHENTIC MIRROR +1%",
+              isSweep: highlight == .pollSweep
+            )
+            .position(x: w * 0.5, y: max(74, minBurstY - 32))
+            .scaleEffect(appeared ? 1.0 : 0.78)
+            .opacity(appeared ? 1.0 : 0)
           }
 
           ComicStarburstShape(points: 9, innerRatio: 0.64)
@@ -1471,6 +1496,40 @@ public struct RevealSurrealOverlay: View {
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
+  }
+
+  private func highlightRibbonBanner(title: String, isSweep: Bool) -> some View {
+    let ribbonShape = StageNotchedPlacardShape(notch: 6)
+    let fillColor = isSweep ? theme.palette.youGoldSurface : theme.palette.vellumElevated
+    let borderColor = isSweep ? theme.palette.loseCrimson : theme.palette.winEmerald
+    let textColor = isSweep ? theme.palette.loseCrimson : theme.palette.winEmerald
+
+    return HStack(spacing: 6) {
+      Image(systemName: isSweep ? "star.fill" : "sparkles")
+        .font(theme.typography.jewelBadge)
+      Text(title)
+        .font(theme.typography.jewelBadge)
+        .tracking(1.1)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+      Image(systemName: isSweep ? "star.fill" : "sparkles")
+        .font(theme.typography.jewelBadge)
+    }
+    .foregroundStyle(textColor)
+    .padding(.horizontal, 14)
+    .padding(.vertical, 6)
+    .background {
+      ZStack {
+        ribbonShape
+          .fill(theme.palette.vellumSheet)
+          .padding(-2)
+        ribbonShape
+          .fill(fillColor)
+        ribbonShape
+          .stroke(borderColor, lineWidth: 1.8)
+      }
+      .shadow(color: Color.black.opacity(isDarkBackdrop ? 0.42 : 0.16), radius: 5, y: 2)
+    }
   }
 
   private func confettiColor(_ index: Int) -> Color {

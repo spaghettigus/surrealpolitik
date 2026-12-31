@@ -51,13 +51,15 @@ GEN_ARTBOARD_NAMES = {"LooneyEyesComponent", "CartoonFXComponent"}
 GEN_VM_NAMES = {"LooneyFaceVM"}
 GEN_ENUM_NAMES = {"EyewearProfileKind", "HatProfileKind", "HairProfileKind"}
 GEN_PROFILE_PROP_NAMES = {"eyewearProfile", "hatProfile", "hairProfile"}
-GEN_TRIGGER_PROP_NAMES = {"flipFlopWince", "convictionClash"}
+GEN_TRIGGER_PROP_NAMES = {"flipFlopWince", "convictionClash", "authenticMirror", "pollSweepWin"}
 GEN_CONVERTER_NAMES = {"GazeXToPixels", "GazeYToPixels"}
 GEN_LAYER_NAMES = {
     "LooneyHeadLayer",
     "LooneyAccessoryLayer",
     "VaudevilleCaneLayer",
     "CampaignGavelLayer",
+    "AuthenticMirrorLayer",
+    "ExtraGazetteLayer",
     "SpeciesIdleLayer",
     "EyewearClearanceLayer",
     "HatBrimClearanceLayer",
@@ -73,6 +75,8 @@ GEN_ANIM_PREFIXES = (
     "looney_acc_",
     "cane_",
     "gavel_",
+    "hand_mirror_",
+    "gazette_",
     "species_idle_",
     "eyewear_clr_",
     "hat_brim_",
@@ -207,7 +211,15 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
     for node in [
         el
         for el in candidate_ab.iter("Node")
-        if el.get("name") in ("FaceSpeciesOffset", "FXSpeciesOffset", "HeadEarsFrontOffset", "VaudevilleCaneProp", "CampaignGavelProp")
+        if el.get("name") in (
+            "FaceSpeciesOffset",
+            "FXSpeciesOffset",
+            "HeadEarsFrontOffset",
+            "VaudevilleCaneProp",
+            "CampaignGavelProp",
+            "AuthenticMirrorProp",
+            "ExtraGazetteProp",
+        )
     ]:
         parent = find_parent(candidate_ab, node)
         parent.remove(node)
@@ -1000,6 +1012,98 @@ def build_cartoon_fx_component(
         hatches=[(-10.0, -8.0, 10.0, 8.0), (-10.0, 8.0, 10.0, -8.0)],
     )
 
+    # 10. RuleSet v6 Authentic Mirror (+1%) Broadsheet Rosette & Woodcut `+1%` Cutout Scrap!
+    # Positioned left-flanking the candidate's head (`cx - 116, cy - 22`) so it balances the Antique Brass
+    # Hand-Mirror held on the right and NEVER collides with tall crowns (`top_hat`, `opera_crown`, `surreal_birdcage`)!
+    mirror_fx_root = ET.SubElement(
+        ab, "Node", {"x": f"{cx - 116.0:.1f}", "y": f"{cy - 22.0:.1f}", "opacity": "0.0", "name": "FX_AuthenticMirror", "id": ids.next()}
+    )
+    mirror_fx_id = mirror_fx_root.get("id")
+    assert mirror_fx_id
+    # Woodcut `+` glyph (crisp gleaming gold cutout)
+    add_cutout_fx_poly(
+        mirror_fx_root, "MirrorPlusV",
+        [(-34.0, -11.0), (-27.0, -11.0), (-27.0, 11.0), (-34.0, 11.0)],
+        FX_GOLD_HI, stroke_w=1.5, rim_pad=1.5,
+    )
+    add_cutout_fx_poly(
+        mirror_fx_root, "MirrorPlusH",
+        [(-42.0, -3.5), (-19.0, -3.5), (-19.0, 3.5), (-42.0, 3.5)],
+        FX_GOLD_HI, stroke_w=1.5, rim_pad=1.5,
+    )
+    # Woodcut serif `1` glyph
+    add_cutout_fx_poly(
+        mirror_fx_root, "MirrorOne",
+        [(-12.0, -11.0), (-3.0, -18.0), (3.5, -18.0), (3.5, 12.0), (9.5, 12.0), (9.5, 18.0), (-10.0, 18.0), (-10.0, 12.0), (-4.0, 12.0), (-4.0, -8.0), (-10.5, -5.5)],
+        FX_GOLD_HI, stroke_w=1.6, rim_pad=1.6,
+    )
+    # Woodcut `%` slash + twin dots
+    add_cutout_fx_poly(
+        mirror_fx_root, "MirrorPctSlash",
+        [(32.0, -17.0), (38.0, -13.5), (22.0, 17.0), (16.0, 13.5)],
+        FX_GOLD_HI, stroke_w=1.5, rim_pad=1.5,
+    )
+    add_cutout_fx_poly(
+        mirror_fx_root, "MirrorPctDotTop",
+        [(15.0, -15.0), (22.0, -15.0), (23.5, -8.0), (16.5, -6.5)],
+        FX_GOLD_HI, stroke_w=1.4, rim_pad=1.3,
+    )
+    add_cutout_fx_poly(
+        mirror_fx_root, "MirrorPctDotBot",
+        [(31.0, 6.5), (38.0, 6.5), (39.5, 13.5), (32.5, 15.0)],
+        FX_GOLD_HI, stroke_w=1.4, rim_pad=1.3,
+    )
+    # Flanking mirror-glint 4-point brass sparkles
+    glint_star = [
+        (0.0, -15.0), (3.8, -3.8), (15.0, 0.0), (3.8, 3.8),
+        (0.0, 15.0), (-3.8, 3.8), (-15.0, 0.0), (-3.8, -3.8),
+    ]
+    add_cutout_fx_poly(mirror_fx_root, "MirrorGlintL", glint_star, FX_GOLD_HI, x=-62.0, y=-24.0, stroke_w=1.4, rim_pad=1.8)
+    add_cutout_fx_poly(mirror_fx_root, "MirrorGlintR", glint_star, FX_GOLD_HI, x=56.0, y=22.0, stroke_w=1.4, rim_pad=1.8)
+    # Emerald notched vaudeville ribbon backing (placed LAST so glyphs sit crisply in front!)
+    add_cutout_fx_poly(
+        mirror_fx_root, "MirrorRibbonBack",
+        [(-54.0, -24.0), (48.0, -24.0), (57.0, -14.0), (57.0, 14.0), (48.0, 24.0), (-54.0, 24.0), (-63.0, 14.0), (-63.0, -14.0)],
+        FX_TEAL, stroke_w=2.0, rim_pad=2.6,
+        hatches=[(-52.0, -18.5, 46.0, -18.5), (-52.0, 18.5, 46.0, 18.5)],
+    )
+
+    # 11. RuleSet v6 100% Poll Sweep Ticker-Tape Confetti & Sunburst!
+    # Asymmetric composition: lush vermilion/gold/emerald sunburst & ticker-tape wings on the open LEFT flank
+    # (`x = -84..-176`), and crisp crowning stars/confetti arching ABOVE-LEFT so the hoisted "EXTRA!"
+    # broadsheet newspaper on the right stays 100% crisp and unobstructed!
+    sweep_fx_root = ET.SubElement(
+        ab, "Node", {"x": f"{cx:.1f}", "y": f"{cy - 28.0:.1f}", "opacity": "0.0", "name": "FX_PollSweep", "id": ids.next()}
+    )
+    sweep_fx_id = sweep_fx_root.get("id")
+    assert sweep_fx_id
+    # Fluttering broadsheet ticker-tape ribbons & pennant scraps (left flank + high crown arc clear of newspaper)
+    add_cutout_fx_poly(
+        sweep_fx_root, "SweepTapeL",
+        [(-168.0, -34.0), (-132.0, -48.0), (-124.0, -30.0), (-160.0, -16.0)],
+        FX_VERMILION, stroke_w=1.6, rim_pad=2.2,
+    )
+    add_cutout_fx_poly(
+        sweep_fx_root, "SweepTapeLowL",
+        [(-156.0, 20.0), (-122.0, 12.0), (-118.0, 28.0), (-152.0, 36.0)],
+        FX_TEAL, stroke_w=1.6, rim_pad=2.2,
+    )
+    add_cutout_fx_poly(sweep_fx_root, "SweepDiaL", diamond, FX_GOLD_HI, x=-136.0, y=-4.0, stroke_w=1.6, rim_pad=2.2)
+    add_cutout_fx_poly(sweep_fx_root, "SweepDiaCrown", diamond, FX_VERMILION, x=68.0, y=-62.0, stroke_w=1.6, rim_pad=2.2)
+    add_cutout_fx_poly(sweep_fx_root, "SweepStarL", glint_star, FX_GOLD_HI, x=-112.0, y=-58.0, stroke_w=1.6, rim_pad=2.0)
+    add_cutout_fx_poly(sweep_fx_root, "SweepStarLowL", glint_star, FX_TEAL, x=-174.0, y=4.0, stroke_w=1.5, rim_pad=1.9)
+    add_cutout_fx_poly(sweep_fx_root, "SweepStarCrownR", glint_star, FX_GOLD_HI, x=98.0, y=-68.0, stroke_w=1.6, rim_pad=2.0)
+    # Bold 1920s broadsheet election sunburst wedges on left flank + modest upper-right accent clear of paper!
+    sweep_rays = [
+        [(-84.0, -24.0), (-156.0, -64.0), (-144.0, -40.0), (-82.0, -12.0)],
+        [(-92.0, -4.0), (-170.0, -12.0), (-164.0, 8.0), (-90.0, 8.0)],
+        [(-86.0, 14.0), (-152.0, 44.0), (-140.0, 56.0), (-80.0, 24.0)],
+        [(56.0, -48.0), (112.0, -82.0), (104.0, -62.0), (54.0, -36.0)],
+    ]
+    for idx_sw, sray in enumerate(sweep_rays):
+        col_sw = FX_GOLD_HI if idx_sw % 3 == 0 else (FX_VERMILION if idx_sw % 3 == 1 else FX_TEAL)
+        add_cutout_fx_poly(sweep_fx_root, f"SweepRay_{idx_sw}", sray, col_sw, stroke_w=1.7, rim_pad=2.3)
+
     all_fx = (
         ("speak", speak_id),
         ("shout", shout_id),
@@ -1010,6 +1114,8 @@ def build_cartoon_fx_component(
         ("spark", spark_id),
         ("flipflop", flipflop_id),
         ("clash", clash_id),
+        ("mirror", mirror_fx_id),
+        ("sweep", sweep_fx_id),
     )
 
     def clear_fx(anim: ET.Element, active: str) -> None:
@@ -1107,6 +1213,21 @@ def build_cartoon_fx_component(
     add_double_track(anim_clash, clash_id, 16, [(0, 0.20, "cubic", (0.1, 0, 0.2, 1)), (6, 1.38, "elastic", (1, 1.1, 0.26)), (26, 1.08, "cubic", (0.2, 0, 0.4, 1)), (54, 0.96, "linear", None)], ids)
     add_double_track(anim_clash, clash_id, 17, [(0, 0.20, "cubic", (0.1, 0, 0.2, 1)), (6, 1.38, "elastic", (1, 1.1, 0.26)), (26, 1.08, "cubic", (0.2, 0, 0.4, 1)), (54, 0.96, "linear", None)], ids)
     add_double_track(anim_clash, clash_id, 15, [(0, -0.10, "cubic", (0.1, 0, 0.2, 1)), (8, 0.12, "cubic", (0.1, 0, 0.2, 1)), (18, -0.06, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)], ids)
+
+    # RuleSet v6 Authentic Mirror (+1%) & 100% Poll Sweep One-Shot Cutout FX!
+    anim_mirror_fx = ET.SubElement(ab, "LinearAnimation", {"fps": "60", "duration": "60", "loopValue": "oneShot", "name": "fx_authentic_mirror", "id": ids.next()})
+    clear_fx(anim_mirror_fx, "mirror")
+    add_double_track(anim_mirror_fx, mirror_fx_id, 18, [(0, 1.0, "hold", None), (48, 1.0, "cubic", (0.4, 0, 0.6, 1)), (60, 0.0, "hold", None)], ids)
+    add_double_track(anim_mirror_fx, mirror_fx_id, 16, [(0, 0.24, "cubic", (0.1, 0, 0.2, 1)), (8, 1.24, "elastic", (1, 0.95, 0.30)), (32, 1.08, "cubic", (0.2, 0, 0.4, 1)), (60, 0.96, "linear", None)], ids)
+    add_double_track(anim_mirror_fx, mirror_fx_id, 17, [(0, 0.24, "cubic", (0.1, 0, 0.2, 1)), (8, 1.24, "elastic", (1, 0.95, 0.30)), (32, 1.08, "cubic", (0.2, 0, 0.4, 1)), (60, 0.96, "linear", None)], ids)
+    add_double_track(anim_mirror_fx, mirror_fx_id, 15, [(0, -0.10, "cubic", (0.2, 0, 0.4, 1)), (22, 0.07, "cubic", (0.2, 0, 0.4, 1)), (44, -0.05, "cubic", (0.3, 0, 0.5, 1)), (60, 0.0, "linear", None)], ids)
+
+    anim_sweep_fx = ET.SubElement(ab, "LinearAnimation", {"fps": "60", "duration": "66", "loopValue": "oneShot", "name": "fx_poll_sweep", "id": ids.next()})
+    clear_fx(anim_sweep_fx, "sweep")
+    add_double_track(anim_sweep_fx, sweep_fx_id, 18, [(0, 1.0, "hold", None), (54, 1.0, "cubic", (0.4, 0, 0.6, 1)), (66, 0.0, "hold", None)], ids)
+    add_double_track(anim_sweep_fx, sweep_fx_id, 16, [(0, 0.22, "cubic", (0.1, 0, 0.2, 1)), (8, 1.32, "elastic", (1, 1.05, 0.28)), (36, 1.16, "cubic", (0.2, 0, 0.4, 1)), (66, 1.0, "linear", None)], ids)
+    add_double_track(anim_sweep_fx, sweep_fx_id, 17, [(0, 0.22, "cubic", (0.1, 0, 0.2, 1)), (8, 1.32, "elastic", (1, 1.05, 0.28)), (36, 1.16, "cubic", (0.2, 0, 0.4, 1)), (66, 1.0, "linear", None)], ids)
+    add_double_track(anim_sweep_fx, sweep_fx_id, 15, [(0, -0.08, "cubic", (0.2, 0, 0.4, 1)), (18, 0.09, "cubic", (0.2, 0, 0.4, 1)), (38, -0.07, "cubic", (0.2, 0, 0.4, 1)), (66, 0.0, "linear", None)], ids)
 
     # Static 1-frame Reduce-Motion cutout FX icons (zero motion/shake, crisp storytelling!)
     anim_rm_shock = ET.SubElement(ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "fx_rm_shock", "id": ids.next()})
@@ -1217,8 +1338,15 @@ def build_cartoon_fx_component(
     st_v6_fx_off = ET.SubElement(v6_fx_layer, "AnimationState", {"x": "200", "y": "0", "animationId": anim_v6_fx_off.get("id"), "id": ids.next()})
     st_flipflop = ET.SubElement(v6_fx_layer, "AnimationState", {"x": "460", "y": "0", "animationId": anim_flipflop.get("id"), "id": ids.next()})
     st_clash = ET.SubElement(v6_fx_layer, "AnimationState", {"x": "700", "y": "0", "animationId": anim_clash.get("id"), "id": ids.next()})
+    st_mirror_fx = ET.SubElement(v6_fx_layer, "AnimationState", {"x": "460", "y": "160", "animationId": anim_mirror_fx.get("id"), "id": ids.next()})
+    st_sweep_fx = ET.SubElement(v6_fx_layer, "AnimationState", {"x": "700", "y": "160", "animationId": anim_sweep_fx.get("id"), "id": ids.next()})
     make_transition(v6_fx_entry, st_v6_fx_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    for tname, tst in (("flipFlopWince", st_flipflop), ("convictionClash", st_clash)):
+    for tname, tst in (
+        ("flipFlopWince", st_flipflop),
+        ("convictionClash", st_clash),
+        ("authenticMirror", st_mirror_fx),
+        ("pollSweepWin", st_sweep_fx),
+    ):
         tr_o = make_transition(v6_fx_any, tst.get("id"), ids, duration=0)  # type: ignore[arg-type]
         make_vm_cond(tr_o, f"{fvm}-{face_vm_ids[tname]}", ids, is_trigger=True)
         make_vm_cond(tr_o, f"{fvm}-{face_vm_ids['reduceMotion']}", ids, bool_val=False)
@@ -2028,6 +2156,8 @@ def main(paper_mode: str = "subtle") -> None:
     p_blink = ET.SubElement(face_vm, "ViewModelPropertyTrigger", {"componentProps": "1", "name": "blinkNow", "id": ids.next()})
     p_flipflop = ET.SubElement(face_vm, "ViewModelPropertyTrigger", {"componentProps": "1", "name": "flipFlopWince", "id": ids.next()})
     p_clash = ET.SubElement(face_vm, "ViewModelPropertyTrigger", {"componentProps": "1", "name": "convictionClash", "id": ids.next()})
+    p_mirror = ET.SubElement(face_vm, "ViewModelPropertyTrigger", {"componentProps": "1", "name": "authenticMirror", "id": ids.next()})
+    p_sweep = ET.SubElement(face_vm, "ViewModelPropertyTrigger", {"componentProps": "1", "name": "pollSweepWin", "id": ids.next()})
 
     face_vm_ids.update({
         "pose": p_pose.get("id"),  # type: ignore[dict-item]
@@ -2042,6 +2172,8 @@ def main(paper_mode: str = "subtle") -> None:
         "blinkNow": p_blink.get("id"),  # type: ignore[dict-item]
         "flipFlopWince": p_flipflop.get("id"),  # type: ignore[dict-item]
         "convictionClash": p_clash.get("id"),  # type: ignore[dict-item]
+        "authenticMirror": p_mirror.get("id"),  # type: ignore[dict-item]
+        "pollSweepWin": p_sweep.get("id"),  # type: ignore[dict-item]
     })
 
     face_inst = ET.SubElement(
@@ -2059,14 +2191,22 @@ def main(paper_mode: str = "subtle") -> None:
     ET.SubElement(face_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": face_vm_ids["blinkNow"], "id": ids.next()})
     ET.SubElement(face_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": face_vm_ids["flipFlopWince"], "id": ids.next()})
     ET.SubElement(face_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": face_vm_ids["convictionClash"], "id": ids.next()})
+    ET.SubElement(face_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": face_vm_ids["authenticMirror"], "id": ids.next()})
+    ET.SubElement(face_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": face_vm_ids["pollSweepWin"], "id": ids.next()})
 
     # Mirror RuleSet v6 signature reaction triggers onto host CandidateVM!
     cand_flipflop_prop = ids.next()
     cand_clash_prop = ids.next()
+    cand_mirror_prop = ids.next()
+    cand_sweep_prop = ids.next()
+    cand_vm.insert(0, ET.Element("ViewModelPropertyTrigger", {"name": "pollSweepWin", "id": cand_sweep_prop}))
+    cand_vm.insert(0, ET.Element("ViewModelPropertyTrigger", {"name": "authenticMirror", "id": cand_mirror_prop}))
     cand_vm.insert(0, ET.Element("ViewModelPropertyTrigger", {"name": "convictionClash", "id": cand_clash_prop}))
     cand_vm.insert(0, ET.Element("ViewModelPropertyTrigger", {"name": "flipFlopWince", "id": cand_flipflop_prop}))
     ET.SubElement(cand_default_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": cand_flipflop_prop, "id": ids.next()})
     ET.SubElement(cand_default_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": cand_clash_prop, "id": ids.next()})
+    ET.SubElement(cand_default_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": cand_mirror_prop, "id": ids.next()})
+    ET.SubElement(cand_default_inst, "ViewModelInstanceTrigger", {"propertyValue": "0", "viewModelPropertyId": cand_sweep_prop, "id": ids.next()})
 
     cand_face_prop_id = ids.next()
     cand_vm.insert(
@@ -2422,6 +2562,22 @@ def main(paper_mode: str = "subtle") -> None:
         [(0, 10.0, "cubic", (0.1, 0, 0.2, 1)), (22, 14.0, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
         [(0, -0.10, "cubic", (0.1, 0, 0.2, 1)), (12, 0.08, "cubic", (0.1, 0, 0.2, 1)), (24, -0.08, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
     )
+    # RuleSet v6 Authentic Mirror (+1%) Aristocratic Chin-Lift & Smug Nod!
+    lh_mirror = make_head_anim(
+        "looney_head_mirror", 60, "oneShot",
+        [(0, 1.04, "cubic", (0.15, 0, 0.3, 1)), (14, 0.94, "cubic", (0.2, 0, 0.4, 1)), (32, 1.05, "cubic", (0.2, 0, 0.4, 1)), (60, 1.0, "linear", None)],
+        [(0, 0.96, "cubic", (0.15, 0, 0.3, 1)), (14, 1.08, "cubic", (0.2, 0, 0.4, 1)), (32, 0.96, "cubic", (0.2, 0, 0.4, 1)), (60, 1.0, "linear", None)],
+        [(0, 2.0, "cubic", (0.15, 0, 0.3, 1)), (14, -9.0, "cubic", (0.2, 0, 0.4, 1)), (36, -6.0, "cubic", (0.3, 0, 0.5, 1)), (60, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.15, 0, 0.3, 1)), (14, -0.12, "cubic", (0.2, 0, 0.4, 1)), (34, 0.08, "cubic", (0.2, 0, 0.4, 1)), (60, 0.0, "linear", None)],
+    )
+    # RuleSet v6 100% Poll Sweep Jubilant Elastic Stretch!
+    lh_sweep = make_head_anim(
+        "looney_head_sweep", 66, "oneShot",
+        [(0, 1.14, "cubic", (0.1, 0, 0.2, 1)), (10, 0.88, "elastic", (1, 1.05, 0.28)), (32, 1.08, "cubic", (0.15, 0, 0.3, 1)), (42, 0.90, "elastic", (1, 1.0, 0.30)), (66, 1.0, "linear", None)],
+        [(0, 0.88, "cubic", (0.1, 0, 0.2, 1)), (10, 1.16, "elastic", (1, 1.05, 0.28)), (32, 0.92, "cubic", (0.15, 0, 0.3, 1)), (42, 1.12, "elastic", (1, 1.0, 0.30)), (66, 1.0, "linear", None)],
+        [(0, 6.0, "cubic", (0.1, 0, 0.2, 1)), (10, -14.0, "elastic", (1, 1.0, 0.30)), (38, -10.0, "cubic", (0.2, 0, 0.4, 1)), (66, 0.0, "linear", None)],
+        [(0, -0.06, "cubic", (0.15, 0, 0.3, 1)), (14, 0.12, "cubic", (0.2, 0, 0.4, 1)), (38, -0.10, "cubic", (0.2, 0, 0.4, 1)), (66, 0.0, "linear", None)],
+    )
 
     lh_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "LooneyHeadLayer", "id": ids.next()})
     lh_entry = ET.SubElement(lh_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
@@ -2537,6 +2693,28 @@ def main(paper_mode: str = "subtle") -> None:
         [(0, 0.0, "hold", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (12, -5.0, "elastic", (1, 0.9, 0.30)), (54, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (12, 0.14, "elastic", (1, 0.9, 0.30)), (54, 0.0, "linear", None)],
+    )
+    # RuleSet v6 Authentic Mirror (+1%) jaunty hat-tip & high eyewear push (clears even smug cat-eye shades!)
+    acc_mirror = make_acc_anim(
+        "looney_acc_mirror", 60, "oneShot",
+        [(0, 0.0, "cubic", (0.15, 0, 0.3, 1)), (12, -12.0, "cubic", (0.3, 0, 0.5, 1)), (40, -10.0, "cubic", (0.4, 0, 0.6, 1)), (52, 2.0, "elastic", (1, 0.9, 0.34)), (60, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.15, 0, 0.3, 1)), (12, -0.18, "cubic", (0.3, 0, 0.5, 1)), (40, -0.14, "cubic", (0.4, 0, 0.6, 1)), (60, 0.0, "linear", None)],
+        [(0, 0.98, "cubic", (0.2, 0, 0.4, 1)), (14, 1.05, "cubic", (0.3, 0, 0.5, 1)), (60, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.15, 0, 0.3, 1)), (10, -84.0, "cubic", (0.3, 0, 0.5, 1)), (46, -80.0, "cubic", (0.4, 0, 0.6, 1)), (60, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (14, -0.06, "cubic", (0.3, 0, 0.5, 1)), (60, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (14, -4.5, "elastic", (1, 0.9, 0.32)), (60, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (14, -0.10, "elastic", (1, 0.9, 0.32)), (60, 0.0, "linear", None)],
+    )
+    # RuleSet v6 100% Poll Sweep jubilant hat-tilt (capped at -10px so birdcage+wig stays 100% inside 680x880 during jump!) & forehead shades push!
+    acc_sweep = make_acc_anim(
+        "looney_acc_sweep", 66, "oneShot",
+        [(0, 3.0, "cubic", (0.1, 0, 0.2, 1)), (10, -10.0, "cubic", (0.25, 0, 0.45, 1)), (30, -6.0, "cubic", (0.2, 0, 0.4, 1)), (42, -10.0, "cubic", (0.35, 0, 0.55, 1)), (56, 3.0, "elastic", (1, 1.0, 0.32)), (66, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (12, -0.16, "cubic", (0.25, 0, 0.45, 1)), (36, 0.14, "cubic", (0.25, 0, 0.45, 1)), (66, 0.0, "linear", None)],
+        [(0, 0.94, "cubic", (0.1, 0, 0.2, 1)), (12, 1.06, "cubic", (0.3, 0, 0.5, 1)), (42, 1.04, "cubic", (0.3, 0, 0.5, 1)), (66, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -82.0, "cubic", (0.2, 0, 0.4, 1)), (50, -78.0, "cubic", (0.4, 0, 0.6, 1)), (66, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.15, 0, 0.3, 1)), (12, -0.10, "cubic", (0.3, 0, 0.5, 1)), (66, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (12, -8.0, "elastic", (1, 1.05, 0.30)), (38, -6.0, "cubic", (0.2, 0, 0.4, 1)), (66, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (12, 0.16, "cubic", (0.2, 0, 0.4, 1)), (38, -0.14, "cubic", (0.2, 0, 0.4, 1)), (66, 0.0, "linear", None)],
     )
     # Static 1-frame Reduce-Motion accessory key-poses (keeps shocked glasses/hat popped cleanly above eyes with zero bounce!)
     acc_rm_shocked = make_acc_anim(
@@ -2688,6 +2866,12 @@ def main(paper_mode: str = "subtle") -> None:
     for ko in list(lh_clash.findall("KeyedObject")):
         acc_clash.append(ko)
     candidate_ab.remove(lh_clash)
+    for ko in list(lh_mirror.findall("KeyedObject")):
+        acc_mirror.append(ko)
+    candidate_ab.remove(lh_mirror)
+    for ko in list(lh_sweep.findall("KeyedObject")):
+        acc_sweep.append(ko)
+    candidate_ab.remove(lh_sweep)
 
     v6_ha_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "V6HeadAccReactionLayer", "id": ids.next()})
     v6_ha_entry = ET.SubElement(v6_ha_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
@@ -2696,8 +2880,15 @@ def main(paper_mode: str = "subtle") -> None:
     st_v6_ha_off = ET.SubElement(v6_ha_layer, "AnimationState", {"x": "200", "y": "0", "animationId": v6_ha_off.get("id"), "id": ids.next()})
     st_v6_ha_ff = ET.SubElement(v6_ha_layer, "AnimationState", {"x": "460", "y": "0", "animationId": acc_flipflop.get("id"), "id": ids.next()})
     st_v6_ha_cl = ET.SubElement(v6_ha_layer, "AnimationState", {"x": "700", "y": "0", "animationId": acc_clash.get("id"), "id": ids.next()})
+    st_v6_ha_mr = ET.SubElement(v6_ha_layer, "AnimationState", {"x": "460", "y": "160", "animationId": acc_mirror.get("id"), "id": ids.next()})
+    st_v6_ha_sw = ET.SubElement(v6_ha_layer, "AnimationState", {"x": "700", "y": "160", "animationId": acc_sweep.get("id"), "id": ids.next()})
     make_transition(v6_ha_entry, st_v6_ha_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    for prop_id, tst in ((cand_flipflop_prop, st_v6_ha_ff), (cand_clash_prop, st_v6_ha_cl)):
+    for prop_id, tst in (
+        (cand_flipflop_prop, st_v6_ha_ff),
+        (cand_clash_prop, st_v6_ha_cl),
+        (cand_mirror_prop, st_v6_ha_mr),
+        (cand_sweep_prop, st_v6_ha_sw),
+    ):
         tr_ha = make_transition(v6_ha_any, tst.get("id"), ids, duration=0)  # type: ignore[arg-type]
         make_vm_cond(tr_ha, f"{cand_vm_id}-{prop_id}", ids, is_trigger=True)
         make_vm_cond(tr_ha, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
@@ -3055,6 +3246,355 @@ def main(paper_mode: str = "subtle") -> None:
             tr_gh_c = make_transition(st_gavel_show, st_gavel_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
             make_vm_cond(tr_gh_c, f"{cand_vm_id}-{cand_celeb_prop}", ids, enum_val_id=other_cid)
 
+    # 10b. Hand-inked 1920s Antique Brass Hand-Mirror prop (`AuthenticMirrorProp` on `R_Wrist` + `AuthenticMirrorLayer`)
+    mirror_node_id = ids.next()
+    mirror_node = ET.SubElement(
+        r_wrist,
+        "Node",
+        {
+            "x": "20.0",
+            "y": "-4.0",
+            "rotation": "1.65",
+            "opacity": "0.0",
+            "name": "AuthenticMirrorProp",
+            "id": mirror_node_id,
+        },
+    )
+    # Earlier XML siblings render IN FRONT in Rive: sparkles -> glass sheen -> oval glass -> brass bezel & handle -> Option A paper rim -> cast shadow!
+    add_polygon_shape(
+        mirror_node,
+        "MirrorSparkTop",
+        [
+            (26.0, -142.0), (29.5, -133.5), (38.0, -130.0), (29.5, -126.5),
+            (26.0, -118.0), (22.5, -126.5), (14.0, -130.0), (22.5, -133.5),
+        ],
+        ids,
+        fill_color="FFFFF6C2",
+        stroke_color="FF140D09",
+        stroke_width=1.8,
+    )
+    add_polygon_shape(
+        mirror_node,
+        "MirrorSparkSide",
+        [
+            (-36.0, -96.0), (-33.5, -89.5), (-27.0, -87.0), (-33.5, -84.5),
+            (-36.0, -78.0), (-38.5, -84.5), (-45.0, -87.0), (-38.5, -89.5),
+        ],
+        ids,
+        fill_color="FFFFF0A4",
+        stroke_color="FF140D09",
+        stroke_width=1.6,
+    )
+    # Diagonal specular sheen bands across the silvered looking glass
+    add_polygon_shape(
+        mirror_node,
+        "MirrorSheenWide",
+        [(-19.0, -112.0), (-6.0, -120.0), (19.0, -76.0), (6.0, -68.0)],
+        ids,
+        fill_color="FFFAFDFF",
+        stroke_color=None,
+    )
+    add_polygon_shape(
+        mirror_node,
+        "MirrorSheenThin",
+        [(-25.0, -96.0), (-19.0, -101.0), (1.0, -68.0), (-5.0, -64.0)],
+        ids,
+        fill_color="FFEBF6FA",
+        stroke_color=None,
+    )
+    # Silvered oval looking-glass face (16-gon smooth oval)
+    mirror_glass_pts = [
+        (math.cos(i * 2.0 * math.pi / 16.0) * 30.0, -94.0 + math.sin(i * 2.0 * math.pi / 16.0) * 40.0)
+        for i in range(16)
+    ]
+    add_polygon_shape(
+        mirror_node,
+        "MirrorGlass",
+        mirror_glass_pts,
+        ids,
+        fill_color="FFC6DFE8",
+        stroke_color="FF1B2B33",
+        stroke_width=2.2,
+    )
+    # Engraved antique brass crown crest + oval scalloped bezel
+    add_polygon_shape(
+        mirror_node,
+        "MirrorCrownFinial",
+        [(-14.0, -138.0), (-7.0, -150.0), (0.0, -156.0), (7.0, -150.0), (14.0, -138.0)],
+        ids,
+        fill_color="FFF0C252",
+        stroke_color="FF140D09",
+        stroke_width=2.6,
+    )
+    mirror_bezel_pts = [
+        (math.cos(i * 2.0 * math.pi / 16.0) * 38.0, -94.0 + math.sin(i * 2.0 * math.pi / 16.0) * 48.0)
+        for i in range(16)
+    ]
+    add_polygon_shape(
+        mirror_node,
+        "MirrorBezel",
+        mirror_bezel_pts,
+        ids,
+        fill_color="FFE4B242",
+        stroke_color="FF140D09",
+        stroke_width=3.2,
+    )
+    # Brass collar ring + turned ebony/brass handle
+    add_polygon_shape(
+        mirror_node,
+        "MirrorCollar",
+        [(-10.0, -52.0), (10.0, -52.0), (8.5, -40.0), (-8.5, -40.0)],
+        ids,
+        fill_color="FFF4C858",
+        stroke_color="FF140D09",
+        stroke_width=2.6,
+    )
+    add_polygon_shape(
+        mirror_node,
+        "MirrorHandle",
+        [(-7.0, -42.0), (7.0, -42.0), (9.5, 22.0), (5.5, 36.0), (-5.5, 36.0), (-9.5, 22.0)],
+        ids,
+        fill_color="FF522A16",
+        stroke_color="FF140D09",
+        stroke_width=3.0,
+    )
+    # Option A 2px warm cotton paper cutout rim + soft cast shadow behind mirror silhouette
+    mirror_rim_pts = [
+        (math.cos(i * 2.0 * math.pi / 16.0) * 42.0, -94.0 + math.sin(i * 2.0 * math.pi / 16.0) * 52.0)
+        for i in range(16)
+    ]
+    add_polygon_shape(
+        mirror_node,
+        "MirrorHandleRim",
+        [(-10.5, -46.0), (10.5, -46.0), (13.0, 23.0), (8.0, 40.0), (-8.0, 40.0), (-13.0, 23.0)],
+        ids,
+        fill_color="FFF6F1E1",
+        stroke_color=None,
+    )
+    add_polygon_shape(
+        mirror_node,
+        "MirrorPaperRim",
+        mirror_rim_pts,
+        ids,
+        fill_color="FFF6F1E1",
+        stroke_color=None,
+    )
+    add_polygon_shape(
+        mirror_node,
+        "MirrorPaperShadow",
+        [(x + 4.0, y + 5.0) for (x, y) in mirror_rim_pts],
+        ids,
+        fill_color="381F150E",
+        stroke_color=None,
+    )
+
+    mirror_hidden_id = ids.next()
+    mirror_hidden = ET.SubElement(
+        candidate_ab,
+        "LinearAnimation",
+        {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "hand_mirror_hidden", "id": mirror_hidden_id},
+    )
+    add_double_track(mirror_hidden, mirror_node_id, 18, [(0, 0.0, "hold", None)], ids)
+    add_double_track(mirror_hidden, mirror_node_id, 15, [(0, 1.65, "hold", None)], ids)
+
+    mirror_shown_id = ids.next()
+    mirror_shown = ET.SubElement(
+        candidate_ab,
+        "LinearAnimation",
+        {"fps": "60", "duration": "60", "loopValue": "oneShot", "name": "hand_mirror_glint", "id": mirror_shown_id},
+    )
+    add_double_track(mirror_shown, mirror_node_id, 18, [(0, 1.0, "hold", None), (50, 1.0, "cubic", (0.4, 0, 0.6, 1)), (60, 0.0, "hold", None)], ids)
+    add_double_track(
+        mirror_shown,
+        mirror_node_id,
+        15,
+        [
+            (0, 1.85, "cubic", (0.14, 0, 0.24, 1)),
+            (14, 1.44, "cubic", (0.2, 0, 0.4, 1)),
+            (30, 1.68, "cubic", (0.2, 0, 0.4, 1)),
+            (46, 1.48, "cubic", (0.3, 0, 0.5, 1)),
+            (60, 1.75, "linear", None),
+        ],
+        ids,
+    )
+
+    mirror_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "AuthenticMirrorLayer", "id": ids.next()})
+    mirror_entry = ET.SubElement(mirror_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    mirror_any = ET.SubElement(mirror_layer, "AnyState", {"x": "0", "y": "-140", "id": ids.next()})
+    ET.SubElement(mirror_layer, "ExitState", {"x": "540", "y": "-140", "id": ids.next()})
+    st_mirror_hide = ET.SubElement(mirror_layer, "AnimationState", {"x": "220", "y": "0", "animationId": mirror_hidden_id, "id": ids.next()})
+    st_mirror_show = ET.SubElement(mirror_layer, "AnimationState", {"x": "480", "y": "0", "animationId": mirror_shown_id, "id": ids.next()})
+    make_transition(mirror_entry, st_mirror_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    tr_m_show = make_transition(mirror_any, st_mirror_show.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_m_show, f"{cand_vm_id}-{cand_mirror_prop}", ids, is_trigger=True)
+    make_vm_cond(tr_m_show, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+    make_transition(st_mirror_show, st_mirror_hide.get("id"), ids, duration=0, exit_time=100)  # type: ignore[arg-type]
+
+    # 10c. Hand-inked 1920s Broadsheet "EXTRA!" Front-Page Newspaper prop (`ExtraGazetteProp` on `R_Wrist` + `ExtraGazetteLayer`)
+    gazette_node_id = ids.next()
+    gazette_node = ET.SubElement(
+        r_wrist,
+        "Node",
+        {
+            "x": "20.0",
+            "y": "12.0",
+            "rotation": "1.65",
+            "opacity": "0.0",
+            "name": "ExtraGazetteProp",
+            "id": gazette_node_id,
+        },
+    )
+    # Front-to-back draw order: victory stars -> vermilion "EXTRA!" banner & bold headline ink bars -> portrait box -> cream folded broadsheet -> Option A paper rim -> cast shadow!
+    add_polygon_shape(
+        gazette_node,
+        "GazetteStarL",
+        [
+            (-48.0, -138.0), (-44.5, -129.5), (-36.0, -126.0), (-44.5, -122.5),
+            (-48.0, -114.0), (-51.5, -122.5), (-60.0, -126.0), (-51.5, -129.5),
+        ],
+        ids,
+        fill_color="FFFFEE94",
+        stroke_color="FF140D09",
+        stroke_width=1.8,
+    )
+    add_polygon_shape(
+        gazette_node,
+        "GazetteStarR",
+        [
+            (46.0, -142.0), (49.5, -133.5), (58.0, -130.0), (49.5, -126.5),
+            (46.0, -118.0), (42.5, -126.5), (34.0, -130.0), (42.5, -133.5),
+        ],
+        ids,
+        fill_color="FFFFEE94",
+        stroke_color="FF140D09",
+        stroke_width=1.8,
+    )
+    # Bold gold stripe & vermilion "EXTRA!" headline banner across top of broadsheet
+    add_polygon_shape(
+        gazette_node,
+        "GazetteExtraStripe",
+        [(-30.0, -114.0), (28.0, -117.0), (28.0, -108.0), (-30.0, -105.0)],
+        ids,
+        fill_color="FFF8D258",
+        stroke_color=None,
+    )
+    add_polygon_shape(
+        gazette_node,
+        "GazetteBanner",
+        [(-40.0, -122.0), (38.0, -126.0), (39.0, -100.0), (-39.0, -96.0)],
+        ids,
+        fill_color="FFC2352B",
+        stroke_color="FF140D09",
+        stroke_width=2.4,
+    )
+    # Editorial headline ink bars + miniature woodcut photo inset + column rules
+    add_polygon_shape(
+        gazette_node,
+        "GazetteSubhead",
+        [(-36.0, -88.0), (36.0, -91.0), (36.0, -83.0), (-36.0, -80.0)],
+        ids,
+        fill_color="FF261C15",
+        stroke_color=None,
+    )
+    add_polygon_shape(
+        gazette_node,
+        "GazettePhotoBox",
+        [(-34.0, -73.0), (-4.0, -74.0), (-3.0, -40.0), (-33.0, -39.0)],
+        ids,
+        fill_color="FFD8C39C",
+        stroke_color="FF261C15",
+        stroke_width=2.0,
+    )
+    for row_i, ry in enumerate((-72.0, -61.0, -50.0, -39.0)):
+        add_polygon_shape(
+            gazette_node,
+            f"GazetteColLine_{row_i}",
+            [(4.0, ry), (34.0, ry - 1.5), (34.0, ry + 3.5), (4.0, ry + 5.0)],
+            ids,
+            fill_color="FF3E3024",
+            stroke_color=None,
+        )
+    # Subtle vertical center fold crease down broadsheet
+    add_polygon_shape(
+        gazette_node,
+        "GazetteFoldCrease",
+        [(-2.0, -128.0), (3.0, -128.0), (4.0, -18.0), (-1.0, -18.0)],
+        ids,
+        fill_color="55A89474",
+        stroke_color=None,
+    )
+    # Folded archival cream broadsheet front page
+    gazette_sheet_pts = [(-48.0, -130.0), (46.0, -135.0), (44.0, -18.0), (-42.0, -14.0)]
+    add_polygon_shape(
+        gazette_node,
+        "GazetteSheet",
+        gazette_sheet_pts,
+        ids,
+        fill_color="FFF4EBD3",
+        stroke_color="FF140D09",
+        stroke_width=3.0,
+    )
+    # Option A 2px warm cotton paper cutout rim + soft cast shadow
+    gazette_rim_pts = [(-52.0, -134.0), (50.0, -139.0), (48.0, -14.0), (-46.0, -10.0)]
+    add_polygon_shape(
+        gazette_node,
+        "GazettePaperRim",
+        gazette_rim_pts,
+        ids,
+        fill_color="FFFAF6EA",
+        stroke_color=None,
+    )
+    add_polygon_shape(
+        gazette_node,
+        "GazettePaperShadow",
+        [(x + 4.0, y + 5.0) for (x, y) in gazette_rim_pts],
+        ids,
+        fill_color="381F150E",
+        stroke_color=None,
+    )
+
+    gazette_hidden_id = ids.next()
+    gazette_hidden = ET.SubElement(
+        candidate_ab,
+        "LinearAnimation",
+        {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "gazette_hidden", "id": gazette_hidden_id},
+    )
+    add_double_track(gazette_hidden, gazette_node_id, 18, [(0, 0.0, "hold", None)], ids)
+    add_double_track(gazette_hidden, gazette_node_id, 15, [(0, 1.55, "hold", None)], ids)
+
+    gazette_shown_id = ids.next()
+    gazette_shown = ET.SubElement(
+        candidate_ab,
+        "LinearAnimation",
+        {"fps": "60", "duration": "66", "loopValue": "oneShot", "name": "gazette_poll_sweep_hoist", "id": gazette_shown_id},
+    )
+    add_double_track(gazette_shown, gazette_node_id, 18, [(0, 1.0, "hold", None), (56, 1.0, "cubic", (0.4, 0, 0.6, 1)), (66, 0.0, "hold", None)], ids)
+    add_double_track(
+        gazette_shown,
+        gazette_node_id,
+        15,
+        [
+            (0, 1.78, "cubic", (0.12, 0, 0.22, 1)),
+            (12, 1.28, "cubic", (0.18, 0, 0.35, 1)),
+            (28, 1.66, "cubic", (0.18, 0, 0.35, 1)),
+            (44, 1.24, "cubic", (0.2, 0, 0.4, 1)),
+            (66, 1.55, "linear", None),
+        ],
+        ids,
+    )
+
+    gazette_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "ExtraGazetteLayer", "id": ids.next()})
+    gazette_entry = ET.SubElement(gazette_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
+    gazette_any = ET.SubElement(gazette_layer, "AnyState", {"x": "0", "y": "-140", "id": ids.next()})
+    ET.SubElement(gazette_layer, "ExitState", {"x": "540", "y": "-140", "id": ids.next()})
+    st_gazette_hide = ET.SubElement(gazette_layer, "AnimationState", {"x": "220", "y": "0", "animationId": gazette_hidden_id, "id": ids.next()})
+    st_gazette_show = ET.SubElement(gazette_layer, "AnimationState", {"x": "480", "y": "0", "animationId": gazette_shown_id, "id": ids.next()})
+    make_transition(gazette_entry, st_gazette_hide.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    tr_gz_show = make_transition(gazette_any, st_gazette_show.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_gz_show, f"{cand_vm_id}-{cand_sweep_prop}", ids, is_trigger=True)
+    make_vm_cond(tr_gz_show, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)
+    make_transition(st_gazette_show, st_gazette_hide.get("id"), ids, duration=0, exit_time=100)  # type: ignore[arg-type]
+
     # 11. Alive-on-Stage Species-Specific Idle Micro-Life (`SpeciesIdleLayer` — active ONLY when
     #     `pose == idle && reduceMotion == false`; zero override on speaking/dancing/shocked/reduced!)
     node_ids = {
@@ -3392,6 +3932,42 @@ def main(paper_mode: str = "subtle") -> None:
         ("R_ElbowB", "rotation"): [(0, -0.48), (10, -0.68), (20, -0.36), (30, -0.64), (38, -0.34), (54, 0.0)],
     })
 
+    # RuleSet v6 Authentic Mirror (+1%): proud chest puff + antique brass hand-mirror held up admiringly!
+    v6_mr = make_v6_react("v6_react_authentic_mirror", 60, {
+        ("BodyRoot", "y"): [(0, 796.2), (14, 788.0), (36, 791.0), (60, 796.2)],
+        ("BodyRoot", "scaleX"): [(0, 1.0), (14, 1.05), (36, 1.03), (60, 1.0)],
+        ("BodyRoot", "scaleY"): [(0, 1.0), (14, 1.04), (36, 1.02), (60, 1.0)],
+        ("TorsoPivot", "rotation"): [(0, 0.0), (14, -0.09), (38, -0.05), (60, 0.0)],
+        ("HeadPivot", "rotation"): [(0, 0.0), (14, -0.10), (34, 0.06), (60, 0.0)],
+        # Left hand posed proudly at hip/lapel; Right hand raises antique brass hand-mirror cleanly inside frame!
+        ("L_Shoulder", "rotation"): [(0, 2.05), (14, 2.48), (44, 2.42), (60, 1.88)],
+        ("L_ElbowA", "rotation"): [(0, -0.35), (14, -0.74), (44, -0.68), (60, 0.0)],
+        ("L_ElbowB", "rotation"): [(0, -0.24), (14, -0.52), (44, -0.46), (60, 0.0)],
+        ("R_Shoulder", "rotation"): [(0, 0.52), (14, 0.22), (34, 0.30), (48, 0.24), (60, 1.26)],
+        ("R_ElbowA", "rotation"): [(0, -0.74), (14, -0.96), (34, -0.88), (48, -0.94), (60, 0.0)],
+        ("R_ElbowB", "rotation"): [(0, -0.58), (14, -0.76), (34, -0.70), (48, -0.74), (60, 0.0)],
+    })
+    # RuleSet v6 100% Poll Sweep Win: jubilant vaudeville star-kick leap + "EXTRA!" broadsheet hoisted cleanly inside 680x880!
+    v6_sw = make_v6_react("v6_react_poll_sweep", 66, {
+        ("BodyRoot", "y"): [(0, 796.2), (8, 804.0), (18, 774.0), (32, 796.0), (44, 776.0), (56, 800.0), (66, 796.2)],
+        ("BodyRoot", "scaleX"): [(0, 1.0), (8, 1.07), (18, 0.94), (32, 1.05), (44, 0.95), (66, 1.0)],
+        ("BodyRoot", "scaleY"): [(0, 1.0), (8, 0.93), (18, 1.07), (32, 0.96), (44, 1.06), (66, 1.0)],
+        ("TorsoPivot", "rotation"): [(0, 0.0), (18, -0.09), (44, 0.08), (66, 0.0)],
+        ("HeadPivot", "rotation"): [(0, 0.0), (18, 0.09), (44, -0.08), (66, 0.0)],
+        # Left arm raised in joyful landslide victory salute; Right arm hoists "EXTRA!" broadsheet cleanly inside 680x880!
+        ("L_Shoulder", "rotation"): [(0, 2.65), (16, 3.24), (34, 3.04), (46, 3.26), (66, 1.88)],
+        ("L_ElbowA", "rotation"): [(0, 0.30), (16, 0.56), (34, 0.42), (46, 0.58), (66, 0.0)],
+        ("L_ElbowB", "rotation"): [(0, 0.22), (16, 0.44), (34, 0.32), (46, 0.44), (66, 0.0)],
+        ("R_Shoulder", "rotation"): [(0, 0.44), (16, 0.08), (34, 0.24), (46, 0.04), (66, 1.26)],
+        ("R_ElbowA", "rotation"): [(0, -0.64), (16, -0.82), (34, -0.72), (46, -0.84), (66, 0.0)],
+        ("R_ElbowB", "rotation"): [(0, -0.48), (16, -0.62), (34, -0.54), (46, -0.64), (66, 0.0)],
+        # Joyful vaudeville mid-air star-kick / heel-click on leap apexes!
+        ("L_Hip", "rotation"): [(0, 1.65), (18, 2.30), (32, 1.65), (44, 2.24), (66, 1.65)],
+        ("L_KneeA", "rotation"): [(0, 0.0), (18, -0.72), (32, 0.0), (44, -0.66), (66, 0.0)],
+        ("R_Hip", "rotation"): [(0, 1.50), (18, 0.86), (32, 1.50), (44, 0.92), (66, 1.50)],
+        ("R_KneeA", "rotation"): [(0, 0.0), (18, 0.72), (32, 0.0), (44, 0.66), (66, 0.0)],
+    })
+
     v6_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "V6SignatureReactionLayer", "id": ids.next()})
     v6_entry = ET.SubElement(v6_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
     v6_any = ET.SubElement(v6_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
@@ -3399,8 +3975,15 @@ def main(paper_mode: str = "subtle") -> None:
     st_v6_off = ET.SubElement(v6_layer, "AnimationState", {"x": "200", "y": "0", "animationId": v6_off.get("id"), "id": ids.next()})
     st_v6_ff = ET.SubElement(v6_layer, "AnimationState", {"x": "460", "y": "0", "animationId": v6_ff.get("id"), "id": ids.next()})
     st_v6_cl = ET.SubElement(v6_layer, "AnimationState", {"x": "720", "y": "0", "animationId": v6_cl.get("id"), "id": ids.next()})
+    st_v6_mr = ET.SubElement(v6_layer, "AnimationState", {"x": "460", "y": "160", "animationId": v6_mr.get("id"), "id": ids.next()})
+    st_v6_sw = ET.SubElement(v6_layer, "AnimationState", {"x": "720", "y": "160", "animationId": v6_sw.get("id"), "id": ids.next()})
     make_transition(v6_entry, st_v6_off.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    for tprop, tst in ((cand_flipflop_prop, st_v6_ff), (cand_clash_prop, st_v6_cl)):
+    for tprop, tst in (
+        (cand_flipflop_prop, st_v6_ff),
+        (cand_clash_prop, st_v6_cl),
+        (cand_mirror_prop, st_v6_mr),
+        (cand_sweep_prop, st_v6_sw),
+    ):
         tr_v6 = make_transition(v6_any, tst.get("id"), ids, duration=0)  # type: ignore[arg-type]
         make_vm_cond(tr_v6, f"{cand_vm_id}-{tprop}", ids, is_trigger=True)
         make_vm_cond(tr_v6, f"{cand_vm_id}-{cand_rm_prop}", ids, bool_val=False)

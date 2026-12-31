@@ -1461,7 +1461,7 @@ struct OnboardingAndRevealChoreographyTests {
   }
 
   @Test(
-    "Option A Wax-Seal Crimson escalation CTA and rubber ink stamps meet WCAG AAA across all 3 chromes"
+    "Option C Velvet Theater Red core CTA, Marquee Gold escalation CTA, destructive CTA, and rubber ink stamps meet WCAG AAA across all 3 chromes"
   )
   func escalationButtonAndInkStampContrastMeetAAA() {
     let chromes = [
@@ -1475,10 +1475,26 @@ struct OnboardingAndRevealChoreographyTests {
         chromeId: chromeId
       )
       let theme = SurrealpolitikTheme.resolve(for: look)
-      let escalationContrast = contrastRatio(theme.palette.inkOnDark, theme.palette.loseCrimson)
+      let primaryContrast = contrastRatio(
+        theme.palette.primaryActionInk, theme.palette.primaryActionFill
+      )
+      #expect(
+        primaryContrast >= 7.0,
+        "BroadsheetButtonRole.primary contrast \(primaryContrast) fell below AAA on \(chromeId)"
+      )
+      let escalationContrast = contrastRatio(
+        theme.palette.escalationActionInk, theme.palette.escalationActionFill
+      )
       #expect(
         escalationContrast >= 7.0,
         "BroadsheetButtonRole.escalation contrast \(escalationContrast) fell below AAA on \(chromeId)"
+      )
+      let destructiveContrast = contrastRatio(
+        theme.palette.destructiveActionInk, theme.palette.destructiveActionFill
+      )
+      #expect(
+        destructiveContrast >= 7.0,
+        "BroadsheetButtonRole.destructive contrast \(destructiveContrast) fell below AAA on \(chromeId)"
       )
       let levelUpBadgeContrast = contrastRatio(theme.palette.inkOnDark, theme.palette.winEmerald)
       #expect(

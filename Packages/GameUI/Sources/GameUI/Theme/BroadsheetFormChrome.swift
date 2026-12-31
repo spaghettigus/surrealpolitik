@@ -252,8 +252,12 @@ public struct BroadsheetButtonLabel: View {
       return theme.palette.inkMuted
     }
     switch role {
-    case .primary, .escalation, .destructive:
-      return theme.palette.inkOnDark
+    case .primary:
+      return theme.palette.primaryActionInk
+    case .escalation:
+      return theme.palette.escalationActionInk
+    case .destructive:
+      return theme.palette.destructiveActionInk
     case .secondary, .compact:
       return theme.palette.inkPrimary
     }
@@ -265,9 +269,11 @@ public struct BroadsheetButtonLabel: View {
     }
     switch role {
     case .primary:
-      return theme.palette.hudEspresso
-    case .escalation, .destructive:
-      return theme.palette.loseCrimson
+      return theme.palette.primaryActionFill
+    case .escalation:
+      return theme.palette.escalationActionFill
+    case .destructive:
+      return theme.palette.destructiveActionFill
     case .secondary, .compact:
       return theme.palette.vellumElevated
     }
@@ -279,11 +285,11 @@ public struct BroadsheetButtonLabel: View {
     }
     switch role {
     case .primary:
-      return theme.isDarkChrome ? theme.palette.brassGoldBright : theme.palette.inkPrimary
+      return theme.palette.primaryActionBorder
     case .escalation:
-      return theme.palette.brassGoldBright
+      return theme.palette.escalationActionBorder
     case .destructive:
-      return theme.palette.loseCrimson
+      return theme.palette.destructiveActionFill
     case .secondary, .compact:
       return theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.50 : 0.68)
     }
@@ -295,13 +301,25 @@ public struct BroadsheetButtonLabel: View {
     }
     switch role {
     case .primary:
-      return theme.palette.brassGoldBright.opacity(0.58)
+      return theme.palette.primaryActionInnerRule.opacity(0.82)
     case .escalation:
-      return theme.palette.brassGoldBright.opacity(0.72)
+      return theme.palette.escalationActionBorder.opacity(0.76)
     case .destructive:
-      return theme.palette.inkOnDark.opacity(0.32)
+      return theme.palette.destructiveActionInk.opacity(0.32)
     case .secondary, .compact:
       return theme.palette.doubleRule.opacity(0.75)
+    }
+  }
+
+  private var marqueeCornerPipColor: Color? {
+    guard isEnabled else { return nil }
+    switch role {
+    case .primary:
+      return theme.palette.primaryActionInnerRule
+    case .escalation:
+      return theme.palette.escalationActionBorder
+    case .secondary, .compact, .destructive:
+      return nil
     }
   }
 
@@ -360,9 +378,29 @@ public struct BroadsheetButtonLabel: View {
             radius: 2,
             y: 1
           )
-        shape.stroke(outerBorderColor, lineWidth: isHeavyRole ? 1.5 : 1.3)
+        shape.stroke(outerBorderColor, lineWidth: isHeavyRole ? 1.65 : 1.3)
         if isEnabled {
-          shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: isHeavyRole ? 0.75 : 0.65)
+          shape.inset(by: 2.5).stroke(innerRuleColor, lineWidth: isHeavyRole ? 0.85 : 0.65)
+        }
+        if let pipColor = marqueeCornerPipColor {
+          let pip = Image(systemName: "diamond.fill")
+            .font(.system(size: 4.5, weight: .bold))
+            .foregroundStyle(pipColor)
+          VStack {
+            HStack {
+              pip
+              Spacer()
+              pip
+            }
+            Spacer()
+            HStack {
+              pip
+              Spacer()
+              pip
+            }
+          }
+          .padding(5)
+          .allowsHitTesting(false)
         }
       }
     }

@@ -788,6 +788,17 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let curtainLinenBase: Color
     public let curtainLinenPleat: Color
 
+    // Old-school 1920s movie-palace marquee CTA tokens (strictly WCAG AAA >= 7.0:1 across all chromes)
+    public let primaryActionFill: Color
+    public let primaryActionInk: Color
+    public let primaryActionBorder: Color
+    public let primaryActionInnerRule: Color
+    public let escalationActionFill: Color
+    public let escalationActionInk: Color
+    public let escalationActionBorder: Color
+    public let destructiveActionFill: Color
+    public let destructiveActionInk: Color
+
     public static let lightSurrealTheater = Palette(
       youGold: Color(red: 0.541, green: 0.200, blue: 0.031),
       youGoldDeep: Color(red: 0.451, green: 0.161, blue: 0.024),
@@ -863,7 +874,16 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       brassGoldMid: Color(red: 0.714, green: 0.545, blue: 0.204),
       brassGoldDeep: Color(red: 0.353, green: 0.231, blue: 0.039),
       curtainLinenBase: Color(red: 0.976, green: 0.961, blue: 0.929),
-      curtainLinenPleat: Color(red: 0.906, green: 0.878, blue: 0.824)
+      curtainLinenPleat: Color(red: 0.906, green: 0.878, blue: 0.824),
+      primaryActionFill: Color(red: 0.400, green: 0.059, blue: 0.090),
+      primaryActionInk: Color(red: 1.0, green: 0.984, blue: 0.945),
+      primaryActionBorder: Color(red: 0.855, green: 0.675, blue: 0.255),
+      primaryActionInnerRule: Color(red: 0.945, green: 0.808, blue: 0.431),
+      escalationActionFill: Color(red: 0.898, green: 0.729, blue: 0.298),
+      escalationActionInk: Color(red: 0.082, green: 0.055, blue: 0.039),
+      escalationActionBorder: Color(red: 0.400, green: 0.059, blue: 0.090),
+      destructiveActionFill: Color(red: 0.580, green: 0.067, blue: 0.067),
+      destructiveActionInk: Color(red: 1.0, green: 0.992, blue: 0.980)
     )
 
     /// Warm antiqued parchment broadsheet with burnished brass double-rules (Pass Lv 6).
@@ -943,7 +963,16 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       brassGoldMid: Color(red: 0.714, green: 0.545, blue: 0.196),
       brassGoldDeep: Color(red: 0.345, green: 0.220, blue: 0.035),
       curtainLinenBase: Color(red: 0.965, green: 0.933, blue: 0.867),
-      curtainLinenPleat: Color(red: 0.898, green: 0.855, blue: 0.776)
+      curtainLinenPleat: Color(red: 0.898, green: 0.855, blue: 0.776),
+      primaryActionFill: Color(red: 0.400, green: 0.059, blue: 0.090),
+      primaryActionInk: Color(red: 1.0, green: 0.984, blue: 0.945),
+      primaryActionBorder: Color(red: 0.855, green: 0.675, blue: 0.255),
+      primaryActionInnerRule: Color(red: 0.945, green: 0.808, blue: 0.431),
+      escalationActionFill: Color(red: 0.898, green: 0.729, blue: 0.298),
+      escalationActionInk: Color(red: 0.082, green: 0.055, blue: 0.039),
+      escalationActionBorder: Color(red: 0.400, green: 0.059, blue: 0.090),
+      destructiveActionFill: Color(red: 0.561, green: 0.063, blue: 0.063),
+      destructiveActionInk: Color(red: 0.996, green: 0.980, blue: 0.941)
     )
 
     /// Lacquered midnight-velvet playbill chrome with champagne-gold brass CTAs (Pass Lv 11 Capstone).
@@ -1023,7 +1052,16 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       brassGoldMid: Color(red: 0.769, green: 0.600, blue: 0.247),
       brassGoldDeep: Color(red: 0.451, green: 0.322, blue: 0.094),
       curtainLinenBase: Color(red: 0.976, green: 0.961, blue: 0.929),
-      curtainLinenPleat: Color(red: 0.906, green: 0.878, blue: 0.824)
+      curtainLinenPleat: Color(red: 0.906, green: 0.878, blue: 0.824),
+      primaryActionFill: Color(red: 0.400, green: 0.059, blue: 0.090),
+      primaryActionInk: Color(red: 1.0, green: 0.984, blue: 0.945),
+      primaryActionBorder: Color(red: 0.933, green: 0.776, blue: 0.369),
+      primaryActionInnerRule: Color(red: 0.965, green: 0.847, blue: 0.494),
+      escalationActionFill: Color(red: 0.925, green: 0.769, blue: 0.345),
+      escalationActionInk: Color(red: 0.082, green: 0.055, blue: 0.039),
+      escalationActionBorder: Color(red: 0.510, green: 0.090, blue: 0.125),
+      destructiveActionFill: Color(red: 0.580, green: 0.067, blue: 0.067),
+      destructiveActionInk: Color(red: 1.0, green: 0.992, blue: 0.980)
     )
 
     public func color(forRGB rgb: Int) -> Color {

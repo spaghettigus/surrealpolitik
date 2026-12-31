@@ -752,6 +752,31 @@ def _build_hybrid_flipflop_pinwheel(root, fvm_id, finst_id, vm_props, pose_vals,
     return ab_id, sm_id
 
 
+def build_wave2b_hybrid_artboards(
+    root: ET.Element,
+    fvm_id: str,
+    finst_id: str,
+    vm_props: dict[str, str],
+    pose_value_ids: dict[str, str],
+    ids,
+    make_transition,
+    make_vm_cond,
+    add_double_track,
+) -> dict[str, tuple[str, str]]:
+    """Builds all 7 Hybrid 1920s Gouache + Vector Wave 2B component artboards and returns
+    `{ArtboardName: (ab_id, sm_id)}` for clean slot promotion in `compile_v12_wave2_promotion.py`."""
+    img_ids = {nm: _make_image_asset(root, nm, rel, ids) for nm, rel in W2B_IMAGE_SPECS}
+    return {
+        "RansomBowlerProto": _build_hybrid_ransom_bowler(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_ransom_bowler"], ids, make_transition, make_vm_cond, add_double_track),
+        "SandwichBoardProto": _build_hybrid_sandwich_board(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_sandwich_board"], ids, make_transition, make_vm_cond, add_double_track),
+        "PorkBarrelProto": _build_hybrid_pork_barrel(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_pork_barrel"], ids, make_transition, make_vm_cond, add_double_track),
+        "PinocchioNoseProto": _build_hybrid_pinocchio_nose(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_pinocchio_nose"], ids, make_transition, make_vm_cond, add_double_track),
+        "ChainMonocleProto": _build_hybrid_chain_monocle(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_chain_monocle"], ids, make_transition, make_vm_cond, add_double_track),
+        "HypnoSpecsProto": _build_hybrid_hypno_specs(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_hypno_specs"], ids, make_transition, make_vm_cond, add_double_track),
+        "FlipFlopPinwheelProto": _build_hybrid_flipflop_pinwheel(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_flipflop_rosette"], ids, make_transition, make_vm_cond, add_double_track),
+    }
+
+
 def apply_v10_wave2b_hybrid_protos(
     *,
     root: ET.Element,

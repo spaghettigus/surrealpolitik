@@ -929,4 +929,60 @@ struct RiveAvatarAndStoreTests {
     )
     #expect(controller.playerCreationCount == 1)
   }
+
+  @Test(
+    "AvatarFraming defaults to .fullBody and .bossBust amplifies upper torso > 1.5x with zero horizontal or top-hat clipping"
+  )
+  func avatarFramingGeometryAndBackwardCompatibility() {
+    // Backward-compatible default on AvatarView(look:) stays .fullBody
+    let defaultAvatar = AvatarView(look: .boarMagnate)
+    #expect(defaultAvatar.framing == .fullBody)
+
+    let bustAvatar = AvatarView(look: .boarMagnate, pose: .speaking, framing: .bossBust)
+    #expect(bustAvatar.framing == .bossBust)
+
+    // Exact 680x880 rig preservation for .fullBody
+    let fullContainer = CGSize(width: 170, height: 220)
+    let fullPlayer = AvatarFraming.fullBody.playerSize(in: fullContainer)
+    #expect(abs(fullPlayer.width - 170) < 0.01)
+    #expect(abs(fullPlayer.height - 220) < 0.01)
+
+    // .bossBust at same 220pt height amplifies rig > 1.5x while preserving full 680pt horizontal width
+    let bustNaturalContainer = CGSize(
+      width: 220 * AvatarFraming.bossBust.aspectRatio,
+      height: 220
+    )
+    let bustPlayer = AvatarFraming.bossBust.playerSize(in: bustNaturalContainer)
+    #expect(bustPlayer.height > fullPlayer.height * 1.5)
+    #expect(abs(bustPlayer.width - bustNaturalContainer.width) < 0.01)
+    #expect(abs(bustPlayer.height * AvatarFraming.bossBust.visibleTopFraction - 220) < 0.01)
+
+    // Even in a narrow square dispatch badge (72x72), .bossBust never exceeds container width (antler-safe)
+    let squareBadge = CGSize(width: 72, height: 72)
+    let badgePlayer = AvatarFraming.bossBust.playerSize(in: squareBadge)
+    #expect(badgePlayer.width <= squareBadge.width + 0.01)
+    #expect(badgePlayer.height > squareBadge.height)
+
+    // Zero / negative sizes return .zero cleanly
+    #expect(AvatarFraming.bossBust.playerSize(in: .zero) == .zero)
+  }
+
+  @Test("Party HQ caucus desk prop is bundled, loads as UIImage, and stays <= 80 KB cap")
+  func caucusDeskPropAssetAndBudget() throws {
+    let url = try #require(
+      StageArtAsset.url(for: .podiumCaucusDesk),
+      "Missing bundled podium_caucus_desk.webp in GameUI Resources"
+    )
+    let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+    let bytes = try #require(attrs[.size] as? NSNumber).intValue
+    #expect(bytes > 0)
+    #expect(
+      bytes <= StageArtAsset.maxPodiumBytes,
+      "podium_caucus_desk.webp exceeds 80 KB cap (\(bytes) bytes)"
+    )
+    let img = try #require(StageArtAsset.image(for: .podiumCaucusDesk))
+    #expect(img.size.width > 400 && img.size.height > 200)
+    // Personal debate podium list remains locked at 3
+    #expect(StageArtAsset.podiumAssets.count == 3)
+  }
 }

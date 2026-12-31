@@ -1,6 +1,45 @@
 import GameCore
 import SwiftUI
 
+/// Vertical framing modes for `AvatarView` over the unified `680×880` `Candidate` rig.
+/// `.fullBody` renders the entire standing candidate (feet on stage floor).
+/// `.bossBust` crops cleanly at the waist (`top 64%`) with full horizontal width so Party Bosses
+/// fill Party HQ caucus desks and compact broadsheet dispatch cards boldly while never clipping
+/// tall hats (`top_hat`, `opera_crown`, `surreal_birdcage`, `cuckoo_stovepipe`) or `clockwork_antlers`.
+public nonisolated enum AvatarFraming: Equatable, Hashable, Sendable {
+  case fullBody
+  case bossBust
+
+  /// Native aspect ratio of the unified `Candidate` Rive artboard (`680 × 880`).
+  public static let rigAspectRatio: CGFloat = 680.0 / 880.0
+
+  /// Fraction of the rig's `880pt` vertical height visible from the top edge (`y = 0`).
+  /// `.bossBust` keeps the full top margin (`y = 0`) down to `y ≈ 563` (just below chest/lapels/hands).
+  public var visibleTopFraction: CGFloat {
+    switch self {
+    case .fullBody: 1.0
+    case .bossBust: 0.64
+    }
+  }
+
+  /// Natural container aspect ratio (`width / height`) that exposes the full `680pt` width
+  /// and `visibleTopFraction` of the rig's height with zero clipping.
+  public var aspectRatio: CGFloat {
+    Self.rigAspectRatio / visibleTopFraction
+  }
+
+  /// Computes the rendered size of the underlying `680×880` Rive player inside `containerSize`
+  /// when top-aligned and clipped. Always keeps the full width and top margin unclipped.
+  public func playerSize(in containerSize: CGSize) -> CGSize {
+    guard containerSize.width > 0, containerSize.height > 0 else { return .zero }
+    let heightFromTopWindow = containerSize.height / visibleTopFraction
+    let widthFromTopWindow = heightFromTopWindow * Self.rigAspectRatio
+    let finalWidth = min(widthFromTopWindow, containerSize.width)
+    let finalHeight = finalWidth / Self.rigAspectRatio
+    return CGSize(width: finalWidth, height: finalHeight)
+  }
+}
+
 /// Single avatar abstraction used by every screen in `GameUI`.
 /// Renders the live unified 9-slot composite Rive rig (`candidate.riv`) with zero player
 /// rebuilds on any part, color, or emote swap, pauses automatically when off-screen or
@@ -11,6 +50,7 @@ public struct AvatarView: View {
   public let pose: CandidatePose
   public let mirrored: Bool
   public let gaze: AvatarGazeTarget
+  public let framing: AvatarFraming
   public let shoutTriggerCount: Int
   public let winTriggerCount: Int
   public let loseTriggerCount: Int
@@ -33,6 +73,7 @@ public struct AvatarView: View {
     pose: CandidatePose = .idle,
     mirrored: Bool = false,
     gaze: AvatarGazeTarget = .center,
+    framing: AvatarFraming = .fullBody,
     shoutTriggerCount: Int = 0,
     winTriggerCount: Int = 0,
     loseTriggerCount: Int = 0,
@@ -48,6 +89,7 @@ public struct AvatarView: View {
     self.pose = pose
     self.mirrored = mirrored
     self.gaze = gaze
+    self.framing = framing
     self.shoutTriggerCount = shoutTriggerCount
     self.winTriggerCount = winTriggerCount
     self.loseTriggerCount = loseTriggerCount
@@ -81,7 +123,13 @@ public struct AvatarView: View {
   public var body: some View {
     ZStack(alignment: .bottom) {
       if controller.isLoaded, controller.loadErrorMessage == nil {
-        RiveAvatarPlayerView(controller: controller, isPaused: shouldPause)
+        GeometryReader { proxy in
+          let size = framing.playerSize(in: proxy.size)
+          RiveAvatarPlayerView(controller: controller, isPaused: shouldPause)
+            .frame(width: size.width, height: size.height)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+        }
+        .clipped()
       } else if let errorMessage = controller.loadErrorMessage {
         fallbackCard(badge: "STATIC PORTRAIT", detail: errorMessage)
           .accessibilityIdentifier("avatar.loadErrorFallback")
@@ -112,7 +160,7 @@ public struct AvatarView: View {
         .accessibilityIdentifier("avatar.unknownPartBadge")
       }
     }
-    .aspectRatio(680.0 / 880.0, contentMode: .fit)
+    .aspectRatio(framing.aspectRatio, contentMode: .fit)
     .task {
       await controller.loadIfNeeded(
         initialLook: look,

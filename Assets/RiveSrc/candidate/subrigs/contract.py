@@ -240,6 +240,7 @@ def make_component_artboard(
     """Creates a ViewModel-bound component artboard (`isComponent='true'`) with centered root node."""
     ab_id = ids.next()
     sm_id = ids.next()
+    style_id = ids.next()
     ab = ET.SubElement(
         root,
         "Artboard",
@@ -248,6 +249,7 @@ def make_component_artboard(
             "viewModelId": fvm_id,
             "viewModelInstanceId": finst_id,
             "defaultStateMachineId": sm_id,
+            "styleId": style_id,
             "width": str(width),
             "height": str(height),
             "x": str(x_pos),
@@ -257,7 +259,7 @@ def make_component_artboard(
             "id": ab_id,
         },
     )
-    ET.SubElement(ab, "LayoutComponentStyle", {"name": f"{name}Layout", "id": ids.next()})
+    ET.SubElement(ab, "LayoutComponentStyle", {"name": f"{name}Layout", "id": style_id})
     ctr = ET.SubElement(
         ab,
         "Node",

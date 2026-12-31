@@ -18,7 +18,8 @@ Assets/RiveSrc/candidate/
 ├── compile_vector_face_v9.py          # Native Rive vector LooneyEyesComponent (5 eye styles) & Terry-Gilliam split-jaw mouths
 ├── compile_v10_living_marionette.py   # Shipping Wave 1 living wearables, 38x38 shoulder tabs, secondary physics & base masks
 ├── compile_v10_wave2_collage.py       # Brass split-pin joinery, 12-15fps stepped snap, mirror-safe ransom FX & full masks
-├── compile_v10_wave2b_hybrid.py       # Shipping muzzle-depth calibration + preview-gated Wave 2B/2C hybrid mounts
+├── compile_v10_wave2b_hybrid.py       # Shipping muzzle-depth calibration + Wave 2B hybrid sub-rig artboard builders
+├── compile_v12_wave2_promotion.py     # Preview-gated (--include-wave2-protos) Phase B real-slot promotion (white_gloves + 14 Wave 2B/2C slots + 4 new 15-bone emotes)
 ├── subrigs/                           # Plug-and-play Modular Sub-Rig Component Architecture (by slot family)
 │   ├── __init__.py
 │   ├── contract.py                    # Standard Part-FX ViewModel Contract, Option A primitives & bidirectional SM builder
@@ -29,7 +30,7 @@ Assets/RiveSrc/candidate/
 │   ├── outfit_fx.py                   # Outfit & arm-prop sub-rigs (SandwichBoard, PorkBarrel, BoxingArm, BankVault)
 │   └── locomotion_fx.py               # Leg/locomotion silhouette-breakers (PennyFarthing, PogoSpring, CircusStilts)
 ├── assets/                            # 94 deduplicated shipping Option A WebP sprites (tiered q=84/80) + wave2b/ & tier2/ staged cutouts
-├── preview_thumbs/                    # 1:1 Wardrobe PartThumbs (<= 25 KB) for preview-gated Wave 2B/2C items
+├── preview_thumbs/                    # 15 standardized 1:1 Wardrobe PartThumbs (<= 25 KB) for Phase B white_gloves + 14 Wave 2B/2C items
 ├── scene.rml                          # Compiled deterministic shipping RML (strictly 8 active artboards)
 └── rive.yaml                          # Artboard & Studio workspace metadata
 

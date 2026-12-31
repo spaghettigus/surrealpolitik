@@ -44,11 +44,12 @@ def _build_accordion_boxing_arm_proto(root, fvm_id, finst_id, vm_props, pose_val
     for bay in range(4):
         x0 = bay * 48.0
         x1 = (bay + 1) * 48.0
-        make_poly_shape(lattice, f"StrutAInk_{bay}", [(x0, -26), (x1, 26)], ids, closed=False, stroke=INK, stroke_w=7.6)
-        make_poly_shape(lattice, f"StrutABrass_{bay}", [(x0, -26), (x1, 26)], ids, closed=False, stroke=BRASS_LT, stroke_w=4.4)
-        make_poly_shape(lattice, f"StrutBInk_{bay}", [(x0, 26), (x1, -26)], ids, closed=False, stroke=INK, stroke_w=7.6)
-        make_poly_shape(lattice, f"StrutBBrass_{bay}", [(x0, 26), (x1, -26)], ids, closed=False, stroke=BRASS, stroke_w=4.4)
-        make_ellipse_shape(lattice, f"Pin_{bay}", 8.5, 8.5, ids, x=(x0 + x1) * 0.5, y=0.0, fill=PAPER_CREAM, stroke=INK, stroke_w=1.4)
+        make_poly_shape(lattice, f"StrutAInk_{bay}", [(x0, -26), (x1, 26)], ids, closed=False, stroke=INK, stroke_w=8.4)
+        make_poly_shape(lattice, f"StrutABrass_{bay}", [(x0, -26), (x1, 26)], ids, closed=False, stroke=BRASS_LT, stroke_w=4.8)
+        make_poly_shape(lattice, f"StrutBInk_{bay}", [(x0, 26), (x1, -26)], ids, closed=False, stroke=INK, stroke_w=8.4)
+        make_poly_shape(lattice, f"StrutBBrass_{bay}", [(x0, 26), (x1, -26)], ids, closed=False, stroke=BRASS, stroke_w=4.8)
+        make_ellipse_shape(lattice, f"Pin_{bay}", 9.5, 9.5, ids, x=(x0 + x1) * 0.5, y=0.0, fill=PAPER_CREAM, stroke=INK, stroke_w=1.6)
+    reverse_visual_children(lattice)
 
     # Painted 1920s crimson leather boxing glove riding the extending front tip!
     glove_nd = ET.SubElement(anchor, "Node", {"x": "96.0", "y": "0.0", "scaleX": "0.52", "scaleY": "0.52", "name": "BoxingGloveTip", "id": ids.next()})

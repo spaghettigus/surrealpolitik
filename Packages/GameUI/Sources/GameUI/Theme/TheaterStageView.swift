@@ -54,6 +54,8 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
   case podiumBroadsheet = "podium_broadsheet_lectern"
   case podiumSpeakeasy = "podium_speakeasy_brass"
   case podiumOpera = "podium_grand_opera"
+  // Party HQ Caucus Desk prop for Party Bosses (<= 80 KB)
+  case podiumCaucusDesk = "podium_caucus_desk"
 
   /// Production byte ceiling per complete modular stage theme (1.2 MB).
   public static let maxThemeBytes = 1_200_000

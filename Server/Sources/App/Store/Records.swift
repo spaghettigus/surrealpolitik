@@ -650,6 +650,11 @@ public struct UserPassRecord: Sendable, Equatable {
   public let earnedPoints: Int
   public let purchasedAt: Date?
   public let completedAt: Date?
+  public let claimedFreeLevels: Set<Int>
+  public let claimedPaidLevels: Set<Int>
+  public let offerState: PassSeasonOfferState
+  public let specialOfferEndsAt: Date?
+  public let dailyBonusClaimedToday: Bool
 
   public init(
     seasonId: String,
@@ -657,7 +662,12 @@ public struct UserPassRecord: Sendable, Equatable {
     ownsCompletion: Bool,
     earnedPoints: Int,
     purchasedAt: Date? = nil,
-    completedAt: Date? = nil
+    completedAt: Date? = nil,
+    claimedFreeLevels: Set<Int> = [],
+    claimedPaidLevels: Set<Int> = [],
+    offerState: PassSeasonOfferState = .active,
+    specialOfferEndsAt: Date? = nil,
+    dailyBonusClaimedToday: Bool = false
   ) {
     self.seasonId = seasonId
     self.ownsPass = ownsPass
@@ -665,6 +675,11 @@ public struct UserPassRecord: Sendable, Equatable {
     self.earnedPoints = max(0, earnedPoints)
     self.purchasedAt = purchasedAt
     self.completedAt = completedAt
+    self.claimedFreeLevels = claimedFreeLevels
+    self.claimedPaidLevels = claimedPaidLevels
+    self.offerState = offerState
+    self.specialOfferEndsAt = specialOfferEndsAt
+    self.dailyBonusClaimedToday = dailyBonusClaimedToday
   }
 
   public var entitlement: PassEntitlement {
@@ -672,7 +687,12 @@ public struct UserPassRecord: Sendable, Equatable {
       seasonId: seasonId,
       ownsPass: ownsPass,
       ownsCompletion: ownsCompletion,
-      earnedPoints: earnedPoints
+      earnedPoints: earnedPoints,
+      claimedFreeLevels: claimedFreeLevels,
+      claimedPaidLevels: claimedPaidLevels,
+      offerState: offerState,
+      specialOfferEndsAt: specialOfferEndsAt,
+      dailyBonusClaimedToday: dailyBonusClaimedToday
     )
   }
 }
@@ -680,10 +700,16 @@ public struct UserPassRecord: Sendable, Equatable {
 public struct UserPassLibrary: Sendable, Equatable {
   public let selectedActivePassId: String?
   public let passes: [UserPassRecord]
+  public let itemMastery: [String: Int]
 
-  public init(selectedActivePassId: String? = nil, passes: [UserPassRecord] = []) {
+  public init(
+    selectedActivePassId: String? = nil,
+    passes: [UserPassRecord] = [],
+    itemMastery: [String: Int] = [:]
+  ) {
     self.selectedActivePassId = selectedActivePassId
     self.passes = passes
+    self.itemMastery = itemMastery
   }
 
   public var entitlementsBySeason: [String: PassEntitlement] {

@@ -243,6 +243,27 @@ public struct AccountHTTPClient: Sendable {
     return ClientPassStatus(wire: wire)
   }
 
+  public func claimPassRewards(
+    seasonId: String,
+    track: PassTrackKind? = nil,
+    level: Int? = nil,
+    claimAll: Bool = false
+  ) async throws(ClientHTTPError) -> ClientPassStatus {
+    let segmentAllowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+    let encodedSeason =
+      seasonId.addingPercentEncoding(withAllowedCharacters: segmentAllowed) ?? seasonId
+    let body = try encode(
+      ClaimPassRewardsRequest(track: track, level: level, claimAll: claimAll))
+    let response = try await perform(
+      method: "POST",
+      path: "/v1/passes/\(encodedSeason)/claim",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: PassStatusResponse = try decode(response.body)
+    return ClientPassStatus(wire: wire)
+  }
+
   public func verifyPurchase(
     signedTransactionInfo: String
   ) async throws(ClientHTTPError) -> ClientPassStatus {

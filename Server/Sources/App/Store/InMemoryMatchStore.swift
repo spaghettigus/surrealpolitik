@@ -106,9 +106,21 @@ public actor InMemoryMatchStore: MatchStore {
     var signedAt: Date
   }
 
+  private struct PassSeasonOfferRow {
+    var offerState: PassSeasonOfferState
+    var specialStartsAt: Date?
+    var specialEndsAt: Date?
+  }
+
   private var userPasses: [UUID: [String: UserPassRecord]] = [:]
   private var userActivePass: [UUID: String] = [:]
   private var passMatchCredits: Set<String> = []
+  private var passClaimedFree: [UUID: [String: Set<Int>]] = [:]
+  private var passClaimedFreeViaPass: [UUID: [String: Set<Int>]] = [:]
+  private var passClaimedPaid: [UUID: [String: Set<Int>]] = [:]
+  private var passDailyBonusDates: [UUID: Set<String>] = [:]
+  private var passSeasonOffers: [String: PassSeasonOfferRow] = [:]
+  private var userItemMastery: [UUID: [String: Int]] = [:]
   private var purchaseTransactions: [String: PurchaseRow] = [:]
   private var reportCards: [UUID: PlayerStatsAccumulator] = [:]
   private var ratingHistory: [UUID: [WireRatingHistoryPoint]] = [:]
@@ -1237,6 +1249,11 @@ public actor InMemoryMatchStore: MatchStore {
     }
     userPasses.removeValue(forKey: userId)
     userActivePass.removeValue(forKey: userId)
+    passClaimedFree.removeValue(forKey: userId)
+    passClaimedFreeViaPass.removeValue(forKey: userId)
+    passClaimedPaid.removeValue(forKey: userId)
+    passDailyBonusDates.removeValue(forKey: userId)
+    userItemMastery.removeValue(forKey: userId)
     let userPrefix = "\(userId.uuidString):"
     passMatchCredits = passMatchCredits.filter { !$0.hasPrefix(userPrefix) }
     for (origId, var row) in purchaseTransactions where row.userId == userId {
@@ -1257,10 +1274,147 @@ public actor InMemoryMatchStore: MatchStore {
     return .deleted(revocationId: revocationId)
   }
 
+  private func utcDateKey(for date: Date) -> String {
+    let parts = Self.utcCalendar.dateComponents([.year, .month, .day], from: date)
+    return String(
+      format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
+  }
+
+  private func effectiveOffer(for seasonId: String) -> (PassSeasonOfferState, Date?) {
+    guard let offer = passSeasonOffers[seasonId] else { return (.active, nil) }
+    if offer.offerState == .specialReoffer {
+      let current = now()
+      if let start = offer.specialStartsAt, let end = offer.specialEndsAt,
+        current >= start && current < end
+      {
+        return (.specialReoffer, end)
+      }
+      return (.vaultClosed, nil)
+    }
+    return (offer.offerState, nil)
+  }
+
   public func loadUserPassLibrary(userId: UUID) async throws -> UserPassLibrary {
     guard users[userId] != nil else { throw MatchStoreError.accountNotFound }
-    let passes = (userPasses[userId] ?? [:]).values.sorted { $0.seasonId < $1.seasonId }
-    return UserPassLibrary(selectedActivePassId: userActivePass[userId], passes: passes)
+    let todayKey = utcDateKey(for: now())
+    let rawPasses = userPasses[userId] ?? [:]
+    let freeMap = passClaimedFree[userId] ?? [:]
+    let freeViaPassMap = passClaimedFreeViaPass[userId] ?? [:]
+    let paidMap = passClaimedPaid[userId] ?? [:]
+    let dailyClaimedToday = passDailyBonusDates[userId]?.contains(todayKey) == true
+    let allSeasons = Set(rawPasses.keys)
+      .union(freeMap.keys)
+      .union(freeViaPassMap.keys)
+      .union(paidMap.keys)
+      .union(passSeasonOffers.keys)
+      .sorted()
+    let records: [UserPassRecord] = allSeasons.map { sid in
+      let raw = rawPasses[sid]
+      let ownsSeasonPass = raw?.ownsPass ?? false
+      let offer = effectiveOffer(for: sid)
+      var effectiveFree = freeMap[sid] ?? []
+      if ownsSeasonPass, let reopened = freeViaPassMap[sid] {
+        effectiveFree.formUnion(reopened)
+      }
+      return UserPassRecord(
+        seasonId: sid,
+        ownsPass: ownsSeasonPass,
+        ownsCompletion: raw?.ownsCompletion ?? false,
+        earnedPoints: raw?.earnedPoints ?? 0,
+        purchasedAt: raw?.purchasedAt,
+        completedAt: raw?.completedAt,
+        claimedFreeLevels: effectiveFree,
+        claimedPaidLevels: paidMap[sid] ?? [],
+        offerState: offer.0,
+        specialOfferEndsAt: offer.1,
+        dailyBonusClaimedToday: dailyClaimedToday
+      )
+    }
+    return UserPassLibrary(
+      selectedActivePassId: userActivePass[userId],
+      passes: records,
+      itemMastery: userItemMastery[userId] ?? [:]
+    )
+  }
+
+  public func claimPassRewards(
+    userId: UUID,
+    seasonId: String,
+    track: PassTrackKind?,
+    level: Int?,
+    claimAll: Bool
+  ) async throws -> UserPassLibrary {
+    guard let season = PassCatalog.season(id: seasonId) else {
+      throw MatchStoreError.invalidPassSeason
+    }
+    guard users[userId] != nil else { throw MatchStoreError.accountNotFound }
+    let currentLib = try await loadUserPassLibrary(userId: userId)
+    let entitlement =
+      currentLib.entitlementsBySeason[seasonId] ?? PassEntitlement(seasonId: seasonId)
+
+    func recordClaim(track: PassTrackKind, level: Int) {
+      switch track {
+      case .free:
+        if entitlement.offerState != .active {
+          if passClaimedFree[userId]?[seasonId]?.contains(level) != true {
+            passClaimedFreeViaPass[userId, default: [:]][seasonId, default: []].insert(level)
+          }
+        } else {
+          passClaimedFreeViaPass[userId]?[seasonId]?.remove(level)
+          passClaimedFree[userId, default: [:]][seasonId, default: []].insert(level)
+        }
+      case .paid:
+        passClaimedPaid[userId, default: [:]][seasonId, default: []].insert(level)
+      }
+    }
+
+    if claimAll {
+      for pair in PassProgressEngine.claimableRewards(for: entitlement, in: season) {
+        recordClaim(track: pair.track, level: pair.level)
+      }
+      return try await loadUserPassLibrary(userId: userId)
+    }
+
+    guard let track, let level, level >= 1, level <= season.maxLevel else {
+      throw MatchStoreError.passClaimNotEligible
+    }
+    if track == .paid && !entitlement.ownsPass {
+      throw MatchStoreError.passNotOwned
+    }
+    if (track == .free && entitlement.claimedFreeLevels.contains(level))
+      || (track == .paid && entitlement.ownsPass && entitlement.claimedPaidLevels.contains(level))
+      || (entitlement.ownsPass && entitlement.ownsCompletion)
+    {
+      return currentLib
+    }
+    guard
+      PassProgressEngine.canClaim(track: track, level: level, entitlement: entitlement, in: season)
+    else {
+      throw MatchStoreError.passClaimNotEligible
+    }
+    recordClaim(track: track, level: level)
+    return try await loadUserPassLibrary(userId: userId)
+  }
+
+  public func setPassSeasonOffer(
+    seasonId: String,
+    offerState: PassSeasonOfferState,
+    specialStartsAt: Date?,
+    specialEndsAt: Date?
+  ) async throws {
+    guard seasonId.count >= 3, seasonId.count <= 32 else {
+      throw MatchStoreError.invalidPassSeason
+    }
+    if offerState == .specialReoffer {
+      guard let start = specialStartsAt, let end = specialEndsAt, end > start else {
+        throw MatchStoreError.invalidPassSeason
+      }
+    }
+    passSeasonOffers[seasonId] = PassSeasonOfferRow(
+      offerState: offerState,
+      specialStartsAt: specialStartsAt,
+      specialEndsAt: specialEndsAt
+    )
   }
 
   public func setActivePass(userId: UUID, seasonId: String) async throws -> UserPassLibrary {
@@ -2101,6 +2255,8 @@ public actor InMemoryMatchStore: MatchStore {
       $0.result != nil && $0.p1Move != nil && $0.p2Move != nil
         && !$0.p1IsAutoPick && !$0.p2IsAutoPick
     }.count
+    let todayKey = utcDateKey(for: now())
+    let effectiveSeriesGame = match.matchOrigin == .friendMatch ? 1 : match.seriesGame
     for (seat, userId) in [(PlayerSeat.playerOne, p1Id), (PlayerSeat.playerTwo, p2Id)] {
       let creditKey = "\(userId.uuidString):\(match.matchId.uuidString)"
       guard passMatchCredits.insert(creditKey).inserted else { continue }
@@ -2124,20 +2280,47 @@ public actor InMemoryMatchStore: MatchStore {
       }
 
       let seasonDef = PassCatalog.season(id: targetSeasonId) ?? PassCatalog.season1
-      let points = PassProgressEngine.pointsAwarded(
-        for: passOutcome, ownsPass: ownsPass, season: seasonDef)
-      guard points > 0 else { continue }
+      let eligible =
+        passOutcome == .completedHumanMatch || passOutcome == .opponentForfeitedAfterOpening
+      var claimedDailyBonus = false
+      if eligible {
+        claimedDailyBonus = passDailyBonusDates[userId, default: []].insert(todayKey).inserted
+      }
 
-      let existing = userPasses[userId]?[targetSeasonId]
-      let updated = UserPassRecord(
-        seasonId: targetSeasonId,
-        ownsPass: existing?.ownsPass ?? false,
-        ownsCompletion: existing?.ownsCompletion ?? false,
-        earnedPoints: (existing?.earnedPoints ?? 0) + points,
-        purchasedAt: existing?.purchasedAt,
-        completedAt: existing?.completedAt
+      let points = PassProgressEngine.pointsAwarded(
+        for: passOutcome,
+        ownsPass: ownsPass,
+        isDailyFirstMatch: claimedDailyBonus,
+        seriesGame: effectiveSeriesGame,
+        season: seasonDef
       )
-      userPasses[userId, default: [:]][targetSeasonId] = updated
+      if points > 0 {
+        let existing = userPasses[userId]?[targetSeasonId]
+        let updated = UserPassRecord(
+          seasonId: targetSeasonId,
+          ownsPass: existing?.ownsPass ?? false,
+          ownsCompletion: existing?.ownsCompletion ?? false,
+          earnedPoints: (existing?.earnedPoints ?? 0) + points,
+          purchasedAt: existing?.purchasedAt,
+          completedAt: existing?.completedAt
+        )
+        userPasses[userId, default: [:]][targetSeasonId] = updated
+      }
+
+      if eligible, let seatPlayer = match.players.first(where: { $0.seat == seat }) {
+        var masteryKeys: [String] = []
+        if let look = seatPlayer.look {
+          masteryKeys = ObjectMasteryEngine.equippedKeys(
+            look: look, stageLook: seatPlayer.stageLook ?? .standardBroadsheet)
+        } else if let stageLook = seatPlayer.stageLook,
+          StageCatalog.theme(id: stageLook.themeId) != nil
+        {
+          masteryKeys = [ObjectMasteryEngine.stageThemeKey(themeId: stageLook.themeId)]
+        }
+        for key in Set(masteryKeys) {
+          userItemMastery[userId, default: [:]][key, default: 0] += 1
+        }
+      }
     }
   }
 

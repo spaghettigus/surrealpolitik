@@ -196,8 +196,8 @@ public nonisolated enum RiveRigSchema {
   public static func eyewearProfile(forGlasses glassesId: String) -> String {
     switch glassesId {
     case "none": "none"
-    case "brass_pince_nez": "open_rim"
-    case "cat_eye", "round_shades", "aviator_goggles": "opaque_shades"
+    case "brass_pince_nez", "chain_monocle": "open_rim"
+    case "cat_eye", "round_shades", "aviator_goggles", "hypno_specs": "opaque_shades"
     default: "open_rim"
     }
   }
@@ -206,8 +206,9 @@ public nonisolated enum RiveRigSchema {
   public static func hatProfile(forHat hatId: String) -> String {
     switch hatId {
     case "none": "none"
-    case "press_fedora", "jazz_cloche", "homburg", "bowler": "low_brim"
-    case "top_hat", "opera_plume", "surreal_birdcage", "feather_fascinator", "opera_crown":
+    case "press_fedora", "jazz_cloche", "homburg", "bowler", "ransom_bowler": "low_brim"
+    case "top_hat", "opera_plume", "surreal_birdcage", "feather_fascinator", "opera_crown",
+      "cuckoo_stovepipe", "marionette_crossbar":
       "tall_crown"
     default: "standard"
     }

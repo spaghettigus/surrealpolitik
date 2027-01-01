@@ -9,6 +9,7 @@ import UIKit
 public struct HomeView: View {
   public let model: MatchFlowModel
   public let accountModel: AccountSessionModel?
+  public let unclaimedPassCount: Int
   public let isActive: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
@@ -18,10 +19,12 @@ public struct HomeView: View {
   public init(
     model: MatchFlowModel,
     accountModel: AccountSessionModel? = nil,
+    unclaimedPassCount: Int = 0,
     isActive: Bool = true
   ) {
     self.model = model
     self.accountModel = accountModel
+    self.unclaimedPassCount = unclaimedPassCount
     self.isActive = isActive
   }
 
@@ -371,8 +374,11 @@ public struct HomeView: View {
         homeUtilityPill(
           icon: "ticket",
           title: "Pass",
-          accessibilityLabel: "Election Pass",
+          accessibilityLabel: unclaimedPassCount > 0
+            ? "Election Pass, \(unclaimedPassCount) unclaimed \(unclaimedPassCount == 1 ? "reward" : "rewards") ready"
+            : "Election Pass",
           identifier: "home.passButton",
+          badgeCount: unclaimedPassCount,
           isCompactSE: isCompactSE
         ) {
           model.openPassHub()
@@ -417,6 +423,7 @@ public struct HomeView: View {
     title: String,
     accessibilityLabel: String,
     identifier: String,
+    badgeCount: Int = 0,
     isCompactSE: Bool,
     action: @escaping () -> Void
   ) -> some View {
@@ -454,6 +461,23 @@ public struct HomeView: View {
           .stroke(theme.palette.doubleRule.opacity(0.72), lineWidth: 0.6)
           .padding(2.5)
       )
+      .overlay(alignment: .topTrailing) {
+        if badgeCount > 0 {
+          Text(badgeCount > 9 ? "9+" : "\(badgeCount)")
+            .font(.system(.caption2, design: .serif, weight: .black))
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.inkOnDark)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 18, minHeight: 18)
+            .background(theme.palette.youOxblood, in: RoundedRectangle(cornerRadius: 2))
+            .overlay(
+              RoundedRectangle(cornerRadius: 2)
+                .stroke(theme.palette.youGold, lineWidth: 1.1)
+            )
+            .offset(x: 4, y: -5)
+            .accessibilityHidden(true)
+        }
+      }
       .shadow(
         color: .black.opacity(theme.isDarkChrome ? 0.20 : 0.05),
         radius: 2,

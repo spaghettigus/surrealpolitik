@@ -5,7 +5,7 @@ import Testing
 @Suite("StageCatalog, 5-Slot StageLook & UI/UX Theme Unlocks")
 struct StageCatalogTests {
   @Test(
-    "Standard Broadsheet is free forever and Midnight Grand Opera maps across Season 1 Levels 6, 8, 9 & 11"
+    "Standard Broadsheet is free forever and Midnight Grand Opera / Parlor Emerald map across 20-stage Dual-Track Pass"
   )
   func catalogUnlocks() {
     #expect(StageLook.standardBroadsheet.isValid)
@@ -17,9 +17,12 @@ struct StageCatalogTests {
     #expect(StageLook.parlorEmeraldSpeakeasy.isValid)
     #expect(StageLook.parlorEmeraldSpeakeasy.lockedCount == 6)
 
-    let lv6Entitlement = [
+    // Stage 10 Free unlocks Gilded Parchment chrome once claimed; Antique Brass pinwheel stays
+    // locked until Stage 15 Free is claimed!
+    let freeStage10Claimed = [
       PassCatalog.season1Id: PassEntitlement(
-        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 4_500
+        seasonId: PassCatalog.season1Id, ownsPass: false, earnedPoints: 6_400,
+        claimedFreeLevels: Set(1...10)
       )
     ]
     let parchmentMix = StageLook(
@@ -29,32 +32,50 @@ struct StageCatalogTests {
       chromeId: StageCatalog.parchmentGildedChromeId,
       pinwheelId: StageCatalog.brassFiligreePinwheelId
     )
-    // Level 6 unlocks Gilded Parchment chrome; Antique Brass pinwheel remains locked until Level 8!
-    #expect(parchmentMix.lockedStageUnlocks(entitlements: lv6Entitlement).count == 1)
+    #expect(parchmentMix.lockedStageUnlocks(entitlements: freeStage10Claimed).count == 1)
 
-    let lv9Entitlement = [
+    // Stage 15 Paid unlocks Grand Opera Podium once claimed; Theme, Footlights, Velvet Chrome &
+    // Opera Pinwheel unlock at Stage 20 Paid!
+    let paidStage15Claimed = [
       PassCatalog.season1Id: PassEntitlement(
-        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 7_700
-      )
-    ]
-    // Level 9 unlocks Grand Opera Podium; Theme, Footlights, Velvet Chrome & Opera Pinwheel unlock at Level 11!
-    #expect(
-      StageLook.midnightGrandOpera.lockedStageUnlocks(entitlements: lv9Entitlement).count == 4)
-
-    let lv11Entitlement = [
-      PassCatalog.season1Id: PassEntitlement(
-        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 10_000
-      )
-    ]
-    #expect(StageLook.midnightGrandOpera.lockedStageUnlocks(entitlements: lv11Entitlement).isEmpty)
-
-    let lv8Entitlement = [
-      PassCatalog.season1Id: PassEntitlement(
-        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 6_600
+        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 12_600,
+        claimedFreeLevels: Set(1...15), claimedPaidLevels: Set(1...15)
       )
     ]
     #expect(
-      StageLook.parlorEmeraldSpeakeasy.lockedStageUnlocks(entitlements: lv8Entitlement).isEmpty)
+      StageLook.midnightGrandOpera.lockedStageUnlocks(entitlements: paidStage15Claimed).count == 4)
+
+    // Stage 20 Paid claimed unlocks every Midnight Grand Opera part!
+    let paidStage20Claimed = [
+      PassCatalog.season1Id: PassEntitlement(
+        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 20_000,
+        claimedFreeLevels: Set(1...20), claimedPaidLevels: Set(1...20)
+      )
+    ]
+    #expect(
+      StageLook.midnightGrandOpera.lockedStageUnlocks(entitlements: paidStage20Claimed).isEmpty)
+
+    // Exact Parlor Emerald Speakeasy dependency proof: Stage 4 Paid sign + Stage 5 Paid set +
+    // Stage 10 Free chrome + Stage 15 Free pinwheel. Dropping ANY single stage breaks ownership!
+    let exactSpeakeasy = [
+      PassCatalog.season1Id: PassEntitlement(
+        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 12_600,
+        claimedFreeLevels: [10, 15], claimedPaidLevels: [4, 5]
+      )
+    ]
+    #expect(
+      StageLook.parlorEmeraldSpeakeasy.lockedStageUnlocks(entitlements: exactSpeakeasy).isEmpty)
+
+    let missingStage15Free = [
+      PassCatalog.season1Id: PassEntitlement(
+        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 12_600,
+        claimedFreeLevels: [10], claimedPaidLevels: [4, 5]
+      )
+    ]
+    #expect(
+      StageLook.parlorEmeraldSpeakeasy.lockedStageUnlocks(entitlements: missingStage15Free).count
+        == 1
+    )
   }
 
   @Test(
@@ -132,16 +153,17 @@ struct StageCatalogTests {
     #expect(sanitized.signStyleId == StageCatalog.hangingSignId)
     #expect(sanitized.curtainColor.map { TintGamut.isAllowedCurtainRGB($0) } == true)
 
-    // Unowned unlockable sign style is caught by unownedStageReasons
+    // Unowned unlockable sign style is caught by unownedStageReasons (Stage 4 Paid).
     let lockedSign = StageLook(signStyleId: StageCatalog.expandingCurtainSignId)
     #expect(
       lockedSign.unownedStageReasons()["stage.signStyle"] == StageCatalog.expandingCurtainSignId)
-    let lv4 = [
+    let lv4Claimed = [
       PassCatalog.season1Id: PassEntitlement(
-        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 2_600
+        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 1_100,
+        claimedPaidLevels: [4]
       )
     ]
-    #expect(lockedSign.unownedStageReasons(entitlements: lv4).isEmpty)
+    #expect(lockedSign.unownedStageReasons(entitlements: lv4Claimed).isEmpty)
   }
 
   @Test("StageLook decodes partial/empty JSON with defaults and reports unknown IDs honestly")

@@ -513,6 +513,21 @@ public final class MatchFlowModel {
   public private(set) var customizerPreviewPose: CandidatePose = .idle
   /// Current player Content Pass entitlements (updated from server / StoreKit in Steps 5-6).
   public private(set) var passEntitlements: [String: PassEntitlement] = [:]
+  /// Completed human debate counts keyed by `"<slot>:<itemId>"` or `"stage:<themeId>"`.
+  public private(set) var itemMastery: [String: Int] = [:]
+  /// Non-silent Wardrobe notice surfaced whenever swapping an item/theme resets an unmastered ink.
+  public private(set) var wardrobeStatusNotice: String?
+
+  /// Count of unmastered custom inks persisted on the player's saved look/stage (for example from
+  /// an earlier build before Printing Press Mastery shipped). Never silently rewritten; surfaced
+  /// explicitly in Wardrobe with a 1-tap `RESET INKS` action.
+  public var savedUnmasteredInkCount: Int {
+    ObjectMasteryEngine.unmasteredInkReasons(
+      look: playerLook,
+      stageLook: playerStageLook,
+      mastery: itemMastery
+    ).count
+  }
 
   /// Live look rendered on stage in Wardrobe (includes any locked Pass audition items).
   public var activeWardrobeLook: CandidateLook {
@@ -557,8 +572,18 @@ public final class MatchFlowModel {
     activeWardrobeStageLook.lockedStageUnlocks(entitlements: passEntitlements).count
   }
 
+  public var previewedUnmasteredInkCount: Int {
+    ObjectMasteryEngine.unmasteredInkReasons(
+      look: activeWardrobeLook,
+      stageLook: activeWardrobeStageLook,
+      mastery: itemMastery
+    ).count
+  }
+
   public var previewedLockedCount: Int {
-    activeWardrobeLook.lockedPassCount(entitlements: passEntitlements) + previewedLockedStageCount
+    activeWardrobeLook.lockedPassCount(entitlements: passEntitlements)
+      + previewedLockedStageCount
+      + previewedUnmasteredInkCount
   }
 
   public var isPreviewingLockedPassItems: Bool {
@@ -2017,6 +2042,18 @@ public final class MatchFlowModel {
     setCustomizerPreviewPose(all[nextIdx])
   }
 
+  /// Selects a Parametric Body Build (`lanky`, `classic`, `stout` — all 3 Free Base forever).
+  public func selectBodyBuild(_ build: CandidateBodyBuild) {
+    playerLook.bodyBuild = build.rawValue
+    didEditLookInCustomizer = true
+    if var preview = customizerPreviewLook {
+      preview.bodyBuild = build.rawValue
+      customizerPreviewLook = preview
+    }
+    soundPlayer.play(.wheelClick)
+    persistLook()
+  }
+
   /// Selects a value for any of the 13 wearable slots or silk color.
   /// Base-free items persist immediately to `playerLook`; Pass items audition live on stage
   /// inside `customizerPreviewLook` without overwriting the player's owned saved look.
@@ -2048,11 +2085,30 @@ public final class MatchFlowModel {
 
     if isOwned {
       applySlotMutation(on: &playerLook)
+      // Switching to a different owned wearable in the same slot must never leave an unmastered
+      // tint/shading persisted on `playerLook` (which the server would reject with `unownedItem`).
+      if slot != .silkColor,
+        !ObjectMasteryEngine.isSlotInkMastered(
+          slot: slot,
+          itemId: value,
+          primaryRGB: playerLook.tintRGB(for: slot),
+          shadingRGB: playerLook.shadingTintRGB(for: slot),
+          headId: playerLook.head,
+          headCustomRGB: playerLook.tintRGB(for: .head),
+          mastery: itemMastery
+        )
+      {
+        playerLook.setTintRGB(nil, for: slot)
+        playerLook.setShadingTintRGB(nil, for: slot)
+        wardrobeStatusNotice =
+          "\(slot.displayName.uppercased()) INK RESET · NEEDS MASTERY ON NEW PIECE"
+      } else {
+        wardrobeStatusNotice = nil
+      }
       didEditLookInCustomizer = true
       if var preview = customizerPreviewLook {
         applySlotMutation(on: &preview)
-        customizerPreviewLook =
-          preview.lockedPassCount(entitlements: passEntitlements) == 0 ? nil : preview
+        customizerPreviewLook = shouldClearLookPreview(preview) ? nil : preview
       }
       soundPlayer.play(.wheelClick)
       persistLook()
@@ -2064,57 +2120,122 @@ public final class MatchFlowModel {
     }
   }
 
+  private func shouldClearLookPreview(_ preview: CandidateLook) -> Bool {
+    preview.lockedPassCount(entitlements: passEntitlements) == 0
+      && ObjectMasteryEngine.unmasteredInkReasons(
+        look: preview, stageLook: .standardBroadsheet, mastery: itemMastery
+      ).isEmpty
+  }
+
   /// Sets (or resets with `nil`) a per-element custom color tint clamped through `TintGamut`.
-  /// Custom coloring is free forever on every wearable slot and persists to `playerLook`
-  /// while simultaneously updating any active live Pass preview.
+  /// Enforces the 4-tier Printing Press Object Mastery ladder (`0 / 3 / 8 / 15` completed debates):
+  /// mastered inks persist to `playerLook`; unmastered inks audition live in `customizerPreviewLook`.
   public func selectSlotColor(_ rgb: Int?, for slot: CandidatePartSlot) {
     guard slot != .silkColor else { return }
     let clamped = rgb.map { TintGamut.clamp($0) }
-    playerLook.setTintRGB(clamped, for: slot)
-    if clamped == nil {
-      playerLook.setShadingTintRGB(nil, for: slot)
-    }
-    didEditLookInCustomizer = true
-    if var preview = customizerPreviewLook {
+    let activeLook = customizerPreviewLook ?? playerLook
+    let nextShading = clamped == nil ? nil : activeLook.shadingTintRGB(for: slot)
+    let isMastered = ObjectMasteryEngine.isSlotInkMastered(
+      slot: slot,
+      itemId: activeLook.value(for: slot),
+      primaryRGB: clamped,
+      shadingRGB: nextShading,
+      headId: activeLook.head,
+      headCustomRGB: slot == .head ? clamped : activeLook.tintRGB(for: .head),
+      mastery: itemMastery
+    )
+    if isMastered {
+      playerLook.setTintRGB(clamped, for: slot)
+      if clamped == nil {
+        playerLook.setShadingTintRGB(nil, for: slot)
+      }
+      didEditLookInCustomizer = true
+      if var preview = customizerPreviewLook {
+        preview.setTintRGB(clamped, for: slot)
+        if clamped == nil {
+          preview.setShadingTintRGB(nil, for: slot)
+        }
+        customizerPreviewLook = shouldClearLookPreview(preview) ? nil : preview
+      }
+      soundPlayer.play(.buttonTick)
+      persistLook()
+    } else {
+      var preview = customizerPreviewLook ?? playerLook
       preview.setTintRGB(clamped, for: slot)
       if clamped == nil {
         preview.setShadingTintRGB(nil, for: slot)
       }
       customizerPreviewLook = preview
+      soundPlayer.play(.buttonTick)
     }
-    soundPlayer.play(.buttonTick)
-    persistLook()
   }
 
   /// Sets primary + optional shading color atomically (used by the 3 Artist Default palette presets).
+  /// Enforces Printing Press Object Mastery (`0 / 3 / 8` debates); unmastered varieties preview live.
   public func selectSlotPalette(_ preset: CosmeticColorPreset, for slot: CandidatePartSlot) {
     guard slot != .silkColor else { return }
     let clampedPrimary = preset.primaryRGB.map { TintGamut.clamp($0) }
     let clampedShading = preset.shadingRGB.map { TintGamut.clamp($0) }
-    playerLook.setTintRGB(clampedPrimary, for: slot)
-    playerLook.setShadingTintRGB(clampedShading, for: slot)
-    didEditLookInCustomizer = true
-    if var preview = customizerPreviewLook {
+    let activeLook = customizerPreviewLook ?? playerLook
+    let isMastered = ObjectMasteryEngine.isSlotInkMastered(
+      slot: slot,
+      itemId: activeLook.value(for: slot),
+      primaryRGB: clampedPrimary,
+      shadingRGB: clampedShading,
+      headId: activeLook.head,
+      headCustomRGB: slot == .head ? clampedPrimary : activeLook.tintRGB(for: .head),
+      mastery: itemMastery
+    )
+    if isMastered {
+      playerLook.setTintRGB(clampedPrimary, for: slot)
+      playerLook.setShadingTintRGB(clampedShading, for: slot)
+      didEditLookInCustomizer = true
+      if var preview = customizerPreviewLook {
+        preview.setTintRGB(clampedPrimary, for: slot)
+        preview.setShadingTintRGB(clampedShading, for: slot)
+        customizerPreviewLook = shouldClearLookPreview(preview) ? nil : preview
+      }
+      soundPlayer.play(.buttonTick)
+      persistLook()
+    } else {
+      var preview = customizerPreviewLook ?? playerLook
       preview.setTintRGB(clampedPrimary, for: slot)
       preview.setShadingTintRGB(clampedShading, for: slot)
       customizerPreviewLook = preview
+      soundPlayer.play(.buttonTick)
     }
-    soundPlayer.play(.buttonTick)
-    persistLook()
   }
 
   /// Sets (or clears to Auto-Match with `nil`) the custom shading/trim tint for a wearable slot.
+  /// Enforces Printing Press Object Mastery (`15` debates for custom shading); unmastered shading previews live.
   public func selectSlotShadingColor(_ rgb: Int?, for slot: CandidatePartSlot) {
     guard slot != .silkColor else { return }
     let clamped = rgb.map { TintGamut.clamp($0) }
-    playerLook.setShadingTintRGB(clamped, for: slot)
-    didEditLookInCustomizer = true
-    if var preview = customizerPreviewLook {
+    let activeLook = customizerPreviewLook ?? playerLook
+    let isMastered = ObjectMasteryEngine.isSlotInkMastered(
+      slot: slot,
+      itemId: activeLook.value(for: slot),
+      primaryRGB: activeLook.tintRGB(for: slot),
+      shadingRGB: clamped,
+      headId: activeLook.head,
+      headCustomRGB: activeLook.tintRGB(for: .head),
+      mastery: itemMastery
+    )
+    if isMastered {
+      playerLook.setShadingTintRGB(clamped, for: slot)
+      didEditLookInCustomizer = true
+      if var preview = customizerPreviewLook {
+        preview.setShadingTintRGB(clamped, for: slot)
+        customizerPreviewLook = shouldClearLookPreview(preview) ? nil : preview
+      }
+      soundPlayer.play(.buttonTick)
+      persistLook()
+    } else {
+      var preview = customizerPreviewLook ?? playerLook
       preview.setShadingTintRGB(clamped, for: slot)
       customizerPreviewLook = preview
+      soundPlayer.play(.buttonTick)
     }
-    soundPlayer.play(.buttonTick)
-    persistLook()
   }
 
   /// Applies a 1-tap free Archetype Preset (Human Mayor, Donkey Firebrand, Bear Industrialist, etc.).
@@ -2134,13 +2255,57 @@ public final class MatchFlowModel {
     var localRNG = SeededRandomNumberGenerator(
       seed: baseSeed &+ wardrobeRandomizeCounter &* 0x9E37_79B9_7F4A_7C15
     )
-    var nextLook = CandidateLook.unhingedRandom(entitlements: passEntitlements, using: &localRNG)
+    var nextLook = CandidateLook.unhingedRandom(
+      entitlements: passEntitlements,
+      mastery: itemMastery,
+      using: &localRNG
+    )
     nextLook.emotes = playerLook.emotes
     playerLook = nextLook
     customizerPreviewLook = nil
+    wardrobeStatusNotice = nil
     didEditLookInCustomizer = true
     soundPlayer.play(.paperRustle)
     persistLook()
+  }
+
+  /// Clears ONLY unmastered custom inks on the player's saved look and stage so pre-Mastery saved
+  /// builds can enter online queues in 1 tap without losing mastered inks or equipped parts.
+  public func resetSavedUnmasteredInks() {
+    var didChangeLook = false
+    for slot in CandidatePartSlot.allCases where slot != .silkColor {
+      let itemId = playerLook.value(for: slot)
+      if !ObjectMasteryEngine.isSlotInkMastered(
+        slot: slot,
+        itemId: itemId,
+        primaryRGB: playerLook.tintRGB(for: slot),
+        shadingRGB: playerLook.shadingTintRGB(for: slot),
+        headId: playerLook.head,
+        headCustomRGB: playerLook.tintRGB(for: .head),
+        mastery: itemMastery
+      ) {
+        playerLook.setTintRGB(nil, for: slot)
+        playerLook.setShadingTintRGB(nil, for: slot)
+        didChangeLook = true
+      }
+    }
+    var didChangeStage = false
+    if !ObjectMasteryEngine.isStageCurtainInkMastered(
+      stageLook: playerStageLook, mastery: itemMastery)
+    {
+      playerStageLook.curtainColor = nil
+      didChangeStage = true
+    }
+    if didChangeLook {
+      didEditLookInCustomizer = true
+      persistLook()
+    }
+    if didChangeStage {
+      didEditStageInCustomizer = true
+      persistStageLook()
+    }
+    wardrobeStatusNotice = nil
+    soundPlayer.play(.paperRustle)
   }
 
   /// Resets every wearable element back to the artist's original hand-painted colors.
@@ -2201,10 +2366,25 @@ public final class MatchFlowModel {
 
     if isOwned {
       playerStageLook.setValue(id, for: slot)
+      // Switching `.theme` to an unmastered stage must never leave a stale custom `curtainColor`
+      // persisted on `playerStageLook` (which the server would reject with `unownedItem`).
+      if slot == .theme,
+        !ObjectMasteryEngine.isStageCurtainInkMastered(
+          stageLook: playerStageLook, mastery: itemMastery)
+      {
+        playerStageLook.curtainColor = nil
+        wardrobeStatusNotice =
+          "CURTAIN INK RESET · NEEDS \(ObjectMasteryEngine.stageCurtainInkDebatesRequired)D ON NEW STAGE"
+      } else {
+        wardrobeStatusNotice = nil
+      }
       didEditStageInCustomizer = true
       if var preview = customizerPreviewStageLook {
         preview.setValue(id, for: slot)
-        let stillLocked = !preview.lockedStageUnlocks(entitlements: passEntitlements).isEmpty
+        let stillLocked =
+          !preview.lockedStageUnlocks(entitlements: passEntitlements).isEmpty
+          || !ObjectMasteryEngine.isStageCurtainInkMastered(
+            stageLook: preview, mastery: itemMastery)
         customizerPreviewStageLook = stillLocked ? preview : nil
       }
       soundPlayer.play(.wheelClick)
@@ -2242,6 +2422,12 @@ public final class MatchFlowModel {
       }
     }
 
+    if !ObjectMasteryEngine.isStageCurtainInkMastered(
+      stageLook: preset.look, mastery: itemMastery)
+    {
+      anyLocked = true
+    }
+
     if anyLocked {
       customizerPreviewStageLook = preset.look
     } else {
@@ -2271,6 +2457,10 @@ public final class MatchFlowModel {
     guard activeResultOverlay != nil else { return }
     activeResultOverlay = nil
     soundPlayer.play(.buttonTick)
+  }
+
+  public func updateItemMastery(_ mastery: [String: Int]) {
+    itemMastery = mastery
   }
 
   public func updatePassEntitlements(_ entitlements: [String: PassEntitlement]) {
@@ -3893,7 +4083,7 @@ public final class MatchFlowModel {
           "league-hall-closing", "league-matrix", "league-loyalty", "league-parts",
           "league-privacy-gate", "league-stats", "league-player-profile":
           screen = .league
-        case "pass-hub", "pass-purchase":
+        case "pass-hub", "pass-purchase", "pass-dual-track", "pass-claim-stamp":
           screen = .passHub
         case "online-queue":
           screen = .home

@@ -611,4 +611,5 @@ extension ClientHTTPErrorCode {
   public static let frontrunnerEmbargo = ClientHTTPErrorCode.unknown("frontrunnerEmbargo")
   public static let accountSuspended = ClientHTTPErrorCode.unknown("accountSuspended")
   public static let basesCooldown = ClientHTTPErrorCode.unknown("basesCooldown")
+  public static let passClaimNotEligible = ClientHTTPErrorCode.unknown("passClaimNotEligible")
 }

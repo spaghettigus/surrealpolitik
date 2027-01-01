@@ -33,7 +33,9 @@ public struct PassPurchaseSheet: View {
     let passPrice = model.productsById[season.passProductId]?.displayPrice
     let completionPrice = model.productsById[season.completionProductId]?.displayPrice
     let showCompletion = entitlement.ownsPass && model.canOfferCompletion(for: season.id)
-    let canBuyPass = !isBusy && model.status.purchasesEnabled && passPrice != nil
+    let canBuyPass =
+      !isBusy && model.status.purchasesEnabled && entitlement.offerState.allowsPassPurchase
+      && passPrice != nil
     let canBuyCompletion = !isBusy && model.status.purchasesEnabled && completionPrice != nil
 
     EditorialModalCard(
@@ -111,10 +113,14 @@ public struct PassPurchaseSheet: View {
               bulletRow(
                 "Instant Opening Night Package (\(instantCount) wearables & emotes immediately)")
               bulletRow(
-                "2× Pass progress speed (+\(season.passPointsPerMatch) pts/match · wins & losses equal)"
+                "2× Pass EXP (+\(season.passPointsPerMatch) EXP/debate, +\(season.dailyFirstMatchPassBonus) Morning Edition daily bonus, plus Double Down & REALPOLITIK series bonuses)"
               )
               bulletRow(
-                "All 11 earned levels culminating in Midnight Grand Opera & Gilded Footlights")
+                "All \(season.maxLevel) Dual-Track stages: Paid rewards at every stage culminating in Midnight Grand Opera & Gilded Footlights"
+              )
+              bulletRow(
+                "Never expires: keep earning & claiming your Free + Paid stages even after Season 1 closes"
+              )
 
               if !entitlement.ownsPass {
                 Button {
@@ -128,11 +134,15 @@ public struct PassPurchaseSheet: View {
                         .controlSize(.small)
                         .tint(canBuyPass ? theme.palette.inkOnDark : theme.palette.inkMuted)
                     }
-                    Text(passButtonTitle(price: passPrice).uppercased())
-                      .font(.system(.subheadline, design: .serif, weight: .bold))
-                      .tracking(0.7)
-                      .lineLimit(1)
-                      .minimumScaleFactor(0.74)
+                    Text(
+                      passButtonTitle(
+                        price: passPrice, allowsPurchase: entitlement.offerState.allowsPassPurchase
+                      ).uppercased()
+                    )
+                    .font(.system(.subheadline, design: .serif, weight: .bold))
+                    .tracking(0.7)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.74)
                   }
                   .foregroundStyle(canBuyPass ? theme.palette.inkOnDark : theme.palette.inkMuted)
                   .frame(maxWidth: .infinity, minHeight: 48)
@@ -176,7 +186,7 @@ public struct PassPurchaseSheet: View {
                 .foregroundStyle(theme.palette.inkSecondary)
 
                 Text(
-                  "Skip the 100-game grind · Support the developer. Every level is earnable just by playing. This optional one-time unlock is intentionally priced higher so earned Capstones stay meaningful."
+                  "Skip the full 20-stage climb · Support the developer. Every stage is earnable just by playing. This optional one-time unlock is intentionally priced higher so earned Capstones stay meaningful."
                 )
                 .font(theme.typography.caption)
                 .foregroundStyle(theme.palette.inkSecondary)
@@ -218,7 +228,7 @@ public struct PassPurchaseSheet: View {
                       ? "Purchases open on Election Day 1."
                       : (completionPrice == nil
                         ? "Waiting for App Store pricing."
-                        : "Optional one-time purchase to unlock all 11 levels immediately."))
+                        : "Optional one-time purchase to unlock all \(season.maxLevel) stages immediately."))
                 )
               }
               .padding(12)
@@ -229,6 +239,26 @@ public struct PassPurchaseSheet: View {
                   lineWidth: 1.2
                 )
               )
+            }
+
+            if let termsURL = URL(string: "https://surrealdente.com/surrealpolitik/terms/"),
+              let privacyURL = URL(string: "https://surrealdente.com/surrealpolitik/privacy/")
+            {
+              HStack(spacing: 16) {
+                Link("Terms of Service", destination: termsURL)
+                  .font(theme.typography.caption)
+                  .foregroundStyle(theme.palette.inkSecondary)
+                  .underline()
+                  .frame(minHeight: theme.metrics.minTapTarget)
+                  .accessibilityIdentifier("passPurchase.termsLink")
+                Link("Privacy Policy", destination: privacyURL)
+                  .font(theme.typography.caption)
+                  .foregroundStyle(theme.palette.inkSecondary)
+                  .underline()
+                  .frame(minHeight: theme.metrics.minTapTarget)
+                  .accessibilityIdentifier("passPurchase.privacyLink")
+              }
+              .frame(maxWidth: .infinity, alignment: .center)
             }
 
           }
@@ -293,9 +323,12 @@ public struct PassPurchaseSheet: View {
     }
   }
 
-  private func passButtonTitle(price: String?) -> String {
+  private func passButtonTitle(price: String?, allowsPurchase: Bool) -> String {
     guard model.status.purchasesEnabled else {
       return price.map { "Available on Election Day 1 · \($0)" } ?? "Available on Election Day 1"
+    }
+    guard allowsPurchase else {
+      return "Season Vault Closed · Restore Below"
     }
     if let price {
       return "Buy Election Pass · \(price)"
@@ -305,7 +338,7 @@ public struct PassPurchaseSheet: View {
 
   private func completionButtonTitle(price: String?) -> String {
     if let price {
-      return "Unlock All 11 Levels · \(price)"
+      return "Unlock All \(season.maxLevel) Stages · \(price)"
     }
     return model.isLoadingProducts ? "Loading App Store Price…" : "App Store Price Unavailable"
   }

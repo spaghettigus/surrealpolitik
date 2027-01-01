@@ -332,6 +332,8 @@ public struct CustomizerView: View {
                   .accessibilityIdentifier("customizer.stageGagButton")
                   .accessibilityLabel("Preview living debate stage gag")
                   .transition(.opacity)
+                } else if selectedSection == .candidate {
+                  bodyBuildMenuButton(isRegular: isRegular)
                 }
               }
               .overlay {
@@ -435,8 +437,52 @@ public struct CustomizerView: View {
 
   // MARK: - Steady Front-Page Gazette Sub-Bar (Zero Layout Jump, Zero Collision with Stage Sign)
 
+  private func bodyBuildMenuButton(isRegular: Bool) -> some View {
+    let activeBuild =
+      CandidateBodyBuild(rawValue: model.activeWardrobeLook.resolvedBodyBuildForRendering)
+      ?? .classic
+
+    return Menu {
+      Section("Body Build (Free)") {
+        ForEach(CandidateBodyBuild.allCases, id: \.self) { build in
+          Button {
+            model.selectBodyBuild(build)
+          } label: {
+            if build == activeBuild {
+              Label(build.displayName, systemImage: "checkmark")
+            } else {
+              Text(build.displayName)
+            }
+          }
+          .accessibilityIdentifier("customizer.bodyBuild.\(build.rawValue)")
+        }
+      }
+    } label: {
+      HStack(spacing: 5) {
+        Text(activeBuild.displayName.uppercased())
+          .font(theme.typography.jewelBadge)
+          .tracking(0.6)
+          .lineLimit(1)
+          .minimumScaleFactor(0.76)
+        Image(systemName: "chevron.up.chevron.down")
+          .font(.caption2.weight(.bold))
+      }
+      .foregroundStyle(theme.palette.inkPrimary)
+      .padding(.horizontal, 10)
+      .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+      .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
+    }
+    .buttonStyle(.plain)
+    .padding(.leading, isRegular ? 24 : 12)
+    .padding(.bottom, isRegular ? 10 : 6)
+    .accessibilityIdentifier("customizer.bodyBuildMenu")
+    .accessibilityLabel("Body build: \(activeBuild.displayName), tap to switch")
+    .transition(.opacity)
+  }
+
   private func wardrobeStatusSubBar(isCompactSE: Bool, contentMaxW: CGFloat) -> some View {
     let lockedCount = effectiveLockedPreviewCount
+    let savedUnmasteredCount = model.savedUnmasteredInkCount
     let itemWord = lockedCount == 1 ? "ITEM" : "ITEMS"
     let seasonTitle = PassCatalog.season1.title
 
@@ -448,7 +494,15 @@ public struct CustomizerView: View {
             .foregroundStyle(theme.palette.youGoldDeep)
             .accessibilityHidden(true)
 
-          Text("SEASON 1 PREVIEW · \(lockedCount) \(itemWord)")
+          let previewHeading: String =
+            if model.previewedUnmasteredInkCount > 0
+              && model.previewedLockedCount == model.previewedUnmasteredInkCount
+            {
+              "MASTERY PREVIEW · \(lockedCount) \(lockedCount == 1 ? "INK" : "INKS")"
+            } else {
+              "LOCKED PREVIEW · \(lockedCount) \(itemWord)"
+            }
+          Text(previewHeading)
             .font(theme.typography.jewelBadge)
             .tracking(0.6)
             .foregroundStyle(theme.palette.inkPrimary)
@@ -472,18 +526,52 @@ public struct CustomizerView: View {
           .buttonStyle(.plain)
           .accessibilityIdentifier("customizer.revertPreviewButton")
           .accessibilityLabel("Revert \(seasonTitle) preview items to owned wardrobe")
+        } else if savedUnmasteredCount > 0 {
+          Image(systemName: "exclamationmark.triangle.fill")
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(theme.palette.youOxblood)
+            .accessibilityHidden(true)
+
+          Text(
+            "UNMASTERED \(savedUnmasteredCount == 1 ? "INK" : "INKS") · \(savedUnmasteredCount) SAVED"
+          )
+          .font(theme.typography.jewelBadge)
+          .tracking(0.6)
+          .foregroundStyle(theme.palette.inkPrimary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.74)
+
+          Spacer(minLength: 6)
+
+          Button {
+            model.resetSavedUnmasteredInks()
+          } label: {
+            Text("RESET INKS")
+              .font(theme.typography.jewelBadge)
+              .tracking(0.6)
+              .foregroundStyle(theme.palette.inkOnDark)
+              .padding(.horizontal, 10)
+              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+              .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("customizer.resetUnmasteredInksButton")
+          .accessibilityLabel("Reset unmastered custom inks to artist defaults")
         } else {
           Image(systemName: "diamond.fill")
             .font(.system(size: 6, weight: .bold))
             .foregroundStyle(theme.palette.brassGoldMid)
             .accessibilityHidden(true)
 
-          Text(activeWardrobeFolioStatus)
+          Text(model.wardrobeStatusNotice ?? activeWardrobeFolioStatus)
             .font(theme.typography.jewelBadge)
             .tracking(0.8)
-            .foregroundStyle(theme.palette.inkSecondary)
+            .foregroundStyle(
+              model.wardrobeStatusNotice != nil
+                ? theme.palette.youGoldDeep : theme.palette.inkSecondary
+            )
             .lineLimit(1)
-            .minimumScaleFactor(0.76)
+            .minimumScaleFactor(0.74)
 
           Spacer(minLength: 4)
 
@@ -498,7 +586,7 @@ public struct CustomizerView: View {
       .frame(height: theme.metrics.minTapTarget)
       .frame(maxWidth: .infinity)
       .background(
-        lockedCount > 0
+        (lockedCount > 0 || savedUnmasteredCount > 0)
           ? theme.palette.youGoldSurface.opacity(theme.isDarkChrome ? 0.55 : 0.72)
           : theme.palette.vellumSheet
       )
@@ -515,6 +603,19 @@ public struct CustomizerView: View {
     switch selectedSection {
     case .candidate:
       let look = model.activeWardrobeLook
+      let itemId = look.value(for: selectedSlot)
+      if itemId != "none", selectedSlot != .eyes,
+        CosmeticCatalog.item(slot: selectedSlot, id: itemId)?.supportsCustomColor == true
+      {
+        let key = ObjectMasteryEngine.wearableKey(slot: selectedSlot, itemId: itemId)
+        let debates = model.itemMastery[key] ?? 0
+        let tier = ObjectMasteryEngine.tier(forDebates: debates)
+        if let next = tier.nextTier {
+          return
+            "\(selectedSlot.displayName.uppercased()) · \(tier.shortLabel.uppercased()) (\(debates)/\(next.requiredDebates))"
+        }
+        return "\(selectedSlot.displayName.uppercased()) · \(tier.displayName.uppercased())"
+      }
       let headLabel =
         CosmeticCatalog.item(slot: .head, id: look.head)?.shortLabel ?? look.head
       let groupLabel = selectedSlot.group.title
@@ -528,6 +629,14 @@ public struct CustomizerView: View {
         "\(LeagueViewModel.emoteSlotDisplayName(selectedEmoteSlot).uppercased()) · \(emoteLabel.uppercased())"
     case .stage:
       let stage = effectiveWardrobeStageLook
+      let stageKey = ObjectMasteryEngine.stageThemeKey(themeId: stage.resolvedThemeForRendering.id)
+      let stageDebates = model.itemMastery[stageKey] ?? 0
+      if selectedStageSection == .curtainInk {
+        let req = ObjectMasteryEngine.stageCurtainInkDebatesRequired
+        return stageDebates >= req
+          ? "\(stage.resolvedThemeForRendering.shortLabel.uppercased()) · CURTAIN INK MASTERED"
+          : "\(stage.resolvedThemeForRendering.shortLabel.uppercased()) · CURTAIN INK (\(stageDebates)/\(req))"
+      }
       return
         "\(stage.resolvedThemeForRendering.shortLabel.uppercased()) · \(stage.resolvedSignStyleForRendering.shortLabel.uppercased())"
     }
@@ -761,13 +870,15 @@ public struct CustomizerView: View {
   }
 
   private func itemTile(item: CosmeticItem, isSelected: Bool, isCompactSE: Bool) -> some View {
+    let isOwned = PassProgressEngine.isOwned(
+      unlock: item.unlock, entitlements: model.passEntitlements)
     let badgeText: String? =
-      if item.unlock.isFreeBase {
+      if item.unlock.isFreeBase || isOwned {
         nil
       } else if item.unlock.isInstantPackage {
         "INSTANT"
       } else if let level = item.unlock.level {
-        "LV \(level)"
+        item.unlock.kind == CosmeticUnlock.Kind.passFreeLevel ? "FREE \(level)" : "STG \(level)"
       } else {
         "PASS"
       }
@@ -1073,8 +1184,14 @@ public struct CustomizerView: View {
         .overlay(GazettePanelChrome.ledgerShape.stroke(theme.palette.hairline, lineWidth: 1))
       } else {
         HStack(spacing: 6) {
-          ForEach(presets) { preset in
+          let masteryKey = ObjectMasteryEngine.wearableKey(slot: selectedSlot, itemId: activeItemId)
+          let masteryDebates = model.itemMastery[masteryKey] ?? 0
+
+          ForEach(Array(presets.enumerated()), id: \.element.id) { index, preset in
             let isSelected = !isShowingColorMixer && matchedPresetId == preset.id
+            let isMasteryLocked =
+              !ObjectMasteryEngine.isPresetUnlocked(presetIndex: index, debates: masteryDebates)
+            let reqDebates = ObjectMasteryEngine.requiredTier(forPresetIndex: index).requiredDebates
             Button {
               model.selectSlotPalette(preset, for: selectedSlot)
               isShowingColorMixer = false
@@ -1103,16 +1220,29 @@ public struct CustomizerView: View {
               .background {
                 GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isSelected)
               }
+              .overlay(alignment: .topTrailing) {
+                if isMasteryLocked {
+                  Text("\(reqDebates)D")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(theme.palette.youGoldDeep)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 1))
+                    .offset(x: -3, y: 2)
+                    .accessibilityHidden(true)
+                }
+              }
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("customizer.color.\(preset.id)")
             .accessibilityLabel(
-              "\(preset.shortLabel) default palette for \(selectedSlot.displayName)"
+              "\(preset.shortLabel) default palette for \(selectedSlot.displayName)\(isMasteryLocked ? ", unlocks at \(reqDebates) debates worn" : "")"
             )
             .accessibilityAddTraits(isSelected ? .isSelected : [])
           }
 
           // 4th Chip: Custom Ink (opens Option A Wheel + Tone & Shading in-place!)
+          let customInkLocked = !ObjectMasteryEngine.isCustomInkUnlocked(debates: masteryDebates)
           Button {
             isShowingColorMixer.toggle()
             if isShowingColorMixer {
@@ -1163,10 +1293,24 @@ public struct CustomizerView: View {
             .background {
               GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: isCustomActive)
             }
+            .overlay(alignment: .topTrailing) {
+              if customInkLocked {
+                Text("15D")
+                  .font(.caption2.weight(.bold))
+                  .foregroundStyle(theme.palette.youGoldDeep)
+                  .padding(.horizontal, 4)
+                  .padding(.vertical, 1)
+                  .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 1))
+                  .offset(x: -3, y: 2)
+                  .accessibilityHidden(true)
+              }
+            }
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("customizer.color.mixButton")
-          .accessibilityLabel("Custom ink wheel and shading for \(selectedSlot.displayName)")
+          .accessibilityLabel(
+            "Custom ink wheel and shading for \(selectedSlot.displayName)\(customInkLocked ? ", Hand-Inked Original at 15 debates worn" : "")"
+          )
           .accessibilityAddTraits(isCustomActive ? .isSelected : [])
         }
       }
@@ -1510,9 +1654,9 @@ public struct CustomizerView: View {
             if preset.unlock.isFreeBase || isOwned {
               nil
             } else if preset.unlock.isCapstone {
-              "LV 11 ★"
+              "STG 20 ★"
             } else if let level = preset.unlock.level {
-              "LV \(level)"
+              "STG \(level)"
             } else {
               "PASS"
             }
@@ -1560,6 +1704,15 @@ public struct CustomizerView: View {
   private func stageCurtainColorRow(activeStage: StageLook, isCompactSE: Bool) -> some View {
     let activeCurtainRGB = activeStage.resolvedCurtainRGB
     let swatchSize: CGFloat = isCompactSE ? 28 : 30
+    let stageKey = ObjectMasteryEngine.stageThemeKey(
+      themeId: activeStage.resolvedThemeForRendering.id)
+    let stageDebates = model.itemMastery[stageKey] ?? 0
+    let curtainReq = ObjectMasteryEngine.stageCurtainInkDebatesRequired
+    let curtainMastered = ObjectMasteryEngine.isStageCurtainInkMastered(
+      stageLook: activeStage,
+      mastery: model.itemMastery
+    )
+    let curtainLocked = stageDebates < curtainReq
 
     return VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 6) {
@@ -1567,11 +1720,31 @@ public struct CustomizerView: View {
           .font(theme.typography.jewelBadge)
           .foregroundStyle(theme.palette.inkSecondary)
 
+        if curtainLocked {
+          Text("\(stageDebates)/\(curtainReq)D")
+            .font(theme.typography.jewelBadge)
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.youGoldDeep)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(theme.palette.youGoldSurface, in: GazettePanelChrome.ledgerShape)
+            .overlay(
+              GazettePanelChrome.ledgerShape.stroke(
+                theme.palette.youGold.opacity(0.65),
+                lineWidth: 0.8
+              )
+            )
+            .accessibilityLabel(
+              "Custom curtain ink unlocks after \(curtainReq) debates on this stage, currently \(stageDebates)"
+            )
+        }
+
         Spacer(minLength: 4)
 
         if let activeCurtainRGB {
           let ratioText = formattedContrastRatio(forCurtainRGB: activeCurtainRGB)
-          let previewSuffix = model.previewedLockedStageCount > 0 ? " · Preview" : ""
+          let previewSuffix =
+            (model.previewedLockedStageCount > 0 || !curtainMastered) ? " · Preview" : ""
           Text("\(TintGamut.hexString(for: activeCurtainRGB)) · AAA \(ratioText)\(previewSuffix)")
             .font(theme.typography.jewelBadge)
             .monospacedDigit()
@@ -1579,13 +1752,15 @@ public struct CustomizerView: View {
             .lineLimit(1)
             .minimumScaleFactor(0.74)
             .accessibilityLabel(
-              "Custom curtain ink \(TintGamut.hexString(for: activeCurtainRGB)), WCAG AAA contrast \(ratioText)\(model.previewedLockedStageCount > 0 ? ", previewing on locked Pass stage" : "")"
+              "Custom curtain ink \(TintGamut.hexString(for: activeCurtainRGB)), WCAG AAA contrast \(ratioText)\((model.previewedLockedStageCount > 0 || !curtainMastered) ? ", previewing until unlocked" : "")"
             )
         } else {
           Text(
             model.previewedLockedStageCount > 0
               ? "Previewing on Pass stage · AAA guaranteed"
-              : "Theme native drapes · AAA guaranteed"
+              : curtainLocked
+                ? "Theme native drapes · \(curtainReq)D unlocks custom dye"
+                : "Theme native drapes · AAA guaranteed"
           )
           .font(theme.typography.caption)
           .foregroundStyle(theme.palette.inkMuted)

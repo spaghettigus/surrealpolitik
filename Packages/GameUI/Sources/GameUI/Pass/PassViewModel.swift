@@ -8,12 +8,20 @@ public nonisolated struct PassRewardSummary: Equatable, Hashable, Sendable, Iden
   public let id: String
   public let title: String
   public let category: String
+  public let track: PassTrackKind
   public let isCapstone: Bool
 
-  public init(id: String, title: String, category: String, isCapstone: Bool = false) {
+  public init(
+    id: String,
+    title: String,
+    category: String,
+    track: PassTrackKind = .paid,
+    isCapstone: Bool = false
+  ) {
     self.id = id
     self.title = title
     self.category = category
+    self.track = track
     self.isCapstone = isCapstone
   }
 }
@@ -24,10 +32,16 @@ public nonisolated enum PurchaseNoticeStyle: Equatable, Sendable {
   case info
 }
 
-/// Async data boundary for Content Pass status, active pass switching, and purchase verification.
+/// Async data boundary for Content Pass status, active pass switching, claiming, and verification.
 public nonisolated protocol PassDataFetching: Sendable {
   func fetchPassStatus() async throws(ClientHTTPError) -> ClientPassStatus
   func setActivePass(seasonId: String) async throws(ClientHTTPError) -> ClientPassStatus
+  func claimPassRewards(
+    seasonId: String,
+    track: PassTrackKind?,
+    level: Int?,
+    claimAll: Bool
+  ) async throws(ClientHTTPError) -> ClientPassStatus
   func verifyPurchase(
     signedTransactionInfo: String
   ) async throws(ClientHTTPError) -> ClientPassStatus
@@ -47,6 +61,16 @@ public struct HTTPPassDataFetcher: PassDataFetching {
 
   public func setActivePass(seasonId: String) async throws(ClientHTTPError) -> ClientPassStatus {
     try await client.setActivePass(seasonId: seasonId)
+  }
+
+  public func claimPassRewards(
+    seasonId: String,
+    track: PassTrackKind?,
+    level: Int?,
+    claimAll: Bool
+  ) async throws(ClientHTTPError) -> ClientPassStatus {
+    try await client.claimPassRewards(
+      seasonId: seasonId, track: track, level: level, claimAll: claimAll)
   }
 
   public func verifyPurchase(
@@ -86,7 +110,67 @@ public actor InMemoryPassDataFetcher: PassDataFetching {
       activeSeasonId: status.activeSeasonId,
       selectedActivePassId: seasonId,
       purchasesEnabled: status.purchasesEnabled,
-      entitlements: status.entitlements
+      entitlements: status.entitlements,
+      itemMastery: status.itemMastery
+    )
+    return status
+  }
+
+  public func claimPassRewards(
+    seasonId: String,
+    track: PassTrackKind?,
+    level: Int?,
+    claimAll: Bool
+  ) async throws(ClientHTTPError) -> ClientPassStatus {
+    guard let season = PassCatalog.season(id: seasonId) else {
+      throw .server(
+        statusCode: 400, code: .invalidPassSeason, retryAfter: nil,
+        message: "Unknown Content Pass season.")
+    }
+    var entitlements = status.entitlements
+    var ent = entitlements[seasonId] ?? PassEntitlement(seasonId: seasonId)
+    if claimAll {
+      for pair in PassProgressEngine.claimableRewards(for: ent, in: season) {
+        switch pair.track {
+        case .free: ent.claimedFreeLevels.insert(pair.level)
+        case .paid: ent.claimedPaidLevels.insert(pair.level)
+        }
+      }
+    } else {
+      guard let track, let level, level >= 1, level <= season.maxLevel else {
+        throw .server(
+          statusCode: 409, code: .passClaimNotEligible, retryAfter: nil,
+          message: "This stage reward is not currently eligible to claim.")
+      }
+      if track == .paid && !ent.ownsPass {
+        throw .server(
+          statusCode: 403, code: .passNotOwned, retryAfter: nil,
+          message: "Own the Election Pass to claim Paid Track rewards.")
+      }
+      let alreadyOwned =
+        (track == .free && ent.claimedFreeLevels.contains(level))
+        || (track == .paid && ent.ownsPass && ent.claimedPaidLevels.contains(level))
+        || (ent.ownsPass && ent.ownsCompletion)
+      if !alreadyOwned {
+        guard PassProgressEngine.canClaim(track: track, level: level, entitlement: ent, in: season)
+        else {
+          throw .server(
+            statusCode: 409, code: .passClaimNotEligible, retryAfter: nil,
+            message: "This stage reward is not currently eligible to claim.")
+        }
+        switch track {
+        case .free: ent.claimedFreeLevels.insert(level)
+        case .paid: ent.claimedPaidLevels.insert(level)
+        }
+      }
+    }
+    entitlements[seasonId] = ent
+    status = ClientPassStatus(
+      activeSeasonId: status.activeSeasonId,
+      selectedActivePassId: status.selectedActivePassId,
+      purchasesEnabled: status.purchasesEnabled,
+      entitlements: entitlements,
+      itemMastery: status.itemMastery
     )
     return status
   }
@@ -134,14 +218,24 @@ public actor InMemoryPassDataFetcher: PassDataFetching {
         seasonId: seasonId,
         ownsPass: true,
         ownsCompletion: true,
-        earnedPoints: existing.earnedPoints
+        earnedPoints: existing.earnedPoints,
+        claimedFreeLevels: existing.claimedFreeLevels,
+        claimedPaidLevels: existing.claimedPaidLevels,
+        offerState: existing.offerState,
+        specialOfferEndsAt: existing.specialOfferEndsAt,
+        dailyBonusClaimedToday: existing.dailyBonusClaimedToday
       )
     } else if signedTransactionInfo.contains("pass") {
       entitlements[seasonId] = PassEntitlement(
         seasonId: seasonId,
         ownsPass: true,
         ownsCompletion: existing.ownsCompletion,
-        earnedPoints: existing.earnedPoints
+        earnedPoints: existing.earnedPoints,
+        claimedFreeLevels: existing.claimedFreeLevels,
+        claimedPaidLevels: existing.claimedPaidLevels,
+        offerState: existing.offerState,
+        specialOfferEndsAt: existing.specialOfferEndsAt,
+        dailyBonusClaimedToday: existing.dailyBonusClaimedToday
       )
     } else {
       throw .server(
@@ -155,7 +249,8 @@ public actor InMemoryPassDataFetcher: PassDataFetching {
       activeSeasonId: status.activeSeasonId,
       selectedActivePassId: status.selectedActivePassId,
       purchasesEnabled: status.purchasesEnabled,
-      entitlements: entitlements
+      entitlements: entitlements,
+      itemMastery: status.itemMastery
     )
     return status
   }
@@ -169,6 +264,7 @@ public final class PassViewModel {
   public private(set) var viewedSeasonId: String
   public private(set) var isLoading: Bool = false
   public private(set) var isSwitchingPass: Bool = false
+  public private(set) var isClaiming: Bool = false
   public private(set) var isPurchasing: Bool = false
   public private(set) var isRestoring: Bool = false
   public private(set) var isShowingPurchaseSheet: Bool = false
@@ -176,9 +272,12 @@ public final class PassViewModel {
   public private(set) var isLoadingProducts: Bool = false
   public private(set) var purchaseNotice: String?
   public private(set) var purchaseNoticeStyle: PurchaseNoticeStyle = .info
+  public private(set) var lastClaimedToast: String?
+  public private(set) var claimCeremonyHapticCount: Int = 0
   public private(set) var errorMessage: String?
 
   public var onEntitlementsChanged: (@MainActor ([String: PassEntitlement]) -> Void)?
+  public var onItemMasteryChanged: (@MainActor ([String: Int]) -> Void)?
   public var onUnauthorized: (@MainActor () -> Void)?
 
   private let fetcher: any PassDataFetching
@@ -189,6 +288,9 @@ public final class PassViewModel {
   private var sessionGeneration: UInt64 = 0
   /// Bumped by `refresh()` and `setActivePass()` (plus sign-out) to discard stale reads.
   private var refreshGeneration: UInt64 = 0
+  /// Dedicated generation counter for `claimReward` / `claimAllRewards` so foreground `refresh()`
+  /// or StoreKit transaction settlement can never strand `isClaiming = true`.
+  private var claimGeneration: UInt64 = 0
   private var isDrainingUnfinished: Bool = false
 
   private static func defaultPurchaseService() -> any PurchaseServing {
@@ -244,6 +346,19 @@ public final class PassViewModel {
     PassProgressEngine.canOfferCompletion(for: seasonId, entitlements: status.entitlements)
   }
 
+  public var itemMastery: [String: Int] {
+    status.itemMastery
+  }
+
+  public var totalClaimableCount: Int {
+    PassProgressEngine.totalClaimableCount(entitlements: status.entitlements)
+  }
+
+  public func claimableCount(for seasonId: String) -> Int {
+    guard let season = PassCatalog.season(id: seasonId) else { return 0 }
+    return PassProgressEngine.claimableRewards(for: entitlement(for: seasonId), in: season).count
+  }
+
   public func isViewingActivePass(_ seasonId: String) -> Bool {
     status.selectedActivePassId == seasonId
   }
@@ -258,10 +373,15 @@ public final class PassViewModel {
       viewedSeasonId = newStatus.selectedActivePassId
     }
     onEntitlementsChanged?(newStatus.entitlements)
+    onItemMasteryChanged?(newStatus.itemMastery)
   }
 
   public func dismissError() {
     errorMessage = nil
+  }
+
+  public func dismissClaimToast() {
+    lastClaimedToast = nil
   }
 
   public func openPurchaseSheet() {
@@ -279,13 +399,16 @@ public final class PassViewModel {
   public func resetOnSignOut() {
     sessionGeneration &+= 1
     refreshGeneration &+= 1
+    claimGeneration &+= 1
     isLoading = false
     isSwitchingPass = false
+    isClaiming = false
     isPurchasing = false
     isRestoring = false
     isShowingPurchaseSheet = false
     purchaseNotice = nil
     purchaseNoticeStyle = .info
+    lastClaimedToast = nil
     errorMessage = nil
     applyStatus(ClientPassStatus())
   }
@@ -327,6 +450,11 @@ public final class PassViewModel {
       errorMessage = "That Content Pass season is not available."
       return
     }
+    guard entitlement(for: seasonId).offerState.allowsPassPurchase else {
+      errorMessage =
+        "This season's Pass is currently in the Vault. Use Restore if you already own it."
+      return
+    }
     await executePurchase(
       productId: season.passProductId,
       appAccountToken: appAccountToken,
@@ -351,7 +479,7 @@ public final class PassViewModel {
     await executePurchase(
       productId: season.completionProductId,
       appAccountToken: appAccountToken,
-      successNotice: "Pass Completion unlocked! All 11 levels and Midnight Grand Opera are yours."
+      successNotice: "Pass Completion unlocked! All 20 stages and Midnight Grand Opera are yours."
     )
   }
 
@@ -564,7 +692,7 @@ public final class PassViewModel {
   }
 
   public func refresh() async {
-    guard !isDebugStaged, !isPurchasing, !isRestoring else { return }
+    guard !isDebugStaged, !isPurchasing, !isRestoring, !isClaiming, !isSwitchingPass else { return }
     refreshGeneration &+= 1
     let sessionGen = sessionGeneration
     let refreshGen = refreshGeneration
@@ -578,7 +706,7 @@ public final class PassViewModel {
     do {
       let fresh = try await fetcher.fetchPassStatus()
       guard sessionGeneration == sessionGen, refreshGeneration == refreshGen,
-        !isPurchasing, !isRestoring
+        !isPurchasing, !isRestoring, !isClaiming
       else {
         return
       }
@@ -600,7 +728,7 @@ public final class PassViewModel {
   }
 
   public func setActivePass(_ seasonId: String) async {
-    guard !isPurchasing, !isRestoring else { return }
+    guard !isPurchasing, !isRestoring, !isClaiming else { return }
     refreshGeneration &+= 1
     let sessionGen = sessionGeneration
     let refreshGen = refreshGeneration
@@ -626,15 +754,102 @@ public final class PassViewModel {
     }
   }
 
+  public func claimReward(seasonId: String, track: PassTrackKind, level: Int) async {
+    guard !isClaiming, !isPurchasing, !isRestoring, !isSwitchingPass else { return }
+    claimGeneration &+= 1
+    refreshGeneration &+= 1
+    isLoading = false
+    let sessionGen = sessionGeneration
+    let claimGen = claimGeneration
+    isClaiming = true
+    errorMessage = nil
+    defer {
+      if claimGeneration == claimGen {
+        isClaiming = false
+      }
+    }
+    do {
+      let updated = try await fetcher.claimPassRewards(
+        seasonId: seasonId, track: track, level: level, claimAll: false)
+      guard sessionGeneration == sessionGen, claimGeneration == claimGen else { return }
+      refreshGeneration &+= 1
+      applyStatus(updated)
+      claimCeremonyHapticCount += 1
+      let trackLabel = track == .free ? "Free" : "Paid"
+      let titles = Self.rewards(forLevel: level, track: track, in: seasonId).map(\.title)
+      if let first = titles.first {
+        let extra = titles.count > 1 ? " +\(titles.count - 1) more" : ""
+        lastClaimedToast = "Claimed \(first)\(extra)! Ready in Wardrobe."
+      } else {
+        lastClaimedToast = "Stage \(level) \(trackLabel) claimed! Ready in Wardrobe."
+      }
+    } catch let error where Self.isUnauthorized(error) {
+      guard sessionGeneration == sessionGen, claimGeneration == claimGen else { return }
+      resetOnSignOut()
+      onUnauthorized?()
+    } catch {
+      guard sessionGeneration == sessionGen, claimGeneration == claimGen else { return }
+      errorMessage = Self.describe(error)
+    }
+  }
+
+  public func claimAllRewards(seasonId: String) async {
+    guard !isClaiming, !isPurchasing, !isRestoring, !isSwitchingPass else { return }
+    guard claimableCount(for: seasonId) > 0 else { return }
+    let beforeEnt = entitlement(for: seasonId)
+    let beforeClaimed = beforeEnt.claimedFreeLevels.count + beforeEnt.claimedPaidLevels.count
+    claimGeneration &+= 1
+    refreshGeneration &+= 1
+    isLoading = false
+    let sessionGen = sessionGeneration
+    let claimGen = claimGeneration
+    isClaiming = true
+    errorMessage = nil
+    defer {
+      if claimGeneration == claimGen {
+        isClaiming = false
+      }
+    }
+    do {
+      let updated = try await fetcher.claimPassRewards(
+        seasonId: seasonId, track: nil, level: nil, claimAll: true)
+      guard sessionGeneration == sessionGen, claimGeneration == claimGen else { return }
+      refreshGeneration &+= 1
+      applyStatus(updated)
+      let afterEnt = updated.entitlements[seasonId] ?? PassEntitlement(seasonId: seasonId)
+      let afterClaimed = afterEnt.claimedFreeLevels.count + afterEnt.claimedPaidLevels.count
+      let newlyClaimed = max(0, afterClaimed - beforeClaimed)
+      if newlyClaimed > 0 {
+        claimCeremonyHapticCount += 1
+        let plural = newlyClaimed == 1 ? "reward" : "rewards"
+        lastClaimedToast = "Stamped \(newlyClaimed) \(plural)! Try them on in Wardrobe."
+      } else {
+        errorMessage = "No rewards were eligible to claim. This season may have closed."
+      }
+    } catch let error where Self.isUnauthorized(error) {
+      guard sessionGeneration == sessionGen, claimGeneration == claimGen else { return }
+      resetOnSignOut()
+      onUnauthorized?()
+    } catch {
+      guard sessionGeneration == sessionGen, claimGeneration == claimGen else { return }
+      errorMessage = Self.describe(error)
+    }
+  }
+
   #if DEBUG
     public func applyDebugVisualStage(_ stage: String) {
       isDebugStaged = true
       let isPurchaseStage = stage == "pass-purchase"
+      let isClaimStampStage = stage == "pass-claim-stamp"
       let season1 = PassEntitlement(
         seasonId: PassCatalog.season1Id,
         ownsPass: true,
         ownsCompletion: false,
-        earnedPoints: isPurchaseStage ? 2_600 : 3_800
+        earnedPoints: isPurchaseStage ? 1_100 : 1_650,
+        claimedFreeLevels: isClaimStampStage ? [1, 2, 3, 4, 5] : [1, 2],
+        claimedPaidLevels: isClaimStampStage ? [1, 2, 3, 4, 5] : [1],
+        offerState: .active,
+        dailyBonusClaimedToday: isClaimStampStage
       )
       productsById = [
         PassCatalog.season1.passProductId: StoreProductInfo(
@@ -653,8 +868,17 @@ public final class PassViewModel {
           activeSeasonId: PassCatalog.season1Id,
           selectedActivePassId: PassCatalog.season1Id,
           purchasesEnabled: true,
-          entitlements: [PassCatalog.season1Id: season1]
+          entitlements: [PassCatalog.season1Id: season1],
+          itemMastery: [
+            "head:boar": 15,
+            "hat:press_fedora": 9,
+            "outfit:morning_coat": 4,
+            "stage:standard_broadsheet": 10,
+          ]
         ))
+      lastClaimedToast =
+        isClaimStampStage
+        ? "Stamped Parlor Emerald Speakeasy +3 more! Ready in Wardrobe." : nil
       isShowingPurchaseSheet = isPurchaseStage
     }
   #endif
@@ -684,82 +908,125 @@ public final class PassViewModel {
     return rewards
   }
 
-  public static func rewards(forLevel level: Int, in seasonId: String) -> [PassRewardSummary] {
-    let target = CosmeticUnlock.passLevel(seasonId: seasonId, level: level)
-    let isCapstone = level == PassCatalog.season1.maxLevel
+  public static func rewards(
+    forLevel level: Int,
+    track: PassTrackKind? = nil,
+    in seasonId: String
+  ) -> [PassRewardSummary] {
+    let isCapstone =
+      level == (PassCatalog.season(id: seasonId)?.maxLevel ?? PassCatalog.season1.maxLevel)
     var rewards: [PassRewardSummary] = []
 
-    for theme in StageCatalog.allThemes where theme.unlock == target {
-      rewards.append(
-        PassRewardSummary(
-          id: "stage.theme.\(theme.id)",
-          title: theme.displayName,
-          category: "Theater Stage",
-          isCapstone: isCapstone
-        ))
+    func matchedTrack(for unlock: CosmeticUnlock) -> PassTrackKind? {
+      guard unlock.seasonId == seasonId, unlock.level == level else { return nil }
+      let resolved: PassTrackKind
+      switch unlock.kind {
+      case CosmeticUnlock.Kind.passFreeLevel:
+        resolved = .free
+      case CosmeticUnlock.Kind.passPaidLevel, CosmeticUnlock.Kind.passLevel:
+        resolved = .paid
+      default:
+        return nil
+      }
+      if let track, track != resolved { return nil }
+      return resolved
     }
-    for podium in StageCatalog.allPodiums where podium.unlock == target {
-      rewards.append(
-        PassRewardSummary(
-          id: "stage.podium.\(podium.id)",
-          title: podium.displayName,
-          category: "Personal Podium",
-          isCapstone: isCapstone
-        ))
+
+    for theme in StageCatalog.allThemes {
+      if let t = matchedTrack(for: theme.unlock) {
+        rewards.append(
+          PassRewardSummary(
+            id: "stage.theme.\(theme.id)",
+            title: theme.displayName,
+            category: "Theater Stage",
+            track: t,
+            isCapstone: isCapstone
+          ))
+      }
     }
-    for lighting in StageCatalog.allLighting where lighting.unlock == target {
-      rewards.append(
-        PassRewardSummary(
-          id: "stage.lighting.\(lighting.id)",
-          title: lighting.displayName,
-          category: "Stage Lighting",
-          isCapstone: isCapstone
-        ))
+    for podium in StageCatalog.allPodiums {
+      if let t = matchedTrack(for: podium.unlock) {
+        rewards.append(
+          PassRewardSummary(
+            id: "stage.podium.\(podium.id)",
+            title: podium.displayName,
+            category: "Personal Podium",
+            track: t,
+            isCapstone: isCapstone
+          ))
+      }
     }
-    for chrome in StageCatalog.allChromes where chrome.unlock == target {
-      rewards.append(
-        PassRewardSummary(
-          id: "stage.chrome.\(chrome.id)",
-          title: chrome.displayName,
-          category: "UI Chrome",
-          isCapstone: isCapstone
-        ))
+    for lighting in StageCatalog.allLighting {
+      if let t = matchedTrack(for: lighting.unlock) {
+        rewards.append(
+          PassRewardSummary(
+            id: "stage.lighting.\(lighting.id)",
+            title: lighting.displayName,
+            category: "Stage Lighting",
+            track: t,
+            isCapstone: isCapstone
+          ))
+      }
     }
-    for pinwheel in StageCatalog.allPinwheels where pinwheel.unlock == target {
-      rewards.append(
-        PassRewardSummary(
-          id: "stage.pinwheel.\(pinwheel.id)",
-          title: pinwheel.displayName,
-          category: "Pinwheel Finish",
-          isCapstone: isCapstone
-        ))
+    for chrome in StageCatalog.allChromes {
+      if let t = matchedTrack(for: chrome.unlock) {
+        rewards.append(
+          PassRewardSummary(
+            id: "stage.chrome.\(chrome.id)",
+            title: chrome.displayName,
+            category: "UI Chrome",
+            track: t,
+            isCapstone: isCapstone
+          ))
+      }
     }
-    for signStyle in StageCatalog.allSignStyles where signStyle.unlock == target {
-      rewards.append(
-        PassRewardSummary(
-          id: "stage.signStyle.\(signStyle.id)",
-          title: signStyle.displayName,
-          category: "Debate Sign",
-          isCapstone: isCapstone
-        ))
+    for pinwheel in StageCatalog.allPinwheels {
+      if let t = matchedTrack(for: pinwheel.unlock) {
+        rewards.append(
+          PassRewardSummary(
+            id: "stage.pinwheel.\(pinwheel.id)",
+            title: pinwheel.displayName,
+            category: "Pinwheel Finish",
+            track: t,
+            isCapstone: isCapstone
+          ))
+      }
     }
-    for item in CosmeticCatalog.allItems where item.unlock == target {
-      rewards.append(
-        PassRewardSummary(
-          id: "item.\(item.slot.rawValue).\(item.id)",
-          title: item.displayName,
-          category: slotLabel(item.slot),
-          isCapstone: isCapstone
-        ))
+    for signStyle in StageCatalog.allSignStyles {
+      if let t = matchedTrack(for: signStyle.unlock) {
+        rewards.append(
+          PassRewardSummary(
+            id: "stage.signStyle.\(signStyle.id)",
+            title: signStyle.displayName,
+            category: "Debate Sign",
+            track: t,
+            isCapstone: isCapstone
+          ))
+      }
     }
-    for emote in CosmeticCatalog.allEmotes where emote.unlock == target {
-      rewards.append(
-        PassRewardSummary(
-          id: "emote.\(emote.slot.rawValue).\(emote.id)",
-          title: emote.displayName,
-          category: emoteSlotLabel(emote.slot),
-          isCapstone: isCapstone
-        ))
+    for item in CosmeticCatalog.allItems {
+      if let t = matchedTrack(for: item.unlock) {
+        rewards.append(
+          PassRewardSummary(
+            id: "item.\(item.slot.rawValue).\(item.id)",
+            title: item.displayName,
+            category: slotLabel(item.slot),
+            track: t,
+            isCapstone: isCapstone
+          ))
+      }
+    }
+    for emote in CosmeticCatalog.allEmotes {
+      if let t = matchedTrack(for: emote.unlock) {
+        rewards.append(
+          PassRewardSummary(
+            id: "emote.\(emote.slot.rawValue).\(emote.id)",
+            title: emote.displayName,
+            category: emoteSlotLabel(emote.slot),
+            track: t,
+            isCapstone: isCapstone
+          ))
+      }
     }
     return rewards
   }

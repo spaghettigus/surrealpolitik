@@ -118,6 +118,50 @@ enum PassRoutes {
       }
     }
 
+    protected.on(.POST, "passes", ":seasonId", "claim", body: .collect(maxSize: "8kb")) {
+      request async throws -> Response in
+      let user = try request.auth.require(AuthenticatedUser.self)
+      guard let seasonId = request.parameters.get("seasonId"), !seasonId.isEmpty else {
+        return try AuthRoutes.errorResponse(
+          .badRequest, code: .invalidPassSeason, message: "Missing Content Pass season.")
+      }
+      let body: ClaimPassRewardsRequest
+      do {
+        body = try AuthRoutes.decodeWireBody(ClaimPassRewardsRequest.self, from: request)
+      } catch {
+        return try AuthRoutes.errorResponse(
+          .badRequest, code: .passClaimNotEligible, message: "Invalid pass claim payload.")
+      }
+
+      do {
+        let library = try await store.claimPassRewards(
+          userId: user.userId,
+          seasonId: seasonId,
+          track: body.track,
+          level: body.level,
+          claimAll: body.claimAll
+        )
+        return try AuthRoutes.wireResponse(
+          .ok,
+          Self.response(from: library, purchasesEnabled: config.purchasesEnabled)
+        )
+      } catch MatchStoreError.invalidPassSeason {
+        return try AuthRoutes.errorResponse(
+          .badRequest, code: .invalidPassSeason, message: "Unknown Content Pass season.")
+      } catch MatchStoreError.passNotOwned {
+        return try AuthRoutes.errorResponse(
+          .forbidden, code: .passNotOwned,
+          message: "Own the Election Pass to claim Paid Track rewards.")
+      } catch MatchStoreError.passClaimNotEligible {
+        return try AuthRoutes.errorResponse(
+          .conflict, code: .passClaimNotEligible,
+          message: "This stage reward is not currently eligible to claim.")
+      } catch MatchStoreError.accountNotFound {
+        return try AuthRoutes.errorResponse(
+          .notFound, code: .accountNotFound, message: "Account not found.")
+      }
+    }
+
     protected.on(.POST, "purchases", "verify", body: .collect(maxSize: "64kb")) {
       request async throws -> Response in
       guard config.purchasesEnabled else {
@@ -317,9 +361,15 @@ enum PassRoutes {
           ownsCompletion: record.ownsCompletion,
           earnedPoints: record.earnedPoints,
           purchasedAt: record.purchasedAt,
-          completedAt: record.completedAt
+          completedAt: record.completedAt,
+          claimedFreeLevels: Array(record.claimedFreeLevels).sorted(),
+          claimedPaidLevels: Array(record.claimedPaidLevels).sorted(),
+          offerState: record.offerState,
+          specialOfferEndsAt: record.specialOfferEndsAt,
+          dailyBonusClaimedToday: record.dailyBonusClaimedToday
         )
-      }
+      },
+      itemMastery: library.itemMastery
     )
   }
 }

@@ -1005,6 +1005,7 @@ struct OnboardingAndRevealChoreographyTests {
     model.applyArchetypePreset(
       try #require(CandidateLook.archetypePresets.first(where: { $0.id == "elephant_pomp" }))
     )
+    model.updateItemMastery(["ears:elephant_fans": 15])
     model.selectSlotColor(0x2855C7, for: .ears)
     let savesBefore = store.saveLookCalls
     let clicksBefore = audio.playedCues.filter { $0 == .wheelClick }.count
@@ -1150,7 +1151,11 @@ struct OnboardingAndRevealChoreographyTests {
 
     // 6. Staged 3-node XP bar math across all milestone cases (LV 0, 0->1, 3->4, multi-level, same-level, capstone)
     let lv0Same = MatchFlowModel.makePassRewardSummary(
-      previousPoints: 150, newPoints: 250, ownsPass: false, season: season)
+      previousPoints: max(1, lv1Threshold / 4),
+      newPoints: max(2, (lv1Threshold * 3) / 4),
+      ownsPass: false,
+      season: season
+    )
     #expect(lv0Same.stagedTrack.leftLevel == 0)
     #expect(lv0Same.stagedTrack.midLevel == 1)
     #expect(lv0Same.stagedTrack.rightLevel == 2)
@@ -1159,7 +1164,7 @@ struct OnboardingAndRevealChoreographyTests {
     #expect(!lv0Same.nextLevelUnlockTitles.isEmpty)
 
     let lv0to1 = MatchFlowModel.makePassRewardSummary(
-      previousPoints: 0, newPoints: season.levelThresholds[0] + 10, ownsPass: false, season: season)
+      previousPoints: 0, newPoints: season.levelThresholds[0] + 20, ownsPass: false, season: season)
     #expect(lv0to1.stagedTrack.leftLevel == 0)
     #expect(lv0to1.stagedTrack.midLevel == 1)
     #expect(lv0to1.stagedTrack.rightLevel == 2)

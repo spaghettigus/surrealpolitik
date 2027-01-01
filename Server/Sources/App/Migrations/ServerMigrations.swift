@@ -14,7 +14,7 @@ public enum ServerMigrations {
         M13CreatePassTables(), M14CreatePurchaseTransactions(), M15AddHallOfFameStageLook(),
         M16AddV4RulesComputerAndFairPlay(), M17CreateReportCardsAndModeration(),
         M18AddPoliticalParties(), M19AddPartyElectionsAndFriendChallenges(),
-        M20PreStoreSecurityAndHardening(),
+        M20PreStoreSecurityAndHardening(), M21PassClaimsAndMastery(),
       ],
       to: .psql
     )

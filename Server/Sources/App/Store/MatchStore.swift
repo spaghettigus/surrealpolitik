@@ -28,6 +28,7 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case invalidPassSeason
   case passNotOwned
   case passAlreadyCompleted
+  case passClaimNotEligible
   case purchaseBoundToAnotherAccount
   case purchaseRevoked
   case playerNotFound
@@ -83,6 +84,19 @@ public protocol MatchStore: Sendable {
   func loadUserQueueInfo(userId: UUID) async throws -> UserQueueInfo?
   func loadUserPassLibrary(userId: UUID) async throws -> UserPassLibrary
   func setActivePass(userId: UUID, seasonId: String) async throws -> UserPassLibrary
+  func claimPassRewards(
+    userId: UUID,
+    seasonId: String,
+    track: PassTrackKind?,
+    level: Int?,
+    claimAll: Bool
+  ) async throws -> UserPassLibrary
+  func setPassSeasonOffer(
+    seasonId: String,
+    offerState: PassSeasonOfferState,
+    specialStartsAt: Date?,
+    specialEndsAt: Date?
+  ) async throws
   func grantPassEntitlement(
     userId: UUID, seasonId: String, ownsPass: Bool, ownsCompletion: Bool
   ) async throws -> UserPassLibrary

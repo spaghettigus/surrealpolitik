@@ -299,4 +299,81 @@ struct HTTPModelsTests {
     let sessionText = "\(session) \(String(reflecting: session))"
     #expect(!sessionText.contains("secret-session-bearer"))
   }
+
+  @Test("Dual-Track PassStatusResponse, ClaimPassRewardsRequest & itemMastery round-trip cleanly")
+  func dualTrackPassAndMasteryWireRoundTrip() throws {
+    let endsAt = Date(timeIntervalSince1970: 1_800_000_000)
+    let status = PassStatusResponse(
+      activeSeasonId: PassCatalog.season1Id,
+      selectedActivePassId: PassCatalog.season1Id,
+      purchasesEnabled: true,
+      entitlements: [
+        WirePassEntitlement(
+          seasonId: PassCatalog.season1Id,
+          ownsPass: true,
+          ownsCompletion: false,
+          earnedPoints: 6_400,
+          claimedFreeLevels: [10, 1, 5],
+          claimedPaidLevels: [2, 1],
+          offerState: .specialReoffer,
+          specialOfferEndsAt: endsAt,
+          dailyBonusClaimedToday: true
+        )
+      ],
+      itemMastery: [
+        "hat:press_fedora": 9,
+        "stage:standard_broadsheet": 12,
+      ]
+    )
+
+    let encoded = try Self.encodeJSON(status)
+    let decoded = try Self.decodeJSON(encoded, as: PassStatusResponse.self)
+    #expect(decoded == status)
+    #expect(decoded.entitlements.first?.claimedFreeLevels == [1, 5, 10])
+    #expect(decoded.entitlements.first?.coreEntitlement.claimedPaidLevels == [1, 2])
+    #expect(decoded.entitlements.first?.coreEntitlement.offerState == .specialReoffer)
+    #expect(decoded.entitlements.first?.coreEntitlement.dailyBonusClaimedToday == true)
+    #expect(decoded.itemMastery?["hat:press_fedora"] == 9)
+
+    // Older minimal PassStatusResponse without new optional keys still decodes cleanly.
+    let legacyJSON =
+      #"{"activeSeasonId":"2027-s1","entitlements":[{"earnedPoints":500,"ownsCompletion":false,"ownsPass":false,"seasonId":"2027-s1"}],"purchasesEnabled":false,"selectedActivePassId":"2027-s1"}"#
+    let legacyDecoded = try Self.decodeJSON(legacyJSON, as: PassStatusResponse.self)
+    #expect(legacyDecoded.itemMastery == nil)
+    #expect(legacyDecoded.entitlements.first?.coreEntitlement.offerState == .active)
+    #expect(legacyDecoded.entitlements.first?.coreEntitlement.claimedFreeLevels.isEmpty == true)
+
+    let claimSingle = ClaimPassRewardsRequest(track: .free, level: 5, claimAll: false)
+    let claimSingleJSON = try Self.encodeJSON(claimSingle)
+    #expect(try Self.decodeJSON(claimSingleJSON, as: ClaimPassRewardsRequest.self) == claimSingle)
+
+    let claimAll = ClaimPassRewardsRequest(claimAll: true)
+    let claimAllJSON = try Self.encodeJSON(claimAll)
+    #expect(try Self.decodeJSON(claimAllJSON, as: ClaimPassRewardsRequest.self) == claimAll)
+
+    // Error code passClaimNotEligible round-trips cleanly.
+    let errJSON = try Self.encodeJSON(HTTPErrorCode.passClaimNotEligible)
+    #expect(errJSON == #""passClaimNotEligible""#)
+    #expect(try Self.decodeJSON(errJSON, as: HTTPErrorCode.self) == .passClaimNotEligible)
+
+    // Non-classic bodyBuild in JoinQueue validates cleanly and rejects unknown builds.
+    let fullBases = Dictionary(
+      uniqueKeysWithValues: TopicCategory.allCases.map { ($0, Ideology.moderate) })
+    let stoutValid = JoinQueueValidator.validate(
+      JoinQueue(bases: fullBases, look: .bearIndustrialist))
+    if case .valid(_, let validLook, _, _) = stoutValid {
+      #expect(validLook.bodyBuild == "stout")
+    } else {
+      Issue.record("Expected valid stout look in JoinQueueValidator")
+    }
+    var badBuildLook = CandidateLook.bearIndustrialist
+    badBuildLook.bodyBuild = "colossal"
+    if case .invalidLook(let issues) = JoinQueueValidator.validate(
+      JoinQueue(bases: fullBases, look: badBuildLook))
+    {
+      #expect(issues["bodyBuild"] == "colossal")
+    } else {
+      Issue.record("Expected invalidLook for unknown bodyBuild")
+    }
+  }
 }

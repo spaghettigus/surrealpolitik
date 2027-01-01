@@ -2339,7 +2339,7 @@ def tune_pose_layer_transitions(candidate_ab: ET.Element) -> None:
                 tr.set("duration", "165")
 
 
-def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None:
+def main(paper_mode: str = "subtle", include_wave2_protos: bool = True) -> None:
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     tree = ET.parse(SCENE_PATH)
     root = tree.getroot()
@@ -4887,6 +4887,7 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--paper-mode", choices=("subtle", "ransom"), default="subtle")
-    ap.add_argument("--include-wave2-protos", action="store_true", help="Include preview-only unmounted Wave 2 prototype artboards")
+    ap.add_argument("--no-wave2-protos", dest="include_wave2_protos", action="store_false", default=True, help="Exclude promoted Wave 2B/2C items")
+    ap.add_argument("--include-wave2-protos", dest="include_wave2_protos", action="store_true", help="Include promoted Wave 2B/2C items (default)")
     cli_args = ap.parse_args()
     main(paper_mode=cli_args.paper_mode, include_wave2_protos=cli_args.include_wave2_protos)

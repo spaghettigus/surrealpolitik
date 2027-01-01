@@ -415,7 +415,8 @@ public final class OnlineMatchDriver: MatchDriving {
     case .invalidParty:
       return "Pick a political party that matches your quiz stances before joining."
     case .unownedItem:
-      return "Unequip locked Pass items or complete your Pass before debating online."
+      return
+        "Unequip locked Pass items or unmastered custom inks in Wardrobe before debating online."
     case .computerOfferNotReady:
       return "Still searching for a human rival. Computer fallback opens after 30 seconds."
     case .queueCooldown:

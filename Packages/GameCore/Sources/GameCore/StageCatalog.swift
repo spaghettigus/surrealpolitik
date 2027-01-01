@@ -231,7 +231,7 @@ public enum StageCatalog {
       displayName: "Parlor Emerald Speakeasy",
       shortLabel: "Speakeasy",
       subtitle: "1920s Art Deco emerald velvet drapes, brass sunburst arch & inlaid walnut floor",
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 5),
+      unlock: .passPaidLevel(seasonId: PassCatalog.season1Id, level: 5),
       isDarkBackdrop: true
     ),
     StageThemeItem(
@@ -239,7 +239,7 @@ public enum StageCatalog {
       displayName: "Midnight Grand Opera",
       shortLabel: "Grand Opera",
       subtitle: "Gilded Art Deco arch, crimson velvet drapes & mahogany planks",
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 11),
+      unlock: .passPaidLevel(seasonId: PassCatalog.season1Id, level: 20),
       isDarkBackdrop: true
     ),
   ]
@@ -257,14 +257,14 @@ public enum StageCatalog {
       displayName: "Speakeasy Brass Podium",
       shortLabel: "Brass Podium",
       subtitle: "Fluted emerald lacquer lectern, hammered brass trim & jazz ribbon mic",
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 5)
+      unlock: .passPaidLevel(seasonId: PassCatalog.season1Id, level: 5)
     ),
     StagePodiumItem(
       id: grandOperaPodiumId,
       displayName: "Grand Opera Podium",
       shortLabel: "Opera Podium",
       subtitle: "Carved mahogany, crimson velvet runner & gilded sunburst",
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 9)
+      unlock: .passPaidLevel(seasonId: PassCatalog.season1Id, level: 15)
     ),
   ]
 
@@ -281,14 +281,14 @@ public enum StageCatalog {
       displayName: "Emerald Gaslight",
       shortLabel: "Gaslight",
       subtitle: "Warm 1920s speakeasy gaslight beams & rising champagne motes",
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 5)
+      unlock: .passPaidLevel(seasonId: PassCatalog.season1Id, level: 5)
     ),
     StageLightingItem(
       id: gildedFootlightsId,
       displayName: "Gilded Footlights",
       shortLabel: "Footlights",
       subtitle: "Warm theatrical footlight glow, twin beams & gold motes",
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 11)
+      unlock: .passPaidLevel(seasonId: PassCatalog.season1Id, level: 20)
     ),
   ]
 
@@ -305,14 +305,14 @@ public enum StageCatalog {
       displayName: "Expanding Pleated Curtain",
       shortLabel: "Pleated Curtain",
       subtitle: "Expanding pleated proscenium valance with gold bullion fringe",
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 4)
+      unlock: .passPaidLevel(seasonId: PassCatalog.season1Id, level: 4)
     ),
     StageSignStyleItem(
       id: marqueeBannerSignId,
       displayName: "Broadsheet Marquee Ribbon",
       shortLabel: "Marquee Banner",
       subtitle: "Swallowtail broadsheet marquee ribbon with Art Deco brass studs",
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 7)
+      unlock: .passPaidLevel(seasonId: PassCatalog.season1Id, level: 10)
     ),
   ]
 
@@ -330,7 +330,7 @@ public enum StageCatalog {
       displayName: "Gilded Parchment",
       shortLabel: "Parchment",
       subtitle: "Warm antiqued broadsheet stock with burnished brass double-rules",
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 6),
+      unlock: .passFreeLevel(seasonId: PassCatalog.season1Id, level: 10),
       isDarkChrome: false
     ),
     StageChromeItem(
@@ -338,7 +338,7 @@ public enum StageCatalog {
       displayName: "Velvet Playbill",
       shortLabel: "Velvet Ink",
       subtitle: "Lacquered midnight-velvet playbill chrome with gilded brass rules",
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 11),
+      unlock: .passPaidLevel(seasonId: PassCatalog.season1Id, level: 20),
       isDarkChrome: true
     ),
   ]
@@ -357,7 +357,7 @@ public enum StageCatalog {
       displayName: "Antique Brass Wheel",
       shortLabel: "Antique Brass",
       subtitle: "Warm gilded parchment wedges & engraved double-filigree brass hub",
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 8),
+      unlock: .passFreeLevel(seasonId: PassCatalog.season1Id, level: 15),
       isDarkDial: false
     ),
     StagePinwheelItem(
@@ -365,7 +365,7 @@ public enum StageCatalog {
       displayName: "Midnight Opera Wheel",
       shortLabel: "Opera Dial",
       subtitle: "Lacquered midnight-indigo dial with champagne gold filigree spokes",
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 11),
+      unlock: .passPaidLevel(seasonId: PassCatalog.season1Id, level: 20),
       isDarkDial: true
     ),
   ]
@@ -383,14 +383,14 @@ public enum StageCatalog {
       displayName: "Parlor Emerald Speakeasy Set",
       shortLabel: "Speakeasy",
       look: .parlorEmeraldSpeakeasy,
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 8)
+      unlock: .passPaidLevel(seasonId: PassCatalog.season1Id, level: 10)
     ),
     StagePreset(
       id: midnightGrandOperaId,
       displayName: "Midnight Grand Opera Set",
       shortLabel: "Grand Opera",
       look: .midnightGrandOpera,
-      unlock: .passLevel(seasonId: PassCatalog.season1Id, level: 11)
+      unlock: .passPaidLevel(seasonId: PassCatalog.season1Id, level: 20)
     ),
   ]
 

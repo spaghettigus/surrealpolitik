@@ -1617,5 +1617,155 @@ extension PostgresSuite {
         #expect(try #require(suspRestored).decode(column: "found", as: Bool.self) == true)
       }
     }
+
+    @Test(
+      "M21 dual-track pass claims, daily bonus, offer windows, mastery constraints & safe revert")
+    func m21ConstraintsAndSafeRevert() async throws {
+      try await withPostgres { app, sql in
+        for statement in seed {
+          try await sql.raw("\(unsafeRaw: statement)").run()
+        }
+
+        // Seed valid rows across all 4 M21 tables
+        try await sql.raw(
+          "INSERT INTO pass_claimed_rewards (user_id, season_id, track, level) VALUES (\(unsafeRaw: user1), '2027-s1', 'free', 1)"
+        ).run()
+        try await sql.raw(
+          "INSERT INTO pass_daily_bonus_dates (user_id, season_id, bonus_date, awarded_points) VALUES (\(unsafeRaw: user1), '2027-s1', '2027-01-01', 50)"
+        ).run()
+        try await sql.raw(
+          "INSERT INTO pass_season_offers (season_id, offer_state) VALUES ('2027-s1', 'active')"
+        ).run()
+        try await sql.raw(
+          "INSERT INTO user_item_mastery (user_id, item_key, debates_count) VALUES (\(unsafeRaw: user1), 'hat:press_fedora', 3)"
+        ).run()
+
+        let m21Violations: [Violation] = [
+          unique(
+            "pass_claimed_rewards_pkey",
+            "INSERT INTO pass_claimed_rewards (user_id, season_id, track, level) VALUES (\(user1), '2027-s1', 'free', 1)"
+          ),
+          foreignKey(
+            "pass_claimed_rewards_user_id_fkey",
+            "INSERT INTO pass_claimed_rewards (user_id, season_id, track, level) VALUES (\(nobody), '2027-s1', 'free', 1)"
+          ),
+          check(
+            "pass_claimed_rewards_season_id_ck",
+            "INSERT INTO pass_claimed_rewards (user_id, season_id, track, level) VALUES (\(user2), 's1', 'free', 1)"
+          ),
+          check(
+            "pass_claimed_rewards_track_ck",
+            "INSERT INTO pass_claimed_rewards (user_id, season_id, track, level) VALUES (\(user2), '2027-s1', 'vip', 1)"
+          ),
+          check(
+            "pass_claimed_rewards_level_ck",
+            "INSERT INTO pass_claimed_rewards (user_id, season_id, track, level) VALUES (\(user2), '2027-s1', 'free', 0)"
+          ),
+          unique(
+            "pass_daily_bonus_dates_pkey",
+            "INSERT INTO pass_daily_bonus_dates (user_id, season_id, bonus_date, awarded_points) VALUES (\(user1), '2027-s2', '2027-01-01', 100)"
+          ),
+          foreignKey(
+            "pass_daily_bonus_dates_user_id_fkey",
+            "INSERT INTO pass_daily_bonus_dates (user_id, season_id, bonus_date, awarded_points) VALUES (\(nobody), '2027-s1', '2027-01-01', 50)"
+          ),
+          check(
+            "pass_daily_bonus_season_id_ck",
+            "INSERT INTO pass_daily_bonus_dates (user_id, season_id, bonus_date, awarded_points) VALUES (\(user2), 'x', '2027-01-01', 50)"
+          ),
+          check(
+            "pass_daily_bonus_points_ck",
+            "INSERT INTO pass_daily_bonus_dates (user_id, season_id, bonus_date, awarded_points) VALUES (\(user2), '2027-s1', '2027-01-02', 0)"
+          ),
+          unique(
+            "pass_season_offers_pkey",
+            "INSERT INTO pass_season_offers (season_id, offer_state) VALUES ('2027-s1', 'vault_closed')"
+          ),
+          check(
+            "pass_season_offers_season_id_ck",
+            "INSERT INTO pass_season_offers (season_id, offer_state) VALUES ('x', 'active')"
+          ),
+          check(
+            "pass_season_offers_state_ck",
+            "INSERT INTO pass_season_offers (season_id, offer_state) VALUES ('2027-s2', 'bogus')"
+          ),
+          check(
+            "pass_season_offers_window_ck",
+            "INSERT INTO pass_season_offers (season_id, offer_state, special_starts_at, special_ends_at) VALUES ('2027-s2', 'special_reoffer', now(), now())"
+          ),
+          unique(
+            "user_item_mastery_pkey",
+            "INSERT INTO user_item_mastery (user_id, item_key, debates_count) VALUES (\(user1), 'hat:press_fedora', 5)"
+          ),
+          foreignKey(
+            "user_item_mastery_user_id_fkey",
+            "INSERT INTO user_item_mastery (user_id, item_key, debates_count) VALUES (\(nobody), 'hat:press_fedora', 1)"
+          ),
+          check(
+            "user_item_mastery_key_ck",
+            "INSERT INTO user_item_mastery (user_id, item_key, debates_count) VALUES (\(user2), 'ab', 1)"
+          ),
+          check(
+            "user_item_mastery_count_ck",
+            "INSERT INTO user_item_mastery (user_id, item_key, debates_count) VALUES (\(user2), 'hat:bowler', -1)"
+          ),
+        ]
+
+        for violation in m21Violations {
+          let err = await #expect(throws: PSQLError.self, "\(violation.testDescription)") {
+            try await sql.raw("\(unsafeRaw: violation.statement)").run()
+          }
+          #expect(err?.serverInfo?[.sqlState] == violation.state, "\(violation.testDescription)")
+          #expect(
+            err?.serverInfo?[.constraintName] == violation.constraint,
+            "\(violation.testDescription)")
+        }
+
+        // Guarded revert refuses while ANY of the 4 M21 tables holds rows
+        let m21 = M21PassClaimsAndMastery()
+        await #expect(throws: PSQLError.self) {
+          try await m21.revert(on: app.db(.psql))
+        }
+        try await sql.raw("TRUNCATE pass_claimed_rewards").run()
+        await #expect(throws: PSQLError.self) {
+          try await m21.revert(on: app.db(.psql))
+        }
+        try await sql.raw("TRUNCATE pass_daily_bonus_dates").run()
+        await #expect(throws: PSQLError.self) {
+          try await m21.revert(on: app.db(.psql))
+        }
+        try await sql.raw("TRUNCATE pass_season_offers").run()
+        await #expect(throws: PSQLError.self) {
+          try await m21.revert(on: app.db(.psql))
+        }
+        try await sql.raw("TRUNCATE user_item_mastery").run()
+
+        // Once explicitly cleared, safe revert drops ONLY M21 tables without touching user_passes
+        try await m21.revert(on: app.db(.psql))
+        for dropped in [
+          "pass_claimed_rewards", "pass_daily_bonus_dates", "pass_season_offers",
+          "user_item_mastery",
+        ] {
+          let row = try await sql.raw(
+            "SELECT to_regclass(\(bind: dropped)) IS NOT NULL AS found"
+          ).first()
+          #expect(try #require(row).decode(column: "found", as: Bool.self) == false)
+        }
+        let usersCount = try await sql.raw("SELECT count(*) AS n FROM users").first()
+        #expect(try #require(usersCount).decode(column: "n", as: Int.self) == 2)
+
+        // Re-apply cleanly
+        try await m21.prepare(on: app.db(.psql))
+        for restored in [
+          "pass_claimed_rewards", "pass_daily_bonus_dates", "pass_season_offers",
+          "user_item_mastery",
+        ] {
+          let row = try await sql.raw(
+            "SELECT to_regclass(\(bind: restored)) IS NOT NULL AS found"
+          ).first()
+          #expect(try #require(row).decode(column: "found", as: Bool.self) == true)
+        }
+      }
+    }
   }
 }

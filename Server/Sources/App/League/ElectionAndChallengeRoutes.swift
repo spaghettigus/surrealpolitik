@@ -149,10 +149,12 @@ enum ElectionAndChallengeRoutes {
       let entitlements = passLibrary.entitlementsBySeason
       let unownedLook = validLook.unownedPartReasons(entitlements: entitlements)
       let unownedStage = validStageLook.unownedStageReasons(entitlements: entitlements)
-      if !unownedLook.isEmpty || !unownedStage.isEmpty {
+      let unmasteredInk = ObjectMasteryEngine.unmasteredInkReasons(
+        look: validLook, stageLook: validStageLook, mastery: passLibrary.itemMastery)
+      if !unownedLook.isEmpty || !unownedStage.isEmpty || !unmasteredInk.isEmpty {
         return try AuthRoutes.errorResponse(
           .forbidden, code: .unknown("unownedItem"),
-          message: "Candidate look or stage contains an unowned item.")
+          message: "Candidate look or stage contains an unowned item or unmastered ink.")
       }
 
       do {
@@ -279,10 +281,12 @@ enum ElectionAndChallengeRoutes {
       let entitlements = passLibrary.entitlementsBySeason
       let unownedLook = validLook.unownedPartReasons(entitlements: entitlements)
       let unownedStage = validStageLook.unownedStageReasons(entitlements: entitlements)
-      if !unownedLook.isEmpty || !unownedStage.isEmpty {
+      let unmasteredInk = ObjectMasteryEngine.unmasteredInkReasons(
+        look: validLook, stageLook: validStageLook, mastery: passLibrary.itemMastery)
+      if !unownedLook.isEmpty || !unownedStage.isEmpty || !unmasteredInk.isEmpty {
         return try AuthRoutes.errorResponse(
           .forbidden, code: .unknown("unownedItem"),
-          message: "Candidate look or stage contains an unowned item.")
+          message: "Candidate look or stage contains an unowned item or unmastered ink.")
       }
 
       let rules = RuleSet.v6Online

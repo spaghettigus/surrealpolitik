@@ -4,6 +4,11 @@ public struct CosmeticUnlock: Equatable, Hashable, Codable, Sendable {
   public enum Kind {
     public static let baseFree = "baseFree"
     public static let passInstant = "passInstant"
+    /// Free-track stage unlock (claimable in-season or anytime once the Paid Pass is owned).
+    public static let passFreeLevel = "passFreeLevel"
+    /// Paid-track stage unlock (requires Paid Pass; never expires).
+    public static let passPaidLevel = "passPaidLevel"
+    /// Legacy alias preserved for backward-compatible decoding (equivalent to `passPaidLevel`).
     public static let passLevel = "passLevel"
   }
 
@@ -23,8 +28,17 @@ public struct CosmeticUnlock: Equatable, Hashable, Codable, Sendable {
     CosmeticUnlock(kind: Kind.passInstant, seasonId: seasonId)
   }
 
+  public static func passFreeLevel(seasonId: String, level: Int) -> CosmeticUnlock {
+    CosmeticUnlock(kind: Kind.passFreeLevel, seasonId: seasonId, level: level)
+  }
+
+  public static func passPaidLevel(seasonId: String, level: Int) -> CosmeticUnlock {
+    CosmeticUnlock(kind: Kind.passPaidLevel, seasonId: seasonId, level: level)
+  }
+
+  /// Backward-compatible alias mapping directly to the Paid track.
   public static func passLevel(seasonId: String, level: Int) -> CosmeticUnlock {
-    CosmeticUnlock(kind: Kind.passLevel, seasonId: seasonId, level: level)
+    CosmeticUnlock(kind: Kind.passPaidLevel, seasonId: seasonId, level: level)
   }
 
   public var isFreeBase: Bool {
@@ -35,8 +49,18 @@ public struct CosmeticUnlock: Equatable, Hashable, Codable, Sendable {
     kind == Kind.passInstant
   }
 
+  public var passTrack: PassTrackKind? {
+    switch kind {
+    case Kind.passFreeLevel: .free
+    case Kind.passPaidLevel, Kind.passLevel, Kind.passInstant: .paid
+    default: nil
+    }
+  }
+
   public var isCapstone: Bool {
-    guard kind == Kind.passLevel, let seasonId, let level,
+    guard
+      kind == Kind.passFreeLevel || kind == Kind.passPaidLevel || kind == Kind.passLevel,
+      let seasonId, let level,
       let season = PassCatalog.season(id: seasonId)
     else {
       return false
@@ -194,7 +218,7 @@ public enum CosmeticCatalog {
     CosmeticItem(
       id: "clockwork_antlers", slot: .ears, displayName: "Clockwork Brass Antlers",
       shortLabel: "Clockwork",
-      unlock: .passLevel(seasonId: pass1Id, level: 6)
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 8)
     ),
 
     // MARK: 1c. 1920s Editorial Eye Styles (5 Base Free Forever — keep archival parchment sclera)
@@ -258,7 +282,12 @@ public enum CosmeticCatalog {
     CosmeticItem(
       id: "gramophone_horn", slot: .nose, displayName: "Brass Gramophone Horn",
       shortLabel: "Gramophone",
-      unlock: .passLevel(seasonId: pass1Id, level: 8)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 18)
+    ),
+    CosmeticItem(
+      id: "pinocchio_nose", slot: .nose, displayName: "Pinocchio Lie-Meter",
+      shortLabel: "Lie-Meter",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 11)
     ),
 
     // MARK: 1e. Standalone Expressive Mouths & Teeth (6 Base Free Forever)
@@ -289,7 +318,7 @@ public enum CosmeticCatalog {
       unlock: .baseFree
     ),
 
-    // MARK: 2. Arms (4 Base Free Forever — sleeves follow Top color; appendages tintable!)
+    // MARK: 2. Arms (5 Base Free Forever + Season 1 Stage 16 Accordion Boxing Glove)
     CosmeticItem(
       id: "claws", slot: .arms, displayName: "Boar Brass Claws", shortLabel: "Claws",
       unlock: .baseFree
@@ -307,8 +336,18 @@ public enum CosmeticCatalog {
       id: "mechanical", slot: .arms, displayName: "Clockwork Gauntlets", shortLabel: "Clockwork",
       unlock: .baseFree
     ),
+    CosmeticItem(
+      id: "white_gloves", slot: .arms, displayName: "Formal White Opera Gloves",
+      shortLabel: "Gloves",
+      unlock: .baseFree
+    ),
+    CosmeticItem(
+      id: "accordion_boxing_arm", slot: .arms, displayName: "Scissor Boxing Glove",
+      shortLabel: "Boxing Arm",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 16)
+    ),
 
-    // MARK: 3. Bottom / Legs (4 Base Free Forever — trousers + pelvis + footwear, tintable!)
+    // MARK: 3. Bottom / Legs (4 Base Free Forever + Season 1 Wave 2C Locomotion Gags)
     CosmeticItem(
       id: "spats", slot: .legs, displayName: "Pinstripe Spats", shortLabel: "Spats",
       unlock: .baseFree
@@ -325,8 +364,23 @@ public enum CosmeticCatalog {
       id: "pistons", slot: .legs, displayName: "Brass Pistons", shortLabel: "Pistons",
       unlock: .baseFree
     ),
+    CosmeticItem(
+      id: "circus_stilts", slot: .legs, displayName: "Striped Circus Stilts",
+      shortLabel: "Stilts",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 16)
+    ),
+    CosmeticItem(
+      id: "pogo_spring_legs", slot: .legs, displayName: "Vaudeville Pogo-Spring",
+      shortLabel: "Pogo Legs",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 17)
+    ),
+    CosmeticItem(
+      id: "penny_farthing_legs", slot: .legs, displayName: "Penny-Farthing Unicycle",
+      shortLabel: "Unicycle",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 19)
+    ),
 
-    // MARK: 4. Neck / Body (4 Base Free + 3 Season 1 Neckwear)
+    // MARK: 4. Neck / Body (4 Base Free + 3 Season 1 Free-Track Neckwear)
     CosmeticItem(
       id: "boar_ruff", slot: .body, displayName: "Boar Ruff & Bowtie", shortLabel: "Boar Ruff",
       unlock: .baseFree
@@ -346,18 +400,18 @@ public enum CosmeticCatalog {
     ),
     CosmeticItem(
       id: "velvet_bow", slot: .body, displayName: "Oversized Velvet Bow", shortLabel: "Velvet Bow",
-      unlock: .passLevel(seasonId: pass1Id, level: 4)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 4)
     ),
     CosmeticItem(
       id: "pleated_ascot", slot: .body, displayName: "Pleated Ascot Cravat", shortLabel: "Ascot",
-      unlock: .passLevel(seasonId: pass1Id, level: 7)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 9)
     ),
     CosmeticItem(
       id: "satin_scarf", slot: .body, displayName: "Satin Ribbon Scarf", shortLabel: "Scarf",
-      unlock: .passLevel(seasonId: pass1Id, level: 10)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 18)
     ),
 
-    // MARK: 5. Top / Outfit — Tailored Coats (4 Base Free Forever — coats + sleeves tintable!)
+    // MARK: 5. Top / Outfit (4 Base Tailored Coats + 3 Wave 2B/2C Satirical Silhouettes)
     CosmeticItem(
       id: "morning_coat", slot: .outfit, displayName: "Morning Coat", shortLabel: "Morning",
       unlock: .baseFree
@@ -374,8 +428,23 @@ public enum CosmeticCatalog {
       id: "brass_vest", slot: .outfit, displayName: "Brass Cutaway", shortLabel: "Cutaway",
       unlock: .baseFree
     ),
+    CosmeticItem(
+      id: "sandwich_board", slot: .outfit, displayName: "VOTE FOR ME! Sandwich Board",
+      shortLabel: "Placard",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 13)
+    ),
+    CosmeticItem(
+      id: "pork_barrel", slot: .outfit, displayName: "Tammany Barrel of Pork",
+      shortLabel: "Pork Barrel",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 15)
+    ),
+    CosmeticItem(
+      id: "bank_vault_chest", slot: .outfit, displayName: "Brass Bank-Vault Chest",
+      shortLabel: "Bank Vault",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 18)
+    ),
 
-    // MARK: 6. Hair (Free: None + Pomade Wave; Season 1 Level 1: Powdered Barrister Wig)
+    // MARK: 6. Hair (Free: None + Pomade Wave; Season 1 Stage 1 Paid: Powdered Barrister Wig)
     CosmeticItem(
       id: "none", slot: .hair, displayName: "No Hairpiece", shortLabel: "None",
       unlock: .baseFree, supportsCustomColor: false
@@ -387,10 +456,10 @@ public enum CosmeticCatalog {
     CosmeticItem(
       id: "powdered_wig", slot: .hair, displayName: "Powdered Barrister Wig",
       shortLabel: "Barrister",
-      unlock: .passLevel(seasonId: pass1Id, level: 1)
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 1)
     ),
 
-    // MARK: 7. Hat / Bow (Free: None + 4 Classics; Season 1: Instant Fez + Levels 1, 2, 4, 6, 8, 9, 10, 11)
+    // MARK: 7. Hat / Bow (Free: None + 4 Classics; Season 1 Dual-Track + Wave 2B/2C Hats)
     CosmeticItem(
       id: "none", slot: .hat, displayName: "Bare Head", shortLabel: "None",
       unlock: .baseFree, supportsCustomColor: false
@@ -417,42 +486,56 @@ public enum CosmeticCatalog {
     ),
     CosmeticItem(
       id: "press_fedora", slot: .hat, displayName: "Press Pass Fedora", shortLabel: "Press Hat",
-      unlock: .passLevel(seasonId: pass1Id, level: 1)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 1)
     ),
     CosmeticItem(
       id: "straw_boater", slot: .hat, displayName: "Straw Boater", shortLabel: "Boater",
-      unlock: .passLevel(seasonId: pass1Id, level: 2)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 2)
     ),
     CosmeticItem(
       id: "jazz_cloche", slot: .hat, displayName: "Velvet Jazz Cloche", shortLabel: "Cloche",
-      unlock: .passLevel(seasonId: pass1Id, level: 4)
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 4)
     ),
     CosmeticItem(
       id: "giant_head_bow", slot: .hat, displayName: "Giant Satin Head Bow", shortLabel: "Head Bow",
-      unlock: .passLevel(seasonId: pass1Id, level: 6)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 8)
+    ),
+    CosmeticItem(
+      id: "ransom_bowler", slot: .hat, displayName: "Ransom-Note Bowler", shortLabel: "Ransom Hat",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 10)
     ),
     CosmeticItem(
       id: "surreal_birdcage", slot: .hat, displayName: "Gilded Songbird Cage",
       shortLabel: "Birdcage",
-      unlock: .passLevel(seasonId: pass1Id, level: 8)
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 14)
     ),
     CosmeticItem(
       id: "feather_fascinator", slot: .hat, displayName: "Feather Fascinator",
       shortLabel: "Fascinator",
-      unlock: .passLevel(seasonId: pass1Id, level: 9)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 16)
+    ),
+    CosmeticItem(
+      id: "cuckoo_stovepipe", slot: .hat, displayName: "Clockwork Cuckoo Topper",
+      shortLabel: "Cuckoo Hat",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 18)
     ),
     CosmeticItem(
       id: "opera_crown", slot: .hat, displayName: "Velvet Opera Crown",
       shortLabel: "Crown",
-      unlock: .passLevel(seasonId: pass1Id, level: 10)
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 19)
+    ),
+    CosmeticItem(
+      id: "marionette_crossbar", slot: .hat, displayName: "Puppet-String Crossbar",
+      shortLabel: "Puppet Bar",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 19)
     ),
     CosmeticItem(
       id: "filibuster_laurel", slot: .hat, displayName: "Filibuster Laurel Crown",
       shortLabel: "Laurel",
-      unlock: .passLevel(seasonId: pass1Id, level: 11)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 20)
     ),
 
-    // MARK: 8. Glasses (Free: None; Season 1: Instant Cat-Eye + Levels 3, 7)
+    // MARK: 8. Glasses (Free: None; Season 1 Dual-Track + Wave 2B Eyewear)
     CosmeticItem(
       id: "none", slot: .glasses, displayName: "No Eyewear", shortLabel: "None",
       unlock: .baseFree, supportsCustomColor: false
@@ -463,20 +546,30 @@ public enum CosmeticCatalog {
     ),
     CosmeticItem(
       id: "round_shades", slot: .glasses, displayName: "Round Dark Shades", shortLabel: "Shades",
-      unlock: .passLevel(seasonId: pass1Id, level: 3)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 3)
     ),
     CosmeticItem(
       id: "brass_pince_nez", slot: .glasses, displayName: "Brass Pince-Nez",
       shortLabel: "Pince-Nez",
-      unlock: .passLevel(seasonId: pass1Id, level: 3)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 7)
+    ),
+    CosmeticItem(
+      id: "chain_monocle", slot: .glasses, displayName: "Pop-Off Chain Monocle",
+      shortLabel: "Monocle",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 9)
     ),
     CosmeticItem(
       id: "aviator_goggles", slot: .glasses, displayName: "Brass Aviator Goggles",
       shortLabel: "Goggles",
-      unlock: .passLevel(seasonId: pass1Id, level: 7)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 11)
+    ),
+    CosmeticItem(
+      id: "hypno_specs", slot: .glasses, displayName: "Hypno-Swirl Campaign Specs",
+      shortLabel: "Hypno Specs",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 12)
     ),
 
-    // MARK: 9. Lapel (Free: None + Carnation; Season 1: Levels 2, 5, 8, 9, 10, 11)
+    // MARK: 9. Lapel (Free: None + Carnation; Season 1 Dual-Track + Wave 2B Flip-Flop Pinwheel)
     CosmeticItem(
       id: "none", slot: .lapel, displayName: "Plain Lapel", shortLabel: "None",
       unlock: .baseFree, supportsCustomColor: false
@@ -488,34 +581,39 @@ public enum CosmeticCatalog {
     CosmeticItem(
       id: "brass_monocle_fob", slot: .lapel, displayName: "Pocket Watch Fob",
       shortLabel: "Watch Fob",
-      unlock: .passLevel(seasonId: pass1Id, level: 2)
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 2)
     ),
     CosmeticItem(
       id: "crescent_moon", slot: .lapel, displayName: "Crescent Moon Pin", shortLabel: "Moon Pin",
-      unlock: .passLevel(seasonId: pass1Id, level: 5)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 5)
+    ),
+    CosmeticItem(
+      id: "flip_flop_pinwheel", slot: .lapel, displayName: "Spinning YES/NO Pinwheel",
+      shortLabel: "Flip-Flop",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 6)
     ),
     CosmeticItem(
       id: "gilded_gavel", slot: .lapel, displayName: "Gilded Gavel Brooch", shortLabel: "Gavel",
-      unlock: .passLevel(seasonId: pass1Id, level: 8)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 13)
     ),
     CosmeticItem(
       id: "brass_key", slot: .lapel, displayName: "Speakeasy Skeleton Key",
       shortLabel: "Jazz Key",
-      unlock: .passLevel(seasonId: pass1Id, level: 9)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 15)
     ),
     CosmeticItem(
       id: "presidential_sash", slot: .lapel, displayName: "Presidential Gold Sash",
       shortLabel: "Gold Sash",
-      unlock: .passLevel(seasonId: pass1Id, level: 10)
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 20)
     ),
     CosmeticItem(
       id: "campaign_rosette", slot: .lapel, displayName: "Grand Campaign Rosette",
       shortLabel: "Rosette",
-      unlock: .passLevel(seasonId: pass1Id, level: 11)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 20)
     ),
   ]
 
-  /// Performance animations included in Base Free and semi-annual Content Passes.
+  /// Performance animations included in Base Free and semi-annual 20-stage Election Passes (19 total).
   public static let allEmotes: [EmoteItem] = [
     // MARK: Celebrations (Match Victory & Win Flourish)
     EmoteItem(
@@ -526,27 +624,32 @@ public enum CosmeticCatalog {
     EmoteItem(
       id: "victorious_cakewalk", slot: .celebration, displayName: "Gilded Cakewalk",
       shortLabel: "Cakewalk",
-      unlock: .passLevel(seasonId: pass1Id, level: 3)
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 3)
     ),
     EmoteItem(
       id: "hat_flourish", slot: .celebration, displayName: "Statesman Hat Flourish",
       shortLabel: "Hat Tip",
-      unlock: .passLevel(seasonId: pass1Id, level: 6)
-    ),
-    EmoteItem(
-      id: "inaugural_salute", slot: .celebration, displayName: "Inaugural Salute",
-      shortLabel: "Salute",
-      unlock: .passLevel(seasonId: pass1Id, level: 8)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 12)
     ),
     EmoteItem(
       id: "vaudeville_cane_bow", slot: .celebration, displayName: "Vaudeville Cane Bow",
       shortLabel: "Cane Bow",
-      unlock: .passLevel(seasonId: pass1Id, level: 9)
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 18)
+    ),
+    EmoteItem(
+      id: "inaugural_salute", slot: .celebration, displayName: "Inaugural Salute",
+      shortLabel: "Salute",
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 19)
     ),
     EmoteItem(
       id: "grand_encore", slot: .celebration, displayName: "Grand Opera Encore",
       shortLabel: "Opera Encore",
-      unlock: .passLevel(seasonId: pass1Id, level: 11)
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 20)
+    ),
+    EmoteItem(
+      id: "champagne_pop", slot: .celebration, displayName: "Champagne Cork Pop",
+      shortLabel: "Champagne",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 20)
     ),
 
     // MARK: Reactions (Turn Shock & Theatrical Gasps)
@@ -563,12 +666,17 @@ public enum CosmeticCatalog {
     EmoteItem(
       id: "steam_kettle", slot: .reaction, displayName: "Teakettle Blowoff",
       shortLabel: "Blowoff",
-      unlock: .passLevel(seasonId: pass1Id, level: 4)
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 7)
+    ),
+    EmoteItem(
+      id: "monocle_shatter", slot: .reaction, displayName: "Monocle Shatter Recoil",
+      shortLabel: "Shatter",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 13)
     ),
     EmoteItem(
       id: "monocle_pop", slot: .reaction, displayName: "Triple Monocle Pop",
       shortLabel: "Monocle Pop",
-      unlock: .passLevel(seasonId: pass1Id, level: 8)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 17)
     ),
 
     // MARK: Dances (Stage Loops & Podium Celebrations)
@@ -580,22 +688,32 @@ public enum CosmeticCatalog {
     EmoteItem(
       id: "ragtime_strut", slot: .dance, displayName: "Ragtime High-Strut",
       shortLabel: "Ragtime",
-      unlock: .passLevel(seasonId: pass1Id, level: 5)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 6)
     ),
     EmoteItem(
       id: "speakeasy_shimmy", slot: .dance, displayName: "Speakeasy Shimmy",
       shortLabel: "Shimmy",
-      unlock: .passLevel(seasonId: pass1Id, level: 5)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 10)
+    ),
+    EmoteItem(
+      id: "filibuster_rant", slot: .dance, displayName: "Filibuster Finger-Wag Rant",
+      shortLabel: "Filibuster",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 11)
     ),
     EmoteItem(
       id: "cape_flourish_waltz", slot: .dance, displayName: "Opera Cape Flourish",
       shortLabel: "Flourish",
-      unlock: .passLevel(seasonId: pass1Id, level: 7)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 14)
+    ),
+    EmoteItem(
+      id: "ballot_stuff_shuffle", slot: .dance, displayName: "Ballot-Stuff Coat Shuffle",
+      shortLabel: "Ballot Shuffle",
+      unlock: .passPaidLevel(seasonId: pass1Id, level: 17)
     ),
     EmoteItem(
       id: "charleston", slot: .dance, displayName: "1920s Charleston",
       shortLabel: "Charleston",
-      unlock: .passLevel(seasonId: pass1Id, level: 10)
+      unlock: .passFreeLevel(seasonId: pass1Id, level: 19)
     ),
   ]
 
@@ -750,7 +868,9 @@ public enum CosmeticCatalog {
         ]
       }
     case .ears, .nose:
-      if itemId == "gramophone_horn" || itemId == "clockwork_antlers" || itemId == "vulture_beak" {
+      if itemId == "gramophone_horn" || itemId == "clockwork_antlers" || itemId == "vulture_beak"
+        || itemId == "pinocchio_nose"
+      {
         return [
           CosmeticColorPreset(
             id: "original", shortLabel: "Original", primaryRGB: nil, previewRGB: 0xC89A46),

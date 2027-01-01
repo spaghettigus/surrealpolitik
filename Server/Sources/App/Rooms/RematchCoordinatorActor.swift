@@ -334,7 +334,9 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
         let entitlements = lib.entitlementsBySeason
         let unownedLook = snap.look.unownedPartReasons(entitlements: entitlements)
         let unownedStage = snap.stageLook.unownedStageReasons(entitlements: entitlements)
-        if !unownedLook.isEmpty || !unownedStage.isEmpty {
+        let unmasteredInk = ObjectMasteryEngine.unmasteredInkReasons(
+          look: snap.look, stageLook: snap.stageLook, mastery: lib.itemMastery)
+        if !unownedLook.isEmpty || !unownedStage.isEmpty || !unmasteredInk.isEmpty {
           await notifyRemainingLaunchSeats(session, defaultReason: .notEligible)
           return
         }

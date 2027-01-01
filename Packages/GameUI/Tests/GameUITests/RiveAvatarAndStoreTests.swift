@@ -772,6 +772,7 @@ struct RiveAvatarAndStoreTests {
     model.applyArchetypePreset(
       try #require(CandidateLook.archetypePresets.first(where: { $0.id == "elephant_pomp" }))
     )
+    model.updateItemMastery(["ears:elephant_fans": 15])
     model.selectSlotColor(0x2855C7, for: .ears)
     #expect(model.activeWardrobeLook.head == "elephant")
     #expect(model.activeWardrobeLook.ears == "elephant_fans")
@@ -845,33 +846,17 @@ struct RiveAvatarAndStoreTests {
   }
 
   @Test(
-    "v10 Wave 2A shipping candidate.riv stays under 1.80 MB with zero dead prototype artboards and binds idle debate-floor gaze targets cleanly"
+    "v12 promoted candidate.riv stays under 3.00 MB, mounts all Wave 2B/2C sub-rigs, and binds idle debate-floor gaze targets cleanly"
   )
   func wave2ShippingRigGazeBindingsAndZeroDeadProtoArtboards() async throws {
-    // 1. Shipping candidate.riv must stay strictly under the 1.80 MB soft budget and never ship
-    //    unmounted preview-only *Proto artboards.
+    // 1. Shipping v12 candidate.riv (with all 15 promoted Wave 2B/2C cutouts + white_gloves + 4
+    //    new 15-bone emotes + parametric builds) must stay strictly under the 3.00 MB soft budget.
     let rivURL = try #require(
       RiveAvatarLoader.bundledCandidateRigURL(),
       "Missing bundled candidate.riv in GameUI Resources"
     )
     let rivBytes = try Data(contentsOf: rivURL).count
-    #expect(rivBytes < 1_800_000, "Shipping candidate.riv (\(rivBytes) bytes) must stay < 1.80 MB")
-
-    let loaded = try await RiveAvatarLoader.shared.loadCandidateRig()
-    let excludedProtos = [
-      "RansomBowlerProto",
-      "SandwichBoardProto",
-      "PorkBarrelProto",
-      "FlipFlopPinwheelProto",
-      "PinocchioNoseProto",
-      "ChainMonocleProto",
-      "HypnoSpecsProto",
-    ]
-    for protoName in excludedProtos {
-      await #expect(throws: (any Error).self) {
-        _ = try await loaded.file.createArtboard(protoName)
-      }
-    }
+    #expect(rivBytes < 3_000_000, "Shipping candidate.riv (\(rivBytes) bytes) must stay < 3.00 MB")
 
     // 2. Verify live idle debate-floor gaze targets (.opponent, .pinwheel, .sideEye, .center) bind
     //    without rebuilding the player and snap cleanly to (0, 0) under Reduce Motion.

@@ -22,6 +22,9 @@ public struct SurrealpolitikRootView: View {
     resolvedPassModel.onEntitlementsChanged = { [weak resolvedModel] entitlements in
       resolvedModel?.updatePassEntitlements(entitlements)
     }
+    resolvedPassModel.onItemMasteryChanged = { [weak resolvedModel] mastery in
+      resolvedModel?.updateItemMastery(mastery)
+    }
     _model = State(initialValue: resolvedModel)
     _accountModel = State(initialValue: accountModel)
     _leagueModel = State(
@@ -74,8 +77,13 @@ public struct SurrealpolitikRootView: View {
       Group {
         switch model.screen {
         case .home:
-          HomeView(model: model, accountModel: accountModel, isActive: !hasActiveOverlay)
-            .transition(pageTurnTransition)
+          HomeView(
+            model: model,
+            accountModel: accountModel,
+            unclaimedPassCount: passModel.totalClaimableCount,
+            isActive: !hasActiveOverlay
+          )
+          .transition(pageTurnTransition)
         case .quiz:
           AlignmentQuizView(model: model, isActive: !hasActiveOverlay)
             .transition(pageTurnTransition)

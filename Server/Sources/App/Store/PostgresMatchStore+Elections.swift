@@ -1062,6 +1062,12 @@ extension PostgresMatchStore {
         for (slot, itemId) in challengerStageLook.unownedStageReasons(entitlements: challengerEnt) {
           unownedChallenger[slot] = itemId
         }
+        for (slot, itemId) in ObjectMasteryEngine.unmasteredInkReasons(
+          look: challengerLook, stageLook: challengerStageLook,
+          mastery: challengerPassLib.itemMastery)
+        {
+          unownedChallenger[slot] = itemId
+        }
         if !unownedChallenger.isEmpty {
           challengerEligible = false
         }

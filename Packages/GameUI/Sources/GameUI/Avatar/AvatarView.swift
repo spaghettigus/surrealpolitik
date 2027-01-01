@@ -75,7 +75,7 @@ public struct AvatarView: View {
     mirrored: Bool = false,
     gaze: AvatarGazeTarget = .center,
     framing: AvatarFraming = .fullBody,
-    bodyBuild: String = RiveRigSchema.defaultBodyBuild,
+    bodyBuild: String? = nil,
     shoutTriggerCount: Int = 0,
     winTriggerCount: Int = 0,
     loseTriggerCount: Int = 0,
@@ -92,7 +92,7 @@ public struct AvatarView: View {
     self.mirrored = mirrored
     self.gaze = gaze
     self.framing = framing
-    self.bodyBuild = bodyBuild
+    self.bodyBuild = bodyBuild ?? look.resolvedBodyBuildForRendering
     self.shoutTriggerCount = shoutTriggerCount
     self.winTriggerCount = winTriggerCount
     self.loseTriggerCount = loseTriggerCount

@@ -661,6 +661,8 @@ public struct PostgresMatchStore: MatchStore {
         """
         SELECT
           (to_regclass('public.user_suspensions') IS NOT NULL) AS has_suspensions,
+          (to_regclass('public.pass_claimed_rewards') IS NOT NULL) AS has_pass_claims,
+          (to_regclass('public.user_item_mastery') IS NOT NULL) AS has_item_mastery,
           EXISTS (
             SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public'
@@ -676,10 +678,15 @@ public struct PostgresMatchStore: MatchStore {
         """
       ))
     let hasSuspensions = try row.decode(column: "has_suspensions", as: Bool.self)
+    let hasPassClaims = try row.decode(column: "has_pass_claims", as: Bool.self)
+    let hasItemMastery = try row.decode(column: "has_item_mastery", as: Bool.self)
     let hasDeadLetter = try row.decode(column: "has_dead_letter", as: Bool.self)
     let hasUserBases = try row.decode(column: "has_user_bases", as: Bool.self)
     guard hasSuspensions && hasDeadLetter && hasUserBases else {
       throw MatchStoreError.schemaNotReady("M20PreStoreSecurityAndHardening has not been applied")
+    }
+    guard hasPassClaims && hasItemMastery else {
+      throw MatchStoreError.schemaNotReady("M21PassClaimsAndMastery has not been applied")
     }
   }
 
@@ -2216,7 +2223,8 @@ public struct PostgresMatchStore: MatchStore {
     let seatRows = try await sql.raw(
       """
       SELECT seat, user_id, computer_difficulty, bases::text AS bases,
-             party_id, party_bases::text AS party_bases, party_mult_rank_at_match, half_points
+             party_id, party_bases::text AS party_bases, party_mult_rank_at_match, half_points,
+             look::text AS look, stage_look::text AS stage_look
       FROM match_players
       WHERE match_id = \(bind: matchId)
       ORDER BY seat
@@ -2231,6 +2239,8 @@ public struct PostgresMatchStore: MatchStore {
       let partyBases: CategoryBaseProfile?
       let partyMultRank: Int?
       let halfPoints: Int
+      let look: CandidateLook?
+      let stageLook: StageLook?
     }
 
     var seats: [PlayerSeat: SeatSnapshot] = [:]
@@ -2248,9 +2258,34 @@ public struct PostgresMatchStore: MatchStore {
       }
       let partyMultRank = try row.decode(column: "party_mult_rank_at_match", as: Int?.self)
       let halfPoints = try row.decode(column: "half_points", as: Int.self)
+      let look: CandidateLook?
+      if let lookText = try row.decode(column: "look", as: String?.self) {
+        do {
+          look = try StoredValues.decode(CandidateLook.self, from: lookText)
+        } catch {
+          sql.logger.warning(
+            "Skipping malformed look JSON during finish for match \(matchId): \(error)")
+          look = nil
+        }
+      } else {
+        look = nil
+      }
+      let stageLook: StageLook?
+      if let stageText = try row.decode(column: "stage_look", as: String?.self) {
+        do {
+          stageLook = try StoredValues.decode(StageLook.self, from: stageText)
+        } catch {
+          sql.logger.warning(
+            "Skipping malformed stage_look JSON during finish for match \(matchId): \(error)")
+          stageLook = nil
+        }
+      } else {
+        stageLook = nil
+      }
       seats[seat] = SeatSnapshot(
         userId: userId, computerDifficulty: difficulty, bases: bases, partyId: partyId,
-        partyBases: partyBases, partyMultRank: partyMultRank, halfPoints: halfPoints)
+        partyBases: partyBases, partyMultRank: partyMultRank, halfPoints: halfPoints,
+        look: look, stageLook: stageLook)
     }
 
     // MARK: Computer Match Finish (§4.5 Invariant #4: strictly no human stats, lifetime best, or pass)
@@ -2771,11 +2806,22 @@ public struct PostgresMatchStore: MatchStore {
       on: sql
     )
 
-    // Unrated Salon Exhibition friend matches (0% efficiency) earn zero Pass EXP so pairs cannot
-    // farm Content Pass levels infinitely outside weekly caps.
+    // Unrated Salon Exhibition friend matches (0% efficiency) earn zero Pass EXP & zero Mastery
+    // so pairs cannot farm Content Pass levels or Object Mastery infinitely outside weekly caps.
     if !(matchOrigin == .friendMatch && effectiveFriendBps <= 0) {
+      let effectiveSeriesGame = matchOrigin == .friendMatch ? 1 : seriesGame
       try await creditPassProgress(
-        matchId: matchId, p1Id: p1Id, p2Id: p2Id, finish: finish, on: sql)
+        matchId: matchId,
+        p1Id: p1Id,
+        p2Id: p2Id,
+        seriesGame: effectiveSeriesGame,
+        seatLooks: [
+          p1Id: (p1Seat.look, p1Seat.stageLook),
+          p2Id: (p2Seat.look, p2Seat.stageLook),
+        ],
+        finish: finish,
+        on: sql
+      )
     }
 
     return MatchRatingChanges(
@@ -2843,10 +2889,17 @@ public struct PostgresMatchStore: MatchStore {
     ).run()
   }
 
-  /// Credits Content Pass points idempotently inside the match-finish transaction.
-  /// Strictly runs AFTER Elo resolution and never mutates ratings.
+  /// Credits Content Pass EXP (including Morning Edition once-per-UTC-day first-debate bonus &
+  /// Bo3 series escalation bonus) and Printing Press Object Mastery counters idempotently inside
+  /// the match-finish transaction. Strictly runs AFTER Elo resolution and never mutates ratings.
   private func creditPassProgress(
-    matchId: UUID, p1Id: UUID, p2Id: UUID, finish: MatchFinishInput, on sql: any SQLDatabase
+    matchId: UUID,
+    p1Id: UUID,
+    p2Id: UUID,
+    seriesGame: Int,
+    seatLooks: [UUID: (CandidateLook?, StageLook?)],
+    finish: MatchFinishInput,
+    on sql: any SQLDatabase
   ) async throws {
     // Count only turns where BOTH candidates actively submitted a move so an idle opponent who
     // misses two turns into a timeout forfeit cannot farm Pass points for either seat.
@@ -2868,6 +2921,15 @@ public struct PostgresMatchStore: MatchStore {
       .sorted { $0.1.uuidString < $1.1.uuidString }
 
     for (seat, userId) in seatPairs {
+      let alreadyCredited =
+        try await sql.raw(
+          """
+          SELECT 1 FROM pass_match_credits
+          WHERE user_id = \(bind: userId) AND match_id = \(bind: matchId)
+          """
+        ).first() != nil
+      if alreadyCredited { continue }
+
       let passOutcome = PassCreditClassifier.outcome(
         for: seat,
         matchOutcome: finish.outcome,
@@ -2915,19 +2977,55 @@ public struct PostgresMatchStore: MatchStore {
       }
 
       let seasonDef = PassCatalog.season(id: targetSeasonId) ?? PassCatalog.season1
-      let points = PassProgressEngine.pointsAwarded(
-        for: passOutcome, ownsPass: ownsPass, season: seasonDef)
+      let eligibleForBonusAndMastery =
+        passOutcome == .completedHumanMatch || passOutcome == .opponentForfeitedAfterOpening
 
+      // Claim pass_match_credits idempotency slot FIRST before touching pass_daily_bonus_dates
+      // or user_passes so a duplicate invocation can never consume today's Morning Edition bonus.
       let inserted = try await sql.raw(
         """
         INSERT INTO pass_match_credits (user_id, match_id, season_id, points_awarded, credited_at)
-        VALUES (\(bind: userId), \(bind: matchId), \(bind: targetSeasonId), \(bind: points), now())
+        VALUES (\(bind: userId), \(bind: matchId), \(bind: targetSeasonId), 0, now())
         ON CONFLICT (user_id, match_id) DO NOTHING
         RETURNING points_awarded
         """
       ).first()
+      guard inserted != nil else { continue }
 
-      if inserted != nil, points > 0 {
+      var claimedDailyBonus = false
+      if eligibleForBonusAndMastery {
+        let dailyBonusPoints =
+          ownsPass ? seasonDef.dailyFirstMatchPassBonus : seasonDef.dailyFirstMatchBaseBonus
+        if dailyBonusPoints > 0 {
+          let dailyRow = try await sql.raw(
+            """
+            INSERT INTO pass_daily_bonus_dates (user_id, season_id, bonus_date, awarded_points, awarded_at)
+            VALUES (\(bind: userId), \(bind: targetSeasonId), (now() AT TIME ZONE 'UTC')::date, \(bind: dailyBonusPoints), now())
+            ON CONFLICT (user_id, bonus_date) DO NOTHING
+            RETURNING awarded_points
+            """
+          ).first()
+          claimedDailyBonus = dailyRow != nil
+        }
+      }
+
+      let points = PassProgressEngine.pointsAwarded(
+        for: passOutcome,
+        ownsPass: ownsPass,
+        isDailyFirstMatch: claimedDailyBonus,
+        seriesGame: seriesGame,
+        season: seasonDef
+      )
+
+      if points > 0 {
+        try await sql.raw(
+          """
+          UPDATE pass_match_credits
+          SET points_awarded = \(bind: points)
+          WHERE user_id = \(bind: userId) AND match_id = \(bind: matchId)
+          """
+        ).run()
+
         try await sql.raw(
           """
           INSERT INTO user_passes (user_id, season_id, owns_pass, owns_completion, earned_points, updated_at)
@@ -2937,6 +3035,29 @@ public struct PostgresMatchStore: MatchStore {
               updated_at = now()
           """
         ).run()
+      }
+
+      // Printing Press Object Mastery: increment debates_count for equipped wearables & stage theme
+      // strictly on completed/eligible human debates (0 on quits, idle timeouts, bots, or exhibitions).
+      if eligibleForBonusAndMastery, let pair = seatLooks[userId] {
+        var masteryKeys: [String] = []
+        if let look = pair.0 {
+          masteryKeys = ObjectMasteryEngine.equippedKeys(
+            look: look, stageLook: pair.1 ?? .standardBroadsheet)
+        } else if let stageLook = pair.1, StageCatalog.theme(id: stageLook.themeId) != nil {
+          masteryKeys = [ObjectMasteryEngine.stageThemeKey(themeId: stageLook.themeId)]
+        }
+        for key in Set(masteryKeys).sorted() {
+          try await sql.raw(
+            """
+            INSERT INTO user_item_mastery (user_id, item_key, debates_count, updated_at)
+            VALUES (\(bind: userId), \(bind: key), 1, now())
+            ON CONFLICT (user_id, item_key) DO UPDATE
+            SET debates_count = user_item_mastery.debates_count + 1,
+                updated_at = now()
+            """
+          ).run()
+        }
       }
     }
   }
@@ -2960,7 +3081,7 @@ public struct PostgresMatchStore: MatchStore {
     ).first()
     let selectedActive = try activeRow?.decode(column: "active_season_id", as: String.self)
 
-    let rows = try await sql.raw(
+    let passRows = try await sql.raw(
       """
       SELECT season_id, owns_pass, owns_completion, earned_points, purchased_at, completed_at
       FROM user_passes
@@ -2969,9 +3090,17 @@ public struct PostgresMatchStore: MatchStore {
       """
     ).all()
 
-    let records = try rows.map { row in
-      UserPassRecord(
-        seasonId: try row.decode(column: "season_id", as: String.self),
+    struct RawPassRow {
+      let ownsPass: Bool
+      let ownsCompletion: Bool
+      let earnedPoints: Int
+      let purchasedAt: Date?
+      let completedAt: Date?
+    }
+    var passMap: [String: RawPassRow] = [:]
+    for row in passRows {
+      let sid = try row.decode(column: "season_id", as: String.self)
+      passMap[sid] = RawPassRow(
         ownsPass: try row.decode(column: "owns_pass", as: Bool.self),
         ownsCompletion: try row.decode(column: "owns_completion", as: Bool.self),
         earnedPoints: try row.decode(column: "earned_points", as: Int.self),
@@ -2979,7 +3108,210 @@ public struct PostgresMatchStore: MatchStore {
         completedAt: try row.decode(column: "completed_at", as: Date?.self)
       )
     }
-    return UserPassLibrary(selectedActivePassId: selectedActive, passes: records)
+
+    let claimRows = try await sql.raw(
+      """
+      SELECT season_id, track, level, claimed_via_pass
+      FROM pass_claimed_rewards
+      WHERE user_id = \(bind: userId)
+      """
+    ).all()
+    var freeClaims: [String: Set<Int>] = [:]
+    var paidClaims: [String: Set<Int>] = [:]
+    for row in claimRows {
+      let sid = try row.decode(column: "season_id", as: String.self)
+      let track = try row.decode(column: "track", as: String.self)
+      let level = try row.decode(column: "level", as: Int.self)
+      let claimedViaPass = try row.decode(column: "claimed_via_pass", as: Bool.self)
+      let ownsSeasonPass = passMap[sid]?.ownsPass ?? false
+      if track == PassTrackKind.free.rawValue {
+        // Free rewards claimed in-season (`claimed_via_pass == false`) persist forever; Free
+        // rewards reopened post-season via a Paid Pass require live `owns_pass == true` so
+        // refunding the Pass revokes them cleanly (and refund reversal restores them!).
+        if !claimedViaPass || ownsSeasonPass {
+          freeClaims[sid, default: []].insert(level)
+        }
+      } else if track == PassTrackKind.paid.rawValue {
+        paidClaims[sid, default: []].insert(level)
+      }
+    }
+
+    let dailyClaimedToday =
+      try await sql.raw(
+        """
+        SELECT 1
+        FROM pass_daily_bonus_dates
+        WHERE user_id = \(bind: userId)
+          AND bonus_date = (now() AT TIME ZONE 'UTC')::date
+        LIMIT 1
+        """
+      ).first() != nil
+
+    let offerRows = try await sql.raw(
+      """
+      SELECT
+        season_id,
+        CASE
+          WHEN offer_state = 'special_reoffer'
+            AND (now() < special_starts_at OR now() >= special_ends_at)
+          THEN 'vault_closed'
+          ELSE offer_state
+        END AS effective_state,
+        CASE
+          WHEN offer_state = 'special_reoffer'
+            AND now() >= special_starts_at AND now() < special_ends_at
+          THEN special_ends_at
+          ELSE NULL
+        END AS effective_ends_at
+      FROM pass_season_offers
+      """
+    ).all()
+    var offerStates: [String: (PassSeasonOfferState, Date?)] = [:]
+    for row in offerRows {
+      let sid = try row.decode(column: "season_id", as: String.self)
+      let rawState = try row.decode(column: "effective_state", as: String.self)
+      let endsAt = try row.decode(column: "effective_ends_at", as: Date?.self)
+      offerStates[sid] = (PassSeasonOfferState(rawValue: rawState) ?? .active, endsAt)
+    }
+
+    let masteryRows = try await sql.raw(
+      """
+      SELECT item_key, debates_count
+      FROM user_item_mastery
+      WHERE user_id = \(bind: userId)
+      """
+    ).all()
+    var mastery: [String: Int] = [:]
+    for row in masteryRows {
+      let key = try row.decode(column: "item_key", as: String.self)
+      let count = try row.decode(column: "debates_count", as: Int.self)
+      if count > 0 {
+        mastery[key] = count
+      }
+    }
+
+    let allSeasonIds = Set(passMap.keys)
+      .union(freeClaims.keys)
+      .union(paidClaims.keys)
+      .union(offerStates.keys)
+      .sorted()
+
+    let records: [UserPassRecord] = allSeasonIds.map { sid in
+      let raw = passMap[sid]
+      let offer = offerStates[sid] ?? (.active, nil)
+      return UserPassRecord(
+        seasonId: sid,
+        ownsPass: raw?.ownsPass ?? false,
+        ownsCompletion: raw?.ownsCompletion ?? false,
+        earnedPoints: raw?.earnedPoints ?? 0,
+        purchasedAt: raw?.purchasedAt,
+        completedAt: raw?.completedAt,
+        claimedFreeLevels: freeClaims[sid] ?? [],
+        claimedPaidLevels: paidClaims[sid] ?? [],
+        offerState: offer.0,
+        specialOfferEndsAt: offer.1,
+        dailyBonusClaimedToday: dailyClaimedToday
+      )
+    }
+    return UserPassLibrary(
+      selectedActivePassId: selectedActive, passes: records, itemMastery: mastery)
+  }
+
+  public func claimPassRewards(
+    userId: UUID,
+    seasonId: String,
+    track: PassTrackKind?,
+    level: Int?,
+    claimAll: Bool
+  ) async throws -> UserPassLibrary {
+    guard let season = PassCatalog.season(id: seasonId) else {
+      throw MatchStoreError.invalidPassSeason
+    }
+    return try await transaction { sql in
+      let exists =
+        try await sql.raw("SELECT 1 FROM users WHERE id = \(bind: userId) FOR NO KEY UPDATE")
+        .first() != nil
+      guard exists else { throw MatchStoreError.accountNotFound }
+
+      let currentLib = try await loadUserPassLibrary(userId: userId, on: sql)
+      let entitlement =
+        currentLib.entitlementsBySeason[seasonId] ?? PassEntitlement(seasonId: seasonId)
+
+      if claimAll {
+        let claimable = PassProgressEngine.claimableRewards(for: entitlement, in: season)
+        for pair in claimable {
+          let viaPass = pair.track == .paid || entitlement.offerState != .active
+          try await sql.raw(
+            """
+            INSERT INTO pass_claimed_rewards (user_id, season_id, track, level, claimed_via_pass, claimed_at)
+            VALUES (\(bind: userId), \(bind: seasonId), \(bind: pair.track.rawValue), \(bind: Int16(pair.level)), \(bind: viaPass), now())
+            ON CONFLICT (user_id, season_id, track, level) DO UPDATE
+              SET claimed_via_pass = (pass_claimed_rewards.claimed_via_pass AND EXCLUDED.claimed_via_pass)
+            """
+          ).run()
+        }
+        return try await loadUserPassLibrary(userId: userId, on: sql)
+      }
+
+      guard let track, let level, level >= 1, level <= season.maxLevel else {
+        throw MatchStoreError.passClaimNotEligible
+      }
+      if track == .paid && !entitlement.ownsPass {
+        throw MatchStoreError.passNotOwned
+      }
+      // Idempotent retry when this exact (track, level) is already claimed & still owned.
+      if (track == .free && entitlement.claimedFreeLevels.contains(level))
+        || (track == .paid && entitlement.ownsPass && entitlement.claimedPaidLevels.contains(level))
+        || (entitlement.ownsPass && entitlement.ownsCompletion)
+      {
+        return currentLib
+      }
+      guard
+        PassProgressEngine.canClaim(
+          track: track, level: level, entitlement: entitlement, in: season)
+      else {
+        throw MatchStoreError.passClaimNotEligible
+      }
+
+      let viaPass = track == .paid || entitlement.offerState != .active
+      try await sql.raw(
+        """
+        INSERT INTO pass_claimed_rewards (user_id, season_id, track, level, claimed_via_pass, claimed_at)
+        VALUES (\(bind: userId), \(bind: seasonId), \(bind: track.rawValue), \(bind: Int16(level)), \(bind: viaPass), now())
+        ON CONFLICT (user_id, season_id, track, level) DO UPDATE
+          SET claimed_via_pass = (pass_claimed_rewards.claimed_via_pass AND EXCLUDED.claimed_via_pass)
+        """
+      ).run()
+
+      return try await loadUserPassLibrary(userId: userId, on: sql)
+    }
+  }
+
+  public func setPassSeasonOffer(
+    seasonId: String,
+    offerState: PassSeasonOfferState,
+    specialStartsAt: Date?,
+    specialEndsAt: Date?
+  ) async throws {
+    guard seasonId.count >= 3, seasonId.count <= 32 else {
+      throw MatchStoreError.invalidPassSeason
+    }
+    if offerState == .specialReoffer {
+      guard let start = specialStartsAt, let end = specialEndsAt, end > start else {
+        throw MatchStoreError.invalidPassSeason
+      }
+    }
+    try await sql().raw(
+      """
+      INSERT INTO pass_season_offers (season_id, offer_state, special_starts_at, special_ends_at, updated_at)
+      VALUES (\(bind: seasonId), \(bind: offerState.rawValue), \(bind: specialStartsAt), \(bind: specialEndsAt), now())
+      ON CONFLICT (season_id) DO UPDATE
+      SET offer_state = EXCLUDED.offer_state,
+          special_starts_at = EXCLUDED.special_starts_at,
+          special_ends_at = EXCLUDED.special_ends_at,
+          updated_at = now()
+      """
+    ).run()
   }
 
   public func setActivePass(userId: UUID, seasonId: String) async throws -> UserPassLibrary {

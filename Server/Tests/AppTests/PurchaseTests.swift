@@ -871,7 +871,7 @@ extension PostgresSuite {
             let stillActive = try await store.loadUserPassLibrary(userId: alice)
             #expect(stillActive.entitlementsBySeason[PassCatalog.season1Id]?.ownsPass == true)
 
-            // 3g. Refund $9.99 Completion at t3 -> drops Alice back to Level 3 (1,800 earned pts + Pass intact)
+            // 3g. Refund $9.99 Completion at t3 -> drops Alice back to Stage 5 (1,800 earned EXP + Pass intact)
             try await testApp.testing().test(
               .POST, "v1/apple/appstore-notifications",
               beforeRequest: { req in
@@ -885,7 +885,7 @@ extension PostgresSuite {
               afterCompRefund.entitlementsBySeason[PassCatalog.season1Id])
             #expect(entAfterCompRefund.ownsPass == true)
             #expect(entAfterCompRefund.ownsCompletion == false)
-            #expect(PassProgressEngine.effectiveLevel(for: entAfterCompRefund) == 3)
+            #expect(PassProgressEngine.effectiveLevel(for: entAfterCompRefund) == 5)
 
             // 3h. Invalid V2 signature -> 401 unauthorized
             try await testApp.testing().test(
@@ -1005,6 +1005,20 @@ extension PostgresSuite {
           }
           func setActivePass(userId: UUID, seasonId: String) async throws -> UserPassLibrary {
             try await base.setActivePass(userId: userId, seasonId: seasonId)
+          }
+          func claimPassRewards(
+            userId: UUID, seasonId: String, track: PassTrackKind?, level: Int?, claimAll: Bool
+          ) async throws -> UserPassLibrary {
+            try await base.claimPassRewards(
+              userId: userId, seasonId: seasonId, track: track, level: level, claimAll: claimAll)
+          }
+          func setPassSeasonOffer(
+            seasonId: String, offerState: PassSeasonOfferState, specialStartsAt: Date?,
+            specialEndsAt: Date?
+          ) async throws {
+            try await base.setPassSeasonOffer(
+              seasonId: seasonId, offerState: offerState, specialStartsAt: specialStartsAt,
+              specialEndsAt: specialEndsAt)
           }
           func grantPassEntitlement(
             userId: UUID, seasonId: String, ownsPass: Bool, ownsCompletion: Bool

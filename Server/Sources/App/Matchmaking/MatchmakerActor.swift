@@ -181,6 +181,11 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     for (slot, itemId) in stageLook.unownedStageReasons(entitlements: entitlements) {
       unowned[slot] = itemId
     }
+    for (slot, itemId) in ObjectMasteryEngine.unmasteredInkReasons(
+      look: look, stageLook: stageLook, mastery: passLibrary.itemMastery)
+    {
+      unowned[slot] = itemId
+    }
     if !unowned.isEmpty {
       return await channel.send(
         .error(WireError(code: .unownedItem, clientSeq: clientSeq, unknownParts: unowned)))
@@ -429,6 +434,11 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
       let entitlements = lib.entitlementsBySeason
       var unowned = ticket.look.unownedPartReasons(entitlements: entitlements)
       for (slot, itemId) in ticket.stageLook.unownedStageReasons(entitlements: entitlements) {
+        unowned[slot] = itemId
+      }
+      for (slot, itemId) in ObjectMasteryEngine.unmasteredInkReasons(
+        look: ticket.look, stageLook: ticket.stageLook, mastery: lib.itemMastery)
+      {
         unowned[slot] = itemId
       }
       return unowned

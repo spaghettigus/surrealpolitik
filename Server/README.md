@@ -38,17 +38,18 @@ Vapor 4 + Postgres 18 backend for online matches. `ServerRuntime` owns and order
 | `DELETE /v1/moderation/blocks/:userId` | Authenticated. Removes a player block (`204`). |
 | `GET /v1/moderation/blocks` | Authenticated. Returns `BlockedPlayersResponse` (`blockedUserIds` and `blockedPlayers`). |
 | `POST /v1/apple/notifications` | Public, rate-limited. Verifies Apple's signed RS256 Server-to-Server notification JWT against cached JWKS (`401` on invalid signature/aud/iss). Revokes all sessions and closes sockets (`4004`) on `consent-revoked`; forfeits, scrubs, and deletes the account without enqueuing `/auth/revoke` on `account-deleted`; returns `200` idempotently for unknown subjects or event types. |
-| `GET /v1/passes` | Authenticated. Returns active Content Pass season, selected non-expiring active pass, `purchasesEnabled` feature flag, and owned pass entitlements/points. |
+| `GET /v1/passes` | Authenticated. Returns active Election Pass season, selected non-expiring active pass, `purchasesEnabled` flag, owned pass entitlements (claimed Free/Paid stage ledgers, Vault Special offer windows, daily Morning Edition bonus state), and `itemMastery` debate counts. |
 | `PUT /v1/passes/active` | Authenticated. Switches which owned non-expiring Content Pass receives post-match points (`403 passNotOwned` on unowned historical pass, `400 invalidPassSeason` on unknown season). |
+| `POST /v1/passes/:seasonId/claim` | Authenticated. Idempotently stamps an eligible Free or Paid stage (or `claimAll: true`) into `pass_claimed_rewards` (`403 passNotOwned`, `409 passClaimNotEligible`, `400 invalidPassSeason`). |
 | `POST /v1/purchases/verify` | Authenticated, `64kb` body cap. Verifies a StoreKit 2 `x5c` ES256 JWS against pinned Apple Root CAs + Apple leaf/WWDR OID policy (`403 purchasesDisabled` while kill switch is off, `409 passNotOwned` / `purchaseBoundToAnotherAccount` / `purchaseRevoked`, `503` if verifier unconfigured). |
 | `POST /v1/apple/appstore-notifications` | Public, dedicated proxy-aware rate limiter, `64kb` body cap. Verifies App Store Server Notifications V2 `x5c` JWS (`REFUND`, `REVOKE`, `REFUND_REVERSED`), enforces monotonic `signed_at`, persists unknown pre-verify revocations, and recomputes `user_passes` while preserving `earned_points` (`401` on bad signature, `503` on store/config error so Apple retries). |
 | `POST /v1/auth/test-signin-local` | Debug builds only (`#if DEBUG`), non-production, and only when `SURREALPOLITIK_TEST_SIGNIN=1`. Issues a local test session. |
 | `WS /v1/ws` | Upgrades a request with a valid `Authorization: Bearer` token. `401` without one, `503` while draining or when too many tokens are being looked up at once. Re-verifies session activity before sending `hello`. |
 | `GET /.well-known/apple-app-site-association` | Zero-DB Universal Links manifest (`application/json`) binding `/c/*` to `com.surrealdente.surrealpolitik`. |
 | `GET /c/:code` | Zero-DB 1920s Broadsheet HTML invite fallback page for Friend Challenge Universal Links (never leaks DB state). |
-| `GET /healthz/live` | The process is up (`503` once drained and empty past the grace window so Cloud Run recycles wedged revisions). |
-| `GET /healthz/ready` | Postgres answers and the server is not draining. |
-| `GET /healthz/startup` | Postgres answers, required schema (`M20`) is applied, and the takeover listener is subscribed. Use it as the startup probe only. |
+| `GET /healthz/live` | The process is up (`200 OK`; stays `200` during drain so Cloud Run never restarts an empty old revision into reclaiming a newer `deploy_generation`). |
+| `GET /healthz/ready` | Postgres answers and the server is not draining (`503` while draining so traffic routes away and Cloud Run scales down cleanly). |
+| `GET /healthz/startup` | Postgres answers, required schema (`M20` + `M21`) is applied, and the takeover listener is subscribed. Use it as the startup probe only. |
 
 Messages are defined in `Packages/GameWire`; turns are judged by `Packages/GameCore`.
 

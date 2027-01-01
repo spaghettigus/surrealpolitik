@@ -198,6 +198,20 @@ final class FlakyStore: MatchStore {
   func setActivePass(userId: UUID, seasonId: String) async throws -> UserPassLibrary {
     try await base.setActivePass(userId: userId, seasonId: seasonId)
   }
+  func claimPassRewards(
+    userId: UUID, seasonId: String, track: PassTrackKind?, level: Int?, claimAll: Bool
+  ) async throws -> UserPassLibrary {
+    try await base.claimPassRewards(
+      userId: userId, seasonId: seasonId, track: track, level: level, claimAll: claimAll)
+  }
+  func setPassSeasonOffer(
+    seasonId: String, offerState: PassSeasonOfferState, specialStartsAt: Date?,
+    specialEndsAt: Date?
+  ) async throws {
+    try await base.setPassSeasonOffer(
+      seasonId: seasonId, offerState: offerState, specialStartsAt: specialStartsAt,
+      specialEndsAt: specialEndsAt)
+  }
   func grantPassEntitlement(
     userId: UUID, seasonId: String, ownsPass: Bool, ownsCompletion: Bool
   ) async throws -> UserPassLibrary {

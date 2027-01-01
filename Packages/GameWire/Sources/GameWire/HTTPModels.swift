@@ -228,6 +228,7 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
   case frontrunnerEmbargo
   case accountSuspended
   case basesCooldown
+  case passClaimNotEligible
   case unknown(String)
 
   public var rawValue: String {
@@ -265,6 +266,7 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case .frontrunnerEmbargo: "frontrunnerEmbargo"
     case .accountSuspended: "accountSuspended"
     case .basesCooldown: "basesCooldown"
+    case .passClaimNotEligible: "passClaimNotEligible"
     case .unknown(let value): value
     }
   }
@@ -304,6 +306,7 @@ public enum HTTPErrorCode: Codable, Hashable, Sendable {
     case "frontrunnerEmbargo": self = .frontrunnerEmbargo
     case "accountSuspended": self = .accountSuspended
     case "basesCooldown": self = .basesCooldown
+    case "passClaimNotEligible": self = .passClaimNotEligible
     default: self = .unknown(rawValue)
     }
   }

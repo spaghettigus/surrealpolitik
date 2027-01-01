@@ -1,9 +1,9 @@
 # Rive Rig Source & Season 2–6 Modular Sub-Rig Authoring Guide
 
 The app loads **one unified Broadsheet Paper-Marionette composite rig**, `candidate/` (schema v9,
-v10 Wave 2 Broadsheet Collage & Modular Sub-Rig Architecture), inside a single unwatermarked
-`< 1.80 MB` soft-target (`< 5.0 MB` hard-cap) binary (`candidate.riv`, ~1.44 MiB, strictly 8 active
-shipping artboards).
+v12 Promoted Wave 2B/2C & Modular Sub-Rig Architecture), inside a single unwatermarked
+`< 3.00 MB` soft-target (`< 5.0 MB` hard-cap) binary (`candidate.riv`, ~1.58 MiB, 22 active
+mounted artboards, `14.68 MB` decoded RGBA VRAM).
 
 ---
 
@@ -19,21 +19,17 @@ Assets/RiveSrc/candidate/
 ├── compile_v10_living_marionette.py   # Shipping Wave 1 living wearables, 38x38 shoulder tabs, secondary physics & base masks
 ├── compile_v10_wave2_collage.py       # Brass split-pin joinery, 12-15fps stepped snap, mirror-safe ransom FX & full masks
 ├── compile_v10_wave2b_hybrid.py       # Shipping muzzle-depth calibration + Wave 2B hybrid sub-rig artboard builders
-├── compile_v12_wave2_promotion.py     # Preview-gated (--include-wave2-protos) Phase B real-slot promotion (white_gloves + 14 Wave 2B/2C slots + 4 new 15-bone emotes)
-├── compile_v12_living_boss_wearables.py # Shipping living vector motion on 5 wearables (clockwork_antlers, opera_crown, aviator_goggles, brass_monocle_fob, gilded_gavel; 0 extra artboards)
+├── compile_v12_wave2_promotion.py     # Real-slot promotion (white_gloves + 14 Wave 2B/2C slots + 4 new 15-bone emotes; default on)
+├── compile_v12_living_boss_wearables.py # Living vector motion on 12 wearables (clockwork_antlers, opera_crown, aviator_goggles, brass_monocle_fob, gilded_gavel, filibuster_laurel, powdered_wig, satin_scarf, velvet_bow, gilded_fez, brass_key, straw_boater; 0 extra artboards)
 ├── compile_v12_body_builds.py         # Shipping parametric puppet body builds (`bodyBuild`: classic | stout | lanky; 0 extra sprites, floor-pinned)
 ├── subrigs/                           # Plug-and-play Modular Sub-Rig Component Architecture (by slot family)
 │   ├── __init__.py
 │   ├── contract.py                    # Standard Part-FX ViewModel Contract, Option A primitives & bidirectional SM builder
-│   ├── hat_fx.py                      # Hat & overhead sub-rigs (BirdcageFX, TopHatSteamFX, PressCardFX, Cuckoo, Crossbar)
-│   ├── glasses_fx.py                  # Eyewear sub-rigs (ChainMonocle, HypnoSpecs)
-│   ├── nose_mouth_fx.py               # Nose & mouth sub-rigs (BullhornFX, PinocchioNose)
-│   ├── lapel_fx.py                    # Lapel sub-rigs (CarnationSquirtFX, FlipFlopPinwheel)
-│   ├── outfit_fx.py                   # Outfit & arm-prop sub-rigs (SandwichBoard, PorkBarrel, BoxingArm, BankVault)
-│   └── locomotion_fx.py               # Leg/locomotion silhouette-breakers (PennyFarthing, PogoSpring, CircusStilts)
-├── assets/                            # 94 deduplicated shipping Option A WebP sprites (tiered q=84/80) + wave2b/ & tier2/ staged cutouts
-├── preview_thumbs/                    # 15 standardized 1:1 Wardrobe PartThumbs (<= 25 KB) for Phase B white_gloves + 14 Wave 2B/2C items
-├── scene.rml                          # Compiled deterministic shipping RML (strictly 8 active artboards)
+│   ├── hat_fx.py                      # Hat & overhead sub-rigs (CuckooStovepipeProto, MarionetteCrossbarProto)
+│   ├── outfit_fx.py                   # Outfit & arm-prop sub-rigs (AccordionBoxingArmProto, BankVaultChestProto)
+│   └── locomotion_fx.py               # Leg/locomotion silhouette-breakers (PennyFarthingProto, PogoSpringProto, CircusStiltsProto)
+├── assets/                            # 110 deduplicated Option A WebP sprites (tiered q=80/76, 14.68 MB VRAM) including wave2b/ & tier2/
+├── scene.rml                          # Compiled deterministic shipping RML (22 active mounted artboards)
 └── rive.yaml                          # Artboard & Studio workspace metadata
 
 Assets/RiveSrc/stage_previews/         # Preview-staged Season 2 modular paper-theater flats (<= 850 KB/stage), podiums (<= 60 KB) & WCAG AAA manifest

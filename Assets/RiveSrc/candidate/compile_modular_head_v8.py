@@ -37,15 +37,16 @@ V8_ENUM_NAMES = {
 V8_EXTRA_HEADS = ("human", "equine")
 
 # (id, label, scaleL, scaleR, localY, rotL, rotR) — tuned for balanced 1920s head-to-body proportions
+# (v8_ear* sprites trimmed 0.75x to 150x165 for VRAM budget; reciprocal 4/3 Image scale preserves exact world size!)
 V8_EARS = [
-    ("boar_ears", "Boar Ears", 0.40, 0.40, -32.0, -0.04, 0.04),
-    ("vulture_tufts", "Vulture Tufts", 0.46, 0.46, 6.0, 0.0, 0.0),
-    ("octopus_frills", "Octopus Frills", 0.44, 0.44, 6.0, 0.0, 0.0),
-    ("elephant_fans", "Elephant Fans", 0.54, 0.54, 4.0, 0.0, 0.0),
-    ("human_ears", "Human Ears", 0.31, 0.31, 8.0, 0.0, 0.0),
-    ("bear_ears", "Bear Ears", 0.37, 0.37, -36.0, -0.06, 0.06),
-    ("donkey_ears", "Donkey Ears", 0.58, 0.58, -58.0, -0.22, 0.22),
-    ("clockwork_antlers", "Clockwork Antlers", 0.68, 0.68, -48.0, -0.06, 0.06),
+    ("boar_ears", "Boar Ears", 0.533, 0.533, -32.0, -0.04, 0.04),
+    ("vulture_tufts", "Vulture Tufts", 0.613, 0.613, 6.0, 0.0, 0.0),
+    ("octopus_frills", "Octopus Frills", 0.587, 0.587, 6.0, 0.0, 0.0),
+    ("elephant_fans", "Elephant Fans", 0.720, 0.720, 4.0, 0.0, 0.0),
+    ("human_ears", "Human Ears", 0.413, 0.413, 8.0, 0.0, 0.0),
+    ("bear_ears", "Bear Ears", 0.493, 0.493, -36.0, -0.06, 0.06),
+    ("donkey_ears", "Donkey Ears", 0.773, 0.773, -58.0, -0.22, 0.22),
+    ("clockwork_antlers", "Clockwork Antlers", 0.907, 0.907, -48.0, -0.06, 0.06),
 ]
 
 V8_EYES = [
@@ -56,15 +57,16 @@ V8_EYES = [
     ("unhinged_dada", "Dada Hypno-Manic", 1.0, 1.0),
 ]
 
+# (v8_nose_* sprites trimmed 0.75x to 195x165 for VRAM budget; reciprocal 4/3 Image scale preserves exact world size!)
 V8_NOSES = [
-    ("boar_snout", "Boar Snout", 0.37, -4.0, 2.0),
-    ("vulture_beak", "Vulture Beak", 0.52, -20.0, 6.0),
-    ("octopus_snub", "Octopus Snub", 0.24, 0.0, -2.0),
-    ("elephant_trunk", "Elephant Trunk", 0.50, -24.0, 5.0),
-    ("human_bulbous", "Human Bulbous", 0.25, 0.0, -2.0),
-    ("bear_snout", "Bear Snout", 0.34, -2.0, 2.0),
-    ("equine_nostrils", "Equine Nostrils", 0.36, -2.0, 2.0),
-    ("gramophone_horn", "Gramophone Horn", 0.50, -26.0, 2.0),
+    ("boar_snout", "Boar Snout", 0.493, -4.0, 2.0),
+    ("vulture_beak", "Vulture Beak", 0.693, -20.0, 6.0),
+    ("octopus_snub", "Octopus Snub", 0.320, 0.0, -2.0),
+    ("elephant_trunk", "Elephant Trunk", 0.667, -24.0, 5.0),
+    ("human_bulbous", "Human Bulbous", 0.333, 0.0, -2.0),
+    ("bear_snout", "Bear Snout", 0.453, -2.0, 2.0),
+    ("equine_nostrils", "Equine Nostrils", 0.480, -2.0, 2.0),
+    ("gramophone_horn", "Gramophone Horn", 0.667, -26.0, 2.0),
 ]
 
 V8_MOUTHS = [
@@ -77,11 +79,11 @@ V8_MOUTHS = [
 ]
 
 # Calibrated v9.4 head-to-body proportions: grounded squarely on shirt collar, centered tailored hats,
-# aligned eyes/noses/mouths across all 6 domes (including 3/4-ready equine dome)!
+# aligned eyes/noses/mouths across all 6 domes (v8_dome_* trimmed 0.80x to 288x304; 1.25x Image scale preserves exact size!)
 V8_DOMES = {
     "boar": {
         "file": "v8_dome_boar.webp",
-        "imgX": -2.0, "imgY": -16.0, "imgScale": 0.53,
+        "imgX": -2.0, "imgY": -16.0, "imgScale": 0.663,
         "face": (-14.0, -30.0, 0.90, 0.90),
         "nose": (-22.0, 4.0, 0.92, 0.92),
         "mouth": (-14.0, 38.0, 0.90, 0.90),
@@ -95,7 +97,7 @@ V8_DOMES = {
     },
     "vulture": {
         "file": "v8_dome_vulture.webp",
-        "imgX": -4.0, "imgY": -18.0, "imgScale": 0.56,
+        "imgX": -4.0, "imgY": -18.0, "imgScale": 0.700,
         "face": (-16.0, -54.0, 0.84, 0.84),
         "nose": (-26.0, -16.0, 0.92, 0.92),
         "mouth": (-18.0, 4.0, 0.84, 0.84),
@@ -109,7 +111,7 @@ V8_DOMES = {
     },
     "octopus": {
         "file": "v8_dome_octopus.webp",
-        "imgX": -4.0, "imgY": -20.0, "imgScale": 0.54,
+        "imgX": -4.0, "imgY": -20.0, "imgScale": 0.675,
         "face": (-18.0, -28.0, 0.88, 0.88),
         "nose": (-22.0, 4.0, 0.88, 0.88),
         "mouth": (-16.0, 34.0, 0.88, 0.88),
@@ -123,7 +125,7 @@ V8_DOMES = {
     },
     "elephant": {
         "file": "v8_dome_elephant.webp",
-        "imgX": -4.0, "imgY": -18.0, "imgScale": 0.54,
+        "imgX": -4.0, "imgY": -18.0, "imgScale": 0.675,
         "face": (-18.0, -38.0, 0.88, 0.88),
         "nose": (-32.0, 4.0, 0.94, 0.94),
         "mouth": (-14.0, 40.0, 0.88, 0.88),
@@ -137,7 +139,7 @@ V8_DOMES = {
     },
     "human": {
         "file": "v8_dome_human.webp",
-        "imgX": -4.0, "imgY": -20.0, "imgScale": 0.54,
+        "imgX": -4.0, "imgY": -20.0, "imgScale": 0.675,
         "face": (-16.0, -32.0, 0.86, 0.86),
         "nose": (-22.0, -2.0, 0.88, 0.88),
         "mouth": (-16.0, 32.0, 0.86, 0.86),
@@ -151,7 +153,7 @@ V8_DOMES = {
     },
     "equine": {
         "file": "v8_dome_equine.webp",
-        "imgX": -2.0, "imgY": -20.0, "imgScale": 0.55,
+        "imgX": -2.0, "imgY": -20.0, "imgScale": 0.688,
         "face": (-12.0, -38.0, 0.86, 0.86),
         "nose": (-14.0, 6.0, 0.94, 0.94),
         "mouth": (-12.0, 36.0, 0.84, 0.84),
@@ -520,8 +522,8 @@ def apply_v8_modular_head(
     assert cand_vm_id
 
     # Stronger inset erosion keeps dark tints strictly INSIDE dip-pen contours & off the Option A cream paper rim!
-    dome_erode = 12 if paper_mode == "ransom" else 9
-    part_erode = 10 if paper_mode == "ransom" else 7
+    dome_erode = 10 if paper_mode == "ransom" else 7
+    part_erode = 8 if paper_mode == "ransom" else 5
 
     # 1. Register all v8/v9 modular ImageAssets (including shared archival broadsheet paper grain!)
     asset_ids: dict[str, str] = {}

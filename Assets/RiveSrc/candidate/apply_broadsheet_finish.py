@@ -308,15 +308,15 @@ def save_optimized_webp(
 def optimize_existing_assets(
     assets_dir: Path = ASSETS_DIR,
     *,
-    hero_quality: int = 84,
-    body_quality: int = 80,
+    hero_quality: int = 80,
+    body_quality: int = 76,
     alpha_step: int = 8,
 ) -> tuple[int, int, int]:
-    """Re-encodes all top-level shipping WebP sprites in-place at exact original `(width, height)`."""
+    """Re-encodes all shipping, tier2, and wave2b WebP sprites in-place at exact current `(width, height)`."""
     before_bytes = 0
     after_bytes = 0
     count = 0
-    for sp in sorted(assets_dir.glob("*.webp")):
+    for sp in sorted(assets_dir.rglob("*.webp")):
         before_sz = sp.stat().st_size
         before_bytes += before_sz
         with Image.open(sp) as loaded:

@@ -950,6 +950,35 @@ struct RiveAvatarAndStoreTests {
 
     // Zero / negative sizes return .zero cleanly
     #expect(AvatarFraming.bossBust.playerSize(in: .zero) == .zero)
+    #expect(AvatarFraming.bossPortrait.playerSize(in: .zero) == .zero)
+
+    // .bossPortrait crops tightly to head-and-shoulders (top ~44%, centered 58% width) so
+    // compact 48–56pt dispatch thumbnails frame Boss faces boldly with zero tall-hat/antler clip
+    let portraitAvatar = AvatarView(look: .boarMagnate, pose: .speaking, framing: .bossPortrait)
+    #expect(portraitAvatar.framing == .bossPortrait)
+    #expect(AvatarFraming.bossPortrait.visibleTopFraction == 0.44)
+    #expect(AvatarFraming.bossPortrait.visibleWidthFraction < 0.65)
+    #expect(AvatarFraming.bossPortrait.visibleWidthFraction >= 0.54)
+    #expect(AvatarFraming.fullBody.visibleWidthFraction == 1.0)
+    #expect(AvatarFraming.bossBust.visibleWidthFraction == 1.0)
+
+    // In PartyBossDispatchView's compact 46x50 and 54x58 thumbnails, .bossPortrait amplifies
+    // head scale > 1.5x over .bossBust while keeping horizontal crop strictly >= 58% of 680pt
+    for thumbSize in [
+      CGSize(width: 46, height: 50), CGSize(width: 54, height: 58), CGSize(width: 56, height: 56),
+    ] {
+      let bustThumb = AvatarFraming.bossBust.playerSize(in: thumbSize)
+      let portraitThumb = AvatarFraming.bossPortrait.playerSize(in: thumbSize)
+      #expect(portraitThumb.height > bustThumb.height * 1.5)
+      #expect(portraitThumb.width > bustThumb.width * 1.5)
+      // Visible centered horizontal fraction stays >= visibleWidthFraction (antlers/elephant fans safe)
+      let exposedWidthFraction = thumbSize.width / portraitThumb.width
+      #expect(exposedWidthFraction >= AvatarFraming.bossPortrait.visibleWidthFraction - 0.001)
+      // Top-aligned window exposes <= 50% of the 880pt rig height (crisp head-and-shoulders crop)
+      let exposedTopFraction = thumbSize.height / portraitThumb.height
+      #expect(exposedTopFraction >= AvatarFraming.bossPortrait.visibleTopFraction - 0.001)
+      #expect(exposedTopFraction <= 0.52)
+    }
   }
 
   @Test("Party HQ caucus desk prop is bundled, loads as UIImage, and stays <= 80 KB cap")

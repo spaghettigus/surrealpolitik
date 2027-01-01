@@ -25,11 +25,6 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from compile_v10_living_marionette import _make_component_artboard, _wire_fx_sm
-from subrigs import (
-    build_wave2c_hat_protos,
-    build_wave2c_locomotion_protos,
-    build_wave2c_outfit_protos,
-)
 from compile_vector_face_v9 import (
     make_brass_brad,
     make_ellipse_shape,
@@ -359,8 +354,8 @@ def _build_hybrid_ransom_bowler(root, fvm_id, finst_id, vm_props, pose_vals, img
         _draw_woodblock_glyph(sn, f"HBS_G_{idx}", gl, col, ids, scale=0.95)
         slip_ids.append(sn.get("id"))  # type: ignore[arg-type]
 
-    # Hand-inked 1920s Gouache Cutout Bowler Hat (angled 3/4 left!)
-    ET.SubElement(ctr, "Image", {"x": "0.0", "y": "24.0", "scaleX": "0.84", "scaleY": "0.84", "assetId": img_id, "name": "GouacheBowlerImg", "id": ids.next()})
+    # Hand-inked 1920s Gouache Cutout Bowler Hat (angled 3/4 left; trimmed 0.84x to 218x167 -> scale 1.0!)
+    ET.SubElement(ctr, "Image", {"x": "0.0", "y": "24.0", "scaleX": "1.00", "scaleY": "1.00", "assetId": img_id, "name": "GouacheBowlerImg", "id": ids.next()})
 
     # Vector Animated Gag Overlay: Bouncing Brass Coil-Spring + Bold `?` Ransom Placard perched on top crown!
     spr_piv = ET.SubElement(ctr, "Node", {"x": "-2.0", "y": "-44.0", "rotation": "0.0", "scaleX": "1.0", "scaleY": "1.0", "name": "HBowlSpring", "id": ids.next()})
@@ -416,8 +411,8 @@ def _build_hybrid_sandwich_board(root, fvm_id, finst_id, vm_props, pose_vals, im
 
     board = ET.SubElement(ctr, "Node", {"x": "0.0", "y": "0.0", "rotation": "0.0", "name": "HSandBoard", "id": ids.next()})
     bd_id = board.get("id")
-    # Hand-inked weathered pine sandwich board ("VOTE FOR ME!")
-    ET.SubElement(board, "Image", {"x": "0.0", "y": "0.0", "scaleX": "0.84", "scaleY": "0.84", "assetId": img_id, "name": "GouacheSandwichImg", "id": ids.next()})
+    # Hand-inked weathered pine sandwich board ("VOTE FOR ME!"; trimmed 0.84x to 182x237 -> scale 1.0!)
+    ET.SubElement(board, "Image", {"x": "0.0", "y": "0.0", "scaleX": "1.00", "scaleY": "1.00", "assetId": img_id, "name": "GouacheSandwichImg", "id": ids.next()})
 
     # Vector Animated Gag Overlay: Hinged brass-pinned `"100%!"` coupon flap swinging cleanly out bottom-right!
     flap = ET.SubElement(board, "Node", {"x": "14.0", "y": "70.0", "rotation": "0.14", "scaleX": "0.01", "scaleY": "0.01", "opacity": "0.0", "name": "HSandFlap", "id": ids.next()})
@@ -478,8 +473,8 @@ def _build_hybrid_pork_barrel(root, fvm_id, finst_id, vm_props, pose_vals, img_i
         _draw_woodblock_glyph(bn, f"HBDol_{idx}", "$", INK, ids, scale=0.38)
         bill_ids.append(bn.get("id"))  # type: ignore[arg-type]
 
-    # Hand-inked 1920s Gouache Oak Barrel ("PORK" + iron hoops + crimson suspenders)
-    ET.SubElement(barrel, "Image", {"x": "0.0", "y": "6.0", "scaleX": "0.86", "scaleY": "0.86", "assetId": img_id, "name": "GouachePorkBarrelImg", "id": ids.next()})
+    # Hand-inked 1920s Gouache Oak Barrel ("PORK" + iron hoops + crimson suspenders; trimmed 0.86x -> scale 1.0!)
+    ET.SubElement(barrel, "Image", {"x": "0.0", "y": "6.0", "scaleX": "1.00", "scaleY": "1.00", "assetId": img_id, "name": "GouachePorkBarrelImg", "id": ids.next()})
 
     _reverse_visual_children(ctr)
 
@@ -553,8 +548,8 @@ def _build_hybrid_pinocchio_nose(root, fvm_id, finst_id, vm_props, pose_vals, im
         make_poly_shape(seg_mid, f"HPTickM_{abs(tx)}", [(tx, -11.5), (tx, -5.0)], ids, closed=False, stroke=INK, stroke_w=1.5)
     make_rect_shape(seg_mid, "HPMidFerrule", 12, 26, ids, x=-42, y=0, radius=2.5, fill=BRASS, stroke=INK, stroke_w=1.8)
 
-    # Hand-inked 3/4 Carved Walnut Base Nose drawn IN FRONT of telescoping sleeves!
-    ET.SubElement(ctr, "Image", {"x": "24.0", "y": "2.0", "scaleX": "0.52", "scaleY": "0.52", "assetId": img_id, "name": "GouachePinocchioImg", "id": ids.next()})
+    # Hand-inked 3/4 Carved Walnut Base Nose drawn IN FRONT of telescoping sleeves (trimmed 0.65x -> scale 0.80!)
+    ET.SubElement(ctr, "Image", {"x": "24.0", "y": "2.0", "scaleX": "0.80", "scaleY": "0.80", "assetId": img_id, "name": "GouachePinocchioImg", "id": ids.next()})
 
     _reverse_visual_children(ctr)
 
@@ -604,7 +599,7 @@ def _build_hybrid_chain_monocle(root, fvm_id, finst_id, vm_props, pose_vals, img
     # Hand-inked 3/4 Gouache Brass Monocle (leaps off eye on shocked/deadlock/flipFlop!)
     lens_nd = ET.SubElement(ctr, "Node", {"x": "4.0", "y": "-8.0", "rotation": "0.0", "name": "HMonoLens", "id": ids.next()})
     ln_id = lens_nd.get("id")
-    ET.SubElement(lens_nd, "Image", {"x": "0.0", "y": "0.0", "scaleX": "0.44", "scaleY": "0.44", "assetId": img_id, "name": "GouacheMonocleImg", "id": ids.next()})
+    ET.SubElement(lens_nd, "Image", {"x": "0.0", "y": "0.0", "scaleX": "0.733", "scaleY": "0.733", "assetId": img_id, "name": "GouacheMonocleImg", "id": ids.next()})
 
     # Crisp Option A cream-rimmed comic pop rays flashing right beside the leaping monocle on light & dark stages!
     sparks = ET.SubElement(ctr, "Node", {"x": "-12.0", "y": "-44.0", "opacity": "0.0", "name": "HMonoSparks", "id": ids.next()})
@@ -653,8 +648,8 @@ def _build_hybrid_hypno_specs(root, fvm_id, finst_id, vm_props, pose_vals, img_i
     """6. Hybrid 3/4 Gouache Tortoiseshell Spectacles + Dual Clipped Perspective Counter-Rotating Spirals."""
     ab, ab_id, sm_id, ctr = _make_component_artboard(root, "HypnoSpecsProto", 260, 180, 3440, 320, fvm_id, finst_id, ids)
 
-    # Hand-inked 3/4 Gouache Tortoiseshell Frame (`w2b_hypno_specs.webp`, size 232x141!)
-    ET.SubElement(ctr, "Image", {"x": "0.0", "y": "0.0", "scaleX": "0.94", "scaleY": "0.94", "assetId": img_id, "name": "GouacheHypnoSpecsImg", "id": ids.next()})
+    # Hand-inked 3/4 Gouache Tortoiseshell Frame (`w2b_hypno_specs.webp`, trimmed 0.94x -> scale 1.00!)
+    ET.SubElement(ctr, "Image", {"x": "0.0", "y": "0.0", "scaleX": "1.00", "scaleY": "1.00", "assetId": img_id, "name": "GouacheHypnoSpecsImg", "id": ids.next()})
 
     # Vector Animated Gag Overlay: Two perspective-foreshortened clipped woodcut spirals spinning inside the blank parchment lenses!
     # Measured directly on `w2b_hypno_specs.webp` (232x141 @ 0.94x):
@@ -699,8 +694,8 @@ def _build_hybrid_flipflop_pinwheel(root, fvm_id, finst_id, vm_props, pose_vals,
     """7. Hybrid Gouache Pleated Rosette Base + Spinning Crisp YES / NO Campaign Lapel Pinwheel."""
     ab, ab_id, sm_id, ctr = _make_component_artboard(root, "FlipFlopPinwheelProto", 220, 240, 3720, 320, fvm_id, finst_id, ids)
 
-    # Hand-inked 1920s Gouache Pleated Rosette & Satin Swallowtail Ribbons
-    ET.SubElement(ctr, "Image", {"x": "0.0", "y": "14.0", "scaleX": "0.86", "scaleY": "0.86", "assetId": img_id, "name": "GouacheRosetteImg", "id": ids.next()})
+    # Hand-inked 1920s Gouache Pleated Rosette & Satin Swallowtail Ribbons (trimmed 0.86x -> scale 1.00!)
+    ET.SubElement(ctr, "Image", {"x": "0.0", "y": "14.0", "scaleX": "1.00", "scaleY": "1.00", "assetId": img_id, "name": "GouacheRosetteImg", "id": ids.next()})
 
     # Vector Animated Gag Overlay: Spinning 4-blade bold crimson YES / Prussian NO pinwheel centered on hub (0, -18)!
     wheel = ET.SubElement(ctr, "Node", {"x": "0.0", "y": "-18.0", "rotation": "0.0", "name": "HPinwheelRotor", "id": ids.next()})
@@ -775,158 +770,3 @@ def build_wave2b_hybrid_artboards(
         "HypnoSpecsProto": _build_hybrid_hypno_specs(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_hypno_specs"], ids, make_transition, make_vm_cond, add_double_track),
         "FlipFlopPinwheelProto": _build_hybrid_flipflop_pinwheel(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_flipflop_rosette"], ids, make_transition, make_vm_cond, add_double_track),
     }
-
-
-def apply_v10_wave2b_hybrid_protos(
-    *,
-    root: ET.Element,
-    candidate_ab: ET.Element,
-    face_vm: ET.Element,
-    face_inst: ET.Element,
-    cand_vm: ET.Element,
-    cand_inst: ET.Element,
-    pose_value_ids: dict[str, str],
-    ids,
-    find_by_name,
-    find_parent,
-    make_transition,
-    make_vm_cond,
-    add_double_track,
-) -> None:
-    """Builds all 7 Hybrid Gouache + Vector sub-rigs AND mounts them live onto Candidate's real
-    anatomical sockets via preview-only `CandidateVM.w2bPreview` (ONLY when `--include-wave2-protos`)."""
-    cand_vm_id = cand_vm.get("id")
-    fvm_id = face_vm.get("id")
-    finst_id = face_inst.get("id")
-    assert cand_vm_id and fvm_id and finst_id
-
-    vm_props = {ch.get("name"): ch.get("id") for ch in face_vm if ch.tag.startswith("ViewModelProperty") and ch.get("name") and ch.get("id")}
-    face_prop_id = find_by_name(cand_vm, "ViewModelPropertyViewModel", "face").get("id")
-    assert face_prop_id
-
-    img_ids = {nm: _make_image_asset(root, nm, rel, ids) for nm, rel in W2B_IMAGE_SPECS}
-
-    bowler_ab, bowler_sm = _build_hybrid_ransom_bowler(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_ransom_bowler"], ids, make_transition, make_vm_cond, add_double_track)
-    sand_ab, sand_sm = _build_hybrid_sandwich_board(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_sandwich_board"], ids, make_transition, make_vm_cond, add_double_track)
-    pork_ab, pork_sm = _build_hybrid_pork_barrel(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_pork_barrel"], ids, make_transition, make_vm_cond, add_double_track)
-    pin_ab, pin_sm = _build_hybrid_pinocchio_nose(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_pinocchio_nose"], ids, make_transition, make_vm_cond, add_double_track)
-    mono_ab, mono_sm = _build_hybrid_chain_monocle(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_chain_monocle"], ids, make_transition, make_vm_cond, add_double_track)
-    hypno_ab, hypno_sm = _build_hybrid_hypno_specs(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_hypno_specs"], ids, make_transition, make_vm_cond, add_double_track)
-    pinw_ab, pinw_sm = _build_hybrid_flipflop_pinwheel(root, fvm_id, finst_id, vm_props, pose_value_ids, img_ids["w2b_flipflop_rosette"], ids, make_transition, make_vm_cond, add_double_track)
-
-    # Wave 2C Next-Wave Unhinged Silhouette-Breaking Prototypes (modular `subrigs/` package!)
-    w2c_loco = build_wave2c_locomotion_protos(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
-    w2c_out = build_wave2c_outfit_protos(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
-    w2c_hat = build_wave2c_hat_protos(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
-
-    # Preview-only ViewModel enum `w2bPreview` on CandidateVM so CLI renders can toggle each worn live on Candidate!
-    enum_id = ids.next()
-    de = ET.Element("DataEnumCustom", {"name": "W2BPreviewKind", "id": enum_id})
-    prev_val_ids: dict[str, str] = {}
-    for nm in W2B_PREVIEW_NAMES:
-        vid = ids.next()
-        ET.SubElement(de, "DataEnumValue", {"key": nm, "value": nm, "id": vid})
-        prev_val_ids[nm] = vid
-    root.insert(1, de)
-    prop_id = ids.next()
-    ET.SubElement(cand_vm, "ViewModelPropertyEnumCustom", {"enumId": enum_id, "name": "w2bPreview", "id": prop_id})
-    ET.SubElement(cand_inst, "ViewModelInstanceEnum", {"viewModelPropertyId": prop_id, "propertyValue": prev_val_ids["none"], "name": "w2bPreview", "id": ids.next()})
-
-    def mount_subrig(parent: ET.Element, insert_idx: int, wrap_name: str, ab_id: str, sm_id: str, x: float, y: float, w: float, h: float, sc: float, flip_x: float = 1.0) -> str:
-        nd = ET.Element("Node", {"x": f"{x:.1f}", "y": f"{y:.1f}", "scaleX": f"{sc * flip_x:.3f}", "scaleY": f"{sc:.3f}", "opacity": "0.0", "name": wrap_name, "id": ids.next()})
-        na = ET.SubElement(nd, "NestedArtboard", {"x": f"{-w * 0.5:.1f}", "y": f"{-h * 0.5:.1f}", "artboardId": ab_id, "dataBindPathIds": f"{cand_vm_id}-{face_prop_id}", "name": f"{wrap_name}Nest", "id": ids.next()})
-        ET.SubElement(na, "NestedStateMachine", {"animationId": sm_id, "name": f"{wrap_name}SM", "id": ids.next()})
-        parent.insert(insert_idx, nd)
-        return nd.get("id")  # type: ignore[return-value]
-
-    # Mount each Hybrid Wave 2B item onto Candidate's real anatomical sockets!
-    # Note: flip_x = -1.0 on text-bearing outfits/pinwheel/bowler so on mirrored=true (Wardrobe / Left Player),
-    # "VOTE FOR ME!", "100%!", "PORK", "YES", "NO", and "?" read 100% crisp left-to-right!
-    hat_solo = find_by_name(candidate_ab, "Solo", "HatSolo")
-    hat_parent = find_parent(candidate_ab, hat_solo)
-    w_hat = mount_subrig(hat_parent, list(hat_parent).index(hat_solo), "W2BPreview_Hat", bowler_ab, bowler_sm, x=-2.0, y=-18.0, w=300, h=300, sc=0.92, flip_x=-1.0)
-
-    torso = find_by_name(candidate_ab, "Node", "TorsoPivot")
-    outfit_solo = find_by_name(torso, "Solo", "OutfitFrontSolo")
-    out_idx = list(torso).index(outfit_solo)
-    # Wrapper container for SandwichBoard + PorkBarrel right in front of OutfitFrontSolo, behind RightArmOutfitOffset!
-    out_grp = ET.Element("Node", {"x": "0.0", "y": "0.0", "name": "W2BPreview_Outfit", "id": ids.next()})
-    torso.insert(out_idx, out_grp)
-    w_sand = mount_subrig(out_grp, 0, "W2BPreview_Sand", sand_ab, sand_sm, x=-4.0, y=-14.0, w=300, h=320, sc=0.92, flip_x=-1.0)
-    w_pork = mount_subrig(out_grp, 1, "W2BPreview_Pork", pork_ab, pork_sm, x=-2.0, y=-10.0, w=300, h=320, sc=0.92, flip_x=-1.0)
-
-    nose_off = find_by_name(candidate_ab, "Node", "NoseSpeciesOffset")
-    w_nose = mount_subrig(nose_off, 0, "W2BPreview_Nose", pin_ab, pin_sm, x=-34.0, y=6.0, w=300, h=180, sc=0.82, flip_x=1.0)
-
-    gl_solo = find_by_name(candidate_ab, "Solo", "GlassesSolo")
-    gl_parent = find_parent(candidate_ab, gl_solo)
-    gl_grp = ET.Element("Node", {"x": "0.0", "y": "0.0", "name": "W2BPreview_Glasses", "id": ids.next()})
-    gl_parent.insert(list(gl_parent).index(gl_solo), gl_grp)
-    w_mono = mount_subrig(gl_grp, 0, "W2BPreview_Mono", mono_ab, mono_sm, x=8.0, y=-6.0, w=240, h=240, sc=0.66, flip_x=1.0)
-    w_hypno = mount_subrig(gl_grp, 1, "W2BPreview_Hypno", hypno_ab, hypno_sm, x=-4.0, y=-12.0, w=260, h=180, sc=0.72, flip_x=1.0)
-
-    lap_solo = find_by_name(candidate_ab, "Solo", "LapelSolo")
-    lap_parent = find_parent(candidate_ab, lap_solo)
-    w_pinw = mount_subrig(lap_parent, list(lap_parent).index(lap_solo), "W2BPreview_Lapel", pinw_ab, pinw_sm, x=2.0, y=2.0, w=220, h=240, sc=0.52, flip_x=-1.0)
-
-    # Mount Wave 2C Silhouette-Breaking Prototypes onto real anatomical sockets!
-    w_cuckoo = mount_subrig(hat_parent, list(hat_parent).index(hat_solo), "W2CPreview_Cuckoo", *w2c_hat["CuckooStovepipeProto"], x=-2.0, y=-24.0, w=260, h=260, sc=0.96, flip_x=-1.0)
-    w_vault = mount_subrig(out_grp, 2, "W2CPreview_BankVault", *w2c_out["BankVaultChestProto"], x=-2.0, y=-12.0, w=260, h=320, sc=0.90, flip_x=-1.0)
-    w_boxing = mount_subrig(torso, out_idx, "W2CPreview_BoxingArm", *w2c_out["AccordionBoxingArmProto"], x=-158.0, y=-40.0, w=380, h=220, sc=0.96, flip_x=-1.0)
-
-    breath_root = find_by_name(candidate_ab, "Node", "BreathRoot")
-    r_leg_rig = find_by_name(breath_root, "Node", "RightLegRig")
-    l_leg_rig = find_by_name(breath_root, "Node", "LeftLegRig")
-    r_leg_id = r_leg_rig.get("id")
-    l_leg_id = l_leg_rig.get("id")
-
-    loco_grp = ET.Element("Node", {"x": "0.0", "y": "0.0", "name": "W2CPreview_Locomotion", "id": ids.next()})
-    breath_root.insert(1, loco_grp)
-    w_penny = mount_subrig(loco_grp, 0, "W2CPreview_Penny", *w2c_loco["PennyFarthingProto"], x=2.0, y=-140.0, w=280, h=360, sc=1.18, flip_x=-1.0)
-    w_pogo = mount_subrig(loco_grp, 1, "W2CPreview_Pogo", *w2c_loco["PogoSpringProto"], x=0.0, y=-144.0, w=220, h=360, sc=0.96, flip_x=-1.0)
-    w_stilts = mount_subrig(loco_grp, 2, "W2CPreview_Stilts", *w2c_loco["CircusStiltsProto"], x=0.0, y=-148.0, w=240, h=360, sc=0.94, flip_x=-1.0)
-
-    w_cross = mount_subrig(breath_root, 0, "W2CPreview_Crossbar", *w2c_hat["MarionetteCrossbarProto"], x=0.0, y=-628.0, w=340, h=420, sc=0.88, flip_x=-1.0)
-
-    slot_map = {
-        "ransom_bowler": w_hat,
-        "sandwich_board": w_sand,
-        "pork_barrel": w_pork,
-        "pinocchio_nose": w_nose,
-        "chain_monocle": w_mono,
-        "hypno_specs": w_hypno,
-        "flipflop_pinwheel": w_pinw,
-        "penny_farthing": w_penny,
-        "pogo_spring": w_pogo,
-        "circus_stilts": w_stilts,
-        "boxing_arm": w_boxing,
-        "cuckoo_stovepipe": w_cuckoo,
-        "marionette_crossbar": w_cross,
-        "bank_vault": w_vault,
-    }
-    loco_keys = {"penny_farthing", "pogo_spring", "circus_stilts"}
-    all_w_ids = list(slot_map.values())
-
-    sm = candidate_ab.find("StateMachine")
-    assert sm is not None
-    pl = ET.SubElement(sm, "StateMachineLayer", {"name": "V10W2BPreviewLayer", "id": ids.next()})
-    pe = ET.SubElement(pl, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
-    pa = ET.SubElement(pl, "AnyState", {"x": "0", "y": "-160", "id": ids.next()})
-    ET.SubElement(pl, "ExitState", {"x": "900", "y": "-160", "id": ids.next()})
-    first_st = None
-    for idx_p, key in enumerate(W2B_PREVIEW_NAMES):
-        anim = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": f"v10_w2b_prev_{key}", "id": ids.next()})
-        active_id = slot_map.get(key)
-        for wid in all_w_ids:
-            add_double_track(anim, wid, 18, [(0, 1.0 if wid == active_id else 0.0, "hold", None)], ids)
-        leg_op = 0.0 if key in loco_keys else 1.0
-        if r_leg_id and l_leg_id:
-            add_double_track(anim, r_leg_id, 18, [(0, leg_op, "hold", None)], ids)
-            add_double_track(anim, l_leg_id, 18, [(0, leg_op, "hold", None)], ids)
-        st = ET.SubElement(pl, "AnimationState", {"x": str(140 + (idx_p % 8) * 110), "y": str((idx_p // 8) * 120), "animationId": anim.get("id"), "id": ids.next()})
-        if first_st is None:
-            first_st = st.get("id")
-        tr = make_transition(pa, st.get("id"), ids, duration=0)
-        make_vm_cond(tr, f"{cand_vm_id}-{prop_id}", ids, enum_val_id=prev_val_ids[key])
-    assert first_st
-    make_transition(pe, first_st, ids, duration=0)

@@ -45,7 +45,7 @@ def _build_cuckoo_stovepipe_proto(root, fvm_id, finst_id, vm_props, pose_vals, i
     asset_id = register_image_asset(root, "w2c_cuckoo_stovepipe", "wave2b/w2c_cuckoo_stovepipe.webp", ids)
 
     hat_nd = ET.SubElement(ctr, "Node", {"x": "0.0", "y": "8.0", "name": "CuckooHatBase", "id": ids.next()})
-    sp = ET.SubElement(hat_nd, "Node", {"x": "0.0", "y": "0.0", "scaleX": "0.86", "scaleY": "0.86", "name": "CuckooSpriteNode", "id": ids.next()})
+    sp = ET.SubElement(hat_nd, "Node", {"x": "0.0", "y": "0.0", "scaleX": "1.103", "scaleY": "1.103", "name": "CuckooSpriteNode", "id": ids.next()})
     ET.SubElement(sp, "Image", {"assetId": asset_id, "originX": "0.5", "originY": "0.5", "name": "CuckooSprite", "id": ids.next()})
 
     # Hinged miniature Bavarian wooden door sitting over the crown arch (+30, -18)
@@ -130,7 +130,7 @@ def _build_marionette_crossbar_proto(root, fvm_id, finst_id, vm_props, pose_vals
         make_poly_shape(strings_nd, f"{sname}Gold", [p0, p1], ids, closed=False, stroke=BRASS_LT, stroke_w=1.6, opacity=0.92)
 
     bar_nd = ET.SubElement(ctr, "Node", {"x": "0.0", "y": "-112.0", "rotation": "0.0", "name": "CrossbarPaddle", "id": ids.next()})
-    sp = ET.SubElement(bar_nd, "Node", {"x": "0.0", "y": "0.0", "scaleX": "0.96", "scaleY": "0.96", "name": "CrossbarSpriteNode", "id": ids.next()})
+    sp = ET.SubElement(bar_nd, "Node", {"x": "0.0", "y": "0.0", "scaleX": "1.200", "scaleY": "1.200", "name": "CrossbarSpriteNode", "id": ids.next()})
     ET.SubElement(sp, "Image", {"assetId": asset_id, "originX": "0.5", "originY": "0.5", "name": "CrossbarSprite", "id": ids.next()})
 
     reverse_visual_children(ctr)

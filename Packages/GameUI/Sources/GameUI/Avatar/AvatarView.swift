@@ -1,40 +1,59 @@
 import GameCore
 import SwiftUI
 
-/// Vertical framing modes for `AvatarView` over the unified `680×880` `Candidate` rig.
+/// Vertical & horizontal framing modes for `AvatarView` over the unified `680×880` `Candidate` rig.
 /// `.fullBody` renders the entire standing candidate (feet on stage floor).
 /// `.bossBust` crops cleanly at the waist (`top 64%`) with full horizontal width so Party Bosses
-/// fill Party HQ caucus desks and compact broadsheet dispatch cards boldly while never clipping
-/// tall hats (`top_hat`, `opera_crown`, `surreal_birdcage`, `cuckoo_stovepipe`) or `clockwork_antlers`.
+/// fill Party HQ caucus desks and broadsheet cards boldly while never clipping tall hats
+/// (`top_hat`, `opera_crown`, `surreal_birdcage`, `cuckoo_stovepipe`) or `clockwork_antlers`.
+/// `.bossPortrait` crops tightly to head-and-shoulders (`top 44%`, centered `58%` horizontal width)
+/// so compact 48–56pt dispatch thumbnails (`PartyBossDispatchView` on `PartyRevealView` and
+/// `MatchResultView`) frame Boss faces boldly with zero tall-hat or antler clipping.
 public nonisolated enum AvatarFraming: Equatable, Hashable, Sendable {
   case fullBody
   case bossBust
+  case bossPortrait
 
   /// Native aspect ratio of the unified `Candidate` Rive artboard (`680 × 880`).
   public static let rigAspectRatio: CGFloat = 680.0 / 880.0
 
   /// Fraction of the rig's `880pt` vertical height visible from the top edge (`y = 0`).
   /// `.bossBust` keeps the full top margin (`y = 0`) down to `y ≈ 563` (just below chest/lapels/hands).
+  /// `.bossPortrait` keeps the full top margin (`y = 0`) down to `y ≈ 387` (head & shoulders).
   public var visibleTopFraction: CGFloat {
     switch self {
     case .fullBody: 1.0
     case .bossBust: 0.64
+    case .bossPortrait: 0.44
     }
   }
 
-  /// Natural container aspect ratio (`width / height`) that exposes the full `680pt` width
-  /// and `visibleTopFraction` of the rig's height with zero clipping.
+  /// Fraction of the rig's `680pt` horizontal width visible around the horizontal center (`x = 340`).
+  /// `.fullBody` and `.bossBust` expose 100% width; `.bossPortrait` trims empty outer arm-swing
+  /// margins (`0.58` = `394pt` centered) while keeping wide `elephant_fans`, `clockwork_antlers`,
+  /// and tall hats completely unclipped inside compact 48–56pt portrait thumbnails.
+  public var visibleWidthFraction: CGFloat {
+    switch self {
+    case .fullBody, .bossBust: 1.0
+    case .bossPortrait: 0.58
+    }
+  }
+
+  /// Natural container aspect ratio (`width / height`) that exposes `visibleWidthFraction` of the
+  /// rig's width and `visibleTopFraction` of the rig's height with zero clipping.
   public var aspectRatio: CGFloat {
-    Self.rigAspectRatio / visibleTopFraction
+    (Self.rigAspectRatio * visibleWidthFraction) / visibleTopFraction
   }
 
   /// Computes the rendered size of the underlying `680×880` Rive player inside `containerSize`
-  /// when top-aligned and clipped. Always keeps the full width and top margin unclipped.
+  /// when top-center aligned and clipped. Always keeps `visibleWidthFraction` centered and
+  /// `y = 0` top margin unclipped.
   public func playerSize(in containerSize: CGSize) -> CGSize {
     guard containerSize.width > 0, containerSize.height > 0 else { return .zero }
     let heightFromTopWindow = containerSize.height / visibleTopFraction
     let widthFromTopWindow = heightFromTopWindow * Self.rigAspectRatio
-    let finalWidth = min(widthFromTopWindow, containerSize.width)
+    let maxWidthForVisibleWindow = containerSize.width / visibleWidthFraction
+    let finalWidth = min(widthFromTopWindow, maxWidthForVisibleWindow)
     let finalHeight = finalWidth / Self.rigAspectRatio
     return CGSize(width: finalWidth, height: finalHeight)
   }

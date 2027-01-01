@@ -51,9 +51,9 @@ def _build_accordion_boxing_arm_proto(root, fvm_id, finst_id, vm_props, pose_val
         make_ellipse_shape(lattice, f"Pin_{bay}", 9.5, 9.5, ids, x=(x0 + x1) * 0.5, y=0.0, fill=PAPER_CREAM, stroke=INK, stroke_w=1.6)
     reverse_visual_children(lattice)
 
-    # Painted 1920s crimson leather boxing glove riding the extending front tip!
+    # Painted 1920s crimson leather boxing glove riding the extending front tip (trimmed 0.65x -> Image scale 1.538!)
     glove_nd = ET.SubElement(anchor, "Node", {"x": "96.0", "y": "0.0", "scaleX": "0.52", "scaleY": "0.52", "name": "BoxingGloveTip", "id": ids.next()})
-    ET.SubElement(glove_nd, "Image", {"assetId": asset_id, "originX": "0.5", "originY": "0.5", "name": "BoxingGloveSprite", "id": ids.next()})
+    ET.SubElement(glove_nd, "Image", {"scaleX": "1.538", "scaleY": "1.538", "assetId": asset_id, "originX": "0.5", "originY": "0.5", "name": "BoxingGloveSprite", "id": ids.next()})
 
     # Impact POW comic starburst flashing at full punch extension!
     pow_nd = ET.SubElement(anchor, "Node", {"x": "256.0", "y": "-8.0", "scaleX": "0.4", "scaleY": "0.4", "opacity": "0.0", "name": "PunchImpactStar", "id": ids.next()})
@@ -112,7 +112,7 @@ def _build_bank_vault_chest_proto(root, fvm_id, finst_id, vm_props, pose_vals, i
     asset_id = register_image_asset(root, "w2c_bank_vault_chest", "wave2b/w2c_bank_vault_chest.webp", ids)
 
     chest_nd = ET.SubElement(ctr, "Node", {"x": "0.0", "y": "0.0", "name": "VaultChestBody", "id": ids.next()})
-    sp = ET.SubElement(chest_nd, "Node", {"x": "0.0", "y": "0.0", "scaleX": "0.94", "scaleY": "0.94", "name": "VaultSpriteNode", "id": ids.next()})
+    sp = ET.SubElement(chest_nd, "Node", {"x": "0.0", "y": "0.0", "scaleX": "1.146", "scaleY": "1.146", "name": "VaultSpriteNode", "id": ids.next()})
     ET.SubElement(sp, "Image", {"assetId": asset_id, "originX": "0.5", "originY": "0.5", "name": "VaultSprite", "id": ids.next()})
 
     # Spinning 3-spoke antique brass vault combination wheel mounted over the recessed right-chest ring (+24, +14)

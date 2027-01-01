@@ -1,9 +1,10 @@
 # Rive Rig Source & Season 2–6 Modular Sub-Rig Authoring Guide
 
 The app loads **one unified Broadsheet Paper-Marionette composite rig**, `candidate/` (schema v9,
-v13 Rigid Split-Pin Paper-Cutout Limbs + Promoted Wave 2B/2C Modular Sub-Rig Architecture), inside
-a single unwatermarked `< 3.00 MB` soft-target (`< 5.0 MB` hard-cap) binary (`candidate.riv`,
-~1.38 MiB, 22 active mounted artboards, `14.94 MB` decoded RGBA VRAM, `0` skinned meshes).
+v13.1 Rigid Split-Pin Paper-Cutout Limbs & Torso Plates + v14 Living Shipping Wearables & 8 Party
+Boss Combustion Gags + Promoted Wave 2B/2C Modular Sub-Rig Architecture), inside a single
+unwatermarked `< 2.50 MiB` soft-target (`< 5.0 MB` hard-cap) binary (`candidate.riv`, ~1.48 MiB,
+41 active mounted artboards, `14.94 MB` decoded RGBA VRAM, `0` skinned meshes).
 
 ---
 
@@ -23,6 +24,10 @@ Assets/RiveSrc/candidate/
 ├── compile_v12_living_boss_wearables.py # Living vector motion on 12 wearables (clockwork_antlers, opera_crown, aviator_goggles, brass_monocle_fob, gilded_gavel, filibuster_laurel, powdered_wig, satin_scarf, velvet_bow, gilded_fez, brass_key, straw_boater; 0 extra artboards)
 ├── compile_v12_body_builds.py         # Shipping parametric puppet body builds (`bodyBuild`: classic | stout | lanky; 0 extra sprites, floor-pinned)
 ├── compile_v13_splitpin_limbs.py      # Rigid split-pin paper-cutout limbs (42 segments + brass Shoulder/Elbow/Wrist/Hip/Knee brads, ElbowB/KneeB consolidation, 0 meshes/skins/weights)
+├── compile_v14_living_wearables.py    # 11 bidirectional vector sub-rigs + V14LivingWearablesLayer (bowler pop, cloche fringe, fascinator/opera plumes, giant bow, laurel win shimmer, wig chalk puff, round_shades/cat_eye lens glint & shocked peek, sash tassel, rosette ribbons, crescent moon pendulum)
+├── compile_v14_torso_pins.py          # v13.1 articulated brass-pinned torso plates, waist-pelvis seam bridge, hinged coat-tail/cape flare wings & lapel flap articulation
+├── compile_v14_boss_gags.py           # 8 disjoint Ballyhoo Party Boss signature combustion gag sub-rigs (zero wire changes, 0 extra sprites, 0.0000% RM)
+├── compile_v14_season2_preview.py     # Preview-only Season 2 heads & 3 bidirectional emotes (strictly gated behind `--include-season2-concepts`, default False — NEVER ships in candidate.riv)
 ├── slice_splitpin_limbs.py            # Offline slicer generating `assets/limbs/*.webp` + `limbs_manifest.json` from monolithic arm/leg plates
 ├── subrigs/                           # Plug-and-play Modular Sub-Rig Component Architecture (by slot family)
 │   ├── __init__.py
@@ -31,10 +36,11 @@ Assets/RiveSrc/candidate/
 │   ├── outfit_fx.py                   # Outfit & arm-prop sub-rigs (AccordionBoxingArmProto, BankVaultChestProto)
 │   └── locomotion_fx.py               # Leg/locomotion silhouette-breakers (PennyFarthingProto, PogoSpringProto, CircusStiltsProto)
 ├── assets/                            # 138 deduplicated Option A WebP sprites (14.94 MB VRAM) including `wave2b/` & `limbs/` (42 rigid limb segments)
-├── scene.rml                          # Compiled deterministic shipping RML (22 active mounted artboards, 0 skinned meshes)
+├── scene.rml                          # Compiled deterministic shipping RML (41 active mounted artboards, 0 skinned meshes)
 └── rive.yaml                          # Artboard & Studio workspace metadata
 
-Assets/RiveSrc/stage_previews/         # Preview-staged Season 2 modular paper-theater flats (<= 850 KB/stage), podiums (<= 60 KB) & WCAG AAA manifest
+Assets/RiveSrc/season2_previews/       # Preview-gated Season 2 unhinged head cutouts (OUTSIDE candidate/assets — never bundled in candidate.riv)
+Assets/RiveSrc/stage_previews/         # Preview-staged Season 2 modular paper-theater flats (Stages 4–7 <= 850 KB/stage), podiums (<= 60 KB) & WCAG AAA manifest
 ```
 
 ---
@@ -114,18 +120,19 @@ Before publishing `candidate.riv`, every emote and sub-rig must pass ALL checks:
   reverse state wired to `reverseTrigger`.
 - [ ] **Zero-Drift Reduce Motion:** `0/598,400 px (0.0000%)` pixel diff between `t=0.60s` and `t=2.40s`
   when `reduceMotion=true` & `face/reduceMotion=true` across every pose, emote, prop layer, and sub-rig.
-- [ ] **Shipping Bundle Hygiene:** Strictly 22 active mounted shipping artboards (`Candidate`,
-  `LooneyEyesComponent`, `CartoonFXComponent`, 5 Wave 1 FX, and 14 promoted Wave 2B/2C sub-rigs),
-  zero orphaned sprites (`assets/` 1:1 with `ImageAsset`s), `0` legacy skinned limb meshes,
-  strictly `< 1.80 MB` soft target (`< 5.0 MB` hard cap), `< 16 MB` decoded RGBA VRAM,
-  `SHIPPING_BYTE_IDENTICAL_OK`, `rive --verify` 0 errors / 0 warnings.
+- [ ] **Shipping Bundle Hygiene:** Strictly 41 active mounted shipping artboards (`Candidate`,
+  `LooneyEyesComponent`, `CartoonFXComponent`, 5 Wave 1 FX, 14 promoted Wave 2B/2C sub-rigs,
+  11 v14 living wearable sub-rigs, and 8 Ballyhoo Boss combustion gag sub-rigs), zero orphaned
+  sprites (`assets/` 1:1 with `ImageAsset`s), `0` legacy skinned limb meshes, strictly `< 2.50 MiB`
+  soft target (`< 5.0 MB` hard cap), `< 16 MB` decoded RGBA VRAM, `SHIPPING_BYTE_IDENTICAL_OK`,
+  `rive --verify` 0 errors / 0 warnings.
 
 ---
 
 ## 6. Build, Verify & Publish Commands
 
 ```bash
-# Shipping compile (22 mounted artboards, 42 rigid split-pin limb segments, ~1.38 MiB)
+# Shipping compile (41 mounted artboards, 42 rigid split-pin limb segments + v13.1 torso plates, ~1.48 MiB)
 python3 Assets/RiveSrc/candidate/build_modular_rig.py --paper-mode subtle
 rive Assets/RiveSrc/candidate --verify --format=json
 rive inspect Assets/RiveSrc/candidate --summary

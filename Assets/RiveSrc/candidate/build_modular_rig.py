@@ -49,6 +49,10 @@ import compile_v12_wave2_promotion as v12promo
 import compile_v12_body_builds as v12builds
 import compile_v12_living_boss_wearables as v12bossw
 import compile_v13_splitpin_limbs as v13limbs
+import compile_v14_living_wearables as v14wear
+import compile_v14_torso_pins as v14torso
+import compile_v14_boss_gags as v14bossgags
+import compile_v14_season2_preview as v14s2prev
 
 RIG_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = RIG_DIR / "rig_manifest.json"
@@ -158,6 +162,10 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
     cand_vm_strip = find_by_name(root, "ViewModel", "CandidateVM")
     cand_inst_strip = cand_vm_strip.find("ViewModelInstance")
     assert cand_inst_strip is not None
+    v14s2prev.strip_v14_season2_preview(root, candidate_ab, find_by_name, find_parent)
+    v14bossgags.strip_v14_boss_gags(root, candidate_ab, find_parent)
+    v14torso.strip_v14_torso_pins(candidate_ab, find_parent)
+    v14wear.strip_v14_living_wearables(root, candidate_ab, find_parent)
     v12builds.strip_v12_body_builds(root, candidate_ab, find_by_name, find_parent)
     v13limbs.strip_v13_splitpin_limbs(root, candidate_ab, find_parent)
     v12bossw.strip_v12_living_boss_wearables(candidate_ab, find_parent)
@@ -1702,7 +1710,7 @@ def wire_extra_emotes(
                 ("BodyRoot", "y"): [(0, 796.0), (14, 784.0), (44, 814.0), (64, 782.0), (84, 796.0)],
                 ("BodyRoot", "scaleX"): [(0, 1.00), (14, 0.94), (44, 1.08), (64, 0.93), (84, 1.00)],
                 ("BodyRoot", "scaleY"): [(0, 1.00), (14, 1.07), (44, 0.92), (64, 1.08), (84, 1.00)],
-                ("TorsoPivot", "y"): [(0, -328.0), (44, -304.0), (66, -334.0), (84, -328.0)],
+                ("TorsoPivot", "y"): [(0, -328.0), (44, -310.0), (66, -334.0), (84, -328.0)],
                 ("TorsoPivot", "rotation"): [(0, -0.06), (20, 0.12), (44, -0.34), (66, 0.14), (84, -0.06)],
                 # Dramatic upward cape/coattail flare during the deep theatrical bow!
                 ("TorsoTailsBackPivot", "y"): [(0, -328.0), (48, -308.0), (70, -334.0), (84, -328.0)],
@@ -1740,9 +1748,9 @@ def wire_extra_emotes(
                 # Left arm snaps up into a crisp presidential campaign salute / wave (zero upper-shoulder pinch)!
                 ("L_Shoulder", "rotation"): [(0, 2.65), (14, 2.98), (28, 2.48), (44, 3.02), (60, 2.38), (84, 2.65)],
                 ("L_ElbowA", "rotation"): [(0, -0.42), (14, -0.68), (28, -0.32), (44, -0.72), (60, -0.36), (84, -0.42)],
-                # Right arm raises the campaign gavel high and pounds down TWICE cleanly inside the stage frame!
-                ("R_Shoulder", "rotation"): [(0, -0.36), (14, -0.78), (28, 0.52), (44, -0.82), (56, 0.56), (72, -0.30), (84, -0.36)],
-                ("R_ElbowA", "rotation"): [(0, 0.22), (14, 0.52), (28, -0.36), (44, 0.54), (56, -0.38), (72, 0.18), (84, 0.22)],
+                # Right arm raises the campaign gavel high and pounds down TWICE cleanly inside the stage frame (even on stout!)
+                ("R_Shoulder", "rotation"): [(0, -0.42), (14, -0.88), (28, 0.56), (44, -0.88), (56, 0.58), (72, -0.36), (84, -0.42)],
+                ("R_ElbowA", "rotation"): [(0, -0.28), (14, -0.68), (28, 0.68), (44, -0.72), (56, 0.70), (72, -0.24), (84, -0.28)],
                 ("L_Hip", "rotation"): [(0, 1.62), (28, 1.84), (56, 1.90), (84, 1.62)],
                 ("R_Hip", "rotation"): [(0, 1.52), (28, 1.34), (56, 1.28), (84, 1.52)],
             },
@@ -2341,7 +2349,11 @@ def tune_pose_layer_transitions(candidate_ab: ET.Element) -> None:
                 tr.set("duration", "165")
 
 
-def main(paper_mode: str = "subtle", include_wave2_protos: bool = True) -> None:
+def main(
+    paper_mode: str = "subtle",
+    include_wave2_protos: bool = True,
+    include_season2_concepts: bool = False,
+) -> None:
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     tree = ET.parse(SCENE_PATH)
     root = tree.getroot()
@@ -4899,9 +4911,77 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = True) -> None:
         add_double_track=add_double_track,
     )
 
+    # 19. v14 Living Shipping Wearables (11 bidirectional vector sub-rigs + V14LivingWearablesLayer:
+    #     bowler smug pop, cloche beaded fringe, fascinator/opera pendulum plumes, giant bow bounce,
+    #     laurel victory gold shimmer, wig chalk puff, round_shades/cat_eye lens glint & shocked peek,
+    #     sash tassel, campaign rosette ribbons, crescent moon pendulum; 0 extra sprites, 0.0000% RM!)
+    v14wear.apply_v14_living_wearables(
+        root=root,
+        candidate_ab=candidate_ab,
+        face_vm=face_vm,
+        face_inst=face_inst,
+        cand_vm=cand_vm,
+        pose_value_ids=pose_value_ids,
+        cand_pose_prop=cand_pose_prop,
+        cand_rm_prop=cand_rm_prop,
+        ids=ids,
+        find_by_name=find_by_name,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
+
+    # 20. v13.1 Torso Split-Pin Articulation & Extreme-Emote Seam Cohesion (brass collar/waist pins,
+    #     waist-pelvis seam bridge, hinged coat-tail/cape flare wings & lapel flap articulation)
+    v14torso.apply_v14_torso_pins(
+        candidate_ab=candidate_ab,
+        cand_vm=cand_vm,
+        pose_value_ids=pose_value_ids,
+        cand_pose_prop=cand_pose_prop,
+        cand_rm_prop=cand_rm_prop,
+        ids=ids,
+        find_by_name=find_by_name,
+        find_parent=find_parent,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
+
+    # 21. v14 8 Ballyhoo Party Boss Signature Combustion Gags (zero wire changes, 100% disjoint slots,
+    #     0 extra sprites, 0.0000% RM drift, visible in .fullBody, .bossBust, and .bossPortrait!)
+    v14bossgags.apply_v14_boss_gags(
+        root=root,
+        candidate_ab=candidate_ab,
+        face_vm=face_vm,
+        face_inst=face_inst,
+        cand_vm=cand_vm,
+        pose_value_ids=pose_value_ids,
+        ids=ids,
+        find_by_name=find_by_name,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
+
+    # 22. OPTIONAL PREVIEW-GATED Season 2 Concepts (STRICTLY default=False — NEVER ships in candidate.riv!)
+    if include_season2_concepts:
+        v14s2prev.apply_v14_season2_preview(
+            root=root,
+            candidate_ab=candidate_ab,
+            cand_vm=cand_vm,
+            cand_inst=cand_inst,
+            cand_rm_prop=cand_rm_prop,
+            ids=ids,
+            find_by_name=find_by_name,
+            make_transition=make_transition,
+            make_vm_cond=make_vm_cond,
+            add_double_track=add_double_track,
+            rewrite_anim_tracks=rewrite_anim_tracks,
+        )
+
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)
-    print(f"Compiled Broadsheet Paper-Marionette rig v10 Wave 2 ({paper_mode}, protos={include_wave2_protos}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
+    print(f"Compiled Broadsheet Paper-Marionette rig v14 ({paper_mode}, protos={include_wave2_protos}, s2_preview={include_season2_concepts}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":
@@ -4909,5 +4989,10 @@ if __name__ == "__main__":
     ap.add_argument("--paper-mode", choices=("subtle", "ransom"), default="subtle")
     ap.add_argument("--no-wave2-protos", dest="include_wave2_protos", action="store_false", default=True, help="Exclude promoted Wave 2B/2C items")
     ap.add_argument("--include-wave2-protos", dest="include_wave2_protos", action="store_true", help="Include promoted Wave 2B/2C items (default)")
+    ap.add_argument("--include-season2-concepts", action="store_true", default=False, help="Preview-only Season 2 heads & emotes (NEVER ship in candidate.riv!)")
     cli_args = ap.parse_args()
-    main(paper_mode=cli_args.paper_mode, include_wave2_protos=cli_args.include_wave2_protos)
+    main(
+        paper_mode=cli_args.paper_mode,
+        include_wave2_protos=cli_args.include_wave2_protos,
+        include_season2_concepts=cli_args.include_season2_concepts,
+    )

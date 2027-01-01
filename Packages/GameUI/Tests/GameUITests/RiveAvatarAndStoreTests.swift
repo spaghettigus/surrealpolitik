@@ -1078,4 +1078,38 @@ struct RiveAvatarAndStoreTests {
     #expect(PartyCrestAsset.asset(forPartyId: "unknown_future_party") == nil)
     #expect(PartyCrestAsset.image(forPartyId: "unknown_future_party") == nil)
   }
+
+  @Test(
+    "Reactive Broadsheet stagecraft activates podium paper-flutter & ink-puff bursts on convictionClash and pollSweep while keeping StageEffectsView backward-compatible"
+  )
+  func reactiveStagecraftPodiumPaperFlutterAndInkPuffs() {
+    let clashSpec = StageGagKind.convictionClash.podiumAccentSpec
+    #expect(clashSpec.hasPodiumReactiveBurst)
+    #expect(clashSpec.paperFlutterCount >= 4)
+    #expect(clashSpec.inkPuffCount >= 4)
+
+    let sweepSpec = StageGagKind.pollSweep.podiumAccentSpec
+    #expect(sweepSpec.hasPodiumReactiveBurst)
+    #expect(sweepSpec.paperFlutterCount > clashSpec.paperFlutterCount)
+    #expect(sweepSpec.inkPuffCount > clashSpec.inkPuffCount)
+
+    #expect(!StageGagKind.flipFlop.podiumAccentSpec.hasPodiumReactiveBurst)
+    #expect(!StageGagKind.authenticMirror.podiumAccentSpec.hasPodiumReactiveBurst)
+
+    // StageEffectsView remains backward-compatible (defaults reactionAccent to nil) and accepts reactive accents
+    let baselineEffects = StageEffectsView(
+      lightingId: StageCatalog.gildedFootlightsId,
+      spotlightSide: .balanced,
+      isDarkBackdrop: true
+    )
+    #expect(baselineEffects.reactionAccent == nil)
+
+    let clashEffects = StageEffectsView(
+      lightingId: StageCatalog.emeraldGaslightId,
+      spotlightSide: .leftWinner,
+      isDarkBackdrop: true,
+      reactionAccent: .convictionClash
+    )
+    #expect(clashEffects.reactionAccent == .convictionClash)
+  }
 }

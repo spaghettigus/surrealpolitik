@@ -599,7 +599,7 @@ def apply_v12_living_boss_wearables(
     add_double_track(a_act, fez_glint, 16, [(0, 0.55, "linear", None), (16, 1.22, "linear", None), (32, 0.55, "linear", None), (48, 0.55, "linear", None)], ids)
 
     # 11. Brass key lively pendulum + emerald & ward glints!
-    add_double_track(a_act, key_wrap_id, 15, [(0, 0.0, "cubic", (0.25, 0, 0.45, 1)), (12, 0.15, "cubic", (0.25, 0, 0.45, 1)), (36, -0.15, "cubic", (0.25, 0, 0.45, 1)), (48, 0.0, "linear", None)], ids)
+    add_double_track(a_act, key_wrap_id, 15, [(0, 0.0, "cubic", (0.25, 0, 0.45, 1)), (12, 0.22, "cubic", (0.25, 0, 0.45, 1)), (36, -0.22, "cubic", (0.25, 0, 0.45, 1)), (48, 0.0, "linear", None)], ids)
     add_double_track(a_act, key_g0, 18, [(0, 0.0, "linear", None), (12, 1.0, "linear", None), (26, 0.0, "linear", None), (48, 0.0, "linear", None)], ids)
     add_double_track(a_act, key_g1, 18, [(0, 0.0, "linear", None), (28, 1.0, "linear", None), (42, 0.0, "linear", None), (48, 0.0, "linear", None)], ids)
 

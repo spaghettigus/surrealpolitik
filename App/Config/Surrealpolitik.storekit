@@ -20,8 +20,8 @@
       "internalID" : "20270101",
       "localizations" : [
         {
-          "description" : "Opening Night gear, 2x EXP, and all 20 Paid stages.",
-          "displayName" : "Election Pass: Midnight Grand Opera",
+          "description" : "2x EXP, instant swag, 20 eternal Paid tiers.",
+          "displayName" : "Election Pass: Grand Opera",
           "locale" : "en_US"
         }
       ],
@@ -35,7 +35,7 @@
       "internalID" : "20270102",
       "localizations" : [
         {
-          "description" : "Instantly unlocks all 20 Season 1 stages.",
+          "description" : "Bribe the press: unlock all 20 S1 stages.",
           "displayName" : "Season 1 Pass Completion",
           "locale" : "en_US"
         }

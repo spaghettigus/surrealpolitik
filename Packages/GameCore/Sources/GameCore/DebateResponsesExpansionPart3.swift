@@ -1681,72 +1681,72 @@ extension DebateResponses {
       "scandal-clinic-privacy": [
         .radical: ResponseTiers(
           trueBeliever: [
-            "Lock every medical chart tight! Patients need healers, never gossip spies!",
-            "Jail any tabloid sleaze bribing orderlies for citizens' intimate health files!",
+            "Seize the scandal rags bribing orderlies! Healthcare is a right, never tabloid bait!",
+            "Burn the gossip press's bribe funds and lock every worker's medical chart tight!",
           ],
           pivot: [
-            "Guarantee ironclad clinic privacy so embarrassed workers never skip care!",
-            "Public health collapses the moment gossip rags peek inside doctor files!",
+            "Guarantee ironclad clinic privacy so terrified workers never dodge treatment!",
+            "Universal wards collapse the instant millionaire tabloids peek in doctor files!",
           ],
           betrayal: [
-            "My tabloid-editor pals are weeping as I seal every spicy clinic chart!",
-            "Forget juicy scoops! Medical dignity beats front-page whispers every time!",
+            "My muckraker buddies are sobbing as I padlock every spicy ward chart!",
+            "Forget front-page gossip! Patient dignity beats juicy whispers every day!",
           ]
         ),
         .liberal: ResponseTiers(
           trueBeliever: [
-            "Enact strict patient-privacy laws! Medical charts are sacred, never public!",
-            "Confidential clinics encourage early treatment and stop quiet epidemics!",
+            "Pass a strict Patient Secrecy Act and fine any editor caught bribing nurses!",
+            "Confidential public clinics beat silent epidemics better than moral panic ever will!",
           ],
           pivot: [
-            "Keep individual names sealed forever and publish only anonymous ward stats.",
-            "Fine bribed clerks heavily so every citizen visits city doctors safely.",
+            "Seal individual patient names by statute and release only anonymous ward counts.",
+            "Protect medical records under binding civil-rights law with real court penalties.",
           ],
           betrayal: [
-            "I promised wild press scoops, yet I drafted iron HIPAA-grade chart locks!",
-            "My noisy crowd yawns at my clean anonymized-epidemiology statute!",
+            "I promised wild tabloid scoops, yet I drafted a crisp Medical Secrecy Statute!",
+            "My noisy crowd yawns at my clean anonymized-epidemiology ordinance!",
           ]
         ),
         .moderate: ResponseTiers(
           trueBeliever: [
-            "Seal every private patient name while letting doctors track broad ward trends.",
-            "Protect honest clinic privacy with stiff fines for orderlies who sell charts.",
+            "Seal private names while letting city doctors publish anonymous outbreak tallies.",
+            "Fine bribed orderlies sharply without gagging reporters on real hospital graft.",
           ],
           pivot: [
-            "Keep intimate health files strictly between doctor and patient, zero exceptions.",
-            "Public safety needs anonymous counts, never humiliating parlor gossip.",
+            "Split the difference: lock personal charts, keep public-health totals open.",
+            "Guard patients from humiliation while letting watchdogs audit clinic budgets.",
           ],
           betrayal: [
-            "Both muckrakers and secrecy hawks sigh at my anonymous-stats split!",
-            "My crowd wanted drama, and I gave them clean clinical bookkeeping!",
+            "Both gossip hawks and secrecy purists sigh at my anonymous-tallies truce!",
+            "My crowd wanted fireworks, and I handed them clean clinical bookkeeping!",
           ]
         ),
         .conservative: ResponseTiers(
           trueBeliever: [
-            "Personal medical privacy is a core liberty! Keep nosy reporters out of wards!",
-            "Prosecute bribery of hospital staff cleanly under existing theft statutes!",
+            "Let private hospitals enforce contract secrecy and jail bribers for plain theft!",
+            "Skip new health-privacy bureaus! Existing property and contract laws already work!",
           ],
           pivot: [
-            "Private clinics already guard client charts well without bloated state boards.",
-            "Defend doctor-patient confidentiality while avoiding vague speech bans.",
+            "Private clinics guard paying clients fiercely without meddling city chart boards.",
+            "Prosecute orderly bribery under theft law and leave honest physicians alone.",
           ],
           betrayal: [
-            "My gossip-column donors are fuming as I padlock embarrassing clinic logs!",
-            "I chuckled at clinic rumors yesterday, yet today I jail chart-leakers!",
+            "My gossip-column donors are furious as I lock up every spicy clinic ledger!",
+            "I chuckled at clinic rumors yesterday, yet today I jail chart-leakers for theft!",
           ]
         ),
         .reactionary: ResponseTiers(
           trueBeliever: [
-            "Post public health ledgers on the courthouse door! Shame cures wicked habits!",
-            "Only guilty libertines fear open clinic rolls! Transparency enforces virtue!",
+            "Nail the parlor-ailment ledger to the courthouse door! Public shame cures vice!",
+            "Only guilty libertines beg for sealed charts! Post every name at high noon!",
           ],
           pivot: [
-            "Grant city moral wardens access to parlor-ailment logs to protect order.",
-            "Private embarrassment must yield to stern civic surveillance of vice.",
+            "Hand city moral wardens full ward rolls so wicked habits cannot hide behind ink.",
+            "Private embarrassment bows to stern civic policing of unseemly parlor conduct.",
           ],
           betrayal: [
-            "My privacy-loving base is horrified as I nail clinic charts to courthouse oak!",
-            "I ditched doctor confidentiality to cheer public shaming of patients!",
+            "My privacy-loving base is fainting as I nail clinic charts to courthouse oak!",
+            "I ditched doctor secrecy to roar for public shaming of every blushing patient!",
           ]
         ),
       ],

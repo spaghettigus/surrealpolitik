@@ -451,7 +451,7 @@ public final class PassViewModel {
     await executePurchase(
       productId: season.passProductId,
       appAccountToken: appAccountToken,
-      successNotice: "Election Pass unlocked! Your Opening Night Package is ready in Wardrobe."
+      successNotice: "Election Pass stamped! Your Opening Night regalia is waiting in Wardrobe."
     )
   }
 
@@ -472,7 +472,7 @@ public final class PassViewModel {
     await executePurchase(
       productId: season.completionProductId,
       appAccountToken: appAccountToken,
-      successNotice: "Pass Completion unlocked! All 20 stages and Midnight Grand Opera are yours."
+      successNotice: "Backroom deal sealed! All 20 stages and Midnight Grand Opera are yours."
     )
   }
 

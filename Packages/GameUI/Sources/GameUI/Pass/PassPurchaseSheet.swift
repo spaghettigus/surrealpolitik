@@ -53,7 +53,7 @@ public struct PassPurchaseSheet: View {
             .accessibilityAddTraits(.isHeader)
 
           Text(
-            "One-time non-consumable · Never expires once purchased · Cosmetic only: never affects competitive Rating."
+            "One-time non-consumable · Never expires · Strictly cosmetic vanity: zero Rating bribery allowed."
           )
           .font(theme.typography.caption)
           .foregroundStyle(theme.palette.inkSecondary)
@@ -206,7 +206,7 @@ public struct PassPurchaseSheet: View {
 
         if entitlement.ownsPass {
           Text(
-            "Opening Night unlocked · 2× Pass EXP active across all \(season.maxLevel) Dual-Track stages · Never expires."
+            "Opening Night looted · 2× Pass EXP greased across all \(season.maxLevel) stages · Never expires."
           )
           .font(theme.typography.caption)
           .foregroundStyle(theme.palette.inkSecondary)
@@ -214,15 +214,15 @@ public struct PassPurchaseSheet: View {
         } else {
           let instantCount = PassViewModel.instantPackageRewards(for: season.id).count
           bulletRow(
-            "Instant Opening Night Package (\(instantCount) wearables & emotes immediately)")
+            "Opening Night Swag (\(instantCount) unhinged wearables & emotes, zero campaigning)")
           bulletRow(
-            "2× Pass EXP (+\(season.passPointsPerMatch) EXP/debate, +\(season.dailyFirstMatchPassBonus) Morning Edition daily bonus, plus rematch series bonuses)"
+            "2× Pass EXP (+\(season.passPointsPerMatch)/debate, +\(season.dailyFirstMatchPassBonus) Morning Edition, plus rematch kickbacks)"
           )
           bulletRow(
-            "All \(season.maxLevel) Dual-Track stages culminating in Midnight Grand Opera & Gilded Footlights"
+            "All \(season.maxLevel) Dual-Track stages up to Midnight Grand Opera & Gilded Footlights"
           )
           bulletRow(
-            "Never expires: keep earning & claiming Free + Paid stages even after Season 1 closes"
+            "Never expires: keep hoarding Free + Paid swag long after Season 1 collapses"
           )
 
           Button {
@@ -276,7 +276,7 @@ public struct PassPurchaseSheet: View {
           .foregroundStyle(theme.palette.inkSecondary)
 
           Text(
-            "Skip the full \(season.maxLevel)-stage climb · Support the developer. Every stage is earnable just by playing."
+            "Bribe the printing press to skip all \(season.maxLevel) stages and fund the studio. Every item is earnable by debating."
           )
           .font(theme.typography.caption)
           .foregroundStyle(theme.palette.inkSecondary)

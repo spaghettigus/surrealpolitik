@@ -594,72 +594,72 @@ extension DebateResponses {
       "pillow-talk-subpoena": [
         .radical: ResponseTiers(
           trueBeliever: [
-            "Subpoena every cabinet flame! Expose every corrupt whisper in open court!",
-            "No cozy romance shield for thieving ministers! Spill the pillow secrets!",
+            "Zero velvet immunity for crooked ministers! Drag every bribed confidant to court!",
+            "If oligarchs brag about looting the vault in bed, print the transcript at dawn!",
           ],
           pivot: [
-            "Force testimony on stolen treasury gold while keeping pure romance private.",
-            "When millionaires brag about bribes in bed, prosecutors get the transcript!",
+            "Force testimony on stolen treasury gold while leaving ordinary lovers alone.",
+            "Subpoena the bribe ledgers AND whichever paramour signed the yacht deed!",
           ],
           betrayal: [
-            "My chatty cabinet buddies are trembling as I subpoena their flames!",
-            "Forget bedroom discretion! Drag every velvet whisper before the jury!",
+            "My chatty cabinet buddies are sweating through their silk as I subpoena everyone!",
+            "Forget bedroom discretion! Drag every gilded whisper straight before the jury!",
           ]
         ),
         .liberal: ResponseTiers(
           trueBeliever: [
-            "Guard private intimacy! Require real financial proof, not pillow gossip!",
-            "Courts should audit bank ledgers, never turn romantic partners into spies!",
+            "Due process bars bedroom fishing trips! Subpoena bank ledgers, not lovers!",
+            "Courts must prove graft with real audits, never coerced parlor gossip!",
           ],
           pivot: [
-            "Allow subpoenas only with a judge's narrow writ tied to felony evidence.",
-            "Extend clean confidentiality rules so prosecutors stick to real records.",
+            "Allow subpoenas only with a judge's narrow writ tied to concrete felony proof.",
+            "Protect civil intimacy so prosecutors chase money trails instead of romance.",
           ],
           betrayal: [
-            "I promised spicy hearings, yet here I am defending evidentiary privilege!",
-            "My radicals sigh as I lecture the chamber on narrow judicial writs!",
+            "I promised spicy hearings, yet here I am lecturing the chamber on due process!",
+            "My radicals groan as I demand a narrow judicial warrant for pillow whispers!",
           ]
         ),
         .moderate: ResponseTiers(
           trueBeliever: [
-            "Keep romance private unless hard ledger proof shows a joint conspiracy.",
-            "Protect honest sweethearts while letting judges subpoena paid accomplices.",
+            "Hear spicy testimony privately in chambers and admit only cold bribery facts.",
+            "Shield innocent sweethearts while letting judges subpoena paid accomplices.",
           ],
           pivot: [
-            "Seal private gossip in chambers and admit only direct bribery facts.",
-            "Balance clean courts and human privacy with strict judicial screening.",
+            "Keep romance out of the press unless a ledger proves a joint conspiracy.",
+            "Let a bipartisan bench screen every whisper before a single blush hits print.",
           ],
           betrayal: [
-            "Both prosecutors and romantics glare at my sealed-chambers compromise!",
-            "My loud base wanted drama, not calm rules of courtroom evidence!",
+            "Both muckrakers and romantics hiss at my sealed-chambers evidence filter!",
+            "My loud base wanted blood, and I handed them a calm courtroom screen!",
           ]
         ),
         .conservative: ResponseTiers(
           trueBeliever: [
-            "Sacred household privacy stops at the bedroom door! No pillow subpoenas!",
-            "Overzealous courts turning sweethearts into informants destroy civic trust!",
+            "Sacred household walls stop prosecutors cold! Keep state snoops out of homes!",
+            "Turning domestic partners into state informers rots the bedrock of family order!",
           ],
           pivot: [
-            "Uphold traditional spousal privilege and block fishing-expedition writs.",
-            "Prove corruption with paper trails instead of interrogating parlors.",
+            "Uphold ancient domestic privilege and ban sweeping courtroom parlor raids.",
+            "Prove graft on paper like gentlemen instead of grilling private households.",
           ],
           betrayal: [
-            "My anti-graft voters are fuming while I shield cabinet pillow-talk!",
-            "I demanded ruthless trials all week, now I slam the bedroom courtroom shut!",
+            "My anti-graft hawks are choking while I slam the bedroom courtroom door shut!",
+            "I demanded ruthless trials all week, now I shield every parlor whisper!",
           ]
         ),
         .reactionary: ResponseTiers(
           trueBeliever: [
-            "Haul every scandalous paramour before the tribunal! Traitors get no shield!",
-            "Only lawful wedded vows earn privilege; illicit flames sing to the judge!",
+            "Haul every illicit paramour before the Star Chamber! Sinners get zero privilege!",
+            "Only wedded noble vows earn legal shield; secret flames sing or face the cells!",
           ],
           pivot: [
-            "Strip legal protection from secret affairs and root out decadent ministers.",
-            "Iron justice cares nothing for blushing parlor whispers of the guilty.",
+            "Strip privacy rights from unlawful affairs and purge decadent cabinet rot.",
+            "Iron tribunals care nothing for blushing whispers when state loyalty is at stake.",
           ],
           betrayal: [
-            "My bohemian allies are horrified as I drag paramours to the stand!",
-            "I tossed away modern privacy to roar for stern courtroom tribunals!",
+            "My bohemian allies are fainting as I drag every paramour to the tribunal!",
+            "I burned my civil-rights pamphlet to cheer Star Chamber interrogation!",
           ]
         ),
       ],
@@ -738,72 +738,72 @@ extension DebateResponses {
       "blindfold-ballot-booth": [
         .radical: ResponseTiers(
           trueBeliever: [
-            "Ditch the satin blindfolds! Voters should see crystal clear when firing bosses!",
-            "Blindfolded ballots are a crooked trick so workers mark the wrong box!",
+            "Rip off the boss-rigged blindfolds! Workers need floodlights to evict crooks!",
+            "Blindfold voting is a Tammany scam so renters accidentally endorse landlords!",
           ],
           pivot: [
-            "Spend velvet-curtain cash on bright lamps and free transit to the polls!",
-            "Keep booths secret with sturdy screens, never silly silk blindfolds!",
+            "Junk the velvet gimmicks and fund automatic registration plus free poll trams!",
+            "Real secrecy uses solid booths and sunlit ballots, never aristocratic props!",
           ],
           betrayal: [
-            "My theater-loving pals are gasping as I rip up their satin blindfolds!",
-            "Forget theatrical ballot mystery! Shine a searchlight on every voting slate!",
+            "My theatrical caucus is gasping as I shred their satin ballot blindfolds!",
+            "Forget operatic mystery! Aim a factory searchlight straight at every ballot!",
           ]
         ),
         .liberal: ResponseTiers(
           trueBeliever: [
-            "Secret ballots need private curtains and readable print, never blindfolds!",
-            "Guarantee accessible, well-lit booths so every citizen votes with clarity!",
+            "Mandate bright accessible booths and large-print ballots, never silk blindfolds!",
+            "Voting rights mean clear visibility, strict curtains, and audited paper trails!",
           ],
           pivot: [
-            "Skip novelty satin masks and upgrade simple steel privacy screens instead.",
-            "True ballot modesty comes from clean ink and locked drop boxes.",
+            "Scrap novelty blindfolds and install standardized steel privacy shields.",
+            "Guarantee clean ink, quiet curtains, and bilingual instructions at every ward.",
           ],
           betrayal: [
-            "I promised theatrical reform, yet I pitched standard reading lamps!",
-            "My flamboyant crew sighs at my sensible voting-booth lighting code!",
+            "I promised wild carnival polls, yet I drafted a crisp booth-lighting code!",
+            "My flamboyant crew groans at my sensible civic-accessibility checklist!",
           ]
         ),
         .moderate: ResponseTiers(
           trueBeliever: [
-            "Keep sturdy cloth curtains standard and skip mandatory silk blindfolds.",
-            "Let theatrical voters bring their own flair; keep official booths plain.",
+            "Keep ordinary cloth curtains mandatory and let eccentric voters bring eye-masks.",
+            "Split the difference: plain wooden booths standard, zero tax dime on satin.",
           ],
           pivot: [
-            "Save the satin budget and simply reinforce the wooden curtain rods.",
-            "Plain privacy booths work fine without turning election day into parlor games.",
+            "Let each precinct board pick its curtain fabric while barring forced blindfolds.",
+            "Skip the satin theater and spend half the budget greasing sticky curtain rods.",
           ],
           betrayal: [
-            "Both drama lovers and purists yawn at my sturdy-curtain-rod speech!",
-            "My crowd wanted spectacle, and I delivered sensible brass polling rods!",
+            "Both rebels and purists yawn at my sturdy brass curtain-rod compromise!",
+            "My crowd wanted fireworks, and I delivered sensible precinct draperies!",
           ]
         ),
         .conservative: ResponseTiers(
           trueBeliever: [
-            "Satin blindfolds waste tax coin and invite spoiled ballots! Keep voting sober!",
-            "Elections are solemn civic duty, not a masked midnight masquerade!",
+            "Taxpayer satin blindfolds are fiscal lunacy! Enforce sober paper rolls instead!",
+            "Cut frivolous booth theatrics and keep voting strictly verified and orderly!",
           ],
           pivot: [
-            "Use proven paper curtains and strict voter rolls instead of velvet gimmicks.",
-            "Reject frivolous booth props and keep polling stations brisk and orderly.",
+            "Preserve solemn paper booths and tight precinct rolls without velvet bloat.",
+            "Stop spending public coin on cabaret props inside serious polling halls.",
           ],
           betrayal: [
-            "My eccentric club friends are booing as I cancel their satin booths!",
-            "I cheered masked cabarets all week, yet today I demand sober curtains!",
+            "My masquerade-club donors are booing as I outlaw their velvet voting masks!",
+            "I cheered masked balls all week, yet today I demand bone-dry paper booths!",
           ]
         ),
         .reactionary: ResponseTiers(
           trueBeliever: [
-            "Blindfold the impulsive rabble? Better yet, keep ballots for wise elders!",
-            "If we must endure mass voting, heavy silk blindfolds preserve mystery!",
+            "Blindfold the impulsive mob! Better yet, let only landed elders see the slate!",
+            "Wrap common voting in thick silk and mystery so riffraff stop reading closely!",
           ],
           pivot: [
-            "Impose solemn ceremonial blindfolds and oaths to awe common voters.",
-            "Wrap the polling ritual in velvet grandeur so commoners show reverence.",
+            "Require blindfolded oaths of deference so mass ballots stay duly reverent.",
+            "Only property peers deserve clear ink; the noisy rabble can vote by feel!",
           ],
           betrayal: [
-            "My transparent-voting base is horrified as I champion blindfolded booths!",
-            "I tossed aside plain democracy to cheer velvet voting rituals!",
+            "My transparent-voting crowd is shrieking as I cheer blindfolded ballot boxes!",
+            "I torched plain democracy to applaud velvet-masked aristocratic elections!",
           ]
         ),
       ],
@@ -1098,72 +1098,72 @@ extension DebateResponses {
       "bedpost-notary-stamp": [
         .radical: ResponseTiers(
           trueBeliever: [
-            "Kick state notaries out of every bedroom! People don't need stamps to love!",
-            "Burn the midnight permit books! Bureaucrats have zero business by bedposts!",
+            "Hurl the state notary out the bedroom window! Free people need zero wax seals!",
+            "Burn the midnight permit books! Smash every boss and clerk policing affection!",
           ],
           pivot: [
-            "Abolish snooping parlor permits and spend clerk pay on public clinics.",
-            "Free adults make their own midnight pacts without a wax-seal witness.",
+            "Abolish snooping parlor clerks and pour their salaries into tenant clinics.",
+            "Consenting adults make midnight pacts without a state bureaucrat taking notes.",
           ],
           betrayal: [
-            "My red-tape allies are gasping as I toss the notary desk out the window!",
-            "Forget state paperwork! Let citizens whisper past ten un-notarized!",
+            "My red-tape pals are choking as I hurl the notary desk down three flights!",
+            "Forget state ledgers! Let citizens whisper past ten gloriously un-notarized!",
           ]
         ),
         .liberal: ResponseTiers(
           trueBeliever: [
-            "Keep courts strictly in courthouses! Private parlor life needs zero seals!",
-            "Personal liberty ends where a notary starts peering over the bedpost!",
+            "Strike down bedroom notaries under constitutional privacy! Courts stay in court!",
+            "Civil liberty ends the second a salaried clerk leans over a citizen's bedpost!",
           ],
           pivot: [
-            "Require notary stamps only for real property deeds, never parlor visits.",
-            "Slash absurd midnight paperwork and modernize voluntary civil filings.",
+            "Restrict notary seals strictly to real estate deeds and civil court filings.",
+            "Enact a Privacy Charter banning municipal clerks from private residences.",
           ],
           betrayal: [
-            "I promised a fiery rebellion, yet I offered modern civil-deed reform!",
-            "My wild base yawns at my clean distinction between deeds and dates!",
+            "I promised a fiery uprising, yet I drafted a neat Civil-Deed Privacy Charter!",
+            "My wild base yawns at my clean boundary between property deeds and dates!",
           ]
         ),
         .moderate: ResponseTiers(
           trueBeliever: [
-            "Notarize big business contracts by day, leave midnight parlors alone.",
-            "No clerks in bedrooms; keep stamps for mortgages and wills like normal.",
+            "Offer voluntary daytime notaries for odd pacts, zero forced midnight stamps.",
+            "Keep wax seals for mortgages and wills; leave twilight parlors peacefully alone.",
           ],
           pivot: [
-            "Offer optional voluntary notaries for eccentric contracts, never forced.",
-            "Use common sense: daylight deeds get wax seals, twilight stays private.",
+            "Cap notary hours at 6 PM sharp so both commerce and romance get breathing room.",
+            "No clerks in bedrooms, just standard daylight registries for written deals.",
           ],
           betrayal: [
-            "Both rebels and clerks groan at my daylight-only notary compromise!",
-            "My zealous crowd wanted sparks, not sensible business-hours paperwork!",
+            "Both libertines and clerks groan at my 6 PM business-hours notary truce!",
+            "My loud base wanted chaos, and I handed them a sensible office schedule!",
           ]
         ),
         .conservative: ResponseTiers(
           trueBeliever: [
-            "Big government crawling into private homes with notary ink is tyranny!",
-            "Cut bloated clerk payrolls and keep the state miles away from bedposts!",
+            "Private property is a man's castle! Slash bloated midnight clerk payrolls now!",
+            "Big government creeping past the porch with notary ink is peak tax waste!",
           ],
           pivot: [
-            "Private agreements need no meddling officials hovering after sundown.",
-            "Shrink the bureaucracy instead of inventing absurd midnight stamp fees.",
+            "Trust family conscience and church pews instead of hiring salaried bedpost clerks.",
+            "Shrink city hall payrolls rather than inventing intrusive midnight stamp fees.",
           ],
           betrayal: [
-            "My rule-loving base is shocked as I slash midnight notary jobs!",
-            "I championed iron oversight all week, now I chase clerks off the porch!",
+            "My law-and-order caucus is fainting as I fire every midnight notary clerk!",
+            "I championed iron oversight all week, now I chase city clerks off the porch!",
           ]
         ),
         .reactionary: ResponseTiers(
           trueBeliever: [
-            "Stamp EVERY midnight pact in hot red wax! Unregistered passion breeds chaos!",
-            "Station sworn royal notaries on every stairwell to witness parlor vows!",
+            "Stamp EVERY midnight pact in scalding red wax! Unregistered passion breeds rot!",
+            "Station sworn royal notaries on every landing to log every whisper after ten!",
           ],
           pivot: [
-            "Require official civic witnesses for all late-night parlor promises.",
-            "Strict ledger supervision keeps society orderly after the curfew bell.",
+            "Require crowned moral witnesses on all late-night parlor vows without appeal.",
+            "Strict ledger surveillance keeps the populace obedient past the curfew bell.",
           ],
           betrayal: [
-            "My free-spirit crowd is horrified as I put wax-seal clerks by bedposts!",
-            "I threw away bedroom privacy to expand midnight notary patrols!",
+            "My free-spirit crowd is shrieking as I station wax-seal clerks by bedposts!",
+            "I torched household privacy to double midnight moral-notary patrols!",
           ]
         ),
       ],

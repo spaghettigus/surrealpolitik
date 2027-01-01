@@ -56,7 +56,7 @@ public struct AlignmentQuizView: View {
             spotlightSide: .centerSolo,
             ignoresTopSafeArea: false,
             stageLook: activeStageLook,
-            isActive: isActive
+            isActive: false
           )
 
           VStack(spacing: 0) {

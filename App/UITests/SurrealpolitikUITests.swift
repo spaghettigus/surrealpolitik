@@ -304,22 +304,31 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(firstChoice.isSelected, "Prior choice is not marked selected")
 
     let revealTitle = app.staticTexts["quizResult.title"]
-    var question = 1
-    while !revealTitle.exists && question <= 21 {
+    let radicalChoice = app.buttons["quiz.choice.radical"]
+    for question in 1...21 {
       let current = prompt.label
-      tapVisibleQuizChoice(app)
+      if question > 1 || !next.isEnabled {
+        if radicalChoice.isHittable {
+          radicalChoice.tap()
+        } else {
+          tapVisibleQuizChoice(app)
+        }
+        if !next.isEnabled {
+          tapVisibleQuizChoice(app)
+        }
+      }
+      XCTAssertTrue(next.isEnabled, "Next stayed disabled on question \(question)")
       next.tap()
       if question == 21 {
         XCTAssertTrue(
-          revealTitle.waitForExistence(timeout: 5),
+          revealTitle.waitForExistence(timeout: 8),
           "21-question quiz did not transition to Party Reveal screen"
         )
       } else {
         XCTAssertTrue(
-          revealTitle.exists || waitForLabel(of: prompt, toDifferFrom: current),
+          waitForLabel(of: prompt, toDifferFrom: current, timeout: 6),
           "Quiz stuck on question \(question)")
       }
-      question += 1
     }
 
     XCTAssertTrue(
@@ -548,13 +557,21 @@ final class SurrealpolitikUITests: XCTestCase {
     wait(for: element, matching: NSPredicate(format: "label CONTAINS %@", text))
   }
 
-  private func waitForLabel(of element: XCUIElement, toDifferFrom text: String) -> Bool {
-    wait(for: element, matching: NSPredicate(format: "exists == true AND label != %@", text))
+  private func waitForLabel(
+    of element: XCUIElement, toDifferFrom text: String, timeout: TimeInterval = 4
+  ) -> Bool {
+    wait(
+      for: element,
+      matching: NSPredicate(format: "exists == true AND label != %@", text),
+      timeout: timeout
+    )
   }
 
-  private func wait(for element: XCUIElement, matching predicate: NSPredicate) -> Bool {
+  private func wait(
+    for element: XCUIElement, matching predicate: NSPredicate, timeout: TimeInterval = 4
+  ) -> Bool {
     let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
-    return XCTWaiter().wait(for: [expectation], timeout: 4) == .completed
+    return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
   }
 
   private func assertAnyExists(

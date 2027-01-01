@@ -219,7 +219,9 @@ public struct StageEffectsView: View {
   public var body: some View {
     Group {
       if isAnimatedLighting && !reduceMotion && isActive && scenePhase == .active {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+        // Use a periodic 15 Hz cadence rather than `.animation` so gentle ambient flicker and
+        // bobbing ornaments use half the CPU/battery and never starve UI accessibility quiescence.
+        TimelineView(.periodic(from: .now, by: 1.0 / 15.0)) { context in
           Canvas { ctx, size in
             let t = context.date.timeIntervalSinceReferenceDate
             drawLighting(in: &ctx, size: size, phase: t)

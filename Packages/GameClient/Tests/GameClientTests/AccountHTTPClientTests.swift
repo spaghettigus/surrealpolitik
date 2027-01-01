@@ -361,6 +361,50 @@ struct AccountHTTPClientTests {
       #expect(await tokenStore.loadToken() == "debug-token-1")
     }
   #endif
+
+  @Test(
+    "claimPassRewards posts to /v1/passes/:seasonId/claim and decodes claimed levels + itemMastery")
+  func claimPassRewardsAndMastery() async throws {
+    let tokenStore = InMemoryTokenStore(initialToken: "pass-token")
+    let transport = MockHTTPTransport { request in
+      #expect(request.httpMethod == "POST")
+      #expect(request.url?.path == "/v1/passes/2027-s1/claim")
+      #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer pass-token")
+      let req = try WireJSON.makeDecoder().decode(
+        ClaimPassRewardsRequest.self, from: try #require(request.httpBody))
+      #expect(req.track == .free)
+      #expect(req.level == 1)
+      #expect(!req.claimAll)
+      let response = PassStatusResponse(
+        activeSeasonId: PassCatalog.season1Id,
+        selectedActivePassId: PassCatalog.season1Id,
+        purchasesEnabled: true,
+        entitlements: [
+          WirePassEntitlement(
+            seasonId: PassCatalog.season1Id,
+            ownsPass: false,
+            ownsCompletion: false,
+            earnedPoints: 250,
+            claimedFreeLevels: [1],
+            dailyBonusClaimedToday: true
+          )
+        ],
+        itemMastery: ["hat:press_fedora": 4]
+      )
+      return HTTPResponse(statusCode: 200, body: try WireJSON.makeEncoder().encode(response))
+    }
+
+    let client = AccountHTTPClient(
+      baseURL: try #require(URL(string: "https://api.example.com")),
+      transport: transport,
+      tokenStore: tokenStore
+    )
+    let status = try await client.claimPassRewards(
+      seasonId: PassCatalog.season1Id, track: .free, level: 1)
+    #expect(status.entitlements[PassCatalog.season1Id]?.claimedFreeLevels == [1])
+    #expect(status.entitlements[PassCatalog.season1Id]?.dailyBonusClaimedToday == true)
+    #expect(status.itemMastery["hat:press_fedora"] == 4)
+  }
 }
 
 private struct MockHTTPTransport: HTTPTransport {

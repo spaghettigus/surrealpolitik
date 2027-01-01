@@ -1,3 +1,18 @@
+/// Parametric 1920s marionette body silhouettes (all 3 free forever; driven live on `CandidateVM.bodyBuild`).
+public enum CandidateBodyBuild: String, CaseIterable, Codable, Hashable, Sendable {
+  case lanky
+  case classic
+  case stout
+
+  public var displayName: String {
+    switch self {
+    case .lanky: "Lanky"
+    case .classic: "Classic"
+    case .stout: "Stout"
+    }
+  }
+}
+
 /// Curated archival silk accent palette (all 6 free forever).
 public enum AccessoryPalette: String, CaseIterable, Codable, Hashable, Sendable {
   case vermilion
@@ -253,7 +268,7 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
   public static let humanMayor: CandidateLook = {
     var look = CandidateLook(
       head: "human",
-      arms: "claws",
+      arms: "white_gloves",
       legs: "spats",
       body: "vulture_ruff",
       outfit: "velvet_cape",
@@ -261,7 +276,8 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
       hat: "top_hat",
       glasses: "none",
       lapel: "carnation",
-      silkColor: AccessoryPalette.vermilion.rawValue
+      silkColor: AccessoryPalette.vermilion.rawValue,
+      bodyBuild: CandidateBodyBuild.classic.rawValue
     )
     look.setValue("human_ears", for: .ears)
     look.setValue("tammany_schemer", for: .eyes)
@@ -281,7 +297,8 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
       hat: "bowler",
       glasses: "none",
       lapel: "carnation",
-      silkColor: AccessoryPalette.gold.rawValue
+      silkColor: AccessoryPalette.gold.rawValue,
+      bodyBuild: CandidateBodyBuild.stout.rawValue
     )
     look.setValue("bear_ears", for: .ears)
     look.setValue("vanity_heavy", for: .eyes)
@@ -293,7 +310,7 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
   public static let donkeyFirebrand: CandidateLook = {
     var look = CandidateLook(
       head: "equine",
-      arms: "claws",
+      arms: "white_gloves",
       legs: "spats",
       body: "boar_ruff",
       outfit: "morning_coat",
@@ -301,7 +318,8 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
       hat: "homburg",
       glasses: "none",
       lapel: "none",
-      silkColor: AccessoryPalette.cobalt.rawValue
+      silkColor: AccessoryPalette.cobalt.rawValue,
+      bodyBuild: CandidateBodyBuild.lanky.rawValue
     )
     look.setValue("donkey_ears", for: .ears)
     look.setValue("fleischer_pie", for: .eyes)
@@ -313,22 +331,21 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
   public static let horseAristocrat: CandidateLook = {
     var look = CandidateLook(
       head: "equine",
-      arms: "mechanical",
+      arms: "white_gloves",
       legs: "spats",
       body: "octopus_ruff",
       outfit: "opera_tux",
-      hair: "slicked_part",
+      hair: "none",
       hat: "top_hat",
       glasses: "none",
       lapel: "carnation",
-      silkColor: AccessoryPalette.gold.rawValue
+      silkColor: AccessoryPalette.gold.rawValue,
+      bodyBuild: CandidateBodyBuild.lanky.rawValue
     )
     look.setValue("donkey_ears", for: .ears)
     look.setValue("vanity_heavy", for: .eyes)
     look.setValue("equine_nostrils", for: .nose)
     look.setValue("gold_smirk", for: .mouth)
-    look.setTintRGB(0x8A5B40, for: .head)
-    look.setShadingTintRGB(TintGamut.harmonizedShadingRGB(forBaseRGB: 0x8A5B40), for: .head)
     return look
   }()
 
@@ -350,9 +367,12 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
       id: "octopus_diva", displayName: "Octopus Baron", look: .octopusDiva),
   ]
 
-  /// Generates a chaotic, 100%-owned surrealist mix using only items owned under `entitlements`.
+  /// Generates a chaotic, 100%-owned surrealist mix using only items owned under `entitlements`
+  /// and ink varieties mastered under `mastery` so the returned look is always immediately valid
+  /// for online play even at 0 debates.
   public static func unhingedRandom<R: RandomNumberGenerator>(
     entitlements: [String: PassEntitlement] = [:],
+    mastery: [String: Int] = [:],
     using rng: inout R
   ) -> CandidateLook {
     func pickOwned(for slot: CandidatePartSlot) -> String {
@@ -364,6 +384,8 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     }
 
     let headId = pickOwned(for: .head)
+    let allBuilds = CandidateBodyBuild.allCases
+    let pickedBuild = allBuilds[Int.random(in: 0..<allBuilds.count, using: &rng)].rawValue
     var look = CandidateLook(
       head: headId,
       arms: pickOwned(for: .arms),
@@ -374,25 +396,43 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
       hat: pickOwned(for: .hat),
       glasses: pickOwned(for: .glasses),
       lapel: pickOwned(for: .lapel),
-      silkColor: Self.silkColors[Int.random(in: 0..<Self.silkColors.count, using: &rng)]
+      silkColor: Self.silkColors[Int.random(in: 0..<Self.silkColors.count, using: &rng)],
+      bodyBuild: pickedBuild
     )
     look.setValue(pickOwned(for: .ears), for: .ears)
     look.setValue(pickOwned(for: .eyes), for: .eyes)
     look.setValue(pickOwned(for: .nose), for: .nose)
     look.setValue(pickOwned(for: .mouth), for: .mouth)
 
-    // Add 1–2 playful archival custom ink dyes so Unhinged Randomize feels surreal yet painted!
+    // Apply only Printing Press mastered inks (Artist Original at 0 debates; unlocked Varieties and
+    // full custom archival swatches as the player racks up debates on each piece).
     let swatches = CandidateColorSwatch.curatedSwatches
-    if !swatches.isEmpty {
-      let headSwatch = swatches[Int.random(in: 0..<swatches.count, using: &rng)]
-      look.setTintRGB(headSwatch.rgb, for: .head)
-      if Int.random(in: 0...1, using: &rng) == 1 {
-        let noseSwatch = swatches[Int.random(in: 0..<swatches.count, using: &rng)]
-        look.setTintRGB(noseSwatch.rgb, for: .nose)
-      }
-      if Int.random(in: 0...1, using: &rng) == 1 {
-        let shadeSwatch = swatches[Int.random(in: 0..<swatches.count, using: &rng)]
-        look.setShadingTintRGB(shadeSwatch.rgb, for: .head)
+    for slot: CandidatePartSlot in [.head, .nose] {
+      let itemId = look.value(for: slot)
+      let key = ObjectMasteryEngine.wearableKey(slot: slot, itemId: itemId)
+      let debates = mastery[key] ?? 0
+      if ObjectMasteryEngine.isCustomInkUnlocked(debates: debates), !swatches.isEmpty {
+        let swatch = swatches[Int.random(in: 0..<swatches.count, using: &rng)]
+        look.setTintRGB(swatch.rgb, for: slot)
+        if slot == .head, Int.random(in: 0...1, using: &rng) == 1 {
+          let shade = swatches[Int.random(in: 0..<swatches.count, using: &rng)]
+          look.setShadingTintRGB(shade.rgb, for: .head)
+        }
+      } else {
+        let presets = CosmeticCatalog.defaultPalettes(
+          for: slot,
+          itemId: itemId,
+          headId: look.head,
+          headCustomRGB: look.tintRGB(for: .head)
+        )
+        let unlocked = presets.enumerated().filter { index, _ in
+          ObjectMasteryEngine.isPresetUnlocked(presetIndex: index, debates: debates)
+        }.map(\.element)
+        if !unlocked.isEmpty {
+          let chosen = unlocked[Int.random(in: 0..<unlocked.count, using: &rng)]
+          look.setTintRGB(chosen.primaryRGB, for: slot)
+          look.setShadingTintRGB(chosen.shadingRGB, for: slot)
+        }
       }
     }
     return look
@@ -404,11 +444,14 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
   public var emotes: [String: String]
   /// Default archival silk accent used by silk ties/hatbands when a slot uses its original palette.
   public var silkColor: String
+  /// Parametric puppet silhouette (`"lanky"`, `"classic"`, or `"stout"`). Defaults to `"classic"`.
+  public var bodyBuild: String
 
   public init(
     parts: [String: CandidatePartSelection],
     emotes: [String: String] = [:],
-    silkColor: String = AccessoryPalette.vermilion.rawValue
+    silkColor: String = AccessoryPalette.vermilion.rawValue,
+    bodyBuild: String = CandidateBodyBuild.classic.rawValue
   ) {
     self.parts = parts
     var resolvedEmotes = emotes
@@ -417,6 +460,7 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     }
     self.emotes = resolvedEmotes
     self.silkColor = silkColor
+    self.bodyBuild = bodyBuild
   }
 
   public init(
@@ -433,7 +477,8 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     slotColors: [CandidatePartSlot: Int] = [:],
     celebration: String = CandidateEmoteSlot.celebration.defaultEmoteId,
     reaction: String = CandidateEmoteSlot.reaction.defaultEmoteId,
-    dance: String = CandidateEmoteSlot.dance.defaultEmoteId
+    dance: String = CandidateEmoteSlot.dance.defaultEmoteId,
+    bodyBuild: String = CandidateBodyBuild.classic.rawValue
   ) {
     let rawItems: [(CandidatePartSlot, String)] = [
       (.head, head), (.arms, arms), (.legs, legs), (.body, body), (.outfit, outfit),
@@ -451,6 +496,7 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
       CandidateEmoteSlot.dance.rawValue: dance,
     ]
     self.silkColor = silkColor
+    self.bodyBuild = bodyBuild
   }
 
   // MARK: - Typed Wearable Accessors
@@ -737,6 +783,9 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     for (slot, rgb) in disallowedColors {
       issues["\(slot.rawValue).color"] = TintGamut.hexString(for: rgb)
     }
+    if CandidateBodyBuild(rawValue: bodyBuild) == nil {
+      issues["bodyBuild"] = bodyBuild
+    }
     return issues
   }
 
@@ -744,15 +793,21 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     validationIssues.isEmpty
   }
 
-  /// Strips any uncatalogued extra `parts` or `emotes` keys while preserving all 10 known
-  /// wearable/silk slots and 3 known emote slots so arbitrary client keys are never persisted
-  /// or forwarded to opponents.
+  /// Safe parametric build value for rendering on an older client without rejecting valid slots.
+  public var resolvedBodyBuildForRendering: String {
+    CandidateBodyBuild(rawValue: bodyBuild)?.rawValue ?? CandidateBodyBuild.classic.rawValue
+  }
+
+  /// Strips any uncatalogued extra `parts` or `emotes` keys while preserving all known
+  /// wearable/silk slots, emote slots, and parametric body build so arbitrary client keys
+  /// are never persisted or forwarded to opponents.
   public func sanitizedToKnownSlots() -> CandidateLook {
     let knownPartKeys = Set(CandidatePartSlot.allCases.map(\.rawValue))
     let knownEmoteKeys = Set(CandidateEmoteSlot.allCases.map(\.rawValue))
     let filteredParts = parts.filter { knownPartKeys.contains($0.key) }
     let filteredEmotes = emotes.filter { knownEmoteKeys.contains($0.key) }
-    return CandidateLook(parts: filteredParts, emotes: filteredEmotes, silkColor: silkColor)
+    return CandidateLook(
+      parts: filteredParts, emotes: filteredEmotes, silkColor: silkColor, bodyBuild: bodyBuild)
   }
 
   /// Safe item value for rendering a single slot on an older client without blanking valid slots.
@@ -829,6 +884,7 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     case parts
     case emotes
     case silkColor
+    case bodyBuild
     // Legacy flat fallback keys for seamless decode migration:
     case head, arms, legs, body, outfit, hair, hat, glasses, lapel
   }
@@ -838,6 +894,9 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     let decodedSilk =
       try container.decodeIfPresent(String.self, forKey: .silkColor)
       ?? AccessoryPalette.vermilion.rawValue
+    let decodedBuild =
+      try container.decodeIfPresent(String.self, forKey: .bodyBuild)
+      ?? CandidateBodyBuild.classic.rawValue
 
     var decodedParts: [String: CandidatePartSelection]
     if let openParts = try container.decodeIfPresent(
@@ -871,6 +930,7 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     self.parts = decodedParts
     self.emotes = decodedEmotes
     self.silkColor = decodedSilk
+    self.bodyBuild = decodedBuild
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -878,5 +938,8 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     try container.encode(parts, forKey: .parts)
     try container.encode(emotes, forKey: .emotes)
     try container.encode(silkColor, forKey: .silkColor)
+    if bodyBuild != CandidateBodyBuild.classic.rawValue {
+      try container.encode(bodyBuild, forKey: .bodyBuild)
+    }
   }
 }

@@ -375,6 +375,10 @@ public struct ClientElectionStandings: Equatable, Hashable, Sendable {
   public let yourPublicGEMatches: Int
   public let yourCabinetScore: Int?
   public let yourCaucusRank: Int?
+  public let yourBestArena: TopicCategory?
+  public let yourWorstArena: TopicCategory?
+  public let yourSeasonUpsets: Int?
+  public let yourLoyaltyRateBps: Int?
   public let partySwitchStatus: ClientPartySwitchStatus
 
   public init(
@@ -393,6 +397,10 @@ public struct ClientElectionStandings: Equatable, Hashable, Sendable {
     yourPublicGEMatches: Int,
     yourCabinetScore: Int? = nil,
     yourCaucusRank: Int? = nil,
+    yourBestArena: TopicCategory? = nil,
+    yourWorstArena: TopicCategory? = nil,
+    yourSeasonUpsets: Int? = nil,
+    yourLoyaltyRateBps: Int? = nil,
     partySwitchStatus: ClientPartySwitchStatus
   ) {
     self.seasonId = seasonId
@@ -410,6 +418,10 @@ public struct ClientElectionStandings: Equatable, Hashable, Sendable {
     self.yourPublicGEMatches = yourPublicGEMatches
     self.yourCabinetScore = yourCabinetScore
     self.yourCaucusRank = yourCaucusRank
+    self.yourBestArena = yourBestArena
+    self.yourWorstArena = yourWorstArena
+    self.yourSeasonUpsets = yourSeasonUpsets
+    self.yourLoyaltyRateBps = yourLoyaltyRateBps
     self.partySwitchStatus = partySwitchStatus
   }
 }
@@ -432,6 +444,10 @@ extension ClientElectionStandings {
       yourPublicGEMatches: wire.yourPublicGEMatches,
       yourCabinetScore: wire.yourCabinetScore,
       yourCaucusRank: wire.yourCaucusRank,
+      yourBestArena: wire.yourBestArena,
+      yourWorstArena: wire.yourWorstArena,
+      yourSeasonUpsets: wire.yourSeasonUpsets,
+      yourLoyaltyRateBps: wire.yourLoyaltyRateBps,
       partySwitchStatus: ClientPartySwitchStatus(wire: wire.partySwitchStatus)
     )
   }
@@ -609,4 +625,7 @@ extension ClientHTTPErrorCode {
   public static let partySwitchDenied = ClientHTTPErrorCode.unknown("partySwitchDenied")
   public static let filingFreezeActive = ClientHTTPErrorCode.unknown("filingFreezeActive")
   public static let frontrunnerEmbargo = ClientHTTPErrorCode.unknown("frontrunnerEmbargo")
+  public static let accountSuspended = ClientHTTPErrorCode.unknown("accountSuspended")
+  public static let basesCooldown = ClientHTTPErrorCode.unknown("basesCooldown")
+  public static let passClaimNotEligible = ClientHTTPErrorCode.unknown("passClaimNotEligible")
 }

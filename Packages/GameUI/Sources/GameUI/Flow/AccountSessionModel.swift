@@ -102,7 +102,13 @@ public final class AccountSessionModel {
   public nonisolated static let usernameSoftLimit = 12
   public nonisolated static let usernameHardLimit = 16
   public nonisolated static let privacyPolicyURL = URL(
-    string: "https://surrealdente.com/surrealpolitik/privacy"
+    string: "https://surrealdente.com/surrealpolitik/privacy/"
+  )!
+  public nonisolated static let termsOfServiceURL = URL(
+    string: "https://surrealdente.com/surrealpolitik/terms/"
+  )!
+  public nonisolated static let supportURL = URL(
+    string: "https://surrealdente.com/surrealpolitik/support/"
   )!
 
   public private(set) var sessionState: AccountSessionState = .signedOut
@@ -111,6 +117,8 @@ public final class AccountSessionModel {
   public private(set) var isPreparingSignInChallenge: Bool = false
   public private(set) var signInHashedNonce: String?
   public private(set) var hasOfflineStoredSession: Bool = false
+  public private(set) var isAccountSuspended: Bool = false
+  public private(set) var isRestoringSession: Bool = false
   public private(set) var modalErrorMessage: String?
   public private(set) var bannerNotice: String?
   public private(set) var pendingOnlinePlay: Bool = false
@@ -121,6 +129,7 @@ public final class AccountSessionModel {
   public private(set) var friendChallengeStatus: ClientFriendChallengeStatusSnapshot?
   public private(set) var isPollingFriendChallenge: Bool = false
   public private(set) var friendChallengeNotice: String?
+  public private(set) var prefilledFriendChallengeCode: String?
   public private(set) var partySwitchStatus: ClientPartySwitchStatus?
 
   private let accountClient: AccountHTTPClient
@@ -145,6 +154,9 @@ public final class AccountSessionModel {
   public var onPartySwitched: (@MainActor (String) -> Void)?
   public var onSignedIn: (@MainActor () -> Void)?
   public var onSignedOut: (@MainActor () -> Void)?
+  /// Returns `false` while a live debate is on screen so Universal Links queue cleanly instead
+  /// of covering an active timed turn.
+  public var canPresentURLInteractively: (@MainActor () -> Bool)?
 
   public init(
     accountClient: AccountHTTPClient,
@@ -277,6 +289,65 @@ public final class AccountSessionModel {
     advanceOnboardingOrQueue()
   }
 
+  /// Parses an incoming Universal Link (`https://<allowed-host>/c/<code>`) and opens the
+  /// Friend Challenge sheet in Redeem mode with the 6-character code prefilled.
+  @discardableResult
+  public func handleIncomingURL(_ url: URL) -> Bool {
+    guard let scheme = url.scheme?.lowercased(), scheme == "https",
+      let host = url.host?.lowercased(),
+      Self.allowedUniversalLinkHosts.contains(host)
+    else {
+      return false
+    }
+    let parts = url.pathComponents.filter { $0 != "/" }
+    let rawCode: String?
+    if parts.count == 2, parts[0].lowercased() == "c" {
+      rawCode = parts[1]
+    } else if parts.count == 3, parts[0].lowercased() == "surrealpolitik",
+      parts[1].lowercased() == "c"
+    {
+      rawCode = parts[2]
+    } else {
+      rawCode = nil
+    }
+    guard let rawCode, let invite = FriendInviteCode(normalizing: rawCode) else {
+      return false
+    }
+    prefilledFriendChallengeCode = invite.value
+    // Hold deep links until startup session restore finishes so signed-in players are never
+    // flashed a spurious Sign-In sheet on cold launch.
+    if isRestoringSession {
+      pendingFriendChallenge = true
+      return true
+    }
+    // Never interrupt an active timed debate or a critical/non-dismissible account dialog.
+    let interactiveAllowed = canPresentURLInteractively?() ?? true
+    let criticalModalActive: Bool =
+      switch activeModal {
+      case .deleting, .deleteReceipt, .deleteConfirm, .sessionMoved: true
+      default: false
+      }
+    if !interactiveAllowed || criticalModalActive {
+      bannerNotice =
+        "Friend invite \(invite.value) saved. Open Friend Challenge once you finish."
+      return true
+    }
+    requestFriendChallenge()
+    return true
+  }
+
+  /// Consumes and clears a pending deep-linked Friend Challenge code once loaded into the form.
+  public func consumePrefilledFriendChallengeCode() -> String? {
+    let pending = prefilledFriendChallengeCode
+    prefilledFriendChallengeCode = nil
+    return pending
+  }
+
+  private nonisolated static let allowedUniversalLinkHosts: Set<String> = [
+    "api.surrealpolitik.surrealdente.com",
+    "surrealpolitik.surrealdente.com",
+  ]
+
   /// Opens League when signed in, or prompts Sign in with Apple with an inline notice when signed out.
   public func requestOpenLeague() {
     modalErrorMessage = nil
@@ -288,7 +359,7 @@ public final class AccountSessionModel {
     } else {
       pendingLeagueOpen = true
       bannerNotice =
-        "Sign in with Apple to view League standings, Hall of Fame, and season reports."
+        "Sign in with Apple to view Election standings, Hall of Fame, and season reports."
       activeModal = hasOfflineStoredSession ? .account : .signIn
     }
   }
@@ -546,7 +617,7 @@ public final class AccountSessionModel {
         await self.pollActiveFriendChallengeOnce()
       }
       while !Task.isCancelled {
-        try? await Task.sleep(for: .seconds(3))
+        try? await Task.sleep(for: .seconds(6))
         guard !Task.isCancelled, let self else { break }
         guard self.friendChallengeGeneration == pollGen,
           self.isAppInForeground,
@@ -762,13 +833,24 @@ public final class AccountSessionModel {
             frontrunnerPartyId: nil
           )
         if priorPartyId == partyId {
-          return .success(
-            ClientSwitchPartyResult(
-              partyId: partyId,
-              switchKind: "retained",
-              partySwitchStatus: fallbackStatus
+          // Persist updated personal quiz bases via `PUT /v1/account/bases` so retaking the quiz
+          // while keeping the same party updates server-authoritative bases (or surfaces the 24h
+          // retake cooldown honestly instead of silently ignoring changes).
+          do {
+            let updatedProfile = try await accountClient.updateAccountBases(bases)
+            guard generation == sessionGeneration else { return .failure(.missingSessionToken) }
+            sessionState = .signedIn(updatedProfile)
+            return .success(
+              ClientSwitchPartyResult(
+                partyId: partyId,
+                switchKind: "retained",
+                partySwitchStatus: fallbackStatus
+              )
             )
-          )
+          } catch let basesError {
+            guard generation == sessionGeneration else { return .failure(.missingSessionToken) }
+            return .failure(basesError)
+          }
         }
         // Cross-device safeguard: if another device already switched to `partyId`, confirm via
         // account fetch before reporting a switch denial.
@@ -852,6 +934,25 @@ public final class AccountSessionModel {
   /// Called on app launch and foreground: checks Sign in with Apple credential state and runs
   /// a single `GET /v1/account` if a session token is present (never polls).
   public func refreshSessionOnForeground() async {
+    isRestoringSession = true
+    defer {
+      isRestoringSession = false
+      if pendingFriendChallenge, let code = prefilledFriendChallengeCode {
+        let interactiveAllowed = canPresentURLInteractively?() ?? true
+        let criticalModalActive: Bool =
+          switch activeModal {
+          case .deleting, .deleteReceipt, .deleteConfirm, .sessionMoved: true
+          default: false
+          }
+        if !interactiveAllowed || criticalModalActive {
+          pendingFriendChallenge = false
+          bannerNotice =
+            "Friend invite \(code) saved. Open Friend Challenge once you finish."
+        } else if activeModal == nil {
+          requestFriendChallenge()
+        }
+      }
+    }
     let existingToken: String?
     do {
       existingToken = try await tokenStore.loadToken()
@@ -890,13 +991,25 @@ public final class AccountSessionModel {
     do {
       let fetched = try await accountClient.fetchAccount()
       hasOfflineStoredSession = false
+      isAccountSuspended = false
       sessionState = .signedIn(fetched)
+      if activeModal == .signIn {
+        activeModal = nil
+      }
       if let activeMatchId = fetched.activeMatchId {
         resetFriendChallengeState(closeModalIfOpen: true)
         onActiveMatchDetected?(activeMatchId)
       }
     } catch let error {
-      if case .server(let statusCode, _, _, _) = error, statusCode == 401 {
+      if case .server(let statusCode, let code, _, _) = error,
+        statusCode == 403 && code == .accountSuspended
+      {
+        isAccountSuspended = true
+        await clearLocalSession(
+          notice:
+            "This account has been suspended. Sign in to delete your account data, or contact support."
+        )
+      } else if case .server(let statusCode, _, _, _) = error, statusCode == 401 {
         await clearLocalSession(
           notice: "Your session expired. Sign in again to play online."
         )
@@ -978,6 +1091,7 @@ public final class AccountSessionModel {
           "Signed in, but could not save Apple ID verification state on this device."
       }
       hasOfflineStoredSession = false
+      isAccountSuspended = false
       sessionState = .signedIn(session.account)
       isWorking = false
       onSignedIn?()
@@ -993,6 +1107,49 @@ public final class AccountSessionModel {
       }
     } catch {
       isWorking = false
+      if case .server(let statusCode, let code, _, _) = error,
+        statusCode == 403 && code == .accountSuspended
+      {
+        isAccountSuspended = true
+      }
+      modalErrorMessage = describe(error)
+      await prepareSignInChallenge(preserveError: true)
+    }
+  }
+
+  /// Completes deletion-only re-verification for a suspended account (App Store Guideline 5.1.1(v)).
+  public func completeSuspendedAccountDeletion(
+    identityToken: String,
+    authorizationCode: String
+  ) async {
+    guard let nonce = pendingNonce else {
+      modalErrorMessage = "Verification challenge expired. Please try again."
+      await prepareSignInChallenge(preserveError: true)
+      return
+    }
+    pendingNonce = nil
+    signInHashedNonce = nil
+    isWorking = true
+    modalErrorMessage = nil
+    activeModal = .deleting
+
+    do {
+      try await accountClient.deleteSuspendedAccount(
+        nonce: nonce,
+        identityToken: identityToken,
+        authorizationCode: authorizationCode
+      )
+      try? await appleUserIDStore.clearToken()
+      resetSessionScopedState()
+      hasOfflineStoredSession = false
+      isAccountSuspended = false
+      sessionState = .signedOut
+      isWorking = false
+      onSignedOut?()
+      activeModal = .deleteReceipt
+    } catch {
+      isWorking = false
+      activeModal = .signIn
       modalErrorMessage = describe(error)
       await prepareSignInChallenge(preserveError: true)
     }
@@ -1125,6 +1282,41 @@ public final class AccountSessionModel {
           notice: "Your session expired. Sign in again to manage your account."
         )
         return
+      }
+      switch error {
+      case .server(let statusCode, _, _, let serverMessage):
+        activeModal = .deleteConfirm
+        let cleanedMessage =
+          serverMessage?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+          ? serverMessage : nil
+        if statusCode == 409 {
+          modalErrorMessage =
+            cleanedMessage
+            ?? "Finish or forfeit your active online debate before deleting your account."
+        } else if statusCode == 503 {
+          modalErrorMessage =
+            cleanedMessage
+            ?? "Server is restarting for an update. Please try again in a moment."
+        } else {
+          modalErrorMessage =
+            cleanedMessage
+            ?? "Couldn't delete your account right now. Please try again."
+        }
+        return
+      case .unexpectedStatus(let statusCode, _):
+        activeModal = .deleteConfirm
+        if statusCode == 409 {
+          modalErrorMessage =
+            "Finish or forfeit your active online debate before deleting your account."
+        } else if statusCode == 503 {
+          modalErrorMessage =
+            "Server is restarting for an update. Please try again in a moment."
+        } else {
+          modalErrorMessage = "Couldn't delete your account right now. Please try again."
+        }
+        return
+      default:
+        break
       }
       // Failure keeps Keychain intact and returns to confirmation with explicit error.
       activeModal = .deleteConfirm
@@ -1288,7 +1480,7 @@ public final class AccountSessionModel {
         "online-debate", "online-reconnecting", "online-forfeit-confirm",
         "online-result-forfeit", "online-result-elo", "online-result-rematch",
         "debate-v4-stakes", "debate-rival-card", "debate-general-election",
-        "debate-party-primary", "result-election", "league-election",
+        "debate-party-primary", "debate-grudge-banner", "result-election", "league-election",
         "league-standings", "league-unranked",
         "league-hall", "league-hall-closing", "league-matrix", "league-loyalty",
         "league-parts", "league-privacy-gate", "league-stats", "league-player-profile":
@@ -1415,7 +1607,7 @@ public final class AccountSessionModel {
     }
   }
 
-  private func resetSessionScopedState() {
+  private func resetSessionScopedState(preservePendingFriendInvite: Bool = false) {
     postMatchRefreshTask?.cancel()
     postMatchRefreshTask = nil
     stopFriendChallengePolling()
@@ -1429,7 +1621,9 @@ public final class AccountSessionModel {
     partySwitchStatus = nil
     pendingOnlinePlay = false
     pendingLeagueOpen = false
-    pendingFriendChallenge = false
+    if !preservePendingFriendInvite {
+      pendingFriendChallenge = false
+    }
     activeModal = nil
   }
 
@@ -1447,7 +1641,7 @@ public final class AccountSessionModel {
       appleClearFailed = true
     }
 
-    resetSessionScopedState()
+    resetSessionScopedState(preservePendingFriendInvite: true)
     if tokenClearFailed {
       hasOfflineStoredSession = true
       bannerNotice = "Could not clear your saved session from Keychain on this device."
@@ -1530,6 +1724,14 @@ public final class AccountSessionModel {
         return "You cannot switch into the leading #1 party after Day 7."
       case .partySwitchDenied:
         return "Your seasonal party switch is not available right now."
+      case .accountSuspended:
+        return "This account has been suspended. Contact support if you believe this is a mistake."
+      case .basesCooldown:
+        if let retryAfter {
+          let formatted = retryAfter.formatted(date: .abbreviated, time: .shortened)
+          return "You can update your online quiz stances again after \(formatted)."
+        }
+        return "You can update your online quiz stances once every 24 hours."
       case .internalError, .unknown:
         return message ?? "Something went wrong. Please try again."
       }

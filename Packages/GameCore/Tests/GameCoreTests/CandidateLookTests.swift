@@ -200,30 +200,50 @@ struct CandidateLookTests {
   }
 
   @Test(
-    "Season 1 Pass has 11 earned levels (~100 Pass games), Instant Package, Capstone, and $9.99 Completion"
+    "Season 1 Pass has 20 dual-track stages (20,000 EXP), Instant Package, explicit claiming, and $9.99 Completion"
   )
   func passCatalogAndDerivedOwnership() {
     let season = PassCatalog.season1
     #expect(season.id == "2027-s1")
-    #expect(season.maxLevel == 11)
+    #expect(season.maxLevel == 20)
     #expect(season.passPriceDisplay == "$2.99")
     #expect(season.completionPriceDisplay == "$9.99")
-    #expect(season.capstonePoints == 10_000)
-    #expect(season.capstonePoints / season.passPointsPerMatch == 100)
+    #expect(season.capstonePoints == 20_000)
+    #expect(season.basePointsPerMatch == 50)
+    #expect(season.passPointsPerMatch == 100)
 
     // Strictly increasing thresholds
     for i in 1..<season.levelThresholds.count {
       #expect(season.levelThresholds[i] > season.levelThresholds[i - 1])
     }
 
-    // Every earned level 1...11 has at least one wearable or emote reward
-    let s1WearableLevels = CosmeticCatalog.allItems.compactMap {
-      $0.unlock.seasonId == season.id ? $0.unlock.level : nil
+    // Every stage 1...20 has at least one Free reward AND at least one Paid reward across
+    // wearables, emotes, and stage unlocks!
+    let allSeasonUnlocks: [CosmeticUnlock] =
+      CosmeticCatalog.allItems.map(\.unlock)
+      + CosmeticCatalog.allEmotes.map(\.unlock)
+      + StageCatalog.allThemes.map(\.unlock)
+      + StageCatalog.allPodiums.map(\.unlock)
+      + StageCatalog.allLighting.map(\.unlock)
+      + StageCatalog.allSignStyles.map(\.unlock)
+      + StageCatalog.allChromes.map(\.unlock)
+      + StageCatalog.allPinwheels.map(\.unlock)
+
+    for stage in 1...season.maxLevel {
+      let hasFree = allSeasonUnlocks.contains { unlock in
+        unlock.seasonId == season.id
+          && unlock.kind == CosmeticUnlock.Kind.passFreeLevel
+          && unlock.level == stage
+      }
+      let hasPaid = allSeasonUnlocks.contains { unlock in
+        let isPaid =
+          unlock.kind == CosmeticUnlock.Kind.passPaidLevel
+          || unlock.kind == CosmeticUnlock.Kind.passLevel
+        return unlock.seasonId == season.id && isPaid && unlock.level == stage
+      }
+      #expect(hasFree, "Season 1 Stage \(stage) must include at least one Free Track reward")
+      #expect(hasPaid, "Season 1 Stage \(stage) must include at least one Paid Track reward")
     }
-    let s1EmoteLevels = CosmeticCatalog.allEmotes.compactMap {
-      $0.unlock.seasonId == season.id ? $0.unlock.level : nil
-    }
-    #expect(Set(s1WearableLevels + s1EmoteLevels) == Set(1...11))
 
     // Instant Opening Night Package includes wearables + an instant reaction emote
     let s1InstantWearables = CosmeticCatalog.allItems.filter {
@@ -235,43 +255,90 @@ struct CandidateLookTests {
     #expect(Set(s1InstantWearables.map(\.id)) == ["gilded_fez", "cat_eye"])
     #expect(Set(s1InstantEmotes.map(\.id)) == ["dramatic_faint"])
 
-    // Points rules: losses == wins, quits == 0, bots == 0, 2x only for Pass holders
+    // Points rules: losses == wins, quits == 0, bots == 0, 2x only for Pass holders,
+    // plus Morning Edition daily bonus & Double Down / REALPOLITIK series bonuses.
     #expect(PassProgressEngine.pointsAwarded(for: .completedHumanMatch, ownsPass: false) == 50)
     #expect(PassProgressEngine.pointsAwarded(for: .completedHumanMatch, ownsPass: true) == 100)
     #expect(
+      PassProgressEngine.pointsAwarded(
+        for: .completedHumanMatch, ownsPass: false, isDailyFirstMatch: true) == 100)
+    #expect(
+      PassProgressEngine.pointsAwarded(
+        for: .completedHumanMatch, ownsPass: true, isDailyFirstMatch: true) == 200)
+    #expect(
+      PassProgressEngine.pointsAwarded(
+        for: .completedHumanMatch, ownsPass: true, isDailyFirstMatch: false, seriesGame: 2) == 150)
+    #expect(
+      PassProgressEngine.pointsAwarded(
+        for: .completedHumanMatch, ownsPass: true, isDailyFirstMatch: true, seriesGame: 3) == 300)
+    #expect(
       PassProgressEngine.pointsAwarded(for: .opponentForfeitedAfterOpening, ownsPass: true) == 100)
-    #expect(PassProgressEngine.pointsAwarded(for: .selfForfeitedOrAbandoned, ownsPass: true) == 0)
-    #expect(PassProgressEngine.pointsAwarded(for: .botPractice, ownsPass: true) == 0)
+    #expect(
+      PassProgressEngine.pointsAwarded(
+        for: .selfForfeitedOrAbandoned, ownsPass: true, isDailyFirstMatch: true, seriesGame: 3) == 0
+    )
+    #expect(
+      PassProgressEngine.pointsAwarded(
+        for: .botPractice, ownsPass: true, isDailyFirstMatch: true, seriesGame: 3) == 0)
 
-    // Derived ownership across free -> pass -> 100-game grind -> $9.99 completion
+    // Derived ownership across free -> explicit claim -> pass -> 20k grind -> $9.99 completion
     let instantUnlock = CosmeticUnlock.passInstant(seasonId: season.id)
-    let level1Unlock = CosmeticUnlock.passLevel(seasonId: season.id, level: 1)
-    let capstoneUnlock = CosmeticUnlock.passLevel(seasonId: season.id, level: 11)
+    let freeStage1Unlock = CosmeticUnlock.passFreeLevel(seasonId: season.id, level: 1)
+    let paidStage1Unlock = CosmeticUnlock.passPaidLevel(seasonId: season.id, level: 1)
+    let paidCapstoneUnlock = CosmeticUnlock.passPaidLevel(seasonId: season.id, level: 20)
 
     let freeEntitlement: [String: PassEntitlement] = [:]
     #expect(!PassProgressEngine.isOwned(unlock: instantUnlock, entitlements: freeEntitlement))
+    #expect(!PassProgressEngine.isOwned(unlock: freeStage1Unlock, entitlements: freeEntitlement))
     #expect(!PassProgressEngine.canOfferCompletion(for: season.id, entitlements: freeEntitlement))
+
+    // Earning 200 EXP makes Free Stage 1 claimable, not auto-owned until claimed.
+    let earnedFreeUnclaimed = [
+      season.id: PassEntitlement(seasonId: season.id, ownsPass: false, earnedPoints: 200)
+    ]
+    #expect(
+      PassProgressEngine.canClaim(
+        track: .free, level: 1, entitlement: earnedFreeUnclaimed[season.id]!))
+    #expect(
+      !PassProgressEngine.canClaim(
+        track: .paid, level: 1, entitlement: earnedFreeUnclaimed[season.id]!))
+    #expect(
+      !PassProgressEngine.isOwned(unlock: freeStage1Unlock, entitlements: earnedFreeUnclaimed))
+
+    let claimedFreeStage1 = [
+      season.id: PassEntitlement(
+        seasonId: season.id, ownsPass: false, earnedPoints: 200, claimedFreeLevels: [1]
+      )
+    ]
+    #expect(PassProgressEngine.isOwned(unlock: freeStage1Unlock, entitlements: claimedFreeStage1))
+    #expect(
+      !PassProgressEngine.canClaim(
+        track: .free, level: 1, entitlement: claimedFreeStage1[season.id]!))
 
     let justBoughtPass = [
       season.id: PassEntitlement(seasonId: season.id, ownsPass: true, earnedPoints: 0)
     ]
     #expect(PassProgressEngine.isOwned(unlock: instantUnlock, entitlements: justBoughtPass))
-    #expect(!PassProgressEngine.isOwned(unlock: level1Unlock, entitlements: justBoughtPass))
-    #expect(!PassProgressEngine.isOwned(unlock: capstoneUnlock, entitlements: justBoughtPass))
+    #expect(!PassProgressEngine.isOwned(unlock: paidStage1Unlock, entitlements: justBoughtPass))
+    #expect(!PassProgressEngine.isOwned(unlock: paidCapstoneUnlock, entitlements: justBoughtPass))
     #expect(PassProgressEngine.canOfferCompletion(for: season.id, entitlements: justBoughtPass))
 
-    let earned100Games = [
-      season.id: PassEntitlement(seasonId: season.id, ownsPass: true, earnedPoints: 10_000)
+    let claimedCapstone = [
+      season.id: PassEntitlement(
+        seasonId: season.id, ownsPass: true, earnedPoints: 20_000,
+        claimedFreeLevels: Set(1...20), claimedPaidLevels: Set(1...20)
+      )
     ]
-    #expect(PassProgressEngine.isOwned(unlock: capstoneUnlock, entitlements: earned100Games))
-    #expect(!PassProgressEngine.canOfferCompletion(for: season.id, entitlements: earned100Games))
+    #expect(PassProgressEngine.isOwned(unlock: paidCapstoneUnlock, entitlements: claimedCapstone))
+    #expect(!PassProgressEngine.canOfferCompletion(for: season.id, entitlements: claimedCapstone))
 
     let boughtCompletion = [
       season.id: PassEntitlement(
         seasonId: season.id, ownsPass: true, ownsCompletion: true, earnedPoints: 500
       )
     ]
-    #expect(PassProgressEngine.isOwned(unlock: capstoneUnlock, entitlements: boughtCompletion))
+    #expect(PassProgressEngine.isOwned(unlock: paidCapstoneUnlock, entitlements: boughtCompletion))
+    #expect(PassProgressEngine.isOwned(unlock: freeStage1Unlock, entitlements: boughtCompletion))
     #expect(!PassProgressEngine.canOfferCompletion(for: season.id, entitlements: boughtCompletion))
   }
 

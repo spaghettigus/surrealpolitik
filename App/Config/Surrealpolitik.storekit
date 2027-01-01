@@ -20,12 +20,12 @@
       "internalID" : "20270101",
       "localizations" : [
         {
-          "description" : "Opening Night gear, 2x speed, all 11 levels.",
+          "description" : "2x EXP, instant swag, 20 eternal Paid tiers.",
           "displayName" : "Election Pass: Grand Opera",
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.surrealdente.surrealpolitik.pass.2027_s1",
+      "productID" : "com.surrealdente.surrealpolitik.pass.2027s1",
       "referenceName" : "Election Pass 2027 S1",
       "type" : "NonConsumable"
     },
@@ -35,12 +35,12 @@
       "internalID" : "20270102",
       "localizations" : [
         {
-          "description" : "Instantly unlocks all 11 Season 1 levels.",
+          "description" : "Bribe the press: unlock all 20 S1 stages.",
           "displayName" : "Season 1 Pass Completion",
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.surrealdente.surrealpolitik.pass.2027_s1.complete",
+      "productID" : "com.surrealdente.surrealpolitik.pass.2027s1.complete",
       "referenceName" : "Election Pass 2027 S1 Completion",
       "type" : "NonConsumable"
     }

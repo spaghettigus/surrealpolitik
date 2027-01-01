@@ -1,4 +1,5 @@
 import Foundation
+import GameCore
 import GameWire
 import Vapor
 
@@ -7,22 +8,29 @@ enum AuthRoutes {
     let payload: String
   }
 
+  private struct UpdateBasesRequest: Decodable {
+    let bases: [TopicCategory: Ideology]
+  }
+
   static func register<C: Clock>(
     on app: Application,
     runtime: ServerRuntime<C>,
     sessions: BearerSessionAuthenticator,
     appleSignIn: AppleSignInService<C>,
     accountDeletion: AccountDeletionService<C>,
-    rateLimiter: AuthRateLimiter<C>,
-    notificationRateLimiter: AuthRateLimiter<C>
+    challengeRateLimiter: AuthRateLimiter<C>,
+    signInRateLimiter: AuthRateLimiter<C>,
+    webhookInvalidGuard: WebhookInvalidGuard<C>,
+    bearerInvalidTokenGuard: BearerInvalidTokenGuard<C>,
+    ipConfig: ClientIPConfig = .fromEnvironment()
   ) where C.Duration == Duration {
     let v1 = app.grouped("v1")
 
     // MARK: - Public Auth Routes
 
     v1.post("auth", "apple", "challenge") { request async throws -> Response in
-      let clientKey = AuthRateLimiter<C>.clientKey(for: request)
-      guard await rateLimiter.allow(key: clientKey) else {
+      let clientKey = AuthRateLimiter<C>.clientKey(for: request, ipConfig: ipConfig)
+      guard await challengeRateLimiter.allow(key: clientKey) else {
         return try errorResponse(
           .tooManyRequests, code: .unknown("rateLimited"),
           message: "Too many sign-in attempts. Try again shortly.")
@@ -32,8 +40,8 @@ enum AuthRoutes {
     }
 
     v1.post("auth", "apple") { request async throws -> Response in
-      let clientKey = AuthRateLimiter<C>.clientKey(for: request)
-      guard await rateLimiter.allow(key: clientKey) else {
+      let clientKey = AuthRateLimiter<C>.clientKey(for: request, ipConfig: ipConfig)
+      guard await signInRateLimiter.allow(key: clientKey) else {
         return try errorResponse(
           .tooManyRequests, code: .unknown("rateLimited"),
           message: "Too many sign-in attempts. Try again shortly.")
@@ -48,7 +56,18 @@ enum AuthRoutes {
 
       do {
         let session = try await appleSignIn.signIn(request: body)
+        let tokenHash = SessionTokenHasher.hash(session.sessionToken)
+        await bearerInvalidTokenGuard.recordKnownGoodToken(
+          tokenHash: tokenHash,
+          userId: session.account.userId
+        )
         return try wireResponse(.ok, session)
+      } catch AppleSignInError.accountSuspended {
+        return try errorResponse(
+          .forbidden, code: .accountSuspended,
+          message:
+            "This account has been suspended. Contact support if you believe this is a mistake."
+        )
       } catch AppleSignInError.expiredNonce {
         return try errorResponse(
           .unauthorized, code: .expiredNonce, message: "Sign-in challenge expired or already used.")
@@ -64,17 +83,76 @@ enum AuthRoutes {
       }
     }
 
-    v1.post("apple", "notifications") { request async throws -> Response in
-      let clientKey = AuthRateLimiter<C>.clientKey(for: request)
-      guard await notificationRateLimiter.allow(key: clientKey) else {
+    // Deletion-only path for suspended accounts (App Store Guideline 5.1.1(v)):
+    // verifies fresh Sign in with Apple proof, deletes account data while keeping the
+    // non-reversible `user_suspensions` ban row intact, and never issues a play session.
+    v1.post("auth", "apple", "delete-suspended") { request async throws -> Response in
+      let clientKey = AuthRateLimiter<C>.clientKey(for: request, ipConfig: ipConfig)
+      guard await signInRateLimiter.allow(key: clientKey) else {
         return try errorResponse(
           .tooManyRequests, code: .unknown("rateLimited"),
-          message: "Too many notification requests.")
+          message: "Too many requests. Try again shortly.")
+      }
+      let body: AppleSignInRequest
+      do {
+        body = try decodeWireBody(AppleSignInRequest.self, from: request)
+      } catch {
+        return try errorResponse(
+          .badRequest, code: .invalidToken, message: "Malformed deletion payload.")
+      }
+      let targetUserId: UUID?
+      do {
+        targetUserId = try await appleSignIn.verifyIdentityForSuspendedDeletion(request: body)
+      } catch AppleSignInError.expiredNonce {
+        return try errorResponse(
+          .unauthorized, code: .expiredNonce,
+          message: "Sign-in challenge expired or already used.")
+      } catch AppleSignInError.invalidToken {
+        return try errorResponse(
+          .unauthorized, code: .invalidToken, message: "Could not verify Apple credentials.")
+      } catch AppleSignInError.jwksUnavailable, AppleSignInError.upstreamUnavailable {
+        return try errorResponse(
+          .serviceUnavailable, code: .internalError,
+          message: "Sign in with Apple is temporarily unavailable.")
+      }
+      guard let targetUserId else {
+        return Response(status: .noContent)
+      }
+      await bearerInvalidTokenGuard.invalidateUser(userId: targetUserId)
+      do {
+        _ = try await accountDeletion.deleteAccount(
+          userId: targetUserId, enqueueRevocation: true, retryOnActiveMatch: true)
+        return Response(status: .noContent)
+      } catch MatchStoreError.activeMatchInProgress {
+        return try errorResponse(
+          .conflict, code: .activeMatchInProgress,
+          message: "An active debate prevented account deletion. Please try again.")
+      } catch RoomRegistryError.draining {
+        return try errorResponse(
+          .serviceUnavailable, code: .internalError,
+          message: "Server is restarting. Please try again in a moment.")
+      }
+    }
+
+    // Invalid-attempt-only per-IP ceiling checked BEFORE verification stops forged CPU floods
+    // while genuine Apple webhook IPs (0 signature failures) are never starved.
+    v1.post("apple", "notifications") { request async throws -> Response in
+      let clientKey = AuthRateLimiter<C>.clientKey(for: request, ipConfig: ipConfig)
+      if await webhookInvalidGuard.isRateLimited(key: clientKey) {
+        return try errorResponse(
+          .tooManyRequests, code: .unknown("rateLimited"),
+          message: "Too many invalid notification requests.")
       }
       let envelope: AppleNotificationEnvelope
       do {
         envelope = try decodeWireBody(AppleNotificationEnvelope.self, from: request)
       } catch {
+        let allowed = await webhookInvalidGuard.recordFailure(key: clientKey)
+        if !allowed {
+          return try errorResponse(
+            .tooManyRequests, code: .unknown("rateLimited"),
+            message: "Too many invalid notification requests.")
+        }
         return try errorResponse(
           .unauthorized, code: .invalidToken, message: "Malformed Apple notification payload.")
       }
@@ -87,6 +165,12 @@ enum AuthRoutes {
           .serviceUnavailable, code: .internalError,
           message: "Apple key verification is temporarily unavailable.")
       } catch {
+        let allowed = await webhookInvalidGuard.recordFailure(key: clientKey)
+        if !allowed {
+          return try errorResponse(
+            .tooManyRequests, code: .unknown("rateLimited"),
+            message: "Too many invalid notification requests.")
+        }
         return try errorResponse(
           .unauthorized, code: .invalidToken, message: "Invalid Apple notification signature.")
       }
@@ -102,12 +186,14 @@ enum AuthRoutes {
         let revokedCount = try await runtime.store.revokeAllSessions(
           for: userId, createdBefore: cutoff)
         if revokedCount > 0 {
+          await bearerInvalidTokenGuard.invalidateUser(userId: userId)
           await runtime.connections.closeUser(userId, code: .unauthorized)
         }
       case "account-deleted":
         // Revoke sessions and close any live socket first so the user cannot re-join the queue
         // while eviction, forfeit, and deletion execute.
         _ = try await runtime.store.revokeAllSessions(for: userId, createdBefore: nil)
+        await bearerInvalidTokenGuard.invalidateUser(userId: userId)
         await runtime.connections.closeUser(userId, code: .unauthorized)
         do {
           _ = try await accountDeletion.deleteAccount(
@@ -131,15 +217,57 @@ enum AuthRoutes {
 
     // MARK: - Authenticated Auth & Account Routes
 
-    let protected = v1.grouped(sessions, AuthenticatedUserGuardMiddleware())
+    let protected = v1.grouped(
+      AccountSuspendedErrorMiddleware(), sessions, AuthenticatedUserGuardMiddleware())
 
     protected.post("auth", "signout") { request async throws -> Response in
       let user = try request.auth.require(AuthenticatedUser.self)
       if let token = request.headers.bearerAuthorization?.token {
         try await runtime.store.revokeSession(bearerToken: token)
+        await bearerInvalidTokenGuard.invalidateToken(tokenHash: SessionTokenHasher.hash(token))
       }
       await runtime.connections.closeUser(user.userId, code: .unauthorized)
       return Response(status: .noContent)
+    }
+
+    protected.post("auth", "sessions", "revoke-all") { request async throws -> Response in
+      let user = try request.auth.require(AuthenticatedUser.self)
+      _ = try await runtime.store.revokeAllSessions(for: user.userId, createdBefore: nil)
+      await bearerInvalidTokenGuard.invalidateUser(userId: user.userId)
+      await runtime.connections.closeUser(user.userId, code: .unauthorized)
+      return Response(status: .noContent)
+    }
+
+    protected.on(.PUT, "account", "bases", body: .collect(maxSize: "8kb")) {
+      request async throws -> Response in
+      let user = try request.auth.require(AuthenticatedUser.self)
+      let body: UpdateBasesRequest
+      do {
+        body = try decodeWireBody(UpdateBasesRequest.self, from: request)
+      } catch {
+        return try errorResponse(
+          .badRequest, code: .unknown("invalidPayload"), message: "Invalid bases payload.")
+      }
+      guard TopicCategory.allCases.allSatisfy({ body.bases[$0] != nil }) else {
+        return try errorResponse(
+          .badRequest, code: .unknown("incompleteBases"),
+          message: "All seven topic bases are required.")
+      }
+      do {
+        let profile = try await runtime.store.updateAccountBases(
+          userId: user.userId, bases: CategoryBaseProfile(bases: body.bases))
+        return try wireResponse(.ok, profile)
+      } catch MatchStoreError.consentRequired {
+        return try errorResponse(
+          .forbidden, code: .unknown("consentRequired"),
+          message: "Current consent is required before saving quiz bases.")
+      } catch MatchStoreError.basesCooldown(let retryAfter) {
+        return try errorResponse(
+          .tooManyRequests, code: .basesCooldown, retryAfter: retryAfter,
+          message: "You can retake your political quiz once every 24 hours.")
+      } catch MatchStoreError.accountNotFound {
+        return try errorResponse(.notFound, code: .accountNotFound, message: "Account not found.")
+      }
     }
 
     protected.get("account") { request async throws -> Response in
@@ -232,6 +360,7 @@ enum AuthRoutes {
 
     protected.delete("account") { request async throws -> Response in
       let user = try request.auth.require(AuthenticatedUser.self)
+      await bearerInvalidTokenGuard.invalidateUser(userId: user.userId)
       do {
         let result = try await accountDeletion.deleteAccount(
           userId: user.userId, enqueueRevocation: true)

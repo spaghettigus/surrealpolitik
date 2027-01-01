@@ -60,9 +60,9 @@ public struct BroadsheetLaunchSplashView: View {
 
         // Masthead Nameplate
         VStack(spacing: isRegular ? 14 : 10) {
-          Text("THE")
+          Text("THE SPECTACLE")
             .font(.system(isRegular ? .title3 : .subheadline, design: .serif, weight: .bold))
-            .tracking(4.0)
+            .tracking(isRegular ? 3.2 : 2.2)
             .foregroundStyle(theme.palette.partyBrass)
 
           Text("SURREALPOLITIK")
@@ -78,7 +78,7 @@ public struct BroadsheetLaunchSplashView: View {
             Rectangle()
               .fill(theme.palette.doubleRule)
               .frame(height: 1.5)
-            Text("THE DEBATE GAZETTE")
+            Text("THE DEBATE EDITION")
               .font(.system(isRegular ? .headline : .footnote, design: .serif, weight: .bold))
               .tracking(2.0)
               .foregroundStyle(theme.palette.inkPrimary)

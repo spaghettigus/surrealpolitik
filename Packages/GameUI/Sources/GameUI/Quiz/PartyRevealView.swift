@@ -43,47 +43,73 @@ public struct PartyRevealView: View {
       let isRegular = horizontalSizeClass == .regular
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
-      ZStack(alignment: .top) {
-        if isRegular {
-          TheaterStageBackdrop(
-            route: .quiz,
-            showBoardFloor: false,
-            dimmed: false,
-            spotlightSide: .centerSolo,
-            ignoresTopSafeArea: false,
-            stageLook: model.playerStageLook,
-            isActive: isActive
-          )
-        } else {
-          ZStack {
-            theme.palette.vellumSheet
-            if theme.palette.paperGrainOpacity > 0,
-              let grain = StageArtAsset.image(for: .cottonPaperGrain)
-            {
-              Image(uiImage: grain)
-                .resizable(resizingMode: .tile)
-                .opacity(theme.palette.paperGrainOpacity * 0.55)
-            }
+      VStack(spacing: 0) {
+        PlaybillMarqueeHeader(
+          maxContentWidth: contentMaxW,
+          title: "PARTY TICKET",
+          isCompactSE: isCompactSE,
+          titleIdentifier: "quizResult.title"
+        ) {
+          MarqueeBackButton(
+            "HOME",
+            isEnabled: !model.isSubmittingPartySelection && model.admittedPartyCharterId == nil,
+            identifier: "quizResult.closeButton",
+            accessibilityLabel: "Return home without saving party ticket"
+          ) {
+            model.exitQuizToHome()
           }
-          .ignoresSafeArea()
-          .accessibilityHidden(true)
+        } trailing: {
+          let pillShape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+          Text("\(evaluation.compassTotal)/28")
+            .font(theme.typography.hudPill)
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.youGoldDeep)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 36)
+            .background(theme.palette.vellumElevated, in: pillShape)
+            .overlay(
+              pillShape.stroke(
+                theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.42 : 0.55),
+                lineWidth: 1.1
+              )
+            )
+            .accessibilityIdentifier("quizResult.compassScore")
+            .accessibilityLabel("Compass tally \(evaluation.compassTotal) out of 28")
         }
+        .zIndex(2)
 
-        VStack(spacing: 0) {
+        ZStack(alignment: .top) {
+          if isRegular {
+            TheaterStageBackdrop(
+              route: .quiz,
+              showBoardFloor: false,
+              dimmed: false,
+              spotlightSide: .centerSolo,
+              ignoresTopSafeArea: false,
+              stageLook: model.playerStageLook,
+              isActive: isActive
+            )
+          } else {
+            ZStack {
+              theme.palette.vellumSheet
+              PaperGrainOverlay(opacityScale: 0.55)
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .accessibilityHidden(true)
+          }
+
           dossierCard(isCompactSE: isCompactSE, isRegular: isRegular)
             .frame(maxWidth: contentMaxW, maxHeight: .infinity)
-            .padding(.horizontal, isCompactSE ? 10 : 14)
-            .padding(.top, isCompactSE ? 6 : 10)
-            .padding(.bottom, isCompactSE ? 6 : 10)
+            .padding(.top, isRegular ? 8 : 0)
+
+          if let errorMessage = model.errorMessage {
+            SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
+              .frame(maxWidth: contentMaxW)
+              .padding(.horizontal, 16)
+              .padding(.top, 10)
+          }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-        if let errorMessage = model.errorMessage {
-          SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
-            .frame(maxWidth: contentMaxW)
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-        }
       }
       .frame(width: w, height: h)
     }
@@ -113,9 +139,6 @@ public struct PartyRevealView: View {
     let eval = evaluation
     let rules = RuleSet.v6Offline
     let baseWinText = HalfPointFormatter.formatCompactWin(rules.unalignedWinHalfPoints)
-    let personalWinText = HalfPointFormatter.formatCompactWin(
-      rules.unalignedWinHalfPoints + rules.personalMatchBonusHalfPoints
-    )
     let partyWinText = HalfPointFormatter.formatCompactWin(
       rules.unalignedWinHalfPoints + rules.partyMatchBonusHalfPoints
     )
@@ -132,72 +155,38 @@ public struct PartyRevealView: View {
     let lockedStatuses = eval.partyStatuses.filter { !$0.isQualified }
 
     return VStack(alignment: .leading, spacing: 0) {
-      // Pinned broadsheet header with explicit non-destructive Close exit (zero hardstuck routes)
-      VStack(alignment: .leading, spacing: 4) {
-        HStack(alignment: .center, spacing: 8) {
-          Text("ELECTION EXTRA · PLATFORM TALLY")
-            .font(theme.typography.jewelBadge)
-            .tracking(0.8)
-            .foregroundStyle(theme.palette.youGoldDeep)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-
-          Spacer(minLength: 4)
-
-          Button {
-            model.exitQuizToHome()
-          } label: {
-            BroadsheetButtonLabel(
-              "Close",
-              role: .compact,
-              isEnabled: !model.isSubmittingPartySelection
-            )
-          }
-          .buttonStyle(.plain)
-          .disabled(model.isSubmittingPartySelection)
-          .accessibilityIdentifier("quizResult.closeButton")
-          .accessibilityLabel("Close platform reveal and return home without saving")
-        }
-
-        Text("Your Platform & Party Ticket")
-          .font(
-            isCompactSE
-              ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle
-          )
-          .foregroundStyle(theme.palette.inkPrimary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.78)
-          .accessibilityAddTraits(.isHeader)
-          .accessibilityIdentifier("quizResult.title")
-
-        BroadsheetDoubleRule()
-          .padding(.top, 2)
-      }
-      .padding(.horizontal, isCompactSE ? 14 : 18)
-      .padding(.top, isCompactSE ? 12 : 16)
-      .padding(.bottom, 8)
-
       // Scrollable dossier core
       ScrollView {
-        VStack(alignment: .leading, spacing: isCompactSE ? 12 : 14) {
+        VStack(alignment: .leading, spacing: isCompactSE ? 9 : 11) {
           topSummaryBand(eval: eval, isCompactSE: isCompactSE, isRegular: isRegular)
 
           if let switchStatus = accountModel?.partySwitchStatus, accountModel?.isSignedIn == true {
             seasonalSwitchNotice(status: switchStatus)
           }
 
-          VStack(alignment: .leading, spacing: 8) {
+          VStack(alignment: .leading, spacing: isCompactSE ? 6 : 8) {
             Text("CHOOSE YOUR POLITICAL PARTY")
               .font(theme.typography.jewelBadge)
               .tracking(0.8)
               .foregroundStyle(theme.palette.youGoldDeep)
 
             Text(
-              "Base wins swing \(baseWinText)%. Match your Personal Base (\(personalWinText)%) or Party Line (\(partyWinText)%) for +1% each (up to \(stackedWinText)%), or lose 1% when betraying your opposite stance."
+              "Base win \(baseWinText)% · +1% Personal · +1% Party (max \(stackedWinText)%) · -1% Betrayal."
             )
-            .font(theme.typography.questionDetail)
+            .font(theme.typography.caption)
             .foregroundStyle(theme.palette.inkSecondary)
             .fixedSize(horizontal: false, vertical: true)
+
+            if let selectedParty = PoliticalPartyCatalog.party(id: selectedPartyId) {
+              PartyBossDispatchView(
+                party: selectedParty,
+                event: .welcome,
+                pose: .smug,
+                isActive: isActive,
+                isCompact: true
+              )
+              .accessibilityIdentifier("quizResult.bossWelcomeDispatch")
+            }
 
             ForEach(eligibleStatuses) { status in
               let isFrontrunner =
@@ -243,67 +232,68 @@ public struct PartyRevealView: View {
             }
           }
         }
-        .padding(.horizontal, isCompactSE ? 14 : 18)
-        .padding(.top, 4)
+        .padding(.horizontal, isCompactSE ? 12 : 16)
+        .padding(.top, isCompactSE ? 8 : 10)
         .padding(.bottom, 26)
       }
       .scrollIndicators(.visible)
       .overlay(alignment: .bottom) {
         LinearGradient(
           stops: [
-            .init(color: theme.palette.vellumElevated.opacity(0), location: 0.0),
-            .init(color: theme.palette.vellumElevated.opacity(0.86), location: 0.72),
-            .init(color: theme.palette.vellumElevated, location: 1.0),
+            .init(color: theme.palette.vellumSheet.opacity(0), location: 0.0),
+            .init(color: theme.palette.vellumSheet.opacity(0.86), location: 0.72),
+            .init(color: theme.palette.vellumSheet, location: 1.0),
           ],
           startPoint: .top,
           endPoint: .bottom
         )
-        .frame(height: 24)
-        .padding(.horizontal, 4)
+        .frame(height: 22)
         .allowsHitTesting(false)
       }
-
-      BroadsheetDoubleRule()
-        .padding(.horizontal, isCompactSE ? 14 : 18)
 
       // Pinned 2-control bottom action row (action-row compliant: Retake | Claim Ticket)
       let isKeepingCurrentParty =
         accountModel?.isSignedIn == true && accountModel?.account?.partyId == selectedPartyId
-      HStack(spacing: 10) {
+      let isBusy = model.isSubmittingPartySelection || model.admittedPartyCharterId != nil
+      EditorialActionRow(showTopRule: true) {
         Button {
           isConfirmingRetake = true
         } label: {
           BroadsheetButtonLabel(
             "Retake",
             role: .secondary,
-            isEnabled: !model.isSubmittingPartySelection
+            isEnabled: !isBusy
           )
         }
-        .buttonStyle(.plain)
-        .disabled(model.isSubmittingPartySelection)
+        .buttonStyle(BroadsheetPressButtonStyle())
+        .disabled(isBusy)
         .accessibilityIdentifier("quizResult.retakeButton")
 
         Button {
-          model.confirmPartySelectionAndFinishQuiz()
+          model.confirmPartySelectionAndFinishQuiz(withCharterStamp: !reduceMotion)
         } label: {
           BroadsheetButtonLabel(
-            isKeepingCurrentParty ? "Keep Ticket" : "Claim Ticket",
+            model.admittedPartyCharterId != nil
+              ? "Admitted!"
+              : (isKeepingCurrentParty ? "Keep Ticket" : "Claim Ticket"),
             role: .primary,
-            isEnabled: !model.isSubmittingPartySelection,
+            isEnabled: !isBusy,
             isWorking: model.isSubmittingPartySelection,
             trailingIcon: model.isSubmittingPartySelection ? nil : "checkmark"
           )
         }
-        .buttonStyle(.plain)
-        .disabled(model.isSubmittingPartySelection)
+        .buttonStyle(BroadsheetPressButtonStyle())
+        .disabled(isBusy)
         .accessibilityIdentifier("quizResult.confirmButton")
       }
-      .padding(.horizontal, isCompactSE ? 14 : 18)
-      .padding(.vertical, isCompactSE ? 10 : 12)
+      .padding(.horizontal, isCompactSE ? 12 : 16)
+      .padding(.top, 2)
+      .padding(.bottom, isCompactSE ? 8 : 12)
+      .sensoryFeedback(.impact(weight: .heavy), trigger: model.admittedPartyCharterId) { _, new in
+        new != nil && !reduceMotion
+      }
     }
-    .background {
-      BroadsheetCardBackground()
-    }
+    .gazettePaperSheet()
   }
 
   private func topSummaryBand(
@@ -314,8 +304,8 @@ public struct PartyRevealView: View {
     let compassFraction = min(1.0, max(0.0, CGFloat(eval.compassTotal) / 28.0))
     let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: isRegular ? 7 : 4)
 
-    return VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 12) {
+    return VStack(alignment: .leading, spacing: 7) {
+      HStack(spacing: 10) {
         // Compact candidate portrait
         ZStack(alignment: .bottom) {
           RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
@@ -326,10 +316,10 @@ public struct PartyRevealView: View {
             mirrored: true,
             isActive: isActive
           )
-          .frame(height: isCompactSE ? 68 : 78)
+          .frame(height: isCompactSE ? 56 : 64)
           .padding(.bottom, 2)
         }
-        .frame(width: isCompactSE ? 58 : 66, height: isCompactSE ? 72 : 82)
+        .frame(width: isCompactSE ? 48 : 54, height: isCompactSE ? 60 : 68)
         .clipShape(RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius))
         .overlay(
           RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
@@ -337,22 +327,10 @@ public struct PartyRevealView: View {
         )
         .accessibilityHidden(true)
 
-        // Overall Compass Meter (0...28)
-        VStack(alignment: .leading, spacing: 5) {
-          HStack(alignment: .firstTextBaseline) {
-            Text("COMPASS TALLY")
-              .font(theme.typography.jewelBadge)
-              .foregroundStyle(theme.palette.inkSecondary)
-            Spacer(minLength: 4)
-            Text("\(eval.compassTotal) / 28")
-              .font(theme.typography.hudPill)
-              .monospacedDigit()
-              .foregroundStyle(theme.palette.youGoldDeep)
-              .accessibilityIdentifier("quizResult.compassScore")
-          }
-
+        // Overall Alignment + Compass Meter (0...28)
+        VStack(alignment: .leading, spacing: 4) {
           Text(eval.overallAlignment.displayName.uppercased())
-            .font(.system(.headline, design: .serif, weight: .bold))
+            .font(.system(isCompactSE ? .subheadline : .headline, design: .serif, weight: .bold))
             .foregroundStyle(theme.palette.inkPrimary)
             .accessibilityIdentifier("quizResult.overallAlignment")
 
@@ -361,13 +339,13 @@ public struct PartyRevealView: View {
             ZStack(alignment: .leading) {
               RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                 .fill(theme.palette.chartTrack)
-                .frame(height: 7)
+                .frame(height: 6)
               RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                 .fill(theme.palette.youGold)
-                .frame(width: max(8, barW * compassFraction), height: 7)
+                .frame(width: max(8, barW * compassFraction), height: 6)
             }
           }
-          .frame(height: 7)
+          .frame(height: 6)
 
           HStack {
             Text(isRegular ? "RADICAL (0)" : "0 · Radical")
@@ -384,10 +362,10 @@ public struct PartyRevealView: View {
       }
 
       // 7-category compact personal stance grid
-      LazyVGrid(columns: columns, spacing: 4) {
+      LazyVGrid(columns: columns, spacing: 3) {
         ForEach(TopicCategory.allCases) { category in
           let base = eval.profile.base(for: category)
-          VStack(spacing: 2) {
+          VStack(spacing: 1) {
             Text(category.shortName.uppercased())
               .font(.caption2.weight(.bold))
               .foregroundStyle(theme.palette.inkSecondary)
@@ -399,8 +377,8 @@ public struct PartyRevealView: View {
               .lineLimit(1)
               .minimumScaleFactor(0.76)
           }
-          .padding(.horizontal, 4)
-          .padding(.vertical, 5)
+          .padding(.horizontal, 3)
+          .padding(.vertical, 3)
           .frame(maxWidth: .infinity)
           .background(
             theme.palette.vellumSheet,
@@ -414,9 +392,9 @@ public struct PartyRevealView: View {
       }
       .accessibilityIdentifier("quizResult.categoryGrid")
     }
-    .padding(10)
+    .padding(8)
     .background(
-      theme.palette.vellumSheet.opacity(0.6),
+      theme.palette.vellumElevated,
       in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
     )
     .overlay(
@@ -504,19 +482,17 @@ public struct PartyRevealView: View {
     } label: {
       VStack(alignment: .leading, spacing: 7) {
         HStack(alignment: .top, spacing: 8) {
-          Image(systemName: party.crestSymbol)
-            .font(.headline.weight(.bold))
-            .foregroundStyle(isSelected ? theme.palette.inkOnDark : partySwatch.fill)
-            .frame(width: 28, height: 28)
+          PartyCrestBadgeView(party: party, size: 32)
+            .padding(2)
             .background(
-              isSelected ? partySwatch.fill : theme.palette.vellumSheet,
+              isSelected ? partySwatch.fill.opacity(0.20) : theme.palette.vellumSheet,
               in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
             )
             .overlay(
               RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                 .stroke(
                   isSelected ? partySwatch.fill : partySwatch.fill.opacity(0.45),
-                  lineWidth: 1.2
+                  lineWidth: isSelected ? 1.5 : 1.0
                 )
             )
 
@@ -636,8 +612,23 @@ public struct PartyRevealView: View {
             lineWidth: isSelected ? 1.8 : 1.0
           )
       )
+      .overlay {
+        if model.admittedPartyCharterId == party.id {
+          BroadsheetInkStampBadge(
+            title: "ADMITTED TO THE ROLLS",
+            tint: partySwatch.fill,
+            angleDegrees: -6.5,
+            isCompact: isCompactSE,
+            isStamped: true
+          )
+          .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+          .allowsHitTesting(false)
+          .accessibilityIdentifier("quizResult.admittedStamp")
+        }
+      }
     }
-    .buttonStyle(.plain)
+    .buttonStyle(BroadsheetPressButtonStyle())
+    .disabled(model.admittedPartyCharterId != nil)
     .accessibilityIdentifier("quizResult.party.\(party.id)")
     .accessibilityAddTraits(isSelected ? .isSelected : [])
     .accessibilityLabel(

@@ -54,6 +54,8 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
   case podiumBroadsheet = "podium_broadsheet_lectern"
   case podiumSpeakeasy = "podium_speakeasy_brass"
   case podiumOpera = "podium_grand_opera"
+  // Party HQ Caucus Desk prop for Party Bosses (<= 80 KB)
+  case podiumCaucusDesk = "podium_caucus_desk"
 
   /// Production byte ceiling per complete modular stage theme (1.2 MB).
   public static let maxThemeBytes = 1_200_000
@@ -175,9 +177,11 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
   }
 }
 
-/// Native SwiftUI stage lighting & atmospheric effects rendered on a 30 Hz Canvas.
-/// Runs when Gilded Footlights or Emerald Gaslight are equipped and halts automatically under
-/// `accessibilityReduceMotion`, backgrounded `scenePhase`, or covered overlays.
+/// Native SwiftUI stage lighting & ambient ornament effects rendered on a 30 Hz Canvas.
+/// Enhances Standard Broadsheet (bobbing cutout moon/stars & brass starlight), Parlor Emerald
+/// Speakeasy (flickering brass-caged gaslight sconces & filament twinkle), and Midnight Grand
+/// Opera (chasing 1920s marquee bulbs & chandelier crystal glints). Halts automatically under
+/// `accessibilityReduceMotion`, backgrounded `scenePhase`, or covered overlays (`isActive == false`).
 public struct StageEffectsView: View {
   public let lightingId: String
   public let spotlightSide: TheaterStageBackdrop.SpotlightSide
@@ -209,13 +213,15 @@ public struct StageEffectsView: View {
   }
 
   private var isAnimatedLighting: Bool {
-    isFootlights || isGaslight
+    true
   }
 
   public var body: some View {
     Group {
       if isAnimatedLighting && !reduceMotion && isActive && scenePhase == .active {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+        // Use a periodic 15 Hz cadence rather than `.animation` so gentle ambient flicker and
+        // bobbing ornaments use half the CPU/battery and never starve UI accessibility quiescence.
+        TimelineView(.periodic(from: .now, by: 1.0 / 15.0)) { context in
           Canvas { ctx, size in
             let t = context.date.timeIntervalSinceReferenceDate
             drawLighting(in: &ctx, size: size, phase: t)
@@ -233,14 +239,15 @@ public struct StageEffectsView: View {
 
   private func drawLighting(in ctx: inout GraphicsContext, size: CGSize, phase: Double) {
     if isFootlights {
-      // 1. Twin crossing Art Deco opera spotlight beams spanning the visible upper stage
+      // 1. Twin crossing Art Deco opera spotlight beams with gentle organic gaslight/footlight flicker
       let sway = sin(phase * 0.55) * 14.0
+      let flicker = phase == 0 ? 1.0 : (0.94 + 0.06 * sin(phase * 4.3) + 0.03 * cos(phase * 7.1))
       drawCone(
         &ctx,
         topX: size.width * 0.18,
         bottomX: size.width * 0.34 + sway,
         size: size,
-        opacity: isDarkBackdrop ? 0.24 : 0.18,
+        opacity: (isDarkBackdrop ? 0.24 : 0.18) * flicker,
         color: theme.palette.footlightBeamGold
       )
       drawCone(
@@ -248,9 +255,21 @@ public struct StageEffectsView: View {
         topX: size.width * 0.82,
         bottomX: size.width * 0.66 - sway,
         size: size,
-        opacity: isDarkBackdrop ? 0.24 : 0.18,
+        opacity: (isDarkBackdrop ? 0.24 : 0.18) * flicker,
         color: theme.palette.footlightBeamGold
       )
+
+      // 1b. Five glowing miniature 1920s brass apron footlight bulbs along the floor horizon
+      drawApronBulbs(
+        in: &ctx,
+        size: size,
+        phase: phase,
+        bulbColor: theme.palette.footlightMoteGold,
+        haloColor: theme.palette.footlightBeamGold
+      )
+
+      // 1c. Classic 1920s movie-palace chasing warm-gold marquee bulbs & chandelier crystal glints
+      drawOperaMarqueeBulbsAndChandelier(in: &ctx, size: size, phase: phase)
 
       // 2. Warm gilded mid-stage rim-blending wash behind dark-stage debaters so Option A
       //    2px archival paper cutout rims catch golden theater bounce light cinematically.
@@ -291,14 +310,16 @@ public struct StageEffectsView: View {
         ctx.fill(Path(ellipseIn: rect), with: .color(moteColor.opacity(twinkle)))
       }
     } else if isGaslight {
-      // 1. Warm 1920s speakeasy emerald-amber gaslight sconce beams
+      // 1. Warm 1920s speakeasy emerald-amber gaslight sconce beams with soft flame flicker
       let sway = sin(phase * 0.42) * 11.0
+      let flicker =
+        phase == 0 ? 1.0 : (0.93 + 0.07 * sin(phase * 3.8 + 0.7) + 0.03 * sin(phase * 6.9))
       drawCone(
         &ctx,
         topX: size.width * 0.22,
         bottomX: size.width * 0.38 + sway,
         size: size,
-        opacity: isDarkBackdrop ? 0.22 : 0.16,
+        opacity: (isDarkBackdrop ? 0.22 : 0.16) * flicker,
         color: theme.palette.gaslightBeamEmerald
       )
       drawCone(
@@ -306,9 +327,19 @@ public struct StageEffectsView: View {
         topX: size.width * 0.78,
         bottomX: size.width * 0.62 - sway,
         size: size,
-        opacity: isDarkBackdrop ? 0.22 : 0.16,
+        opacity: (isDarkBackdrop ? 0.22 : 0.16) * flicker,
         color: theme.palette.gaslightMoteChampagne
       )
+      drawApronBulbs(
+        in: &ctx,
+        size: size,
+        phase: phase,
+        bulbColor: theme.palette.gaslightMoteChampagne,
+        haloColor: theme.palette.gaslightBeamEmerald
+      )
+
+      // 1b. Twin warm flickering 1920s brass-caged speakeasy gaslight wall mantles
+      drawSpeakeasyGaslightMantles(in: &ctx, size: size, phase: phase, flicker: flicker)
 
       // 2. Soft parlor sconce glow halo + warm champagne-emerald dark-stage rim-blending wash
       let glowRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.68)
@@ -367,28 +398,52 @@ public struct StageEffectsView: View {
           ctx.fill(Path(ellipseIn: rect), with: .color(bubbleColor.opacity(shimmer)))
         }
       }
-    } else if isDarkBackdrop {
-      // Static moonlit opera/parlor ambient wash + subtle warm mid-stage rim bounce so Option A
-      // paper cutout characters blend softly even when Parlor Daylight is chosen on dark stages.
-      let ambientRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.72)
-      ctx.fill(
-        Path(ambientRect),
-        with: .radialGradient(
-          Gradient(colors: [
-            theme.palette.operaDaylightAmbient.opacity(0.18),
-            theme.palette.footlightGlowMid.opacity(0.09),
-            Color.clear,
-          ]),
-          center: CGPoint(x: size.width * 0.5, y: size.height * 0.36),
-          startRadius: 14,
-          endRadius: max(size.width * 0.60, 250)
+    } else {
+      // Standard Broadsheet (Parlor Daylight): gently bobbing cutout moon/stars on fine strings,
+      // soft twinkling brass starlight glints, and warm balanced victory spotlight on `.result`.
+      drawBroadsheetOrnaments(in: &ctx, size: size, phase: phase)
+
+      if isDarkBackdrop {
+        // Static moonlit opera/parlor ambient wash + subtle warm mid-stage rim bounce so Option A
+        // paper cutout characters blend softly even when Parlor Daylight is chosen on dark stages.
+        let ambientRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.72)
+        ctx.fill(
+          Path(ambientRect),
+          with: .radialGradient(
+            Gradient(colors: [
+              theme.palette.operaDaylightAmbient.opacity(0.18),
+              theme.palette.footlightGlowMid.opacity(0.09),
+              Color.clear,
+            ]),
+            center: CGPoint(x: size.width * 0.5, y: size.height * 0.36),
+            startRadius: 14,
+            endRadius: max(size.width * 0.60, 250)
+          )
         )
-      )
+      }
     }
 
     // 3. Semantic reveal / solo spotlight cone
     switch spotlightSide {
     case .balanced:
+      if !isFootlights && !isGaslight {
+        // Tasteful warm victory spotlight balance across center stage (e.g. MatchResultView)
+        let balanceRect = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.78)
+        let shimmer = phase == 0 ? 1.0 : (0.94 + 0.06 * sin(phase * 1.1))
+        ctx.fill(
+          Path(balanceRect),
+          with: .radialGradient(
+            Gradient(colors: [
+              theme.palette.spotlightWarm.opacity((isDarkBackdrop ? 0.16 : 0.24) * shimmer),
+              theme.palette.footlightBeamGold.opacity((isDarkBackdrop ? 0.07 : 0.08) * shimmer),
+              Color.clear,
+            ]),
+            center: CGPoint(x: size.width * 0.5, y: size.height * 0.38),
+            startRadius: 18,
+            endRadius: max(size.width * 0.54, 220)
+          )
+        )
+      }
       return
     case .leftWinner:
       drawCone(
@@ -442,6 +497,277 @@ public struct StageEffectsView: View {
         endPoint: CGPoint(x: bottomX, y: size.height * 0.66)
       )
     )
+  }
+
+  private func drawApronBulbs(
+    in ctx: inout GraphicsContext,
+    size: CGSize,
+    phase: Double,
+    bulbColor: Color,
+    haloColor: Color
+  ) {
+    let count = 5
+    let y = size.height * 0.90
+    for idx in 0..<count {
+      let t = Double(idx + 1) / Double(count + 1)
+      let x = size.width * (0.14 + t * 0.72)
+      let pulse = phase == 0 ? 1.0 : (0.86 + 0.14 * sin(phase * 3.4 + Double(idx) * 1.45))
+      let haloR: CGFloat = 18 * CGFloat(pulse)
+      let haloRect = CGRect(x: x - haloR, y: y - haloR, width: haloR * 2, height: haloR * 2)
+      ctx.fill(
+        Path(ellipseIn: haloRect),
+        with: .radialGradient(
+          Gradient(colors: [
+            bulbColor.opacity((isDarkBackdrop ? 0.44 : 0.28) * pulse),
+            haloColor.opacity((isDarkBackdrop ? 0.18 : 0.10) * pulse),
+            Color.clear,
+          ]),
+          center: CGPoint(x: x, y: y),
+          startRadius: 1,
+          endRadius: haloR
+        )
+      )
+      let hoodRect = CGRect(x: x - 5.5, y: y - 3.5, width: 11, height: 7)
+      ctx.fill(Path(ellipseIn: hoodRect), with: .color(theme.palette.brassGoldDeep.opacity(0.82)))
+      let coreRect = CGRect(x: x - 3.0, y: y - 2.6, width: 6, height: 5.2)
+      ctx.fill(Path(ellipseIn: coreRect), with: .color(bulbColor.opacity(0.92)))
+    }
+  }
+
+  private func drawSpeakeasyGaslightMantles(
+    in ctx: inout GraphicsContext,
+    size: CGSize,
+    phase: Double,
+    flicker: Double
+  ) {
+    let positions: [CGPoint] = [
+      CGPoint(x: size.width * 0.08, y: size.height * 0.25),
+      CGPoint(x: size.width * 0.92, y: size.height * 0.25),
+    ]
+    for (idx, pt) in positions.enumerated() {
+      let localFlicker =
+        phase == 0
+        ? 1.0
+        : (flicker * (0.94 + 0.06 * sin(phase * 5.2 + Double(idx) * 2.1)))
+      let haloR: CGFloat = 32 * CGFloat(localFlicker)
+      ctx.fill(
+        Path(
+          ellipseIn: CGRect(x: pt.x - haloR, y: pt.y - haloR, width: haloR * 2, height: haloR * 2)),
+        with: .radialGradient(
+          Gradient(colors: [
+            theme.palette.gaslightMoteChampagne.opacity(0.46 * localFlicker),
+            theme.palette.gaslightBeamEmerald.opacity(0.20 * localFlicker),
+            Color.clear,
+          ]),
+          center: pt,
+          startRadius: 2,
+          endRadius: haloR
+        )
+      )
+      // Miniature 1920s brass-caged glass mantle globe + warm-amber glowing filament twinkle core
+      let cage = CGRect(x: pt.x - 6.5, y: pt.y - 8.5, width: 13, height: 17)
+      ctx.fill(
+        Path(ellipseIn: cage),
+        with: .color(theme.palette.gaslightMoteChampagne.opacity(0.88 * localFlicker))
+      )
+      // Subtle warm-amber inner filament arc & twinkle halo bloom
+      let filamentPulse =
+        phase == 0 ? 1.0 : (0.76 + 0.24 * (0.5 + 0.5 * sin(phase * 8.4 + Double(idx) * 2.7)))
+      let filamentCore = CGRect(x: pt.x - 3.0, y: pt.y - 4.0, width: 6.0, height: 8.0)
+      ctx.fill(
+        Path(ellipseIn: filamentCore),
+        with: .color(theme.palette.footlightMoteGold.opacity(0.95 * filamentPulse))
+      )
+      ctx.stroke(Path(ellipseIn: cage), with: .color(theme.palette.brassGoldDeep), lineWidth: 1.5)
+      let cap = CGRect(x: pt.x - 5.5, y: pt.y - 11, width: 11, height: 3.6)
+      ctx.fill(Path(roundedRect: cap, cornerRadius: 1.5), with: .color(theme.palette.brassGoldDeep))
+      let base = CGRect(x: pt.x - 5.0, y: pt.y + 7.5, width: 10, height: 3.5)
+      ctx.fill(
+        Path(roundedRect: base, cornerRadius: 1.5), with: .color(theme.palette.brassGoldDeep))
+
+      // Delicate warm-amber filament twinkle glint hovering near each sconce
+      let glintAlpha =
+        phase == 0 ? 0.58 : (0.35 + 0.55 * (0.5 + 0.5 * sin(phase * 3.1 + Double(idx) * 1.9)))
+      drawFourPointGlint(
+        in: &ctx,
+        center: CGPoint(x: pt.x + (idx == 0 ? 11 : -11), y: pt.y - 12),
+        radius: 5.0,
+        color: theme.palette.footlightMoteGold.opacity(glintAlpha)
+      )
+    }
+  }
+
+  /// Standard Broadsheet: gently bobbing cutout moon & stars on fine ink strings + twinkling brass starlight.
+  private func drawBroadsheetOrnaments(
+    in ctx: inout GraphicsContext,
+    size: CGSize,
+    phase: Double
+  ) {
+    // Flanking hanging ornament positions (leaving central sign band 0.34..0.66 cleanly unobstructed)
+    let hangers: [(xFrac: CGFloat, dropFrac: CGFloat, isMoon: Bool)] = [
+      (0.21, 0.21, false),
+      (0.30, 0.25, true),
+      (0.70, 0.24, false),
+      (0.79, 0.19, false),
+    ]
+    let stringColor = theme.palette.inkMuted.opacity(isDarkBackdrop ? 0.45 : 0.34)
+    let brassFill = theme.palette.footlightMoteGold.opacity(isDarkBackdrop ? 0.88 : 0.72)
+    let brassInk = theme.palette.brassGoldDeep.opacity(isDarkBackdrop ? 0.85 : 0.65)
+
+    for (idx, h) in hangers.enumerated() {
+      let anchorX = size.width * h.xFrac
+      let swayX =
+        phase == 0
+        ? 0.0 : CGFloat(sin(phase * (0.72 + Double(idx) * 0.14) + Double(idx) * 1.7)) * 3.5
+      let bobY =
+        phase == 0
+        ? 0.0 : CGFloat(cos(phase * (0.86 + Double(idx) * 0.11) + Double(idx) * 1.3)) * 2.2
+      let tip = CGPoint(x: anchorX + swayX, y: size.height * h.dropFrac + bobY)
+
+      // Fine theatrical suspension twine from top valance
+      var twine = Path()
+      twine.move(to: CGPoint(x: anchorX, y: size.height * 0.05))
+      twine.addLine(to: tip)
+      ctx.stroke(twine, with: .color(stringColor), lineWidth: 0.9)
+
+      if h.isMoon {
+        // Cutout brass crescent moon
+        let r: CGFloat = 7.5
+        var moon = Path()
+        moon.addArc(
+          center: tip,
+          radius: r,
+          startAngle: .degrees(32),
+          endAngle: .degrees(328),
+          clockwise: false
+        )
+        moon.addArc(
+          center: CGPoint(x: tip.x + 3.6, y: tip.y - 1.2),
+          radius: r * 0.82,
+          startAngle: .degrees(302),
+          endAngle: .degrees(58),
+          clockwise: true
+        )
+        moon.closeSubpath()
+        ctx.fill(moon, with: .color(brassFill))
+        ctx.stroke(moon, with: .color(brassInk), lineWidth: 1.0)
+      } else {
+        // Hand-cutout twinkling 4-point brass starlight
+        let twinkle =
+          phase == 0 ? 0.78 : (0.52 + 0.44 * (0.5 + 0.5 * sin(phase * 1.9 + Double(idx) * 2.1)))
+        drawFourPointGlint(
+          in: &ctx,
+          center: tip,
+          radius: 6.2,
+          color: theme.palette.footlightMoteGold.opacity(twinkle),
+          strokeColor: brassInk.opacity(twinkle * 0.85)
+        )
+      }
+    }
+
+    // Soft twinkling upper-sky brass starlight glints
+    let glints: [(CGFloat, CGFloat)] = [
+      (0.16, 0.14), (0.26, 0.12), (0.74, 0.13), (0.84, 0.16),
+    ]
+    for (idx, g) in glints.enumerated() {
+      let pt = CGPoint(x: size.width * g.0, y: size.height * g.1)
+      let twinkle =
+        phase == 0 ? 0.42 : (0.22 + 0.52 * (0.5 + 0.5 * sin(phase * 2.2 + Double(idx) * 1.9)))
+      drawFourPointGlint(
+        in: &ctx,
+        center: pt,
+        radius: 3.8,
+        color: theme.palette.footlightMoteGold.opacity(twinkle)
+      )
+    }
+  }
+
+  /// Midnight Grand Opera: chasing 1920s movie-palace marquee bulbs & chandelier crystal glints.
+  private func drawOperaMarqueeBulbsAndChandelier(
+    in ctx: inout GraphicsContext,
+    size: CGSize,
+    phase: Double
+  ) {
+    // 1. Chasing warm-gold marquee bulbs curving cleanly along the left & right proscenium arch
+    let archBulbs: [(CGFloat, CGFloat)] = [
+      (0.08, 0.18), (0.12, 0.13), (0.17, 0.095), (0.23, 0.075), (0.29, 0.065),
+      (0.71, 0.065), (0.77, 0.075), (0.83, 0.095), (0.88, 0.13), (0.92, 0.18),
+    ]
+    for (idx, b) in archBulbs.enumerated() {
+      let pt = CGPoint(x: size.width * b.0, y: size.height * b.1)
+      // Alternating 2-phase movie-palace warm incandescent marquee chase
+      let chase =
+        phase == 0
+        ? 0.84
+        : (0.42 + 0.58 * (0.5 + 0.5 * sin(phase * 3.8 - Double(idx) * .pi * 0.65)))
+      let haloR: CGFloat = 11.5 * CGFloat(0.75 + 0.25 * chase)
+      ctx.fill(
+        Path(
+          ellipseIn: CGRect(x: pt.x - haloR, y: pt.y - haloR, width: haloR * 2, height: haloR * 2)
+        ),
+        with: .radialGradient(
+          Gradient(colors: [
+            theme.palette.footlightMoteGold.opacity(0.54 * chase),
+            theme.palette.footlightBeamGold.opacity(0.22 * chase),
+            Color.clear,
+          ]),
+          center: pt,
+          startRadius: 1,
+          endRadius: haloR
+        )
+      )
+      let bezel = CGRect(x: pt.x - 3.6, y: pt.y - 3.6, width: 7.2, height: 7.2)
+      ctx.fill(Path(ellipseIn: bezel), with: .color(theme.palette.brassGoldDeep.opacity(0.85)))
+      let core = CGRect(x: pt.x - 2.3, y: pt.y - 2.3, width: 4.6, height: 4.6)
+      ctx.fill(
+        Path(ellipseIn: core),
+        with: .color(theme.palette.footlightMoteGold.opacity(0.55 + 0.45 * chase))
+      )
+    }
+
+    // 2. Shimmering chandelier crystal glints along upper velvet valance
+    let crystals: [(CGFloat, CGFloat)] = [
+      (0.20, 0.16), (0.28, 0.14), (0.34, 0.17),
+      (0.66, 0.17), (0.72, 0.14), (0.80, 0.16),
+    ]
+    for (idx, c) in crystals.enumerated() {
+      let pt = CGPoint(x: size.width * c.0, y: size.height * c.1)
+      let shimmer =
+        phase == 0 ? 0.56 : (0.24 + 0.72 * (0.5 + 0.5 * sin(phase * 2.9 + Double(idx) * 1.65)))
+      drawFourPointGlint(
+        in: &ctx,
+        center: pt,
+        radius: CGFloat(4.2 + 1.8 * shimmer),
+        color: theme.palette.vellumElevated.opacity(shimmer * 0.92),
+        strokeColor: theme.palette.footlightMoteGold.opacity(shimmer * 0.65)
+      )
+    }
+  }
+
+  private func drawFourPointGlint(
+    in ctx: inout GraphicsContext,
+    center: CGPoint,
+    radius: CGFloat,
+    color: Color,
+    strokeColor: Color? = nil
+  ) {
+    let inner = radius * 0.28
+    var star = Path()
+    for i in 0..<8 {
+      let ang = Double(i) * (.pi / 4.0) - .pi / 2.0
+      let r = i.isMultiple(of: 2) ? radius : inner
+      let p = CGPoint(x: center.x + CGFloat(cos(ang)) * r, y: center.y + CGFloat(sin(ang)) * r)
+      if i == 0 {
+        star.move(to: p)
+      } else {
+        star.addLine(to: p)
+      }
+    }
+    star.closeSubpath()
+    ctx.fill(star, with: .color(color))
+    if let strokeColor {
+      ctx.stroke(star, with: .color(strokeColor), lineWidth: 0.9)
+    }
   }
 }
 
@@ -1231,133 +1557,6 @@ private nonisolated struct StageSwallowtailRibbonShape: Shape {
   }
 }
 
-/// Reusable cotton-paper bottom sheet styling with crisp hairline outer stroke,
-/// inner double-rule editorial border, subtle archival paper grain, and soft neutral drop shadow.
-public struct EditorialPaperSheetModifier: ViewModifier {
-  @Environment(\.surrealpolitikTheme) private var theme
-  let shadowOpacity: Double
-  let shadowRadius: CGFloat
-
-  public init(shadowOpacity: Double = 0.08, shadowRadius: CGFloat = 14) {
-    self.shadowOpacity = shadowOpacity
-    self.shadowRadius = shadowRadius
-  }
-
-  public func body(content: Content) -> some View {
-    let sheetShape = UnevenRoundedRectangle(
-      topLeadingRadius: theme.metrics.sheetCornerRadius,
-      bottomLeadingRadius: 0,
-      bottomTrailingRadius: 0,
-      topTrailingRadius: theme.metrics.sheetCornerRadius
-    )
-    let innerShape = UnevenRoundedRectangle(
-      topLeadingRadius: max(0, theme.metrics.sheetCornerRadius - 3),
-      bottomLeadingRadius: 0,
-      bottomTrailingRadius: 0,
-      topTrailingRadius: max(0, theme.metrics.sheetCornerRadius - 3)
-    )
-
-    content
-      .background {
-        ZStack {
-          sheetShape
-            .fill(theme.palette.vellumSheet)
-            .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius, y: -4)
-
-          if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
-            Image(uiImage: grain)
-              .resizable(resizingMode: .tile)
-              .opacity(theme.palette.paperGrainOpacity * 0.72)
-              .clipShape(sheetShape)
-              .allowsHitTesting(false)
-          }
-
-          sheetShape
-            .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-
-          innerShape
-            .stroke(theme.palette.doubleRule.opacity(0.72), lineWidth: 0.75)
-            .padding(.top, 3)
-            .padding(.horizontal, 3)
-        }
-        .ignoresSafeArea(edges: .bottom)
-      }
-  }
-}
-
-/// Integrated cotton-paper Playbill Marquee header bar with double-rule bottom border.
-/// Sits edge-to-edge under the top safe area so the proscenium arch, hanging crescent moon,
-/// and tall candidate hats breathe cleanly below it without floating pills over the artwork.
-public struct PlaybillMarqueeHeader<Leading: View, Center: View, Trailing: View>: View {
-  public let maxContentWidth: CGFloat
-  private let leading: Leading
-  private let center: Center
-  private let trailing: Trailing
-
-  @Environment(\.surrealpolitikTheme) private var theme
-
-  public init(
-    maxContentWidth: CGFloat,
-    @ViewBuilder leading: () -> Leading,
-    @ViewBuilder center: () -> Center,
-    @ViewBuilder trailing: () -> Trailing
-  ) {
-    self.maxContentWidth = maxContentWidth
-    self.leading = leading()
-    self.center = center()
-    self.trailing = trailing()
-  }
-
-  public var body: some View {
-    ZStack {
-      center
-
-      HStack(spacing: 8) {
-        leading
-        Spacer(minLength: 8)
-        trailing
-      }
-    }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 6)
-    .frame(maxWidth: maxContentWidth, minHeight: 54)
-    .frame(maxWidth: .infinity)
-    .background {
-      ZStack {
-        theme.palette.vellumSheet
-        if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
-          Image(uiImage: grain)
-            .resizable(resizingMode: .tile)
-            .opacity(theme.palette.paperGrainOpacity * 0.72)
-            .allowsHitTesting(false)
-        }
-      }
-      .ignoresSafeArea(edges: .top)
-    }
-    .overlay(alignment: .bottom) {
-      VStack(spacing: 2) {
-        Rectangle()
-          .fill(theme.palette.doubleRule.opacity(0.75))
-          .frame(height: 0.75)
-        Rectangle()
-          .fill(theme.palette.hairline)
-          .frame(height: theme.metrics.hairlineWidth)
-      }
-    }
-    .dynamicTypeSize(...DynamicTypeSize.large)
-  }
-}
-
-extension View {
-  /// Applies the shared Fine Cotton Broadsheet double-rule paper sheet surface.
-  public func editorialPaperSheet(
-    shadowOpacity: Double = 0.08,
-    shadowRadius: CGFloat = 14
-  ) -> some View {
-    modifier(EditorialPaperSheetModifier(shadowOpacity: shadowOpacity, shadowRadius: shadowRadius))
-  }
-}
-
 /// Additive 1920s broadsheet cutout flourish styles for `RevealSurrealOverlay`.
 public nonisolated enum StageRevealHighlight: Equatable, Hashable, Sendable {
   case standard
@@ -1691,7 +1890,7 @@ public struct StageFloorBand: View {
   }
 }
 
-/// Compact inline notice banner for persistence or gameplay errors across any screen.
+/// Compact inline Front-Page Gazette notice banner for persistence or gameplay errors across any screen.
 public struct SurrealErrorBanner: View {
   public let message: String
   public let onDismiss: () -> Void
@@ -1704,10 +1903,12 @@ public struct SurrealErrorBanner: View {
   }
 
   public var body: some View {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
     HStack(spacing: 8) {
       Image(systemName: "exclamationmark.triangle.fill")
         .font(.caption.weight(.bold))
         .foregroundStyle(theme.palette.loseCrimson)
+        .accessibilityHidden(true)
 
       Text(message)
         .font(theme.typography.caption)
@@ -1719,24 +1920,21 @@ public struct SurrealErrorBanner: View {
       Button {
         onDismiss()
       } label: {
-        Text("OK")
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth))
+        BroadsheetButtonLabel("OK", role: .compact)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(BroadsheetPressButtonStyle())
       .accessibilityLabel("Dismiss notice")
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
-    .overlay {
-      RoundedRectangle(cornerRadius: 12)
-        .stroke(theme.palette.loseCrimson.opacity(0.55), lineWidth: 1)
-    }
-    .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+    .background(theme.palette.vellumElevated, in: shape)
+    .overlay(shape.stroke(theme.palette.loseCrimson.opacity(0.75), lineWidth: 1.25))
+    .overlay(
+      RoundedRectangle(cornerRadius: 1)
+        .stroke(theme.palette.doubleRule.opacity(0.65), lineWidth: 0.6)
+        .padding(2.5)
+    )
+    .shadow(color: .black.opacity(theme.isDarkChrome ? 0.24 : 0.08), radius: 6, y: 2)
     .accessibilityIdentifier("surreal.errorBanner")
   }
 }
@@ -1764,5 +1962,510 @@ nonisolated struct ComicStarburstShape: Shape {
     }
     path.closeSubpath()
     return path
+  }
+}
+
+/// High-drama 1920s broadsheet theatrical stage gags triggered during debate moments
+/// (Conviction Clash, 100% Poll Sweep, Flip-Flop, Authentic Mirror) or auditioned on the Wardrobe Stage tab.
+public nonisolated enum StageGagKind: String, CaseIterable, Equatable, Hashable, Sendable {
+  case convictionClash
+  case pollSweep
+  case flipFlop
+  case authenticMirror
+
+  public var shortLabel: String {
+    switch self {
+    case .convictionClash: "Clash Gavel"
+    case .pollSweep: "Extra! Sweep"
+    case .flipFlop: "Tomato Splat"
+    case .authenticMirror: "Mirror Glint"
+    }
+  }
+
+  /// Deterministic normalized play progress in `[0, 1]` for a given elapsed duration (seconds).
+  public static func normalizedProgress(
+    elapsed: TimeInterval,
+    duration: TimeInterval = 1.8,
+    reduceMotion: Bool
+  ) -> Double {
+    if reduceMotion {
+      return 0.42
+    }
+    guard duration > 0 else { return 1.0 }
+    return min(max(elapsed / duration, 0.0), 1.0)
+  }
+}
+
+/// Pure SwiftUI Canvas living debate stage gags (zero `.riv` bloat, zero bundle assets, 30 Hz Canvas,
+/// 100% gated by `accessibilityReduceMotion` and halted automatically when idle or off-screen).
+public struct StageGagOverlayView: View {
+  public let gag: StageGagKind?
+  public let triggerCount: Int
+  public let isDarkBackdrop: Bool
+  public let isActive: Bool
+  /// Optional deterministic preview progress (`0...1`) used in static screenshots or Reduce Motion.
+  public let frozenProgress: Double?
+
+  @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scenePhase) private var scenePhase
+
+  @State private var startedAt: Date?
+  @State private var isPlaying: Bool = false
+
+  private let duration: TimeInterval = 1.85
+
+  public init(
+    gag: StageGagKind?,
+    triggerCount: Int,
+    isDarkBackdrop: Bool = false,
+    isActive: Bool = true,
+    frozenProgress: Double? = nil
+  ) {
+    self.gag = gag
+    self.triggerCount = triggerCount
+    self.isDarkBackdrop = isDarkBackdrop
+    self.isActive = isActive
+    self.frozenProgress = frozenProgress
+  }
+
+  public var body: some View {
+    Group {
+      if let gag {
+        if let frozenProgress {
+          Canvas { ctx, size in
+            drawGag(gag, progress: frozenProgress, in: &ctx, size: size)
+          }
+        } else if reduceMotion {
+          if isPlaying {
+            Canvas { ctx, size in
+              drawGag(
+                gag,
+                progress: StageGagKind.normalizedProgress(elapsed: 0, reduceMotion: true),
+                in: &ctx,
+                size: size
+              )
+            }
+          }
+        } else if isPlaying && isActive && scenePhase == .active {
+          TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            let elapsed = context.date.timeIntervalSince(startedAt ?? context.date)
+            let p = StageGagKind.normalizedProgress(
+              elapsed: elapsed,
+              duration: duration,
+              reduceMotion: false
+            )
+            Canvas { ctx, size in
+              if p < 1.0 {
+                drawGag(gag, progress: p, in: &ctx, size: size)
+              }
+            }
+          }
+        }
+      }
+    }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+    .onChange(of: triggerCount) { _, newValue in
+      guard newValue > 0, gag != nil else { return }
+      startedAt = Date()
+      isPlaying = true
+      let scheduledCount = newValue
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(Int(duration * 1000)))
+        if triggerCount == scheduledCount {
+          isPlaying = false
+        }
+      }
+    }
+    .onAppear {
+      if triggerCount > 0 && gag != nil && frozenProgress == nil {
+        startedAt = Date()
+        isPlaying = true
+      }
+    }
+  }
+
+  private func drawGag(
+    _ kind: StageGagKind,
+    progress p: Double,
+    in ctx: inout GraphicsContext,
+    size: CGSize
+  ) {
+    let fadeOut = p > 0.78 ? max(0.0, (1.0 - p) / 0.22) : 1.0
+    ctx.opacity = fadeOut
+    switch kind {
+    case .convictionClash:
+      drawConvictionClashGavel(progress: p, in: &ctx, size: size)
+    case .pollSweep:
+      drawPollSweepBroadsheets(progress: p, in: &ctx, size: size)
+    case .flipFlop:
+      drawFlipFlopTomato(progress: p, in: &ctx, size: size)
+    case .authenticMirror:
+      drawAuthenticMirrorGlint(progress: p, in: &ctx, size: size)
+    }
+  }
+
+  private func drawConvictionClashGavel(
+    progress p: Double,
+    in ctx: inout GraphicsContext,
+    size: CGSize
+  ) {
+    let impactX = size.width * 0.74
+    let impactY = size.height * 0.68
+    let slam = min(1.0, p / 0.22)
+    let bounce = p > 0.22 ? sin((p - 0.22) * 24.0) * exp(-(p - 0.22) * 5.2) * 0.18 : 0.0
+    let swingAngle = (-0.95 * (1.0 - slam) + bounce)
+
+    if p >= 0.18 {
+      let burstT = min(1.0, (p - 0.18) / 0.25)
+      let r: CGFloat = 22 + 24 * CGFloat(burstT)
+
+      // Concentric antique brass gavel shock-rings expanding outward on slam
+      for ringIdx in 0..<2 {
+        let ringT = min(1.0, max(0.0, (p - 0.18 - Double(ringIdx) * 0.06) / 0.36))
+        if ringT > 0 {
+          let ringR = r * (1.05 + CGFloat(ringT) * (ringIdx == 0 ? 0.55 : 0.92))
+          let ringAlpha = max(0.0, 1.0 - ringT) * 0.82
+          let ringRect = CGRect(
+            x: impactX - ringR, y: impactY - ringR * 0.78, width: ringR * 2, height: ringR * 1.56)
+          ctx.stroke(
+            Path(ellipseIn: ringRect),
+            with: .color(theme.palette.vellumElevated.opacity(ringAlpha)),
+            lineWidth: 4.2
+          )
+          ctx.stroke(
+            Path(ellipseIn: ringRect),
+            with: .color(theme.palette.brassGoldBright.opacity(ringAlpha)),
+            lineWidth: 2.0
+          )
+        }
+      }
+
+      var star = Path()
+      let pts = 10
+      for i in 0..<(pts * 2) {
+        let ang = (Double(i) / Double(pts * 2)) * .pi * 2.0 - .pi / 2.0
+        let rad = i.isMultiple(of: 2) ? r : r * 0.48
+        let pt = CGPoint(x: impactX + cos(ang) * rad, y: impactY + sin(ang) * rad)
+        if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+      }
+      star.closeSubpath()
+      ctx.fill(star, with: .color(theme.palette.vellumElevated))
+      ctx.stroke(star, with: .color(theme.palette.inkPrimary), lineWidth: 2.2)
+
+      var inner = Path()
+      for i in 0..<(pts * 2) {
+        let ang = (Double(i) / Double(pts * 2)) * .pi * 2.0 - .pi / 2.0
+        let rad = (i.isMultiple(of: 2) ? r : r * 0.48) * 0.76
+        let pt = CGPoint(x: impactX + cos(ang) * rad, y: impactY + sin(ang) * rad)
+        if i == 0 { inner.move(to: pt) } else { inner.addLine(to: pt) }
+      }
+      inner.closeSubpath()
+      ctx.fill(inner, with: .color(theme.palette.youGold.opacity(0.90)))
+
+      // Crisp 1920s copperplate woodcut impact hatch ticks around starburst (rim-aware on dark stages!)
+      let hatchColor =
+        isDarkBackdrop
+        ? theme.palette.vellumElevated.opacity(0.90)
+        : theme.palette.inkPrimary.opacity(0.85)
+      for hIdx in 0..<8 {
+        let a = (Double(hIdx) / 8.0) * .pi * 2.0 + 0.22
+        var tick = Path()
+        tick.move(to: CGPoint(x: impactX + cos(a) * (r * 0.85), y: impactY + sin(a) * (r * 0.85)))
+        tick.addLine(
+          to: CGPoint(x: impactX + cos(a) * (r * 1.18), y: impactY + sin(a) * (r * 1.18)))
+        ctx.stroke(tick, with: .color(hatchColor), lineWidth: isDarkBackdrop ? 2.0 : 1.5)
+      }
+    }
+
+    ctx.drawLayer { layer in
+      layer.translateBy(x: impactX - 42, y: impactY + 6)
+      layer.rotate(by: .radians(swingAngle))
+
+      let handleRim = CGRect(x: -6, y: -6.5, width: 56, height: 13)
+      layer.fill(
+        Path(roundedRect: handleRim, cornerRadius: 4),
+        with: .color(theme.palette.vellumElevated)
+      )
+      let handleRect = CGRect(x: -3, y: -4.2, width: 50, height: 8.4)
+      layer.fill(
+        Path(roundedRect: handleRect, cornerRadius: 3),
+        with: .color(theme.palette.brassGoldDeep)
+      )
+      layer.stroke(
+        Path(roundedRect: handleRect, cornerRadius: 3),
+        with: .color(theme.palette.inkPrimary),
+        lineWidth: 1.8
+      )
+
+      let headRim = CGRect(x: 34, y: -21, width: 25, height: 42)
+      layer.fill(
+        Path(roundedRect: headRim, cornerRadius: 6),
+        with: .color(theme.palette.vellumElevated)
+      )
+      let headRect = CGRect(x: 37, y: -18, width: 19, height: 36)
+      layer.fill(
+        Path(roundedRect: headRect, cornerRadius: 4),
+        with: .color(theme.palette.hudEspresso)
+      )
+      layer.stroke(
+        Path(roundedRect: headRect, cornerRadius: 4),
+        with: .color(theme.palette.inkPrimary),
+        lineWidth: 2.0
+      )
+
+      let topBand = CGRect(x: 36, y: -14, width: 21, height: 5)
+      let botBand = CGRect(x: 36, y: 9, width: 21, height: 5)
+      layer.fill(Path(topBand), with: .color(theme.palette.brassGoldBright))
+      layer.stroke(Path(topBand), with: .color(theme.palette.inkPrimary), lineWidth: 1.2)
+      layer.fill(Path(botBand), with: .color(theme.palette.brassGoldBright))
+      layer.stroke(Path(botBand), with: .color(theme.palette.inkPrimary), lineWidth: 1.2)
+    }
+  }
+
+  private func drawPollSweepBroadsheets(
+    progress p: Double,
+    in ctx: inout GraphicsContext,
+    size: CGSize
+  ) {
+    for idx in 0..<14 {
+      let seed = Double(idx) * 1.73205
+      let startX = size.width * (0.14 + (seed.truncatingRemainder(dividingBy: 1.0)) * 0.72)
+      let startY = size.height * (0.10 + ((seed * 1.9).truncatingRemainder(dividingBy: 1.0)) * 0.24)
+      let driftX =
+        sin(p * 6.5 + seed * 4.0) * 26.0 + (idx.isMultiple(of: 2) ? 14.0 : -14.0) * p
+      let fallY = p * size.height * (0.48 + Double(idx % 3) * 0.12)
+      let x = startX + driftX
+      let y = startY + fallY
+      let angle = (seed * 2.4) + p * (idx.isMultiple(of: 2) ? 3.2 : -3.4)
+
+      ctx.drawLayer { layer in
+        layer.translateBy(x: x, y: y)
+        layer.rotate(by: .radians(angle))
+        if idx.isMultiple(of: 3) {
+          var star = Path()
+          let r: CGFloat = 9.5
+          for i in 0..<8 {
+            let a = (Double(i) / 8.0) * .pi * 2.0
+            let rad = i.isMultiple(of: 2) ? r : r * 0.34
+            let pt = CGPoint(x: cos(a) * rad, y: sin(a) * rad)
+            if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+          }
+          star.closeSubpath()
+          layer.fill(star, with: .color(theme.palette.brassGoldBright))
+          layer.stroke(star, with: .color(theme.palette.inkPrimary), lineWidth: 1.4)
+        } else if idx.isMultiple(of: 5) {
+          // Curling 1920s election ticker-tape streamer ribbon
+          var tape = Path()
+          tape.move(to: CGPoint(x: -14, y: -4))
+          tape.addCurve(
+            to: CGPoint(x: 14, y: 4),
+            control1: CGPoint(x: -4, y: -12),
+            control2: CGPoint(x: 4, y: 12)
+          )
+          layer.stroke(tape, with: .color(theme.palette.vellumElevated), lineWidth: 6.2)
+          layer.stroke(
+            tape,
+            with: .color(idx.isMultiple(of: 2) ? theme.palette.youGold : theme.palette.loseCrimson),
+            lineWidth: 3.4
+          )
+          layer.stroke(tape, with: .color(theme.palette.inkPrimary), lineWidth: 1.0)
+        } else {
+          // Jagged hand-snipped "EXTRA!" front-page clipping with halftone stipple rules
+          let rim = CGRect(x: -14.5, y: -10.5, width: 29, height: 21)
+          layer.fill(Path(rim), with: .color(theme.palette.vellumElevated))
+          layer.stroke(Path(rim), with: .color(theme.palette.inkPrimary), lineWidth: 1.2)
+          let card = CGRect(x: -12, y: -8.2, width: 24, height: 16.4)
+          layer.fill(Path(card), with: .color(theme.palette.vellumSheet))
+          layer.stroke(Path(card), with: .color(theme.palette.inkPrimary), lineWidth: 1.6)
+          layer.fill(
+            Path(CGRect(x: -9.5, y: -5.8, width: 19, height: 4.2)),
+            with: .color(
+              idx.isMultiple(of: 2) ? theme.palette.loseCrimson : theme.palette.inkPrimary
+            )
+          )
+          // Crisp miniature masthead highlight bar + halftone newsprint dots
+          layer.fill(
+            Path(CGRect(x: -7.5, y: -4.4, width: 15, height: 1.4)),
+            with: .color(theme.palette.vellumElevated)
+          )
+          layer.fill(
+            Path(CGRect(x: -9.5, y: 0.4, width: 8.5, height: 5.5)),
+            with: .color(theme.palette.brassGoldDeep.opacity(0.45))
+          )
+          layer.stroke(
+            Path(CGRect(x: -9.5, y: 0.4, width: 8.5, height: 5.5)),
+            with: .color(theme.palette.inkPrimary),
+            lineWidth: 0.9
+          )
+          layer.fill(
+            Path(CGRect(x: 1.0, y: 0.8, width: 8.5, height: 1.5)),
+            with: .color(theme.palette.inkSecondary)
+          )
+          layer.fill(
+            Path(CGRect(x: 1.0, y: 3.6, width: 7.0, height: 1.4)),
+            with: .color(theme.palette.inkMuted)
+          )
+        }
+      }
+    }
+  }
+
+  private func drawFlipFlopTomato(
+    progress p: Double,
+    in ctx: inout GraphicsContext,
+    size: CGSize
+  ) {
+    let targetX = size.width * 0.72
+    let targetY = size.height * 0.66
+    let flyT = min(1.0, p / 0.20)
+    let x = size.width * 0.10 + (targetX - size.width * 0.10) * CGFloat(flyT)
+    let arcY = -sin(flyT * .pi) * 68.0
+    let dripY = p > 0.22 ? CGFloat((p - 0.22) * 18.0) : 0.0
+    let y = targetY + CGFloat(arcY) + dripY
+
+    if p < 0.20 {
+      let rim = CGRect(x: x - 16, y: y - 14, width: 32, height: 28)
+      ctx.fill(Path(ellipseIn: rim), with: .color(theme.palette.vellumElevated))
+      let body = CGRect(x: x - 13, y: y - 11, width: 26, height: 22)
+      ctx.fill(Path(ellipseIn: body), with: .color(theme.palette.loseCrimson))
+      ctx.stroke(Path(ellipseIn: body), with: .color(theme.palette.inkPrimary), lineWidth: 1.8)
+      return
+    }
+
+    let splatScale = CGFloat(min(1.05, 0.55 + (p - 0.20) * 4.2))
+    ctx.drawLayer { layer in
+      layer.translateBy(x: targetX, y: targetY + dripY)
+      layer.scaleBy(x: splatScale, y: splatScale)
+
+      func splatPath(scale s: CGFloat) -> Path {
+        var path = Path()
+        let lobes = 9
+        for i in 0..<(lobes * 2) {
+          let ang = (Double(i) / Double(lobes * 2)) * .pi * 2.0
+          let r: CGFloat = (i.isMultiple(of: 2) ? (26.0 + CGFloat((i * 7) % 9)) : 14.0) * s
+          let pt = CGPoint(x: cos(ang) * r, y: sin(ang) * r)
+          if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        path.closeSubpath()
+        return path
+      }
+
+      layer.fill(splatPath(scale: 1.12), with: .color(theme.palette.vellumElevated))
+      layer.fill(splatPath(scale: 1.0), with: .color(theme.palette.loseCrimson))
+      layer.stroke(splatPath(scale: 1.0), with: .color(theme.palette.inkPrimary), lineWidth: 1.8)
+
+      var calyx = Path()
+      for i in 0..<10 {
+        let a = (Double(i) / 10.0) * .pi * 2.0 - .pi / 2.0
+        let r: CGFloat = i.isMultiple(of: 2) ? 10.0 : 4.2
+        let pt = CGPoint(x: cos(a) * r, y: sin(a) * r)
+        if i == 0 { calyx.move(to: pt) } else { calyx.addLine(to: pt) }
+      }
+      calyx.closeSubpath()
+      layer.fill(calyx, with: .color(theme.palette.winEmerald))
+      layer.stroke(calyx, with: .color(theme.palette.inkPrimary), lineWidth: 1.4)
+
+      for pip in [CGPoint(x: -11, y: 6), CGPoint(x: 9, y: -9), CGPoint(x: 11, y: 9)] {
+        layer.fill(
+          Path(ellipseIn: CGRect(x: pip.x - 2.2, y: pip.y - 1.4, width: 4.4, height: 2.8)),
+          with: .color(theme.palette.vellumElevated)
+        )
+      }
+
+      // Copperplate crosshatch shading strokes on lower-right tomato lobe
+      for hi in 0..<3 {
+        var hatch = Path()
+        let off = CGFloat(hi) * 3.8
+        hatch.move(to: CGPoint(x: 4 + off, y: 12))
+        hatch.addLine(to: CGPoint(x: 10 + off, y: 18))
+        layer.stroke(hatch, with: .color(theme.palette.inkPrimary.opacity(0.55)), lineWidth: 1.1)
+      }
+    }
+
+    // Flying torn "SCANDAL!" / "FLIP!" newsprint cutout slips bursting alongside the tomato splat
+    let slipT = min(1.0, max(0.0, (p - 0.20) / 0.55))
+    let slipOffsets: [(CGFloat, CGFloat, Double, Bool)] = [
+      (-52, -38, -0.34, true),
+      (46, -42, 0.28, false),
+      (-48, 34, 0.22, false),
+      (44, 32, -0.26, true),
+    ]
+    for (dx, dy, baseRot, isCrimson) in slipOffsets {
+      let sx = targetX + dx * CGFloat(0.45 + 0.65 * slipT)
+      let sy = targetY + dy * CGFloat(0.45 + 0.65 * slipT) + dripY * 0.6
+      ctx.drawLayer { slipLayer in
+        slipLayer.translateBy(x: sx, y: sy)
+        slipLayer.rotate(by: .radians(baseRot + slipT * (isCrimson ? -0.35 : 0.35)))
+        let rim = CGRect(x: -16, y: -9.5, width: 32, height: 19)
+        slipLayer.fill(Path(rim), with: .color(theme.palette.vellumElevated))
+        slipLayer.stroke(Path(rim), with: .color(theme.palette.inkPrimary), lineWidth: 1.3)
+        let body = CGRect(x: -13.5, y: -7.2, width: 27, height: 14.4)
+        slipLayer.fill(Path(body), with: .color(theme.palette.vellumSheet))
+        slipLayer.stroke(Path(body), with: .color(theme.palette.inkPrimary), lineWidth: 1.4)
+        slipLayer.fill(
+          Path(CGRect(x: -11, y: -5.0, width: 22, height: 4.5)),
+          with: .color(isCrimson ? theme.palette.loseCrimson : theme.palette.inkPrimary)
+        )
+        slipLayer.fill(
+          Path(CGRect(x: -8.5, y: -3.5, width: 17, height: 1.5)),
+          with: .color(theme.palette.vellumElevated)
+        )
+        slipLayer.fill(
+          Path(CGRect(x: -10.5, y: 1.5, width: 16, height: 1.6)),
+          with: .color(theme.palette.inkSecondary)
+        )
+        slipLayer.fill(
+          Path(CGRect(x: -10.5, y: 4.2, width: 12, height: 1.4)),
+          with: .color(theme.palette.inkMuted)
+        )
+      }
+    }
+  }
+
+  private func drawAuthenticMirrorGlint(
+    progress p: Double,
+    in ctx: inout GraphicsContext,
+    size: CGSize
+  ) {
+    let cx = size.width * 0.50
+    let cy = size.height * 0.48
+    let baseR = min(size.width, size.height) * 0.34
+    let glintColor =
+      isDarkBackdrop ? theme.palette.footlightMoteGold : theme.palette.brassGoldBright
+
+    // Copperplate sunburst rays radiating softly around the authentic mirror halo
+    for rayIdx in 0..<12 {
+      let a = (Double(rayIdx) / 12.0) * .pi * 2.0 + p * 0.35
+      var ray = Path()
+      ray.move(to: CGPoint(x: cx + cos(a) * (baseR * 0.58), y: cy + sin(a) * (baseR * 0.45)))
+      ray.addLine(to: CGPoint(x: cx + cos(a) * (baseR * 0.94), y: cy + sin(a) * (baseR * 0.74)))
+      ctx.stroke(
+        ray,
+        with: .color(glintColor.opacity(isDarkBackdrop ? 0.62 : 0.44)),
+        lineWidth: isDarkBackdrop ? 2.0 : 1.6
+      )
+    }
+
+    for idx in 0..<8 {
+      let ang = (Double(idx) / 8.0) * .pi * 2.0 + p * 0.85
+      let r = baseR * CGFloat(0.84 + 0.22 * sin(p * 5.0 + Double(idx)))
+      let x = cx + cos(ang) * r
+      let y = cy + sin(ang) * r * 0.78
+      let pulse = CGFloat(0.55 + 0.55 * abs(sin(p * 7.2 + Double(idx) * 0.9)))
+      let sr: CGFloat = (idx.isMultiple(of: 2) ? 13.0 : 8.5) * pulse
+
+      var star = Path()
+      for i in 0..<8 {
+        let a = (Double(i) / 8.0) * .pi * 2.0
+        let rad = i.isMultiple(of: 2) ? sr : sr * 0.30
+        let pt = CGPoint(x: x + cos(a) * rad, y: y + sin(a) * rad)
+        if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+      }
+      star.closeSubpath()
+      ctx.fill(star, with: .color(glintColor))
+      ctx.stroke(star, with: .color(theme.palette.inkPrimary), lineWidth: 1.4)
+    }
   }
 }

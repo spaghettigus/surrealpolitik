@@ -149,6 +149,7 @@ extension PostgresMatchStore {
                u.season_human_matches,
                u.current_season_elo,
                spa.current_party_id AS aff_party_id,
+               spa.updated_at AS aff_updated_at,
                COALESCE(spsl.had_prior_affiliation, spa.current_party_id IS NOT NULL) AS had_prior_affiliation,
                COALESCE(spsl.grace_switch_used, spa.grace_switch_used, false) AS grace_switch_used,
                COALESCE(spsl.midseason_switch_count, spa.midseason_switch_count, 0) AS midseason_switch_count
@@ -162,6 +163,7 @@ extension PostgresMatchStore {
       ).first()
 
       let affPartyId = try viewerRow?.decode(column: "aff_party_id", as: String?.self)
+      let affUpdatedAt = try viewerRow?.decode(column: "aff_updated_at", as: Date?.self)
       let userPartyId = try viewerRow?.decode(column: "user_party_id", as: String?.self)
       let yourPartyId: String? = isFinalized ? affPartyId : (affPartyId ?? userPartyId)
       let seasonHumanMatches =
@@ -180,6 +182,10 @@ extension PostgresMatchStore {
       var yourPublicGEMatches = 0
       var yourCabinetScore: Int?
       var yourCaucusRank: Int?
+      var yourSeasonUpsets: Int?
+      var yourBestArena: TopicCategory?
+      var yourWorstArena: TopicCategory?
+      var yourLoyaltyRateBps: Int?
 
       if let yourPartyId {
         if let totRow = try await sql.raw(
@@ -200,6 +206,47 @@ extension PostgresMatchStore {
         }
         yourCaucusRank = try await loadCaucusRank(
           seasonId: season.id, partyId: yourPartyId, userId: viewerUserId, on: sql)
+
+        if let upsetRow = try await sql.raw(
+          """
+          SELECT COUNT(*)::int AS upsets
+          FROM party_vote_events
+          WHERE season_id = \(bind: season.id)
+            AND user_id = \(bind: viewerUserId)
+            AND party_id = \(bind: yourPartyId)
+            AND is_cross_party_win = true
+            AND winner_mult_rank > loser_mult_rank
+            AND (\(bind: affUpdatedAt)::timestamptz IS NULL OR created_at >= \(bind: affUpdatedAt))
+          """
+        ).first() {
+          let upsets = try upsetRow.decode(column: "upsets", as: Int.self)
+          if upsets > 0 {
+            yourSeasonUpsets = upsets
+          }
+        }
+      }
+
+      // Single-PK lookup on viewer's report card accumulator for Party HQ Society Page lore.
+      if let rcRow = try await sql.raw(
+        """
+        SELECT accumulator::text AS accumulator
+        FROM player_report_cards
+        WHERE user_id = \(bind: viewerUserId)
+        """
+      ).first(),
+        let accJSON = try rcRow.decode(column: "accumulator", as: String?.self)
+      {
+        do {
+          let acc = try StoredValues.decode(PlayerStatsAccumulator.self, from: accJSON)
+          let card = acc.reportCard()
+          yourBestArena = card.strongestCategory
+          yourWorstArena = card.weakestCategory
+          yourLoyaltyRateBps = card.loyaltyRateBps
+        } catch {
+          sql.logger.warning(
+            "Skipping corrupt player_report_cards JSON during election standings for \(viewerUserId): \(error)"
+          )
+        }
       }
 
       let switchStatus: WirePartySwitchStatus
@@ -241,6 +288,10 @@ extension PostgresMatchStore {
         yourPublicGEMatches: yourPublicGEMatches,
         yourCabinetScore: yourCabinetScore,
         yourCaucusRank: yourCaucusRank,
+        yourBestArena: yourBestArena,
+        yourWorstArena: yourWorstArena,
+        yourSeasonUpsets: yourSeasonUpsets,
+        yourLoyaltyRateBps: yourLoyaltyRateBps,
         partySwitchStatus: switchStatus
       )
     }
@@ -264,7 +315,11 @@ extension PostgresMatchStore {
       guard
         let userRow = try await sql.raw(
           """
-          SELECT bases_consent_version, current_season_elo, season_human_matches
+          SELECT bases_consent_version, current_season_elo, season_human_matches,
+                 bases_json::text AS bases_json,
+                 (bases_updated_at + \(bind: Self.basesRetakeCooldownHours) * interval '1 hour') AS bases_next_update_at,
+                 (bases_updated_at IS NOT NULL
+                   AND bases_updated_at + \(bind: Self.basesRetakeCooldownHours) * interval '1 hour' > now()) AS bases_in_cooldown
           FROM users
           WHERE id = \(bind: userId)
           FOR UPDATE
@@ -280,8 +335,14 @@ extension PostgresMatchStore {
       }
       let currentElo = try userRow.decode(column: "current_season_elo", as: Int.self)
       let seasonHumanMatches = try userRow.decode(column: "season_human_matches", as: Int.self)
+      let existingBasesText = try userRow.decode(column: "bases_json", as: String?.self)
+      let existingBases = existingBasesText.flatMap {
+        try? StoredValues.decode(CategoryBaseProfile.self, from: $0)
+      }
+      let basesChanged = existingBases != bases
+      let basesInCooldown = try userRow.decode(column: "bases_in_cooldown", as: Bool.self)
 
-      // Refuse mid-match party switches so active match votes are never silently dropped.
+      // Refuse mid-match party switches first so active match votes are never silently dropped.
       let hasActiveMatch =
         try await sql.raw(
           """
@@ -292,6 +353,12 @@ extension PostgresMatchStore {
         ).first() != nil
       if hasActiveMatch {
         throw MatchStoreError.activeMatchInProgress
+      }
+
+      if basesChanged && basesInCooldown,
+        let retryAfter = try userRow.decode(column: "bases_next_update_at", as: Date?.self)
+      {
+        throw MatchStoreError.basesCooldown(retryAfter: retryAfter)
       }
 
       let affRow = try await sql.raw(
@@ -532,13 +599,31 @@ extension PostgresMatchStore {
         ).run()
       }
 
-      try await sql.raw(
-        """
-        UPDATE users
-        SET party_id = \(bind: partyId), updated_at = now()
-        WHERE id = \(bind: userId)
-        """
-      ).run()
+      let switchBasesJSON = try StoredValues.json(bases)
+      if existingBases == nil || basesChanged {
+        try await sql.raw(
+          """
+          UPDATE users
+          SET party_id = \(bind: partyId),
+              bases_json = \(bind: switchBasesJSON)::jsonb,
+              bases_updated_at = COALESCE(
+                CASE WHEN \(bind: basesChanged) THEN now() ELSE bases_updated_at END,
+                now()
+              ),
+              updated_at = now()
+          WHERE id = \(bind: userId)
+          """
+        ).run()
+      } else {
+        try await sql.raw(
+          """
+          UPDATE users
+          SET party_id = \(bind: partyId),
+              updated_at = now()
+          WHERE id = \(bind: userId)
+          """
+        ).run()
+      }
 
       let status = Self.buildPartySwitchStatus(
         currentPartyId: partyId,
@@ -576,14 +661,25 @@ extension PostgresMatchStore {
       guard
         let userRow = try await sql.raw(
           """
-          SELECT username, bases_consent_version
-          FROM users
-          WHERE id = \(bind: challengerId)
-          FOR NO KEY UPDATE
+          SELECT u.username, u.bases_consent_version, u.bases_json::text AS bases_json,
+                 (u.bases_updated_at + \(bind: Self.basesRetakeCooldownHours) * interval '1 hour') AS bases_next_update_at,
+                 (u.bases_updated_at IS NOT NULL
+                   AND u.bases_updated_at + \(bind: Self.basesRetakeCooldownHours) * interval '1 hour' > now()) AS bases_in_cooldown,
+                 (us.subject_hmac IS NOT NULL) AS is_suspended
+          FROM users u
+          LEFT JOIN user_suspensions us
+            ON us.subject_hmac = u.apple_sub_hmac
+           AND us.lifted_at IS NULL
+           AND (us.expires_at IS NULL OR us.expires_at > now())
+          WHERE u.id = \(bind: challengerId)
+          FOR NO KEY UPDATE OF u
           """
         ).first()
       else {
         throw MatchStoreError.accountNotFound
+      }
+      if try userRow.decode(column: "is_suspended", as: Bool.self) {
+        throw MatchStoreError.accountSuspended
       }
       let username = try userRow.decode(column: "username", as: String?.self)
       guard let username, !username.isEmpty else {
@@ -592,6 +688,31 @@ extension PostgresMatchStore {
       let consentVersion = try userRow.decode(column: "bases_consent_version", as: Int?.self)
       guard consentVersion == GameWire.currentConsentVersion else {
         throw MatchStoreError.consentRequired(userId: challengerId)
+      }
+      // Enforce authoritative stored quiz bases (binding on first consented use, subject to 24h
+      // retake cooldown even after consent withdrawal) so friend matches cannot bypass cooldown.
+      let authoritativeBasesJSON: String
+      if let storedBasesText = try userRow.decode(column: "bases_json", as: String?.self),
+        let decoded = try? StoredValues.decode(CategoryBaseProfile.self, from: storedBasesText),
+        TopicCategory.allCases.allSatisfy({ decoded.bases[$0] != nil })
+      {
+        authoritativeBasesJSON = try StoredValues.json(decoded)
+      } else {
+        if try userRow.decode(column: "bases_in_cooldown", as: Bool.self),
+          let retryAfter = try userRow.decode(column: "bases_next_update_at", as: Date?.self)
+        {
+          throw MatchStoreError.basesCooldown(retryAfter: retryAfter)
+        }
+        authoritativeBasesJSON = basesJSON
+        try await sql.raw(
+          """
+          UPDATE users
+          SET bases_json = \(bind: basesJSON)::jsonb,
+              bases_updated_at = now(),
+              updated_at = now()
+          WHERE id = \(bind: challengerId)
+          """
+        ).run()
       }
 
       // Friend challenges allow any of the 8 parties for that round only without requiring or
@@ -638,7 +759,7 @@ extension PostgresMatchStore {
           )
           VALUES (
             \(bind: UUID()), \(bind: candidate), \(bind: challengerId),
-            \(bind: basesJSON)::jsonb, \(bind: partyId),
+            \(bind: authoritativeBasesJSON)::jsonb, \(bind: partyId),
             \(bind: lookJSON)::jsonb, \(bind: stageLookJSON)::jsonb,
             'open', now() + \(bind: ttlSeconds) * interval '1 second'
           )
@@ -665,7 +786,7 @@ extension PostgresMatchStore {
 
       return CreateFriendChallengeResponse(
         code: code,
-        shareUrl: "https://surrealpolitik.app/c/\(code)",
+        shareUrl: "\(shareBaseURL)/c/\(code)",
         expiresAt: expiresAt,
         starterEfficiencyBps: starter.efficiencyBps,
         starterEfficiencyTier: Self.wireEfficiencyTier(starter.tier),
@@ -819,30 +940,51 @@ extension PostgresMatchStore {
       let season = try await resolveOrCreateCurrentSeason(on: sql)
       try await checkPairingGate(seasonId: season.id, on: sql)
 
-      // Step 3: Lock both user rows in canonical ID order and verify username, consent, cooldown.
+      // Step 3: Lock both user rows in canonical ID order and verify username, consent, cooldown, suspension.
       let userIds = [probeChallengerId, redeemerId].sorted { $0.uuidString < $1.uuidString }
       let userRows = try await sql.raw(
         """
-        SELECT id, username, bases_consent_version, current_season_elo,
+        SELECT u.id, u.username, u.bases_consent_version, u.current_season_elo,
+               u.bases_json::text AS bases_json,
+               (u.bases_updated_at + \(bind: Self.basesRetakeCooldownHours) * interval '1 hour') AS bases_next_update_at,
+               (u.bases_updated_at IS NOT NULL
+                 AND u.bases_updated_at + \(bind: Self.basesRetakeCooldownHours) * interval '1 hour' > now()) AS bases_in_cooldown,
+               (us.subject_hmac IS NOT NULL) AS is_suspended,
                CASE
-                 WHEN queue_cooldown_until > now()
-                 THEN GREATEST(1, CEIL(EXTRACT(EPOCH FROM (queue_cooldown_until - now()))))::integer
+                 WHEN u.queue_cooldown_until > now()
+                 THEN GREATEST(1, CEIL(EXTRACT(EPOCH FROM (u.queue_cooldown_until - now()))))::integer
                  ELSE NULL
                END AS cooldown_remaining_seconds
-        FROM users
-        WHERE id = ANY(\(bind: userIds)::uuid[])
-        ORDER BY id
-        FOR NO KEY UPDATE
+        FROM users u
+        LEFT JOIN user_suspensions us
+          ON us.subject_hmac = u.apple_sub_hmac
+         AND us.lifted_at IS NULL
+         AND (us.expires_at IS NULL OR us.expires_at > now())
+        WHERE u.id = ANY(\(bind: userIds)::uuid[])
+        ORDER BY u.id
+        FOR NO KEY UPDATE OF u
         """
       ).all()
-      var usersById: [UUID: (username: String?, consentVersion: Int?, elo: Int)] = [:]
+      var usersById:
+        [UUID: (
+          username: String?, consentVersion: Int?, elo: Int, bases: CategoryBaseProfile?,
+          basesInCooldown: Bool, basesNextUpdateAt: Date?, isSuspended: Bool
+        )] = [:]
       var cooldownById: [UUID: Int] = [:]
       for row in userRows {
         let id = try row.decode(column: "id", as: UUID.self)
+        let basesText = try row.decode(column: "bases_json", as: String?.self)
+        let decodedBases = basesText.flatMap {
+          try? StoredValues.decode(CategoryBaseProfile.self, from: $0)
+        }
         usersById[id] = (
           try row.decode(column: "username", as: String?.self),
           try row.decode(column: "bases_consent_version", as: Int?.self),
-          try row.decode(column: "current_season_elo", as: Int.self)
+          try row.decode(column: "current_season_elo", as: Int.self),
+          decodedBases,
+          try row.decode(column: "bases_in_cooldown", as: Bool.self),
+          try row.decode(column: "bases_next_update_at", as: Date?.self),
+          try row.decode(column: "is_suspended", as: Bool.self)
         )
         if let cd = try row.decode(column: "cooldown_remaining_seconds", as: Int?.self), cd > 0 {
           cooldownById[id] = cd
@@ -900,6 +1042,9 @@ extension PostgresMatchStore {
       guard let redeemerInfo = usersById[redeemerId] else {
         throw MatchStoreError.accountNotFound
       }
+      if redeemerInfo.isSuspended {
+        throw MatchStoreError.accountSuspended
+      }
       guard let redeemerName = redeemerInfo.username, !redeemerName.isEmpty else {
         throw MatchStoreError.usernameRequired(userId: redeemerId)
       }
@@ -908,6 +1053,27 @@ extension PostgresMatchStore {
       }
       if let redeemerCooldown = cooldownById[redeemerId], redeemerCooldown > 0 {
         throw MatchStoreError.queueCooldown(remainingSeconds: redeemerCooldown)
+      }
+      let authoritativeRedeemerBases: CategoryBaseProfile
+      if let existing = redeemerInfo.bases,
+        TopicCategory.allCases.allSatisfy({ existing.bases[$0] != nil })
+      {
+        authoritativeRedeemerBases = existing
+      } else {
+        if redeemerInfo.basesInCooldown, let retryAfter = redeemerInfo.basesNextUpdateAt {
+          throw MatchStoreError.basesCooldown(retryAfter: retryAfter)
+        }
+        authoritativeRedeemerBases = bases
+        let redeemerBasesJSON = try StoredValues.json(bases)
+        try await sql.raw(
+          """
+          UPDATE users
+          SET bases_json = \(bind: redeemerBasesJSON)::jsonb,
+              bases_updated_at = now(),
+              updated_at = now()
+          WHERE id = \(bind: redeemerId)
+          """
+        ).run()
       }
 
       let challengerBases = try StoredValues.decode(
@@ -930,6 +1096,7 @@ extension PostgresMatchStore {
       let challengerParty = PoliticalPartyCatalog.party(id: challengerPartyId)
       let challengerValidBasic: Bool = {
         guard let cInfo = usersById[challengerId],
+          !cInfo.isSuspended,
           let cName = cInfo.username, !cName.isEmpty,
           cInfo.consentVersion == GameWire.currentConsentVersion,
           (cooldownById[challengerId] ?? 0) <= 0,
@@ -944,6 +1111,12 @@ extension PostgresMatchStore {
         let challengerEnt = challengerPassLib.entitlementsBySeason
         var unownedChallenger = challengerLook.unownedPartReasons(entitlements: challengerEnt)
         for (slot, itemId) in challengerStageLook.unownedStageReasons(entitlements: challengerEnt) {
+          unownedChallenger[slot] = itemId
+        }
+        for (slot, itemId) in ObjectMasteryEngine.unmasteredInkReasons(
+          look: challengerLook, stageLook: challengerStageLook,
+          mastery: challengerPassLib.itemMastery)
+        {
           unownedChallenger[slot] = itemId
         }
         if !unownedChallenger.isEmpty {
@@ -1017,13 +1190,13 @@ extension PostgresMatchStore {
       )
       let p2Player = NewMatchPlayer(
         userId: redeemerId,
-        bases: bases,
+        bases: authoritativeRedeemerBases,
         look: look,
         eloBefore: usersById[redeemerId]?.elo,
         username: usersById[redeemerId]?.username,
         stageLook: stageLook ?? .standardBroadsheet,
         partyId: redeemerParty.id,
-        partyBases: redeemerParty.platformProfile(for: bases)
+        partyBases: redeemerParty.platformProfile(for: authoritativeRedeemerBases)
       )
 
       let matchId = UUID()
@@ -1050,8 +1223,12 @@ extension PostgresMatchStore {
         graceMs: graceMs
       )
 
+      let lockedUsersForMatch = usersById.mapValues {
+        (username: $0.username, consentVersion: $0.consentVersion, elo: $0.elo)
+      }
       let created = try await insertMatchInTransaction(
-        matchInput, seasonId: season.id, txnNow: season.txnNow, lockedUsers: usersById, on: sql)
+        matchInput, seasonId: season.id, txnNow: season.txnNow, lockedUsers: lockedUsersForMatch,
+        on: sql)
 
       // Scrub challenger_bases immediately upon acceptance so unscheduled bases never persist.
       try await sql.raw(
@@ -1312,9 +1489,25 @@ extension PostgresMatchStore {
                 \(bind: standingsJSON)::jsonb)
         RETURNING snapshot_id, computed_at
         """))
+    let insertedId = try inserted.decode(column: "snapshot_id", as: Int64.self)
+
+    // Prune older snapshots for this active season so disk stays O(1) per season.
+    try await sql.raw(
+      """
+      DELETE FROM party_election_snapshots
+      WHERE season_id = \(bind: seasonId)
+        AND snapshot_id < \(bind: insertedId)
+        AND snapshot_id NOT IN (
+          SELECT snapshot_id FROM party_election_snapshots
+          WHERE season_id = \(bind: seasonId)
+          ORDER BY snapshot_id DESC
+          LIMIT 2
+        )
+      """
+    ).run()
 
     return ElectionSnapshotRow(
-      snapshotId: try inserted.decode(column: "snapshot_id", as: Int64.self),
+      snapshotId: insertedId,
       k2SlateSize: result.k2SlateSize,
       k3SlateSize: result.k3SlateSize,
       standings: result.standings,

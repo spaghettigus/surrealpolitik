@@ -200,13 +200,14 @@ public actor AppleRevocationOutbox<C: Clock> where C.Duration == Duration {
 
   private func processClaimed(_ record: AppleRevocationRecord) async {
     if record.attempts >= Self.maxAttempts {
+      let reason = "Reached max attempts (\(record.attempts)) before claim"
       logger.error(
-        "Dropping Apple revocation \(record.id) after \(record.attempts) failed attempts")
+        "DEAD_LETTER_APPLE_REVOCATION id=\(record.id) attempts=\(record.attempts) reason=\(reason)")
       do {
-        try await store.deleteAppleRevocation(id: record.id)
+        try await store.deadLetterAppleRevocation(id: record.id, reason: reason)
       } catch {
         logger.error(
-          "Failed to drop exhausted Apple revocation \(record.id): \(String(reflecting: type(of: error)))"
+          "Failed to dead-letter exhausted Apple revocation \(record.id): \(String(reflecting: type(of: error)))"
         )
       }
       return
@@ -242,14 +243,15 @@ public actor AppleRevocationOutbox<C: Clock> where C.Duration == Duration {
     } catch {
       let nextAttemptCount = record.attempts + 1
       if nextAttemptCount >= Self.maxAttempts {
+        let reason = String(reflecting: type(of: error))
         logger.error(
-          "Dropping Apple revocation \(record.id) after reaching \(nextAttemptCount) failed attempts (\(String(reflecting: type(of: error))))"
+          "DEAD_LETTER_APPLE_REVOCATION id=\(record.id) attempts=\(nextAttemptCount) reason=\(reason)"
         )
         do {
-          try await store.deleteAppleRevocation(id: record.id)
+          try await store.deadLetterAppleRevocation(id: record.id, reason: reason)
         } catch {
           logger.error(
-            "Failed to drop exhausted Apple revocation \(record.id): \(String(reflecting: type(of: error)))"
+            "Failed to dead-letter exhausted Apple revocation \(record.id): \(String(reflecting: type(of: error)))"
           )
         }
         return

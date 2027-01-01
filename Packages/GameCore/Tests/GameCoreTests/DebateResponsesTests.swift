@@ -4,9 +4,15 @@ import Testing
 
 @Suite("DebatePrompts & DebateResponses")
 struct DebateResponsesTests {
-  @Test("All 63 prompts have complete 5x3 ideology-loyalty matrices within length & voice rules")
+  @Test("All 119 prompts have complete 5x3 ideology-loyalty matrices within length & voice rules")
   func catalogCompletenessAndLimits() {
-    #expect(DebatePrompts.all.count == 63)
+    #expect(DebatePrompts.all.count == 119)
+    for category in TopicCategory.allCases {
+      #expect(
+        DebatePrompts.prompts(for: category).count == 17,
+        "Expected 17 prompts in \(category)"
+      )
+    }
 
     for prompt in DebatePrompts.all {
       #expect(prompt.headline.hasSuffix("?"), "Prompt \(prompt.id) must end with '?'")
@@ -28,6 +34,10 @@ struct DebateResponsesTests {
         for tier in LoyaltyTier.allCases {
           let lines = tiers?.lines(for: tier) ?? []
           #expect(!lines.isEmpty, "Empty \(tier) lines for \(prompt.id) / \(ideology)")
+          #expect(
+            Set(lines).count == lines.count,
+            "Duplicate variants in \(prompt.id) / \(ideology) / \(tier)"
+          )
           for line in lines {
             #expect(
               line.count <= 110,

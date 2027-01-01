@@ -48,49 +48,38 @@ public struct TopicRoadmapSheet: View {
 
   public var body: some View {
     VStack(spacing: 0) {
-      // Single clean dialog header: leading Dismiss control only (dialog-row compliant, no duplicate X!)
-      ZStack {
-        VStack(spacing: 2) {
-          Text("Debate Roadmap")
-            .font(theme.typography.stageTitle)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-
-          if rules.usePollTugOfWar {
-            Text("50/50 POLL · \(rules.standardTurns) TURNS")
-              .font(theme.typography.jewelBadge)
-              .monospacedDigit()
-              .foregroundStyle(theme.palette.youGoldDeep)
-              .lineLimit(1)
-              .minimumScaleFactor(0.75)
-              .accessibilityIdentifier("roadmap.targetSubtitle")
-          } else if let target = rules.targetHalfPoints {
-            Text(
-              "FIRST TO \(HalfPointFormatter.formatScore(target, rules: rules)) · \(rules.standardTurns) TURNS"
-            )
+      // Clean Gazette sheet header; sole Close action sits pinned at the bottom (`dialog-row`).
+      VStack(spacing: 2) {
+        if rules.usePollTugOfWar {
+          Text("50/50 POLL · \(rules.standardTurns) TURNS")
             .font(theme.typography.jewelBadge)
+            .tracking(0.6)
             .monospacedDigit()
             .foregroundStyle(theme.palette.youGoldDeep)
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(0.75)
             .accessibilityIdentifier("roadmap.targetSubtitle")
-          }
+        } else if let target = rules.targetHalfPoints {
+          Text(
+            "FIRST TO \(HalfPointFormatter.formatScore(target, rules: rules)) · \(rules.standardTurns) TURNS"
+          )
+          .font(theme.typography.jewelBadge)
+          .tracking(0.6)
+          .monospacedDigit()
+          .foregroundStyle(theme.palette.youGoldDeep)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+          .accessibilityIdentifier("roadmap.targetSubtitle")
         }
-        .padding(.horizontal, 84)
 
-        HStack {
-          Button {
-            onDismiss()
-          } label: {
-            BroadsheetButtonLabel("Dismiss", role: .compact)
-          }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("roadmap.doneButton")
-
-          Spacer(minLength: 0)
-        }
+        Text("Debate Roadmap")
+          .font(theme.typography.stageTitle)
+          .foregroundStyle(theme.palette.inkPrimary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+          .accessibilityAddTraits(.isHeader)
       }
+      .frame(maxWidth: .infinity)
       .padding(.horizontal, 18)
       .padding(.top, 16)
       .padding(.bottom, 10)
@@ -113,8 +102,33 @@ public struct TopicRoadmapSheet: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
-        .padding(.bottom, 24)
+        .padding(.bottom, 22)
       }
+      .overlay(alignment: .bottom) {
+        LinearGradient(
+          stops: [
+            .init(color: theme.palette.vellumSheet.opacity(0), location: 0.0),
+            .init(color: theme.palette.vellumSheet.opacity(0.86), location: 0.72),
+            .init(color: theme.palette.vellumSheet, location: 1.0),
+          ],
+          startPoint: .top,
+          endPoint: .bottom
+        )
+        .frame(height: 18)
+        .allowsHitTesting(false)
+      }
+
+      EditorialActionRow(showTopRule: true) {
+        Button {
+          onDismiss()
+        } label: {
+          BroadsheetButtonLabel("Close", role: .secondary)
+        }
+        .buttonStyle(BroadsheetPressButtonStyle())
+        .accessibilityIdentifier("roadmap.doneButton")
+      }
+      .padding(.horizontal, 18)
+      .padding(.bottom, 14)
     }
     .frame(maxWidth: .infinity)
     .frame(maxHeight: 580)

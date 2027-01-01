@@ -71,40 +71,53 @@ public struct FriendChallengeSheet: View {
     EditorialModalCard(
       maxWidth: 400,
       kicker: "PRIVATE SALON DISPATCH",
+      sheetIdentifier: "online.friendChallengeSheet",
       isBarrierDismissDisabled: accountModel.isBarrierDismissDisabled,
       onBarrierDismiss: { accountModel.dismissModal() }
     ) {
-      VStack(alignment: .leading, spacing: 14) {
+      VStack(alignment: .leading, spacing: 10) {
         BroadsheetKickerHeader(
           title: "Challenge a Friend",
           subtitle: "Private custom debate · Personal Rating active · 0 Campaign Votes.",
           titleIdentifier: "online.friendChallengeTitle"
         )
 
-        modePicker
+        ViewThatFits(in: .vertical) {
+          challengeSheetBody
+            .fixedSize(horizontal: false, vertical: true)
 
-        customPartyPicker
-
-        if let error = accountModel.modalErrorMessage {
-          noticeBox(text: error, isError: true)
-            .accessibilityIdentifier("online.friendChallengeError")
-        } else if let notice = accountModel.friendChallengeNotice {
-          noticeBox(text: notice, isError: false)
-            .accessibilityIdentifier("online.friendChallengeNotice")
-        }
-
-        if mode == .issue {
-          issueBody
-        } else {
-          redeemBody
+          ScrollView {
+            challengeSheetBody
+              .padding(.bottom, 12)
+          }
+          .scrollIndicators(.visible)
+          .scrollBounceBehavior(.basedOnSize)
+          .frame(maxHeight: 410)
+          .overlay(alignment: .bottom) {
+            LinearGradient(
+              stops: [
+                .init(color: theme.palette.vellumElevated.opacity(0), location: 0.0),
+                .init(color: theme.palette.vellumElevated.opacity(0.88), location: 0.72),
+                .init(color: theme.palette.vellumElevated, location: 1.0),
+              ],
+              startPoint: .top,
+              endPoint: .bottom
+            )
+            .frame(height: 16)
+            .allowsHitTesting(false)
+          }
         }
 
         // Strict two-slot dialog-row (leading Close = sole dismiss, trailing primary/cancel action)
         actionRow
       }
-      .padding(20)
+      .padding(16)
     }
     .onAppear {
+      if let prefilled = accountModel.consumePrefilledFriendChallengeCode() {
+        codeInput = prefilled
+        mode = .redeem
+      }
       if accountModel.activeFriendChallenge != nil {
         if let activePartyId = accountModel.friendChallengeStatus?.challengerPartyId,
           PoliticalPartyCatalog.party(id: activePartyId) != nil
@@ -113,6 +126,14 @@ public struct FriendChallengeSheet: View {
         }
         accountModel.startForegroundChallengePolling()
       }
+    }
+    .onChange(of: accountModel.prefilledFriendChallengeCode) { _, nextCode in
+      guard nextCode != nil, let prefilled = accountModel.consumePrefilledFriendChallengeCode()
+      else {
+        return
+      }
+      codeInput = prefilled
+      mode = .redeem
     }
     .onChange(of: accountModel.friendChallengeStatus?.challengerPartyId) { _, updatedPartyId in
       if accountModel.activeFriendChallenge != nil,
@@ -125,7 +146,30 @@ public struct FriendChallengeSheet: View {
     .onDisappear {
       accountModel.stopFriendChallengePolling()
     }
-    .accessibilityIdentifier("online.friendChallengeSheet")
+  }
+
+  // MARK: - Scroll-Safe Body Content
+
+  private var challengeSheetBody: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      modePicker
+
+      customPartyPicker
+
+      if let error = accountModel.modalErrorMessage {
+        noticeBox(text: error, isError: true)
+          .accessibilityIdentifier("online.friendChallengeError")
+      } else if let notice = accountModel.friendChallengeNotice {
+        noticeBox(text: notice, isError: false)
+          .accessibilityIdentifier("online.friendChallengeNotice")
+      }
+
+      if mode == .issue {
+        issueBody
+      } else {
+        redeemBody
+      }
+    }
   }
 
   // MARK: - Mode Switcher
@@ -147,20 +191,11 @@ public struct FriendChallengeSheet: View {
             .lineLimit(1)
             .minimumScaleFactor(0.78)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(
-              isSelected
-                ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
-              in: RoundedRectangle(cornerRadius: 2)
-            )
-            .overlay(
-              RoundedRectangle(cornerRadius: 2)
-                .stroke(
-                  isSelected ? theme.palette.inkPrimary.opacity(0.78) : theme.palette.hairline,
-                  lineWidth: isSelected ? 1.3 : theme.metrics.hairlineWidth
-                )
-            )
+            .background {
+              GazetteLiftedTabBackground(isSelected: isSelected)
+            }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("online.friendChallenge.mode.\(item.rawValue)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
       }
@@ -260,7 +295,7 @@ public struct FriendChallengeSheet: View {
           hardCap: active.weeklyHardCap
         )
 
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
           Text("INVITE CODE")
             .font(theme.typography.jewelBadge)
             .tracking(0.9)
@@ -295,7 +330,7 @@ public struct FriendChallengeSheet: View {
                   .stroke(theme.palette.doubleRule, lineWidth: 1.2)
               )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .accessibilityIdentifier("online.friendChallenge.shareButton")
           }
 
@@ -321,7 +356,7 @@ public struct FriendChallengeSheet: View {
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, 10)
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity)
         .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
@@ -456,7 +491,7 @@ public struct FriendChallengeSheet: View {
         let clampedFull = min(fullCap, max(0, used))
         let clampedHard = min(hardCap, max(0, used))
         Text(
-          "\(clampedFull)/\(fullCap) full · \(clampedHard)/\(hardCap) rated · 0 Campaign Votes"
+          "\(clampedFull)/\(fullCap) full rating · \(clampedHard)/\(hardCap) rated this week"
         )
         .font(.caption2)
         .monospacedDigit()
@@ -477,13 +512,13 @@ public struct FriendChallengeSheet: View {
   }
 
   private var actionRow: some View {
-    HStack(spacing: 10) {
+    EditorialActionRow(showTopRule: true) {
       Button {
         accountModel.dismissModal()
       } label: {
         BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !accountModel.isWorking)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(BroadsheetPressButtonStyle())
       .disabled(accountModel.isWorking)
       .accessibilityIdentifier("online.friendChallenge.closeButton")
 
@@ -499,7 +534,7 @@ public struct FriendChallengeSheet: View {
               isWorking: accountModel.isWorking
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(accountModel.isWorking)
           .accessibilityIdentifier("online.friendChallenge.cancelCodeButton")
         } else {
@@ -520,7 +555,7 @@ public struct FriendChallengeSheet: View {
               isWorking: accountModel.isWorking
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(accountModel.isWorking)
           .accessibilityIdentifier("online.friendChallenge.issueButton")
         }
@@ -543,7 +578,7 @@ public struct FriendChallengeSheet: View {
             isWorking: accountModel.isWorking
           )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .disabled(normalizedInput == nil || accountModel.isWorking)
         .accessibilityIdentifier("online.friendChallenge.acceptButton")
       }

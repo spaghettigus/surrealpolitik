@@ -13,7 +13,11 @@ public struct MatchResultView: View {
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isConfirmingBlockRival = false
+  @State private var arrivalBeat: Int = 0
+  @State private var arrivalTask: Task<Void, Never>?
+  @State private var stampHapticCount: Int = 0
 
   public init(
     model: MatchFlowModel,
@@ -38,105 +42,24 @@ public struct MatchResultView: View {
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
       let activeStageLook = model.playerStageLook
       let matchStage = model.activeMatchStage
-      let canEncore = resultSpotlight == .leftWinner
-      let isDarkStage = activeStageLook.resolvedThemeForRendering.isDarkBackdrop
+      let hasVisibleOverlay =
+        model.activeResultOverlay == .rematchHint
+        || (model.activeResultOverlay == .passInfo && model.latestPassReward != nil)
+      let stageIsActive = isActive && !hasVisibleOverlay
       let stageFloorH: CGFloat = isRegular ? 80 : (isCompactSE ? 40 : 52)
 
-      VStack(spacing: 0) {
-        // Unified 5-Plane Stage Box (Backdrop -> Curtains clipped dead-flush at floor -> Floor -> Candidates -> Foreground Podiums)
+      ZStack {
         VStack(spacing: 0) {
-          StageValanceBannerBar(
-            maxContentWidth: contentMaxW,
-            isDarkStageBackdrop: isDarkStage
-          ) {
-            if model.board?.opponentUserId != nil && !model.isOpponentComputer,
-              onReportRival != nil || onBlockRival != nil
-            {
-              Menu {
-                if let onReportRival {
-                  Button {
-                    onReportRival()
-                  } label: {
-                    Label("Report Rival", systemImage: "flag")
-                  }
-                }
-                if onBlockRival != nil {
-                  Button(role: .destructive) {
-                    isConfirmingBlockRival = true
-                  } label: {
-                    Label("Block Rival", systemImage: "hand.raised.slash")
-                  }
-                }
-              } label: {
-                Image(systemName: "flag")
-                  .font(.footnote.weight(.bold))
-                  .foregroundStyle(theme.palette.inkPrimary)
-                  .gazetteFloatingBadge(isSquare: true)
-              }
-              .accessibilityIdentifier("result.reportRivalButton")
-              .accessibilityLabel("Report or block rival")
-            } else {
-              Color.clear.frame(width: theme.metrics.minTapTarget, height: 1)
-            }
-          } center: {
-            Text("FINAL TALLY")
-              .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
-              .tracking(1.6)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .lineLimit(1)
-              .padding(.horizontal, 12)
-              .gazetteFloatingBadge()
-              .accessibilityAddTraits(.isHeader)
-          } trailing: {
-            if canEncore {
-              Button {
-                model.toggleVictoryEncore()
-              } label: {
-                HStack(spacing: 4) {
-                  Image(systemName: model.isPerformingVictoryEncore ? "sparkles" : "music.note")
-                    .font(.caption2.weight(.bold))
-                  Text("ENCORE")
-                    .font(.system(.caption, design: .serif, weight: .bold))
-                    .tracking(0.5)
-                }
-                .foregroundStyle(
-                  model.isPerformingVictoryEncore
-                    ? theme.palette.inkOnDark : theme.palette.inkPrimary
-                )
-                .padding(.horizontal, 11)
-                .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-                .background(
-                  model.isPerformingVictoryEncore
-                    ? theme.palette.hudEspresso : theme.palette.vellumElevated,
-                  in: RoundedRectangle(cornerRadius: 2)
-                )
-                .overlay(
-                  RoundedRectangle(cornerRadius: 2)
-                    .stroke(
-                      theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.55 : 0.68),
-                      lineWidth: 1.2
-                    )
-                )
-              }
-              .buttonStyle(.plain)
-              .accessibilityIdentifier("result.encoreButton")
-              .accessibilityLabel(
-                model.isPerformingVictoryEncore
-                  ? "Victory dance encore playing, tap to switch to victory flourish"
-                  : "Play equipped victory dance encore"
-              )
-            } else {
-              Color.clear.frame(width: theme.metrics.minTapTarget, height: 1)
-            }
-          }
-          .zIndex(2)
-
+          // Unified 5-Plane Stage Box unobstructed by top pills (only quiet top-left flag menu for online rivals)
           ZStack(alignment: .top) {
             GeometryReader { stageProxy in
               let stageW = stageProxy.size.width
               let stageH = stageProxy.size.height
               let innerW = min(stageW, isRegular ? 700 : stageW)
-              let avatarH = min(max(130, stageH - 22), isRegular ? 520 : 315)
+              let avatarH = min(
+                max(130, stageH - (isRegular ? 34 : 26)),
+                isRegular ? 520 : (isCompactSE ? 245 : 300)
+              )
               let avatarW = avatarH * (680.0 / 880.0)
               let podiumH = max(56, avatarH * 0.30)
               let sideOffsetX = innerW * 0.21
@@ -153,7 +76,7 @@ public struct MatchResultView: View {
                       mirrored: true,
                       gaze: resultSpotlight == .leftWinner
                         ? .skyward : (resultSpotlight == .rightWinner ? .pinwheel : .opponent),
-                      isActive: isActive
+                      isActive: stageIsActive
                     )
                     .frame(width: avatarW, height: avatarH, alignment: .bottom)
 
@@ -172,7 +95,7 @@ public struct MatchResultView: View {
                       mirrored: false,
                       gaze: resultSpotlight == .rightWinner
                         ? .skyward : (resultSpotlight == .leftWinner ? .pinwheel : .opponent),
-                      isActive: isActive
+                      isActive: stageIsActive
                     )
                     .frame(width: avatarW, height: avatarH, alignment: .bottom)
 
@@ -191,6 +114,40 @@ public struct MatchResultView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             VStack(spacing: 6) {
+              if model.board?.opponentUserId != nil && !model.isOpponentComputer,
+                onReportRival != nil || onBlockRival != nil
+              {
+                HStack {
+                  Menu {
+                    if let onReportRival {
+                      Button {
+                        onReportRival()
+                      } label: {
+                        Label("Report Rival", systemImage: "flag")
+                      }
+                    }
+                    if onBlockRival != nil {
+                      Button(role: .destructive) {
+                        isConfirmingBlockRival = true
+                      } label: {
+                        Label("Block Rival", systemImage: "hand.raised.slash")
+                      }
+                    }
+                  } label: {
+                    Image(systemName: "flag")
+                      .font(.footnote.weight(.bold))
+                      .foregroundStyle(theme.palette.inkPrimary)
+                      .gazetteFloatingBadge(isSquare: true)
+                  }
+                  .accessibilityIdentifier("result.reportRivalButton")
+                  .accessibilityLabel("Report or block rival")
+
+                  Spacer(minLength: 0)
+                }
+                .frame(maxWidth: contentMaxW)
+                .padding(.horizontal, 14)
+              }
+
               if let errorMessage = model.errorMessage {
                 SurrealErrorBanner(message: errorMessage, onDismiss: { model.dismissError() })
                   .frame(maxWidth: contentMaxW)
@@ -206,34 +163,55 @@ public struct MatchResultView: View {
                 .accessibilityIdentifier("result.accountNoticeBanner")
               }
             }
-            .padding(.top, 8)
+            .padding(.top, isCompactSE ? 10 : 12)
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-          TheaterStageBackdrop(
-            route: .result,
-            showBoardFloor: true,
-            floorHeight: stageFloorH,
-            dimmed: false,
-            spotlightSide: resultSpotlight,
-            ignoresTopSafeArea: true,
-            stageLook: activeStageLook,
-            isActive: isActive
-          )
-        }
+          .background {
+            TheaterStageBackdrop(
+              route: .result,
+              showBoardFloor: true,
+              floorHeight: stageFloorH,
+              dimmed: hasVisibleOverlay,
+              spotlightSide: resultSpotlight,
+              ignoresTopSafeArea: true,
+              stageLook: activeStageLook,
+              isActive: stageIsActive
+            )
+          }
 
-        // Bottom Final Tally Sheet (solid backing prevents curtains bleeding down on iPad)
-        ZStack {
-          theme.palette.vellumSheet
-            .ignoresSafeArea(edges: .bottom)
-          resultSheet(isCompactSE: isCompactSE, isRegular: isRegular)
-            .frame(maxWidth: contentMaxW)
+          // Bottom Final Tally Sheet (solid backing prevents curtains bleeding down on iPad)
+          ZStack {
+            theme.palette.vellumSheet
+              .ignoresSafeArea(edges: .bottom)
+            resultSheet(isCompactSE: isCompactSE, isRegular: isRegular)
+              .frame(maxWidth: contentMaxW)
+          }
+          .fixedSize(horizontal: false, vertical: true)
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: w, height: h)
+        .disabled(hasVisibleOverlay)
+        .accessibilityHidden(hasVisibleOverlay)
+
+        if let overlay = model.activeResultOverlay {
+          switch overlay {
+          case .passInfo:
+            if let reward = model.latestPassReward {
+              resultPassInfoModal(reward: reward, isCompactSE: isCompactSE)
+                .transition(.opacity)
+                .zIndex(20)
+            }
+          case .rematchHint:
+            rematchLadderHintModal(isCompactSE: isCompactSE)
+              .transition(.opacity)
+              .zIndex(20)
+          }
+        }
       }
       .frame(width: w, height: h)
+      .animation(
+        reduceMotion ? nil : .easeInOut(duration: 0.18),
+        value: model.activeResultOverlay
+      )
     }
     .confirmationDialog(
       "Block \(model.board?.opponentUsername ?? model.board?.opponentName ?? "this rival")?",
@@ -248,6 +226,48 @@ public struct MatchResultView: View {
       Text("Blocked candidates will not be paired with you in future online debates.")
     }
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    .onAppear {
+      startTallyArrivalSequence()
+    }
+    .onDisappear {
+      arrivalTask?.cancel()
+      arrivalTask = nil
+    }
+    .onChange(of: model.isRematchUnavailable) { _, unavailable in
+      if unavailable && model.activeResultOverlay == .rematchHint {
+        model.dismissResultOverlay()
+      }
+    }
+    .sensoryFeedback(.impact(weight: .medium), trigger: stampHapticCount) { _, _ in
+      !reduceMotion
+    }
+  }
+
+  private func startTallyArrivalSequence() {
+    arrivalTask?.cancel()
+    if reduceMotion {
+      arrivalBeat = 4
+      return
+    }
+    arrivalBeat = 0
+    arrivalTask = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(60))
+      guard !Task.isCancelled else { return }
+      arrivalBeat = 1
+      stampHapticCount += 1
+
+      try? await Task.sleep(for: .milliseconds(300))
+      guard !Task.isCancelled else { return }
+      arrivalBeat = 2
+
+      try? await Task.sleep(for: .milliseconds(280))
+      guard !Task.isCancelled else { return }
+      arrivalBeat = 3
+
+      try? await Task.sleep(for: .milliseconds(260))
+      guard !Task.isCancelled else { return }
+      arrivalBeat = 4
+    }
   }
 
   private var resultSpotlight: TheaterStageBackdrop.SpotlightSide {
@@ -270,25 +290,61 @@ public struct MatchResultView: View {
     let history = model.visibleState?.history ?? []
     let hasRating = model.matchEnding?.yourRating != nil
     let hasElectionResult = model.matchEnding?.electionResult != nil
-    let hasExtraPlaques = hasRating || hasElectionResult
+    let hasPassReward = model.latestPassReward != nil
+    let hasExtraPlaques = hasRating || hasElectionResult || hasPassReward
+    let series = model.rematchSeries ?? model.matchEnding?.series
     let yourTotal = model.matchEnding?.yourTotalHalfPoints ?? model.visibleState?.myHalfPoints ?? 0
     let oppTotal =
       model.matchEnding?.opponentTotalHalfPoints ?? model.visibleState?.opponentHalfPoints ?? 0
     let startingPts = model.rules.usePollTugOfWar ? model.rules.startingPollHalfPoints : 0
     let showConcludedBeforeBallot =
       history.isEmpty && yourTotal == startingPts && oppTotal == startingPts
+    let stampColor: Color =
+      switch resultSpotlight {
+      case .leftWinner: theme.palette.winEmerald
+      case .rightWinner: theme.palette.loseCrimson
+      default: theme.palette.youGoldDeep
+      }
+    let densePlaques = isCompactSE && (hasPassReward || (hasRating && hasElectionResult))
 
-    return VStack(spacing: isCompactSE ? (hasRating ? 8 : 10) : 14) {
+    return VStack(
+      spacing: densePlaques ? 6 : (isCompactSE ? (hasRating ? 8 : 10) : (hasPassReward ? 9 : 12))
+    ) {
+      // Compact Gazette sheet header: centered FINAL TALLY (+ inline series tally)
+      resultSheetEyebrowHeader(series: series)
+
+      if let extraStinger = model.resultExtraStingerTitle {
+        BroadsheetExtraStingerBanner(title: extraStinger, isCompactSE: isCompactSE)
+          .accessibilityIdentifier("result.extraStinger")
+      }
+
       VStack(spacing: isCompactSE ? 2 : 4) {
-        Text(model.outcomeTitle)
-          .font(
-            isRegular
-              ? .system(.largeTitle, design: .serif, weight: .bold)
-              : (isCompactSE && hasRating
-                ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle)
+        HStack(alignment: .center, spacing: isCompactSE ? 6 : 10) {
+          Text(model.outcomeTitle)
+            .font(
+              isRegular
+                ? .system(.largeTitle, design: .serif, weight: .bold)
+                : (isCompactSE && hasExtraPlaques
+                  ? .system(.title3, design: .serif, weight: .bold) : theme.typography.stageTitle)
+            )
+            .foregroundStyle(theme.palette.inkPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.76)
+            .accessibilityIdentifier("result.outcomeTitle")
+
+          BroadsheetInkStampBadge(
+            title: model.resultStampText,
+            tint: stampColor,
+            angleDegrees: -5.0,
+            isCompact: true,
+            isStamped: arrivalBeat >= 1
           )
-          .foregroundStyle(theme.palette.inkPrimary)
-          .accessibilityIdentifier("result.outcomeTitle")
+          .fixedSize()
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+          .accessibilityIdentifier("result.inkStamp")
+        }
+        .frame(maxWidth: .infinity)
 
         Text(model.outcomeSubtitle)
           .font(isRegular ? .system(.title3, design: .default) : theme.typography.questionDetail)
@@ -298,38 +354,47 @@ public struct MatchResultView: View {
           .minimumScaleFactor(0.85)
           .fixedSize(horizontal: false, vertical: true)
       }
+      .frame(maxWidth: .infinity)
 
-      // Party-colored score plaques with automatic opposite Rival Variant on same-party matchups
+      // Party-colored proportional poll band (or legacy split plaques) with automatic Rival Variant
       let seatColors = PartyColorPalette.resolveMatchup(
         yourPartyId: model.matchYourParty.id,
         opponentPartyId: model.opponentParty?.id,
         isDarkChrome: theme.isDarkChrome,
         isDarkDial: theme.pinwheel.isDarkDial
       )
-      HStack(spacing: 12) {
-        scorePlaque(
-          label: "YOU",
-          party: model.matchYourParty,
-          score: model.playerScoreText,
-          color: seatColors.you.fill,
-          onDark: true,
+      if model.rules.usePollTugOfWar {
+        pollScoreBand(
+          yourHalfPoints: yourTotal,
+          opponentHalfPoints: oppTotal,
+          yourColor: seatColors.you.fill,
+          opponentColor: seatColors.opponent.fill,
           compact: isCompactSE && hasRating,
           isRegular: isRegular
         )
-        scorePlaque(
-          label: "OPP",
-          party: model.opponentParty,
-          score: model.opponentScoreText,
-          color: seatColors.opponent.fill,
-          onDark: true,
-          compact: isCompactSE && hasRating,
-          isRegular: isRegular
-        )
-      }
-      .accessibilityIdentifier("result.scoreSummary")
-
-      if let series = model.rematchSeries ?? model.matchEnding?.series {
-        seriesTallyStrip(series: series, compact: isCompactSE)
+        .accessibilityIdentifier("result.scoreSummary")
+      } else {
+        HStack(spacing: 12) {
+          scorePlaque(
+            label: "YOU",
+            party: model.matchYourParty,
+            score: model.playerScoreText,
+            color: seatColors.you.fill,
+            onDark: true,
+            compact: isCompactSE && hasRating,
+            isRegular: isRegular
+          )
+          scorePlaque(
+            label: "OPP",
+            party: model.opponentParty,
+            score: model.opponentScoreText,
+            color: seatColors.opponent.fill,
+            onDark: true,
+            compact: isCompactSE && hasRating,
+            isRegular: isRegular
+          )
+        }
+        .accessibilityIdentifier("result.scoreSummary")
       }
 
       if let rating = model.matchEnding?.yourRating {
@@ -338,7 +403,8 @@ public struct MatchResultView: View {
           isDoubleForfeit: model.matchEnding?.endReason == .doubleForfeit,
           previousBest: model.matchEnding?.previousLifetimeBestElo,
           knownCareerBest: accountModel?.account?.lifetimeBestElo,
-          compact: isCompactSE || hasElectionResult
+          compact: isCompactSE || hasElectionResult || hasPassReward,
+          isAnimatedIn: arrivalBeat >= 2
         )
       }
 
@@ -346,8 +412,84 @@ public struct MatchResultView: View {
         PartyVotesResultPlaque(
           result: electionResult,
           party: model.matchYourParty,
-          compact: isCompactSE || hasRating
+          compact: isCompactSE || hasRating || hasPassReward,
+          isAnimatedIn: arrivalBeat >= 3
         )
+      }
+
+      if let passReward = model.latestPassReward {
+        passProgressBarRow(
+          reward: passReward,
+          compact: isCompactSE || (hasRating && hasElectionResult),
+          isAnimatedIn: arrivalBeat >= 3
+        )
+      }
+
+      // Moment #3 (Kilofaint Upset & Flip-Flop badges) + Moment #4 (Tomorrow's Front Page & Boss Dispatch)
+      if !showConcludedBeforeBallot {
+        if model.resultIsUpsetWin || model.resultFlipFlopCount > 0 {
+          HStack(spacing: 6) {
+            if model.resultIsUpsetWin {
+              HStack(spacing: 4) {
+                Image(systemName: "bolt.fill")
+                  .font(.caption2.weight(.bold))
+                Text("KILOFAINT UPSET")
+                  .font(theme.typography.jewelBadge)
+                  .tracking(0.5)
+              }
+              .foregroundStyle(theme.palette.inkOnDark)
+              .padding(.horizontal, 8)
+              .padding(.vertical, 3)
+              .background(
+                theme.palette.winEmerald,
+                in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+              )
+              .accessibilityIdentifier("result.upsetBadge")
+            }
+
+            if model.resultFlipFlopCount > 0 {
+              HStack(spacing: 4) {
+                Image(systemName: "fish.fill")
+                  .font(.caption2.weight(.bold))
+                Text(
+                  model.resultFlipFlopCount == 1
+                    ? "1 FLIP-FLOP (-1%)"
+                    : "\(model.resultFlipFlopCount) FLIP-FLOPS"
+                )
+                .font(theme.typography.jewelBadge)
+                .tracking(0.4)
+              }
+              .foregroundStyle(theme.palette.youGoldDeep)
+              .padding(.horizontal, 8)
+              .padding(.vertical, 3)
+              .background(
+                theme.palette.youGoldSurface,
+                in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+              )
+              .overlay(
+                RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius).stroke(
+                  theme.palette.youGold.opacity(0.75), lineWidth: 1)
+              )
+              .accessibilityIdentifier("result.flipFlopBadge")
+            }
+
+            Spacer(minLength: 0)
+          }
+        }
+
+        if !(isCompactSE && hasRating && hasElectionResult && hasPassReward) {
+          PartyBossDispatchView(
+            party: model.matchYourParty,
+            event: model.resultBossQuipEvent,
+            kickerOverride: "TOMORROW'S FRONT PAGE",
+            headline: model.resultTomorrowsFrontPageHeadline,
+            pose: resultSpotlight == .leftWinner
+              ? .smug : (resultSpotlight == .rightWinner ? .deadlock : .speaking),
+            isActive: isActive && model.activeResultOverlay == nil,
+            isCompact: isCompactSE || hasExtraPlaques
+          )
+          .accessibilityIdentifier("result.bossDispatch")
+        }
       }
 
       // Compact scrollable turn ledger (hidden when a forfeit ends the debate before turn 1 scores)
@@ -429,7 +571,7 @@ public struct MatchResultView: View {
         }
       }
 
-      // Live Rematch Ladder Banner + Strict Two-Control Action Row
+      // Compact Action Row with inline Double Down countdown + `?` hint overlay trigger
       TimelineView(
         .periodic(
           from: .now,
@@ -439,25 +581,38 @@ public struct MatchResultView: View {
       ) { _ in
         let rematchOpen = model.canOfferRematch
         let waitingForRival = model.didSendRematchOffer && model.incomingRematchOffer == nil
-        let showBanner =
-          rematchOpen || waitingForRival || model.rematchStatusNotice != nil
+        let seconds = model.remainingRematchSeconds()
+        let countdownBadge: String? = (rematchOpen ? seconds.map { "\($0)s" } : nil)
 
-        VStack(spacing: isCompactSE ? 8 : 10) {
-          if showBanner {
-            rematchCountdownBanner(
-              rematchOpen: rematchOpen,
-              waitingForRival: waitingForRival,
-              compact: isCompactSE
-            )
+        VStack(spacing: isCompactSE ? 6 : 8) {
+          if !rematchOpen, let statusNotice = model.rematchStatusNotice {
+            Text(statusNotice)
+              .font(theme.typography.caption)
+              .foregroundStyle(theme.palette.inkSecondary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.80)
+              .frame(maxWidth: .infinity)
+              .padding(.horizontal, 10)
+              .padding(.vertical, 5)
+              .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+              .overlay(
+                RoundedRectangle(cornerRadius: 2)
+                  .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+              )
+              .accessibilityIdentifier("result.rematchStatusNotice")
           }
 
-          HStack(spacing: 10) {
+          HStack(spacing: 8) {
             Button {
               model.returnToHome()
             } label: {
-              BroadsheetButtonLabel("Home", role: .secondary)
+              BroadsheetButtonLabel(
+                "Home",
+                role: .secondary,
+                expandsHorizontally: !rematchOpen
+              )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .accessibilityIdentifier("result.homeButton")
 
             if rematchOpen {
@@ -466,13 +621,39 @@ public struct MatchResultView: View {
               } label: {
                 BroadsheetButtonLabel(
                   model.rematchButtonTitle,
-                  role: .primary,
-                  isEnabled: !waitingForRival
+                  role: .escalation,
+                  isEnabled: !waitingForRival,
+                  leadingIcon: model.incomingRematchOffer != nil ? "flame.fill" : nil,
+                  trailingBadge: countdownBadge
                 )
               }
-              .buttonStyle(.plain)
+              .buttonStyle(BroadsheetPressButtonStyle())
               .disabled(waitingForRival)
+              .overlay {
+                if !reduceMotion && arrivalBeat == 4 && !waitingForRival {
+                  RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+                    .stroke(theme.palette.brassGoldBright, lineWidth: 2)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+              }
               .accessibilityIdentifier("result.rematchButton")
+              .accessibilityLabel(
+                seconds.map { "\(model.rematchButtonTitle), \($0) seconds remaining" }
+                  ?? model.rematchButtonTitle
+              )
+
+              Button {
+                model.openResultRematchHint()
+              } label: {
+                Image(systemName: "questionmark")
+                  .font(.system(.subheadline, design: .serif, weight: .bold))
+                  .foregroundStyle(theme.palette.inkPrimary)
+                  .gazetteFloatingBadge(isSquare: true)
+              }
+              .buttonStyle(BroadsheetPressButtonStyle())
+              .accessibilityIdentifier("result.rematchHelpButton")
+              .accessibilityLabel("How Double Down and REALPOLITIK rematches work")
             } else {
               Button {
                 model.playAgain()
@@ -482,7 +663,7 @@ public struct MatchResultView: View {
                   role: .primary
                 )
               }
-              .buttonStyle(.plain)
+              .buttonStyle(BroadsheetPressButtonStyle())
               .accessibilityIdentifier("result.playAgainButton")
             }
           }
@@ -490,10 +671,355 @@ public struct MatchResultView: View {
       }
     }
     .padding(.horizontal, 18)
-    .padding(.top, isCompactSE ? (hasRating ? 10 : 14) : 18)
+    .padding(.top, isCompactSE ? (hasRating ? 6 : 10) : 12)
     .padding(.bottom, isCompactSE ? 8 : 16)
     .frame(maxWidth: .infinity)
     .gazettePaperSheet()
+  }
+
+  private func resultSheetEyebrowHeader(series: VisibleRematchSeries?) -> some View {
+    let seriesTag: String? = series.map { active in
+      let stageName: String =
+        switch active.stage {
+        case .opening: "GAME 1"
+        case .doubleDown: "DOUBLE DOWN 2×"
+        case .realpolitik: "REALPOLITIK 3×"
+        }
+      let score =
+        active.draws > 0
+        ? "\(active.yourWins)–\(active.opponentWins)–\(active.draws)"
+        : "\(active.yourWins)–\(active.opponentWins)"
+      return "\(stageName) · \(score)"
+    }
+
+    return VStack(spacing: 4) {
+      HStack(spacing: 6) {
+        Text("FINAL TALLY")
+          .font(theme.typography.jewelBadge)
+          .tracking(1.1)
+          .foregroundStyle(theme.palette.youGoldDeep)
+          .lineLimit(1)
+          .accessibilityAddTraits(.isHeader)
+
+        if let seriesTag {
+          Text("· \(seriesTag)")
+            .font(theme.typography.jewelBadge)
+            .tracking(0.5)
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.inkSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.76)
+            .accessibilityIdentifier("result.seriesTally")
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .center)
+
+      BroadsheetDoubleRule()
+    }
+  }
+
+  private func passProgressBarRow(
+    reward: PassMatchRewardSummary,
+    compact: Bool,
+    isAnimatedIn: Bool
+  ) -> some View {
+    let summaryLabel: String = {
+      if reward.didLevelUp {
+        let count = reward.unlockedTitles.count
+        let suffix = count > 0 ? ", \(count) \(count == 1 ? "reward" : "rewards") unlocked" : ""
+        return
+          "Election Pass level up to level \(reward.newLevel), plus \(reward.pointsGained) points\(suffix). Tap for Season Pass details."
+      }
+      if let next = reward.nextLevelThresholdPoints {
+        let remaining = max(0, next - reward.newPoints)
+        return
+          "Election Pass level \(reward.newLevel), plus \(reward.pointsGained) points, \(remaining) points to level \(reward.newLevel + 1). Tap for Season Pass details."
+      }
+      return
+        "Election Pass level \(reward.newLevel) complete, plus \(reward.pointsGained) points. Tap for Season Pass details."
+    }()
+
+    return Button {
+      model.openResultPassInfo()
+    } label: {
+      BroadsheetStagedPassXPBar(
+        reward: reward,
+        isAnimatedIn: isAnimatedIn,
+        showDisclosure: true,
+        compact: compact
+      )
+    }
+    .buttonStyle(BroadsheetPressButtonStyle())
+    .accessibilityIdentifier("result.passXpBar")
+    .accessibilityLabel(summaryLabel)
+  }
+
+  private func resultPassInfoModal(
+    reward: PassMatchRewardSummary,
+    isCompactSE: Bool
+  ) -> some View {
+    let progressText: String = {
+      if let next = reward.nextLevelThresholdPoints {
+        return
+          "\(LeagueViewModel.formatElo(reward.newPoints)) / \(LeagueViewModel.formatElo(next)) EXP"
+      }
+      return "\(LeagueViewModel.formatElo(reward.newPoints)) EXP · MAX"
+    }()
+    let subtitleText: String = {
+      if reward.didLevelUp {
+        return "+\(reward.pointsGained) EXP earned this match."
+      }
+      if let next = reward.nextLevelThresholdPoints {
+        let remaining = max(0, next - reward.newPoints)
+        return
+          "+\(reward.pointsGained) EXP this match · \(LeagueViewModel.formatElo(remaining)) EXP to Stage \(reward.newLevel + 1)."
+      }
+      return "All \(reward.maxLevel) stages complete for \(reward.seasonTitle)."
+    }()
+    let goToWardrobe = reward.didLevelUp && reward.ownsPass
+
+    return EditorialModalCard(
+      maxWidth: 420,
+      kicker: reward.didLevelUp ? "ELECTION PASS · STAGE UP" : "ELECTION PASS",
+      sheetIdentifier: "result.passInfoSheet"
+    ) {
+      model.dismissResultOverlay()
+    } content: {
+      VStack(alignment: .leading, spacing: isCompactSE ? 8 : 10) {
+        BroadsheetKickerHeader(
+          kicker: nil,
+          title: reward.seasonTitle,
+          subtitle: subtitleText,
+          titleIdentifier: "passInfo.title"
+        )
+
+        ScrollView {
+          VStack(alignment: .leading, spacing: isCompactSE ? 8 : 10) {
+            BroadsheetStagedPassXPBar(
+              reward: reward,
+              isAnimatedIn: true,
+              showDisclosure: false,
+              compact: isCompactSE
+            )
+
+            VStack(spacing: 0) {
+              BroadsheetLedgerRow(title: "Season EXP", showBottomRule: true) {
+                Text(progressText)
+                  .font(theme.typography.jewelBadge)
+                  .monospacedDigit()
+                  .foregroundStyle(theme.palette.inkPrimary)
+                  .lineLimit(1)
+                  .fixedSize(horizontal: true, vertical: false)
+              }
+
+              BroadsheetLedgerRow(
+                title: "Pass Status",
+                showBottomRule: false
+              ) {
+                Text(reward.ownsPass ? "ACTIVE · 2× SPEED" : "BANKED PROGRESS")
+                  .font(theme.typography.jewelBadge)
+                  .foregroundStyle(
+                    reward.ownsPass ? theme.palette.winEmerald : theme.palette.youGoldDeep
+                  )
+                  .lineLimit(1)
+                  .fixedSize(horizontal: true, vertical: false)
+              }
+            }
+            .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+            .overlay(
+              RoundedRectangle(cornerRadius: 2)
+                .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+            )
+
+            if reward.didLevelUp && !reward.unlockedTitles.isEmpty {
+              VStack(alignment: .leading, spacing: 5) {
+                Text("UNLOCKED THIS MATCH")
+                  .font(theme.typography.jewelBadge)
+                  .tracking(0.8)
+                  .foregroundStyle(theme.palette.winEmerald)
+
+                VStack(alignment: .leading, spacing: isCompactSE ? 4 : 5) {
+                  ForEach(reward.unlockedTitles, id: \.self) { title in
+                    HStack(spacing: 8) {
+                      Image(systemName: reward.ownsPass ? "checkmark.seal.fill" : "lock.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(
+                          reward.ownsPass ? theme.palette.winEmerald : theme.palette.youGoldDeep
+                        )
+                      Text(title)
+                        .font(
+                          isCompactSE
+                            ? theme.typography.caption.weight(.semibold)
+                            : theme.typography.sectionHeader
+                        )
+                        .foregroundStyle(theme.palette.inkPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.80)
+                      Spacer(minLength: 4)
+                    }
+                  }
+                }
+
+                Text(
+                  reward.ownsPass
+                    ? "Ready to equip in your Candidate Wardrobe."
+                    : "Banked forever on your account. Open the Election Pass anytime to equip."
+                )
+                .font(theme.typography.caption)
+                .foregroundStyle(theme.palette.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+              }
+            } else if !reward.nextLevelUnlockTitles.isEmpty {
+              VStack(alignment: .leading, spacing: 4) {
+                Text("UP NEXT · STAGE \(reward.newLevel + 1)")
+                  .font(theme.typography.jewelBadge)
+                  .tracking(0.8)
+                  .foregroundStyle(theme.palette.youGoldDeep)
+
+                Text(reward.nextLevelUnlockTitles.joined(separator: " · "))
+                  .font(theme.typography.sectionHeader)
+                  .foregroundStyle(theme.palette.inkPrimary)
+                  .lineLimit(2)
+                  .minimumScaleFactor(0.82)
+              }
+            }
+
+            Text(
+              "Every completed online human debate earns Pass EXP, win or lose. Cosmetics only, zero gameplay advantage."
+            )
+            .font(theme.typography.caption)
+            .foregroundStyle(theme.palette.inkMuted)
+            .fixedSize(horizontal: false, vertical: true)
+          }
+          .padding(.bottom, 4)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: isCompactSE ? 360 : 400)
+
+        EditorialActionRow(showTopRule: true) {
+          Button {
+            model.dismissResultOverlay()
+          } label: {
+            BroadsheetButtonLabel("Close", role: .secondary)
+          }
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .accessibilityIdentifier("passInfo.closeButton")
+
+          Button {
+            model.dismissResultOverlay()
+            if goToWardrobe {
+              model.openCustomizer()
+            } else {
+              model.openPassHub()
+            }
+          } label: {
+            BroadsheetButtonLabel(
+              goToWardrobe ? "Wardrobe" : "Open Pass",
+              role: .primary,
+              trailingIcon: "arrow.right"
+            )
+          }
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .accessibilityIdentifier("passInfo.primaryButton")
+        }
+      }
+      .padding(isCompactSE ? 14 : 16)
+    }
+  }
+
+  private func rematchLadderHintModal(isCompactSE: Bool) -> some View {
+    let nextStage =
+      model.incomingRematchOffer?.nextStage.coreStage ?? model.rematchSeries?.nextAvailableStage
+    let activeSubtitle: String =
+      if nextStage == .realpolitik {
+        "Series tied 1–1. REALPOLITIK 3× settles the entire Best-of-3 match."
+      } else {
+        "Stay at the podium to challenge your rival to fresh arenas at double stakes."
+      }
+
+    return EditorialModalCard(
+      maxWidth: 420,
+      kicker: "BEST-OF-3 REMATCH LADDER",
+      sheetIdentifier: "result.rematchHintSheet"
+    ) {
+      model.dismissResultOverlay()
+    } content: {
+      VStack(alignment: .leading, spacing: isCompactSE ? 10 : 12) {
+        BroadsheetKickerHeader(
+          kicker: nil,
+          title: "Double Down & REALPOLITIK",
+          subtitle: activeSubtitle,
+          titleIdentifier: "rematchHint.title"
+        )
+
+        VStack(spacing: 8) {
+          rematchTierRow(
+            badge: "1×",
+            title: "Game 1 · Opening Debate",
+            detail: "Standard rating and campaign vote stakes across 5 drawn arenas.",
+            accent: theme.palette.inkSecondary
+          )
+          rematchTierRow(
+            badge: "2×",
+            title: "Game 2 · Double Down",
+            detail:
+              "Fresh topics, swapped stage venue, and double stakes if neither candidate leaves.",
+            accent: theme.palette.youGoldDeep
+          )
+          rematchTierRow(
+            badge: "3×",
+            title: "Game 3 · REALPOLITIK",
+            detail: "Triggered at a 1–1 tie: winner-take-all decider at 3× stakes.",
+            accent: theme.palette.loseCrimson
+          )
+        }
+
+        EditorialActionRow(showTopRule: true) {
+          Button {
+            model.dismissResultOverlay()
+          } label: {
+            BroadsheetButtonLabel("Close", role: .secondary)
+          }
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .accessibilityIdentifier("rematchHint.dismissButton")
+        }
+      }
+      .padding(16)
+    }
+  }
+
+  private func rematchTierRow(
+    badge: String,
+    title: String,
+    detail: String,
+    accent: Color
+  ) -> some View {
+    HStack(alignment: .top, spacing: 10) {
+      Text(badge)
+        .font(.system(.caption, design: .serif, weight: .black))
+        .monospacedDigit()
+        .foregroundStyle(theme.palette.inkOnDark)
+        .frame(width: 32, height: 24)
+        .background(accent, in: RoundedRectangle(cornerRadius: 2))
+
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+          .font(theme.typography.sectionHeader)
+          .foregroundStyle(theme.palette.inkPrimary)
+        Text(detail)
+          .font(theme.typography.questionDetail)
+          .foregroundStyle(theme.palette.inkSecondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+    .overlay(
+      RoundedRectangle(cornerRadius: 2)
+        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
+    )
   }
 
   private func ratingDeltaPlaque(
@@ -501,7 +1027,8 @@ public struct MatchResultView: View {
     isDoubleForfeit: Bool,
     previousBest: Int?,
     knownCareerBest: Int?,
-    compact: Bool
+    compact: Bool,
+    isAnimatedIn: Bool
   ) -> some View {
     let delta = rating.delta
     let deltaText = delta > 0 ? "+\(delta)" : "\(delta)"
@@ -513,15 +1040,17 @@ public struct MatchResultView: View {
       } else {
         theme.palette.inkMuted
       }
+    let isNewCareerBest = !isDoubleForfeit && previousBest.map { rating.after > $0 } == true
+    let stampVisible = reduceMotion || isAnimatedIn
 
     let subCaption: String? = {
       if isDoubleForfeit {
         return "NO RATING CHANGE"
       }
+      if isNewCareerBest {
+        return "NEW CAREER BEST"
+      }
       if let previousBest {
-        if rating.after > previousBest {
-          return "NEW CAREER BEST"
-        }
         return "CAREER BEST \(LeagueViewModel.formatElo(previousBest))"
       }
       if let knownCareerBest {
@@ -538,25 +1067,41 @@ public struct MatchResultView: View {
 
         Spacer(minLength: 4)
 
-        if let subCaption {
+        if isNewCareerBest {
+          BroadsheetInkStampBadge(
+            title: "★ CAREER BEST",
+            tint: theme.palette.youGoldDeep,
+            angleDegrees: -2.0,
+            isCompact: true,
+            isStamped: isAnimatedIn
+          )
+          .accessibilityIdentifier("result.careerBestStamp")
+        } else if let subCaption {
           Text(subCaption)
             .font(.caption2.weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(
-              subCaption == "NEW CAREER BEST" ? theme.palette.winEmerald : theme.palette.inkMuted
-            )
+            .foregroundStyle(theme.palette.inkMuted)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
         }
       }
 
       HStack(alignment: .center, spacing: 8) {
-        Text(
-          "\(LeagueViewModel.formatElo(rating.before)) → \(LeagueViewModel.formatElo(rating.after))"
-        )
+        HStack(spacing: 4) {
+          Text("\(LeagueViewModel.formatElo(rating.before)) →")
+            .foregroundStyle(theme.palette.inkSecondary)
+          BroadsheetOdometerText(
+            from: rating.before,
+            to: rating.after,
+            isActive: isAnimatedIn,
+            duration: 0.52
+          ) { value in
+            LeagueViewModel.formatElo(value)
+          }
+          .foregroundStyle(theme.palette.inkPrimary)
+        }
         .font(.system(.headline, design: .serif, weight: .bold))
         .monospacedDigit()
-        .foregroundStyle(theme.palette.inkPrimary)
 
         Spacer(minLength: 4)
 
@@ -570,103 +1115,168 @@ public struct MatchResultView: View {
             delta == 0 ? theme.palette.lockedStone : deltaColor,
             in: RoundedRectangle(cornerRadius: 2)
           )
+          .scaleEffect(stampVisible ? 1.0 : 1.18)
+          .opacity(stampVisible ? 1.0 : 0.0)
+          .animation(
+            reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.68),
+            value: isAnimatedIn
+          )
       }
     }
     .padding(.horizontal, 14)
-    .padding(.vertical, compact ? 8 : 10)
+    .padding(.vertical, compact ? 7 : 10)
+    .frame(maxWidth: .infinity)
+    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
+    .overlay(
+      RoundedRectangle(cornerRadius: 2)
+        .stroke(
+          isNewCareerBest ? theme.palette.youGoldDeep.opacity(0.85) : theme.palette.doubleRule,
+          lineWidth: isNewCareerBest ? 1.4 : 1.2
+        )
+    )
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("result.ratingDelta")
+  }
+
+  /// Proportional party-colored final election poll band matching Debate's live poll bar,
+  /// so a `68% | 32%` finish visually fills 68% vs. 32% around the 50% brass center needle.
+  private func pollScoreBand(
+    yourHalfPoints: Int,
+    opponentHalfPoints: Int,
+    yourColor: Color,
+    opponentColor: Color,
+    compact: Bool,
+    isRegular: Bool
+  ) -> some View {
+    let total = max(1, yourHalfPoints + opponentHalfPoints)
+    let targetShare = min(1, max(0, CGFloat(yourHalfPoints) / CGFloat(total)))
+    let youShare: CGFloat = (reduceMotion || arrivalBeat >= 1) ? targetShare : 0.5
+    let barHeight: CGFloat = isRegular ? 14 : (compact ? 9 : 11)
+    let dotSize: CGFloat = isRegular ? 11 : 8
+    let scoreFont: Font = .system(
+      isRegular ? .title2 : (compact ? .headline : .title3),
+      design: .serif,
+      weight: .bold
+    )
+
+    return VStack(spacing: compact ? 5 : (isRegular ? 8 : 7)) {
+      HStack(alignment: .center, spacing: 6) {
+        HStack(spacing: isRegular ? 7 : 5) {
+          Circle()
+            .fill(yourColor)
+            .frame(width: dotSize, height: dotSize)
+          VStack(alignment: .leading, spacing: 1) {
+            Text("YOU")
+              .font(theme.typography.jewelBadge)
+              .foregroundStyle(theme.palette.inkSecondary)
+            HStack(spacing: 3) {
+              Image(systemName: model.matchYourParty.crestSymbol)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(yourColor)
+              Text(model.matchYourParty.shortName)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(theme.palette.inkPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.76)
+            }
+          }
+        }
+
+        Spacer(minLength: 4)
+
+        HStack(spacing: isRegular ? 8 : 6) {
+          Text(model.playerScoreText)
+            .font(scoreFont)
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.inkPrimary)
+          Text("|")
+            .font((isRegular ? Font.subheadline : Font.caption).weight(.bold))
+            .foregroundStyle(theme.palette.inkMuted)
+          Text(model.opponentScoreText)
+            .font(scoreFont)
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.inkPrimary)
+        }
+
+        Spacer(minLength: 4)
+
+        HStack(spacing: isRegular ? 7 : 5) {
+          VStack(alignment: .trailing, spacing: 1) {
+            Text("OPP")
+              .font(theme.typography.jewelBadge)
+              .foregroundStyle(theme.palette.inkSecondary)
+            if let oppParty = model.opponentParty {
+              HStack(spacing: 3) {
+                Text(oppParty.shortName)
+                  .font(.caption2.weight(.semibold))
+                  .foregroundStyle(theme.palette.inkPrimary)
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.76)
+                Image(systemName: oppParty.crestSymbol)
+                  .font(.caption2.weight(.bold))
+                  .foregroundStyle(opponentColor)
+              }
+            }
+          }
+          Circle()
+            .fill(opponentColor)
+            .frame(width: dotSize, height: dotSize)
+        }
+      }
+
+      GeometryReader { barProxy in
+        let barW = barProxy.size.width
+        let yourWidth: CGFloat =
+          if yourHalfPoints <= 0 {
+            0
+          } else if opponentHalfPoints <= 0 {
+            barW
+          } else {
+            min(barW - 2, max(2, barW * youShare))
+          }
+
+        ZStack(alignment: .leading) {
+          HStack(spacing: 0) {
+            if yourWidth > 0 {
+              Rectangle()
+                .fill(yourColor)
+                .frame(width: yourWidth)
+            }
+            if opponentHalfPoints > 0 {
+              Rectangle()
+                .fill(opponentColor)
+                .frame(maxWidth: .infinity)
+            }
+          }
+          .clipShape(RoundedRectangle(cornerRadius: 1.5))
+          .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: youShare)
+          .overlay(
+            RoundedRectangle(cornerRadius: 1.5)
+              .stroke(theme.palette.inkPrimary.opacity(0.32), lineWidth: 0.9)
+          )
+
+          // Crisp 50% brass center poll needle mark matching Debate's top HUD bar
+          Rectangle()
+            .fill(theme.palette.brassGoldBright)
+            .frame(width: 2, height: barHeight + 4)
+            .position(x: barW * 0.5, y: barHeight * 0.5)
+        }
+      }
+      .frame(height: barHeight)
+      .accessibilityHidden(true)
+    }
+    .padding(.horizontal, isRegular ? 16 : 12)
+    .padding(.vertical, compact ? 7 : (isRegular ? 12 : 9))
     .frame(maxWidth: .infinity)
     .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
     .overlay(
       RoundedRectangle(cornerRadius: 2)
         .stroke(theme.palette.doubleRule, lineWidth: 1.2)
     )
-    .accessibilityElement(children: .combine)
-    .accessibilityIdentifier("result.ratingDelta")
-  }
-
-  private func seriesTallyStrip(series: VisibleRematchSeries, compact: Bool) -> some View {
-    let stageLabel: String =
-      switch series.stage {
-      case .opening: "GAME 1"
-      case .doubleDown: "DOUBLE DOWN 2×"
-      case .realpolitik: "REALPOLITIK 3×"
-      }
-    let tallyText =
-      series.draws > 0
-      ? "\(series.yourWins)–\(series.opponentWins)–\(series.draws)"
-      : "\(series.yourWins)–\(series.opponentWins)"
-
-    return HStack(spacing: 8) {
-      Text(stageLabel)
-        .font(theme.typography.jewelBadge)
-        .tracking(0.6)
-        .foregroundStyle(theme.palette.youGoldDeep)
-      Spacer(minLength: 4)
-      Text("SERIES \(tallyText)")
-        .font(theme.typography.jewelBadge)
-        .monospacedDigit()
-        .foregroundStyle(theme.palette.inkPrimary)
-    }
-    .padding(.horizontal, 12)
-    .padding(.vertical, compact ? 5 : 7)
-    .frame(maxWidth: .infinity)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
-    .overlay(
-      RoundedRectangle(cornerRadius: 2)
-        .stroke(theme.palette.doubleRule, lineWidth: 1)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(
+      "Final election poll, you \(model.playerScoreText) (\(model.matchYourParty.shortName)), opponent \(model.opponentScoreText)\(model.opponentParty.map { " (\($0.shortName))" } ?? "")"
     )
-    .accessibilityIdentifier("result.seriesTally")
-  }
-
-  private func rematchCountdownBanner(
-    rematchOpen: Bool,
-    waitingForRival: Bool,
-    compact: Bool
-  ) -> some View {
-    let nextStage =
-      model.incomingRematchOffer?.nextStage.coreStage ?? model.rematchSeries?.nextAvailableStage
-    let defaultHeadline: String =
-      if let notice = model.rematchStatusNotice {
-        notice
-      } else if nextStage == .realpolitik {
-        "Tied 1–1! REALPOLITIK 3× Winner-Take-All awaits."
-      } else {
-        "Fresh topics! Raise the stakes with Double Down 2×."
-      }
-    let seconds = model.remainingRematchSeconds()
-
-    return HStack(spacing: 8) {
-      Image(systemName: waitingForRival ? "hourglass" : "flame.fill")
-        .font(.caption.weight(.bold))
-        .foregroundStyle(rematchOpen ? theme.palette.youGold : theme.palette.inkMuted)
-
-      Text(defaultHeadline)
-        .font(theme.typography.caption)
-        .foregroundStyle(theme.palette.inkPrimary)
-        .lineLimit(2)
-        .minimumScaleFactor(0.8)
-
-      Spacer(minLength: 4)
-
-      if let seconds, rematchOpen {
-        Text("\(seconds)s")
-          .font(theme.typography.hudPill)
-          .monospacedDigit()
-          .foregroundStyle(
-            seconds <= 5 ? theme.palette.urgentCrimson : theme.palette.youGoldDeep
-          )
-          .accessibilityIdentifier("result.rematchCountdown")
-      }
-    }
-    .padding(.horizontal, 12)
-    .padding(.vertical, compact ? 6 : 8)
-    .frame(maxWidth: .infinity)
-    .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 2))
-    .overlay(
-      RoundedRectangle(cornerRadius: 2)
-        .stroke(theme.palette.partyBrass.opacity(0.65), lineWidth: 1.1)
-    )
-    .accessibilityIdentifier("result.rematchBanner")
   }
 
   private func scorePlaque(

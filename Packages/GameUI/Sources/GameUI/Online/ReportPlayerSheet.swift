@@ -75,6 +75,7 @@ public struct ReportPlayerSheet: View {
     EditorialModalCard(
       maxWidth: 420,
       kicker: "CHAMBERS DISPATCH · REPORT",
+      sheetIdentifier: "online.reportPlayerSheet",
       isBarrierDismissDisabled: isWorking
     ) {
       requestDismiss()
@@ -128,11 +129,11 @@ public struct ReportPlayerSheet: View {
         }
 
         // Strict two-control action row: Cancel | Submit
-        HStack(spacing: 10) {
+        EditorialActionRow(showTopRule: true) {
           Button(action: requestDismiss) {
             BroadsheetButtonLabel("Cancel", role: .secondary, isEnabled: !isWorking)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(isWorking)
           .accessibilityIdentifier("report.cancelButton")
 
@@ -148,7 +149,7 @@ public struct ReportPlayerSheet: View {
               isWorking: isWorking
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(!canSubmit)
           .accessibilityIdentifier("report.submitButton")
         }
@@ -167,7 +168,6 @@ public struct ReportPlayerSheet: View {
     } message: {
       Text("Your written report details will be lost.")
     }
-    .accessibilityIdentifier("online.reportPlayerSheet")
   }
 
   private var reportFormBody: some View {
@@ -180,7 +180,7 @@ public struct ReportPlayerSheet: View {
           } label: {
             BroadsheetBallotRow(text: title, isSelected: isSelected, selectionStyle: .radio)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier(
             "report.reason.\(title.lowercased().replacingOccurrences(of: " ", with: "_"))"
           )

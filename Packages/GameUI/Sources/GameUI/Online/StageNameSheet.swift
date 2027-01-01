@@ -107,13 +107,13 @@ public struct StageNameSheet: View {
         }
 
         // Two-slot action row: leading Cancel, trailing Claim
-        HStack(spacing: 10) {
+        EditorialActionRow(showTopRule: true) {
           Button {
             requestCancel()
           } label: {
             BroadsheetButtonLabel("Cancel", role: .secondary, isEnabled: !model.isWorking)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
           .accessibilityIdentifier("stagename.cancelButton")
 
@@ -127,7 +127,7 @@ public struct StageNameSheet: View {
               isWorking: model.isWorking
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(!canSubmit)
           .accessibilityIdentifier("stagename.claimButton")
         }

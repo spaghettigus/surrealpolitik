@@ -61,6 +61,9 @@ public struct CustomizerView: View {
   @State private var isShowingColorMixer: Bool = false
   @State private var isShowingCurtainMixer: Bool = false
   @State private var previewLockedSignStyleId: String?
+  @State private var previewStageGag: StageGagKind?
+  @State private var previewStageGagCount: Int = 0
+  @State private var debugFrozenGagProgress: Double?
 
   // Inline Option A Custom Ink Wheel + Tone & Shading state (clamped via TintGamut)
   @State private var mixerHue: Double = 220
@@ -111,34 +114,19 @@ public struct CustomizerView: View {
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
 
       VStack(spacing: 0) {
-        PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
-          Button {
+        PlaybillMarqueeHeader(
+          maxContentWidth: contentMaxW,
+          title: "WARDROBE",
+          isCompactSE: isCompactSE
+        ) {
+          MarqueeBackButton(
+            "HOME",
+            identifier: "customizer.doneButton",
+            accessibilityLabel: "Return to Home"
+          ) {
             previewLockedSignStyleId = nil
             model.closeCustomizer()
-          } label: {
-            HStack(spacing: 4) {
-              Image(systemName: "chevron.left")
-                .font(.caption.weight(.bold))
-              Text("DONE")
-                .font(.system(.caption, design: .serif, weight: .bold))
-                .tracking(0.8)
-                .lineLimit(1)
-            }
-            .foregroundStyle(theme.palette.inkPrimary)
-            .padding(.horizontal, 12)
-            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
           }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("customizer.doneButton")
-          .accessibilityLabel("Done customizing")
-        } center: {
-          Text("WARDROBE")
-            .font(.system(.caption, design: .serif, weight: .bold))
-            .tracking(1.6)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .accessibilityAddTraits(.isHeader)
         } trailing: {
           Menu {
             Section("1-Tap Archetypes (Free)") {
@@ -177,7 +165,7 @@ public struct CustomizerView: View {
             .foregroundStyle(theme.palette.inkPrimary)
             .padding(.horizontal, 11)
             .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
+            .background { GazetteHeaderControlBackground() }
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("customizer.presetsMenu")
@@ -197,11 +185,7 @@ public struct CustomizerView: View {
           // Calm Gazette paper backing beneath the lower tray (zero curtain bleed past floorboards on iPad)
           ZStack {
             theme.palette.vellumSheet
-            if !theme.isDarkChrome, let grain = StageArtAsset.image(for: .cottonPaperGrain) {
-              Image(uiImage: grain)
-                .resizable(resizingMode: .tile)
-                .opacity(theme.palette.paperGrainOpacity * 0.72)
-            }
+            PaperGrainOverlay(opacityScale: 0.72)
           }
           .ignoresSafeArea(edges: [.bottom, .horizontal])
           .allowsHitTesting(false)
@@ -283,7 +267,7 @@ public struct CustomizerView: View {
                     .frame(
                       minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget
                     )
-                    .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
+                    .background { GazetteHeaderControlBackground() }
                   }
                   .buttonStyle(.plain)
                   .padding(.trailing, isRegular ? 24 : 12)
@@ -291,6 +275,57 @@ public struct CustomizerView: View {
                   .accessibilityIdentifier("customizer.poseCycleButton")
                   .accessibilityLabel(
                     "Stage pose: \(model.customizerPreviewPose.rawValue), tap to cycle")
+                }
+              }
+              .overlay(alignment: .bottomLeading) {
+                if selectedSection == .stage {
+                  Button {
+                    let all = StageGagKind.allCases
+                    let next: StageGagKind =
+                      if let current = previewStageGag, let idx = all.firstIndex(of: current) {
+                        all[(idx + 1) % all.count]
+                      } else {
+                        .convictionClash
+                      }
+                    debugFrozenGagProgress = nil
+                    previewStageGag = next
+                    previewStageGagCount += 1
+                  } label: {
+                    HStack(spacing: 5) {
+                      Text((previewStageGag?.shortLabel ?? "STAGE FX").uppercased())
+                        .font(theme.typography.jewelBadge)
+                        .tracking(0.6)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.76)
+                      Image(systemName: "sparkles")
+                        .font(.caption2.weight(.bold))
+                    }
+                    .foregroundStyle(theme.palette.inkPrimary)
+                    .padding(.horizontal, 10)
+                    .frame(
+                      minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget
+                    )
+                    .background { GazetteHeaderControlBackground() }
+                  }
+                  .buttonStyle(.plain)
+                  .padding(.leading, isRegular ? 24 : 12)
+                  .padding(.bottom, isRegular ? 10 : 6)
+                  .accessibilityIdentifier("customizer.stageGagButton")
+                  .accessibilityLabel("Preview living debate stage gag")
+                  .transition(.opacity)
+                } else if selectedSection == .candidate {
+                  bodyBuildMenuButton(isRegular: isRegular)
+                }
+              }
+              .overlay {
+                if selectedSection == .stage {
+                  StageGagOverlayView(
+                    gag: previewStageGag,
+                    triggerCount: previewStageGagCount,
+                    isDarkBackdrop: activeStage.resolvedThemeForRendering.isDarkBackdrop,
+                    isActive: isActive,
+                    frozenProgress: debugFrozenGagProgress
+                  )
                 }
               }
               .overlay(alignment: .top) {
@@ -383,8 +418,52 @@ public struct CustomizerView: View {
 
   // MARK: - Steady Front-Page Gazette Sub-Bar (Zero Layout Jump, Zero Collision with Stage Sign)
 
+  private func bodyBuildMenuButton(isRegular: Bool) -> some View {
+    let activeBuild =
+      CandidateBodyBuild(rawValue: model.activeWardrobeLook.resolvedBodyBuildForRendering)
+      ?? .classic
+
+    return Menu {
+      Section("Body Build (Free)") {
+        ForEach(CandidateBodyBuild.allCases, id: \.self) { build in
+          Button {
+            model.selectBodyBuild(build)
+          } label: {
+            if build == activeBuild {
+              Label(build.displayName, systemImage: "checkmark")
+            } else {
+              Text(build.displayName)
+            }
+          }
+          .accessibilityIdentifier("customizer.bodyBuild.\(build.rawValue)")
+        }
+      }
+    } label: {
+      HStack(spacing: 5) {
+        Text(activeBuild.displayName.uppercased())
+          .font(theme.typography.jewelBadge)
+          .tracking(0.6)
+          .lineLimit(1)
+          .minimumScaleFactor(0.76)
+        Image(systemName: "chevron.up.chevron.down")
+          .font(.caption2.weight(.bold))
+      }
+      .foregroundStyle(theme.palette.inkPrimary)
+      .padding(.horizontal, 10)
+      .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+      .background { GazetteHeaderControlBackground() }
+    }
+    .buttonStyle(.plain)
+    .padding(.leading, isRegular ? 24 : 12)
+    .padding(.bottom, isRegular ? 10 : 6)
+    .accessibilityIdentifier("customizer.bodyBuildMenu")
+    .accessibilityLabel("Body build: \(activeBuild.displayName), tap to switch")
+    .transition(.opacity)
+  }
+
   private func wardrobeStatusSubBar(isCompactSE: Bool, contentMaxW: CGFloat) -> some View {
     let lockedCount = effectiveLockedPreviewCount
+    let savedUnmasteredCount = model.savedUnmasteredInkCount
     let itemWord = lockedCount == 1 ? "ITEM" : "ITEMS"
     let seasonTitle = PassCatalog.season1.title
 
@@ -396,7 +475,15 @@ public struct CustomizerView: View {
             .foregroundStyle(theme.palette.youGoldDeep)
             .accessibilityHidden(true)
 
-          Text("SEASON 1 PREVIEW · \(lockedCount) \(itemWord)")
+          let previewHeading: String =
+            if model.previewedUnmasteredInkCount > 0
+              && model.previewedLockedCount == model.previewedUnmasteredInkCount
+            {
+              "MASTERY PREVIEW · \(lockedCount) \(lockedCount == 1 ? "INK" : "INKS")"
+            } else {
+              "LOCKED PREVIEW · \(lockedCount) \(itemWord)"
+            }
+          Text(previewHeading)
             .font(theme.typography.jewelBadge)
             .tracking(0.6)
             .foregroundStyle(theme.palette.inkPrimary)
@@ -409,29 +496,51 @@ public struct CustomizerView: View {
             previewLockedSignStyleId = nil
             model.revertLockedWardrobePreview()
           } label: {
-            Text("REVERT")
-              .font(theme.typography.jewelBadge)
-              .tracking(0.7)
-              .foregroundStyle(theme.palette.inkOnDark)
-              .padding(.horizontal, 12)
-              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-              .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
+            BroadsheetButtonLabel("Revert", role: .primary, expandsHorizontally: false)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("customizer.revertPreviewButton")
           .accessibilityLabel("Revert \(seasonTitle) preview items to owned wardrobe")
+        } else if savedUnmasteredCount > 0 {
+          Image(systemName: "exclamationmark.triangle.fill")
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(theme.palette.youOxblood)
+            .accessibilityHidden(true)
+
+          Text(
+            "UNMASTERED \(savedUnmasteredCount == 1 ? "INK" : "INKS") · \(savedUnmasteredCount) SAVED"
+          )
+          .font(theme.typography.jewelBadge)
+          .tracking(0.6)
+          .foregroundStyle(theme.palette.inkPrimary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.74)
+
+          Spacer(minLength: 6)
+
+          Button {
+            model.resetSavedUnmasteredInks()
+          } label: {
+            BroadsheetButtonLabel("Reset Inks", role: .primary, expandsHorizontally: false)
+          }
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .accessibilityIdentifier("customizer.resetUnmasteredInksButton")
+          .accessibilityLabel("Reset unmastered custom inks to artist defaults")
         } else {
           Image(systemName: "diamond.fill")
             .font(.system(size: 6, weight: .bold))
             .foregroundStyle(theme.palette.brassGoldMid)
             .accessibilityHidden(true)
 
-          Text(activeWardrobeFolioStatus)
+          Text(model.wardrobeStatusNotice ?? activeWardrobeFolioStatus)
             .font(theme.typography.jewelBadge)
             .tracking(0.8)
-            .foregroundStyle(theme.palette.inkSecondary)
+            .foregroundStyle(
+              model.wardrobeStatusNotice != nil
+                ? theme.palette.youGoldDeep : theme.palette.inkSecondary
+            )
             .lineLimit(1)
-            .minimumScaleFactor(0.76)
+            .minimumScaleFactor(0.74)
 
           Spacer(minLength: 4)
 
@@ -446,7 +555,7 @@ public struct CustomizerView: View {
       .frame(height: theme.metrics.minTapTarget)
       .frame(maxWidth: .infinity)
       .background(
-        lockedCount > 0
+        (lockedCount > 0 || savedUnmasteredCount > 0)
           ? theme.palette.youGoldSurface.opacity(theme.isDarkChrome ? 0.55 : 0.72)
           : theme.palette.vellumSheet
       )
@@ -455,7 +564,7 @@ public struct CustomizerView: View {
         lockedCount > 0 ? "customizer.lockedPreviewBanner" : "customizer.statusSubBar"
       )
 
-      GazettePanelChrome.doubleRule(theme: theme)
+      BroadsheetDoubleRule()
     }
   }
 
@@ -463,6 +572,19 @@ public struct CustomizerView: View {
     switch selectedSection {
     case .candidate:
       let look = model.activeWardrobeLook
+      let itemId = look.value(for: selectedSlot)
+      if itemId != "none", selectedSlot != .eyes,
+        CosmeticCatalog.item(slot: selectedSlot, id: itemId)?.supportsCustomColor == true
+      {
+        let key = ObjectMasteryEngine.wearableKey(slot: selectedSlot, itemId: itemId)
+        let debates = model.itemMastery[key] ?? 0
+        let tier = ObjectMasteryEngine.tier(forDebates: debates)
+        if let next = tier.nextTier {
+          return
+            "\(selectedSlot.displayName.uppercased()) · \(debates)/\(next.requiredDebates) DEBATES TO NEXT INK"
+        }
+        return "\(selectedSlot.displayName.uppercased()) · MASTERED"
+      }
       let headLabel =
         CosmeticCatalog.item(slot: .head, id: look.head)?.shortLabel ?? look.head
       let groupLabel = selectedSlot.group.title
@@ -476,6 +598,14 @@ public struct CustomizerView: View {
         "\(LeagueViewModel.emoteSlotDisplayName(selectedEmoteSlot).uppercased()) · \(emoteLabel.uppercased())"
     case .stage:
       let stage = effectiveWardrobeStageLook
+      let stageKey = ObjectMasteryEngine.stageThemeKey(themeId: stage.resolvedThemeForRendering.id)
+      let stageDebates = model.itemMastery[stageKey] ?? 0
+      if selectedStageSection == .curtainInk {
+        let req = ObjectMasteryEngine.stageCurtainInkDebatesRequired
+        return stageDebates >= req
+          ? "\(stage.resolvedThemeForRendering.shortLabel.uppercased()) · CURTAIN INK MASTERED"
+          : "\(stage.resolvedThemeForRendering.shortLabel.uppercased()) · \(stageDebates)/\(req) DEBATES TO CUSTOM DRAPE"
+      }
       return
         "\(stage.resolvedThemeForRendering.shortLabel.uppercased()) · \(stage.resolvedSignStyleForRendering.shortLabel.uppercased())"
     }
@@ -503,14 +633,14 @@ public struct CustomizerView: View {
         stagePreviewTray(isCompactSE: isCompactSE, isRegular: isRegular)
       }
 
-      GazettePanelChrome.doubleRule(theme: theme)
+      BroadsheetDoubleRule()
       sectionSwitchRow
     }
     .padding(.horizontal, 16)
     .padding(.top, isCompactSE ? 10 : 12)
     .padding(.bottom, isCompactSE ? 8 : 10)
     .frame(maxWidth: .infinity)
-    .editorialPaperSheet()
+    .gazettePaperSheet()
   }
 
   /// Grouped Gazette dropdown + `◀ / ▶` stepper for all 13 Candidate slots (`Face` & `Body` sections).
@@ -533,7 +663,7 @@ public struct CustomizerView: View {
           .font(.caption.weight(.bold))
           .foregroundStyle(theme.palette.inkPrimary)
           .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-          .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
+          .background { GazetteHeaderControlBackground() }
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("customizer.slotPrev")
@@ -596,7 +726,7 @@ public struct CustomizerView: View {
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
         .background {
-          GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: true)
+          GazetteLiftedTabBackground(isSelected: true)
         }
         .overlay(alignment: .topTrailing) {
           if hasLockedPreview {
@@ -623,7 +753,7 @@ public struct CustomizerView: View {
           .font(.caption.weight(.bold))
           .foregroundStyle(theme.palette.inkPrimary)
           .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-          .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
+          .background { GazetteHeaderControlBackground() }
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("customizer.slotNext")
@@ -661,7 +791,7 @@ public struct CustomizerView: View {
             .minimumScaleFactor(0.76)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
             .background {
-              GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: isSelected)
+              GazetteLiftedTabBackground(isSelected: isSelected)
             }
         }
         .buttonStyle(.plain)
@@ -709,13 +839,15 @@ public struct CustomizerView: View {
   }
 
   private func itemTile(item: CosmeticItem, isSelected: Bool, isCompactSE: Bool) -> some View {
+    let isOwned = PassProgressEngine.isOwned(
+      unlock: item.unlock, entitlements: model.passEntitlements)
     let badgeText: String? =
-      if item.unlock.isFreeBase {
+      if item.unlock.isFreeBase || isOwned {
         nil
       } else if item.unlock.isInstantPackage {
         "INSTANT"
       } else if let level = item.unlock.level {
-        "LV \(level)"
+        item.unlock.kind == CosmeticUnlock.Kind.passFreeLevel ? "FREE \(level)" : "STG \(level)"
       } else {
         "PASS"
       }
@@ -724,8 +856,7 @@ public struct CustomizerView: View {
     let tileHeight: CGFloat = isCompactSE ? 62 : 70
 
     return Button {
-      model.selectPart(item.id, for: item.slot)
-      syncMixerFromSelectedSlot()
+      selectWardrobeItem(item, currentValue: model.activeWardrobeLook.value(for: item.slot))
     } label: {
       VStack(spacing: 3) {
         WardrobePartThumbnailView(slot: item.slot, itemId: item.id, size: thumbSize)
@@ -741,11 +872,11 @@ public struct CustomizerView: View {
       .padding(.bottom, 5)
       .frame(maxWidth: .infinity, minHeight: tileHeight)
       .background {
-        GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isSelected)
+        GazetteLiftedTileBackground(isSelected: isSelected)
       }
       .overlay(alignment: .topTrailing) {
         if let badgeText {
-          GazettePanelChrome.stampBadge(text: badgeText, theme: theme)
+          GazetteStampBadge(badgeText)
             .offset(x: -4, y: 3)
             .accessibilityHidden(true)
         }
@@ -755,6 +886,25 @@ public struct CustomizerView: View {
     .accessibilityIdentifier("customizer.\(item.slot.rawValue).\(item.id)")
     .accessibilityLabel(accessibilityLabel(for: item))
     .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+
+  /// Applies a Wardrobe part selection; when switching to a different Head dome, auto-pairs
+  /// matched native ears, nose, and mouth (and clears stale per-slot tints on those sub-features
+  /// so Match-Head inherits cleanly) rather than fusing giant cross-species ears onto the new skull.
+  /// Applies a Wardrobe tile selection directly through `MatchFlowModel.selectPart`, which
+  /// atomically auto-pairs native ears/nose/mouth and clears stale sub-feature tints on Head swaps.
+  static func applyWardrobeSelection(
+    item: CosmeticItem,
+    currentValue: String,
+    model: MatchFlowModel
+  ) {
+    _ = currentValue
+    model.selectPart(item.id, for: item.slot)
+  }
+
+  private func selectWardrobeItem(_ item: CosmeticItem, currentValue: String) {
+    Self.applyWardrobeSelection(item: item, currentValue: currentValue, model: model)
+    syncMixerFromSelectedSlot()
   }
 
   /// State 2 In-Place Custom Ink Drawer (replaces Slot Stepper + Part Grid in the exact same
@@ -815,16 +965,25 @@ public struct CustomizerView: View {
             .foregroundStyle(theme.palette.inkPrimary)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
+            .background { GazetteHeaderControlBackground() }
             .frame(minHeight: theme.metrics.minTapTarget)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("customizer.mixer.doneButton")
       }
       .padding(.horizontal, 12)
       .frame(height: theme.metrics.minTapTarget)
-      .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
+      .background {
+        let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+        ZStack {
+          shape.fill(theme.palette.hudEspresso)
+          shape.stroke(
+            theme.isDarkChrome ? theme.palette.brassGoldBright : theme.palette.inkPrimary,
+            lineWidth: 1.4
+          )
+        }
+      }
 
       // 2. Same 4-Chip Palette Strip right at top so 1 tap bounces back to any Artist Default!
       slotColorSwatchesRow(isCompactSE: isCompactSE)
@@ -903,10 +1062,10 @@ public struct CustomizerView: View {
                   .background(
                     mixerShadingAuto
                       ? theme.palette.youGoldSurface : theme.palette.hudEspresso,
-                    in: GazettePanelChrome.ledgerShape
+                    in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                   )
                   .overlay(
-                    GazettePanelChrome.ledgerShape
+                    RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                       .stroke(theme.palette.youGold.opacity(0.75), lineWidth: 0.9)
                   )
               }
@@ -945,9 +1104,12 @@ public struct CustomizerView: View {
       .padding(.horizontal, 12)
       .padding(.vertical, 8)
       .frame(height: deckHeight)
-      .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+      .background(
+        theme.palette.vellumElevated,
+        in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+      )
       .overlay(
-        GazettePanelChrome.ledgerShape
+        RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
           .stroke(
             theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.36 : 0.45),
             lineWidth: 1.2
@@ -999,12 +1161,23 @@ public struct CustomizerView: View {
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
-        .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
-        .overlay(GazettePanelChrome.ledgerShape.stroke(theme.palette.hairline, lineWidth: 1))
+        .background(
+          theme.palette.vellumElevated,
+          in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+        )
+        .overlay(
+          RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius).stroke(
+            theme.palette.hairline, lineWidth: 1))
       } else {
         HStack(spacing: 6) {
-          ForEach(presets) { preset in
+          let masteryKey = ObjectMasteryEngine.wearableKey(slot: selectedSlot, itemId: activeItemId)
+          let masteryDebates = model.itemMastery[masteryKey] ?? 0
+
+          ForEach(Array(presets.enumerated()), id: \.element.id) { index, preset in
             let isSelected = !isShowingColorMixer && matchedPresetId == preset.id
+            let isMasteryLocked =
+              !ObjectMasteryEngine.isPresetUnlocked(presetIndex: index, debates: masteryDebates)
+            let reqDebates = ObjectMasteryEngine.requiredTier(forPresetIndex: index).requiredDebates
             Button {
               model.selectSlotPalette(preset, for: selectedSlot)
               isShowingColorMixer = false
@@ -1031,18 +1204,31 @@ public struct CustomizerView: View {
               .padding(.horizontal, 4)
               .frame(maxWidth: .infinity, minHeight: rowHeight)
               .background {
-                GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isSelected)
+                GazetteLiftedTileBackground(isSelected: isSelected)
+              }
+              .overlay(alignment: .topTrailing) {
+                if isMasteryLocked {
+                  Text("\(reqDebates)D")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(theme.palette.youGoldDeep)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 1))
+                    .offset(x: -3, y: 2)
+                    .accessibilityHidden(true)
+                }
               }
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("customizer.color.\(preset.id)")
             .accessibilityLabel(
-              "\(preset.shortLabel) default palette for \(selectedSlot.displayName)"
+              "\(preset.shortLabel) default palette for \(selectedSlot.displayName)\(isMasteryLocked ? ", unlocks at \(reqDebates) debates worn" : "")"
             )
             .accessibilityAddTraits(isSelected ? .isSelected : [])
           }
 
           // 4th Chip: Custom Ink (opens Option A Wheel + Tone & Shading in-place!)
+          let customInkLocked = !ObjectMasteryEngine.isCustomInkUnlocked(debates: masteryDebates)
           Button {
             isShowingColorMixer.toggle()
             if isShowingColorMixer {
@@ -1091,12 +1277,26 @@ public struct CustomizerView: View {
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, minHeight: rowHeight)
             .background {
-              GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: isCustomActive)
+              GazetteLiftedTabBackground(isSelected: isCustomActive)
+            }
+            .overlay(alignment: .topTrailing) {
+              if customInkLocked {
+                Text("15D")
+                  .font(.caption2.weight(.bold))
+                  .foregroundStyle(theme.palette.youGoldDeep)
+                  .padding(.horizontal, 4)
+                  .padding(.vertical, 1)
+                  .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 1))
+                  .offset(x: -3, y: 2)
+                  .accessibilityHidden(true)
+              }
             }
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("customizer.color.mixButton")
-          .accessibilityLabel("Custom ink wheel and shading for \(selectedSlot.displayName)")
+          .accessibilityLabel(
+            "Custom ink wheel and shading for \(selectedSlot.displayName)\(customInkLocked ? ", Hand-Inked Original at 15 debates worn" : "")"
+          )
           .accessibilityAddTraits(isCustomActive ? .isSelected : [])
         }
       }
@@ -1134,7 +1334,7 @@ public struct CustomizerView: View {
             .minimumScaleFactor(0.76)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
             .background {
-              GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: isSelected)
+              GazetteLiftedTabBackground(isSelected: isSelected)
             }
             .overlay(alignment: .topTrailing) {
               if hasLockedPreview {
@@ -1206,11 +1406,11 @@ public struct CustomizerView: View {
       .padding(.bottom, 4)
       .frame(maxWidth: .infinity, minHeight: 54)
       .background {
-        GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isSelected)
+        GazetteLiftedTileBackground(isSelected: isSelected)
       }
       .overlay(alignment: .topTrailing) {
         if let badgeText {
-          GazettePanelChrome.stampBadge(text: badgeText, theme: theme)
+          GazetteStampBadge(badgeText)
             .offset(x: -4, y: 2)
             .accessibilityHidden(true)
         }
@@ -1263,7 +1463,7 @@ public struct CustomizerView: View {
           .font(.caption.weight(.bold))
           .foregroundStyle(theme.palette.inkPrimary)
           .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-          .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
+          .background { GazetteHeaderControlBackground() }
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("customizer.stageSectionPrev")
@@ -1301,7 +1501,7 @@ public struct CustomizerView: View {
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
         .background {
-          GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: true)
+          GazetteLiftedTabBackground(isSelected: true)
         }
       }
       .buttonStyle(.plain)
@@ -1321,7 +1521,7 @@ public struct CustomizerView: View {
           .font(.caption.weight(.bold))
           .foregroundStyle(theme.palette.inkPrimary)
           .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-          .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
+          .background { GazetteHeaderControlBackground() }
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("customizer.stageSectionNext")
@@ -1440,9 +1640,9 @@ public struct CustomizerView: View {
             if preset.unlock.isFreeBase || isOwned {
               nil
             } else if preset.unlock.isCapstone {
-              "LV 11 ★"
+              "STG 20 ★"
             } else if let level = preset.unlock.level {
-              "LV \(level)"
+              "STG \(level)"
             } else {
               "PASS"
             }
@@ -1464,11 +1664,11 @@ public struct CustomizerView: View {
               .padding(.bottom, 4)
               .frame(maxWidth: .infinity, minHeight: 50)
               .background {
-                GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isExactMatch)
+                GazetteLiftedTileBackground(isSelected: isExactMatch)
               }
               .overlay(alignment: .topTrailing) {
                 if let badgeText {
-                  GazettePanelChrome.stampBadge(text: badgeText, theme: theme)
+                  GazetteStampBadge(badgeText)
                     .fixedSize()
                     .offset(x: -4, y: 3)
                     .accessibilityHidden(true)
@@ -1490,6 +1690,15 @@ public struct CustomizerView: View {
   private func stageCurtainColorRow(activeStage: StageLook, isCompactSE: Bool) -> some View {
     let activeCurtainRGB = activeStage.resolvedCurtainRGB
     let swatchSize: CGFloat = isCompactSE ? 28 : 30
+    let stageKey = ObjectMasteryEngine.stageThemeKey(
+      themeId: activeStage.resolvedThemeForRendering.id)
+    let stageDebates = model.itemMastery[stageKey] ?? 0
+    let curtainReq = ObjectMasteryEngine.stageCurtainInkDebatesRequired
+    let curtainMastered = ObjectMasteryEngine.isStageCurtainInkMastered(
+      stageLook: activeStage,
+      mastery: model.itemMastery
+    )
+    let curtainLocked = stageDebates < curtainReq
 
     return VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 6) {
@@ -1497,11 +1706,34 @@ public struct CustomizerView: View {
           .font(theme.typography.jewelBadge)
           .foregroundStyle(theme.palette.inkSecondary)
 
+        if curtainLocked {
+          Text("\(stageDebates)/\(curtainReq)D")
+            .font(theme.typography.jewelBadge)
+            .monospacedDigit()
+            .foregroundStyle(theme.palette.youGoldDeep)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(
+              theme.palette.youGoldSurface,
+              in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius).stroke(
+                theme.palette.youGold.opacity(0.65),
+                lineWidth: 0.8
+              )
+            )
+            .accessibilityLabel(
+              "Custom curtain ink unlocks after \(curtainReq) debates on this stage, currently \(stageDebates)"
+            )
+        }
+
         Spacer(minLength: 4)
 
         if let activeCurtainRGB {
           let ratioText = formattedContrastRatio(forCurtainRGB: activeCurtainRGB)
-          let previewSuffix = model.previewedLockedStageCount > 0 ? " · Preview" : ""
+          let previewSuffix =
+            (model.previewedLockedStageCount > 0 || !curtainMastered) ? " · Preview" : ""
           Text("\(TintGamut.hexString(for: activeCurtainRGB)) · AAA \(ratioText)\(previewSuffix)")
             .font(theme.typography.jewelBadge)
             .monospacedDigit()
@@ -1509,13 +1741,15 @@ public struct CustomizerView: View {
             .lineLimit(1)
             .minimumScaleFactor(0.74)
             .accessibilityLabel(
-              "Custom curtain ink \(TintGamut.hexString(for: activeCurtainRGB)), WCAG AAA contrast \(ratioText)\(model.previewedLockedStageCount > 0 ? ", previewing on locked Pass stage" : "")"
+              "Custom curtain ink \(TintGamut.hexString(for: activeCurtainRGB)), WCAG AAA contrast \(ratioText)\((model.previewedLockedStageCount > 0 || !curtainMastered) ? ", previewing until unlocked" : "")"
             )
         } else {
           Text(
             model.previewedLockedStageCount > 0
               ? "Previewing on Pass stage · AAA guaranteed"
-              : "Theme native drapes · AAA guaranteed"
+              : curtainLocked
+                ? "Theme native drapes · \(curtainReq)D unlocks custom dye"
+                : "Theme native drapes · AAA guaranteed"
           )
           .font(theme.typography.caption)
           .foregroundStyle(theme.palette.inkMuted)
@@ -1666,8 +1900,14 @@ public struct CustomizerView: View {
           .font(theme.typography.hudPill)
           .foregroundStyle(theme.palette.curtainContrastingInk(forRGB: liveRGB))
           .frame(width: 34, height: 24)
-          .background(theme.palette.color(forRGB: liveRGB), in: GazettePanelChrome.ledgerShape)
-          .overlay(GazettePanelChrome.ledgerShape.stroke(theme.palette.hudEspresso, lineWidth: 1.2))
+          .background(
+            theme.palette.color(forRGB: liveRGB),
+            in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius).stroke(
+              theme.palette.hudEspresso, lineWidth: 1.2)
+          )
           .accessibilityHidden(true)
 
         Text("AAA \(ratioText) · \(inkLabel)")
@@ -1681,15 +1921,9 @@ public struct CustomizerView: View {
         Button {
           isShowingCurtainMixer = false
         } label: {
-          Text("DONE")
-            .font(theme.typography.jewelBadge)
-            .tracking(0.7)
-            .foregroundStyle(theme.palette.inkOnDark)
-            .padding(.horizontal, 10)
-            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
+          BroadsheetButtonLabel("Done", role: .primary, expandsHorizontally: false)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("customizer.stage.curtainMixer.doneButton")
         .accessibilityLabel("Close custom curtain ink mixer")
       }
@@ -1772,9 +2006,12 @@ public struct CustomizerView: View {
     }
     .padding(.horizontal, 10)
     .padding(.vertical, 8)
-    .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+    .background(
+      theme.palette.vellumElevated,
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    )
     .overlay(
-      GazettePanelChrome.ledgerShape
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
         .stroke(
           theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.36 : 0.45),
           lineWidth: 1.2
@@ -1800,7 +2037,7 @@ public struct CustomizerView: View {
         .lineLimit(1)
         .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
         .background {
-          GazettePanelChrome.liftedTabBackground(theme: theme, isSelected: isSelected)
+          GazetteLiftedTabBackground(isSelected: isSelected)
         }
     }
     .buttonStyle(.plain)
@@ -1823,11 +2060,7 @@ public struct CustomizerView: View {
           .foregroundStyle(theme.palette.inkSecondary)
 
         if StageCatalog.signStyle(id: activeId) == nil {
-          GazettePanelChrome.statusStamp(
-            text: "UPDATE TO SEE",
-            foreground: theme.palette.loseCrimson,
-            theme: theme
-          )
+          GazetteStatusStamp("UPDATE TO SEE", foreground: theme.palette.loseCrimson)
         }
       }
 
@@ -1868,11 +2101,11 @@ public struct CustomizerView: View {
               .padding(.bottom, 4)
               .frame(maxWidth: .infinity, minHeight: 50)
               .background {
-                GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isSelected)
+                GazetteLiftedTileBackground(isSelected: isSelected)
               }
               .overlay(alignment: .topTrailing) {
                 if let badgeText {
-                  GazettePanelChrome.stampBadge(text: badgeText, theme: theme)
+                  GazetteStampBadge(badgeText)
                     .offset(x: -4, y: 3)
                     .accessibilityHidden(true)
                 }
@@ -1901,11 +2134,7 @@ public struct CustomizerView: View {
           .foregroundStyle(theme.palette.inkSecondary)
 
         if !options.contains(where: { $0.id == activeId }) {
-          GazettePanelChrome.statusStamp(
-            text: "UPDATE TO SEE",
-            foreground: theme.palette.loseCrimson,
-            theme: theme
-          )
+          GazetteStatusStamp("UPDATE TO SEE", foreground: theme.palette.loseCrimson)
         }
       }
 
@@ -1965,7 +2194,7 @@ public struct CustomizerView: View {
                   Spacer(minLength: 4)
 
                   if let badgeText {
-                    GazettePanelChrome.stampBadge(text: badgeText, theme: theme)
+                    GazetteStampBadge(badgeText)
                   }
                 }
                 .padding(.horizontal, 12)
@@ -1973,11 +2202,11 @@ public struct CustomizerView: View {
               }
             }
             .background {
-              GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isSelected)
+              GazetteLiftedTileBackground(isSelected: isSelected)
             }
             .overlay(alignment: .topTrailing) {
               if useCornerMark, let badgeText {
-                GazettePanelChrome.stampBadge(text: badgeText, theme: theme)
+                GazetteStampBadge(badgeText)
                   .offset(x: -4, y: 3)
                   .accessibilityHidden(true)
               }
@@ -2178,6 +2407,33 @@ public struct CustomizerView: View {
           selectedSection = .candidate
           isShowingColorMixer = true
           index += 1
+        } else if arg == "--surrealpolitik-wardrobe-part", index + 1 < args.count {
+          let pair = args[index + 1].split(separator: ":", maxSplits: 1)
+          if pair.count == 2,
+            let slot = CandidatePartSlot(rawValue: String(pair[0])),
+            CandidatePartSlot.wearableSlots.contains(slot)
+          {
+            model.selectPart(String(pair[1]), for: slot)
+          }
+          index += 2
+        } else if arg == "--surrealpolitik-wardrobe-tint", index + 1 < args.count {
+          let pair = args[index + 1].split(separator: ":", maxSplits: 1)
+          if pair.count == 2,
+            let slot = CandidatePartSlot(rawValue: String(pair[0])),
+            CandidatePartSlot.wearableSlots.contains(slot),
+            let rgb = Int(pair[1], radix: 16)
+          {
+            model.selectSlotColor(rgb, for: slot)
+          }
+          index += 2
+        } else if arg == "--surrealpolitik-stage-gag", index + 1 < args.count {
+          if let gag = StageGagKind(rawValue: args[index + 1]) {
+            selectedSection = .stage
+            previewStageGag = gag
+            previewStageGagCount += 1
+            debugFrozenGagProgress = 0.42
+          }
+          index += 2
         } else {
           index += 1
         }
@@ -2222,152 +2478,5 @@ public enum StageWardrobePersistenceGuard {
       stageLookForPreset: updated,
       previewLockedSignStyleId: lockedPreviewId
     )
-  }
-}
-
-/// Shared Front-Page Gazette editorial primitives for Wardrobe, Election Pass, and Showcase surfaces.
-/// Mirrors `BroadsheetFormChrome.swift` (`.gazette` 2pt newsprint corners, double-rule dividers,
-/// tracked serif headers, four brass corner diamonds, and WCAG AAA lifted-selected states) without
-/// modifying shared theme files while parallel branches run.
-@MainActor
-enum GazettePanelChrome {
-  static let cornerRadius: CGFloat = 2
-  static var ledgerShape: RoundedRectangle { RoundedRectangle(cornerRadius: cornerRadius) }
-
-  static func doubleRule(theme: SurrealpolitikTheme) -> some View {
-    VStack(spacing: 2) {
-      Rectangle()
-        .fill(theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.36 : 0.42))
-        .frame(height: 1)
-      Rectangle()
-        .fill(theme.palette.doubleRule.opacity(0.85))
-        .frame(height: 0.6)
-    }
-    .accessibilityHidden(true)
-  }
-
-  static func cornerDiamonds(theme: SurrealpolitikTheme) -> some View {
-    let diamond = Image(systemName: "diamond.fill")
-      .font(.system(size: 6, weight: .bold))
-      .foregroundStyle(theme.palette.brassGoldMid)
-    return VStack {
-      HStack {
-        diamond
-        Spacer()
-        diamond
-      }
-      Spacer()
-      HStack {
-        diamond
-        Spacer()
-        diamond
-      }
-    }
-    .padding(5)
-    .allowsHitTesting(false)
-    .accessibilityHidden(true)
-  }
-
-  static func headerButtonBackground(theme: SurrealpolitikTheme) -> some View {
-    ZStack {
-      ledgerShape.fill(theme.palette.vellumElevated)
-      ledgerShape.stroke(
-        theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.55),
-        lineWidth: 1.2
-      )
-    }
-  }
-
-  static func primaryButtonBackground(
-    theme: SurrealpolitikTheme,
-    isEnabled: Bool = true
-  ) -> some View {
-    ZStack {
-      ledgerShape.fill(isEnabled ? theme.palette.hudEspresso : theme.palette.vellumSheet)
-      ledgerShape.stroke(
-        isEnabled
-          ? (theme.isDarkChrome ? theme.palette.brassGoldBright : theme.palette.inkPrimary)
-          : theme.palette.hairline,
-        lineWidth: isEnabled ? 1.5 : 1.0
-      )
-      if isEnabled {
-        ledgerShape
-          .inset(by: 2.5)
-          .stroke(theme.palette.inkOnDark.opacity(0.32), lineWidth: 0.75)
-      }
-    }
-  }
-
-  static func secondaryButtonBackground(
-    theme: SurrealpolitikTheme,
-    fill: Color? = nil
-  ) -> some View {
-    ZStack {
-      ledgerShape.fill(fill ?? theme.palette.vellumSheet)
-      ledgerShape.stroke(
-        theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.55),
-        lineWidth: 1.2
-      )
-    }
-  }
-
-  static func liftedTabBackground(
-    theme: SurrealpolitikTheme,
-    isSelected: Bool
-  ) -> some View {
-    ZStack {
-      ledgerShape.fill(
-        isSelected ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill
-      )
-      ledgerShape.stroke(
-        isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-        lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
-      )
-    }
-    .shadow(color: .black.opacity(isSelected ? 0.14 : 0.0), radius: 3, y: 1.5)
-  }
-
-  static func liftedTileBackground(
-    theme: SurrealpolitikTheme,
-    isSelected: Bool
-  ) -> some View {
-    ZStack {
-      ledgerShape.fill(
-        isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill
-      )
-      ledgerShape.stroke(
-        isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
-        lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
-      )
-    }
-    .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
-  }
-
-  static func stampBadge(text: String, theme: SurrealpolitikTheme) -> some View {
-    Text(text)
-      .font(theme.typography.jewelBadge)
-      .tracking(0.5)
-      .foregroundStyle(theme.palette.youGoldDeep)
-      .padding(.horizontal, 5)
-      .padding(.vertical, 1.5)
-      .background(theme.palette.youGoldSurface, in: ledgerShape)
-      .overlay(ledgerShape.stroke(theme.palette.youGold.opacity(0.75), lineWidth: 0.9))
-  }
-
-  static func statusStamp(
-    text: String,
-    foreground: Color,
-    theme: SurrealpolitikTheme
-  ) -> some View {
-    Text(text)
-      .font(theme.typography.jewelBadge)
-      .tracking(0.6)
-      .foregroundStyle(foreground)
-      .lineLimit(1)
-      .minimumScaleFactor(0.75)
-      .padding(.horizontal, 7)
-      .padding(.vertical, 3)
-      .background(theme.palette.vellumSheet, in: ledgerShape)
-      .overlay(ledgerShape.stroke(foreground.opacity(0.65), lineWidth: 1.0))
   }
 }

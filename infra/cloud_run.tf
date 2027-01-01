@@ -1,10 +1,14 @@
+locals {
+  jobs_image = length(trimspace(var.jobs_image)) > 0 ? var.jobs_image : var.image
+}
+
 resource "google_cloud_run_v2_service" "server" {
   count = var.enable_cloud_run && var.enable_cloud_run_service ? 1 : 0
 
   name                = local.service_name
   location            = var.region
-  ingress             = "INGRESS_TRAFFIC_ALL"
-  deletion_protection = false
+  ingress             = var.enable_load_balancer ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" : "INGRESS_TRAFFIC_ALL"
+  deletion_protection = var.service_deletion_protection
   labels              = local.common_labels
 
   lifecycle {
@@ -130,6 +134,20 @@ resource "google_cloud_run_v2_service" "server" {
       }
 
       dynamic "env" {
+        for_each = var.moderation_pepper_enabled ? [1] : []
+        content {
+          name = "SURREALPOLITIK_MODERATION_PEPPER"
+
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.moderation_pepper.secret_id
+              version = var.moderation_pepper_secret_version
+            }
+          }
+        }
+      }
+
+      dynamic "env" {
         for_each = var.apple_token_previous_keys_enabled ? [1] : []
 
         content {
@@ -152,6 +170,21 @@ resource "google_cloud_run_v2_service" "server" {
       env {
         name  = "SURREALPOLITIK_ALLOW_SANDBOX_IAP"
         value = var.allow_sandbox_iap ? "1" : "0"
+      }
+
+      env {
+        name  = "SURREALPOLITIK_SHARE_BASE_URL"
+        value = var.share_base_url
+      }
+
+      env {
+        name  = "SURREALPOLITIK_TRUSTED_PROXY_HOPS"
+        value = tostring(var.enable_load_balancer ? max(2, var.trusted_proxy_hops) : var.trusted_proxy_hops)
+      }
+
+      env {
+        name  = "SURREALPOLITIK_TRUST_LB_CLIENT_IP_HEADER"
+        value = var.enable_load_balancer ? "1" : "0"
       }
 
       dynamic "env" {
@@ -211,8 +244,8 @@ resource "google_cloud_run_v2_job" "migrate" {
 
   lifecycle {
     precondition {
-      condition     = length(trimspace(var.image)) > 0
-      error_message = "image must be set to a non-empty container image reference when enable_cloud_run is true."
+      condition     = length(trimspace(local.jobs_image)) > 0
+      error_message = "image or jobs_image must be set to a non-empty container image reference when enable_cloud_run is true."
     }
   }
 
@@ -221,7 +254,7 @@ resource "google_cloud_run_v2_job" "migrate" {
     task_count  = 1
 
     template {
-      service_account       = google_service_account.server.email
+      service_account       = google_service_account.jobs.email
       execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
       timeout               = "300s"
       max_retries           = 0
@@ -235,7 +268,7 @@ resource "google_cloud_run_v2_job" "migrate" {
       }
 
       containers {
-        image = var.image
+        image = local.jobs_image
         args  = ["migrate", "--env", "production", "--yes"]
 
         resources {
@@ -280,15 +313,30 @@ resource "google_cloud_run_v2_job" "migrate" {
             }
           }
         }
+
+        dynamic "env" {
+          for_each = var.moderation_pepper_enabled ? [1] : []
+          content {
+            name = "SURREALPOLITIK_MODERATION_PEPPER"
+
+            value_source {
+              secret_key_ref {
+                secret  = google_secret_manager_secret.moderation_pepper.secret_id
+                version = var.moderation_pepper_secret_version
+              }
+            }
+          }
+        }
       }
     }
   }
 
   depends_on = [
     google_project_service.apis,
-    google_project_iam_member.server_cloudsql_client,
-    google_artifact_registry_repository_iam_member.server_ar_reader,
-    google_secret_manager_secret_iam_member.server_secret_accessor,
+    google_project_iam_member.jobs_cloudsql_client,
+    google_artifact_registry_repository_iam_member.jobs_ar_reader,
+    google_secret_manager_secret_iam_member.jobs_db_password_accessor,
+    google_secret_manager_secret_iam_member.jobs_moderation_pepper_accessor,
     google_sql_database.app,
   ]
 }
@@ -303,8 +351,8 @@ resource "google_cloud_run_v2_job" "season_rollover" {
 
   lifecycle {
     precondition {
-      condition     = length(trimspace(var.image)) > 0
-      error_message = "image must be set to a non-empty container image reference when enable_cloud_run is true."
+      condition     = length(trimspace(local.jobs_image)) > 0
+      error_message = "image or jobs_image must be set to a non-empty container image reference when enable_cloud_run is true."
     }
   }
 
@@ -313,7 +361,7 @@ resource "google_cloud_run_v2_job" "season_rollover" {
     task_count  = 1
 
     template {
-      service_account       = google_service_account.server.email
+      service_account       = google_service_account.jobs.email
       execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
       timeout               = "1200s"
       max_retries           = 3
@@ -327,7 +375,7 @@ resource "google_cloud_run_v2_job" "season_rollover" {
       }
 
       containers {
-        image = var.image
+        image = local.jobs_image
         args  = ["season-rollover", "--env", "production"]
 
         resources {
@@ -372,15 +420,31 @@ resource "google_cloud_run_v2_job" "season_rollover" {
             }
           }
         }
+
+        dynamic "env" {
+          for_each = var.moderation_pepper_enabled ? [1] : []
+
+          content {
+            name = "SURREALPOLITIK_MODERATION_PEPPER"
+
+            value_source {
+              secret_key_ref {
+                secret  = google_secret_manager_secret.moderation_pepper.secret_id
+                version = var.moderation_pepper_secret_version
+              }
+            }
+          }
+        }
       }
     }
   }
 
   depends_on = [
     google_project_service.apis,
-    google_project_iam_member.server_cloudsql_client,
-    google_artifact_registry_repository_iam_member.server_ar_reader,
-    google_secret_manager_secret_iam_member.server_secret_accessor,
+    google_project_iam_member.jobs_cloudsql_client,
+    google_artifact_registry_repository_iam_member.jobs_ar_reader,
+    google_secret_manager_secret_iam_member.jobs_db_password_accessor,
+    google_secret_manager_secret_iam_member.jobs_moderation_pepper_accessor,
     google_sql_database.app,
   ]
 }

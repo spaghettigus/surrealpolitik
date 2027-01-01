@@ -962,6 +962,20 @@ private final class SlowTakeoverStore: MatchStore {
   func setActivePass(userId: UUID, seasonId: String) async throws -> UserPassLibrary {
     try await base.setActivePass(userId: userId, seasonId: seasonId)
   }
+  func claimPassRewards(
+    userId: UUID, seasonId: String, track: PassTrackKind?, level: Int?, claimAll: Bool
+  ) async throws -> UserPassLibrary {
+    try await base.claimPassRewards(
+      userId: userId, seasonId: seasonId, track: track, level: level, claimAll: claimAll)
+  }
+  func setPassSeasonOffer(
+    seasonId: String, offerState: PassSeasonOfferState, specialStartsAt: Date?,
+    specialEndsAt: Date?
+  ) async throws {
+    try await base.setPassSeasonOffer(
+      seasonId: seasonId, offerState: offerState, specialStartsAt: specialStartsAt,
+      specialEndsAt: specialEndsAt)
+  }
   func grantPassEntitlement(
     userId: UUID, seasonId: String, ownsPass: Bool, ownsCompletion: Bool
   ) async throws -> UserPassLibrary {
@@ -998,13 +1012,47 @@ private final class SlowTakeoverStore: MatchStore {
     try await base.purgeExpiredAuthNonces()
   }
   func signInWithApple(
-    appleSub: String, encryptedRefreshToken: Data, tokenKeyVersion: Int16,
+    appleSub: String, appleSubHMAC: Data?, encryptedRefreshToken: Data, tokenKeyVersion: Int16,
     sessionTokenHash: Data, sessionLifetimeDays: Int
   ) async throws -> AppleSignInResult {
     try await base.signInWithApple(
-      appleSub: appleSub, encryptedRefreshToken: encryptedRefreshToken,
+      appleSub: appleSub, appleSubHMAC: appleSubHMAC, encryptedRefreshToken: encryptedRefreshToken,
       tokenKeyVersion: tokenKeyVersion, sessionTokenHash: sessionTokenHash,
       sessionLifetimeDays: sessionLifetimeDays)
+  }
+  func verifySchemaReady() async throws { try await base.verifySchemaReady() }
+  func isSubjectSuspended(subjectHMAC: Data) async throws -> Bool {
+    try await base.isSubjectSuspended(subjectHMAC: subjectHMAC)
+  }
+  func findSubjectHMAC(forUserId userId: UUID) async throws -> Data? {
+    try await base.findSubjectHMAC(forUserId: userId)
+  }
+  func suspendSubject(subjectHMAC: Data, reason: String, expiresAt: Date?) async throws {
+    try await base.suspendSubject(subjectHMAC: subjectHMAC, reason: reason, expiresAt: expiresAt)
+  }
+  func unsuspendSubject(subjectHMAC: Data) async throws -> Bool {
+    try await base.unsuspendSubject(subjectHMAC: subjectHMAC)
+  }
+  func listPlayerReports(limit: Int) async throws -> [ModerationReportRecord] {
+    try await base.listPlayerReports(limit: limit)
+  }
+  func purgeExpiredSessions() async throws -> Int { try await base.purgeExpiredSessions() }
+  func deadLetterAppleRevocation(id: UUID, reason: String) async throws {
+    try await base.deadLetterAppleRevocation(id: id, reason: reason)
+  }
+  func listDeadLetterAppleRevocations(limit: Int) async throws -> [DeadLetterRevocationRecord] {
+    try await base.listDeadLetterAppleRevocations(limit: limit)
+  }
+  func replayDeadLetterAppleRevocations(id: UUID?) async throws -> Int {
+    try await base.replayDeadLetterAppleRevocations(id: id)
+  }
+  func updateAccountBases(userId: UUID, bases: CategoryBaseProfile) async throws -> AccountProfile {
+    try await base.updateAccountBases(userId: userId, bases: bases)
+  }
+  func loadOrBindUserBases(userId: UUID, candidateBases: CategoryBaseProfile) async throws
+    -> CategoryBaseProfile
+  {
+    try await base.loadOrBindUserBases(userId: userId, candidateBases: candidateBases)
   }
   func revokeSession(bearerToken: String) async throws {
     try await base.revokeSession(bearerToken: bearerToken)

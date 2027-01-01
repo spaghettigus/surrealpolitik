@@ -11,25 +11,47 @@ public struct SurrealpolitikRootView: View {
   private let themeOverride: SurrealpolitikTheme?
 
   public init(
-    model: MatchFlowModel? = nil,
+    model: MatchFlowModel,
     accountModel: AccountSessionModel? = nil,
-    leagueModel: LeagueViewModel? = nil,
-    passModel: PassViewModel? = nil,
+    leagueModel: LeagueViewModel,
+    passModel: PassViewModel,
     theme: SurrealpolitikTheme? = nil
   ) {
-    let resolvedModel = model ?? MatchFlowModel(launchConfiguration: .fromProcessArguments())
-    let resolvedPassModel = passModel ?? PassViewModel()
-    resolvedPassModel.onEntitlementsChanged = { [weak resolvedModel] entitlements in
-      resolvedModel?.updatePassEntitlements(entitlements)
+    passModel.onEntitlementsChanged = { [weak model] entitlements in
+      model?.updatePassEntitlements(entitlements)
     }
-    _model = State(initialValue: resolvedModel)
+    passModel.onItemMasteryChanged = { [weak model] mastery in
+      model?.updateItemMastery(mastery)
+    }
+    _model = State(initialValue: model)
     _accountModel = State(initialValue: accountModel)
-    _leagueModel = State(
-      initialValue: leagueModel ?? LeagueViewModel(fetcher: InMemoryLeagueDataFetcher())
-    )
-    _passModel = State(initialValue: resolvedPassModel)
+    _leagueModel = State(initialValue: leagueModel)
+    _passModel = State(initialValue: passModel)
     self.themeOverride = theme
   }
+
+  #if DEBUG
+    public init(
+      model: MatchFlowModel? = nil,
+      accountModel: AccountSessionModel? = nil,
+      leagueModel: LeagueViewModel? = nil,
+      passModel: PassViewModel? = nil,
+      theme: SurrealpolitikTheme? = nil
+    ) {
+      let resolvedModel = model ?? MatchFlowModel(launchConfiguration: .fromProcessArguments())
+      let resolvedLeagueModel =
+        leagueModel ?? LeagueViewModel(fetcher: InMemoryLeagueDataFetcher())
+      let resolvedPassModel =
+        passModel ?? PassViewModel(fetcher: InMemoryPassDataFetcher())
+      self.init(
+        model: resolvedModel,
+        accountModel: accountModel,
+        leagueModel: resolvedLeagueModel,
+        passModel: resolvedPassModel,
+        theme: theme
+      )
+    }
+  #endif
 
   private var activeTheme: SurrealpolitikTheme {
     themeOverride ?? SurrealpolitikTheme.resolve(for: model.currentStageLook)
@@ -47,16 +69,22 @@ public struct SurrealpolitikRootView: View {
     switch model.screen {
     case .home, .debate, .result:
       return model.currentStageLook.resolvedThemeForRendering.isDarkBackdrop
-    case .quiz, .quizResult, .customizer, .league, .passHub:
+    case .quiz, .quizResult, .customizer, .league, .passHub, .partyHQ:
       return activeTheme.isDarkChrome
     }
   }
 
-  /// Subtle 1920s broadsheet page-turn transition between screens (collapses to opacity under Reduce Motion).
+  /// Subtle 1920s broadsheet page-turn transition between screens with an archival paper-fold
+  /// seam along the leading edge (collapses cleanly to opacity-only under Reduce Motion).
   private var pageTurnTransition: AnyTransition {
     guard !reduceMotion else { return .opacity }
     return .asymmetric(
-      insertion: .move(edge: .trailing).combined(with: .opacity),
+      insertion: .modifier(
+        active: BroadsheetPageCreaseModifier(isActive: true),
+        identity: BroadsheetPageCreaseModifier(isActive: false)
+      )
+      .combined(with: .move(edge: .trailing))
+      .combined(with: .opacity),
       removal: .move(edge: .leading).combined(with: .opacity)
     )
   }
@@ -68,8 +96,13 @@ public struct SurrealpolitikRootView: View {
       Group {
         switch model.screen {
         case .home:
-          HomeView(model: model, accountModel: accountModel, isActive: !hasActiveOverlay)
-            .transition(pageTurnTransition)
+          HomeView(
+            model: model,
+            accountModel: accountModel,
+            unclaimedPassCount: passModel.totalClaimableCount,
+            isActive: !hasActiveOverlay
+          )
+          .transition(pageTurnTransition)
         case .quiz:
           AlignmentQuizView(model: model, isActive: !hasActiveOverlay)
             .transition(pageTurnTransition)
@@ -115,9 +148,18 @@ public struct SurrealpolitikRootView: View {
           PassHubView(
             model: passModel,
             stageLook: model.playerStageLook,
+            activeParty: model.activeParty,
             onClose: { model.closePassHub() },
             onTryOnInWardrobe: { model.openCustomizer() },
             onOpenPurchaseSheet: { passModel.openPurchaseSheet() }
+          )
+          .transition(pageTurnTransition)
+        case .partyHQ:
+          PartyHomeView(
+            model: model,
+            leagueModel: leagueModel,
+            accountModel: accountModel,
+            isActive: !hasActiveOverlay
           )
           .transition(pageTurnTransition)
         }
@@ -278,5 +320,26 @@ public struct SurrealpolitikRootView: View {
     case .sessionMoved:
       SessionMovedDialog(onDismiss: { accountModel.dismissSessionMoved() })
     }
+  }
+}
+
+/// Subtle vertical newspaper-fold shadow seam along the incoming page edge during screen turns.
+private struct BroadsheetPageCreaseModifier: ViewModifier {
+  let isActive: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .overlay(alignment: .leading) {
+        if isActive {
+          LinearGradient(
+            colors: [.black.opacity(0.20), .black.opacity(0.0)],
+            startPoint: .leading,
+            endPoint: .trailing
+          )
+          .frame(width: 14)
+          .ignoresSafeArea()
+          .allowsHitTesting(false)
+        }
+      }
   }
 }

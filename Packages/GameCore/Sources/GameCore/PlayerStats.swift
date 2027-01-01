@@ -1,6 +1,5 @@
 public enum PlayerStatsConstants {
   public static let minimumHumanMatchesForTendencies: Int = 10
-  public static let minimumHumanMatchesForStandings: Int = 5
   public static let recentFormLimit: Int = 5
   public static let closeMatchMaxMarginHalfPoints: Int = 4
   public static let comebackMinDeficitHalfPoints: Int = 4

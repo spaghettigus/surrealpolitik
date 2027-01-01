@@ -14,11 +14,13 @@ Vapor 4 + Postgres 18 backend for online matches. `ServerRuntime` owns and order
 | `POST /v1/auth/apple/challenge` | Issues a single-use Sign in with Apple nonce (5-minute TTL). Rate-limited per client IP (`429`). |
 | `POST /v1/auth/apple` | Verifies the nonce and RS256 Apple identity token, exchanges the authorization code, encrypts the refresh token, and issues a 90-day sliding bearer session. Rate-limited per client IP (`429`). |
 | `POST /v1/auth/signout` | Authenticated. Revokes the bearer session and closes any live WebSocket for that user with `4004`. |
+| `POST /v1/auth/sessions/revoke-all` | Authenticated. Revokes every active session for the user across all devices and closes live sockets (`4004`). |
 | `GET /v1/account` | Authenticated. Returns `AccountProfile` (stage name, cooldown, Elo, consent version, `activeMatchId`, `lastMatch`, `badges`). |
 | `PUT /v1/account/username` | Authenticated. Claims or updates the player's stage name (`409` on case-insensitive clash, `429` during 30-day cooldown). |
+| `PUT /v1/account/bases` | Authenticated. Persists the player's 7-category political quiz bases server-side (`429` during 24-hour retake cooldown). |
 | `PUT /v1/account/consent` | Authenticated. Records acceptance of the current `bases_consent_version`. |
-| `DELETE /v1/account/consent` | Authenticated. Withdraws consent, evicts any queued ticket, clears `party_id` and finished match bases/party data, and clears active match bases/party data when the match finishes. |
-| `DELETE /v1/account` | Authenticated. Evicts any queued ticket, forfeits any active match (`forfeitQuit`), atomically scrubs match seats (including `party_id`/`party_bases`), turn latency and Hall of Fame places, deletes the user, sessions and badges, closes live sockets (`4004`), and revokes the Apple refresh token via the `apple_revocations` outbox (`204`, or `409 activeMatchInProgress` on race). |
+| `DELETE /v1/account/consent` | Authenticated. Withdraws consent, evicts any queued ticket, clears `party_id`, `bases_json`, and finished match bases/party data, and clears active match bases/party data when the match finishes. |
+| `DELETE /v1/account` | Authenticated. Evicts any queued ticket, forfeits any active match (`forfeitQuit`), atomically scrubs match seats (including `party_id`/`party_bases`), turn latency and Hall of Fame places, retains anonymized `player_reports` (with subject HMAC for repeat-offender moderation), deletes the user, sessions and badges, closes live sockets (`4004`), and revokes the Apple refresh token via the `apple_revocations` outbox (dead-lettered on exhaustion, never silently dropped; `204`, or `409 activeMatchInProgress` on race). |
 | `PUT /v1/account/party` | Authenticated. Validates party qualification and anti-carpetbagger rules (grace switch, frontrunner embargo after Day 7, 14-day filing freeze), folds prior votes into `party_season_anon_rollups`, and activates the new party at 0 votes and 0 GE tenure. |
 | `GET /v1/elections/standings` | Authenticated. Returns the 8-party 1,000.0 EV Electoral College race, dynamic `K2`/`K3` slate sizes, Cabinet leaders (gated at 10 active members per party, excluding masked parties from `totalActiveVoters`), and the caller's personal totals and switch eligibility over the dedicated `.reports` pool using a lazy `<= 15s` `pg_try_advisory_xact_lock` snapshot (frozen without recomputation for finalized seasons). |
 | `POST /v1/challenges` | Authenticated, rate-limited (`5/min/user`). Issues a stateless 6-character vowel-free friend challenge (`15 min` TTL, zero open WebSockets), lets players pick any known party for that round only without touching seasonal party affiliation, scrubs `challenger_bases` on close, and returns starter weekly efficiency. |
@@ -36,21 +38,25 @@ Vapor 4 + Postgres 18 backend for online matches. `ServerRuntime` owns and order
 | `DELETE /v1/moderation/blocks/:userId` | Authenticated. Removes a player block (`204`). |
 | `GET /v1/moderation/blocks` | Authenticated. Returns `BlockedPlayersResponse` (`blockedUserIds` and `blockedPlayers`). |
 | `POST /v1/apple/notifications` | Public, rate-limited. Verifies Apple's signed RS256 Server-to-Server notification JWT against cached JWKS (`401` on invalid signature/aud/iss). Revokes all sessions and closes sockets (`4004`) on `consent-revoked`; forfeits, scrubs, and deletes the account without enqueuing `/auth/revoke` on `account-deleted`; returns `200` idempotently for unknown subjects or event types. |
-| `GET /v1/passes` | Authenticated. Returns active Content Pass season, selected non-expiring active pass, `purchasesEnabled` feature flag, and owned pass entitlements/points. |
+| `GET /v1/passes` | Authenticated. Returns active Election Pass season, selected non-expiring active pass, `purchasesEnabled` flag, owned pass entitlements (claimed Free/Paid stage ledgers, Vault Special offer windows, daily Morning Edition bonus state), and `itemMastery` debate counts. |
 | `PUT /v1/passes/active` | Authenticated. Switches which owned non-expiring Content Pass receives post-match points (`403 passNotOwned` on unowned historical pass, `400 invalidPassSeason` on unknown season). |
+| `POST /v1/passes/:seasonId/claim` | Authenticated. Idempotently stamps an eligible Free or Paid stage (or `claimAll: true`) into `pass_claimed_rewards` (`403 passNotOwned`, `409 passClaimNotEligible`, `400 invalidPassSeason`). |
 | `POST /v1/purchases/verify` | Authenticated, `64kb` body cap. Verifies a StoreKit 2 `x5c` ES256 JWS against pinned Apple Root CAs + Apple leaf/WWDR OID policy (`403 purchasesDisabled` while kill switch is off, `409 passNotOwned` / `purchaseBoundToAnotherAccount` / `purchaseRevoked`, `503` if verifier unconfigured). |
 | `POST /v1/apple/appstore-notifications` | Public, dedicated proxy-aware rate limiter, `64kb` body cap. Verifies App Store Server Notifications V2 `x5c` JWS (`REFUND`, `REVOKE`, `REFUND_REVERSED`), enforces monotonic `signed_at`, persists unknown pre-verify revocations, and recomputes `user_passes` while preserving `earned_points` (`401` on bad signature, `503` on store/config error so Apple retries). |
 | `POST /v1/auth/test-signin-local` | Debug builds only (`#if DEBUG`), non-production, and only when `SURREALPOLITIK_TEST_SIGNIN=1`. Issues a local test session. |
 | `WS /v1/ws` | Upgrades a request with a valid `Authorization: Bearer` token. `401` without one, `503` while draining or when too many tokens are being looked up at once. Re-verifies session activity before sending `hello`. |
-| `GET /healthz/live` | The process is up. |
-| `GET /healthz/ready` | Postgres answers and the server is not draining. |
-| `GET /healthz/startup` | Postgres answers and the takeover listener is subscribed. Use it as the startup probe only. |
+| `GET /.well-known/apple-app-site-association` | Zero-DB Universal Links manifest (`application/json`) binding `/c/*` to `com.surrealdente.surrealpolitik`. |
+| `GET /c/:code` | Zero-DB 1920s Broadsheet HTML invite fallback page for Friend Challenge Universal Links (never leaks DB state). |
+| `GET /healthz/live` | The process is up (`200 OK`; stays `200` during drain so Cloud Run never restarts an empty old revision into reclaiming a newer `deploy_generation`). |
+| `GET /healthz/ready` | Postgres answers and the server is not draining (`503` while draining so traffic routes away and Cloud Run scales down cleanly). |
+| `GET /healthz/startup` | Postgres answers, required schema (`M20` + `M21`) is applied, and the takeover listener is subscribed. Use it as the startup probe only. |
 
 Messages are defined in `Packages/GameWire`; turns are judged by `Packages/GameCore`.
 
 Sessions are stored as 32-byte SHA-256 digests in `user_sessions` and remain valid while
-`revoked_at IS NULL AND expires_at > now()`. Sessions slide forward to 90 days when fewer than
-89 days remain.
+`revoked_at IS NULL AND expires_at > now()` and within the 180-day absolute cap (max 5 active sessions
+per user; suspended Apple subjects are refused with `403 accountSuspended`). Sessions slide forward to
+90 days when fewer than 89 days remain, clamped to the 180-day absolute cap.
 
 ## Running
 
@@ -59,6 +65,7 @@ The repository README shows how to start Postgres 18. From this directory:
     swift run Run migrate
     swift run Run serve
     swift run Run season-rollover
+    swift run Run moderation --action list-reports
     swift test
 
 Run `migrate` before `serve`: a serving boot needs the newest schema and fails without it. `serve`
@@ -90,6 +97,10 @@ listens on `--port` if given, else on `PORT` (1 to 65535, which Cloud Run sets),
 | `SURREALPOLITIK_PURCHASES_ENABLED` | `false`; launch kill switch gating `POST /v1/purchases/verify` (leave `false` until Election Day 1; refund webhooks remain active whenever Apple Root CAs are configured) |
 | `SURREALPOLITIK_APPLE_ROOT_CA_PEMS` | unset (fail-closed `UnconfiguredAppStoreJWSVerifier`; required concatenated PEM root cert(s), normally Apple Root CA G3, whenever `SURREALPOLITIK_PURCHASES_ENABLED=true` in `--env production`) |
 | `SURREALPOLITIK_ALLOW_SANDBOX_IAP` | `true` (required during Apple App Review since Review tests production binaries against Sandbox; set `false` post-review to reject Sandbox receipts; production logs a warning whenever a Sandbox receipt is accepted) |
+| `SURREALPOLITIK_SHARE_BASE_URL` | `https://api.surrealpolitik.surrealdente.com` (base HTTPS URL used for Friend Challenge Universal Links `/c/<code>`) |
+| `SURREALPOLITIK_TRUSTED_PROXY_HOPS` | `1` (direct Cloud Run; set `2` behind External ALB + Cloud Run) |
+| `SURREALPOLITIK_TRUST_LB_CLIENT_IP_HEADER` | `false` (set `1` behind External ALB injecting `X-Surreal-Client-IP`) |
+| `SURREALPOLITIK_MODERATION_PEPPER` | required 32-byte base64 HMAC pepper in `--env production` (`user_suspensions` survive key rotation); dev/test defaults to HKDF-SHA256 from lowest-versioned Apple token key |
 
 `--env production` has no defaults for credentials or host, accepts TCP only with TLS `require`,
 and fails closed if Apple credentials or the token encryption key are missing when serving.
@@ -223,6 +234,6 @@ build submitted by hand, `COMMIT_SHA`:
 - Reduce through `MatchReducer` first, then write. Postgres keeps the rows; it never judges a turn.
 - Build the room's `MatchState` from the profiles in `CreatedMatchRecord`, not from the ones sent to
   `createMatch`: only the scheduled categories are stored, and `MatchRebuilder` replays from those.
-- `PostgresMatchStore` takes a closure, `{ app.db(.psql) }`, so operations spread across event loops.
+- `PostgresMatchStore` takes a closure, `{ app.db(.psql) }`, so operations spread across event loops (split across `PostgresMatchStore.swift`, `PostgresMatchStore+Elections.swift`, and `PostgresMatchStore+Pass.swift`).
 - `PostgresLeagueReportStore` runs exclusively on `{ app.db(.reports) }` (1 connection per event loop) inside a `REPEATABLE READ, READ ONLY` transaction with `statement_timeout = '5s'` and `max_parallel_workers_per_gather = 0`, fronted by `LeagueCache` (60 s TTL for leaderboard, latest/closing Hall of Fame, and latest/unavailable meta reports; 3,600 s TTL for finalized explicit-season Hall of Fame and available explicit-season meta reports; invalidated on account deletion, username change, consent withdrawal, and season rollover).
-- `InMemoryMatchStore` is the fake for actor tests. `StoreTests` runs each contract against both.
+- `InMemoryMatchStore` lives in `Tests/AppTests/Support/` (excluded from the production server binary) and is the fake for actor tests. `StoreTests` runs each contract against both.

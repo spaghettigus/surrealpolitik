@@ -71,16 +71,14 @@ public struct ConsentSheet: View {
             .accessibilityIdentifier("consent.errorMessage")
         }
 
-        Divider().overlay(theme.palette.hairline)
-
         // Pinned bottom two-slot action row: leading Not now, trailing Agree
-        HStack(spacing: 10) {
+        EditorialActionRow(showTopRule: true) {
           Button {
             model.dismissModal()
           } label: {
             BroadsheetButtonLabel("Not now", role: .secondary, isEnabled: !model.isWorking)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
           .accessibilityIdentifier("consent.declineButton")
 
@@ -96,12 +94,13 @@ public struct ConsentSheet: View {
               isWorking: model.isWorking
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
           .accessibilityIdentifier("consent.agreeButton")
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.top, 2)
+        .padding(.bottom, 14)
       }
     }
   }

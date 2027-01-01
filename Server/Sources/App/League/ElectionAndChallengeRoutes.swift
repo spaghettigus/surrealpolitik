@@ -10,10 +10,12 @@ enum ElectionAndChallengeRoutes {
     runtime: ServerRuntime<C>,
     challengeRateLimiter: AuthRateLimiter<C>,
     challengeLookupRateLimiter: AuthRateLimiter<C>,
+    challengeAcceptRateLimiter: AuthRateLimiter<C>,
     onLeagueDataChanged: @escaping @Sendable () async -> Void
   ) where C.Duration == Duration {
     let store = runtime.store
-    let protected = app.grouped("v1").grouped(sessions, AuthenticatedUserGuardMiddleware())
+    let protected = app.grouped("v1").grouped(
+      AccountSuspendedErrorMiddleware(), sessions, AuthenticatedUserGuardMiddleware())
 
     // MARK: - GET /v1/elections/standings
 
@@ -78,6 +80,10 @@ enum ElectionAndChallengeRoutes {
         return try AuthRoutes.errorResponse(
           .conflict, code: .activeMatchInProgress,
           message: "Finish your active debate before switching political parties.")
+      } catch MatchStoreError.basesCooldown(let retryAfter) {
+        return try AuthRoutes.errorResponse(
+          .tooManyRequests, code: .basesCooldown, retryAfter: retryAfter,
+          message: "You can retake your political quiz once every 24 hours.")
       } catch MatchStoreError.partySwitchDenied(let decision) {
         switch decision {
         case .deniedFilingFreeze:
@@ -143,10 +149,12 @@ enum ElectionAndChallengeRoutes {
       let entitlements = passLibrary.entitlementsBySeason
       let unownedLook = validLook.unownedPartReasons(entitlements: entitlements)
       let unownedStage = validStageLook.unownedStageReasons(entitlements: entitlements)
-      if !unownedLook.isEmpty || !unownedStage.isEmpty {
+      let unmasteredInk = ObjectMasteryEngine.unmasteredInkReasons(
+        look: validLook, stageLook: validStageLook, mastery: passLibrary.itemMastery)
+      if !unownedLook.isEmpty || !unownedStage.isEmpty || !unmasteredInk.isEmpty {
         return try AuthRoutes.errorResponse(
           .forbidden, code: .unknown("unownedItem"),
-          message: "Candidate look or stage contains an unowned item.")
+          message: "Candidate look or stage contains an unowned item or unmastered ink.")
       }
 
       do {
@@ -158,6 +166,11 @@ enum ElectionAndChallengeRoutes {
           stageLook: validStageLook
         )
         return try AuthRoutes.wireResponse(.ok, created)
+      } catch MatchStoreError.accountSuspended {
+        return try AuthRoutes.errorResponse(
+          .forbidden, code: .accountSuspended,
+          message:
+            "This account has been suspended. Contact support if you believe this is a mistake.")
       } catch MatchStoreError.usernameRequired {
         return try AuthRoutes.errorResponse(
           .forbidden, code: .unknown("usernameRequired"),
@@ -166,6 +179,10 @@ enum ElectionAndChallengeRoutes {
         return try AuthRoutes.errorResponse(
           .forbidden, code: .unknown("consentRequired"),
           message: "Current consent is required before issuing a challenge.")
+      } catch MatchStoreError.basesCooldown(let retryAfter) {
+        return try AuthRoutes.errorResponse(
+          .tooManyRequests, code: .basesCooldown, retryAfter: retryAfter,
+          message: "You can only update your quiz stances once every 24 hours.")
       } catch MatchStoreError.invalidParty {
         return try AuthRoutes.errorResponse(
           .badRequest, code: .unknown("invalidParty"),
@@ -218,7 +235,7 @@ enum ElectionAndChallengeRoutes {
           .serviceUnavailable, code: .unknown("serverDraining"),
           message: "Server is restarting. Please try again in a moment.")
       }
-      guard await challengeLookupRateLimiter.allow(key: user.userId.uuidString) else {
+      guard await challengeAcceptRateLimiter.allow(key: user.userId.uuidString) else {
         return try AuthRoutes.errorResponse(
           .tooManyRequests, code: .unknown("rateLimited"),
           message: "Too many challenge attempts. Please wait a minute.")
@@ -264,10 +281,12 @@ enum ElectionAndChallengeRoutes {
       let entitlements = passLibrary.entitlementsBySeason
       let unownedLook = validLook.unownedPartReasons(entitlements: entitlements)
       let unownedStage = validStageLook.unownedStageReasons(entitlements: entitlements)
-      if !unownedLook.isEmpty || !unownedStage.isEmpty {
+      let unmasteredInk = ObjectMasteryEngine.unmasteredInkReasons(
+        look: validLook, stageLook: validStageLook, mastery: passLibrary.itemMastery)
+      if !unownedLook.isEmpty || !unownedStage.isEmpty || !unmasteredInk.isEmpty {
         return try AuthRoutes.errorResponse(
           .forbidden, code: .unknown("unownedItem"),
-          message: "Candidate look or stage contains an unowned item.")
+          message: "Candidate look or stage contains an unowned item or unmastered ink.")
       }
 
       let rules = RuleSet.v6Online
@@ -305,6 +324,11 @@ enum ElectionAndChallengeRoutes {
         return try AuthRoutes.errorResponse(
           .conflict, code: .activeMatchInProgress,
           message: "A player is already in an active match.")
+      } catch MatchStoreError.accountSuspended {
+        return try AuthRoutes.errorResponse(
+          .forbidden, code: .accountSuspended,
+          message:
+            "This account has been suspended. Contact support if you believe this is a mistake.")
       } catch MatchStoreError.usernameRequired {
         return try AuthRoutes.errorResponse(
           .forbidden, code: .unknown("usernameRequired"),
@@ -313,6 +337,10 @@ enum ElectionAndChallengeRoutes {
         return try AuthRoutes.errorResponse(
           .forbidden, code: .unknown("consentRequired"),
           message: "Current consent is required before accepting a challenge.")
+      } catch MatchStoreError.basesCooldown(let retryAfter) {
+        return try AuthRoutes.errorResponse(
+          .tooManyRequests, code: .basesCooldown, retryAfter: retryAfter,
+          message: "You can only update your quiz stances once every 24 hours.")
       } catch MatchStoreError.seasonRollingOver {
         return try AuthRoutes.errorResponse(
           .serviceUnavailable, code: .unknown("seasonRollingOver"),

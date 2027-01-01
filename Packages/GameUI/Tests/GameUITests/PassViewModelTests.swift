@@ -36,7 +36,7 @@ struct PassViewModelTests {
     vm.onEntitlementsChanged = { syncedEntitlements = $0 }
 
     await vm.refresh()
-    #expect(vm.effectiveLevel(for: PassCatalog.season1Id) == 4)
+    #expect(vm.effectiveLevel(for: PassCatalog.season1Id) == 6)
     #expect(vm.canOfferCompletion(for: PassCatalog.season1Id) == true)
     #expect(vm.librarySeasonIds.contains("2026-s2"))
     #expect(syncedEntitlements[PassCatalog.season1Id]?.ownsPass == true)
@@ -54,49 +54,55 @@ struct PassViewModelTests {
   }
 
   @Test(
-    "Catalog-derived reward lists include Instant Package, Speakeasy & Sign Styles, and Level 11 Capstone"
+    "Catalog-derived Dual-Track 20-stage reward lists include Instant Package, Free & Paid tracks, and Stage 20 Capstone"
   )
   func catalogDerivedRewardsIncludeInstantAndCapstone() {
     let instant = PassViewModel.instantPackageRewards(for: PassCatalog.season1Id)
     #expect(instant.contains { $0.title == "Gilded Campaign Fez" })
     #expect(instant.contains { $0.title == "Dramatic Opera Swoon" })
 
-    let lv1 = PassViewModel.rewards(forLevel: 1, in: PassCatalog.season1Id)
-    #expect(lv1.contains { $0.title == "Press Pass Fedora" })
+    let stg1Free = PassViewModel.rewards(forLevel: 1, track: .free, in: PassCatalog.season1Id)
+    let stg1Paid = PassViewModel.rewards(forLevel: 1, track: .paid, in: PassCatalog.season1Id)
+    #expect(stg1Free.contains { $0.title == "Press Pass Fedora" })
+    #expect(stg1Paid.contains { $0.title == "Powdered Barrister Wig" })
 
-    let lv3 = PassViewModel.rewards(forLevel: 3, in: PassCatalog.season1Id)
-    #expect(lv3.contains { $0.title == "Brass Pince-Nez" })
-
-    let lv4 = PassViewModel.rewards(forLevel: 4, in: PassCatalog.season1Id)
+    let stg4Paid = PassViewModel.rewards(forLevel: 4, track: .paid, in: PassCatalog.season1Id)
     #expect(
-      lv4.contains { $0.title == "Expanding Pleated Curtain" && $0.category == "Debate Sign" })
+      stg4Paid.contains { $0.title == "Expanding Pleated Curtain" && $0.category == "Debate Sign" })
 
-    let lv5 = PassViewModel.rewards(forLevel: 5, in: PassCatalog.season1Id)
-    #expect(lv5.contains { $0.title == "Parlor Emerald Speakeasy" })
-    #expect(lv5.contains { $0.title == "Speakeasy Brass Podium" })
-    #expect(lv5.contains { $0.title == "Emerald Gaslight" })
-    #expect(lv5.contains { $0.title == "Speakeasy Shimmy" })
+    let stg5Paid = PassViewModel.rewards(forLevel: 5, track: .paid, in: PassCatalog.season1Id)
+    #expect(stg5Paid.contains { $0.title == "Parlor Emerald Speakeasy" })
+    #expect(stg5Paid.contains { $0.title == "Speakeasy Brass Podium" })
+    #expect(stg5Paid.contains { $0.title == "Emerald Gaslight" })
 
-    let lv7 = PassViewModel.rewards(forLevel: 7, in: PassCatalog.season1Id)
+    let stg10Free = PassViewModel.rewards(forLevel: 10, track: .free, in: PassCatalog.season1Id)
+    let stg10Paid = PassViewModel.rewards(forLevel: 10, track: .paid, in: PassCatalog.season1Id)
+    #expect(stg10Free.contains { $0.title == "Speakeasy Shimmy" })
     #expect(
-      lv7.contains { $0.title == "Broadsheet Marquee Ribbon" && $0.category == "Debate Sign" })
-    #expect(lv7.contains { $0.title == "Opera Cape Flourish" && $0.category == "Dance" })
+      stg10Paid.contains { $0.title == "Broadsheet Marquee Ribbon" && $0.category == "Debate Sign" }
+    )
 
-    let lv8 = PassViewModel.rewards(forLevel: 8, in: PassCatalog.season1Id)
-    #expect(lv8.contains { $0.title == "Inaugural Salute" && $0.category == "Celebration" })
+    let stg14Free = PassViewModel.rewards(forLevel: 14, track: .free, in: PassCatalog.season1Id)
+    #expect(stg14Free.contains { $0.title == "Opera Cape Flourish" && $0.category == "Dance" })
 
-    let lv9 = PassViewModel.rewards(forLevel: 9, in: PassCatalog.season1Id)
-    #expect(lv9.contains { $0.title == "Speakeasy Skeleton Key" })
-    #expect(lv9.contains { $0.title == "Vaudeville Cane Bow" && $0.category == "Celebration" })
+    let stg15Free = PassViewModel.rewards(forLevel: 15, track: .free, in: PassCatalog.season1Id)
+    #expect(stg15Free.contains { $0.title == "Speakeasy Skeleton Key" })
 
-    let lv10 = PassViewModel.rewards(forLevel: 10, in: PassCatalog.season1Id)
-    #expect(lv10.contains { $0.title == "Velvet Opera Crown" })
-    #expect(lv10.contains { $0.title == "Presidential Gold Sash" })
+    let stg18Paid = PassViewModel.rewards(forLevel: 18, track: .paid, in: PassCatalog.season1Id)
+    #expect(
+      stg18Paid.contains { $0.title == "Vaudeville Cane Bow" && $0.category == "Celebration" })
 
-    let capstone = PassViewModel.rewards(forLevel: 11, in: PassCatalog.season1Id)
-    #expect(capstone.contains { $0.title == "Filibuster Laurel Crown" && $0.isCapstone })
-    #expect(capstone.contains { $0.title == "Midnight Grand Opera" && $0.isCapstone })
-    #expect(capstone.contains { $0.title == "Gilded Footlights" && $0.isCapstone })
+    let stg19Free = PassViewModel.rewards(forLevel: 19, track: .free, in: PassCatalog.season1Id)
+    let stg19Paid = PassViewModel.rewards(forLevel: 19, track: .paid, in: PassCatalog.season1Id)
+    #expect(stg19Free.contains { $0.title == "Inaugural Salute" && $0.category == "Celebration" })
+    #expect(stg19Paid.contains { $0.title == "Velvet Opera Crown" })
+
+    let capstoneFree = PassViewModel.rewards(forLevel: 20, track: .free, in: PassCatalog.season1Id)
+    let capstonePaid = PassViewModel.rewards(forLevel: 20, track: .paid, in: PassCatalog.season1Id)
+    #expect(capstoneFree.contains { $0.title == "Filibuster Laurel Crown" && $0.isCapstone })
+    #expect(capstonePaid.contains { $0.title == "Presidential Gold Sash" && $0.isCapstone })
+    #expect(capstonePaid.contains { $0.title == "Midnight Grand Opera" && $0.isCapstone })
+    #expect(capstonePaid.contains { $0.title == "Gilded Footlights" && $0.isCapstone })
   }
 
   @Test(
@@ -124,6 +130,12 @@ struct PassViewModelTests {
 
       func setActivePass(seasonId: String) async throws(ClientHTTPError) -> ClientPassStatus {
         ClientPassStatus(selectedActivePassId: seasonId)
+      }
+
+      func claimPassRewards(
+        seasonId: String, track: PassTrackKind?, level: Int?, claimAll: Bool
+      ) async throws(ClientHTTPError) -> ClientPassStatus {
+        ClientPassStatus()
       }
 
       func verifyPurchase(
@@ -189,7 +201,7 @@ struct PassViewModelTests {
     // 2. Purchase $9.99 Completion -> succeeds now that Pass is owned
     await vm.purchaseCompletion(seasonId: PassCatalog.season1Id, appAccountToken: accountToken)
     #expect(vm.entitlement(for: PassCatalog.season1Id).ownsCompletion == true)
-    #expect(vm.effectiveLevel(for: PassCatalog.season1Id) == 11)
+    #expect(vm.effectiveLevel(for: PassCatalog.season1Id) == 20)
     #expect(
       await store.finishedProductIds
         == [PassCatalog.season1.passProductId, PassCatalog.season1.completionProductId]
@@ -335,6 +347,12 @@ struct PassViewModelTests {
       }
 
       func setActivePass(seasonId: String) async throws(ClientHTTPError) -> ClientPassStatus {
+        ClientPassStatus()
+      }
+
+      func claimPassRewards(
+        seasonId: String, track: PassTrackKind?, level: Int?, claimAll: Bool
+      ) async throws(ClientHTTPError) -> ClientPassStatus {
         ClientPassStatus()
       }
 
@@ -500,12 +518,13 @@ struct PassViewModelTests {
     #expect(flow.activeWardrobeStageLook == .standardBroadsheet)
     #expect(flow.previewedLockedStageCount == 0)
 
-    // Level 9 player owns Opera Podium (Lv 5), Gilded Parchment (Lv 6), and Brass Filigree (Lv 8),
-    // but NOT the Lv 11 Opera slots: previewing the locked Opera Full Set must NOT overwrite
+    // Stage 15 claimed player owns Opera Podium, Gilded Parchment, and Brass Filigree,
+    // but NOT the Stage 20 Opera slots: previewing the locked Opera Full Set must NOT overwrite
     // playerStageLook with partial owned slots, so Revert restores Standard Broadsheet intact.
     flow.updatePassEntitlements([
       PassCatalog.season1Id: PassEntitlement(
-        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 8_000
+        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 12_600,
+        claimedFreeLevels: Set(1...15), claimedPaidLevels: Set(1...15)
       )
     ])
     if let operaPreset = StageCatalog.allPresets.first(where: {
@@ -519,10 +538,11 @@ struct PassViewModelTests {
     #expect(flow.activeWardrobeStageLook == .standardBroadsheet)
     #expect(flow.playerStageLook == .standardBroadsheet)
 
-    // Unlock Season 1 Level 11 -> Full Set persists all 5 slots cleanly
+    // Unlock Season 1 Stage 20 (claimed) -> Full Set persists all 5 slots cleanly
     flow.updatePassEntitlements([
       PassCatalog.season1Id: PassEntitlement(
-        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 10_000
+        seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 20_000,
+        claimedFreeLevels: Set(1...20), claimedPaidLevels: Set(1...20)
       )
     ])
     if let operaPreset = StageCatalog.allPresets.first(where: {
@@ -640,8 +660,8 @@ struct PassViewModelTests {
         contrastRatio(p.oppCobalt, on: p.vellumElevated) >= aaaNormal,
         "\(name) oppCobalt on vellumElevated")
       #expect(
-        contrastRatio(p.oppCobaltDeep, on: p.oppCobaltSurface) >= aaaNormal,
-        "\(name) oppCobaltDeep on oppCobaltSurface")
+        contrastRatio(p.oppCobalt, on: p.oppCobaltSurface) >= aaaNormal,
+        "\(name) oppCobalt on oppCobaltSurface")
       #expect(
         contrastRatio(p.winEmerald, on: p.vellumSheet) >= aaaNormal,
         "\(name) winEmerald on vellumSheet")
@@ -703,54 +723,38 @@ struct PassViewModelTests {
       ("gildedOpera", .gildedOpera),
     ]
     for (name, pw) in pinwheels {
-      #expect(
-        contrastRatio(pw.activeTitleInk, on: pw.activeWedgeFill) >= aaaNormal,
-        "\(name) activeTitleInk on activeWedgeFill")
-      #expect(
-        contrastRatio(pw.activeTitleInk, on: pw.baseWedgeFill) >= aaaNormal,
-        "\(name) activeTitleInk on baseWedgeFill")
-      #expect(
-        contrastRatio(pw.activeTitleInk, on: pw.focusedWedgeFill) >= aaaNormal,
-        "\(name) activeTitleInk on focusedWedgeFill")
+      for ideology in Ideology.allCases {
+        for isSelected in [false, true] {
+          let fill = pw.wedgeFill(for: ideology, isSelected: isSelected)
+          #expect(
+            contrastRatio(pw.activeTitleInk, on: fill) >= aaaNormal,
+            "\(name) activeTitleInk on \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.metaInk, on: fill) >= aaaNormal,
+            "\(name) metaInk on \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.baseMetaInk, on: fill) >= aaaNormal,
+            "\(name) baseMetaInk on \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.winInk, on: fill) >= aaaNormal,
+            "\(name) winInk on \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.loseInk, on: fill) >= aaaNormal,
+            "\(name) loseInk on \(ideology) selected=\(isSelected)")
+        }
+      }
       #expect(
         contrastRatio(pw.lockedTitleInk, on: pw.lockedWedgeFill) >= aaaNormal,
         "\(name) lockedTitleInk on lockedWedgeFill")
       #expect(
-        contrastRatio(pw.metaInk, on: pw.activeWedgeFill) >= aaaNormal,
-        "\(name) metaInk on activeWedgeFill")
-      #expect(
-        contrastRatio(pw.metaInk, on: pw.focusedWedgeFill) >= aaaNormal,
-        "\(name) metaInk on focusedWedgeFill")
-      #expect(
-        contrastRatio(pw.baseMetaInk, on: pw.baseWedgeFill) >= aaaNormal,
-        "\(name) baseMetaInk on baseWedgeFill")
-      #expect(
         contrastRatio(pw.castPillInk, on: pw.castPillBackground) >= aaaNormal,
         "\(name) castPillInk on castPillBackground")
-      #expect(
-        contrastRatio(pw.winInk, on: pw.activeWedgeFill) >= aaaNormal,
-        "\(name) winInk on activeWedgeFill")
-      #expect(
-        contrastRatio(pw.winInk, on: pw.focusedWedgeFill) >= aaaNormal,
-        "\(name) winInk on focusedWedgeFill")
-      #expect(
-        contrastRatio(pw.loseInk, on: pw.activeWedgeFill) >= aaaNormal,
-        "\(name) loseInk on activeWedgeFill")
-      #expect(
-        contrastRatio(pw.loseInk, on: pw.focusedWedgeFill) >= aaaNormal,
-        "\(name) loseInk on focusedWedgeFill")
       #expect(
         contrastRatio(pw.hubIconInk, on: pw.hubOuterFill) >= aaaNormal,
         "\(name) hubIconInk on hubOuterFill")
       #expect(
         contrastRatio(pw.hubHoldInk, on: pw.hubOuterFill) >= aaaNormal,
         "\(name) hubHoldInk on hubOuterFill")
-      #expect(
-        contrastRatio(pw.jewelInk, on: pw.jewelYouFill) >= aaaNormal,
-        "\(name) jewelInk on jewelYouFill")
-      #expect(
-        contrastRatio(pw.jewelInk, on: pw.jewelOppFill) >= aaaNormal,
-        "\(name) jewelInk on jewelOppFill")
     }
 
     // Verify every curated curtain swatch AND HSL mixer sweep meets strict WCAG AAA (>= 7.0:1)
@@ -844,6 +848,20 @@ struct PassViewModelTests {
     #expect(resolution.stageLookForPreset.signStyleId == StageCatalog.hangingSignId)
     #expect(resolution.stageLookForPreset.curtainColor == 0x6A1624)
 
+    // Stage Curtain Ink requires 10 debates mastery on Standard Broadsheet to persist (auditions live before 10).
+    flow.applyStagePreset(
+      StagePreset(
+        id: "curtain_color",
+        displayName: "Custom Curtain Ink",
+        shortLabel: "Curtain",
+        look: resolution.stageLookForPreset,
+        unlock: .baseFree
+      )
+    )
+    #expect(flow.playerStageLook.curtainColor == nil)
+    #expect(flow.activeWardrobeStageLook.curtainColor == 0x6A1624)
+
+    flow.updateItemMastery(["stage:standard_broadsheet": 10])
     flow.applyStagePreset(
       StagePreset(
         id: "curtain_color",
@@ -867,6 +885,268 @@ struct PassViewModelTests {
       let lightRGB = TintGamut.clampedCurtainRGB(
         hueDegrees: 160, saturationPercent: 40, lightnessPercent: lightness)
       #expect(!TintGamut.curtainUsesLightInk(for: lightRGB))
+    }
+  }
+
+  @Test(
+    "Dual-Track Pass claiming ceremony, itemMastery sync, and Body Build selection work end-to-end")
+  func dualTrackClaimCeremonyMasteryAndBodyBuilds() async {
+    let initial = ClientPassStatus(
+      activeSeasonId: PassCatalog.season1Id,
+      selectedActivePassId: PassCatalog.season1Id,
+      purchasesEnabled: true,
+      entitlements: [
+        PassCatalog.season1Id: PassEntitlement(
+          seasonId: PassCatalog.season1Id,
+          ownsPass: true,
+          earnedPoints: 750
+        )
+      ],
+      itemMastery: ["hat:press_fedora": 9]
+    )
+    let fetcher = InMemoryPassDataFetcher(status: initial)
+    let vm = PassViewModel(fetcher: fetcher, initialStatus: initial)
+    let flow = MatchFlowModel(
+      seed: 1924,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer()
+    )
+    vm.onEntitlementsChanged = { flow.updatePassEntitlements($0) }
+    vm.onItemMasteryChanged = { flow.updateItemMastery($0) }
+
+    await vm.refresh()
+    #expect(vm.totalClaimableCount == 6)  // Stages 1..3 Free + Paid
+    #expect(flow.itemMastery["hat:press_fedora"] == 9)
+
+    // Claim Stage 1 Free individually -> triggers haptic counter + claim toast + unlocks Press Pass Fedora
+    await vm.claimReward(seasonId: PassCatalog.season1Id, track: .free, level: 1)
+    #expect(vm.claimCeremonyHapticCount == 1)
+    #expect(vm.lastClaimedToast?.contains("Press Pass Fedora") == true)
+    #expect(vm.totalClaimableCount == 5)
+    #expect(
+      PassProgressEngine.isOwned(
+        unlock: .passFreeLevel(seasonId: PassCatalog.season1Id, level: 1),
+        entitlements: flow.passEntitlements))
+
+    // Claim All remaining 5 rewards -> totalClaimableCount drops to 0 cleanly
+    await vm.claimAllRewards(seasonId: PassCatalog.season1Id)
+    #expect(vm.claimCeremonyHapticCount == 2)
+    #expect(vm.totalClaimableCount == 0)
+    #expect(vm.entitlement(for: PassCatalog.season1Id).claimedFreeLevels == [1, 2, 3])
+    #expect(vm.entitlement(for: PassCatalog.season1Id).claimedPaidLevels == [1, 2, 3])
+
+    // Parametric Body Builds persist immediately through MatchFlowModel.selectBodyBuild
+    flow.selectBodyBuild(.lanky)
+    #expect(flow.playerLook.bodyBuild == "lanky")
+    flow.selectBodyBuild(.stout)
+    #expect(flow.playerLook.bodyBuild == "stout")
+
+    // Audit regressions: (1) vaultClosed blocks purchasePass cleanly while allowing Restore,
+    // (2) concurrent refresh() while claimReward is in flight never deadlocks isClaiming,
+    // (3) claimAll returning 0 newly claimed reports honest notice instead of stale count.
+    let closedStatus = ClientPassStatus(
+      activeSeasonId: PassCatalog.season1Id,
+      selectedActivePassId: PassCatalog.season1Id,
+      purchasesEnabled: true,
+      entitlements: [
+        PassCatalog.season1Id: PassEntitlement(
+          seasonId: PassCatalog.season1Id,
+          ownsPass: false,
+          earnedPoints: 450,
+          offerState: .vaultClosed
+        )
+      ]
+    )
+    let closedStore = InMemoryPurchaseService()
+    let closedVM = PassViewModel(
+      fetcher: InMemoryPassDataFetcher(status: closedStatus),
+      purchaseService: closedStore,
+      initialStatus: closedStatus
+    )
+    await closedVM.purchasePass(seasonId: PassCatalog.season1Id, appAccountToken: UUID())
+    #expect(closedVM.errorMessage?.contains("Vault") == true)
+    #expect(await closedStore.finishedProductIds.isEmpty)
+
+    // Concurrent refresh() during claimReward must NEVER strand isClaiming = true
+    actor SlowClaimFetcher: PassDataFetching {
+      var claimEntered = false
+      var enteredWaiter: CheckedContinuation<Void, Never>?
+      var claimResume: CheckedContinuation<ClientPassStatus, Never>?
+      func waitUntilClaimEntered() async {
+        if claimEntered { return }
+        await withCheckedContinuation { enteredWaiter = $0 }
+      }
+      func releaseClaim(_ status: ClientPassStatus) {
+        claimResume?.resume(returning: status)
+        claimResume = nil
+      }
+      func fetchPassStatus() async throws(ClientHTTPError) -> ClientPassStatus {
+        ClientPassStatus()
+      }
+      func setActivePass(seasonId: String) async throws(ClientHTTPError) -> ClientPassStatus {
+        ClientPassStatus()
+      }
+      func claimPassRewards(
+        seasonId: String, track: PassTrackKind?, level: Int?, claimAll: Bool
+      ) async throws(ClientHTTPError) -> ClientPassStatus {
+        claimEntered = true
+        enteredWaiter?.resume()
+        enteredWaiter = nil
+        return await withCheckedContinuation { claimResume = $0 }
+      }
+      func verifyPurchase(
+        signedTransactionInfo: String
+      ) async throws(ClientHTTPError) -> ClientPassStatus { ClientPassStatus() }
+    }
+
+    let slowFetcher = SlowClaimFetcher()
+    let slowVM = PassViewModel(fetcher: slowFetcher, initialStatus: initial)
+    let claimTask = Task {
+      await slowVM.claimReward(seasonId: PassCatalog.season1Id, track: .free, level: 1)
+    }
+    await slowFetcher.waitUntilClaimEntered()
+    await slowVM.refresh()  // foreground refresh while claim is in flight
+    await slowFetcher.releaseClaim(
+      ClientPassStatus(
+        purchasesEnabled: true,
+        entitlements: [
+          PassCatalog.season1Id: PassEntitlement(
+            seasonId: PassCatalog.season1Id, ownsPass: true, earnedPoints: 750,
+            claimedFreeLevels: [1])
+        ]
+      ))
+    await claimTask.value
+    #expect(slowVM.isClaiming == false)
+    #expect(slowVM.entitlement(for: PassCatalog.season1Id).claimedFreeLevels == [1])
+  }
+
+  @Test(
+    "Signed-out restore prompts Sign in with Apple, pre-refresh Transaction.updates buffer until refresh, and Surrealpolitik.storekit matches PassCatalog"
+  )
+  func signedOutRestorePreRefreshBufferAndStoreKitConfigParity() async throws {
+    // 1. Signed-out Restore via explicit flag surfaces clear Sign in with Apple prompt without syncing StoreKit
+    let initial = ClientPassStatus(purchasesEnabled: true)
+    let signedOutStore = InMemoryPurchaseService()
+    let signedOutVM = PassViewModel(
+      fetcher: InMemoryPassDataFetcher(status: initial),
+      purchaseService: signedOutStore,
+      initialStatus: initial
+    )
+    await signedOutVM.restorePurchases(isSignedIn: false)
+    #expect(signedOutVM.errorMessage == "Sign in with Apple first to restore purchases.")
+    #expect(await signedOutStore.syncCallCount == 0)
+
+    // 2. Signed-out Restore when fetcher throws .missingSessionToken also surfaces clear prompt and never calls finish()
+    actor MissingSessionPassFetcher: PassDataFetching {
+      func fetchPassStatus() async throws(ClientHTTPError) -> ClientPassStatus {
+        throw .missingSessionToken
+      }
+      func setActivePass(seasonId: String) async throws(ClientHTTPError) -> ClientPassStatus {
+        throw .missingSessionToken
+      }
+      func claimPassRewards(
+        seasonId: String, track: PassTrackKind?, level: Int?, claimAll: Bool
+      ) async throws(ClientHTTPError) -> ClientPassStatus {
+        throw .missingSessionToken
+      }
+      func verifyPurchase(
+        signedTransactionInfo: String
+      ) async throws(ClientHTTPError) -> ClientPassStatus {
+        throw .missingSessionToken
+      }
+    }
+    let missingSessionStore = InMemoryPurchaseService()
+    await missingSessionStore.setRestoredProducts([
+      (PassCatalog.season1.passProductId, "stub-pass-jws")
+    ])
+    let missingSessionVM = PassViewModel(
+      fetcher: MissingSessionPassFetcher(),
+      purchaseService: missingSessionStore,
+      initialStatus: initial
+    )
+    await missingSessionVM.restorePurchases()
+    #expect(missingSessionVM.errorMessage == "Sign in with Apple first to restore purchases.")
+    #expect(await missingSessionStore.finishedProductIds.isEmpty)
+
+    // 3. Pre-refresh Transaction.updates event that is NOT in unfinishedEntitlements (e.g. StoreKit 2
+    //    revocation / finished update) is buffered until initial refresh() confirms purchasesEnabled == true!
+    actor UpdatesOnlyPurchaseService: PurchaseServing {
+      private var handler: (@Sendable (VerifiedStoreEntitlement) async -> Void)?
+      private(set) var finishedCount = 0
+
+      func loadProducts(productIds: [String]) async -> [StoreProductInfo] { [] }
+      func purchase(productId: String, appAccountToken: UUID?) async throws
+        -> StorePurchaseOutcome
+      {
+        .userCancelled
+      }
+      func restoreEntitlements() async throws -> [VerifiedStoreEntitlement] { [] }
+      func unfinishedEntitlements() async -> [VerifiedStoreEntitlement] { [] }
+      func startTransactionUpdates(
+        handler: @escaping @Sendable (VerifiedStoreEntitlement) async -> Void
+      ) async {
+        self.handler = handler
+      }
+      func stopTransactionUpdates() async { self.handler = nil }
+      func emitUpdate(productId: String, signedJWS: String) async {
+        guard let handler else { return }
+        await handler(
+          VerifiedStoreEntitlement(
+            productId: productId,
+            signedJWS: signedJWS,
+            finish: { [weak self] in await self?.incrementFinished() }
+          )
+        )
+      }
+      private func incrementFinished() { finishedCount += 1 }
+    }
+
+    let updatesOnlyStore = UpdatesOnlyPurchaseService()
+    let bufferedFetcher = InMemoryPassDataFetcher(status: initial)
+    let bufferedVM = PassViewModel(
+      fetcher: bufferedFetcher,
+      purchaseService: updatesOnlyStore,
+      initialStatus: ClientPassStatus(purchasesEnabled: false)
+    )
+    await bufferedVM.startStoreUpdateListener()
+    await updatesOnlyStore.emitUpdate(
+      productId: PassCatalog.season1.passProductId, signedJWS: "stub-pass-jws")
+    #expect(bufferedVM.entitlement(for: PassCatalog.season1Id).ownsPass == false)
+    #expect(await updatesOnlyStore.finishedCount == 0)
+
+    await bufferedVM.refresh()
+    #expect(bufferedVM.entitlement(for: PassCatalog.season1Id).ownsPass == true)
+    #expect(await updatesOnlyStore.finishedCount == 1)
+
+    // 4. Local StoreKit configuration product IDs match PassCatalog.season1 verbatim (no drift)
+    struct StoreKitDocument: Decodable {
+      struct Product: Decodable {
+        struct Localization: Decodable {
+          let description: String
+        }
+        let productID: String
+        let localizations: [Localization]
+      }
+      let products: [Product]
+    }
+    let testFileURL = URL(fileURLWithPath: #filePath)
+    let repoRoot =
+      testFileURL
+      .deletingLastPathComponent()  // GameUITests
+      .deletingLastPathComponent()  // Tests
+      .deletingLastPathComponent()  // GameUI
+      .deletingLastPathComponent()  // Packages
+      .deletingLastPathComponent()  // game root
+    let storeKitURL = repoRoot.appendingPathComponent("App/Config/Surrealpolitik.storekit")
+    let rawData = try Data(contentsOf: storeKitURL)
+    let doc = try JSONDecoder().decode(StoreKitDocument.self, from: rawData)
+    let ids = Set(doc.products.map(\.productID))
+    #expect(ids.contains(PassCatalog.season1.passProductId))
+    #expect(ids.contains(PassCatalog.season1.completionProductId))
+    for product in doc.products {
+      for loc in product.localizations {
+        #expect(!loc.description.contains("11 levels"))
+      }
     }
   }
 }

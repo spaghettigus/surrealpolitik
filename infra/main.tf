@@ -4,6 +4,7 @@ locals {
   season_rollover_job_name     = "surrealpolitik-season-rollover"
   db_instance_name             = "surrealpolitik-pg"
   service_account_id           = "surrealpolitik-server"
+  jobs_service_account_id      = "surrealpolitik-jobs"
   scheduler_service_account_id = "surrealpolitik-scheduler"
 
   common_labels = {
@@ -12,7 +13,7 @@ locals {
     managed_by  = "terraform"
   }
 
-  required_apis = toset([
+  base_required_apis = toset([
     "run.googleapis.com",
     "sqladmin.googleapis.com",
     "secretmanager.googleapis.com",
@@ -21,7 +22,13 @@ locals {
     "cloudscheduler.googleapis.com",
     "iam.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    "monitoring.googleapis.com",
   ])
+
+  required_apis = var.enable_load_balancer ? setunion(
+    local.base_required_apis,
+    toset(["compute.googleapis.com", "storage.googleapis.com"])
+  ) : local.base_required_apis
 }
 
 resource "google_project_service" "apis" {

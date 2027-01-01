@@ -19,6 +19,15 @@ public struct PassFeatureConfig: Sendable {
     return PassFeatureConfig(purchasesEnabled: enabled)
   }
 
+  public static func allowSandboxFromEnvironment() -> Bool {
+    if let rawSandbox = Environment.get("SURREALPOLITIK_ALLOW_SANDBOX_IAP")?.trimmingCharacters(
+      in: .whitespacesAndNewlines
+    ).lowercased() {
+      return rawSandbox == "1" || rawSandbox == "true" || rawSandbox == "yes"
+    }
+    return true
+  }
+
   /// Builds the production Apple JWS verifier from environment variables.
   /// - Fails closed in `--env production` when `purchasesEnabled == true` and root CAs are missing.
   /// - `SURREALPOLITIK_ALLOW_SANDBOX_IAP` defaults to `true` (required for Apple App Review, which
@@ -30,14 +39,7 @@ public struct PassFeatureConfig: Sendable {
   ) throws -> any AppStoreJWSVerifying {
     let bundleId =
       Environment.get("SURREALPOLITIK_APPLE_BUNDLE_ID") ?? "com.surrealdente.surrealpolitik"
-    let allowSandbox: Bool
-    if let rawSandbox = Environment.get("SURREALPOLITIK_ALLOW_SANDBOX_IAP")?.trimmingCharacters(
-      in: .whitespacesAndNewlines
-    ).lowercased() {
-      allowSandbox = rawSandbox == "1" || rawSandbox == "true" || rawSandbox == "yes"
-    } else {
-      allowSandbox = true
-    }
+    let allowSandbox = allowSandboxFromEnvironment()
 
     if let rawPEMs = Environment.get("SURREALPOLITIK_APPLE_ROOT_CA_PEMS") {
       let pems = X5CAppStoreJWSVerifier.splitPEMCertificates(rawPEMs)
@@ -69,9 +71,11 @@ enum PassRoutes {
     store: any MatchStore,
     config: PassFeatureConfig,
     appStoreVerifier: any AppStoreJWSVerifying,
-    notificationRateLimiter: AuthRateLimiter<C>
+    webhookInvalidGuard: WebhookInvalidGuard<C>,
+    ipConfig: ClientIPConfig = .fromEnvironment()
   ) where C.Duration == Duration {
-    let protected = app.grouped("v1").grouped(sessions, AuthenticatedUserGuardMiddleware())
+    let protected = app.grouped("v1").grouped(
+      AccountSuspendedErrorMiddleware(), sessions, AuthenticatedUserGuardMiddleware())
 
     protected.get("passes") { request async throws -> Response in
       let user = try request.auth.require(AuthenticatedUser.self)
@@ -110,6 +114,50 @@ enum PassRoutes {
         return try AuthRoutes.errorResponse(
           .forbidden, code: .passNotOwned,
           message: "You can only switch to a past Content Pass you own.")
+      } catch MatchStoreError.accountNotFound {
+        return try AuthRoutes.errorResponse(
+          .notFound, code: .accountNotFound, message: "Account not found.")
+      }
+    }
+
+    protected.on(.POST, "passes", ":seasonId", "claim", body: .collect(maxSize: "8kb")) {
+      request async throws -> Response in
+      let user = try request.auth.require(AuthenticatedUser.self)
+      guard let seasonId = request.parameters.get("seasonId"), !seasonId.isEmpty else {
+        return try AuthRoutes.errorResponse(
+          .badRequest, code: .invalidPassSeason, message: "Missing Content Pass season.")
+      }
+      let body: ClaimPassRewardsRequest
+      do {
+        body = try AuthRoutes.decodeWireBody(ClaimPassRewardsRequest.self, from: request)
+      } catch {
+        return try AuthRoutes.errorResponse(
+          .badRequest, code: .passClaimNotEligible, message: "Invalid pass claim payload.")
+      }
+
+      do {
+        let library = try await store.claimPassRewards(
+          userId: user.userId,
+          seasonId: seasonId,
+          track: body.track,
+          level: body.level,
+          claimAll: body.claimAll
+        )
+        return try AuthRoutes.wireResponse(
+          .ok,
+          Self.response(from: library, purchasesEnabled: config.purchasesEnabled)
+        )
+      } catch MatchStoreError.invalidPassSeason {
+        return try AuthRoutes.errorResponse(
+          .badRequest, code: .invalidPassSeason, message: "Unknown Content Pass season.")
+      } catch MatchStoreError.passNotOwned {
+        return try AuthRoutes.errorResponse(
+          .forbidden, code: .passNotOwned,
+          message: "Own the Election Pass to claim Paid Track rewards.")
+      } catch MatchStoreError.passClaimNotEligible {
+        return try AuthRoutes.errorResponse(
+          .conflict, code: .passClaimNotEligible,
+          message: "This stage reward is not currently eligible to claim.")
       } catch MatchStoreError.accountNotFound {
         return try AuthRoutes.errorResponse(
           .notFound, code: .accountNotFound, message: "Account not found.")
@@ -192,20 +240,27 @@ enum PassRoutes {
     }
 
     // Public App Store Server Notifications V2 webhook (REFUND / REVOKE / REFUND_REVERSED).
-    // Uses its own rate limiter with proxy-aware clientKey, explicit body cap, and 503 on store/config failures.
-    // Runs regardless of `config.purchasesEnabled` so refunds/reversals always apply cleanly.
+    // Check invalid-attempt-only per-IP ceiling BEFORE verification to stop forged x5c CPU floods
+    // while genuine Apple webhook IPs (0 signature failures) are never starved.
     app.on(.POST, "v1", "apple", "appstore-notifications", body: .collect(maxSize: "64kb")) {
       request async throws -> Response in
-      let clientKey = AuthRateLimiter<C>.clientKey(for: request)
-      guard await notificationRateLimiter.allow(key: clientKey) else {
+      let clientKey = AuthRateLimiter<C>.clientKey(for: request, ipConfig: ipConfig)
+      if await webhookInvalidGuard.isRateLimited(key: clientKey) {
         return try AuthRoutes.errorResponse(
-          .tooManyRequests, code: .internalError, message: "Too many notification requests.")
+          .tooManyRequests, code: .internalError, message: "Too many invalid notification requests."
+        )
       }
 
       let envelope: AppStoreNotificationEnvelope
       do {
         envelope = try AuthRoutes.decodeWireBody(AppStoreNotificationEnvelope.self, from: request)
       } catch {
+        let allowed = await webhookInvalidGuard.recordFailure(key: clientKey)
+        if !allowed {
+          return try AuthRoutes.errorResponse(
+            .tooManyRequests, code: .internalError,
+            message: "Too many invalid notification requests.")
+        }
         return try AuthRoutes.errorResponse(
           .badRequest, code: .invalidToken, message: "Invalid notification payload.")
       }
@@ -222,6 +277,12 @@ enum PassRoutes {
       } catch {
         request.logger.warning(
           "Rejected App Store Server Notification V2: \(String(reflecting: error))")
+        let allowed = await webhookInvalidGuard.recordFailure(key: clientKey)
+        if !allowed {
+          return try AuthRoutes.errorResponse(
+            .tooManyRequests, code: .internalError,
+            message: "Too many invalid notification requests.")
+        }
         return try AuthRoutes.errorResponse(
           .unauthorized, code: .invalidToken, message: "Invalid App Store notification signature.")
       }
@@ -302,9 +363,15 @@ enum PassRoutes {
           ownsCompletion: record.ownsCompletion,
           earnedPoints: record.earnedPoints,
           purchasedAt: record.purchasedAt,
-          completedAt: record.completedAt
+          completedAt: record.completedAt,
+          claimedFreeLevels: Array(record.claimedFreeLevels).sorted(),
+          claimedPaidLevels: Array(record.claimedPaidLevels).sorted(),
+          offerState: record.offerState,
+          specialOfferEndsAt: record.specialOfferEndsAt,
+          dailyBonusClaimedToday: record.dailyBonusClaimedToday
         )
-      }
+      },
+      itemMastery: library.itemMastery
     )
   }
 }

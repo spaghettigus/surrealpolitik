@@ -53,7 +53,7 @@ public struct DeleteAccountConfirmDialog: View {
           } label: {
             BroadsheetButtonLabel("Cancel", role: .secondary)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("deleteConfirm.cancelButton")
 
           Button {
@@ -63,7 +63,7 @@ public struct DeleteAccountConfirmDialog: View {
           } label: {
             BroadsheetButtonLabel("Delete", role: .destructive)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("deleteConfirm.confirmButton")
         }
       }
@@ -77,6 +77,9 @@ public struct DeleteAccountConfirmDialog: View {
       bullet("Signs you out and forfeits any active online debate.")
       bullet(
         "Past matches and any Hall of Fame place stay listed as \u{201C}Former Candidate\u{201D}.")
+      bullet(
+        "A non-reversible safety hash (and anonymized report metadata for up to 90 days, with stage name removed) may be kept to enforce bans, per our Privacy Policy."
+      )
       bullet("This cannot be undone.")
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -157,7 +160,7 @@ public struct AccountDeletedReceiptDialog: View {
           } label: {
             BroadsheetButtonLabel("Done", role: .primary, expandsHorizontally: false)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("deleteReceipt.doneButton")
         }
       }
@@ -189,16 +192,14 @@ public struct SessionMovedDialog: View {
           .foregroundStyle(theme.palette.inkSecondary)
           .fixedSize(horizontal: false, vertical: true)
 
-        HStack {
+        EditorialActionRow(showTopRule: true) {
           Button {
             onDismiss()
           } label: {
-            BroadsheetButtonLabel("OK", role: .secondary, expandsHorizontally: false)
+            BroadsheetButtonLabel("Close", role: .secondary)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("sessionMoved.okButton")
-
-          Spacer(minLength: 0)
         }
       }
       .padding(22)
@@ -242,7 +243,7 @@ public struct ForfeitConfirmDialog: View {
           } label: {
             BroadsheetButtonLabel("Stay", role: .secondary)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("forfeit.stayButton")
 
           Button {
@@ -250,7 +251,7 @@ public struct ForfeitConfirmDialog: View {
           } label: {
             BroadsheetButtonLabel("Forfeit", role: .destructive)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("forfeit.confirmButton")
         }
       }
@@ -298,13 +299,13 @@ public struct ConnectionStoppedDialog: View {
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("connectionStopped.message")
 
-        HStack(spacing: 10) {
+        EditorialActionRow(showTopRule: true) {
           Button {
             onHome()
           } label: {
-            BroadsheetButtonLabel("Home", role: .secondary, expandsHorizontally: canRetry)
+            BroadsheetButtonLabel("Home", role: .secondary)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("connectionStopped.homeButton")
 
           if canRetry {
@@ -313,10 +314,8 @@ public struct ConnectionStoppedDialog: View {
             } label: {
               BroadsheetButtonLabel("Retry", role: .primary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .accessibilityIdentifier("connectionStopped.retryButton")
-          } else {
-            Spacer(minLength: 0)
           }
         }
       }

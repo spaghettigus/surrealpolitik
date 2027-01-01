@@ -758,4 +758,324 @@ struct RiveAvatarAndStoreTests {
     #expect(mirrorOverlay.highlight == .authenticMirror)
     #expect(sweepOverlay.highlight == .pollSweep)
   }
+
+  @Test(
+    "Wardrobe head swap auto-pairs native ears, nose, and mouth while clearing stale sub-feature tints without blocking explicit cross-species edits"
+  )
+  func wardrobeHeadSwapAutoPairsNativeSubFeatures() throws {
+    let model = MatchFlowModel(
+      seed: 42,
+      profileStore: InMemoryCandidateProfileStore(),
+      soundPlayer: SilentSoundPlayer()
+    )
+    // Start on Elephant with custom blue ears tint
+    model.applyArchetypePreset(
+      try #require(CandidateLook.archetypePresets.first(where: { $0.id == "elephant_pomp" }))
+    )
+    model.updateItemMastery(["ears:elephant_fans": 15])
+    model.selectSlotColor(0x2855C7, for: .ears)
+    #expect(model.activeWardrobeLook.head == "elephant")
+    #expect(model.activeWardrobeLook.ears == "elephant_fans")
+    #expect(model.activeWardrobeLook.tintRGB(for: .ears) != nil)
+
+    // Switch Head to Donkey / Horse (`equine`) via Wardrobe tile action
+    let equineHead = try #require(CosmeticCatalog.item(slot: .head, id: "equine"))
+    CustomizerView.applyWardrobeSelection(
+      item: equineHead,
+      currentValue: model.activeWardrobeLook.head,
+      model: model
+    )
+
+    #expect(model.activeWardrobeLook.head == "equine")
+    #expect(model.activeWardrobeLook.ears == "donkey_ears")
+    #expect(model.activeWardrobeLook.nose == "equine_nostrils")
+    #expect(model.activeWardrobeLook.mouth == "donkey_buck")
+    #expect(model.activeWardrobeLook.tintRGB(for: .ears) == nil)
+
+    // Explicit cross-species edit afterward still sticks cleanly
+    let elephantFans = try #require(CosmeticCatalog.item(slot: .ears, id: "elephant_fans"))
+    CustomizerView.applyWardrobeSelection(
+      item: elephantFans,
+      currentValue: model.activeWardrobeLook.ears,
+      model: model
+    )
+    #expect(model.activeWardrobeLook.head == "equine")
+    #expect(model.activeWardrobeLook.ears == "elephant_fans")
+  }
+
+  @Test(
+    "v10 Wave 1 StageGagKind and StageGagOverlayView honor Reduce Motion, monotonic progress, and TheaterStageBackdrop compatibility"
+  )
+  func livingStageGagsHonorReduceMotionAndStageCompatibility() {
+    #expect(StageGagKind.allCases == [.convictionClash, .pollSweep, .flipFlop, .authenticMirror])
+    for kind in StageGagKind.allCases {
+      #expect(!kind.shortLabel.isEmpty)
+      let overlay = StageGagOverlayView(
+        gag: kind,
+        triggerCount: 1,
+        isDarkBackdrop: false,
+        isActive: true,
+        frozenProgress: 0.42
+      )
+      #expect(overlay.gag == kind)
+      #expect(overlay.frozenProgress == 0.42)
+    }
+
+    // Reduce Motion freezes cleanly at keyframe 0.42 regardless of elapsed time
+    #expect(StageGagKind.normalizedProgress(elapsed: 0.0, reduceMotion: true) == 0.42)
+    #expect(StageGagKind.normalizedProgress(elapsed: 1.5, reduceMotion: true) == 0.42)
+
+    // Normal motion clamps monotonically within [0, 1]
+    #expect(
+      StageGagKind.normalizedProgress(elapsed: -0.2, duration: 2.0, reduceMotion: false) == 0.0)
+    #expect(
+      StageGagKind.normalizedProgress(elapsed: 1.0, duration: 2.0, reduceMotion: false) == 0.5)
+    #expect(
+      StageGagKind.normalizedProgress(elapsed: 5.0, duration: 2.0, reduceMotion: false) == 1.0)
+
+    // Preserve TheaterStageBackdrop showBoardFloor / floorHeight contract untouched
+    let backdrop = TheaterStageBackdrop(
+      route: .debate,
+      showBoardFloor: true,
+      floorHeight: 54,
+      stageLook: .standardBroadsheet,
+      isActive: true
+    )
+    #expect(backdrop.showBoardFloor == true)
+    #expect(backdrop.floorHeight == 54)
+  }
+
+  @Test(
+    "v12 promoted candidate.riv stays under 3.00 MB, mounts all Wave 2B/2C sub-rigs, and binds idle debate-floor gaze targets cleanly"
+  )
+  func wave2ShippingRigGazeBindingsAndZeroDeadProtoArtboards() async throws {
+    // 1. Shipping v12 candidate.riv (with all 15 promoted Wave 2B/2C cutouts + white_gloves + 4
+    //    new 15-bone emotes + parametric builds) must stay strictly under the 3.00 MB soft budget.
+    let rivURL = try #require(
+      RiveAvatarLoader.bundledCandidateRigURL(),
+      "Missing bundled candidate.riv in GameUI Resources"
+    )
+    let rivBytes = try Data(contentsOf: rivURL).count
+    #expect(rivBytes < 3_000_000, "Shipping candidate.riv (\(rivBytes) bytes) must stay < 3.00 MB")
+
+    // 2. Verify live idle debate-floor gaze targets (.opponent, .pinwheel, .sideEye, .center) bind
+    //    without rebuilding the player and snap cleanly to (0, 0) under Reduce Motion.
+    let controller = RiveAvatarController()
+    await controller.loadIfNeeded(
+      initialLook: .boarMagnate,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false,
+      gaze: .center
+    )
+    #expect(controller.isLoaded)
+    #expect(controller.playerCreationCount == 1)
+
+    for target in [
+      AvatarGazeTarget.opponent,
+      AvatarGazeTarget.pinwheel,
+      AvatarGazeTarget.sideEye,
+      AvatarGazeTarget.center,
+    ] {
+      controller.apply(
+        look: .boarMagnate,
+        pose: .idle,
+        mirrored: true,
+        reduceMotion: false,
+        gaze: target
+      )
+      #expect(
+        try await controller.currentBoundFaceNumberValue(
+          path: RiveRigSchema.FacePropertyPath.gazeX)
+          == target.normalizedOffset.x
+      )
+      #expect(
+        try await controller.currentBoundFaceNumberValue(
+          path: RiveRigSchema.FacePropertyPath.gazeY)
+          == target.normalizedOffset.y
+      )
+    }
+
+    // Under Reduce Motion, gaze offsets zero cleanly while pose stays intact
+    controller.apply(
+      look: .boarMagnate,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: true,
+      gaze: .opponent
+    )
+    #expect(
+      try await controller.currentBoundFaceNumberValue(path: RiveRigSchema.FacePropertyPath.gazeX)
+        == 0.0
+    )
+    #expect(
+      try await controller.currentBoundFaceNumberValue(path: RiveRigSchema.FacePropertyPath.gazeY)
+        == 0.0
+    )
+    #expect(controller.playerCreationCount == 1)
+  }
+
+  @Test(
+    "AvatarFraming defaults to .fullBody and .bossBust amplifies upper torso > 1.5x with zero horizontal or top-hat clipping"
+  )
+  func avatarFramingGeometryAndBackwardCompatibility() {
+    // Backward-compatible default on AvatarView(look:) stays .fullBody
+    let defaultAvatar = AvatarView(look: .boarMagnate)
+    #expect(defaultAvatar.framing == .fullBody)
+
+    let bustAvatar = AvatarView(look: .boarMagnate, pose: .speaking, framing: .bossBust)
+    #expect(bustAvatar.framing == .bossBust)
+
+    // Exact 680x880 rig preservation for .fullBody
+    let fullContainer = CGSize(width: 170, height: 220)
+    let fullPlayer = AvatarFraming.fullBody.playerSize(in: fullContainer)
+    #expect(abs(fullPlayer.width - 170) < 0.01)
+    #expect(abs(fullPlayer.height - 220) < 0.01)
+
+    // .bossBust at same 220pt height amplifies rig > 1.5x while preserving full 680pt horizontal width
+    let bustNaturalContainer = CGSize(
+      width: 220 * AvatarFraming.bossBust.aspectRatio,
+      height: 220
+    )
+    let bustPlayer = AvatarFraming.bossBust.playerSize(in: bustNaturalContainer)
+    #expect(bustPlayer.height > fullPlayer.height * 1.5)
+    #expect(abs(bustPlayer.width - bustNaturalContainer.width) < 0.01)
+    #expect(abs(bustPlayer.height * AvatarFraming.bossBust.visibleTopFraction - 220) < 0.01)
+
+    // Even in a narrow square dispatch badge (72x72), .bossBust never exceeds container width (antler-safe)
+    let squareBadge = CGSize(width: 72, height: 72)
+    let badgePlayer = AvatarFraming.bossBust.playerSize(in: squareBadge)
+    #expect(badgePlayer.width <= squareBadge.width + 0.01)
+    #expect(badgePlayer.height > squareBadge.height)
+
+    // Zero / negative sizes return .zero cleanly
+    #expect(AvatarFraming.bossBust.playerSize(in: .zero) == .zero)
+    #expect(AvatarFraming.bossPortrait.playerSize(in: .zero) == .zero)
+
+    // .bossPortrait crops tightly to head-and-shoulders (top ~44%, centered 58% width) so
+    // compact 48–56pt dispatch thumbnails frame Boss faces boldly with zero tall-hat/antler clip
+    let portraitAvatar = AvatarView(look: .boarMagnate, pose: .speaking, framing: .bossPortrait)
+    #expect(portraitAvatar.framing == .bossPortrait)
+    #expect(AvatarFraming.bossPortrait.visibleTopFraction == 0.44)
+    #expect(AvatarFraming.bossPortrait.visibleWidthFraction < 0.65)
+    #expect(AvatarFraming.bossPortrait.visibleWidthFraction >= 0.54)
+    #expect(AvatarFraming.fullBody.visibleWidthFraction == 1.0)
+    #expect(AvatarFraming.bossBust.visibleWidthFraction == 1.0)
+
+    // In PartyBossDispatchView's compact 46x50 and 54x58 thumbnails, .bossPortrait amplifies
+    // head scale > 1.5x over .bossBust while keeping horizontal crop strictly >= 58% of 680pt
+    for thumbSize in [
+      CGSize(width: 46, height: 50), CGSize(width: 54, height: 58), CGSize(width: 56, height: 56),
+    ] {
+      let bustThumb = AvatarFraming.bossBust.playerSize(in: thumbSize)
+      let portraitThumb = AvatarFraming.bossPortrait.playerSize(in: thumbSize)
+      #expect(portraitThumb.height > bustThumb.height * 1.5)
+      #expect(portraitThumb.width > bustThumb.width * 1.5)
+      // Visible centered horizontal fraction stays >= visibleWidthFraction (antlers/elephant fans safe)
+      let exposedWidthFraction = thumbSize.width / portraitThumb.width
+      #expect(exposedWidthFraction >= AvatarFraming.bossPortrait.visibleWidthFraction - 0.001)
+      // Top-aligned window exposes <= 50% of the 880pt rig height (crisp head-and-shoulders crop)
+      let exposedTopFraction = thumbSize.height / portraitThumb.height
+      #expect(exposedTopFraction >= AvatarFraming.bossPortrait.visibleTopFraction - 0.001)
+      #expect(exposedTopFraction <= 0.52)
+    }
+  }
+
+  @Test("Party HQ caucus desk prop is bundled, loads as UIImage, and stays <= 80 KB cap")
+  func caucusDeskPropAssetAndBudget() throws {
+    let url = try #require(
+      StageArtAsset.url(for: .podiumCaucusDesk),
+      "Missing bundled podium_caucus_desk.webp in GameUI Resources"
+    )
+    let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+    let bytes = try #require(attrs[.size] as? NSNumber).intValue
+    #expect(bytes > 0)
+    #expect(
+      bytes <= StageArtAsset.maxPodiumBytes,
+      "podium_caucus_desk.webp exceeds 80 KB cap (\(bytes) bytes)"
+    )
+    let img = try #require(StageArtAsset.image(for: .podiumCaucusDesk))
+    #expect(img.size.width > 400 && img.size.height > 200)
+    // Personal debate podium list remains locked at 3
+    #expect(StageArtAsset.podiumAssets.count == 3)
+  }
+
+  @Test(
+    "Parametric bodyBuild binds classic, stout, and lanky live on CandidateVM with ZERO rebuilds and safe fallback"
+  )
+  func bodyBuildBindsClassicStoutLankyWithoutRebuildAndFallsBackSafely() async throws {
+    let defaultAvatar = AvatarView(look: .boarMagnate)
+    #expect(defaultAvatar.bodyBuild == RiveRigSchema.defaultBodyBuild)
+
+    let controller = RiveAvatarController()
+    await controller.loadIfNeeded(
+      initialLook: .boarMagnate,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false,
+      bodyBuild: "classic"
+    )
+    #expect(controller.isLoaded)
+    #expect(controller.playerCreationCount == 1)
+    #expect(
+      try await controller.currentBoundEnumValue(path: RiveRigSchema.HostPropertyPath.bodyBuild)
+        == "classic"
+    )
+
+    for build in ["stout", "lanky", "classic"] {
+      controller.apply(
+        look: .boarMagnate,
+        pose: .speaking,
+        mirrored: true,
+        reduceMotion: false,
+        bodyBuild: build
+      )
+      #expect(
+        try await controller.currentBoundEnumValue(path: RiveRigSchema.HostPropertyPath.bodyBuild)
+          == build
+      )
+    }
+
+    // Unknown future build falls back cleanly to "classic" without crashing or rebuilding
+    controller.apply(
+      look: .boarMagnate,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false,
+      bodyBuild: "colossal_future_build"
+    )
+    #expect(
+      try await controller.currentBoundEnumValue(path: RiveRigSchema.HostPropertyPath.bodyBuild)
+        == "classic"
+    )
+    #expect(controller.playerCreationCount == 1)
+  }
+
+  @Test(
+    "All 8 hand-inked Party Wax-Seal Crests map 1:1 to PoliticalPartyCatalog, load cleanly, and stay <= 20 KB"
+  )
+  func partyCrestAssetsCoverAllPartiesWithinBudget() throws {
+    #expect(PartyCrestAsset.allCases.count == PoliticalPartyCatalog.all.count)
+    for party in PoliticalPartyCatalog.all {
+      let asset = try #require(
+        PartyCrestAsset.asset(forPartyId: party.id),
+        "Missing PartyCrestAsset mapping for party \(party.id)"
+      )
+      let url = try #require(
+        PartyCrestAsset.url(for: asset),
+        "Missing bundled crest asset \(asset.rawValue)"
+      )
+      let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+      let bytes = try #require(attrs[.size] as? NSNumber).intValue
+      #expect(bytes > 0)
+      #expect(
+        bytes <= PartyCrestAsset.maxCrestBytes,
+        "Party crest \(asset.rawValue) exceeds 20 KB cap (\(bytes) bytes)"
+      )
+      let img = try #require(PartyCrestAsset.image(forPartyId: party.id))
+      #expect(img.size.width >= 200 && img.size.height >= 200)
+    }
+    #expect(PartyCrestAsset.asset(forPartyId: "unknown_future_party") == nil)
+    #expect(PartyCrestAsset.image(forPartyId: "unknown_future_party") == nil)
+  }
 }

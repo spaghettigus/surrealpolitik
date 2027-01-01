@@ -197,6 +197,29 @@ def add_faceted_scissor_cutout(
     return result
 
 
+def add_interior_shadow_only(
+    im: Image.Image,
+    shadow_offset: tuple[int, int] = (2, 3),
+    shadow_alpha: float = 0.34,
+) -> Image.Image:
+    """Interior face-part finish (`--edge interior`): 0px white sticker border, soft warm sepia cast shadow.
+
+    Used on noses/snouts that sit inside a head dome so cross-species faces blend like Dadaist
+    broadsheet print collage instead of pasted white stickers, while preserving crisp etched ink
+    contours and subtle physical paper depth against both light and dark stages.
+    """
+    w, h = im.size
+    alpha = im.getchannel("A")
+    result = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    if shadow_alpha > 0.0:
+        sh_mask = alpha.filter(ImageFilter.GaussianBlur(1.5))
+        sh_layer = Image.new("RGBA", (w, h), (24, 19, 15, 255))
+        sh_layer.putalpha(sh_mask.point(lambda v: int(v * shadow_alpha)))
+        result.alpha_composite(sh_layer, dest=shadow_offset)
+    result.alpha_composite(im)
+    return result
+
+
 def classify_asset(name: str) -> str:
     if name == "collar_shadow_neck.webp":
         return "shadow_only"
@@ -222,7 +245,7 @@ PROFILES = {
         "grain_strength": 0.48,
         "dome":       (3, 18, (2, 3), 0.34, True),
         "ear":        (2, 14, (1, 2), 0.30, True),
-        "nose":       (3, 14, (2, 3), 0.42, True),
+        "nose":       (0, 14, (2, 3), 0.36, True),
         "accessory":  (2, 16, (2, 3), 0.36, True),
         "skinned_body": (2, 18, (1, 2), 0.28, True),
     },
@@ -230,18 +253,95 @@ PROFILES = {
         "grain_strength": 0.60,
         "dome":       (6, 22, (3, 4), 0.48, True),
         "ear":        (5, 16, (2, 3), 0.44, True),
-        "nose":       (6, 16, (3, 4), 0.52, True),
+        "nose":       (0, 16, (3, 4), 0.44, True),
         "accessory":  (5, 18, (3, 4), 0.46, True),
         "skinned_body": (4, 20, (2, 3), 0.38, True),
     },
 }
 
 
-def process_all(profile_name: str, masters_dir: Path) -> None:
+def tier_webp_quality(name: str, hero_quality: int = 84, body_quality: int = 80) -> int:
+    """Returns lossless-look tiered WebP quality (higher on hero close-up faces/accessories,
+    slightly tighter on limbs/ears/back-layers) while preserving 100% exact canvas dimensions."""
+    if any(
+        k in name
+        for k in (
+            "_arm_",
+            "_leg_",
+            "_tails_back",
+            "_lapel_flap",
+            "_pelvis",
+            "v8_ear",
+            "collar_shadow",
+            "v9_paper_grain",
+        )
+    ):
+        return body_quality
+    return hero_quality
+
+
+def save_optimized_webp(
+    im: Image.Image,
+    out_path: Path,
+    *,
+    hero_quality: int = 84,
+    body_quality: int = 80,
+    alpha_step: int = 8,
+) -> int:
+    """Saves an Option A broadsheet sprite with lossless-look VP8 + softly quantized alpha
+    (preserving crisp anti-aliased edges and exact canvas `(width, height)` for all skinned meshes)."""
+    q = tier_webp_quality(out_path.name, hero_quality=hero_quality, body_quality=body_quality)
+    if im.mode == "RGBA" and alpha_step > 1:
+        a = im.getchannel("A").point(
+            lambda v: 0
+            if v < 5
+            else (255 if v > 250 else min(255, ((v + alpha_step // 2) // alpha_step) * alpha_step))
+        )
+        src = im.copy()
+        src.putalpha(a)
+        src.save(out_path, "WEBP", quality=q, method=6, exact=False)
+    else:
+        im.save(out_path, "WEBP", quality=q, method=6)
+    return out_path.stat().st_size
+
+
+def optimize_existing_assets(
+    assets_dir: Path = ASSETS_DIR,
+    *,
+    hero_quality: int = 80,
+    body_quality: int = 76,
+    alpha_step: int = 8,
+) -> tuple[int, int, int]:
+    """Re-encodes all shipping, tier2, and wave2b WebP sprites in-place at exact current `(width, height)`."""
+    before_bytes = 0
+    after_bytes = 0
+    count = 0
+    for sp in sorted(assets_dir.rglob("*.webp")):
+        before_sz = sp.stat().st_size
+        before_bytes += before_sz
+        with Image.open(sp) as loaded:
+            orig_size = loaded.size
+            orig_mode = loaded.mode
+            im = loaded.convert("RGB" if orig_mode == "RGB" else "RGBA")
+        save_optimized_webp(
+            im,
+            sp,
+            hero_quality=hero_quality,
+            body_quality=body_quality,
+            alpha_step=alpha_step,
+        )
+        with Image.open(sp) as check:
+            assert check.size == orig_size, f"Canvas size drift on {sp.name}: {orig_size} -> {check.size}"
+        after_bytes += sp.stat().st_size
+        count += 1
+    return count, before_bytes, after_bytes
+
+
+def process_all(profile_name: str, masters_dir: Path, edge_mode: str = "auto") -> None:
     cfg = PROFILES[profile_name]
     tile = build_archival_paper_tile(128, seed=1926)
     # Save tiny seamless paper grain texture for Rive vector eyes, teeth, and beak!
-    tile.save(ASSETS_DIR / "v9_paper_grain.webp", "WEBP", quality=86, method=6)
+    save_optimized_webp(tile, ASSETS_DIR / "v9_paper_grain.webp")
 
     if not masters_dir.is_dir():
         raise FileNotFoundError(
@@ -264,28 +364,46 @@ def process_all(profile_name: str, masters_dir: Path) -> None:
         else:
             # 1. Unified archival broadsheet newsprint fiber + micro-halftone tooth
             out_im = apply_paper_grain_to_rgba(im, tile, strength=cfg["grain_strength"], seed=seed)
-            # 2. Faceted scissor-cut paper border + physical layered paper cast shadow (preserving exact UV canvas size!)
+            # 2. Faceted scissor-cut paper border (`outer`) vs shadow-only collage (`interior`)
             if kind in cfg:
                 rim_px, facet_step, sh_off, sh_a, keep_sz = cfg[kind]
-                out_im = add_faceted_scissor_cutout(
-                    out_im, tile, rim_px=rim_px, facet_step=facet_step,
-                    shadow_offset=sh_off, shadow_alpha=sh_a, preserve_size=keep_sz, seed=seed,
-                )
+                use_interior = (edge_mode == "interior") or (edge_mode == "auto" and kind == "nose")
+                if use_interior or rim_px <= 0:
+                    out_im = add_interior_shadow_only(out_im, shadow_offset=sh_off, shadow_alpha=sh_a)
+                else:
+                    eff_rim = rim_px if rim_px > 0 else 2
+                    out_im = add_faceted_scissor_cutout(
+                        out_im, tile, rim_px=eff_rim, facet_step=facet_step,
+                        shadow_offset=sh_off, shadow_alpha=sh_a, preserve_size=keep_sz, seed=seed,
+                    )
 
         out_path = ASSETS_DIR / name
-        out_im.save(out_path, "WEBP", quality=90, method=6)
+        total_bytes += save_optimized_webp(out_im, out_path)
         count += 1
-        total_bytes += out_path.stat().st_size
 
-    print(f"Applied Broadsheet Finish profile={profile_name!r} to {count} assets ({total_bytes / 1024:.1f} KB total)")
+    print(f"Applied Broadsheet Finish profile={profile_name!r} edge={edge_mode!r} to {count} assets ({total_bytes / 1024:.1f} KB total)")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--profile", choices=list(PROFILES.keys()), default="subtle")
+    ap.add_argument("--edge", choices=["auto", "outer", "interior"], default="auto")
     ap.add_argument("--masters-dir", type=Path, default=DEFAULT_MASTERS_DIR)
+    ap.add_argument(
+        "--optimize-existing",
+        action="store_true",
+        help="Re-encode existing assets/*.webp at lossless-look tiered quality (preserving exact canvas sizes)",
+    )
     args = ap.parse_args()
-    process_all(args.profile, args.masters_dir)
+    if args.optimize_existing:
+        count, before_b, after_b = optimize_existing_assets()
+        saved = before_b - after_b
+        print(
+            f"Optimized {count} shipping WebPs (exact canvas sizes preserved): "
+            f"{before_b:,} B -> {after_b:,} B (saved {saved:,} B / {saved / 1024:.1f} KB)"
+        )
+        return
+    process_all(args.profile, args.masters_dir, edge_mode=args.edge)
 
 
 if __name__ == "__main__":

@@ -1244,7 +1244,9 @@ extension PostgresSuite {
         #expect(meta.distinctPlayers == 2)
 
         // Season Rollover resets season_computer_net_gain, season_human_matches, season_human_wins to 0
-        try await sql.raw("UPDATE seasons SET ends_at = now() - interval '1 second'").run()
+        try await sql.raw(
+          "UPDATE seasons SET starts_at = LEAST(starts_at, now() - interval '2 hours'), ends_at = now() - interval '1 second'"
+        ).run()
         let rollover = try await store.runSeasonRollover(minimumMatches: 5)
         if case .completed = rollover {
           let row = try #require(

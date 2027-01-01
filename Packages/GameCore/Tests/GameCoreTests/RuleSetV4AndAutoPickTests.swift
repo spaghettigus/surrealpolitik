@@ -399,9 +399,9 @@ struct RuleSetV4AndAutoPickTests {
   func partialExclusionNeverRepeatsIntraMatch() throws {
     var rng = SeededRandomNumberGenerator(seed: 9001)
     let categoryPrompts = DebatePrompts.prompts(for: .monetarySurrealism)
-    #expect(categoryPrompts.count == 9)
+    #expect(categoryPrompts.count == 17)
 
-    // Exclude 8 of 9 prompts in monetarySurrealism (leaving exactly 1 unseen, simulating Game 1 + 2 SD turns + Game 2)
+    // Exclude 16 of 17 prompts in monetarySurrealism (leaving exactly 1 unseen)
     let unseenPrompt = try #require(categoryPrompts.last)
     let excluded = Set(categoryPrompts.dropLast().map(\.id))
 

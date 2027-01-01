@@ -186,29 +186,21 @@ public struct LeagueView: View {
 
       ZStack(alignment: .top) {
         VStack(spacing: 0) {
-          PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
-            Text("\(model.activeSeasonLabel) LEAGUE")
-              .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
-              .tracking(isCompactSE ? 1.0 : 1.4)
-              .foregroundStyle(theme.palette.inkPrimary)
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-              .accessibilityAddTraits(.isHeader)
-              .accessibilityIdentifier("league.headerTitle")
-          } center: {
-            EmptyView()
-          } trailing: {
-            Button {
+          PlaybillMarqueeHeader(
+            maxContentWidth: contentMaxW,
+            title: "\(model.activeSeasonLabel) ELECTION",
+            isCompactSE: isCompactSE,
+            titleIdentifier: "league.headerTitle"
+          ) {
+            MarqueeBackButton(
+              "HOME",
+              identifier: "league.closeButton",
+              accessibilityLabel: "Close Election"
+            ) {
               onClose()
-            } label: {
-              Image(systemName: "xmark")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(theme.palette.inkPrimary)
-                .gazetteFloatingBadge(isSquare: true)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("league.closeButton")
-            .accessibilityLabel("Close League")
+          } trailing: {
+            EmptyView()
           }
           .zIndex(2)
 
@@ -227,13 +219,7 @@ public struct LeagueView: View {
             } else {
               ZStack {
                 theme.palette.vellumSheet
-                if theme.palette.paperGrainOpacity > 0,
-                  let grain = StageArtAsset.image(for: .cottonPaperGrain)
-                {
-                  Image(uiImage: grain)
-                    .resizable(resizingMode: .tile)
-                    .opacity(theme.palette.paperGrainOpacity * 0.55)
-                }
+                PaperGrainOverlay(opacityScale: 0.55)
               }
               .ignoresSafeArea(edges: .bottom)
               .accessibilityHidden(true)
@@ -379,7 +365,7 @@ public struct LeagueView: View {
   }
 
   private func tabBar(isRegular: Bool) -> some View {
-    HStack(spacing: isRegular ? 5 : 3) {
+    HStack(spacing: isRegular ? 6 : 4) {
       ForEach(LeagueTab.allCases, id: \.self) { tab in
         let isSelected = model.activeTab == tab
         Button {
@@ -387,35 +373,20 @@ public struct LeagueView: View {
         } label: {
           Text(tab.title.uppercased())
             .font(.system(.caption, design: .serif, weight: isSelected ? .bold : .semibold))
-            .tracking(isRegular ? 0.4 : 0.05)
+            .tracking(isRegular ? 0.45 : 0.1)
             .foregroundStyle(
               isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
             )
             .lineLimit(1)
-            .minimumScaleFactor(0.65)
+            .minimumScaleFactor(0.68)
             .allowsTightening(true)
-            .padding(.horizontal, isRegular ? 6 : 2)
+            .padding(.horizontal, isRegular ? 8 : 4)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background(
-              isSelected
-                ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
-              in: RoundedRectangle(cornerRadius: 2)
-            )
-            .overlay(
-              RoundedRectangle(cornerRadius: 2).stroke(
-                isSelected ? theme.palette.inkPrimary.opacity(0.75) : theme.palette.hairline,
-                lineWidth: isSelected ? 1.2 : theme.metrics.hairlineWidth
-              )
-            )
-            .overlay(alignment: .bottom) {
-              if isSelected {
-                Rectangle()
-                  .fill(theme.palette.inkPrimary)
-                  .frame(height: 2.5)
-              }
+            .background {
+              GazetteLiftedTabBackground(isSelected: isSelected)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("league.tab.\(tab.rawValue)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
       }

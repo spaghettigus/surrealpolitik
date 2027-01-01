@@ -93,13 +93,15 @@ public struct MatchmakingQueueSheet: View {
         }
 
         // Sole 44pt+ Cancel / Leave Queue control
-        Button {
-          onCancel()
-        } label: {
-          BroadsheetButtonLabel(isSeasonClosing ? "Leave Queue" : "Cancel", role: .secondary)
+        EditorialActionRow(showTopRule: true) {
+          Button {
+            onCancel()
+          } label: {
+            BroadsheetButtonLabel(isSeasonClosing ? "Leave Queue" : "Cancel", role: .secondary)
+          }
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .accessibilityIdentifier("online.queueCancelButton")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("online.queueCancelButton")
       }
       .padding(22)
     }
@@ -166,7 +168,7 @@ public struct MatchmakingQueueSheet: View {
                 .stroke(theme.palette.doubleRule, lineWidth: 1.2)
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("online.queueComputer.\(option.difficulty.rawValue)")
           .accessibilityLabel(
             "Play \(option.difficulty.displayName) Clockwork Automaton, rating stakes \(stakesText)"

@@ -349,13 +349,75 @@ struct MatchFlowModelTests {
     #expect(model.activeWardrobeLook.glasses == "none")
     #expect(model.activeWardrobeLook.legs == "pistons")
 
-    // Custom per-element coloring clamps via TintGamut and persists across slots
+    // Custom per-element coloring requires Object Mastery (15 debates -> Hand-Inked Original);
+    // at 0 debates it auditions live in preview, and once mastered it clamps via TintGamut and persists!
+    model.selectSlotColor(0x00FF00, for: .head)
+    #expect(model.playerLook.tintRGB(for: .head) == nil)
+    #expect(model.activeWardrobeLook.tintRGB(for: .head) != nil)
+    #expect(model.isPreviewingLockedPassItems)
+    model.revertLockedWardrobePreview()
+
+    model.updateItemMastery([
+      "head:octopus": 15, "outfit:morning_coat": 15,
+      "stage:\(StageCatalog.standardBroadsheetId)": 10,
+    ])
     model.selectSlotColor(0x00FF00, for: .head)  // raw neon green -> clamped into TintGamut!
     let clampedHead = try #require(model.playerLook.tintRGB(for: .head))
     #expect(TintGamut.isAllowed(clampedHead))
     #expect(clampedHead != 0x00FF00)
     model.selectSlotColor(0x993440, for: .outfit)
     #expect(model.playerLook.tintRGB(for: .outfit) == 0x993440)
+
+    // Switching to another owned wearable in the same slot with 0 debates clears stale unmastered
+    // tint AND sets a visible wardrobeStatusNotice (never silent!) so playerLook never drifts into
+    // a server-rejected `unownedItem` state!
+    model.selectPart("opera_tux", for: .outfit)
+    #expect(model.playerLook.outfit == "opera_tux")
+    #expect(model.playerLook.tintRGB(for: .outfit) == nil)
+    #expect(model.wardrobeStatusNotice != nil)
+    model.selectPart("morning_coat", for: .outfit)
+    model.selectSlotColor(0x993440, for: .outfit)
+    #expect(model.playerLook.tintRGB(for: .outfit) == 0x993440)
+
+    // Switching stage theme away from a mastered theme with custom curtain ink to an unmastered
+    // owned theme clears stale unmastered curtainColor AND surfaces a visible notice.
+    var customCurtainStage = model.playerStageLook
+    customCurtainStage.curtainColor = 0x104A38
+    model.applyStagePreset(
+      StagePreset(
+        id: "curtain_test",
+        displayName: "Curtain Test",
+        shortLabel: "Curtain",
+        look: customCurtainStage,
+        unlock: .baseFree
+      )
+    )
+    #expect(model.playerStageLook.curtainColor == 0x104A38)
+    model.updateItemMastery([
+      "head:octopus": 15, "outfit:morning_coat": 15,
+    ])
+    #expect(model.savedUnmasteredInkCount == 1)
+    model.resetSavedUnmasteredInks()
+    #expect(model.savedUnmasteredInkCount == 0)
+    #expect(model.playerStageLook.curtainColor == nil)
+    // Re-apply with mastery then strip on unmastered theme swap to verify visible notice:
+    model.updateItemMastery([
+      "head:octopus": 15, "outfit:morning_coat": 15,
+      "stage:\(StageCatalog.standardBroadsheetId)": 10,
+    ])
+    model.applyStagePreset(
+      StagePreset(
+        id: "curtain_test_2",
+        displayName: "Curtain Test",
+        shortLabel: "Curtain",
+        look: customCurtainStage,
+        unlock: .baseFree
+      )
+    )
+    model.updateItemMastery(["head:octopus": 15, "outfit:morning_coat": 15])
+    model.selectStagePart(StageCatalog.standardBroadsheetId, for: .theme)
+    #expect(model.playerStageLook.curtainColor == nil)
+    #expect(model.wardrobeStatusNotice != nil)
 
     // Auditioning a Season 1 Dance emote previews live (.dancing pose) without overwriting saved dance
     model.selectEmote("charleston", for: .dance)
@@ -534,11 +596,11 @@ struct MatchFlowModelTests {
 
     #expect(
       titleWithTurns(outcome: .youWon, turnsPlayed: 8, yourHalfPoints: 164, oppHalfPoints: 36)
-        == "Projected Winner!"
+        == "Debate Winner!"
     )
     #expect(
       titleWithTurns(outcome: .opponentWon, turnsPlayed: 8, yourHalfPoints: 36, oppHalfPoints: 164)
-        == "Projected Defeat"
+        == "Debate Defeat"
     )
     #expect(
       titleWithTurns(outcome: .opponentWon, turnsPlayed: 15, yourHalfPoints: 0, oppHalfPoints: 200)
@@ -821,7 +883,7 @@ struct MatchFlowModelTests {
     ]
 
     for (name, p) in curtainPalettes {
-      let worstSurface = p.isDarkFabric ? p.fabricHighlight : p.fabricPleat
+      let worstSurface = p.isDarkFabric ? p.fabricHighlight : p.fabricDeep
       for (surfaceName, bg) in [("base", p.fabricBase), ("worstFold", worstSurface)] {
         #expect(
           contrastRatio(p.inkPrimary, on: bg) >= 7.0,
@@ -856,42 +918,32 @@ struct MatchFlowModelTests {
       ("gildedOpera", .gildedOpera),
     ]
     for (name, pw) in pinwheelFinishes {
-      #expect(
-        contrastRatio(pw.activeTitleInk, on: pw.activeWedgeFill) >= 7.0,
-        "\(name) activeTitleInk")
-      #expect(
-        contrastRatio(pw.activeTitleInk, on: pw.focusedWedgeFill) >= 7.0,
-        "\(name) focusedTitleInk")
+      for ideology in Ideology.allCases {
+        for isSelected in [false, true] {
+          let fill = pw.wedgeFill(for: ideology, isSelected: isSelected)
+          #expect(
+            contrastRatio(pw.activeTitleInk, on: fill) >= 7.0,
+            "\(name) activeTitleInk \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.metaInk, on: fill) >= 7.0,
+            "\(name) metaInk \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.baseMetaInk, on: fill) >= 7.0,
+            "\(name) baseMetaInk \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.winInk, on: fill) >= 7.0,
+            "\(name) winInk \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.loseInk, on: fill) >= 7.0,
+            "\(name) loseInk \(ideology) selected=\(isSelected)")
+        }
+      }
       #expect(
         contrastRatio(pw.lockedTitleInk, on: pw.shutterFill) >= 7.0,
         "\(name) lockedTitleInk")
       #expect(
-        contrastRatio(pw.metaInk, on: pw.activeWedgeFill) >= 7.0,
-        "\(name) metaInk")
-      #expect(
-        contrastRatio(pw.baseMetaInk, on: pw.activeWedgeFill) >= 7.0,
-        "\(name) baseMetaInk")
-      #expect(
-        contrastRatio(pw.partyMetaInk, on: pw.activeWedgeFill) >= 7.0,
-        "\(name) partyMetaInk")
-      #expect(
-        contrastRatio(pw.winInk, on: pw.activeWedgeFill) >= 7.0,
-        "\(name) winInk")
-      #expect(
-        contrastRatio(pw.loseInk, on: pw.activeWedgeFill) >= 7.0,
-        "\(name) loseInk")
-      #expect(
         contrastRatio(pw.castPillInk, on: pw.castPillBackground) >= 7.0,
         "\(name) castPill")
-      #expect(
-        contrastRatio(pw.jewelInk, on: pw.jewelYouFill) >= 7.0,
-        "\(name) jewelYou")
-      #expect(
-        contrastRatio(pw.jewelInk, on: pw.jewelPartyFill) >= 7.0,
-        "\(name) jewelParty")
-      #expect(
-        contrastRatio(pw.jewelInk, on: pw.jewelOppFill) >= 7.0,
-        "\(name) jewelOpp")
     }
 
     // Verify StageLook theme resolution honors signStyleId and custom curtainColor

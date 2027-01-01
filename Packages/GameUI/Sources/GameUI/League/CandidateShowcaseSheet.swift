@@ -178,16 +178,16 @@ public struct CandidateShowcaseSheet: View {
         .frame(height: isRegular ? 290 : 236)
         .clipShape(
           UnevenRoundedRectangle(
-            topLeadingRadius: GazettePanelChrome.cornerRadius,
+            topLeadingRadius: theme.metrics.gazetteCornerRadius,
             bottomLeadingRadius: 0,
             bottomTrailingRadius: 0,
-            topTrailingRadius: GazettePanelChrome.cornerRadius
+            topTrailingRadius: theme.metrics.gazetteCornerRadius
           )
         )
         .padding(.top, 4)
         .padding(.horizontal, 4)
         .overlay(alignment: .bottom) {
-          GazettePanelChrome.doubleRule(theme: theme)
+          BroadsheetDoubleRule()
             .padding(.horizontal, 4)
         }
 
@@ -260,35 +260,25 @@ public struct CandidateShowcaseSheet: View {
           .accessibilityIdentifier("showcase.stageGearRow")
 
           // Strict two-control dialog action row (leading Close, trailing Pose audition)
-          HStack(spacing: 10) {
+          EditorialActionRow {
             Button {
               onDismiss()
             } label: {
-              Text("CLOSE")
-                .font(.system(.subheadline, design: .serif, weight: .bold))
-                .tracking(0.7)
-                .foregroundStyle(theme.palette.inkPrimary)
-                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background { GazettePanelChrome.secondaryButtonBackground(theme: theme) }
+              BroadsheetButtonLabel("Close", role: .secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .accessibilityIdentifier("showcase.closeButton")
 
             Button {
               poseMode = poseMode.next
             } label: {
-              HStack(spacing: 6) {
-                Image(systemName: poseMode.symbolName)
-                  .font(.caption.weight(.bold))
-                Text(poseMode.buttonLabel.uppercased())
-                  .font(.system(.subheadline, design: .serif, weight: .bold))
-                  .tracking(0.7)
-              }
-              .foregroundStyle(theme.palette.inkOnDark)
-              .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-              .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
+              BroadsheetButtonLabel(
+                poseMode.buttonLabel,
+                role: .primary,
+                leadingIcon: poseMode.symbolName
+              )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .accessibilityIdentifier("showcase.poseButton")
             .accessibilityLabel("Switch candidate showcase pose to \(poseMode.buttonLabel)")
           }
@@ -320,9 +310,12 @@ public struct CandidateShowcaseSheet: View {
     .frame(maxWidth: .infinity)
     .padding(.vertical, 8)
     .padding(.horizontal, 6)
-    .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
+    .background(
+      theme.palette.vellumSheet,
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    )
     .overlay(
-      GazettePanelChrome.ledgerShape
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
         .stroke(
           theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.34 : 0.42),
           lineWidth: 1.0
@@ -343,9 +336,12 @@ public struct CandidateShowcaseSheet: View {
     }
     .padding(.horizontal, 7)
     .padding(.vertical, 4)
-    .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
+    .background(
+      theme.palette.vellumSheet,
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    )
     .overlay(
-      GazettePanelChrome.ledgerShape.stroke(
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius).stroke(
         theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.34 : 0.42),
         lineWidth: 1.0
       )
@@ -367,9 +363,12 @@ public struct CandidateShowcaseSheet: View {
     }
     .padding(.horizontal, 7)
     .padding(.vertical, 4)
-    .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
+    .background(
+      theme.palette.vellumSheet,
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    )
     .overlay(
-      GazettePanelChrome.ledgerShape.stroke(
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius).stroke(
         theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.34 : 0.42),
         lineWidth: 1.0
       )

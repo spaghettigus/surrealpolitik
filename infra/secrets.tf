@@ -55,3 +55,14 @@ resource "google_secret_manager_secret" "apple_root_ca_pems" {
 
   depends_on = [google_project_service.apis]
 }
+
+resource "google_secret_manager_secret" "moderation_pepper" {
+  secret_id = "surrealpolitik-moderation-pepper"
+  labels    = local.common_labels
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.apis]
+}

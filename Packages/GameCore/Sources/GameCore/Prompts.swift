@@ -18,61 +18,63 @@ public struct DebatePrompt: Codable, Hashable, Sendable, Identifiable {
 }
 
 public enum DebatePrompts {
-  public static let all: [DebatePrompt] = [
+  public static let all: [DebatePrompt] = base + expansion
+
+  private static let base: [DebatePrompt] = [
     // MARK: - Taxes & Currency (monetarySurrealism)
     DebatePrompt(
       id: "gold-standard-butter",
       category: .monetarySurrealism,
       headline: "Should we ditch gold and back the treasury with salted butter?",
-      detail: "Dairy barons cheer inflation-proof churns while central bankers faint."
+      detail: "Dairy barons cheer melting reserves while bankers weep into hot toast."
     ),
     DebatePrompt(
       id: "mustard-tariff",
       category: .monetarySurrealism,
       headline: "Will you slap a luxury excise tax on imported mustache wax?",
-      detail: "Domestic waxers demand protection while dandies threaten tax revolts."
+      detail: "Domestic grease-barons beg protection while dandies threaten riots."
     ),
     DebatePrompt(
       id: "calendar-reform",
       category: .monetarySurrealism,
-      headline: "Should parliament add a thirteenth tax month to plug the deficit?",
-      detail: "An extra November payday fills the treasury if voters do not riot."
+      headline: "Should parliament invent a 13th tax month to plug the deficit?",
+      detail: "An extra November payday fills the vault if taxpayers do not burn it."
     ),
     DebatePrompt(
       id: "banknote-perfume",
       category: .monetarySurrealism,
-      headline: "Will you print lavender banknotes to curb tax-dodging cash?",
-      detail: "Treasury agents swear perfumed bills expose hidden parlor mattresses."
+      headline: "Will you print lavender banknotes to sniff out tax-dodging cash?",
+      detail: "Treasury bloodhounds claim floral bills expose stuffed parlor beds."
     ),
     DebatePrompt(
       id: "debt-balloon-bond",
       category: .monetarySurrealism,
-      headline: "Should municipal debt float on zeppelins out of creditors' reach?",
-      detail: "Bondholders must climb rope ladders just to collect quarterly interest."
+      headline: "Should city debt float on zeppelins out of creditors' reach?",
+      detail: "Bondholders must scale swinging rope ladders just to collect interest."
     ),
     DebatePrompt(
       id: "triangular-coins",
       category: .monetarySurrealism,
       headline: "Will you mint razor-edged triangular coins to punish hoarding?",
-      detail: "Treasury hawks claim pocket-shredding change forces brisk spending."
+      detail: "Mint hawks swear pocket-shredding change forces terrified spending."
     ),
     DebatePrompt(
       id: "accordion-interest-rates",
       category: .monetarySurrealism,
-      headline: "Should central bank rates expand and shrink by brass accordion?",
-      detail: "Bankers want credit squeezed to a waltz while borrowers gasp for air."
+      headline: "Should central bank rates squeeze and swell by brass accordion?",
+      detail: "Bankers rig credit to a brutal waltz while borrowers gasp for oxygen."
     ),
     DebatePrompt(
       id: "velvet-tax-receipts",
       category: .monetarySurrealism,
-      headline: "Will you print tax receipts on edible licorice to simplify audits?",
-      detail: "Tycoons keep eating their deductions before inspectors reach the desk."
+      headline: "Will you print tax receipts on edible licorice for 'fast audits'?",
+      detail: "Tycoons chew straight through their own fraud before clerks arrive."
     ),
     DebatePrompt(
       id: "monogrammed-nickel",
       category: .monetarySurrealism,
-      headline: "Should every nickel carry a winking mayor to discourage thrift?",
-      detail: "Mint bosses claim blinking coins shame misers into spending more."
+      headline: "Should every nickel feature a winking mayor to mock thrift?",
+      detail: "City Hall claims smug blinking coins shame misers into spending."
     ),
 
     // MARK: - Labor & Infrastructure (impossibleTransit)
@@ -303,112 +305,112 @@ public enum DebatePrompts {
     DebatePrompt(
       id: "coal-smog-tax",
       category: .landAndIndustry,
-      headline: "Will you bill iron foundries for every black cloud over the docks?",
-      detail: "Smokestack soot ruins tenement washdays while mill shares hit highs."
+      headline: "Will you bill foundries for making harbor fog chewably thick?",
+      detail: "Soot barons sell 'artisanal cough mist' while washdays turn charcoal."
     ),
     DebatePrompt(
       id: "royal-park-copper",
       category: .landAndIndustry,
-      headline: "Should copper prospectors tunnel beneath the Grand Elm Promenade?",
-      detail: "Mining trusts dangle treasury gold to sink shafts under picnic lawns."
+      headline: "Should copper barons strip-mine beneath the Grand Elm Lawn?",
+      detail: "Mining trusts promise brass fountains right over sunken croquet pits."
     ),
     DebatePrompt(
       id: "child-hat-press",
       category: .landAndIndustry,
-      headline: "Will you raid felt-hat mills running midnight shifts for youths?",
-      detail: "Haberdashery bosses warn age bans will double the price of derbies."
+      headline: "Will you raid top-hat mills paying apprentices in 'character'?",
+      detail: "Haberdashers swear 3 AM steam-pressing builds iron posture and moral grit."
     ),
     DebatePrompt(
       id: "river-dye-dump",
       category: .landAndIndustry,
-      headline: "Should textile mills pay fines for dyeing the river magenta?",
-      detail: "Harbor fish now glow fuchsia while dyehouses claim boom-year growth."
+      headline: "Should textile mills pay fines for turning the river neon pink?",
+      detail: "Harbor carp glow bright enough to read stock tickers at midnight."
     ),
     DebatePrompt(
       id: "rail-land-grab",
       category: .landAndIndustry,
-      headline: "Will you seize private orchards for a gilded express railway?",
-      detail: "Rail barons demand eminent domain straight through small farms."
+      headline: "Will you bulldoze heirloom orchards for a gilded champagne train?",
+      detail: "Rail barons demand eminent domain so tycoons save four minutes to tea."
     ),
     DebatePrompt(
       id: "timber-clearcut",
       category: .landAndIndustry,
-      headline: "Should lumber syndicates clear-cut the watershed for parlor oak?",
-      detail: "Logging chiefs promise cheap parquet while hill towns fear mudslides."
+      headline: "Should lumber kings shave the watershed bare for parlor oak?",
+      detail: "Hill towns brace for mudslides while barons wax new bowling alleys."
     ),
     DebatePrompt(
       id: "factory-boiler-valve",
       category: .landAndIndustry,
-      headline: "Will you mandate surprise safety inspections on factory boilers?",
-      detail: "Boiler explosions rattle the wharf while owners call inspectors meddling."
+      headline: "Will you outlaw mills welding boiler safety valves shut?",
+      detail: "Exploding vats launch apprentices onto neighboring roofs every Friday."
     ),
     DebatePrompt(
       id: "oil-derrick-plaza",
       category: .landAndIndustry,
-      headline: "Should wildcatters drill a brass oil derrick in Opera Plaza?",
-      detail: "Geologists swear crude lies beneath the fountain and symphony hall."
+      headline: "Should wildcatters sink a screaming oil rig in Opera Plaza?",
+      detail: "Drillers swear crude lurks under the fountain and drowns out tenors."
     ),
     DebatePrompt(
       id: "mineral-monopoly",
       category: .landAndIndustry,
-      headline: "Will you break up the steel cartel fixing girders and bridge rivets?",
-      detail: "One trust controls every foundry from the dockyard to the spire."
+      headline: "Will you smash the steel cartel rigging every bridge rivet?",
+      detail: "One monocled trust prices bolts so high the harbor span runs on luck."
     ),
 
     // MARK: - Health & Welfare
     DebatePrompt(
       id: "snake-oil-hospitals",
       category: .healthAndWelfare,
-      headline: "Will you replace glowing elixir peddlers with free ward clinics?",
-      detail: "Patients buy radium syrup because private infirmaries charge a fortune."
+      headline: "Will you shutter glowing-radium quacks for free ward clinics?",
+      detail: "Dockers chug radioactive syrup because private infirmaries charge lungs."
     ),
     DebatePrompt(
       id: "apprentice-debt-wipe",
       category: .healthAndWelfare,
-      headline: "Should parliament wipe out predatory guild-school loan ledgers?",
-      detail: "Young draftsmen spend a decade paying compound interest to lenders."
+      headline: "Should parliament torch predatory guild-academy loan ledgers?",
+      detail: "Young draftsmen owe compound interest on chalk dust until age ninety."
     ),
     DebatePrompt(
       id: "estate-tax-pensions",
       category: .healthAndWelfare,
-      headline: "Will you tax mansion heirlooms to guarantee dockworker pensions?",
-      detail: "Retired stevedores face poorhouses while grand estates pass untaxed."
+      headline: "Will you tax heirloom yachts to fund retired dockers' bread?",
+      detail: "Old stevedores wear cardboard shoes while earls inherit forty monocles."
     ),
     DebatePrompt(
       id: "milk-adulteration",
       category: .healthAndWelfare,
-      headline: "Should city chemists jail dairies that water milk with chalk?",
-      detail: "Tenement nurseries demand pure milk inspections at every creamery."
+      headline: "Should chemists jail dairies stretching milk with chalk dust?",
+      detail: "Nursery bottles harden into plaster busts while dairies brag 'extra body'."
     ),
     DebatePrompt(
       id: "orphan-workhouse",
       category: .healthAndWelfare,
-      headline: "Will you close harsh workhouses in favor of public family stipends?",
-      detail: "Reformers call workhouses cruel while hawks fear idle parlors."
+      headline: "Will you bulldoze gruel workhouses for real family stipends?",
+      detail: "Trustees insist watery turnip soup and pamphlet-folding build civic grit."
     ),
     DebatePrompt(
       id: "rent-strike-freeze",
       category: .healthAndWelfare,
-      headline: "Should parliament cap tenement rents during winter coal shortages?",
-      detail: "Landlords double leases as frost creeps up the brick stairwells."
+      headline: "Should parliament freeze rents while landlords meter steam heat?",
+      detail: "Slumlords double winter leases and bill 'scenic indoor frost' extra."
     ),
     DebatePrompt(
       id: "asylum-reform",
       category: .healthAndWelfare,
-      headline: "Will you replace locked charity wards with funded neighborhood care?",
-      detail: "Doctors beg for modern clinics instead of Dickensian stone halls."
+      headline: "Will you empty locked 'fainting sanitariums' into real clinics?",
+      detail: "Hecklers who boo the Mayor get prescribed cold hoses and velvet straps."
     ),
     DebatePrompt(
       id: "soup-kitchen-voucher",
       category: .healthAndWelfare,
-      headline: "Should the treasury fund hot school lunches in every tenement ward?",
-      detail: "Teachers report hungry pupils nodding off over arithmetic slates."
+      headline: "Should the treasury fund hot school lunches or preach 'grit'?",
+      detail: "Pupils faint over fractions while hawks praise character-building hunger."
     ),
     DebatePrompt(
       id: "factory-injury-fund",
       category: .healthAndWelfare,
-      headline: "Will you force employers to pay into a disabled workers' pension?",
-      detail: "Injured machinists currently receive a brass pocket watch and a dismissal."
+      headline: "Will you force bosses to pension workers mangled by gears?",
+      detail: "Maimed machinists currently get a dented watch and a bill for grease."
     ),
   ]
 

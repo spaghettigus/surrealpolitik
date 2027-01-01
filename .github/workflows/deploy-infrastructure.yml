@@ -19,11 +19,12 @@ on:
         type: string
         required: false
       deploy_stage:
-        description: "Deployment stage: full (normal), bootstrap (registry/SQL/secrets only), or migrate_job (add migrate job before first server boot)"
+        description: "Deployment stage: full (roll out service), prepare_release (advance jobs & run migrate on a live project without touching service), bootstrap (registry/SQL/secrets only), or migrate_job (initial migrate before first server boot)"
         type: choice
         default: full
         options:
           - full
+          - prepare_release
           - bootstrap
           - migrate_job
       image:
@@ -56,8 +57,9 @@ jobs:
       TF_VAR_environment: ${{ inputs.environment }}
       TF_VAR_region: ${{ vars.GCP_REGION || 'us-central1' }}
       TF_VAR_enable_cloud_run: ${{ inputs.deploy_stage != 'bootstrap' }}
-      TF_VAR_enable_cloud_run_service: ${{ inputs.deploy_stage == 'full' }}
-      TF_VAR_image: ${{ inputs.deploy_stage == 'bootstrap' && 'unused' || (inputs.image || vars.SERVER_IMAGE) }}
+      TF_VAR_enable_cloud_run_service: ${{ inputs.deploy_stage == 'full' || inputs.deploy_stage == 'prepare_release' }}
+      TF_VAR_image: ${{ inputs.deploy_stage == 'bootstrap' && 'unused' || (inputs.deploy_stage == 'prepare_release' && vars.SERVER_IMAGE || (inputs.image || vars.SERVER_IMAGE)) }}
+      TF_VAR_jobs_image: ${{ inputs.deploy_stage == 'prepare_release' && (inputs.image || vars.SERVER_IMAGE) || '' }}
       TF_VAR_apple_team_id: ${{ secrets.APPLE_TEAM_ID }}
       TF_VAR_apple_key_id: ${{ secrets.APPLE_KEY_ID }}
       TF_VAR_apple_token_key_version: ${{ vars.APPLE_TOKEN_KEY_VERSION || '1' }}
@@ -70,7 +72,13 @@ jobs:
       TF_VAR_allow_sandbox_iap: ${{ vars.ALLOW_SANDBOX_IAP || 'true' }}
       TF_VAR_apple_root_ca_pems_enabled: ${{ vars.APPLE_ROOT_CA_PEMS_ENABLED || 'false' }}
       TF_VAR_apple_root_ca_pems_secret_version: ${{ vars.APPLE_ROOT_CA_PEMS_SECRET_VERSION || '1' }}
+      TF_VAR_moderation_pepper_enabled: ${{ vars.MODERATION_PEPPER_ENABLED || 'true' }}
+      TF_VAR_moderation_pepper_secret_version: ${{ vars.MODERATION_PEPPER_SECRET_VERSION || '1' }}
       TF_VAR_min_instances: ${{ vars.MIN_INSTANCES || '0' }}
+      TF_VAR_service_deletion_protection: ${{ vars.SERVICE_DELETION_PROTECTION || (inputs.environment == 'production' && 'true' || 'false') }}
+      TF_VAR_share_base_url: ${{ vars.SHARE_BASE_URL || 'https://api.surrealpolitik.surrealdente.com' }}
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+      TF_VAR_enable_load_balancer: ${{ vars.ENABLE_LOAD_BALANCER || 'false' }}
       TF_VAR_db_deletion_protection: ${{ vars.DB_DELETION_PROTECTION || (inputs.environment == 'production' && 'true' || 'false') }}
       TF_VAR_db_point_in_time_recovery_enabled: ${{ vars.DB_PITR_ENABLED || (inputs.environment == 'production' && 'true' || 'false') }}
 
@@ -230,7 +238,35 @@ jobs:
             echo "Error: deploy_stage=${DEPLOY_STAGE} would delete ${DELETE_COUNT} existing resource(s). Refusing to apply." >&2
             exit 1
           fi
+          # Enforce expand-only migrations BEFORE updating the Cloud Run serving revision without
+          # mutating Terraform-managed resources between `plan` and `apply tfplan`.
+          if [ "${DEPLOY_STAGE}" = "full" ]; then
+            PLANNED_SERVER_IMAGE="$(jq -r '.resource_changes[]? | select(.address == "google_cloud_run_v2_service.server[0]") | .change.after.template[0].containers[0].image // empty' <<< "${PLAN_JSON}")"
+            CURRENT_SERVER_IMAGE="$(jq -r '.resource_changes[]? | select(.address == "google_cloud_run_v2_service.server[0]") | .change.before.template[0].containers[0].image // empty' <<< "${PLAN_JSON}")"
+            REGION_OUT="$(jq -r '.planned_values.root_module.resources[]? | select(.address == "google_cloud_run_v2_job.migrate[0]") | .values.location // empty' <<< "${PLAN_JSON}")"
+            if [ -n "${PLANNED_SERVER_IMAGE}" ] && [ "${PLANNED_SERVER_IMAGE}" != "${CURRENT_SERVER_IMAGE}" ]; then
+              if [ -z "${REGION_OUT}" ]; then
+                echo "Error: cannot determine migrate job region from saved plan." >&2
+                exit 1
+              fi
+              DEPLOYED_MIGRATE_IMAGE="$(gcloud run jobs describe surrealpolitik-migrate --region="${REGION_OUT}" --format='value(spec.template.spec.template.spec.containers[0].image)')"
+              if [ "${DEPLOYED_MIGRATE_IMAGE}" != "${PLANNED_SERVER_IMAGE}" ]; then
+                echo "Error: surrealpolitik-migrate is at '${DEPLOYED_MIGRATE_IMAGE}', not '${PLANNED_SERVER_IMAGE}'." >&2
+                echo "Run deploy_stage=prepare_release (or migrate_job on first install) first so Terraform updates and executes migrations before serving." >&2
+                exit 1
+              fi
+            fi
+          fi
           # The saved plan already holds every input value; current job variables must not compete with it.
           unset "${!TF_VAR_@}"
           terraform apply -input=false -no-color tfplan
+          if [ "${DEPLOY_STAGE}" = "migrate_job" ] || [ "${DEPLOY_STAGE}" = "prepare_release" ]; then
+            REGION_OUT="$(jq -r '.planned_values.root_module.resources[]? | select(.address == "google_cloud_run_v2_job.migrate[0]") | .values.location // empty' <<< "${PLAN_JSON}")"
+            if [ -z "${REGION_OUT}" ]; then
+              echo "Error: ${DEPLOY_STAGE} plan missing job location." >&2
+              exit 1
+            fi
+            echo "Executing surrealpolitik-migrate in ${REGION_OUT}..."
+            gcloud run jobs execute surrealpolitik-migrate --region="${REGION_OUT}" --wait
+          fi
           gcloud storage rm "${PLAN_PREFIX}/tfplan" "${PLAN_PREFIX}/plan-meta.json"

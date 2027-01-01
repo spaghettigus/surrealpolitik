@@ -84,7 +84,7 @@ public nonisolated struct BellPitchResolution: Equatable, Sendable {
 }
 
 /// Pure pitch-mapping helper for selecting the closest bell sample and varispeed rate,
-/// plus rpglms-style selection degrees and correct/incorrect/deadlock chime phrases.
+/// plus harmonic selection degrees and correct/incorrect/deadlock chime phrases.
 public nonisolated enum BellPitchMapping: Sendable {
   public static func resolve(
     degree: Int,

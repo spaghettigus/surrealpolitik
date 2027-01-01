@@ -498,17 +498,20 @@ public struct ClientPassStatus: Equatable, Hashable, Sendable {
   public let selectedActivePassId: String
   public let purchasesEnabled: Bool
   public let entitlements: [String: PassEntitlement]
+  public let itemMastery: [String: Int]
 
   public init(
     activeSeasonId: String = PassCatalog.activeSeasonId,
     selectedActivePassId: String = PassCatalog.activeSeasonId,
     purchasesEnabled: Bool = false,
-    entitlements: [String: PassEntitlement] = [:]
+    entitlements: [String: PassEntitlement] = [:],
+    itemMastery: [String: Int] = [:]
   ) {
     self.activeSeasonId = activeSeasonId
     self.selectedActivePassId = selectedActivePassId
     self.purchasesEnabled = purchasesEnabled
     self.entitlements = entitlements
+    self.itemMastery = itemMastery
   }
 }
 
@@ -709,6 +712,9 @@ extension ClientHTTPErrorCode {
     case .partySwitchDenied: self = .partySwitchDenied
     case .filingFreezeActive: self = .filingFreezeActive
     case .frontrunnerEmbargo: self = .frontrunnerEmbargo
+    case .accountSuspended: self = .accountSuspended
+    case .basesCooldown: self = .basesCooldown
+    case .passClaimNotEligible: self = .passClaimNotEligible
     case .unknown(let raw): self = .unknown(raw)
     }
   }
@@ -724,7 +730,8 @@ extension ClientPassStatus {
       activeSeasonId: wire.activeSeasonId,
       selectedActivePassId: wire.selectedActivePassId,
       purchasesEnabled: wire.purchasesEnabled,
-      entitlements: map
+      entitlements: map,
+      itemMastery: wire.itemMastery ?? [:]
     )
   }
 }

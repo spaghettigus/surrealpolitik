@@ -12,7 +12,8 @@ enum StatsAndModerationRoutes {
     reportRateLimiter: AuthRateLimiter<C>,
     rematchCoordinator: RematchCoordinatorActor<C>? = nil
   ) where C.Duration == Duration {
-    let protected = app.grouped("v1").grouped(sessions, AuthenticatedUserGuardMiddleware())
+    let protected = app.grouped("v1").grouped(
+      AccountSuspendedErrorMiddleware(), sessions, AuthenticatedUserGuardMiddleware())
 
     protected.get("stats", "me") { request async throws -> Response in
       let user = try request.auth.require(AuthenticatedUser.self)

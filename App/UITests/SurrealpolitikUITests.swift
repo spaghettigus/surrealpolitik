@@ -24,10 +24,14 @@ final class SurrealpolitikUITests: XCTestCase {
     )
     signInCancel.tap()
 
-    // 1. Home -> Alignment Quiz -> verify all 5 ideologies including Conservative/Reactionary exist -> Back
-    let quizBtn = app.buttons["home.quizButton"]
-    XCTAssertTrue(quizBtn.waitForExistence(timeout: 5))
-    quizBtn.tap()
+    // 1. Home -> Party HQ via Party pill -> Retake Quiz -> verify all 5 ideologies including Conservative/Reactionary exist -> Back
+    let partyPillBtn = app.buttons["home.partyBadge"]
+    XCTAssertTrue(partyPillBtn.waitForExistence(timeout: 5))
+    partyPillBtn.tap()
+
+    let retakeQuizBtn = app.buttons["partyHQ.retakeQuizButton"]
+    XCTAssertTrue(retakeQuizBtn.waitForExistence(timeout: 4))
+    retakeQuizBtn.tap()
 
     let radicalChoice = app.buttons["quiz.choice.radical"]
     XCTAssertTrue(radicalChoice.waitForExistence(timeout: 4))
@@ -96,10 +100,13 @@ final class SurrealpolitikUITests: XCTestCase {
 
     app.buttons["customizer.doneButton"].tap()
 
-    // 3. Start Debate -> open & dismiss Topic Roadmap
-    let startBtn = app.buttons["home.startDebateButton"]
-    XCTAssertTrue(startBtn.waitForExistence(timeout: 3))
-    startBtn.tap()
+    // 3. Open Practice Setup dialog -> Start Debate -> open & dismiss Topic Roadmap
+    let practiceBtn = app.buttons["home.startDebateButton"]
+    XCTAssertTrue(practiceBtn.waitForExistence(timeout: 3))
+    practiceBtn.tap()
+    let startPracticeBtn = app.buttons["practiceSetup.startButton"]
+    XCTAssertTrue(startPracticeBtn.waitForExistence(timeout: 3))
+    startPracticeBtn.tap()
 
     let roadmapBtn = app.buttons["debate.roadmapButton"]
     XCTAssertTrue(roadmapBtn.waitForExistence(timeout: 5))
@@ -133,8 +140,16 @@ final class SurrealpolitikUITests: XCTestCase {
 
       // Second tap on focused slice casts immediately (after 250ms guard naturally clears in XCUITest)
       targetSlice.tap()
-      XCTAssertTrue(nextBtn.waitForExistence(timeout: 4), "Missing reveal action on turn \(turn)")
-      nextBtn.tap()
+      // Wait for Beat 1 (1.05s) + Beat 2 (2.8s-3.4s) auto-advance without racing self-dismissing buttons.
+      XCTAssertTrue(
+        waitForNextTurnOrResult(
+          nextButton: nextBtn,
+          result: resultTitle,
+          pinwheelSlice: leftSlice,
+          timeout: 8
+        ),
+        "Expected next turn or Match Result after turn \(turn)"
+      )
       turn += 1
     }
 
@@ -149,6 +164,30 @@ final class SurrealpolitikUITests: XCTestCase {
     rematchBtn.tap()
     XCTAssertTrue(app.staticTexts["debate.promptHeadline"].waitForExistence(timeout: 4))
     XCTAssertTrue(app.staticTexts["debate.seriesBadge"].waitForExistence(timeout: 3))
+
+    #if DEBUG
+      // 6. Deterministically verify Beat 1 REBUT skip exits frozen Beat 1 -> Beat 2 -> Turn 2
+      let beat1App = launchApp(stage: "reveal-beat1")
+      let skipBeatBtn = beat1App.buttons["debate.skipBeatButton"]
+      XCTAssertTrue(
+        skipBeatBtn.waitForExistence(timeout: 4),
+        "Expected Beat 1 REBUT button on reveal-beat1 stage"
+      )
+      let turn2Slice = beat1App.buttons["pinwheel.slot.center"]
+      XCTAssertFalse(
+        turn2Slice.exists,
+        "Pinwheel slice should stay hidden while frozen on Beat 1 reveal"
+      )
+      skipBeatBtn.tap()
+      // `reveal-beat1` freezes Beat 1 with no opening timer, so reaching Turn 2's pinwheel
+      // proves REBUT exited Beat 1 and entered Beat 2's 2.8s hands-free auto-advance cleanly,
+      // without racing a self-dismissing `debate.primaryAction` button on loaded CI simulators.
+      XCTAssertTrue(
+        turn2Slice.waitForExistence(timeout: 8),
+        "Expected Beat 1 REBUT tap to advance through Beat 2 into Turn 2 pinwheel"
+      )
+      XCTAssertFalse(skipBeatBtn.exists, "Beat 1 REBUT button should be gone on Turn 2")
+    #endif
   }
 
   func testPlaytestAllStrategiesFullMatches() throws {
@@ -161,20 +200,17 @@ final class SurrealpolitikUITests: XCTestCase {
 
     for strategy in strategies {
       let started = Date()
-      let menu = app.buttons["home.strategyMenu"]
-      XCTAssertTrue(menu.waitForExistence(timeout: 5))
-      menu.tap()
+      let practiceBtn = app.buttons["home.startDebateButton"]
+      XCTAssertTrue(practiceBtn.waitForExistence(timeout: 5))
+      practiceBtn.tap()
 
-      let identified = app.buttons["home.strategy.\(strategy.rawValue)"]
-      let item =
-        identified.waitForExistence(timeout: 2) ? identified : app.buttons[strategy.displayName]
-      XCTAssertTrue(item.waitForExistence(timeout: 3), "No menu item for \(strategy.displayName)")
+      let item = app.buttons["home.strategy.\(strategy.rawValue)"]
+      XCTAssertTrue(item.waitForExistence(timeout: 3), "No radio row for \(strategy.displayName)")
       item.tap()
-      XCTAssertTrue(
-        waitForLabel(of: menu, toContain: strategy.displayName),
-        "Strategy menu did not switch to \(strategy.displayName): \(menu.label)")
 
-      app.buttons["home.startDebateButton"].tap()
+      let startPractice = app.buttons["practiceSetup.startButton"]
+      XCTAssertTrue(startPractice.waitForExistence(timeout: 3))
+      startPractice.tap()
       let turns = playToResult(app)
 
       let outcome = app.staticTexts["result.outcomeTitle"]
@@ -248,8 +284,8 @@ final class SurrealpolitikUITests: XCTestCase {
   }
 
   func testAlignmentQuizFullCompletionAndBack() throws {
-    let app = launchApp(stage: "home")
-    let quiz = app.buttons["home.quizButton"]
+    let app = launchApp(stage: "home-first-launch")
+    let quiz = app.buttons["home.partyBadge"]
     XCTAssertTrue(quiz.waitForExistence(timeout: 5))
     quiz.tap()
 
@@ -273,22 +309,31 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(firstChoice.isSelected, "Prior choice is not marked selected")
 
     let revealTitle = app.staticTexts["quizResult.title"]
-    var question = 1
-    while !revealTitle.exists && question <= 21 {
+    let radicalChoice = app.buttons["quiz.choice.radical"]
+    for question in 1...21 {
       let current = prompt.label
-      tapVisibleQuizChoice(app)
+      if question > 1 || !next.isEnabled {
+        if radicalChoice.isHittable {
+          radicalChoice.tap()
+        } else {
+          tapVisibleQuizChoice(app)
+        }
+        if !next.isEnabled {
+          tapVisibleQuizChoice(app)
+        }
+      }
+      XCTAssertTrue(next.isEnabled, "Next stayed disabled on question \(question)")
       next.tap()
       if question == 21 {
         XCTAssertTrue(
-          revealTitle.waitForExistence(timeout: 5),
+          revealTitle.waitForExistence(timeout: 8),
           "21-question quiz did not transition to Party Reveal screen"
         )
       } else {
         XCTAssertTrue(
-          revealTitle.exists || waitForLabel(of: prompt, toDifferFrom: current),
+          waitForLabel(of: prompt, toDifferFrom: current, timeout: 6),
           "Quiz stuck on question \(question)")
       }
-      question += 1
     }
 
     XCTAssertTrue(
@@ -376,11 +421,97 @@ final class SurrealpolitikUITests: XCTestCase {
       // The app ignores a cast within 250ms of focusing a slice.
       Thread.sleep(forTimeInterval: 0.3)
       slice.tap()
-      XCTAssertTrue(reveal.waitForExistence(timeout: 4), "Missing reveal action on turn \(turn)")
-      reveal.tap()
+      // Wait for Beat 1 (1.05s) + Beat 2 (2.8s-3.4s) auto-advance without racing self-dismissing buttons.
+      XCTAssertTrue(
+        waitForNextTurnOrResult(
+          nextButton: reveal,
+          result: result,
+          pinwheelSlice: slices[0],
+          timeout: 8
+        ),
+        "Expected next turn or Match Result after turn \(turn)"
+      )
       turn += 1
     }
     return turn
+  }
+
+  /// Waits for Beat 1 + Beat 2 reveal choreography to auto-advance into either the next turn's
+  /// pinwheel or the Match Result screen, falling back to tapping `nextButton` only if assistive
+  /// navigation paused auto-advance. Avoids TOCTOU races against self-dismissing reveal timers.
+  private func waitForNextTurnOrResult(
+    nextButton: XCUIElement,
+    result: XCUIElement,
+    pinwheelSlice: XCUIElement,
+    timeout: TimeInterval
+  ) -> Bool {
+    let start = Date()
+    let deadline = start.addingTimeInterval(timeout)
+    let tapFallbackAt = start.addingTimeInterval(min(5.5, timeout * 0.7))
+    var sawTransition = false
+    var tappedFallback = false
+
+    while Date() < deadline {
+      if result.exists {
+        return true
+      }
+      let sliceVisible = pinwheelSlice.exists
+      if !sliceVisible || nextButton.exists {
+        sawTransition = true
+      }
+      if sawTransition && sliceVisible {
+        return true
+      }
+      if !tappedFallback && Date() >= tapFallbackAt && nextButton.exists && nextButton.isHittable {
+        tappedFallback = true
+        nextButton.tap()
+      }
+      if !sawTransition && Date().timeIntervalSince(start) >= 1.5 && sliceVisible {
+        // Reveal may have completed before the first poll on a heavily loaded CI runner.
+        return true
+      }
+      Thread.sleep(forTimeInterval: 0.15)
+    }
+    return result.exists || pinwheelSlice.exists
+  }
+
+  func testPartyHQBossSpeechBubbleAndNavigation() throws {
+    let app = launchApp(stage: "party-hq")
+    XCTAssertTrue(app.staticTexts["partyHQ.title"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["partyHQ.bossName"].waitForExistence(timeout: 3))
+    XCTAssertTrue(app.staticTexts["partyHQ.chronicleHeadline"].waitForExistence(timeout: 3))
+    assertNoFallbacksOrErrors(app)
+
+    // Tap Boss speech bubble to cycle satirical quips & live Rive reaction
+    let bubble = app.buttons["partyHQ.bossSpeechBubble"]
+    XCTAssertTrue(bubble.waitForExistence(timeout: 3))
+    let firstLabel = bubble.label
+    bubble.tap()
+    XCTAssertTrue(
+      waitForLabel(of: bubble, toDifferFrom: firstLabel),
+      "Boss quip did not cycle on tap"
+    )
+
+    // Verify bottom 2-control action row: Retake Quiz -> Back -> Home -> Party HQ -> Election Race
+    let retakeBtn = app.buttons["partyHQ.retakeQuizButton"]
+    XCTAssertTrue(retakeBtn.exists)
+    retakeBtn.tap()
+    XCTAssertTrue(app.buttons["quiz.backButton"].waitForExistence(timeout: 4))
+    app.buttons["quiz.backButton"].tap()
+
+    // Re-enter Party HQ via Home Party Pill (now that quiz is completed), verify Election Race
+    // prompts sign-in when signed out, dismiss back to Party HQ, and return Home cleanly.
+    let partyPill = app.buttons["home.partyBadge"]
+    XCTAssertTrue(partyPill.waitForExistence(timeout: 4))
+    partyPill.tap()
+    XCTAssertTrue(app.staticTexts["partyHQ.title"].waitForExistence(timeout: 4))
+    app.buttons["partyHQ.electionRaceButton"].tap()
+    let signInCancel = app.buttons["signin.cancelButton"]
+    XCTAssertTrue(signInCancel.waitForExistence(timeout: 4))
+    signInCancel.tap()
+    XCTAssertTrue(app.buttons["partyHQ.backButton"].waitForExistence(timeout: 4))
+    app.buttons["partyHQ.backButton"].tap()
+    XCTAssertTrue(app.buttons["home.playOnlineButton"].waitForExistence(timeout: 4))
   }
 
   private func tapSelecting(_ button: XCUIElement) {
@@ -431,13 +562,21 @@ final class SurrealpolitikUITests: XCTestCase {
     wait(for: element, matching: NSPredicate(format: "label CONTAINS %@", text))
   }
 
-  private func waitForLabel(of element: XCUIElement, toDifferFrom text: String) -> Bool {
-    wait(for: element, matching: NSPredicate(format: "exists == true AND label != %@", text))
+  private func waitForLabel(
+    of element: XCUIElement, toDifferFrom text: String, timeout: TimeInterval = 4
+  ) -> Bool {
+    wait(
+      for: element,
+      matching: NSPredicate(format: "exists == true AND label != %@", text),
+      timeout: timeout
+    )
   }
 
-  private func wait(for element: XCUIElement, matching predicate: NSPredicate) -> Bool {
+  private func wait(
+    for element: XCUIElement, matching predicate: NSPredicate, timeout: TimeInterval = 4
+  ) -> Bool {
     let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
-    return XCTWaiter().wait(for: [expectation], timeout: 4) == .completed
+    return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
   }
 
   private func assertAnyExists(

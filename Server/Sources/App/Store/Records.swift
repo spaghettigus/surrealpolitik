@@ -28,21 +28,6 @@ public enum PersistedElectionContext: Int, Codable, Hashable, Sendable {
       return origin == .friendMatch ? .friendMatch : .generalElection
     }
   }
-
-  public func coreKind(origin: MatchOrigin) -> MatchElectionKind {
-    switch origin {
-    case .computerFallback:
-      return .computerFallback
-    case .friendMatch:
-      return .friendMatch
-    case .publicQueue:
-      switch self {
-      case .generalElection: return .generalElection
-      case .partyPrimary: return .partyPrimary
-      case .computerFallback, .friendSalonExhibition: return .computerFallback
-      }
-    }
-  }
 }
 
 public struct NewMatchPlayer: Sendable {
@@ -218,6 +203,9 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
   public var username: String?
   public var partyId: String?
   public var partyBases: CategoryBaseProfile?
+  public var partyVotesDelta: Int?
+  public var seasonPartyVotesTotal: Int?
+  public var seasonEffectiveVotes: Int?
 
   public init(
     seat: PlayerSeat, userId: UUID?, isActive: Bool, bases: CategoryBaseProfile?,
@@ -225,7 +213,10 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
     username: String? = nil, stageLook: StageLook? = nil,
     computerDifficulty: ComputerMatchDifficulty? = nil,
     partyId: String? = nil,
-    partyBases: CategoryBaseProfile? = nil
+    partyBases: CategoryBaseProfile? = nil,
+    partyVotesDelta: Int? = nil,
+    seasonPartyVotesTotal: Int? = nil,
+    seasonEffectiveVotes: Int? = nil
   ) {
     self.seat = seat
     self.userId = userId
@@ -240,6 +231,9 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
     self.username = username
     self.partyId = partyId
     self.partyBases = partyBases
+    self.partyVotesDelta = partyVotesDelta
+    self.seasonPartyVotesTotal = seasonPartyVotesTotal
+    self.seasonEffectiveVotes = seasonEffectiveVotes
   }
 }
 
@@ -578,6 +572,62 @@ public struct AppleRevocationRecord: Sendable, Equatable {
   }
 }
 
+public struct DeadLetterRevocationRecord: Sendable, Equatable {
+  public let id: UUID
+  public let attempts: Int
+  public let deadLetteredAt: Date
+  public let reason: String?
+  public let createdAt: Date
+
+  public init(
+    id: UUID,
+    attempts: Int,
+    deadLetteredAt: Date,
+    reason: String?,
+    createdAt: Date
+  ) {
+    self.id = id
+    self.attempts = attempts
+    self.deadLetteredAt = deadLetteredAt
+    self.reason = reason
+    self.createdAt = createdAt
+  }
+}
+
+public struct ModerationReportRecord: Sendable, Equatable {
+  public let id: UUID
+  public let reporterUserId: UUID?
+  public let reportedUserId: UUID?
+  public let reportedUsernameSnapshot: String?
+  public let reportedSubjectHMACHex: String?
+  public let reason: String
+  public let details: String?
+  public let createdAt: Date
+  public let anonymizedAt: Date?
+
+  public init(
+    id: UUID,
+    reporterUserId: UUID?,
+    reportedUserId: UUID?,
+    reportedUsernameSnapshot: String?,
+    reportedSubjectHMACHex: String?,
+    reason: String,
+    details: String?,
+    createdAt: Date,
+    anonymizedAt: Date?
+  ) {
+    self.id = id
+    self.reporterUserId = reporterUserId
+    self.reportedUserId = reportedUserId
+    self.reportedUsernameSnapshot = reportedUsernameSnapshot
+    self.reportedSubjectHMACHex = reportedSubjectHMACHex
+    self.reason = reason
+    self.details = details
+    self.createdAt = createdAt
+    self.anonymizedAt = anonymizedAt
+  }
+}
+
 public struct UserPassRecord: Sendable, Equatable {
   public let seasonId: String
   public let ownsPass: Bool
@@ -585,6 +635,11 @@ public struct UserPassRecord: Sendable, Equatable {
   public let earnedPoints: Int
   public let purchasedAt: Date?
   public let completedAt: Date?
+  public let claimedFreeLevels: Set<Int>
+  public let claimedPaidLevels: Set<Int>
+  public let offerState: PassSeasonOfferState
+  public let specialOfferEndsAt: Date?
+  public let dailyBonusClaimedToday: Bool
 
   public init(
     seasonId: String,
@@ -592,7 +647,12 @@ public struct UserPassRecord: Sendable, Equatable {
     ownsCompletion: Bool,
     earnedPoints: Int,
     purchasedAt: Date? = nil,
-    completedAt: Date? = nil
+    completedAt: Date? = nil,
+    claimedFreeLevels: Set<Int> = [],
+    claimedPaidLevels: Set<Int> = [],
+    offerState: PassSeasonOfferState = .active,
+    specialOfferEndsAt: Date? = nil,
+    dailyBonusClaimedToday: Bool = false
   ) {
     self.seasonId = seasonId
     self.ownsPass = ownsPass
@@ -600,6 +660,11 @@ public struct UserPassRecord: Sendable, Equatable {
     self.earnedPoints = max(0, earnedPoints)
     self.purchasedAt = purchasedAt
     self.completedAt = completedAt
+    self.claimedFreeLevels = claimedFreeLevels
+    self.claimedPaidLevels = claimedPaidLevels
+    self.offerState = offerState
+    self.specialOfferEndsAt = specialOfferEndsAt
+    self.dailyBonusClaimedToday = dailyBonusClaimedToday
   }
 
   public var entitlement: PassEntitlement {
@@ -607,7 +672,12 @@ public struct UserPassRecord: Sendable, Equatable {
       seasonId: seasonId,
       ownsPass: ownsPass,
       ownsCompletion: ownsCompletion,
-      earnedPoints: earnedPoints
+      earnedPoints: earnedPoints,
+      claimedFreeLevels: claimedFreeLevels,
+      claimedPaidLevels: claimedPaidLevels,
+      offerState: offerState,
+      specialOfferEndsAt: specialOfferEndsAt,
+      dailyBonusClaimedToday: dailyBonusClaimedToday
     )
   }
 }
@@ -615,10 +685,16 @@ public struct UserPassRecord: Sendable, Equatable {
 public struct UserPassLibrary: Sendable, Equatable {
   public let selectedActivePassId: String?
   public let passes: [UserPassRecord]
+  public let itemMastery: [String: Int]
 
-  public init(selectedActivePassId: String? = nil, passes: [UserPassRecord] = []) {
+  public init(
+    selectedActivePassId: String? = nil,
+    passes: [UserPassRecord] = [],
+    itemMastery: [String: Int] = [:]
+  ) {
     self.selectedActivePassId = selectedActivePassId
     self.passes = passes
+    self.itemMastery = itemMastery
   }
 
   public var entitlementsBySeason: [String: PassEntitlement] {

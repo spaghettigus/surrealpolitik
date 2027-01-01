@@ -106,10 +106,12 @@ struct Track3DUIAndBroadsheetTests {
     "LocalMatchDriver plays v6 Horseshoe Poll scoring and rotates sitting-out categories across Double Down"
   )
   func localDriverV6ScoringAndCategoryRotation() throws {
+    let localDriver = LocalMatchDriver(seed: 2026)
     let model = MatchFlowModel(
       seed: 2026,
       profileStore: InMemoryCandidateProfileStore(),
-      soundPlayer: SilentSoundPlayer()
+      soundPlayer: SilentSoundPlayer(),
+      driver: localDriver
     )
     model.startMatch(playSound: false)
 
@@ -126,7 +128,6 @@ struct Track3DUIAndBroadsheetTests {
     let sittingOut1 = Set(TopicCategory.allCases).subtracting(game1Categories)
     #expect(game1Categories.count == 5)
     #expect(sittingOut1.count == 2)
-    let game1Prompts = Set(state1.schedule.allStandardPrompts.map(\.id))
 
     var steps = 0
     while model.screen != .result && steps < 25 {
@@ -138,6 +139,16 @@ struct Track3DUIAndBroadsheetTests {
     }
     #expect(model.screen == .result)
     #expect(model.canOfferRematch)
+    let game1PlayedPrompts = Set((model.visibleState?.history ?? []).compactMap { $0.prompt?.id })
+    #expect(!game1PlayedPrompts.isEmpty)
+
+    // Verify LocalMatchDriver directly records every played Game 1 prompt in usedPromptIds
+    // (mutation-proof even as the total prompt pool grows).
+    let nextSeries = try #require(localDriver.nextPracticeSeriesState())
+    #expect(
+      game1PlayedPrompts.isSubset(of: Set(nextSeries.usedPromptIds)),
+      "Rematch series must carry forward every played Game 1 prompt ID in usedPromptIds"
+    )
 
     model.requestRematch()
     #expect(model.screen == .debate)
@@ -145,9 +156,9 @@ struct Track3DUIAndBroadsheetTests {
     let game2Categories = Set(state2.schedule.blocks.map(\.category))
     let game2Prompts = Set(state2.schedule.allStandardPrompts.map(\.id))
 
-    // Both categories that sat out Game 1 MUST appear in Game 2, and 0 prompts repeat
+    // Both categories that sat out Game 1 MUST appear in Game 2, and 0 played prompts repeat
     #expect(sittingOut1.isSubset(of: game2Categories))
-    #expect(game1Prompts.isDisjoint(with: game2Prompts))
+    #expect(game1PlayedPrompts.isDisjoint(with: game2Prompts))
   }
 
   @Test("HalfPointFormatter formats v6 Poll percentages cleanly while preserving v5 and v4 formats")
@@ -235,17 +246,17 @@ struct Track3DUIAndBroadsheetTests {
       #expect(contrastRatio(p.inkOnDark, p.youOxblood) >= 7.0)
       #expect(contrastRatio(p.inkOnDark, p.partyBrass) >= 7.0)
       #expect(contrastRatio(p.inkOnDark, p.oppCobalt) >= 7.0)
-      // Pinwheel 4-role tokens across open wedges, shuttered wedges, focused wedge, and outer seals
-      #expect(contrastRatio(w.activeTitleInk, w.activeWedgeFill) >= 7.0)
-      #expect(contrastRatio(w.activeTitleInk, w.focusedWedgeFill) >= 7.0)
+      // Pinwheel 4-role tokens across all 5 Horseshoe wedge washes & shuttered wedges
+      for ideology in Ideology.allCases {
+        for isSelected in [false, true] {
+          let fill = w.wedgeFill(for: ideology, isSelected: isSelected)
+          #expect(contrastRatio(w.activeTitleInk, fill) >= 7.0)
+          #expect(contrastRatio(w.baseMetaInk, fill) >= 7.0)
+          #expect(contrastRatio(w.winInk, fill) >= 7.0)
+          #expect(contrastRatio(w.loseInk, fill) >= 7.0)
+        }
+      }
       #expect(contrastRatio(w.lockedTitleInk, w.shutterFill) >= 7.0)
-      #expect(contrastRatio(w.baseMetaInk, w.activeWedgeFill) >= 7.0)
-      #expect(contrastRatio(w.partyMetaInk, w.activeWedgeFill) >= 7.0)
-      #expect(contrastRatio(w.winInk, w.activeWedgeFill) >= 7.0)
-      #expect(contrastRatio(w.loseInk, w.activeWedgeFill) >= 7.0)
-      #expect(contrastRatio(w.jewelInk, w.jewelYouFill) >= 7.0)
-      #expect(contrastRatio(w.jewelInk, w.jewelPartyFill) >= 7.0)
-      #expect(contrastRatio(w.jewelInk, w.jewelOppFill) >= 7.0)
     }
   }
 
@@ -373,17 +384,12 @@ struct Track3DUIAndBroadsheetTests {
         let w = theme.pinwheel
         let look: Comment = "\(chrome) + \(wheel)"
 
-        // Rival anchor chip & non-partisan seat badges
-        #expect(contrastRatio(w.jewelInk, w.jewelOppFill) >= 7.0, look)
-        #expect(contrastRatio(w.jewelInk, w.jewelYouFill) >= 7.0, look)
-        #expect(contrastRatio(w.jewelInk, w.jewelPartyFill) >= 7.0, look)
-
         // All 5 lit & selected Horseshoe ideology wedge washes across every active ink (including inline Rival score ink)
         for ideology in Ideology.allCases {
           for isSelected in [false, true] {
             let fill = w.wedgeFill(for: ideology, isSelected: isSelected)
             for ink in [
-              w.activeTitleInk, w.metaInk, w.baseMetaInk, w.partyMetaInk, w.winInk, w.loseInk,
+              w.activeTitleInk, w.metaInk, w.baseMetaInk, w.winInk, w.loseInk,
               w.jewelOppFill,
             ] {
               #expect(contrastRatio(ink, fill) >= 7.0, look)

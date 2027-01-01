@@ -143,6 +143,19 @@ struct AppleTokenCipherTests {
   func fromEnvironmentKeyRotation() throws {
     let key1Data = Data((0..<32).map { UInt8($0 + 1) })
     let key2Data = Data((0..<32).map { UInt8($0 + 101) })
+    let pepper = "prod-moderation-pepper-32-bytes-minimum!!"
+
+    // Production fails closed if SURREALPOLITIK_MODERATION_PEPPER is missing.
+    #expect(throws: AppleTokenCipherError.missingModerationPepperInProduction) {
+      _ = try AppleTokenCipher.fromEnvironment(
+        for: .production,
+        get: { name in
+          switch name {
+          case "SURREALPOLITIK_APPLE_TOKEN_KEY": key1Data.base64EncodedString()
+          default: nil
+          }
+        })
+    }
 
     let v1Cipher = try AppleTokenCipher.fromEnvironment(
       for: .production,
@@ -150,6 +163,7 @@ struct AppleTokenCipherTests {
         switch name {
         case "SURREALPOLITIK_APPLE_TOKEN_KEY": key1Data.base64EncodedString()
         case "SURREALPOLITIK_APPLE_TOKEN_KEY_VERSION": "1"
+        case "SURREALPOLITIK_MODERATION_PEPPER": pepper
         default: nil
         }
       })
@@ -163,6 +177,7 @@ struct AppleTokenCipherTests {
         case "SURREALPOLITIK_APPLE_TOKEN_KEY": key2Data.base64EncodedString()
         case "SURREALPOLITIK_APPLE_TOKEN_KEY_VERSION": "2"
         case "SURREALPOLITIK_APPLE_TOKEN_PREVIOUS_KEYS": "1:\(key1Data.base64EncodedString())"
+        case "SURREALPOLITIK_MODERATION_PEPPER": pepper
         default: nil
         }
       })
@@ -170,6 +185,19 @@ struct AppleTokenCipherTests {
     #expect(
       try rotatedCipher.decrypt(encryptedV1.ciphertext, keyVersion: 1) == "historical-refresh-token"
     )
+    // Subject HMAC stays identical even if v1 key is later retired because it uses the dedicated pepper.
+    let v2OnlyCipher = try AppleTokenCipher.fromEnvironment(
+      for: .production,
+      get: { name in
+        switch name {
+        case "SURREALPOLITIK_APPLE_TOKEN_KEY": key2Data.base64EncodedString()
+        case "SURREALPOLITIK_APPLE_TOKEN_KEY_VERSION": "2"
+        case "SURREALPOLITIK_MODERATION_PEPPER": pepper
+        default: nil
+        }
+      })
+    #expect(
+      v1Cipher.subjectHMAC(for: "apple-sub-1") == v2OnlyCipher.subjectHMAC(for: "apple-sub-1"))
     let encryptedV2 = try rotatedCipher.encrypt("new-refresh-token")
     #expect(encryptedV2.keyVersion == 2)
     #expect(try rotatedCipher.decrypt(encryptedV2.ciphertext, keyVersion: 2) == "new-refresh-token")
@@ -307,6 +335,97 @@ struct AppleSignInServiceTests {
       request: AppleSignInRequest(
         nonce: challenge2.nonce, identityToken: token2, authorizationCode: "auth-code-2"))
     #expect(response2.account.userId == response.account.userId)
+  }
+
+  @Test(
+    "POST /v1/auth/apple/delete-suspended deletes a suspended account while preserving the ban, and /v1/apple/notifications guards invalid floods"
+  )
+  func suspendedAccountDeletionRouteAndAppleWebhookGuard() async throws {
+    let f = try makeFixture()
+    let sub = "apple-suspended-delete-sub"
+    let c1 = try await f.service.issueChallenge()
+    let idTok1 = try await f.rsaKey.signIdentityToken(
+      sub: sub, nonce: AppleSignInService<TestClock>.sha256Hex(c1.nonce))
+    let signedIn = try await f.service.signIn(
+      request: AppleSignInRequest(
+        nonce: c1.nonce, identityToken: idTok1, authorizationCode: "auth-code-susp"))
+    let userId = signedIn.account.userId
+
+    // Suspend the user's subject HMAC.
+    let hmac = f.cipher.subjectHMAC(for: sub)
+    try await f.store.suspendSubject(subjectHMAC: hmac, reason: "Abuse", expiresAt: nil)
+
+    try await withApp { app in
+      try configure(app, store: f.store, clock: f.clock, appleSignIn: f.service, authRateLimit: 3)
+
+      // 1. Suspended user calls POST /v1/auth/apple/delete-suspended with fresh challenge + Apple ID token -> 204!
+      let c2 = try await f.service.issueChallenge()
+      let idTok2 = try await f.rsaKey.signIdentityToken(
+        sub: sub, nonce: AppleSignInService<TestClock>.sha256Hex(c2.nonce))
+      let deleteBody = try WireJSON.makeEncoder().encode(
+        AppleSignInRequest(nonce: c2.nonce, identityToken: idTok2, authorizationCode: ""))
+      try await app.testing().test(
+        .POST, "v1/auth/apple/delete-suspended",
+        headers: ["Content-Type": "application/json"],
+        body: ByteBuffer(data: deleteBody)
+      ) { res async in
+        #expect(res.status == .noContent)
+      }
+      // Account row is gone, yet suspension stays active against re-sign-in!
+      #expect(try await f.store.loadAccountProfile(userId: userId) == nil)
+      let c3 = try await f.service.issueChallenge()
+      let idTok3 = try await f.rsaKey.signIdentityToken(
+        sub: sub, nonce: AppleSignInService<TestClock>.sha256Hex(c3.nonce))
+      let reSignInBody = try WireJSON.makeEncoder().encode(
+        AppleSignInRequest(
+          nonce: c3.nonce, identityToken: idTok3, authorizationCode: "auth-code-re"))
+      try await app.testing().test(
+        .POST, "v1/auth/apple",
+        headers: ["Content-Type": "application/json"],
+        body: ByteBuffer(data: reSignInBody)
+      ) { res async throws in
+        #expect(res.status == .forbidden)
+        let err = try WireJSON.makeDecoder().decode(
+          HTTPErrorResponse.self, from: Data(buffer: res.body))
+        #expect(err.code == .accountSuspended)
+      }
+
+      // 2. /v1/apple/notifications blocks attacker IP after 120 invalid payloads with 429 before verification.
+      let badWebhook = ByteBuffer(string: #"{"payload":"not.a.valid.jwt"}"#)
+      for _ in 1...120 {
+        try await app.testing().test(
+          .POST, "v1/apple/notifications",
+          headers: [
+            "Content-Type": "application/json",
+            "X-Forwarded-For": "198.51.100.55",
+          ],
+          body: badWebhook
+        ) { res async in
+          #expect(res.status == .unauthorized || res.status == .tooManyRequests)
+        }
+      }
+      try await app.testing().test(
+        .POST, "v1/apple/notifications",
+        headers: [
+          "Content-Type": "application/json",
+          "X-Forwarded-For": "198.51.100.55",
+        ],
+        body: badWebhook
+      ) { res async in
+        #expect(res.status == .tooManyRequests)
+      }
+      // Genuine Apple IP is NOT starved by attacker IP.
+      try await app.testing().test(
+        .POST, "v1/apple/notifications",
+        headers: [
+          "Content-Type": "application/json",
+          "X-Forwarded-For": "17.253.144.10",
+        ],
+        body: badWebhook
+      ) { res async in
+        #expect(res.status == .unauthorized)
+      }
+    }
   }
 
   @Test(
@@ -693,13 +812,26 @@ struct AppleSignInServiceTests {
             #expect(err.code == .internalError)
           })
 
-        // 2. Third request succeeds (hits limit of 3); fourth is rate-limited with 429!
+        // 2. Challenge endpoint has its own budget of 3 (1 used above + 2 more ok, 4th returns 429).
+        try await app.testing().test(.POST, "v1/auth/apple/challenge") { res async in
+          #expect(res.status == .ok)
+        }
         try await app.testing().test(.POST, "v1/auth/apple/challenge") { res async in
           #expect(res.status == .ok)
         }
         try await app.testing().test(.POST, "v1/auth/apple/challenge") { res async in
           #expect(res.status == .tooManyRequests)
         }
+        // Sign-in endpoint keeps its own independent budget (1 used above, so 2nd still hits serviceUnavailable, not 429).
+        try await app.testing().test(
+          .POST, "v1/auth/apple",
+          beforeRequest: { req in
+            req.headers.contentType = .json
+            req.body = .init(data: bodyData)
+          },
+          afterResponse: { res async in
+            #expect(res.status != .tooManyRequests)
+          })
       })
   }
 
@@ -743,32 +875,41 @@ struct AppleSignInServiceTests {
       })
   }
 
-  @Test("AuthRateLimiter enforces maxBuckets cap, throttled prune, and global request ceiling")
-  func rateLimiterBucketCapAndGlobalCeiling() async throws {
+  @Test(
+    "AuthRateLimiter isolates keys without global lockout, evicts oldest buckets, and normalizes IPv6 /64"
+  )
+  func rateLimiterBucketEvictionAndIPv6Prefix() async throws {
     let clock = TestClock()
     let limiter = AuthRateLimiter(
-      limit: 5,
+      limit: 2,
       window: .seconds(60),
       maxBuckets: 2,
-      maxGlobalRequestsPerWindow: 4,
       pruneInterval: .seconds(5),
       clock: clock)
 
-    // Fill maxBuckets (2 distinct IPs) -> both succeed.
+    // IP1 exhausts its per-key budget (2); IP2 is unaffected (no shared global cap lockout).
     #expect(await limiter.allow(key: "198.51.100.1") == true)
-    #expect(await limiter.allow(key: "198.51.100.2") == true)
-    // New IP at bucket cap is rejected.
-    #expect(await limiter.allow(key: "198.51.100.3") == false)
-
-    // Existing IPs still work until hitting global ceiling (4 total allowed in window).
     #expect(await limiter.allow(key: "198.51.100.1") == true)
-    #expect(await limiter.allow(key: "198.51.100.2") == true)
-    // 5th request hits maxGlobalRequestsPerWindow (4) even for an existing IP under its per-IP limit.
     #expect(await limiter.allow(key: "198.51.100.1") == false)
 
-    // Advance past window and pruneInterval -> expired buckets prune cleanly and new IP is allowed.
-    clock.advance(by: .seconds(61))
+    clock.advance(by: .seconds(1))
+    #expect(await limiter.allow(key: "198.51.100.2") == true)
+    #expect(await limiter.allow(key: "198.51.100.2") == true)
+    #expect(await limiter.allow(key: "198.51.100.2") == false)
+
+    // New legitimate IP3 at maxBuckets evicts the oldest bucket instead of being refused.
+    clock.advance(by: .seconds(1))
     #expect(await limiter.allow(key: "198.51.100.3") == true)
+
+    // IPv6 host rotation inside the same /64 normalizes to one shared prefix bucket.
+    let v6a = AuthRateLimiter<TestClock>.normalizeBucketAddress("2001:db8:abcd:1234::1")
+    let v6b = AuthRateLimiter<TestClock>.normalizeBucketAddress("2001:db8:abcd:1234:feed:beef::99")
+    let v6other = AuthRateLimiter<TestClock>.normalizeBucketAddress("2001:db8:abcd:1235::1")
+    #expect(v6a == "2001:db8:abcd:1234::/64")
+    #expect(v6a == v6b)
+    #expect(v6a != v6other)
+    #expect(
+      AuthRateLimiter<TestClock>.normalizeBucketAddress("::ffff:203.0.113.5") == "203.0.113.5")
   }
 
   @Test("Apple /auth/token 400 invalid_client maps to upstreamUnavailable (503)")

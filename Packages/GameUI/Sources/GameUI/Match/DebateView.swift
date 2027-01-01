@@ -1,6 +1,7 @@
 import GameClient
 import GameCore
 import SwiftUI
+import UIKit
 
 /// Non-scrolling Debate & Reveal arena.
 /// A unified 5-plane modular theater stage (`TheaterStageBackdrop` with dead-flush curtains at the
@@ -19,6 +20,9 @@ public struct DebateView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isConfirmingBlockRival = false
   @State private var isConfirmingLeavePractice = false
+  @State private var platenJoltY: CGFloat = 0
+  @State private var platenJoltTask: Task<Void, Never>?
+  @State private var platenHeavyHapticCount: Int = 0
 
   public init(
     model: MatchFlowModel,
@@ -60,8 +64,8 @@ public struct DebateView: View {
       let isStageObscured = hasDebateModal || isElectionSplashVisible
       let stageActive = isActive && !hasDebateModal
       let isDarkBackdrop = activeStageLook.resolvedThemeForRendering.isDarkBackdrop
-      let isYouWinner = model.lastResolution?.winner == .you
-      let isOppWinner = model.lastResolution?.winner == .opponent
+      let isYouWinner = model.revealBeat == .verdict && model.lastResolution?.winner == .you
+      let isOppWinner = model.revealBeat == .verdict && model.lastResolution?.winner == .opponent
       let hasTopBadgeRow =
         model.activeSeriesBadge != nil
         || (model.isOnlineMatch && model.board?.electionBanner != nil
@@ -130,6 +134,7 @@ public struct DebateView: View {
                   stageH: stageH,
                   avatarH: avatarH,
                   avatarBottomPadding: avatarBottomPad,
+                  overlayTopClearance: onlineNameplateReserve + topBadgeReserve,
                   isRegular: isRegular,
                   isCompactSE: isCompactSE,
                   isDarkBackdrop: isDarkBackdrop,
@@ -138,15 +143,26 @@ public struct DebateView: View {
                   matchStage: matchStage,
                   stageActive: stageActive
                 )
+                .offset(y: reduceMotion ? 0 : platenJoltY)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                  if model.isRevealingTurn {
+                    if model.revealBeat == .openingSpeaker {
+                      model.skipToVerdictBeat()
+                    } else {
+                      model.advanceAfterReveal()
+                    }
+                  }
+                }
                 .disabled(hasDebateModal)
                 .accessibilityHidden(hasDebateModal)
 
                 if model.isRevealingTurn,
                   arena.revealBubbleStyle == .winnerOnStage,
-                  let punchline = model.revealPunchline
+                  let card = model.activeRevealSpeechCard
                 {
-                  revealSpeechBubble(
-                    punchline: punchline,
+                  revealSpeechClipping(
+                    card: card,
                     typeScale: typeScale,
                     isCompactSE: isCompactSE,
                     isRegular: isRegular
@@ -154,9 +170,19 @@ public struct DebateView: View {
                   .frame(maxWidth: contentMaxW)
                   .padding(.horizontal, isCompactSE ? 14 : 22)
                   .padding(.bottom, isCompactSE ? 6 : (isRegular ? 16 : 10))
+                  .onTapGesture {
+                    if model.revealBeat == .openingSpeaker {
+                      model.skipToVerdictBeat()
+                    } else {
+                      model.advanceAfterReveal()
+                    }
+                  }
                   .disabled(hasDebateModal)
                   .accessibilityHidden(hasDebateModal)
-                  .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                  .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                  .id(
+                    "\(model.lastResolution?.turnIndex ?? -1)-\(model.revealBeat == .openingSpeaker ? 1 : 2)"
+                  )
                   .zIndex(9)
                 }
 
@@ -231,8 +257,31 @@ public struct DebateView: View {
         }
         .frame(width: w, height: h)
 
+        if !hasDebateModal && !isElectionSplashVisible,
+          let kicker = model.rematchEscalationKicker,
+          let title = model.rematchEscalationTitle,
+          let subtitle = model.rematchEscalationSubtitle
+        {
+          VStack {
+            BroadsheetRematchEscalationBanner(
+              kicker: kicker,
+              title: title,
+              subtitle: subtitle,
+              isRealpolitik: model.isRematchEscalationRealpolitik,
+              isCompactSE: isCompactSE,
+              onDismiss: { model.dismissRematchEscalationFlash() }
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, isCompactSE ? 78 : (isRegular ? 104 : 84))
+            Spacer(minLength: 0)
+          }
+          .frame(width: w, height: h)
+          .transition(.opacity.combined(with: .scale(scale: 0.94)))
+          .zIndex(16)
+        }
+
         if isElectionSplashVisible, let banner = model.board?.electionBanner {
-          Color.black.opacity(0.32)
+          Color.black.opacity(0.62)
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture { model.dismissElectionSplash() }
@@ -264,7 +313,7 @@ public struct DebateView: View {
 
         // Full-height Rival Report Card modal overlay so SE/Phone never squeeze Report & Block
         if model.isShowingRivalReportCard, let card = model.board?.opponentReportCard {
-          Color.black.opacity(0.24)
+          Color.black.opacity(0.62)
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture { model.dismissRivalReportCard() }
@@ -372,6 +421,10 @@ public struct DebateView: View {
         value: model.isRevealingTurn
       )
       .animation(
+        reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84),
+        value: model.revealBeat
+      )
+      .animation(
         reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.86),
         value: model.isShowingRoadmap
       )
@@ -386,6 +439,10 @@ public struct DebateView: View {
       .animation(
         reduceMotion ? nil : .easeInOut(duration: 0.18),
         value: model.isShowingElectionSplash
+      )
+      .animation(
+        reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84),
+        value: model.rematchEscalationTitle != nil
       )
     }
     .confirmationDialog(
@@ -414,11 +471,72 @@ public struct DebateView: View {
       Text("Your current practice debate progress will be discarded.")
     }
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    .onAppear {
+      model.setReduceMotion(reduceMotion)
+      model.setAssistiveNavigation(
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+      )
+    }
+    .onChange(of: reduceMotion) { _, newValue in
+      model.setReduceMotion(newValue)
+    }
+    .onReceive(
+      NotificationCenter.default.publisher(
+        for: UIAccessibility.voiceOverStatusDidChangeNotification)
+    ) { _ in
+      model.setAssistiveNavigation(
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+      )
+    }
+    .onReceive(
+      NotificationCenter.default.publisher(
+        for: UIAccessibility.switchControlStatusDidChangeNotification)
+    ) { _ in
+      model.setAssistiveNavigation(
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+      )
+    }
     .sensoryFeedback(.selection, trigger: model.wheelTickHapticCount) { _, _ in
       !reduceMotion
     }
     .sensoryFeedback(.impact(weight: .medium), trigger: model.ballotCastHapticCount) { _, _ in
       !reduceMotion
+    }
+    .sensoryFeedback(.impact(weight: .heavy), trigger: platenHeavyHapticCount) { _, _ in
+      !reduceMotion
+    }
+    .onChange(of: model.stageGagTriggerCount) { oldCount, newCount in
+      guard newCount > oldCount, !reduceMotion else { return }
+      guard
+        model.activeRevealStageGag == .convictionClash
+          || model.activeRevealStageGag == .pollSweep
+      else { return }
+      triggerPlatenPressJolt()
+    }
+    .onDisappear {
+      platenJoltTask?.cancel()
+      platenJoltTask = nil
+      platenJoltY = 0
+    }
+  }
+
+  private func triggerPlatenPressJolt() {
+    platenJoltTask?.cancel()
+    platenHeavyHapticCount += 1
+    withAnimation(.easeOut(duration: 0.05)) {
+      platenJoltY = 2.0
+    }
+    platenJoltTask = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(55))
+      guard !Task.isCancelled else { return }
+      withAnimation(.easeOut(duration: 0.05)) {
+        platenJoltY = -1.0
+      }
+      try? await Task.sleep(for: .milliseconds(55))
+      guard !Task.isCancelled else { return }
+      withAnimation(.easeOut(duration: 0.06)) {
+        platenJoltY = 0
+      }
     }
   }
 
@@ -429,6 +547,7 @@ public struct DebateView: View {
     stageH: CGFloat,
     avatarH: CGFloat,
     avatarBottomPadding: CGFloat,
+    overlayTopClearance: CGFloat,
     isRegular: Bool,
     isCompactSE: Bool,
     isDarkBackdrop: Bool,
@@ -444,6 +563,28 @@ public struct DebateView: View {
     let podiumInward = min(innerW * 0.088, avatarW * 0.26)
     let podiumForwardY: CGFloat = isRegular ? 10 : 6
 
+    let isOpeningBeat = model.isRevealingTurn && model.revealBeat == .openingSpeaker
+    let leftScale: CGFloat =
+      if isOpeningBeat {
+        model.revealOpeningSpeaker == .you ? 1.03 : 0.97
+      } else if isYouWinner {
+        1.05
+      } else if isOppWinner {
+        0.91
+      } else {
+        1.0
+      }
+    let rightScale: CGFloat =
+      if isOpeningBeat {
+        model.revealOpeningSpeaker == .opponent ? 1.03 : 0.97
+      } else if isOppWinner {
+        1.05
+      } else if isYouWinner {
+        0.91
+      } else {
+        1.0
+      }
+
     return ZStack(alignment: .bottom) {
       ZStack(alignment: .bottom) {
         // Left seat: Candidate (Plane 4) + Foreground Lectern slightly inward on wooden apron (Plane 5)
@@ -458,6 +599,10 @@ public struct DebateView: View {
             shoutTriggerCount: model.playerShoutCount,
             winTriggerCount: model.playerWinCount,
             loseTriggerCount: model.playerLoseCount,
+            flipFlopTriggerCount: model.playerFlipFlopCount,
+            clashTriggerCount: model.playerClashCount,
+            authenticMirrorTriggerCount: model.playerAuthenticMirrorCount,
+            pollSweepTriggerCount: model.playerPollSweepCount,
             isActive: stageActive
           )
           .frame(width: avatarW, height: avatarH, alignment: .bottom)
@@ -468,9 +613,9 @@ public struct DebateView: View {
           )
           .offset(x: podiumInward, y: podiumForwardY)
         }
-        .scaleEffect(isYouWinner ? 1.05 : (isOppWinner ? 0.91 : 1.0), anchor: .bottom)
+        .scaleEffect(leftScale, anchor: .bottom)
         .offset(x: -sideOffsetX, y: isOppWinner ? 10 : 0)
-        .zIndex(isYouWinner ? 2 : 1)
+        .zIndex(isYouWinner || (isOpeningBeat && model.revealOpeningSpeaker == .you) ? 2 : 1)
 
         // Right seat: Rival (Plane 4) + Foreground Lectern slightly inward on wooden apron (Plane 5)
         ZStack(alignment: .bottom) {
@@ -482,6 +627,10 @@ public struct DebateView: View {
             shoutTriggerCount: model.opponentShoutCount,
             winTriggerCount: model.opponentWinCount,
             loseTriggerCount: model.opponentLoseCount,
+            flipFlopTriggerCount: model.opponentFlipFlopCount,
+            clashTriggerCount: model.opponentClashCount,
+            authenticMirrorTriggerCount: model.opponentAuthenticMirrorCount,
+            pollSweepTriggerCount: model.opponentPollSweepCount,
             isActive: stageActive
           )
           .frame(width: avatarW, height: avatarH, alignment: .bottom)
@@ -492,32 +641,53 @@ public struct DebateView: View {
           )
           .offset(x: -podiumInward, y: podiumForwardY)
         }
-        .scaleEffect(isOppWinner ? 1.05 : (isYouWinner ? 0.91 : 1.0), anchor: .bottom)
+        .scaleEffect(rightScale, anchor: .bottom)
         .offset(x: sideOffsetX, y: isYouWinner ? 10 : 0)
-        .zIndex(isOppWinner ? 2 : 1)
+        .zIndex(isOppWinner || (isOpeningBeat && model.revealOpeningSpeaker == .opponent) ? 2 : 1)
       }
       .padding(.bottom, avatarBottomPadding)
 
-      if model.isRevealingTurn, let resolution = model.lastResolution {
+      if model.isRevealingTurn, model.revealBeat == .verdict, let resolution = model.lastResolution
+      {
         let deltaVal =
           resolution.winner == .you
           ? HalfPointFormatter.formatDelta(resolution.yourDeltaHalfPoints, rules: model.rules)
           : HalfPointFormatter.formatDelta(resolution.opponentDeltaHalfPoints, rules: model.rules)
+        let hasHighlight = model.revealHighlight != .standard
         let burstShiftX: CGFloat =
-          switch resolution.winner {
-          case .you: isRegular ? 84 : (isCompactSE ? 68 : 74)
-          case .opponent: isRegular ? -84 : (isCompactSE ? -68 : -74)
-          case .none: 0
+          if hasHighlight {
+            0
+          } else {
+            switch resolution.winner {
+            case .you: isRegular ? 84 : (isCompactSE ? 68 : 74)
+            case .opponent: isRegular ? -84 : (isCompactSE ? -68 : -74)
+            case .none: 0
+            }
           }
+        let burstOffsetY: CGFloat = hasHighlight ? 0 : -26
+        let overlayAvatarH =
+          avatarH
+          * (resolution.winner == .none
+            ? 0.88 : (hasHighlight ? (isCompactSE ? 0.90 : 1.06) : 0.62))
         RevealSurrealOverlay(
           winner: resolution.winner,
           deltaText: deltaVal,
-          avatarHeight: avatarH * (resolution.winner == .none ? 0.88 : 0.62),
-          isDarkBackdrop: isDarkBackdrop
+          avatarHeight: overlayAvatarH,
+          isDarkBackdrop: isDarkBackdrop,
+          highlight: model.revealHighlight
         )
-        .offset(x: burstShiftX, y: -26)
+        .padding(.top, hasHighlight ? overlayTopClearance : 0)
+        .offset(x: burstShiftX, y: burstOffsetY)
         .padding(.bottom, avatarBottomPadding)
         .id(resolution.turnIndex)
+
+        StageGagOverlayView(
+          gag: model.activeRevealStageGag,
+          triggerCount: model.stageGagTriggerCount,
+          isDarkBackdrop: isDarkBackdrop,
+          isActive: stageActive
+        )
+        .padding(.bottom, avatarBottomPadding)
       }
     }
     .frame(width: stageW, height: stageH, alignment: .bottom)
@@ -539,7 +709,7 @@ public struct DebateView: View {
         DebateSignSuspensionView(
           arena: arena,
           promptHeadline: model.currentPrompt.headline,
-          isExpanded: !model.isRevealingTurn,
+          isExpanded: !model.isRevealingTurn && model.rematchEscalationTitle == nil,
           contentMaxW: contentMaxW,
           isCompactSE: isCompactSE,
           isRegular: isRegular,
@@ -614,6 +784,14 @@ public struct DebateView: View {
           .padding(.top, model.isOnlineMatch ? 2 : (isCompactSE ? 8 : 12))
           .transition(.opacity.combined(with: .scale(scale: 0.94)))
           .allowsHitTesting(false)
+
+        if let stinger = model.revealExtraStingerTitle {
+          BroadsheetExtraStingerBanner(title: stinger, isCompactSE: isCompactSE)
+            .padding(.horizontal, 16)
+            .transition(.opacity.combined(with: .scale(scale: 0.95)))
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("debate.extraStinger")
+        }
       }
 
       Spacer(minLength: 0)
@@ -712,6 +890,13 @@ public struct DebateView: View {
 
   private var spotlightSide: TheaterStageBackdrop.SpotlightSide {
     guard let res = model.lastResolution else { return .balanced }
+    if model.revealBeat == .openingSpeaker {
+      switch model.revealOpeningSpeaker {
+      case .you: return .leftWinner
+      case .opponent: return .rightWinner
+      case .none: return .balanced
+      }
+    }
     switch res.winner {
     case .you: return .leftWinner
     case .opponent: return .rightWinner
@@ -749,7 +934,7 @@ public struct DebateView: View {
       .padding(.horizontal, isCompactSE ? 9 : (isRegular ? 14 : 11))
       .gazetteFloatingBadge()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(BroadsheetPressButtonStyle())
     .accessibilityIdentifier("debate.quitButton")
     .accessibilityLabel(model.isOnlineMatch ? "Forfeit debate" : "Leave practice debate")
     .dynamicTypeSize(...DynamicTypeSize.large)
@@ -834,10 +1019,8 @@ public struct DebateView: View {
   }
 
   private func crowdSwingBar(isRegular: Bool) -> some View {
-    let youPts = max(
-      0, model.matchEnding?.yourTotalHalfPoints ?? model.visibleState?.myHalfPoints ?? 0)
-    let oppPts = max(
-      0, model.matchEnding?.opponentTotalHalfPoints ?? model.visibleState?.opponentHalfPoints ?? 0)
+    let youPts = model.displayYourHalfPoints
+    let oppPts = model.displayOpponentHalfPoints
     let target = model.rules.targetHalfPoints
 
     let seatColors = matchupPartyColors
@@ -858,8 +1041,8 @@ public struct DebateView: View {
                 .frame(maxWidth: .infinity)
             }
             .animation(
-              reduceMotion ? nil : .easeOut(duration: 0.28),
-              value: model.visibleState?.history.count ?? 0
+              reduceMotion ? nil : .easeOut(duration: 0.32),
+              value: model.displayYourHalfPoints
             )
 
             // Crisp 50% center poll needle mark
@@ -986,7 +1169,7 @@ public struct DebateView: View {
             .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
             .contentShape(Rectangle())
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("debate.opponentNameplate")
           .accessibilityHint("Shows rival scouting report card")
         } else {
@@ -1224,18 +1407,24 @@ public struct DebateView: View {
               .minimumScaleFactor(0.80)
               .accessibilityIdentifier("debate.rebuttalLine")
           } else {
-            Text(
+            let idleCopy =
               model.isReconnectingOnline
-                ? "Holding your seat while the telegraph wire restores…"
-                : "The gallery hushes as the moderator calls the question…"
-            )
-            .font(typeScale.rebuttalFont)
-            .italic()
-            .foregroundStyle(model.isReconnectingOnline ? palette.inkError : palette.inkMuted)
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .minimumScaleFactor(0.82)
-            .accessibilityIdentifier("debate.rebuttalPlaceholder")
+              ? "Holding your seat while the telegraph wire restores…"
+              : (model.firstTurnCoachPlaceholder
+                ?? "The gallery hushes as the moderator calls the question…")
+            Text(idleCopy)
+              .font(typeScale.rebuttalFont)
+              .italic()
+              .foregroundStyle(
+                model.isReconnectingOnline
+                  ? palette.inkError
+                  : (model.firstTurnCoachPlaceholder != nil
+                    ? palette.inkSecondary : palette.inkMuted)
+              )
+              .multilineTextAlignment(.center)
+              .lineLimit(2)
+              .minimumScaleFactor(0.80)
+              .accessibilityIdentifier("debate.rebuttalPlaceholder")
           }
 
           if let activeCue {
@@ -1285,6 +1474,7 @@ public struct DebateView: View {
           isEnabled: wheelActive,
           rivalAccentFill: seatColors.opponent.dialInlay,
           rivalWheelInk: seatColors.opponent.wheelInk,
+          castConfirmPulseCount: model.castConfirmPulseCount,
           onTapSlice: { model.tapPinwheelSlice($0) },
           onTapCast: { model.castFocusedIdeology() }
         )
@@ -1311,7 +1501,7 @@ public struct DebateView: View {
             .padding(.horizontal, isRegular ? 14 : 9)
             .gazetteFloatingBadge()
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("debate.roadmapButton")
           .accessibilityLabel("Debate schedule, \(model.compactCategoryProgressLabel)")
 
@@ -1378,7 +1568,7 @@ public struct DebateView: View {
               .foregroundStyle(theme.palette.inkPrimary)
               .gazetteFloatingBadge(isSquare: true)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("debate.helpButton")
           .accessibilityLabel("Debate rules and controls")
         }
@@ -1430,112 +1620,51 @@ public struct DebateView: View {
     }
   }
 
-  // MARK: - Reveal Matchup Pill, Editorial Speech Bubble & Lowered Reveal Curtain
+  // MARK: - Reveal Matchup Pill, Archival Speech Clipping & Lowered Reveal Curtain
 
-  private func revealSpeechBubble(
-    punchline: RevealPunchline,
+  private func revealSpeechClipping(
+    card: RevealSpeechCard,
     typeScale: UnifiedDebateTypeScale,
     isCompactSE: Bool,
     isRegular: Bool
   ) -> some View {
-    let seatColors = matchupPartyColors
-    let borderColor: Color =
-      switch punchline.speaker {
-      case .you: seatColors.you.fill
-      case .opponent: seatColors.opponent.fill
-      case .none: theme.palette.brassGoldMid
-      }
-    let pointerAlignment: HorizontalAlignment =
-      switch punchline.speaker {
-      case .you: .leading
-      case .opponent: .trailing
-      case .none: .center
-      }
-
-    // Speech bubble always uses crisp archival daylight parchment so it reads like a 1920s print comic
-    // over BOTH light Broadsheet and dark Midnight Grand Opera stages (AAA >= 13:1 ink contrast!).
-    let paperTop = DebateCurtainPalette.archivalLinen.fabricHighlight
-    let paperBottom = DebateCurtainPalette.archivalLinen.fabricBase
-    let paperInk = DebateCurtainPalette.archivalLinen.inkPrimary
-    let betrayalInk = DebateCurtainPalette.archivalLinen.inkError
-
-    return HStack(spacing: 0) {
-      if punchline.speaker == .opponent {
-        Spacer(minLength: 24)
+    // GazetteClippingCard always prints on daylight archival newsprint paper, so resolve
+    // high-contrast daylight party pigments regardless of whether Velvet Playbill chrome is active.
+    let paperSeatColors = PartyColorPalette.resolveMatchup(
+      yourPartyId: model.matchYourParty.id,
+      opponentPartyId: model.opponentParty?.id,
+      isDarkChrome: false,
+      isDarkDial: false
+    )
+    let accentColor: Color =
+      switch card.speaker {
+      case .you: paperSeatColors.you.fill
+      case .opponent: paperSeatColors.opponent.fill
+      case .none: DebateCurtainPalette.archivalLinen.inkOrnament
       }
 
-      VStack(alignment: pointerAlignment, spacing: 0) {
-        if punchline.speaker != .none {
-          SpeechBubbleTailShape(pointsLeft: punchline.speaker == .you)
-            .fill(paperTop)
-            .overlay(
-              SpeechBubbleTailShape(pointsLeft: punchline.speaker == .you)
-                .stroke(borderColor, lineWidth: 1.8)
-            )
-            .frame(width: 16, height: 9)
-            .padding(
-              punchline.speaker == .you ? .leading : .trailing,
-              64
-            )
-            .offset(y: 1.5)
-            .zIndex(1)
-        }
-
-        VStack(alignment: .leading, spacing: 3) {
-          if let tier = punchline.loyaltyTier, tier == .betrayal {
-            Text(tier.badgeLabel)
-              .font(typeScale.stampFont)
-              .tracking(0.5)
-              .foregroundStyle(betrayalInk)
-              .lineLimit(1)
-              .minimumScaleFactor(0.80)
-          }
-
-          Text("\u{201C}\(punchline.line)\u{201D}")
-            .font(typeScale.rebuttalFont)
-            .foregroundStyle(paperInk)
-            .multilineTextAlignment(punchline.speaker == .none ? .center : .leading)
-            .lineLimit(3)
-            .minimumScaleFactor(0.80)
-        }
-        .padding(.horizontal, isCompactSE ? 12 : 16)
-        .padding(.vertical, isCompactSE ? 8 : 10)
-        .background(
-          LinearGradient(
-            colors: [paperTop, paperBottom],
-            startPoint: .top,
-            endPoint: .bottom
-          ),
-          in: RoundedRectangle(cornerRadius: 16)
-        )
-        .overlay(
-          RoundedRectangle(cornerRadius: 16)
-            .stroke(borderColor, lineWidth: 1.8)
-        )
-        .overlay(
-          RoundedRectangle(cornerRadius: 13)
-            .stroke(theme.palette.brassGoldMid.opacity(0.42), lineWidth: 0.8)
-            .padding(3)
-        )
-        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-      }
-      .frame(maxWidth: isRegular ? 480 : (isCompactSE ? 268 : 320))
-
-      if punchline.speaker == .you {
-        Spacer(minLength: 24)
-      }
-    }
-    .dynamicTypeSize(...typeScale.dynamicTypeCap)
+    return GazetteClippingCard(
+      card: card,
+      accentColor: accentColor,
+      typeScale: typeScale,
+      isCompactSE: isCompactSE,
+      isRegular: isRegular
+    )
     .accessibilityIdentifier("debate.revealSpeechBubble")
   }
 
   private func revealMatchupPill(resolution: VisibleTurnResolution) -> some View {
     let seatColors = matchupPartyColors
-    let youText = resolution.yourMove?.displayName.uppercased() ?? "MISSED"
-    let oppText = resolution.opponentMove?.displayName.uppercased() ?? "MISSED"
-    let isTie = resolution.winner == .none
-    let youWon = resolution.winner == .you
-    let oppWon = resolution.winner == .opponent
+    let isOpeningBeat = model.revealBeat == .openingSpeaker
+    let showYouMove = !isOpeningBeat || model.revealOpeningSpeaker == .you
+    let showOppMove = !isOpeningBeat || model.revealOpeningSpeaker == .opponent
+    let youText =
+      showYouMove ? (resolution.yourMove?.displayName.uppercased() ?? "MISSED") : "REBUTTAL…"
+    let oppText =
+      showOppMove ? (resolution.opponentMove?.displayName.uppercased() ?? "MISSED") : "REBUTTAL…"
+    let isTie = !isOpeningBeat && resolution.winner == .none
+    let youWon = !isOpeningBeat && resolution.winner == .you
+    let oppWon = !isOpeningBeat && resolution.winner == .opponent
 
     return HStack(spacing: 10) {
       HStack(spacing: 4) {
@@ -1550,7 +1679,7 @@ public struct DebateView: View {
         }
         Text(youText)
           .strikethrough(oppWon, color: theme.palette.loseCrimson)
-        if resolution.yourMoveWasAutoPick {
+        if showYouMove && resolution.yourMoveWasAutoPick {
           Text("AUTO")
             .font(.caption2.weight(.heavy))
             .padding(.horizontal, 4)
@@ -1563,11 +1692,13 @@ public struct DebateView: View {
         }
       }
       .font(theme.typography.jewelBadge)
-      .foregroundStyle(oppWon ? theme.palette.inkSecondary : theme.palette.inkOnDark)
+      .foregroundStyle(
+        (!showYouMove || oppWon) ? theme.palette.inkSecondary : theme.palette.inkOnDark
+      )
       .padding(.horizontal, 12)
       .padding(.vertical, 6)
       .background(
-        oppWon ? theme.palette.lockedStone : seatColors.you.fill,
+        (!showYouMove || oppWon) ? theme.palette.lockedStone : seatColors.you.fill,
         in: RoundedRectangle(cornerRadius: 2)
       )
       .overlay {
@@ -1593,7 +1724,7 @@ public struct DebateView: View {
         }
         Text(oppText)
           .strikethrough(youWon, color: theme.palette.loseCrimson)
-        if resolution.opponentMoveWasAutoPick {
+        if showOppMove && resolution.opponentMoveWasAutoPick {
           Text("AUTO")
             .font(.caption2.weight(.heavy))
             .padding(.horizontal, 4)
@@ -1605,11 +1736,13 @@ public struct DebateView: View {
         }
       }
       .font(theme.typography.jewelBadge)
-      .foregroundStyle(youWon ? theme.palette.inkSecondary : theme.palette.inkOnDark)
+      .foregroundStyle(
+        (!showOppMove || youWon) ? theme.palette.inkSecondary : theme.palette.inkOnDark
+      )
       .padding(.horizontal, 12)
       .padding(.vertical, 6)
       .background(
-        youWon ? theme.palette.lockedStone : seatColors.opponent.fill,
+        (!showOppMove || youWon) ? theme.palette.lockedStone : seatColors.opponent.fill,
         in: RoundedRectangle(cornerRadius: 2)
       )
       .overlay {
@@ -1634,23 +1767,28 @@ public struct DebateView: View {
     arena: DebateArenaMetrics,
     bottomSafeInset: CGFloat
   ) -> some View {
+    let isOpeningBeat = model.revealBeat == .openingSpeaker
     let winner: RelativeWinner = model.lastResolution?.winner ?? .none
     let headlineColor: Color =
-      switch winner {
-      case .you: palette.inkWin
-      case .opponent: palette.inkError
-      case .none: palette.inkPrimary
+      if isOpeningBeat {
+        palette.inkPrimary
+      } else {
+        switch winner {
+        case .you: palette.inkWin
+        case .opponent: palette.inkError
+        case .none: palette.inkPrimary
+        }
       }
     let subtitleText: String =
-      if arena.revealBubbleStyle == .inFooter, let punchline = model.revealPunchline {
-        "\u{201C}\(punchline.line)\u{201D}"
+      if arena.revealBubbleStyle == .inFooter, let card = model.activeRevealSpeechCard {
+        "\u{201C}\(card.line)\u{201D}"
       } else {
-        model.revealSubtitle
+        model.revealBeatFooterSubtitle
       }
 
     return HStack(spacing: 12) {
       VStack(alignment: .leading, spacing: 3) {
-        Text(model.revealTitle)
+        Text(model.revealBeatFooterTitle)
           .font(typeScale.promptFont)
           .foregroundStyle(headlineColor)
           .lineLimit(1)
@@ -1660,17 +1798,22 @@ public struct DebateView: View {
         Text(subtitleText)
           .font(typeScale.hintFont)
           .foregroundStyle(palette.inkSecondary)
-          .lineLimit(arena.revealBubbleStyle == .inFooter ? 2 : 1)
+          .lineLimit(2, reservesSpace: true)
           .minimumScaleFactor(0.80)
+          .fixedSize(horizontal: false, vertical: true)
       }
 
       Spacer(minLength: 8)
 
       Button {
-        model.advanceAfterReveal()
+        if isOpeningBeat {
+          model.skipToVerdictBeat()
+        } else {
+          model.advanceAfterReveal()
+        }
       } label: {
         HStack(spacing: 6) {
-          Text(model.advanceButtonTitle.uppercased())
+          Text(isOpeningBeat ? "REBUT" : model.advanceButtonTitle.uppercased())
           Image(systemName: "arrow.right")
             .font(.footnote.weight(.bold))
         }
@@ -1681,7 +1824,7 @@ public struct DebateView: View {
         .padding(.vertical, isRegular ? 14 : 12)
         .background {
           let shape = RoundedRectangle(cornerRadius: 2)
-          ZStack {
+          ZStack(alignment: .bottomLeading) {
             shape.fill(
               LinearGradient(
                 colors: [palette.ctaStart, palette.ctaEnd],
@@ -1689,18 +1832,43 @@ public struct DebateView: View {
                 endPoint: .bottomTrailing
               )
             )
+            if !isOpeningBeat && model.isVerdictAutoAdvancing {
+              if reduceMotion {
+                Rectangle()
+                  .fill(theme.palette.brassGoldBright.opacity(0.75))
+                  .frame(height: 2.5)
+              } else {
+                TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { _ in
+                  let fraction = model.verdictAutoAdvanceRemainingFraction()
+                  GeometryReader { barProxy in
+                    Rectangle()
+                      .fill(theme.palette.brassGoldBright)
+                      .frame(width: max(0, barProxy.size.width * fraction), height: 2.5)
+                  }
+                  .frame(height: 2.5)
+                }
+              }
+            }
             shape.stroke(palette.trimMid, lineWidth: 1.4)
             shape.inset(by: 2.5).stroke(palette.ctaInk.opacity(0.32), lineWidth: 0.75)
           }
+          .clipShape(shape)
         }
       }
-      .buttonStyle(.plain)
+      .buttonStyle(BroadsheetPressButtonStyle())
       .frame(minHeight: theme.metrics.minTapTarget)
-      .accessibilityIdentifier("debate.primaryAction")
+      .accessibilityIdentifier(isOpeningBeat ? "debate.skipBeatButton" : "debate.primaryAction")
+      .accessibilityHint(
+        isOpeningBeat
+          ? "Skips directly to the counter rebuttal"
+          : (model.isVerdictAutoAdvancing
+            ? "Advances to the next turn immediately before the auto-advance timer finishes"
+            : "Advances to the next turn")
+      )
     }
     .padding(.horizontal, isCompactSE ? 16 : 20)
-    .padding(.top, isCompactSE ? 18 : 22)
-    .padding(.bottom, isCompactSE ? 12 : 14)
+    .padding(.top, isCompactSE ? 14 : 18)
+    .padding(.bottom, isCompactSE ? 10 : 12)
     .frame(maxWidth: contentMaxW)
     .frame(maxWidth: .infinity)
     .dynamicTypeSize(...typeScale.dynamicTypeCap)
@@ -1711,25 +1879,5 @@ public struct DebateView: View {
         shadowOpacity: palette.isDarkFabric ? 0.24 : 0.12
       )
     }
-  }
-}
-
-/// Upward-pointing editorial comic speech-bubble tail anchored above the reveal footer.
-private nonisolated struct SpeechBubbleTailShape: Shape {
-  let pointsLeft: Bool
-
-  func path(in rect: CGRect) -> Path {
-    var path = Path()
-    if pointsLeft {
-      path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-      path.addLine(to: CGPoint(x: rect.minX + 2, y: rect.maxY))
-    } else {
-      path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.maxX - 2, y: rect.maxY))
-      path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-    }
-    path.closeSubpath()
-    return path
   }
 }

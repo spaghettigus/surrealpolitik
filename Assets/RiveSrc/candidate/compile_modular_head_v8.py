@@ -36,16 +36,17 @@ V8_ENUM_NAMES = {
 
 V8_EXTRA_HEADS = ("human", "equine")
 
-# (id, label, scaleL, scaleR, localY, rotL, rotR) — tuned for crisp 200x220 Broadsheet Collage ears
+# (id, label, scaleL, scaleR, localY, rotL, rotR) — tuned for balanced 1920s head-to-body proportions
+# (v8_ear* sprites trimmed 0.75x to 150x165 for VRAM budget; reciprocal 4/3 Image scale preserves exact world size!)
 V8_EARS = [
-    ("boar_ears", "Boar Ears", 0.44, 0.44, -36.0, -0.04, 0.04),
-    ("vulture_tufts", "Vulture Tufts", 0.50, 0.50, 6.0, 0.0, 0.0),
-    ("octopus_frills", "Octopus Frills", 0.48, 0.48, 6.0, 0.0, 0.0),
-    ("elephant_fans", "Elephant Fans", 0.58, 0.58, 6.0, 0.0, 0.0),
-    ("human_ears", "Human Ears", 0.34, 0.34, 8.0, 0.0, 0.0),
-    ("bear_ears", "Bear Ears", 0.40, 0.40, -40.0, -0.06, 0.06),
-    ("donkey_ears", "Donkey Ears", 0.66, 0.66, -68.0, -0.26, 0.26),
-    ("clockwork_antlers", "Clockwork Antlers", 0.56, 0.56, -28.0, -0.04, 0.04),
+    ("boar_ears", "Boar Ears", 0.533, 0.533, -32.0, -0.04, 0.04),
+    ("vulture_tufts", "Vulture Tufts", 0.613, 0.613, 6.0, 0.0, 0.0),
+    ("octopus_frills", "Octopus Frills", 0.587, 0.587, 6.0, 0.0, 0.0),
+    ("elephant_fans", "Elephant Fans", 0.720, 0.720, 4.0, 0.0, 0.0),
+    ("human_ears", "Human Ears", 0.413, 0.413, 8.0, 0.0, 0.0),
+    ("bear_ears", "Bear Ears", 0.493, 0.493, -36.0, -0.06, 0.06),
+    ("donkey_ears", "Donkey Ears", 0.773, 0.773, -58.0, -0.22, 0.22),
+    ("clockwork_antlers", "Clockwork Antlers", 0.907, 0.907, -48.0, -0.06, 0.06),
 ]
 
 V8_EYES = [
@@ -56,15 +57,16 @@ V8_EYES = [
     ("unhinged_dada", "Dada Hypno-Manic", 1.0, 1.0),
 ]
 
+# (v8_nose_* sprites trimmed 0.75x to 195x165 for VRAM budget; reciprocal 4/3 Image scale preserves exact world size!)
 V8_NOSES = [
-    ("boar_snout", "Boar Snout", 0.40, -4.0, 2.0),
-    ("vulture_beak", "Vulture Beak", 0.56, -22.0, 8.0),
-    ("octopus_snub", "Octopus Snub", 0.25, 0.0, -2.0),
-    ("elephant_trunk", "Elephant Trunk", 0.54, -26.0, 6.0),
-    ("human_bulbous", "Human Bulbous", 0.26, 0.0, -2.0),
-    ("bear_snout", "Bear Snout", 0.36, -2.0, 2.0),
-    ("equine_nostrils", "Equine Nostrils", 0.42, -4.0, 2.0),
-    ("gramophone_horn", "Gramophone Horn", 0.54, -28.0, 2.0),
+    ("boar_snout", "Boar Snout", 0.493, -4.0, 2.0),
+    ("vulture_beak", "Vulture Beak", 0.693, -20.0, 6.0),
+    ("octopus_snub", "Octopus Snub", 0.320, 0.0, -2.0),
+    ("elephant_trunk", "Elephant Trunk", 0.667, -24.0, 5.0),
+    ("human_bulbous", "Human Bulbous", 0.333, 0.0, -2.0),
+    ("bear_snout", "Bear Snout", 0.453, -2.0, 2.0),
+    ("equine_nostrils", "Equine Nostrils", 0.480, -2.0, 2.0),
+    ("gramophone_horn", "Gramophone Horn", 0.667, -26.0, 2.0),
 ]
 
 V8_MOUTHS = [
@@ -76,90 +78,92 @@ V8_MOUTHS = [
     ("boar_tusks", "Boar Tusked Jaw", 1.0, 0.0, 0.0),
 ]
 
+# Calibrated v9.4 head-to-body proportions: grounded squarely on shirt collar, centered tailored hats,
+# aligned eyes/noses/mouths across all 6 domes (v8_dome_* trimmed 0.80x to 288x304; 1.25x Image scale preserves exact size!)
 V8_DOMES = {
     "boar": {
         "file": "v8_dome_boar.webp",
-        "imgX": -4.0, "imgY": -8.0, "imgScale": 0.58,
-        "face": (-16.0, -26.0, 0.96, 0.96),
-        "nose": (-24.0, 10.0, 0.96, 0.96),
-        "mouth": (-16.0, 46.0, 0.96, 0.96),
-        "earL": (-74.0, -22.0, 0.88, 0.88),
-        "earR": (62.0, -22.0, 0.96, 0.96),
-        "hat": (-4.0, -14.0, 0.88, 0.88),
-        "glasses": (-16.0, -10.0, 0.96, 0.96),
-        "hairFront": (-6.0, -12.0, 0.92, 0.92),
-        "hairBack": (-6.0, -6.0, 0.96, 0.96),
-        "fx": (-10.0, -52.0, 1.00, 1.00),
+        "imgX": -2.0, "imgY": -16.0, "imgScale": 0.663,
+        "face": (-14.0, -30.0, 0.90, 0.90),
+        "nose": (-22.0, 4.0, 0.92, 0.92),
+        "mouth": (-14.0, 38.0, 0.90, 0.90),
+        "earL": (-66.0, -26.0, 0.86, 0.86),
+        "earR": (56.0, -26.0, 0.94, 0.94),
+        "hat": (-2.0, -8.0, 0.94, 0.94),
+        "glasses": (-14.0, -16.0, 0.92, 0.92),
+        "hairFront": (-4.0, -12.0, 0.90, 0.90),
+        "hairBack": (-4.0, -6.0, 0.94, 0.94),
+        "fx": (-8.0, -48.0, 1.00, 1.00),
     },
     "vulture": {
         "file": "v8_dome_vulture.webp",
-        "imgX": -6.0, "imgY": -12.0, "imgScale": 0.62,
-        "face": (-18.0, -52.0, 0.88, 0.88),
-        "nose": (-30.0, -10.0, 0.96, 0.96),
-        "mouth": (-20.0, 10.0, 0.88, 0.88),
-        "earL": (-56.0, -34.0, 0.86, 0.86),
-        "earR": (46.0, -34.0, 0.94, 0.94),
-        "hat": (-6.0, -26.0, 0.84, 0.84),
-        "glasses": (-20.0, -32.0, 0.92, 0.92),
-        "hairFront": (-8.0, -24.0, 0.86, 0.86),
-        "hairBack": (-8.0, -18.0, 0.90, 0.90),
-        "fx": (-12.0, -66.0, 0.98, 0.98),
+        "imgX": -4.0, "imgY": -18.0, "imgScale": 0.700,
+        "face": (-16.0, -54.0, 0.84, 0.84),
+        "nose": (-26.0, -16.0, 0.92, 0.92),
+        "mouth": (-18.0, 4.0, 0.84, 0.84),
+        "earL": (-50.0, -38.0, 0.84, 0.84),
+        "earR": (42.0, -38.0, 0.92, 0.92),
+        "hat": (-6.0, -20.0, 0.90, 0.90),
+        "glasses": (-18.0, -36.0, 0.88, 0.88),
+        "hairFront": (-6.0, -22.0, 0.86, 0.86),
+        "hairBack": (-6.0, -16.0, 0.88, 0.88),
+        "fx": (-10.0, -62.0, 0.98, 0.98),
     },
     "octopus": {
         "file": "v8_dome_octopus.webp",
-        "imgX": -6.0, "imgY": -14.0, "imgScale": 0.60,
-        "face": (-20.0, -24.0, 0.94, 0.94),
-        "nose": (-26.0, 10.0, 0.92, 0.92),
-        "mouth": (-18.0, 42.0, 0.92, 0.92),
-        "earL": (-66.0, -12.0, 0.88, 0.88),
-        "earR": (54.0, -12.0, 0.96, 0.96),
-        "hat": (-6.0, -22.0, 0.86, 0.86),
-        "glasses": (-20.0, -8.0, 0.96, 0.96),
-        "hairFront": (-6.0, -20.0, 0.90, 0.90),
-        "hairBack": (-6.0, -12.0, 0.94, 0.94),
-        "fx": (-12.0, -56.0, 0.96, 0.96),
+        "imgX": -4.0, "imgY": -20.0, "imgScale": 0.675,
+        "face": (-18.0, -28.0, 0.88, 0.88),
+        "nose": (-22.0, 4.0, 0.88, 0.88),
+        "mouth": (-16.0, 34.0, 0.88, 0.88),
+        "earL": (-58.0, -16.0, 0.86, 0.86),
+        "earR": (48.0, -16.0, 0.94, 0.94),
+        "hat": (-4.0, -16.0, 0.92, 0.92),
+        "glasses": (-18.0, -14.0, 0.92, 0.92),
+        "hairFront": (-4.0, -18.0, 0.88, 0.88),
+        "hairBack": (-4.0, -12.0, 0.92, 0.92),
+        "fx": (-10.0, -52.0, 0.96, 0.96),
     },
     "elephant": {
         "file": "v8_dome_elephant.webp",
-        "imgX": -6.0, "imgY": -12.0, "imgScale": 0.60,
-        "face": (-20.0, -34.0, 0.94, 0.94),
-        "nose": (-36.0, 10.0, 0.98, 0.98),
-        "mouth": (-16.0, 48.0, 0.92, 0.92),
-        "earL": (-68.0, -14.0, 0.92, 0.92),
-        "earR": (60.0, -14.0, 1.00, 1.00),
-        "hat": (-6.0, -18.0, 0.88, 0.88),
-        "glasses": (-20.0, -18.0, 0.96, 0.96),
-        "hairFront": (-8.0, -16.0, 0.88, 0.88),
-        "hairBack": (-8.0, -10.0, 0.92, 0.92),
-        "fx": (-12.0, -56.0, 0.98, 0.98),
+        "imgX": -4.0, "imgY": -18.0, "imgScale": 0.675,
+        "face": (-18.0, -38.0, 0.88, 0.88),
+        "nose": (-32.0, 4.0, 0.94, 0.94),
+        "mouth": (-14.0, 40.0, 0.88, 0.88),
+        "earL": (-60.0, -18.0, 0.90, 0.90),
+        "earR": (52.0, -18.0, 0.96, 0.96),
+        "hat": (-4.0, -12.0, 0.94, 0.94),
+        "glasses": (-18.0, -24.0, 0.92, 0.92),
+        "hairFront": (-6.0, -16.0, 0.88, 0.88),
+        "hairBack": (-6.0, -10.0, 0.90, 0.90),
+        "fx": (-10.0, -52.0, 0.98, 0.98),
     },
     "human": {
         "file": "v8_dome_human.webp",
-        "imgX": -6.0, "imgY": -14.0, "imgScale": 0.60,
-        "face": (-20.0, -28.0, 0.92, 0.92),
-        "nose": (-26.0, 4.0, 0.90, 0.90),
-        "mouth": (-18.0, 38.0, 0.90, 0.90),
-        "earL": (-60.0, -14.0, 0.86, 0.86),
-        "earR": (46.0, -14.0, 0.94, 0.94),
-        "hat": (-6.0, -24.0, 0.86, 0.86),
-        "glasses": (-20.0, -12.0, 0.94, 0.94),
-        "hairFront": (-8.0, -20.0, 0.90, 0.90),
-        "hairBack": (-8.0, -14.0, 0.92, 0.92),
-        "fx": (-12.0, -58.0, 0.98, 0.98),
+        "imgX": -4.0, "imgY": -20.0, "imgScale": 0.675,
+        "face": (-16.0, -32.0, 0.86, 0.86),
+        "nose": (-22.0, -2.0, 0.88, 0.88),
+        "mouth": (-16.0, 32.0, 0.86, 0.86),
+        "earL": (-54.0, -18.0, 0.84, 0.84),
+        "earR": (42.0, -18.0, 0.92, 0.92),
+        "hat": (-4.0, -18.0, 0.92, 0.92),
+        "glasses": (-16.0, -18.0, 0.90, 0.90),
+        "hairFront": (-6.0, -18.0, 0.88, 0.88),
+        "hairBack": (-6.0, -12.0, 0.90, 0.90),
+        "fx": (-10.0, -54.0, 0.98, 0.98),
     },
     "equine": {
         "file": "v8_dome_equine.webp",
-        "imgX": -4.0, "imgY": -12.0, "imgScale": 0.60,
-        "face": (-16.0, -34.0, 0.88, 0.88),
-        "nose": (-48.0, 16.0, 0.94, 0.94),
-        "mouth": (-36.0, 48.0, 0.88, 0.88),
-        "earL": (-58.0, -36.0, 0.90, 0.90),
-        "earR": (50.0, -36.0, 0.98, 0.98),
-        "hat": (-2.0, -22.0, 0.86, 0.86),
-        "glasses": (-16.0, -18.0, 0.90, 0.90),
-        "hairFront": (-4.0, -22.0, 0.86, 0.86),
-        "hairBack": (-4.0, -14.0, 0.90, 0.90),
-        "fx": (-8.0, -58.0, 0.98, 0.98),
+        "imgX": -2.0, "imgY": -20.0, "imgScale": 0.688,
+        "face": (-12.0, -38.0, 0.86, 0.86),
+        "nose": (-14.0, 6.0, 0.94, 0.94),
+        "mouth": (-12.0, 36.0, 0.84, 0.84),
+        "earL": (-60.0, -28.0, 0.94, 0.94),
+        "earR": (54.0, -28.0, 1.00, 1.00),
+        "hat": (-2.0, -22.0, 0.92, 0.92),
+        "glasses": (-12.0, -24.0, 0.90, 0.90),
+        "hairFront": (-2.0, -22.0, 0.88, 0.88),
+        "hairBack": (-2.0, -16.0, 0.90, 0.90),
+        "fx": (-6.0, -56.0, 0.98, 0.98),
     },
 }
 
@@ -382,8 +386,8 @@ def build_dual_tint_shapes(
     base_bind_path: str,
     shade_bind_path: str,
     ids,
-    base_opacity: float = 0.80,
-    shade_opacity: float = 0.44,
+    base_opacity: float = 0.66,
+    shade_opacity: float = 0.16,
 ) -> tuple[ET.Element, ET.Element]:
     if polys and isinstance(polys[0][0], (int, float)):
         poly_list: list[list[list[float]]] = [polys]  # type: ignore[list-item]
@@ -517,8 +521,8 @@ def apply_v8_modular_head(
     cand_vm_id = cand_vm.get("id")
     assert cand_vm_id
 
-    # Rim erosion depth keeps custom tints cleanly INSIDE the ink outline & off the white scissor border!
-    dome_erode = 9 if paper_mode == "ransom" else 6
+    # Stronger inset erosion keeps dark tints strictly INSIDE dip-pen contours & off the Option A cream paper rim!
+    dome_erode = 10 if paper_mode == "ransom" else 7
     part_erode = 8 if paper_mode == "ransom" else 5
 
     # 1. Register all v8/v9 modular ImageAssets (including shared archival broadsheet paper grain!)
@@ -636,8 +640,8 @@ def apply_v8_modular_head(
             f"{cand_vm_id}-{head_tint_prop_id}",
             f"{cand_vm_id}-{head_shade_prop_id}",
             ids,
-            base_opacity=0.80,
-            shade_opacity=0.42,
+            base_opacity=0.66,
+            shade_opacity=0.16,
         )
         dn.append(shade_s)
         dn.append(base_s)
@@ -851,36 +855,38 @@ def apply_v8_modular_head(
                 add_double_track(an, oid, sp_prop_map[prop], fmt, ids)
             return an
 
-        # Human Caricature (220f / 3.67s): pompous Tammany chin-lift, stately chest swell, right-hand lapel pat!
+        # Human Caricature (220f / 3.67s): pompous Tammany chin-lift, collar-tug pat, & impatient lectern finger-tap!
         sp_human = make_v8_spidle("v8_spidle_human", 220, {
             ("BodyRoot", "x"): [(0, 0.0), (55, 3.0), (110, 0.0), (165, -3.5), (220, 0.0)],
             ("BodyRoot", "y"): [(0, 796.2), (55, 793.2), (110, 797.5), (165, 793.8), (220, 796.2)],
             ("TorsoPivot", "rotation"): [(0, 0.0), (55, 0.045), (110, 0.010), (165, -0.025), (220, 0.0)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (63, -0.058), (118, -0.015), (173, 0.038), (220, 0.0)],
-            ("HeadPivot", "rotation"): [(0, 0.0), (42, -0.068), (80, -0.052), (132, 0.055), (182, -0.022), (220, 0.0)],
-            ("HatPivot", "rotation"): [(0, 0.02), (48, 0.060), (138, -0.025), (220, 0.02)],
-            ("L_Shoulder", "rotation"): [(0, 1.88), (55, 2.02), (110, 1.88), (165, 1.94), (220, 1.88)],
-            ("L_ElbowA", "rotation"): [(0, 0.0), (55, -0.22), (110, 0.0), (220, 0.0)],
+            ("HeadPivot", "rotation"): [(0, 0.0), (42, -0.072), (80, -0.052), (132, 0.060), (182, -0.022), (220, 0.0)],
+            ("HatPivot", "rotation"): [(0, 0.02), (48, 0.062), (138, -0.028), (220, 0.02)],
+            ("L_Shoulder", "rotation"): [(0, 1.88), (48, 2.08), (74, 1.98), (110, 1.88), (165, 1.94), (220, 1.88)],
+            ("L_ElbowA", "rotation"): [(0, 0.0), (52, -0.28), (66, -0.14), (80, -0.24), (110, 0.0), (220, 0.0)],
+            ("L_Wrist", "rotation"): [(0, 0.0), (56, 0.22), (72, -0.10), (96, 0.0), (220, 0.0)],
             ("R_Shoulder", "rotation"): [(0, 1.26), (92, 1.22), (114, 0.96), (132, 1.12), (148, 0.98), (172, 1.26), (220, 1.26)],
-            ("R_ElbowA", "rotation"): [(0, 0.0), (114, 0.34), (132, 0.16), (148, 0.30), (172, 0.0), (220, 0.0)],
-            ("R_Wrist", "rotation"): [(0, 0.0), (118, -0.24), (136, 0.10), (152, -0.20), (176, 0.0), (220, 0.0)],
+            ("R_ElbowA", "rotation"): [(0, 0.0), (114, 0.34), (126, 0.16), (138, 0.32), (150, 0.16), (172, 0.0), (220, 0.0)],
+            ("R_Wrist", "rotation"): [(0, 0.0), (118, -0.28), (128, 0.14), (140, -0.26), (152, 0.12), (176, 0.0), (220, 0.0)],
             ("L_Hip", "rotation"): [(0, 1.57), (55, 1.54), (165, 1.60), (220, 1.57)],
             ("R_Hip", "rotation"): [(0, 1.57), (55, 1.60), (165, 1.54), (220, 1.57)],
         })
 
-        # Equine Firebrand (204f / 3.40s): spirited donkey/horse head-toss snort beat + jaunty swagger!
+        # Equine Firebrand (204f / 3.40s): spirited donkey/horse head-toss snort beat, impatient lectern finger-tap & swagger!
         sp_equine = make_v8_spidle("v8_spidle_equine", 204, {
             ("BodyRoot", "x"): [(0, 0.0), (51, -5.0), (102, 2.0), (153, 5.0), (204, 0.0)],
             ("BodyRoot", "y"): [(0, 796.2), (68, 799.5), (84, 790.5), (102, 798.0), (153, 794.0), (204, 796.2)],
             ("TorsoPivot", "rotation"): [(0, 0.0), (68, -0.040), (84, 0.055), (104, -0.025), (156, 0.032), (204, 0.0)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.0), (74, 0.065), (92, -0.080), (162, -0.045), (204, 0.0)],
-            ("HeadPivot", "rotation"): [(0, 0.0), (66, 0.055), (80, -0.115), (94, 0.065), (110, -0.030), (160, 0.035), (204, 0.0)],
+            ("HeadPivot", "rotation"): [(0, 0.0), (66, 0.055), (80, -0.118), (94, 0.068), (110, -0.030), (160, 0.038), (204, 0.0)],
             ("HatPivot", "y"): [(0, -94.0), (78, -94.0), (86, -102.0), (98, -94.0), (204, -94.0)],
             ("HatPivot", "rotation"): [(0, 0.02), (82, 0.095), (98, -0.035), (204, 0.02)],
             ("L_Shoulder", "rotation"): [(0, 1.88), (82, 2.12), (104, 1.84), (156, 1.98), (204, 1.88)],
             ("L_ElbowA", "rotation"): [(0, 0.0), (82, -0.24), (108, 0.04), (204, 0.0)],
-            ("R_Shoulder", "rotation"): [(0, 1.26), (82, 1.02), (104, 1.32), (156, 1.16), (204, 1.26)],
-            ("R_ElbowA", "rotation"): [(0, 0.0), (82, 0.24), (108, -0.04), (204, 0.0)],
+            ("R_Shoulder", "rotation"): [(0, 1.26), (82, 1.02), (104, 1.32), (138, 1.12), (176, 1.16), (204, 1.26)],
+            ("R_ElbowA", "rotation"): [(0, 0.0), (82, 0.24), (108, -0.04), (144, 0.22), (156, 0.14), (168, 0.22), (188, 0.0), (204, 0.0)],
+            ("R_Wrist", "rotation"): [(0, 0.0), (146, -0.26), (154, 0.14), (164, -0.26), (174, 0.12), (190, 0.0), (204, 0.0)],
             ("L_Hip", "rotation"): [(0, 1.57), (82, 1.64), (153, 1.53), (204, 1.57)],
             ("R_Hip", "rotation"): [(0, 1.57), (82, 1.50), (153, 1.61), (204, 1.57)],
         })

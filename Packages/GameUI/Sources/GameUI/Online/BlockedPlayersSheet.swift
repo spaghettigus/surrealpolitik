@@ -15,6 +15,7 @@ public struct BlockedPlayersSheet: View {
     EditorialModalCard(
       maxWidth: 420,
       kicker: "CHAMBERS RECORD",
+      sheetIdentifier: "online.blockedPlayersSheet",
       isBarrierDismissDisabled: model.isBarrierDismissDisabled
     ) {
       model.dismissModal()
@@ -76,18 +77,19 @@ public struct BlockedPlayersSheet: View {
         }
 
         // Sole full-width Close button
-        Button {
-          model.dismissModal()
-        } label: {
-          BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !model.isWorking)
+        EditorialActionRow(showTopRule: true) {
+          Button {
+            model.dismissModal()
+          } label: {
+            BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !model.isWorking)
+          }
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .disabled(model.isWorking)
+          .accessibilityIdentifier("blockedPlayers.closeButton")
         }
-        .buttonStyle(.plain)
-        .disabled(model.isWorking)
-        .accessibilityIdentifier("blockedPlayers.closeButton")
       }
       .padding(20)
     }
-    .accessibilityIdentifier("online.blockedPlayersSheet")
   }
 
   private var blockedPlayersList: some View {
@@ -104,9 +106,9 @@ public struct BlockedPlayersSheet: View {
               await model.unblockPlayer(userId: player.userId)
             }
           } label: {
-            BroadsheetButtonLabel("Unblock", role: .compact, isEnabled: !model.isWorking)
+            BroadsheetLedgerActionLabel("Unblock", isEnabled: !model.isWorking)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
           .accessibilityIdentifier("blockedPlayers.unblock.\(player.userId.uuidString)")
         }

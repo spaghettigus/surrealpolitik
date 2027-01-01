@@ -21,7 +21,6 @@ public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
   public let id: String
   public let isDarkFabric: Bool
   public let fabricBase: Color
-  public let fabricPleat: Color
   public let fabricDeep: Color
   public let fabricHighlight: Color
   public let trimBright: Color
@@ -42,7 +41,6 @@ public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
     id: String,
     isDarkFabric: Bool,
     fabricBase: Color,
-    fabricPleat: Color,
     fabricDeep: Color,
     fabricHighlight: Color,
     trimBright: Color,
@@ -62,7 +60,6 @@ public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
     self.id = id
     self.isDarkFabric = isDarkFabric
     self.fabricBase = fabricBase
-    self.fabricPleat = fabricPleat
     self.fabricDeep = fabricDeep
     self.fabricHighlight = fabricHighlight
     self.trimBright = trimBright
@@ -94,7 +91,6 @@ public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
     id: "linen",
     isDarkFabric: false,
     fabricBase: Color(red: 0.976, green: 0.961, blue: 0.929),
-    fabricPleat: Color(red: 0.906, green: 0.878, blue: 0.824),
     fabricDeep: Color(red: 0.957, green: 0.937, blue: 0.898),
     fabricHighlight: Color(red: 1.0, green: 0.996, blue: 0.984),
     trimBright: Color(red: 0.878, green: 0.741, blue: 0.412),
@@ -117,7 +113,6 @@ public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
     id: "parchment",
     isDarkFabric: false,
     fabricBase: Color(red: 0.965, green: 0.933, blue: 0.867),
-    fabricPleat: Color(red: 0.898, green: 0.855, blue: 0.776),
     fabricDeep: Color(red: 0.941, green: 0.902, blue: 0.824),
     fabricHighlight: Color(red: 0.996, green: 0.980, blue: 0.941),
     trimBright: Color(red: 0.890, green: 0.745, blue: 0.384),
@@ -209,7 +204,6 @@ public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
         id: id,
         isDarkFabric: true,
         fabricBase: Color(red: r, green: g, blue: b),
-        fabricPleat: Color(red: r * 0.66, green: g * 0.66, blue: b * 0.66),
         fabricDeep: Color(red: r * 0.42, green: g * 0.42, blue: b * 0.42),
         fabricHighlight: Color(red: hr, green: hg, blue: hb),
         trimBright: Color(red: 0.945, green: 0.816, blue: 0.486),
@@ -242,7 +236,6 @@ public nonisolated struct DebateCurtainPalette: Equatable, Sendable {
       id: id,
       isDarkFabric: false,
       fabricBase: Color(red: r, green: g, blue: b),
-      fabricPleat: Color(red: r * 0.94, green: g * 0.925, blue: b * 0.90),
       fabricDeep: Color(red: r * 0.97, green: g * 0.96, blue: b * 0.94),
       fabricHighlight: Color(
         red: min(1, r + 0.04), green: min(1, g + 0.04), blue: min(1, b + 0.04)),
@@ -289,81 +282,37 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     case lowerCurtainOnly
   }
 
-  public nonisolated enum CurtainStyle: String, Equatable, Sendable {
-    /// Scalloped engraved-linen broadsheet curtain rising from the bottom with brass pelmet.
-    case broadsheetCurtain
-    /// Dual rising/falling theater curtains: top proscenium curtain/sign + compact lower apron.
-    case dualCurtain
-    /// Deep jewel-toned pleated velvet opera curtain with burnished gold trim & cream type.
-    case velvetCurtain
-  }
-
-  public nonisolated enum QuotePlacement: String, Equatable, Sendable {
-    case aboveDial
-    case belowDial
-  }
-
   public nonisolated enum RevealBubbleStyle: String, Equatable, Sendable {
     case winnerOnStage
     case inFooter
   }
 
-  public let curtainStyle: CurtainStyle
   public let topPresentation: TopCurtainPresentation
   public let curtainPalette: DebateCurtainPalette
   public let trayBackgroundOpacity: Double
   public let trayMaterialOpacity: Double
   public let trayUsesMaterialBlur: Bool
-  public let floorHeightFraction: CGFloat
-  public let avatarHeightFractionSE: CGFloat
-  public let avatarHeightFractionPhone: CGFloat
-  public let avatarHeightFractionRegular: CGFloat
-  public let avatarStandBottomFractionSE: CGFloat
-  public let avatarStandBottomFractionPhone: CGFloat
-  public let avatarStandBottomFractionRegular: CGFloat
-  public let avatarOverlapFraction: CGFloat
   public let wheelMaxDiameterPhone: CGFloat
   public let wheelMaxDiameterRegular: CGFloat
-  public let quotePlacement: QuotePlacement
   public let revealBubbleStyle: RevealBubbleStyle
 
   public init(
-    curtainStyle: CurtainStyle = .dualCurtain,
     topPresentation: TopCurtainPresentation = .hangingSign,
     curtainPalette: DebateCurtainPalette = .archivalLinen,
     trayBackgroundOpacity: Double = 0.82,
     trayMaterialOpacity: Double = 0.26,
     trayUsesMaterialBlur: Bool = true,
-    floorHeightFraction: CGFloat = 0.56,
-    avatarHeightFractionSE: CGFloat = 0.45,
-    avatarHeightFractionPhone: CGFloat = 0.48,
-    avatarHeightFractionRegular: CGFloat = 0.62,
-    avatarStandBottomFractionSE: CGFloat = 0.46,
-    avatarStandBottomFractionPhone: CGFloat = 0.43,
-    avatarStandBottomFractionRegular: CGFloat = 0.27,
-    avatarOverlapFraction: CGFloat = 0.30,
     wheelMaxDiameterPhone: CGFloat = 260,
     wheelMaxDiameterRegular: CGFloat = 384,
-    quotePlacement: QuotePlacement = .aboveDial,
     revealBubbleStyle: RevealBubbleStyle = .winnerOnStage
   ) {
-    self.curtainStyle = curtainStyle
     self.topPresentation = topPresentation
     self.curtainPalette = curtainPalette
     self.trayBackgroundOpacity = trayBackgroundOpacity
     self.trayMaterialOpacity = trayMaterialOpacity
     self.trayUsesMaterialBlur = trayUsesMaterialBlur
-    self.floorHeightFraction = floorHeightFraction
-    self.avatarHeightFractionSE = avatarHeightFractionSE
-    self.avatarHeightFractionPhone = avatarHeightFractionPhone
-    self.avatarHeightFractionRegular = avatarHeightFractionRegular
-    self.avatarStandBottomFractionSE = avatarStandBottomFractionSE
-    self.avatarStandBottomFractionPhone = avatarStandBottomFractionPhone
-    self.avatarStandBottomFractionRegular = avatarStandBottomFractionRegular
-    self.avatarOverlapFraction = avatarOverlapFraction
     self.wheelMaxDiameterPhone = wheelMaxDiameterPhone
     self.wheelMaxDiameterRegular = wheelMaxDiameterRegular
-    self.quotePlacement = quotePlacement
     self.revealBubbleStyle = revealBubbleStyle
   }
 
@@ -373,30 +322,19 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
     topPresentation: TopCurtainPresentation? = nil
   ) -> DebateArenaMetrics {
     DebateArenaMetrics(
-      curtainStyle: palette.isDarkFabric ? .velvetCurtain : curtainStyle,
       topPresentation: topPresentation ?? self.topPresentation,
       curtainPalette: palette,
       trayBackgroundOpacity: palette.isDarkFabric ? 0.80 : 0.82,
       trayMaterialOpacity: palette.isDarkFabric ? 0.22 : 0.26,
       trayUsesMaterialBlur: trayUsesMaterialBlur,
-      floorHeightFraction: floorHeightFraction,
-      avatarHeightFractionSE: avatarHeightFractionSE,
-      avatarHeightFractionPhone: avatarHeightFractionPhone,
-      avatarHeightFractionRegular: avatarHeightFractionRegular,
-      avatarStandBottomFractionSE: avatarStandBottomFractionSE,
-      avatarStandBottomFractionPhone: avatarStandBottomFractionPhone,
-      avatarStandBottomFractionRegular: avatarStandBottomFractionRegular,
-      avatarOverlapFraction: avatarOverlapFraction,
       wheelMaxDiameterPhone: wheelMaxDiameterPhone,
       wheelMaxDiameterRegular: wheelMaxDiameterRegular,
-      quotePlacement: quotePlacement,
       revealBubbleStyle: revealBubbleStyle
     )
   }
 
   /// Settled Default (Concept B · Linen): Top proscenium curtain holds HUD and lowers a brass-roped vaudeville sign.
   public static let hangingLinenSign = DebateArenaMetrics(
-    curtainStyle: .dualCurtain,
     topPresentation: .hangingSign,
     curtainPalette: .archivalLinen,
     trayBackgroundOpacity: 0.82,
@@ -405,7 +343,6 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
 
   /// Concept B · Crimson Velvet: Top crimson opera curtain holds HUD and lowers a brass-roped vaudeville placard.
   public static let hangingSign = DebateArenaMetrics(
-    curtainStyle: .velvetCurtain,
     topPresentation: .hangingSign,
     curtainPalette: .operaCrimson,
     trayBackgroundOpacity: 0.80,
@@ -414,7 +351,6 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
 
   /// Concept A (Unlockable): Top pleated curtain holds HUD and unfurls downward to reveal the prompt.
   public static let expandingCurtain = DebateArenaMetrics(
-    curtainStyle: .dualCurtain,
     topPresentation: .expandingCurtain,
     curtainPalette: .archivalLinen,
     trayBackgroundOpacity: 0.82,
@@ -423,7 +359,6 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
 
   /// Concept C (Unlockable): Top proscenium valance holds HUD and unfurls a swallowtail broadsheet marquee ribbon.
   public static let marqueeBanner = DebateArenaMetrics(
-    curtainStyle: .velvetCurtain,
     topPresentation: .marqueeBanner,
     curtainPalette: .parlorEmerald,
     trayBackgroundOpacity: 0.80,
@@ -432,25 +367,19 @@ public nonisolated struct DebateArenaMetrics: Equatable, Sendable {
 
   /// Compatibility presets preserved for existing tests & staging harnesses.
   public static let broadsheetCurtain = DebateArenaMetrics(
-    curtainStyle: .broadsheetCurtain,
     topPresentation: .lowerCurtainOnly,
     curtainPalette: .archivalLinen,
     trayBackgroundOpacity: 0.82,
-    trayMaterialOpacity: 0.28,
-    avatarStandBottomFractionSE: 0.37,
-    avatarStandBottomFractionPhone: 0.39
+    trayMaterialOpacity: 0.28
   )
 
   public static let dualCurtain = expandingCurtain
 
   public static let velvetCurtain = DebateArenaMetrics(
-    curtainStyle: .velvetCurtain,
     topPresentation: .lowerCurtainOnly,
     curtainPalette: .operaCrimson,
     trayBackgroundOpacity: 0.78,
-    trayMaterialOpacity: 0.24,
-    avatarStandBottomFractionSE: 0.37,
-    avatarStandBottomFractionPhone: 0.39
+    trayMaterialOpacity: 0.24
   )
 
   public static let frostedEditorial = hangingLinenSign
@@ -702,7 +631,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let youOxblood: Color
     public let partyBrass: Color
     public let oppCobalt: Color
-    public let oppCobaltDeep: Color
     public let oppCobaltSurface: Color
     public let winEmerald: Color
     public let loseCrimson: Color
@@ -752,7 +680,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let vellumElevated: Color
     public let lockedStone: Color
     public let hudEspresso: Color
-    public let hudBorder: Color
     public let brassAccent: Color
     public let brassSoft: Color
     public let inkPrimary: Color
@@ -781,12 +708,21 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let chartInkLight: Color
     public let chartTrack: Color
 
-    // Art Deco brass bezel & debate curtain accents
+    // Art Deco brass bezel accents
     public let brassGoldBright: Color
     public let brassGoldMid: Color
     public let brassGoldDeep: Color
-    public let curtainLinenBase: Color
-    public let curtainLinenPleat: Color
+
+    // Old-school 1920s movie-palace marquee CTA tokens (strictly WCAG AAA >= 7.0:1 across all chromes)
+    public let primaryActionFill: Color
+    public let primaryActionInk: Color
+    public let primaryActionBorder: Color
+    public let primaryActionInnerRule: Color
+    public let escalationActionFill: Color
+    public let escalationActionInk: Color
+    public let escalationActionBorder: Color
+    public let destructiveActionFill: Color
+    public let destructiveActionInk: Color
 
     public static let lightSurrealTheater = Palette(
       youGold: Color(red: 0.541, green: 0.200, blue: 0.031),
@@ -795,7 +731,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       youOxblood: Color(red: 0.125, green: 0.114, blue: 0.106),
       partyBrass: Color(red: 0.345, green: 0.216, blue: 0.012),
       oppCobalt: Color(red: 0.043, green: 0.255, blue: 0.294),
-      oppCobaltDeep: Color(red: 0.027, green: 0.200, blue: 0.235),
       oppCobaltSurface: Color(red: 0.914, green: 0.961, blue: 0.965),
       winEmerald: Color(red: 0.035, green: 0.335, blue: 0.145),
       loseCrimson: Color(red: 0.580, green: 0.067, blue: 0.067),
@@ -835,7 +770,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       vellumElevated: Color(red: 1.0, green: 1.0, blue: 1.0),
       lockedStone: Color(red: 0.945, green: 0.941, blue: 0.925),
       hudEspresso: Color(red: 0.078, green: 0.082, blue: 0.094),
-      hudBorder: Color(red: 0.839, green: 0.831, blue: 0.808),
       brassAccent: Color(red: 0.188, green: 0.196, blue: 0.220),
       brassSoft: Color(red: 0.910, green: 0.902, blue: 0.875),
       inkPrimary: Color(red: 0.078, green: 0.082, blue: 0.094),
@@ -862,8 +796,15 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       brassGoldBright: Color(red: 0.878, green: 0.741, blue: 0.412),
       brassGoldMid: Color(red: 0.714, green: 0.545, blue: 0.204),
       brassGoldDeep: Color(red: 0.353, green: 0.231, blue: 0.039),
-      curtainLinenBase: Color(red: 0.976, green: 0.961, blue: 0.929),
-      curtainLinenPleat: Color(red: 0.906, green: 0.878, blue: 0.824)
+      primaryActionFill: Color(red: 0.400, green: 0.059, blue: 0.090),
+      primaryActionInk: Color(red: 1.0, green: 0.984, blue: 0.945),
+      primaryActionBorder: Color(red: 0.855, green: 0.675, blue: 0.255),
+      primaryActionInnerRule: Color(red: 0.945, green: 0.808, blue: 0.431),
+      escalationActionFill: Color(red: 0.898, green: 0.729, blue: 0.298),
+      escalationActionInk: Color(red: 0.082, green: 0.055, blue: 0.039),
+      escalationActionBorder: Color(red: 0.400, green: 0.059, blue: 0.090),
+      destructiveActionFill: Color(red: 0.580, green: 0.067, blue: 0.067),
+      destructiveActionInk: Color(red: 1.0, green: 0.992, blue: 0.980)
     )
 
     /// Warm antiqued parchment broadsheet with burnished brass double-rules (Pass Lv 6).
@@ -875,7 +816,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       youOxblood: Color(red: 0.125, green: 0.114, blue: 0.106),
       partyBrass: Color(red: 0.345, green: 0.216, blue: 0.012),
       oppCobalt: Color(red: 0.035, green: 0.235, blue: 0.275),
-      oppCobaltDeep: Color(red: 0.024, green: 0.184, blue: 0.216),
       oppCobaltSurface: Color(red: 0.902, green: 0.945, blue: 0.937),
       winEmerald: Color(red: 0.031, green: 0.310, blue: 0.135),
       loseCrimson: Color(red: 0.561, green: 0.063, blue: 0.063),
@@ -915,7 +855,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       vellumElevated: Color(red: 0.992, green: 0.973, blue: 0.925),
       lockedStone: Color(red: 0.918, green: 0.882, blue: 0.808),
       hudEspresso: Color(red: 0.157, green: 0.114, blue: 0.075),
-      hudBorder: Color(red: 0.769, green: 0.678, blue: 0.494),
       brassAccent: Color(red: 0.451, green: 0.314, blue: 0.075),
       brassSoft: Color(red: 0.937, green: 0.882, blue: 0.741),
       inkPrimary: Color(red: 0.118, green: 0.086, blue: 0.059),
@@ -942,8 +881,15 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       brassGoldBright: Color(red: 0.890, green: 0.745, blue: 0.384),
       brassGoldMid: Color(red: 0.714, green: 0.545, blue: 0.196),
       brassGoldDeep: Color(red: 0.345, green: 0.220, blue: 0.035),
-      curtainLinenBase: Color(red: 0.965, green: 0.933, blue: 0.867),
-      curtainLinenPleat: Color(red: 0.898, green: 0.855, blue: 0.776)
+      primaryActionFill: Color(red: 0.400, green: 0.059, blue: 0.090),
+      primaryActionInk: Color(red: 1.0, green: 0.984, blue: 0.945),
+      primaryActionBorder: Color(red: 0.855, green: 0.675, blue: 0.255),
+      primaryActionInnerRule: Color(red: 0.945, green: 0.808, blue: 0.431),
+      escalationActionFill: Color(red: 0.898, green: 0.729, blue: 0.298),
+      escalationActionInk: Color(red: 0.082, green: 0.055, blue: 0.039),
+      escalationActionBorder: Color(red: 0.400, green: 0.059, blue: 0.090),
+      destructiveActionFill: Color(red: 0.561, green: 0.063, blue: 0.063),
+      destructiveActionInk: Color(red: 0.996, green: 0.980, blue: 0.941)
     )
 
     /// Lacquered midnight-velvet playbill chrome with champagne-gold brass CTAs (Pass Lv 11 Capstone).
@@ -955,7 +901,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       youOxblood: Color(red: 0.945, green: 0.914, blue: 0.843),
       partyBrass: Color(red: 0.945, green: 0.788, blue: 0.384),
       oppCobalt: Color(red: 0.502, green: 0.859, blue: 0.902),
-      oppCobaltDeep: Color(red: 0.659, green: 0.925, blue: 0.953),
       oppCobaltSurface: Color(red: 0.059, green: 0.149, blue: 0.173),
       winEmerald: Color(red: 0.478, green: 0.914, blue: 0.659),
       loseCrimson: Color(red: 1.000, green: 0.635, blue: 0.635),
@@ -995,7 +940,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       vellumElevated: Color(red: 0.106, green: 0.125, blue: 0.220),
       lockedStone: Color(red: 0.137, green: 0.157, blue: 0.259),
       hudEspresso: Color(red: 0.886, green: 0.725, blue: 0.353),
-      hudBorder: Color(red: 0.314, green: 0.286, blue: 0.388),
       brassAccent: Color(red: 0.886, green: 0.725, blue: 0.353),
       brassSoft: Color(red: 0.220, green: 0.188, blue: 0.141),
       inkPrimary: Color(red: 0.980, green: 0.961, blue: 0.914),
@@ -1022,8 +966,15 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       brassGoldBright: Color(red: 0.945, green: 0.816, blue: 0.486),
       brassGoldMid: Color(red: 0.769, green: 0.600, blue: 0.247),
       brassGoldDeep: Color(red: 0.451, green: 0.322, blue: 0.094),
-      curtainLinenBase: Color(red: 0.976, green: 0.961, blue: 0.929),
-      curtainLinenPleat: Color(red: 0.906, green: 0.878, blue: 0.824)
+      primaryActionFill: Color(red: 0.400, green: 0.059, blue: 0.090),
+      primaryActionInk: Color(red: 1.0, green: 0.984, blue: 0.945),
+      primaryActionBorder: Color(red: 0.933, green: 0.776, blue: 0.369),
+      primaryActionInnerRule: Color(red: 0.965, green: 0.847, blue: 0.494),
+      escalationActionFill: Color(red: 0.925, green: 0.769, blue: 0.345),
+      escalationActionInk: Color(red: 0.082, green: 0.055, blue: 0.039),
+      escalationActionBorder: Color(red: 0.510, green: 0.090, blue: 0.125),
+      destructiveActionFill: Color(red: 0.580, green: 0.067, blue: 0.067),
+      destructiveActionInk: Color(red: 1.0, green: 0.992, blue: 0.980)
     )
 
     public func color(forRGB rgb: Int) -> Color {
@@ -1035,24 +986,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       )
     }
 
-    public func contrastingInk(forRGB rgb: Int) -> Color {
-      TintGamut.luma(of: rgb) > 155
-        ? Color(red: 0.078, green: 0.082, blue: 0.094)
-        : Color(red: 1.0, green: 1.0, blue: 1.0)
-    }
-
     /// Returns the paired WCAG AAA (`>= 7.0:1`) light ivory or deep espresso text color for any
     /// custom curtain RGB clamped via `TintGamut`.
     public func curtainContrastingInk(forRGB rgb: Int) -> Color {
       let clamped = TintGamut.clampCurtainRGB(rgb)
       return color(forRGB: TintGamut.curtainContrastingInkRGB(for: clamped))
-    }
-
-    public func accessoryColor(for name: String) -> Color {
-      if let preset = AccessoryPalette(rawValue: name) {
-        return color(forRGB: preset.rgb)
-      }
-      return brassAccent
     }
 
     public func accessoryARGB(for name: String) -> UInt32 {
@@ -1066,9 +1004,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
   public struct PinwheelStyle: Equatable, Sendable {
     public let id: String
     public let isDarkDial: Bool
-    public let activeWedgeFill: Color
-    public let baseWedgeFill: Color
-    public let focusedWedgeFill: Color
     public let lockedWedgeFill: Color
     public let shutterFill: Color
     public let shutterHatchInk: Color
@@ -1076,12 +1011,10 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let focusedStroke: Color
     public let outerRimStroke: Color
     public let innerFiligreeStroke: Color
-    public let activeArcStroke: Color
     public let activeTitleInk: Color
     public let lockedTitleInk: Color
     public let metaInk: Color
     public let baseMetaInk: Color
-    public let partyMetaInk: Color
     public let winInk: Color
     public let loseInk: Color
     public let castPillBackground: Color
@@ -1094,17 +1027,12 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let hubHoldInk: Color
     public let hubSparkleInk: Color
     public let jewelYouFill: Color
-    public let jewelPartyFill: Color
     public let jewelOppFill: Color
-    public let jewelInk: Color
     public let jewelBorder: Color
 
     public init(
       id: String,
       isDarkDial: Bool,
-      activeWedgeFill: Color,
-      baseWedgeFill: Color,
-      focusedWedgeFill: Color,
       lockedWedgeFill: Color,
       shutterFill: Color? = nil,
       shutterHatchInk: Color? = nil,
@@ -1112,12 +1040,10 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       focusedStroke: Color,
       outerRimStroke: Color,
       innerFiligreeStroke: Color,
-      activeArcStroke: Color,
       activeTitleInk: Color,
       lockedTitleInk: Color,
       metaInk: Color,
       baseMetaInk: Color,
-      partyMetaInk: Color? = nil,
       winInk: Color,
       loseInk: Color,
       castPillBackground: Color,
@@ -1130,16 +1056,11 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubHoldInk: Color,
       hubSparkleInk: Color,
       jewelYouFill: Color,
-      jewelPartyFill: Color? = nil,
       jewelOppFill: Color,
-      jewelInk: Color,
       jewelBorder: Color
     ) {
       self.id = id
       self.isDarkDial = isDarkDial
-      self.activeWedgeFill = activeWedgeFill
-      self.baseWedgeFill = baseWedgeFill
-      self.focusedWedgeFill = focusedWedgeFill
       self.lockedWedgeFill = lockedWedgeFill
       self.shutterFill = shutterFill ?? lockedWedgeFill
       self.shutterHatchInk = shutterHatchInk ?? lockedTitleInk
@@ -1147,12 +1068,10 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       self.focusedStroke = focusedStroke
       self.outerRimStroke = outerRimStroke
       self.innerFiligreeStroke = innerFiligreeStroke
-      self.activeArcStroke = activeArcStroke
       self.activeTitleInk = activeTitleInk
       self.lockedTitleInk = lockedTitleInk
       self.metaInk = metaInk
       self.baseMetaInk = baseMetaInk
-      self.partyMetaInk = partyMetaInk ?? baseMetaInk
       self.winInk = winInk
       self.loseInk = loseInk
       self.castPillBackground = castPillBackground
@@ -1165,18 +1084,13 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       self.hubHoldInk = hubHoldInk
       self.hubSparkleInk = hubSparkleInk
       self.jewelYouFill = jewelYouFill
-      self.jewelPartyFill = jewelPartyFill ?? jewelYouFill
       self.jewelOppFill = jewelOppFill
-      self.jewelInk = jewelInk
       self.jewelBorder = jewelBorder
     }
 
     public static let classicVellum = PinwheelStyle(
       id: StageCatalog.classicVellumPinwheelId,
       isDarkDial: false,
-      activeWedgeFill: Color(red: 0.998, green: 0.994, blue: 0.984),
-      baseWedgeFill: Color(red: 0.996, green: 0.984, blue: 0.965),
-      focusedWedgeFill: Color(red: 0.988, green: 0.961, blue: 0.902),
       lockedWedgeFill: Color(red: 0.875, green: 0.867, blue: 0.843),
       shutterFill: Color(red: 0.875, green: 0.867, blue: 0.843),
       shutterHatchInk: Color(red: 0.212, green: 0.220, blue: 0.243),
@@ -1184,12 +1098,10 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       focusedStroke: Color(red: 0.078, green: 0.082, blue: 0.094),
       outerRimStroke: Color(red: 0.267, green: 0.282, blue: 0.314).opacity(0.60),
       innerFiligreeStroke: Color(red: 0.729, green: 0.714, blue: 0.682).opacity(0.75),
-      activeArcStroke: Color(red: 0.078, green: 0.082, blue: 0.094),
       activeTitleInk: Color(red: 0.067, green: 0.071, blue: 0.082),
       lockedTitleInk: Color(red: 0.110, green: 0.118, blue: 0.137),
       metaInk: Color(red: 0.157, green: 0.169, blue: 0.196),
       baseMetaInk: Color(red: 0.125, green: 0.114, blue: 0.106),
-      partyMetaInk: Color(red: 0.345, green: 0.216, blue: 0.012),
       winInk: Color(red: 0.012, green: 0.192, blue: 0.082),
       loseInk: Color(red: 0.145, green: 0.118, blue: 0.098),
       castPillBackground: Color(red: 0.067, green: 0.071, blue: 0.082),
@@ -1202,18 +1114,13 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubHoldInk: Color(red: 0.125, green: 0.114, blue: 0.106),
       hubSparkleInk: Color(red: 0.353, green: 0.231, blue: 0.039),
       jewelYouFill: Color(red: 0.125, green: 0.114, blue: 0.106),
-      jewelPartyFill: Color(red: 0.345, green: 0.216, blue: 0.012),
       jewelOppFill: Color(red: 0.020, green: 0.204, blue: 0.243),
-      jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
       jewelBorder: Color(red: 1.0, green: 1.0, blue: 1.0)
     )
 
     public static let brassFiligree = PinwheelStyle(
       id: StageCatalog.brassFiligreePinwheelId,
       isDarkDial: false,
-      activeWedgeFill: Color(red: 0.992, green: 0.969, blue: 0.910),
-      baseWedgeFill: Color(red: 0.984, green: 0.945, blue: 0.859),
-      focusedWedgeFill: Color(red: 0.973, green: 0.918, blue: 0.788),
       lockedWedgeFill: Color(red: 0.875, green: 0.843, blue: 0.776),
       shutterFill: Color(red: 0.875, green: 0.843, blue: 0.776),
       shutterHatchInk: Color(red: 0.235, green: 0.184, blue: 0.118),
@@ -1221,12 +1128,10 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       focusedStroke: Color(red: 0.157, green: 0.114, blue: 0.075),
       outerRimStroke: Color(red: 0.569, green: 0.424, blue: 0.165),
       innerFiligreeStroke: Color(red: 0.745, green: 0.576, blue: 0.243),
-      activeArcStroke: Color(red: 0.420, green: 0.282, blue: 0.047),
       activeTitleInk: Color(red: 0.086, green: 0.063, blue: 0.039),
       lockedTitleInk: Color(red: 0.114, green: 0.086, blue: 0.055),
       metaInk: Color(red: 0.176, green: 0.137, blue: 0.086),
       baseMetaInk: Color(red: 0.125, green: 0.114, blue: 0.106),
-      partyMetaInk: Color(red: 0.345, green: 0.216, blue: 0.012),
       winInk: Color(red: 0.012, green: 0.192, blue: 0.082),
       loseInk: Color(red: 0.145, green: 0.118, blue: 0.098),
       castPillBackground: Color(red: 0.141, green: 0.098, blue: 0.051),
@@ -1239,18 +1144,13 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubHoldInk: Color(red: 0.125, green: 0.114, blue: 0.106),
       hubSparkleInk: Color(red: 0.420, green: 0.282, blue: 0.047),
       jewelYouFill: Color(red: 0.125, green: 0.114, blue: 0.106),
-      jewelPartyFill: Color(red: 0.345, green: 0.216, blue: 0.012),
       jewelOppFill: Color(red: 0.020, green: 0.196, blue: 0.235),
-      jewelInk: Color(red: 1.0, green: 1.0, blue: 1.0),
       jewelBorder: Color(red: 0.992, green: 0.969, blue: 0.910)
     )
 
     public static let gildedOpera = PinwheelStyle(
       id: StageCatalog.gildedOperaPinwheelId,
       isDarkDial: true,
-      activeWedgeFill: Color(red: 0.145, green: 0.173, blue: 0.294),
-      baseWedgeFill: Color(red: 0.165, green: 0.184, blue: 0.302),
-      focusedWedgeFill: Color(red: 0.180, green: 0.196, blue: 0.310),
       lockedWedgeFill: Color(red: 0.051, green: 0.059, blue: 0.110),
       shutterFill: Color(red: 0.051, green: 0.059, blue: 0.110),
       shutterHatchInk: Color(red: 0.722, green: 0.624, blue: 0.388),
@@ -1258,12 +1158,10 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       focusedStroke: Color(red: 0.969, green: 0.808, blue: 0.427),
       outerRimStroke: Color(red: 0.847, green: 0.678, blue: 0.322),
       innerFiligreeStroke: Color(red: 0.941, green: 0.788, blue: 0.443).opacity(0.75),
-      activeArcStroke: Color(red: 0.957, green: 0.788, blue: 0.400),
       activeTitleInk: Color(red: 0.984, green: 0.965, blue: 0.918),
       lockedTitleInk: Color(red: 0.863, green: 0.855, blue: 0.894),
       metaInk: Color(red: 0.922, green: 0.886, blue: 0.816),
       baseMetaInk: Color(red: 0.965, green: 0.941, blue: 0.886),
-      partyMetaInk: Color(red: 0.961, green: 0.824, blue: 0.451),
       winInk: Color(red: 0.643, green: 0.965, blue: 0.773),
       loseInk: Color(red: 0.875, green: 0.847, blue: 0.804),
       castPillBackground: Color(red: 0.941, green: 0.792, blue: 0.435),
@@ -1276,9 +1174,7 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       hubHoldInk: Color(red: 0.945, green: 0.914, blue: 0.843),
       hubSparkleInk: Color(red: 0.969, green: 0.835, blue: 0.494),
       jewelYouFill: Color(red: 0.945, green: 0.914, blue: 0.843),
-      jewelPartyFill: Color(red: 0.945, green: 0.788, blue: 0.384),
       jewelOppFill: Color(red: 0.502, green: 0.859, blue: 0.902),
-      jewelInk: Color(red: 0.055, green: 0.063, blue: 0.106),
       jewelBorder: Color(red: 0.145, green: 0.173, blue: 0.294)
     )
 
@@ -1324,7 +1220,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     public let questionHeadline: Font
     public let questionDetail: Font
     public let hudPill: Font
-    public let sliceTitle: Font
     public let sliceMeta: Font
     public let actionButton: Font
     public let jewelBadge: Font
@@ -1337,7 +1232,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
       questionHeadline: .system(.title3, design: .serif, weight: .bold),
       questionDetail: .system(.footnote, design: .default, weight: .regular),
       hudPill: .system(.caption, design: .default, weight: .bold),
-      sliceTitle: .system(.caption, design: .default, weight: .heavy),
       sliceMeta: .system(.caption, design: .default, weight: .semibold),
       actionButton: .system(.subheadline, design: .default, weight: .bold),
       jewelBadge: .system(.caption2, design: .default, weight: .bold),
@@ -1348,20 +1242,20 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
   }
 
   public struct Metrics: Equatable, Sendable {
-    public let sheetCornerRadius: CGFloat
-    public let cardCornerRadius: CGFloat
-    public let pillCornerRadius: CGFloat
     public let regularMaxWidth: CGFloat
+    public let modalCompactWidth: CGFloat
+    public let modalStandardWidth: CGFloat
+    public let modalPadding: CGFloat
     public let hairlineWidth: CGFloat
     public let minTapTarget: CGFloat
     /// Near-square corner of Front-Page Gazette badges, chips and placards.
     public let gazetteCornerRadius: CGFloat
 
     public static let standard = Metrics(
-      sheetCornerRadius: 28,
-      cardCornerRadius: 16,
-      pillCornerRadius: 999,
       regularMaxWidth: 660,
+      modalCompactWidth: 360,
+      modalStandardWidth: 420,
+      modalPadding: 18,
       hairlineWidth: 1,
       minTapTarget: 44,
       gazetteCornerRadius: 2
@@ -1399,18 +1293,6 @@ public struct SurrealpolitikTheme: Equatable, Sendable {
     isDarkChrome: false,
     debateArena: .hangingLinenSign
   )
-
-  /// Returns a theme copy applying an alternate debate arena preset (used for staging presets).
-  public func withDebateArena(_ arena: DebateArenaMetrics) -> SurrealpolitikTheme {
-    SurrealpolitikTheme(
-      palette: palette,
-      pinwheel: pinwheel,
-      typography: typography,
-      metrics: metrics,
-      isDarkChrome: isDarkChrome,
-      debateArena: arena
-    )
-  }
 
   /// Resolves the complete injectable theme (UI Chrome palette, independent Pinwheel finish, and
   /// customizable Debate Proscenium Curtain palette) from any player's 5-slot `StageLook`.

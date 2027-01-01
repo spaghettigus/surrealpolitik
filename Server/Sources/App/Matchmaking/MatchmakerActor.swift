@@ -56,6 +56,11 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
   private var pairing: [UUID: (connectionId: UUID, departure: Departure)] = [:]
   private var pairingTasks: [UUID: (users: (UUID, UUID?), task: Task<Void, Never>)] = [:]
   private var recentOpponents: [UUID: [UUID: C.Instant]] = [:]
+  private var lastRecentPrunedAt: C.Instant?
+  /// In-memory background-refreshed cache of party multiplier ranks so pairing never blocks on
+  /// the 1-connection `.reports` analytics pool.
+  private var cachedPartyRanks: (snapshotId: Int64?, ranks: [String: Int], refreshedAt: C.Instant)?
+  private var partyRankRefreshTask: Task<Void, Never>?
   private var sweepLoop: Task<Void, Never>?
   private var isDraining = false
   private var onSeasonRollingOver: (@Sendable () async -> Void)?
@@ -93,11 +98,14 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
 
   public func start() {
     guard sweepLoop == nil, !isDraining else { return }
+    triggerPartyRankRefreshIfNeeded()
     sweepLoop = Task {
       while !Task.isCancelled {
         do { try await clock.sleep(for: .seconds(1)) } catch { return }
         pairWaiting()
         await reportWaits()
+        pruneExpiredRecentOpponentsIfNeeded()
+        triggerPartyRankRefreshIfNeeded()
       }
     }
   }
@@ -124,11 +132,16 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     case .invalidParty:
       return await fail(channel, .invalidParty, clientSeq)
     }
-    let partyBases = party.platformProfile(for: bases)
 
     let queueInfo: UserQueueInfo?
     let passLibrary: UserPassLibrary
+    let suspended: Bool
     do {
+      suspended = try await store.isUserSuspended(userId: userId)
+      if suspended {
+        await channel.close(code: .unauthorized)
+        return
+      }
       if let matchId = try await store.findActiveMatch(for: userId) {
         await fail(channel, .alreadyInMatch, clientSeq)
         return await registry.reattach(
@@ -168,6 +181,11 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     for (slot, itemId) in stageLook.unownedStageReasons(entitlements: entitlements) {
       unowned[slot] = itemId
     }
+    for (slot, itemId) in ObjectMasteryEngine.unmasteredInkReasons(
+      look: look, stageLook: stageLook, mastery: passLibrary.itemMastery)
+    {
+      unowned[slot] = itemId
+    }
     if !unowned.isEmpty {
       return await channel.send(
         .error(WireError(code: .unownedItem, clientSeq: clientSeq, unknownParts: unowned)))
@@ -177,10 +195,32 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     let blockedUserIds = queueInfo?.blockedUserIds ?? []
     guard !isDraining else { return await turnAway(channel) }
 
+    let authoritativeBases: CategoryBaseProfile
+    do {
+      authoritativeBases = try await store.loadOrBindUserBases(
+        userId: userId, candidateBases: bases)
+    } catch MatchStoreError.consentRequired {
+      return await fail(channel, .consentRequired, clientSeq)
+    } catch MatchStoreError.basesCooldown(let retryAfter) {
+      let remaining = max(1, Int(ceil(retryAfter.timeIntervalSinceNow)))
+      return await channel.send(
+        .error(
+          WireError(
+            code: .queueCooldown, clientSeq: clientSeq, retryAfterSeconds: remaining)))
+    } catch {
+      logger.error("Could not load/bind bases for \(userId): \(String(reflecting: error))")
+      return await fail(channel, .serverBusy, clientSeq)
+    }
+    guard !isDraining else { return await turnAway(channel) }
+    guard party.isQualified(by: authoritativeBases) else {
+      return await fail(channel, .invalidParty, clientSeq)
+    }
+    let authoritativePartyBases = party.platformProfile(for: authoritativeBases)
+
     ticketsIssued += 1
     let ticket = Ticket(
-      userId: userId, username: username, channel: channel, bases: bases,
-      partyId: party.id, partyBases: partyBases, look: look,
+      userId: userId, username: username, channel: channel, bases: authoritativeBases,
+      partyId: party.id, partyBases: authoritativePartyBases, look: look,
       stageLook: stageLook, rating: rating, seasonComputerNetGain: seasonComputerNetGain,
       blockedUserIds: blockedUserIds, joinedAt: clock.now, order: ticketsIssued,
       clientSeq: clientSeq)
@@ -330,6 +370,49 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     recentOpponents[b, default: [:]][a] = now
   }
 
+  private func pruneExpiredRecentOpponentsIfNeeded() {
+    let now = clock.now
+    if let last = lastRecentPrunedAt, last.duration(to: now) < .seconds(300) {
+      return
+    }
+    lastRecentPrunedAt = now
+    for (userId, opponents) in recentOpponents {
+      let active = opponents.filter { $0.value.duration(to: now) < .seconds(86_400) }
+      if active.isEmpty {
+        recentOpponents.removeValue(forKey: userId)
+      } else {
+        recentOpponents[userId] = active
+      }
+    }
+  }
+
+  private func triggerPartyRankRefreshIfNeeded() {
+    guard !isDraining, partyRankRefreshTask == nil else { return }
+    let now = clock.now
+    if let cached = cachedPartyRanks, cached.refreshedAt.duration(to: now) < .seconds(15) {
+      return
+    }
+    let storeRef = store
+    partyRankRefreshTask = Task { [weak self] in
+      do {
+        let latest = try await storeRef.loadLatestPartyMultiplierRanks()
+        await self?.storeRefreshedPartyRanks(snapshotId: latest.snapshotId, ranks: latest.ranks)
+      } catch {
+        await self?.clearPartyRankRefreshTask(error: error)
+      }
+    }
+  }
+
+  private func storeRefreshedPartyRanks(snapshotId: Int64?, ranks: [String: Int]) {
+    cachedPartyRanks = (snapshotId: snapshotId, ranks: ranks, refreshedAt: clock.now)
+    partyRankRefreshTask = nil
+  }
+
+  private func clearPartyRankRefreshTask(error: any Error) {
+    logger.warning("Background party multiplier rank refresh failed: \(String(reflecting: error))")
+    partyRankRefreshTask = nil
+  }
+
   private func startMatch(_ first: Ticket, _ second: Ticket, matchKind: MatchElectionKind) {
     for ticket in [first, second] {
       tickets[ticket.userId] = nil
@@ -351,6 +434,11 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
       let entitlements = lib.entitlementsBySeason
       var unowned = ticket.look.unownedPartReasons(entitlements: entitlements)
       for (slot, itemId) in ticket.stageLook.unownedStageReasons(entitlements: entitlements) {
+        unowned[slot] = itemId
+      }
+      for (slot, itemId) in ObjectMasteryEngine.unmasteredInkReasons(
+        look: ticket.look, stageLook: ticket.stageLook, mastery: lib.itemMastery)
+      {
         unowned[slot] = itemId
       }
       return unowned
@@ -416,14 +504,23 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
       let hostSeat = pickStageHost()
       let snapshotId: Int64?
       let ranks: [String: Int]
-      do {
-        let latest = try await store.loadLatestPartyMultiplierRanks()
-        snapshotId = latest.snapshotId
-        ranks = latest.ranks
-      } catch {
-        logger.error("Could not load party multiplier ranks: \(String(reflecting: error))")
-        snapshotId = nil
-        ranks = [:]
+      if let cached = cachedPartyRanks {
+        snapshotId = cached.snapshotId
+        ranks = cached.ranks
+        triggerPartyRankRefreshIfNeeded()
+      } else {
+        do {
+          let latest = try await store.loadLatestPartyMultiplierRanks()
+          cachedPartyRanks = (
+            snapshotId: latest.snapshotId, ranks: latest.ranks, refreshedAt: clock.now
+          )
+          snapshotId = latest.snapshotId
+          ranks = latest.ranks
+        } catch {
+          logger.error("Could not load party multiplier ranks: \(String(reflecting: error))")
+          snapshotId = nil
+          ranks = [:]
+        }
       }
       let electionContext: PersistedElectionContext =
         matchKind == .partyPrimary ? .partyPrimary : .generalElection
@@ -744,6 +841,9 @@ public actor MatchmakerActor<C: Clock> where C.Duration == Duration {
     sweepLoop?.cancel()
     await sweepLoop?.value
     sweepLoop = nil
+    partyRankRefreshTask?.cancel()
+    await partyRankRefreshTask?.value
+    partyRankRefreshTask = nil
     let waiting = tickets.values.sorted { $0.order < $1.order }
     tickets = [:]
     for ticket in waiting { await turnAway(ticket.channel) }

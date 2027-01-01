@@ -214,6 +214,8 @@ jobs:
           echo "iOS app test-signin-local hits: debug=$DEBUG_HITS release=$RELEASE_HITS"
           test "$DEBUG_HITS" -ge 1
           test "$RELEASE_HITS" -eq 0
+          test -f "$RELEASE_APP/PrivacyInfo.xcprivacy"
+          plutil -lint "$RELEASE_APP/PrivacyInfo.xcprivacy"
 
   app-ios-ui-flow:
     name: App (iOS UI Flow & Quiz)

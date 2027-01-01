@@ -12,6 +12,7 @@ public struct ElectionContextSplashCard: View {
   public let onDismiss: () -> Void
 
   @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   public init(
     banner: ClientMatchElectionBanner,
@@ -83,24 +84,63 @@ public struct ElectionContextSplashCard: View {
   }
 
   public var body: some View {
+    let activeRivalry: PartyMatchupBanner? =
+      isPrimary
+      ? nil
+      : PartyBossCatalog.matchupBanner(
+        partyAId: yourParty.id,
+        partyBId: opponentParty?.id
+      )
+
     VStack(spacing: 10) {
       VStack(spacing: 4) {
-        Text(mastheadKicker)
-          .font(theme.typography.jewelBadge)
-          .tracking(1.0)
-          .foregroundStyle(isPrimary ? theme.palette.youGoldDeep : accentStripColor)
-          .lineLimit(1)
-          .minimumScaleFactor(0.76)
+        if let rivalry = activeRivalry {
+          let isGrudge = rivalry.kind == .rivalGrudge
+          let rivalryTint = isGrudge ? theme.palette.youOxblood : theme.palette.youGoldDeep
 
-        Text(headlineTitle)
-          .font(.system(.title3, design: .serif, weight: .bold))
-          .tracking(0.8)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .multilineTextAlignment(.center)
-          .lineLimit(2)
-          .minimumScaleFactor(0.8)
-          .accessibilityAddTraits(.isHeader)
-          .accessibilityIdentifier("debate.electionSplashTitle")
+          Text(rivalry.kicker)
+            .font(theme.typography.jewelBadge)
+            .tracking(0.8)
+            .foregroundStyle(rivalryTint)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .accessibilityIdentifier("debate.electionSplashTitle")
+
+          Text(rivalry.headline)
+            .font(.system(.title3, design: .serif, weight: .bold))
+            .tracking(0.5)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.78)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("debate.rivalryMatchupBanner")
+
+          Text(rivalry.subhead)
+            .font(theme.typography.caption)
+            .italic()
+            .foregroundStyle(theme.palette.inkSecondary)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.76)
+        } else {
+          Text(mastheadKicker)
+            .font(theme.typography.jewelBadge)
+            .tracking(1.0)
+            .foregroundStyle(isPrimary ? theme.palette.youGoldDeep : accentStripColor)
+            .lineLimit(1)
+            .minimumScaleFactor(0.76)
+
+          Text(headlineTitle)
+            .font(.system(.title3, design: .serif, weight: .bold))
+            .tracking(0.8)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("debate.electionSplashTitle")
+        }
 
         BroadsheetDoubleRule()
           .padding(.top, 2)
@@ -119,11 +159,11 @@ public struct ElectionContextSplashCard: View {
       } label: {
         BroadsheetButtonLabel("Take the Floor", role: .primary)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(BroadsheetPressButtonStyle())
       .accessibilityIdentifier("debate.electionSplashDismiss")
     }
     .padding(16)
-    .frame(maxWidth: 356)
+    .frame(maxWidth: horizontalSizeClass == .regular ? 420 : 356)
     .background { BroadsheetCardBackground() }
     .accessibilityIdentifier("debate.electionSplashCard")
   }
@@ -161,9 +201,7 @@ public struct ElectionContextSplashCard: View {
     let seatColors = matchupSeatColors
     return VStack(spacing: 6) {
       HStack(spacing: 6) {
-        Image(systemName: yourParty.crestSymbol)
-          .font(.subheadline.weight(.bold))
-          .foregroundStyle(seatColors.you.fill)
+        PartyCrestBadgeView(party: yourParty, size: 24)
         Text(yourParty.name.uppercased())
           .font(.system(.caption, design: .serif, weight: .bold))
           .tracking(0.6)
@@ -192,14 +230,13 @@ public struct ElectionContextSplashCard: View {
 
   private func partyChip(party: PoliticalParty?, rankText: String, isLeft: Bool) -> some View {
     let seatColors = matchupSeatColors
+    let accent = isLeft ? seatColors.you.fill : seatColors.opponent.fill
     return VStack(spacing: 3) {
       if let party {
-        Image(systemName: party.crestSymbol)
-          .font(.subheadline.weight(.bold))
-          .foregroundStyle(isLeft ? seatColors.you.fill : seatColors.opponent.fill)
+        PartyCrestBadgeView(party: party, size: 28)
         Text(party.shortName)
           .font(theme.typography.caption.weight(.bold))
-          .foregroundStyle(theme.palette.inkPrimary)
+          .foregroundStyle(accent)
           .lineLimit(1)
           .minimumScaleFactor(0.76)
       } else {
@@ -304,17 +341,27 @@ public struct ElectionContextSplashCard: View {
 }
 
 /// Compact post-match Party Votes plaque rendered on `MatchResultView` for online debates.
+/// Honors `progress-earned`: rolls effective votes up from pre-match -> post-match once on arrival.
 public struct PartyVotesResultPlaque: View {
   public let result: ClientMatchElectionResult
   public let party: PoliticalParty
   public let compact: Bool
+  public let isAnimatedIn: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  public init(result: ClientMatchElectionResult, party: PoliticalParty, compact: Bool = false) {
+  public init(
+    result: ClientMatchElectionResult,
+    party: PoliticalParty,
+    compact: Bool = false,
+    isAnimatedIn: Bool = true
+  ) {
     self.result = result
     self.party = party
     self.compact = compact
+    self.isAnimatedIn = isAnimatedIn
   }
 
   public var body: some View {
@@ -328,6 +375,8 @@ public struct PartyVotesResultPlaque: View {
       } else {
         theme.palette.inkMuted
       }
+    let priorEffectiveVotes = max(0, result.yourEffectiveVotes - delta)
+    let stampVisible = reduceMotion || isAnimatedIn
     let contextCaption: String =
       switch result.context {
       case .generalElection:
@@ -350,10 +399,8 @@ public struct PartyVotesResultPlaque: View {
 
     return VStack(spacing: compact ? 3 : 4) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        HStack(spacing: 4) {
-          Image(systemName: party.crestSymbol)
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(theme.palette.partyBrass)
+        HStack(spacing: 5) {
+          PartyCrestBadgeView(party: party, size: 18)
           Text("PARTY VOTES")
             .font(theme.typography.jewelBadge)
             .foregroundStyle(theme.palette.inkSecondary)
@@ -362,20 +409,29 @@ public struct PartyVotesResultPlaque: View {
         Spacer(minLength: 4)
 
         Text(contextCaption)
-          .font(.caption2.weight(.semibold))
+          .font(.caption2.weight(.bold))
           .monospacedDigit()
-          .foregroundStyle(theme.palette.inkMuted)
+          .foregroundStyle(
+            result.context == .generalElection && delta > 0
+              ? theme.palette.youGoldDeep : theme.palette.inkMuted
+          )
           .lineLimit(1)
           .minimumScaleFactor(0.78)
       }
 
       HStack(alignment: .center, spacing: 8) {
-        Text("\(result.yourEffectiveVotes.formatted(.number)) effective votes")
-          .font(.system(.subheadline, design: .serif, weight: .bold))
-          .monospacedDigit()
-          .foregroundStyle(theme.palette.inkPrimary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.8)
+        BroadsheetOdometerText(
+          from: priorEffectiveVotes,
+          to: result.yourEffectiveVotes,
+          isActive: isAnimatedIn,
+          duration: 0.50
+        ) { value in
+          "\(value.formatted(.number)) effective votes"
+        }
+        .font(.system(.subheadline, design: .serif, weight: .bold))
+        .foregroundStyle(theme.palette.inkPrimary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
 
         Spacer(minLength: 4)
 
@@ -388,6 +444,12 @@ public struct PartyVotesResultPlaque: View {
           .background(
             delta == 0 ? theme.palette.lockedStone : deltaColor,
             in: RoundedRectangle(cornerRadius: 2)
+          )
+          .scaleEffect(stampVisible ? 1.0 : 1.18)
+          .opacity(stampVisible ? 1.0 : 0.0)
+          .animation(
+            reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.68),
+            value: isAnimatedIn
           )
       }
     }

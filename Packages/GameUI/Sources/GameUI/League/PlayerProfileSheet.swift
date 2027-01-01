@@ -67,6 +67,7 @@ public struct PlayerProfileSheet: View {
     EditorialModalCard(
       maxWidth: 440,
       kicker: "PLAYER DOSSIER",
+      sheetIdentifier: "league.playerProfileSheet",
       isBarrierDismissDisabled: isBusy
     ) {
       onDismiss()
@@ -108,14 +109,25 @@ public struct PlayerProfileSheet: View {
 
           if !isSelf {
             Button(action: onToggleBlock) {
-              BroadsheetButtonLabel(
-                profile.isBlocked ? "Unblock" : "Block",
-                role: profile.isBlocked ? .compact : .destructive,
-                isEnabled: !isBusy,
-                expandsHorizontally: false
+              HStack(spacing: 4) {
+                Image(systemName: profile.isBlocked ? "hand.raised" : "hand.raised.slash")
+                  .font(.caption2.weight(.bold))
+                  .accessibilityHidden(true)
+                Text(profile.isBlocked ? "UNBLOCK" : "BLOCK")
+                  .font(.system(.caption, design: .serif, weight: .bold))
+                  .tracking(0.6)
+                  .lineLimit(1)
+              }
+              .foregroundStyle(
+                isBusy
+                  ? theme.palette.inkMuted
+                  : (profile.isBlocked ? theme.palette.youGoldDeep : theme.palette.inkSecondary)
               )
+              .padding(.horizontal, 8)
+              .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+              .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .disabled(isBusy)
             .accessibilityIdentifier("playerProfile.blockToggleButton")
           }
@@ -137,26 +149,11 @@ public struct PlayerProfileSheet: View {
                   isSelected ? theme.palette.controlSelectedTabInk : theme.palette.inkSecondary
                 )
                 .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background(
-                  isSelected
-                    ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill,
-                  in: RoundedRectangle(cornerRadius: 2)
-                )
-                .overlay(
-                  RoundedRectangle(cornerRadius: 2).stroke(
-                    isSelected ? theme.palette.inkPrimary.opacity(0.75) : theme.palette.hairline,
-                    lineWidth: isSelected ? 1.2 : theme.metrics.hairlineWidth
-                  )
-                )
-                .overlay(alignment: .bottom) {
-                  if isSelected {
-                    Rectangle()
-                      .fill(theme.palette.inkPrimary)
-                      .frame(height: 2.5)
-                  }
+                .background {
+                  GazetteLiftedTabBackground(isSelected: isSelected)
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .accessibilityIdentifier("playerProfile.segment.\(tab.rawValue)")
             .accessibilityAddTraits(isSelected ? .isSelected : [])
           }
@@ -201,11 +198,11 @@ public struct PlayerProfileSheet: View {
         }
 
         // Strict two-control bottom action row: Close | Pose (Stage) or Report (Report Card)
-        HStack(spacing: 10) {
+        EditorialActionRow(showTopRule: true) {
           Button(action: onDismiss) {
             BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !isBusy)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(isBusy)
           .accessibilityIdentifier("playerProfile.closeButton")
 
@@ -215,13 +212,13 @@ public struct PlayerProfileSheet: View {
             } label: {
               BroadsheetButtonLabel(poseButtonTitle, role: .primary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .accessibilityIdentifier("playerProfile.poseButton")
           } else if !isSelf {
             Button(action: onReport) {
               BroadsheetButtonLabel("Report", role: .destructive, isEnabled: !isBusy)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .disabled(isBusy)
             .accessibilityIdentifier("playerProfile.reportButton")
           }
@@ -229,7 +226,6 @@ public struct PlayerProfileSheet: View {
       }
       .padding(20)
     }
-    .accessibilityIdentifier("league.playerProfileSheet")
   }
 
   private var stagePreview: some View {

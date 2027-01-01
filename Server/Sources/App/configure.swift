@@ -19,8 +19,16 @@ public func configure(
     each, waiting at most \(settings.poolTimeoutSeconds) s for one
     """)
   ServerMigrations.register(on: app)
+  let publicConfig = ServerPublicConfig.fromEnvironment()
+  if startsBackgroundWork {
+    try publicConfig.validate(for: app.environment)
+  }
+  let subjectHMAC = AppleTokenCipher.subjectHMACFunctionFromEnvironment(for: app.environment)
   let store = PostgresMatchStore(
-    database: { app.db(.psql) }, reportsDatabase: { app.db(.reports) })
+    database: { app.db(.psql) },
+    reportsDatabase: { app.db(.reports) },
+    shareBaseURL: publicConfig.shareBaseURL,
+    subjectHMAC: subjectHMAC)
   let reportStore = PostgresLeagueReportStore(database: { app.db(.reports) })
   let appleSignIn: AppleSignInService<ContinuousClock>?
   if startsBackgroundWork {
@@ -39,6 +47,7 @@ public func configure(
     appleSignIn: appleSignIn,
     registerAuthRoutes: startsBackgroundWork,
     reportStore: reportStore,
+    publicConfig: publicConfig,
     checkDatabase: { try await store.ping() })
 }
 
@@ -59,6 +68,8 @@ public func configure<C: Clock>(
   onLeagueDataChanged: (@Sendable () async -> Void)? = nil,
   passConfig: PassFeatureConfig = .fromEnvironment(),
   appStoreVerifier: (any AppStoreJWSVerifying)? = nil,
+  publicConfig: ServerPublicConfig = .fromEnvironment(),
+  ipConfig: ClientIPConfig = .fromEnvironment(),
   checkDatabase: @escaping @Sendable () async throws -> Void = {}
 ) throws -> ServerRuntime<C> where C.Duration == Duration {
   let resolvedAppleSignIn: AppleSignInService<C>?
@@ -103,34 +114,50 @@ public func configure<C: Clock>(
     }
   }
 
+  let bearerInvalidTokenGuard = BearerInvalidTokenGuard(clock: clock)
+  let resolvedSubjectHMAC: (@Sendable (String) -> Data)? =
+    resolvedAppleSignIn.map { svc -> (@Sendable (String) -> Data) in
+      let cipher = svc.cipher
+      return { cipher.subjectHMAC(for: $0) }
+    }
+    ?? AppleTokenCipher.subjectHMACFunctionFromEnvironment(for: app.environment)
+
   let runtime = ServerRuntime(
     store: store, clock: clock, config: config, notifications: notifications,
     startsBackgroundWork: startsBackgroundWork, logger: app.logger,
     revocationOutbox: resolvedRevocationOutbox,
-    onLeagueDataChanged: combinedOnLeagueDataChanged)
+    onLeagueDataChanged: combinedOnLeagueDataChanged,
+    onInvalidateUserTokens: { userId in
+      await bearerInvalidTokenGuard.invalidateUser(userId: userId)
+    },
+    subjectHMAC: resolvedSubjectHMAC)
   app.asyncCommands.use(
     SeasonRolloverCommand(
       service: SeasonRolloverService(
         store: store, logger: app.logger, onLeagueDataChanged: combinedOnLeagueDataChanged),
       clock: clock, config: config),
     as: "season-rollover")
+  app.asyncCommands.use(
+    ModerationCommand(store: store, subjectHMAC: resolvedSubjectHMAC), as: "moderation")
   app.http.server.configuration.shutdownTimeout = .seconds(Int64(config.serverShutdownSeconds))
   // Registered after the database, so it shuts down first.
   app.lifecycle.use(runtime)
-  let authRateLimiter = AuthRateLimiter(
+  let challengeAuthRateLimiter = AuthRateLimiter(
     limit: authRateLimit, window: authRateWindow, clock: clock)
-  let notificationRateLimiter = AuthRateLimiter(
-    limit: max(120, authRateLimit), window: authRateWindow,
-    maxGlobalRequestsPerWindow: 1_000, clock: clock)
-  let appStoreNotificationRateLimiter = AuthRateLimiter(
-    limit: max(120, authRateLimit), window: authRateWindow,
-    maxGlobalRequestsPerWindow: 1_000, clock: clock)
+  let signInRateLimiter = AuthRateLimiter(
+    limit: authRateLimit, window: authRateWindow, clock: clock)
+  let appleWebhookInvalidGuard = WebhookInvalidGuard(
+    invalidLimitPerWindow: max(120, authRateLimit), window: authRateWindow, clock: clock)
+  let appStoreWebhookInvalidGuard = WebhookInvalidGuard(
+    invalidLimitPerWindow: max(120, authRateLimit), window: authRateWindow, clock: clock)
   let reportRateLimiter = AuthRateLimiter(
-    limit: 10, window: .seconds(3_600), maxGlobalRequestsPerWindow: 1_000, clock: clock)
+    limit: 10, window: .seconds(3_600), clock: clock)
   let challengeRateLimiter = AuthRateLimiter(
-    limit: 5, window: .seconds(60), maxGlobalRequestsPerWindow: 1_000, clock: clock)
+    limit: 5, window: .seconds(60), clock: clock)
   let challengeLookupRateLimiter = AuthRateLimiter(
-    limit: 30, window: .seconds(60), maxGlobalRequestsPerWindow: 1_000, clock: clock)
+    limit: 30, window: .seconds(60), clock: clock)
+  let challengeAcceptRateLimiter = AuthRateLimiter(
+    limit: 15, window: .seconds(60), clock: clock)
   let resolvedAppStoreVerifier =
     try appStoreVerifier
     ?? PassFeatureConfig.makeAppStoreVerifier(
@@ -142,12 +169,17 @@ public func configure<C: Clock>(
     leagueCache: resolvedLeagueCache,
     passConfig: passConfig,
     appStoreVerifier: resolvedAppStoreVerifier,
-    authRateLimiter: authRateLimiter,
-    notificationRateLimiter: notificationRateLimiter,
-    appStoreNotificationRateLimiter: appStoreNotificationRateLimiter,
+    publicConfig: publicConfig,
+    ipConfig: ipConfig,
+    challengeAuthRateLimiter: challengeAuthRateLimiter,
+    signInRateLimiter: signInRateLimiter,
+    appleWebhookInvalidGuard: appleWebhookInvalidGuard,
+    appStoreWebhookInvalidGuard: appStoreWebhookInvalidGuard,
     reportRateLimiter: reportRateLimiter,
     challengeRateLimiter: challengeRateLimiter,
     challengeLookupRateLimiter: challengeLookupRateLimiter,
+    challengeAcceptRateLimiter: challengeAcceptRateLimiter,
+    bearerInvalidTokenGuard: bearerInvalidTokenGuard,
     checkDatabase: checkDatabase)
   return runtime
 }
@@ -158,15 +190,24 @@ private func routes<C: Clock>(
   leagueCache: LeagueCache<C>,
   passConfig: PassFeatureConfig,
   appStoreVerifier: any AppStoreJWSVerifying,
-  authRateLimiter: AuthRateLimiter<C>,
-  notificationRateLimiter: AuthRateLimiter<C>,
-  appStoreNotificationRateLimiter: AuthRateLimiter<C>,
+  publicConfig: ServerPublicConfig,
+  ipConfig: ClientIPConfig,
+  challengeAuthRateLimiter: AuthRateLimiter<C>,
+  signInRateLimiter: AuthRateLimiter<C>,
+  appleWebhookInvalidGuard: WebhookInvalidGuard<C>,
+  appStoreWebhookInvalidGuard: WebhookInvalidGuard<C>,
   reportRateLimiter: AuthRateLimiter<C>,
   challengeRateLimiter: AuthRateLimiter<C>,
   challengeLookupRateLimiter: AuthRateLimiter<C>,
+  challengeAcceptRateLimiter: AuthRateLimiter<C>,
+  bearerInvalidTokenGuard: BearerInvalidTokenGuard<C>,
   checkDatabase: @escaping @Sendable () async throws -> Void
 ) where C.Duration == Duration {
-  app.get("healthz", "live") { _ in HTTPStatus.ok }
+  // Always returns 200 while the process is running: returning 503 on a drained instance would
+  // cause Cloud Run to restart the old revision, re-claiming a newer deploy generation and
+  // draining the healthy live revision. `/healthz/ready` returns 503 on drain so traffic stops
+  // and Cloud Run scales down the idle old instance cleanly.
+  app.get("healthz", "live") { _ -> HTTPStatus in .ok }
 
   @Sendable func databaseStatus(_ request: Request) async -> HTTPStatus {
     do {
@@ -185,13 +226,35 @@ private func routes<C: Clock>(
   }
 
   app.get("healthz", "startup") { request async -> HTTPStatus in
-    runtime.isListening ? await databaseStatus(request) : .serviceUnavailable
+    guard runtime.isListening else { return .serviceUnavailable }
+    do {
+      try await runtime.store.verifySchemaReady()
+    } catch {
+      request.logger.error("Schema is not ready: \(String(reflecting: error))")
+      return .serviceUnavailable
+    }
+    return await databaseStatus(request)
   }
+
+  UniversalLinkRoutes.register(on: app, publicConfig: publicConfig)
 
   let sessions = BearerSessionAuthenticator(
     sessions: SessionAuthenticator(store: runtime.store),
-    lookups: SessionLookupLimiter(limit: runtime.config.maxConcurrentSessionLookups))
-  app.grouped(sessions).get("v1", "ws") { request async throws -> Response in
+    lookups: SessionLookupLimiter(limit: runtime.config.maxConcurrentSessionLookups),
+    ipConfig: ipConfig,
+    isKnownGoodToken: { await bearerInvalidTokenGuard.isKnownGoodToken(tokenHash: $0) },
+    recordKnownGoodToken: {
+      await bearerInvalidTokenGuard.recordKnownGoodToken(tokenHash: $0, userId: $1)
+    },
+    invalidateToken: { await bearerInvalidTokenGuard.invalidateToken(tokenHash: $0) },
+    invalidateUser: { await bearerInvalidTokenGuard.invalidateUser(userId: $0) },
+    isIPRateLimited: { await bearerInvalidTokenGuard.isIPRateLimited(clientKey: $0) },
+    isKnownInvalid: { await bearerInvalidTokenGuard.isKnownInvalid(tokenHash: $0) },
+    recordInvalidAttempt: {
+      await bearerInvalidTokenGuard.recordInvalidAttempt(clientKey: $0, tokenHash: $1)
+    })
+  app.grouped(AccountSuspendedErrorMiddleware(), sessions).get("v1", "ws") {
+    request async throws -> Response in
     // Refused here, not in Vapor's `shouldUpgrade`: a failure there never reaches the client as an
     // HTTP status.
     guard !runtime.isDraining else { throw Abort(.serviceUnavailable) }
@@ -215,8 +278,12 @@ private func routes<C: Clock>(
       onLeagueDataChanged: runtime.onLeagueDataChanged)
     AuthRoutes.register(
       on: app, runtime: runtime, sessions: sessions, appleSignIn: appleSignIn,
-      accountDeletion: accountDeletion, rateLimiter: authRateLimiter,
-      notificationRateLimiter: notificationRateLimiter)
+      accountDeletion: accountDeletion,
+      challengeRateLimiter: challengeAuthRateLimiter,
+      signInRateLimiter: signInRateLimiter,
+      webhookInvalidGuard: appleWebhookInvalidGuard,
+      bearerInvalidTokenGuard: bearerInvalidTokenGuard,
+      ipConfig: ipConfig)
   }
   LeagueRoutes.register(on: app, sessions: sessions, cache: leagueCache)
   ElectionAndChallengeRoutes.register(
@@ -225,6 +292,7 @@ private func routes<C: Clock>(
     runtime: runtime,
     challengeRateLimiter: challengeRateLimiter,
     challengeLookupRateLimiter: challengeLookupRateLimiter,
+    challengeAcceptRateLimiter: challengeAcceptRateLimiter,
     onLeagueDataChanged: runtime.onLeagueDataChanged ?? {}
   )
   StatsAndModerationRoutes.register(
@@ -237,7 +305,8 @@ private func routes<C: Clock>(
     store: runtime.store,
     config: passConfig,
     appStoreVerifier: appStoreVerifier,
-    notificationRateLimiter: appStoreNotificationRateLimiter
+    webhookInvalidGuard: appStoreWebhookInvalidGuard,
+    ipConfig: ipConfig
   )
   #if DEBUG
     DebugTestSignIn.register(on: app, store: runtime.store)

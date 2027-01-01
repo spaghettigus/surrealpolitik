@@ -883,7 +883,7 @@ struct MatchFlowModelTests {
     ]
 
     for (name, p) in curtainPalettes {
-      let worstSurface = p.isDarkFabric ? p.fabricHighlight : p.fabricPleat
+      let worstSurface = p.isDarkFabric ? p.fabricHighlight : p.fabricDeep
       for (surfaceName, bg) in [("base", p.fabricBase), ("worstFold", worstSurface)] {
         #expect(
           contrastRatio(p.inkPrimary, on: bg) >= 7.0,
@@ -918,42 +918,32 @@ struct MatchFlowModelTests {
       ("gildedOpera", .gildedOpera),
     ]
     for (name, pw) in pinwheelFinishes {
-      #expect(
-        contrastRatio(pw.activeTitleInk, on: pw.activeWedgeFill) >= 7.0,
-        "\(name) activeTitleInk")
-      #expect(
-        contrastRatio(pw.activeTitleInk, on: pw.focusedWedgeFill) >= 7.0,
-        "\(name) focusedTitleInk")
+      for ideology in Ideology.allCases {
+        for isSelected in [false, true] {
+          let fill = pw.wedgeFill(for: ideology, isSelected: isSelected)
+          #expect(
+            contrastRatio(pw.activeTitleInk, on: fill) >= 7.0,
+            "\(name) activeTitleInk \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.metaInk, on: fill) >= 7.0,
+            "\(name) metaInk \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.baseMetaInk, on: fill) >= 7.0,
+            "\(name) baseMetaInk \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.winInk, on: fill) >= 7.0,
+            "\(name) winInk \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.loseInk, on: fill) >= 7.0,
+            "\(name) loseInk \(ideology) selected=\(isSelected)")
+        }
+      }
       #expect(
         contrastRatio(pw.lockedTitleInk, on: pw.shutterFill) >= 7.0,
         "\(name) lockedTitleInk")
       #expect(
-        contrastRatio(pw.metaInk, on: pw.activeWedgeFill) >= 7.0,
-        "\(name) metaInk")
-      #expect(
-        contrastRatio(pw.baseMetaInk, on: pw.activeWedgeFill) >= 7.0,
-        "\(name) baseMetaInk")
-      #expect(
-        contrastRatio(pw.partyMetaInk, on: pw.activeWedgeFill) >= 7.0,
-        "\(name) partyMetaInk")
-      #expect(
-        contrastRatio(pw.winInk, on: pw.activeWedgeFill) >= 7.0,
-        "\(name) winInk")
-      #expect(
-        contrastRatio(pw.loseInk, on: pw.activeWedgeFill) >= 7.0,
-        "\(name) loseInk")
-      #expect(
         contrastRatio(pw.castPillInk, on: pw.castPillBackground) >= 7.0,
         "\(name) castPill")
-      #expect(
-        contrastRatio(pw.jewelInk, on: pw.jewelYouFill) >= 7.0,
-        "\(name) jewelYou")
-      #expect(
-        contrastRatio(pw.jewelInk, on: pw.jewelPartyFill) >= 7.0,
-        "\(name) jewelParty")
-      #expect(
-        contrastRatio(pw.jewelInk, on: pw.jewelOppFill) >= 7.0,
-        "\(name) jewelOpp")
     }
 
     // Verify StageLook theme resolution honors signStyleId and custom curtainColor

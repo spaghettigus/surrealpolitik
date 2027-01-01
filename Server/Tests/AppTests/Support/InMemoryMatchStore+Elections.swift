@@ -2,6 +2,8 @@ import Foundation
 import GameCore
 import GameWire
 
+@testable import App
+
 struct InMemoryAffiliation: Sendable {
   var currentPartyId: String
   var graceSwitchUsed: Bool = false

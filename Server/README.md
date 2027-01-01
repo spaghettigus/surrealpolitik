@@ -234,6 +234,6 @@ build submitted by hand, `COMMIT_SHA`:
 - Reduce through `MatchReducer` first, then write. Postgres keeps the rows; it never judges a turn.
 - Build the room's `MatchState` from the profiles in `CreatedMatchRecord`, not from the ones sent to
   `createMatch`: only the scheduled categories are stored, and `MatchRebuilder` replays from those.
-- `PostgresMatchStore` takes a closure, `{ app.db(.psql) }`, so operations spread across event loops.
+- `PostgresMatchStore` takes a closure, `{ app.db(.psql) }`, so operations spread across event loops (split across `PostgresMatchStore.swift`, `PostgresMatchStore+Elections.swift`, and `PostgresMatchStore+Pass.swift`).
 - `PostgresLeagueReportStore` runs exclusively on `{ app.db(.reports) }` (1 connection per event loop) inside a `REPEATABLE READ, READ ONLY` transaction with `statement_timeout = '5s'` and `max_parallel_workers_per_gather = 0`, fronted by `LeagueCache` (60 s TTL for leaderboard, latest/closing Hall of Fame, and latest/unavailable meta reports; 3,600 s TTL for finalized explicit-season Hall of Fame and available explicit-season meta reports; invalidated on account deletion, username change, consent withdrawal, and season rollover).
-- `InMemoryMatchStore` is the fake for actor tests. `StoreTests` runs each contract against both.
+- `InMemoryMatchStore` lives in `Tests/AppTests/Support/` (excluded from the production server binary) and is the fake for actor tests. `StoreTests` runs each contract against both.

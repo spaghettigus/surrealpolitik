@@ -14,6 +14,379 @@ extension Ideology {
   }
 }
 
+/// Reusable archival cotton-paper grain overlay honoring `theme.palette.paperGrainOpacity`.
+/// Zero-cost no-op on Velvet Playbill dark chrome (`paperGrainOpacity == 0`).
+public struct PaperGrainOverlay: View {
+  public let opacityScale: Double
+  public let clipCornerRadius: CGFloat?
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(opacityScale: Double = 0.65, clipCornerRadius: CGFloat? = nil) {
+    self.opacityScale = opacityScale
+    self.clipCornerRadius = clipCornerRadius
+  }
+
+  public var body: some View {
+    if theme.palette.paperGrainOpacity > 0,
+      let grain = StageArtAsset.image(for: .cottonPaperGrain)
+    {
+      let tiled = Image(uiImage: grain)
+        .resizable(resizingMode: .tile)
+        .opacity(theme.palette.paperGrainOpacity * opacityScale)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+
+      if let clipCornerRadius {
+        tiled.clipShape(RoundedRectangle(cornerRadius: clipCornerRadius))
+      } else {
+        tiled
+      }
+    }
+  }
+}
+
+/// Four-corner brass diamond studs reserved for Tier-1 Gazette hero cards and modals.
+public struct GazetteCornerDiamonds: View {
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init() {}
+
+  public var body: some View {
+    let diamond = Image(systemName: "diamond.fill")
+      .font(.system(size: 6, weight: .bold))
+      .foregroundStyle(theme.palette.brassGoldMid)
+    VStack {
+      HStack {
+        diamond
+        Spacer()
+        diamond
+      }
+      Spacer()
+      HStack {
+        diamond
+        Spacer()
+        diamond
+      }
+    }
+    .padding(5)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+}
+
+/// Integrated cotton-paper Playbill Marquee header bar with double-rule bottom border.
+/// Sits edge-to-edge under the top safe area so the proscenium arch, hanging crescent moon,
+/// and tall candidate hats breathe cleanly below it without floating pills over the artwork.
+public struct PlaybillMarqueeHeader<Leading: View, Center: View, Trailing: View>: View {
+  public let maxContentWidth: CGFloat
+  private let leading: Leading
+  private let center: Center
+  private let trailing: Trailing
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(
+    maxContentWidth: CGFloat,
+    @ViewBuilder leading: () -> Leading,
+    @ViewBuilder center: () -> Center,
+    @ViewBuilder trailing: () -> Trailing
+  ) {
+    self.maxContentWidth = maxContentWidth
+    self.leading = leading()
+    self.center = center()
+    self.trailing = trailing()
+  }
+
+  public var body: some View {
+    ZStack {
+      center
+
+      HStack(spacing: 8) {
+        leading
+        Spacer(minLength: 8)
+        trailing
+      }
+    }
+    .padding(.horizontal, 14)
+    .padding(.vertical, 6)
+    .frame(maxWidth: maxContentWidth, minHeight: 54)
+    .frame(maxWidth: .infinity)
+    .background {
+      ZStack {
+        theme.palette.vellumSheet
+        PaperGrainOverlay(opacityScale: 0.72)
+      }
+      .ignoresSafeArea(edges: .top)
+    }
+    .overlay(alignment: .bottom) {
+      VStack(spacing: 2) {
+        Rectangle()
+          .fill(theme.palette.doubleRule.opacity(0.75))
+          .frame(height: 0.75)
+        Rectangle()
+          .fill(theme.palette.hairline)
+          .frame(height: theme.metrics.hairlineWidth)
+      }
+    }
+    .dynamicTypeSize(...DynamicTypeSize.large)
+  }
+}
+
+/// Canonical centered marquee title text used across all pushed full-screen routes.
+public struct PlaybillMarqueeTitle: View {
+  public let title: String
+  public let isCompactSE: Bool
+  public let identifier: String?
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(_ title: String, isCompactSE: Bool = false, identifier: String? = nil) {
+    self.title = title
+    self.isCompactSE = isCompactSE
+    self.identifier = identifier
+  }
+
+  public var body: some View {
+    let text = Text(title.uppercased())
+      .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
+      .tracking(isCompactSE ? 1.0 : 1.3)
+      .foregroundStyle(theme.palette.inkPrimary)
+      .lineLimit(1)
+      .minimumScaleFactor(0.78)
+      .accessibilityAddTraits(.isHeader)
+
+    if let identifier {
+      text.accessibilityIdentifier(identifier)
+    } else {
+      text
+    }
+  }
+}
+
+extension PlaybillMarqueeHeader where Center == PlaybillMarqueeTitle {
+  /// Standard full-screen route header with ONE unified centered serif title recipe.
+  public init(
+    maxContentWidth: CGFloat,
+    title: String,
+    isCompactSE: Bool = false,
+    titleIdentifier: String? = nil,
+    @ViewBuilder leading: () -> Leading,
+    @ViewBuilder trailing: () -> Trailing
+  ) {
+    self.init(
+      maxContentWidth: maxContentWidth,
+      leading: leading,
+      center: {
+        PlaybillMarqueeTitle(title, isCompactSE: isCompactSE, identifier: titleIdentifier)
+      },
+      trailing: trailing
+    )
+  }
+}
+
+/// Canonical `< HOME` / `< BACK` header control shared across every full-screen route.
+public struct MarqueeBackButton: View {
+  public let label: String
+  public let isEnabled: Bool
+  public let identifier: String?
+  public let accessibilityLabelText: String?
+  public let action: () -> Void
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(
+    _ label: String = "HOME",
+    isEnabled: Bool = true,
+    identifier: String? = nil,
+    accessibilityLabel: String? = nil,
+    action: @escaping () -> Void
+  ) {
+    self.label = label
+    self.isEnabled = isEnabled
+    self.identifier = identifier
+    self.accessibilityLabelText = accessibilityLabel
+    self.action = action
+  }
+
+  public var body: some View {
+    let btn = Button(action: action) {
+      HStack(spacing: 4) {
+        Image(systemName: "chevron.left")
+          .font(.caption.weight(.bold))
+        Text(label.uppercased())
+          .font(.system(.caption, design: .serif, weight: .bold))
+          .tracking(0.8)
+          .lineLimit(1)
+          .minimumScaleFactor(0.78)
+      }
+      .foregroundStyle(isEnabled ? theme.palette.inkPrimary : theme.palette.inkMuted)
+      .padding(.horizontal, 12)
+      .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+      .background { GazetteHeaderControlBackground() }
+    }
+    .buttonStyle(BroadsheetPressButtonStyle())
+    .disabled(!isEnabled)
+
+    let identified = Group {
+      if let identifier {
+        btn.accessibilityIdentifier(identifier)
+      } else {
+        btn
+      }
+    }
+
+    if let accessibilityLabelText {
+      identified.accessibilityLabel(accessibilityLabelText)
+    } else {
+      identified
+    }
+  }
+}
+
+/// Canonical 1-control (full width) or 2-control (50/50 split) modal bottom action row.
+public struct EditorialActionRow<Content: View>: View {
+  public let showTopRule: Bool
+  @ViewBuilder public let content: () -> Content
+
+  public init(
+    showTopRule: Bool = false,
+    @ViewBuilder content: @escaping () -> Content
+  ) {
+    self.showTopRule = showTopRule
+    self.content = content
+  }
+
+  public var body: some View {
+    VStack(spacing: 10) {
+      if showTopRule {
+        BroadsheetDoubleRule()
+      }
+      HStack(spacing: 10) {
+        content()
+      }
+    }
+  }
+}
+
+/// Crisp `2pt` Gazette header control / utility surface (`vellumElevated` + ink border).
+public struct GazetteHeaderControlBackground: View {
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init() {}
+
+  public var body: some View {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    ZStack {
+      shape.fill(theme.palette.vellumElevated)
+      shape.stroke(
+        theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.55),
+        lineWidth: 1.2
+      )
+    }
+  }
+}
+
+/// Crisp `2pt` lifted-selected tab surface honoring WCAG AAA across all 3 chromes.
+public struct GazetteLiftedTabBackground: View {
+  public let isSelected: Bool
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(isSelected: Bool) {
+    self.isSelected = isSelected
+  }
+
+  public var body: some View {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    ZStack {
+      shape.fill(
+        isSelected ? theme.palette.controlSelectedTabFill : theme.palette.controlInactiveFill
+      )
+      shape.stroke(
+        isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+        lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
+      )
+    }
+    .shadow(color: .black.opacity(isSelected ? 0.14 : 0.0), radius: 3, y: 1.5)
+  }
+}
+
+/// Crisp `2pt` lifted-selected tile surface honoring WCAG AAA across all 3 chromes.
+public struct GazetteLiftedTileBackground: View {
+  public let isSelected: Bool
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(isSelected: Bool) {
+    self.isSelected = isSelected
+  }
+
+  public var body: some View {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    ZStack {
+      shape.fill(
+        isSelected ? theme.palette.controlSelectedFill : theme.palette.controlInactiveFill
+      )
+      shape.stroke(
+        isSelected ? theme.palette.controlSelectedBorder : theme.palette.hairline,
+        lineWidth: isSelected ? 2.0 : theme.metrics.hairlineWidth
+      )
+    }
+    .shadow(color: .black.opacity(isSelected ? 0.12 : 0.0), radius: 3, y: 1.5)
+  }
+}
+
+/// Compact gold-paper Gazette badge stamp (e.g. `PASS`, `LV 5`).
+public struct GazetteStampBadge: View {
+  public let text: String
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(_ text: String) {
+    self.text = text
+  }
+
+  public var body: some View {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    Text(text)
+      .font(theme.typography.jewelBadge)
+      .tracking(0.5)
+      .foregroundStyle(theme.palette.youGoldDeep)
+      .padding(.horizontal, 5)
+      .padding(.vertical, 1.5)
+      .background(theme.palette.youGoldSurface, in: shape)
+      .overlay(shape.stroke(theme.palette.youGold.opacity(0.75), lineWidth: 0.9))
+  }
+}
+
+/// Semantic Gazette ledger status seal (e.g. `2× PASS`, `ACTIVE`, `COMPLETED`).
+public struct GazetteStatusStamp: View {
+  public let text: String
+  public let foreground: Color
+
+  @Environment(\.surrealpolitikTheme) private var theme
+
+  public init(_ text: String, foreground: Color) {
+    self.text = text
+    self.foreground = foreground
+  }
+
+  public var body: some View {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    Text(text)
+      .font(theme.typography.jewelBadge)
+      .tracking(0.6)
+      .foregroundStyle(foreground)
+      .lineLimit(1)
+      .minimumScaleFactor(0.75)
+      .padding(.horizontal, 7)
+      .padding(.vertical, 3)
+      .background(theme.palette.vellumSheet, in: shape)
+      .overlay(shape.stroke(foreground.opacity(0.65), lineWidth: 1.0))
+  }
+}
+
 /// Front-Page Gazette modal card background honoring all 3 chromes (Fine Cotton,
 /// Gilded Parchment, Velvet Playbill): `2pt` newsprint frame, `1.5pt` outer ink rule,
 /// `0.75pt` inset hairline, subtle cotton paper grain, and four brass corner diamonds.
@@ -30,15 +403,7 @@ public struct BroadsheetCardBackground: View {
         .fill(theme.palette.vellumElevated)
         .shadow(color: .black.opacity(theme.isDarkChrome ? 0.36 : 0.16), radius: 12, y: 5)
 
-      if theme.palette.paperGrainOpacity > 0,
-        let grain = StageArtAsset.image(for: .cottonPaperGrain)
-      {
-        Image(uiImage: grain)
-          .resizable(resizingMode: .tile)
-          .opacity(theme.palette.paperGrainOpacity * 0.65)
-          .clipShape(outerShape)
-          .allowsHitTesting(false)
-      }
+      PaperGrainOverlay(opacityScale: 0.65, clipCornerRadius: theme.metrics.gazetteCornerRadius)
 
       outerShape
         .stroke(
@@ -50,29 +415,8 @@ public struct BroadsheetCardBackground: View {
         .stroke(theme.palette.doubleRule.opacity(0.85), lineWidth: 0.75)
         .padding(3.5)
 
-      gazetteCornerDiamonds
-        .allowsHitTesting(false)
+      GazetteCornerDiamonds()
     }
-  }
-
-  private var gazetteCornerDiamonds: some View {
-    let diamond = Image(systemName: "diamond.fill")
-      .font(.system(size: 6, weight: .bold))
-      .foregroundStyle(theme.palette.brassGoldMid)
-    return VStack {
-      HStack {
-        diamond
-        Spacer()
-        diamond
-      }
-      Spacer()
-      HStack {
-        diamond
-        Spacer()
-        diamond
-      }
-    }
-    .padding(5)
   }
 }
 
@@ -692,15 +1036,8 @@ public struct GazettePaperSheetModifier: ViewModifier {
               y: -3
             )
 
-          if theme.palette.paperGrainOpacity > 0,
-            let grain = StageArtAsset.image(for: .cottonPaperGrain)
-          {
-            Image(uiImage: grain)
-              .resizable(resizingMode: .tile)
-              .opacity(theme.palette.paperGrainOpacity * 0.65)
-              .clipShape(sheetShape)
-              .allowsHitTesting(false)
-          }
+          PaperGrainOverlay(opacityScale: 0.65)
+            .clipShape(sheetShape)
         }
         .ignoresSafeArea(edges: .bottom)
       }
@@ -1346,15 +1683,7 @@ public struct BroadsheetStagedPassXPBar: View {
     .background {
       ZStack {
         shape.fill(theme.palette.vellumElevated)
-        if theme.palette.paperGrainOpacity > 0,
-          let grain = StageArtAsset.image(for: .cottonPaperGrain)
-        {
-          Image(uiImage: grain)
-            .resizable(resizingMode: .tile)
-            .opacity(theme.palette.paperGrainOpacity * 0.45)
-            .clipShape(shape)
-            .allowsHitTesting(false)
-        }
+        PaperGrainOverlay(opacityScale: 0.45, clipCornerRadius: 2)
       }
     }
     .overlay(
@@ -1500,15 +1829,7 @@ public struct BroadsheetRematchEscalationBanner: View {
           shape
             .fill(theme.palette.vellumElevated)
             .shadow(color: .black.opacity(0.28), radius: 12, y: 5)
-          if theme.palette.paperGrainOpacity > 0,
-            let grain = StageArtAsset.image(for: .cottonPaperGrain)
-          {
-            Image(uiImage: grain)
-              .resizable(resizingMode: .tile)
-              .opacity(theme.palette.paperGrainOpacity * 0.65)
-              .clipShape(shape)
-              .allowsHitTesting(false)
-          }
+          PaperGrainOverlay(opacityScale: 0.65, clipCornerRadius: theme.metrics.gazetteCornerRadius)
           shape.stroke(bannerFill, lineWidth: 2.0)
           RoundedRectangle(cornerRadius: 1)
             .stroke(theme.palette.brassGoldMid.opacity(0.85), lineWidth: 0.85)

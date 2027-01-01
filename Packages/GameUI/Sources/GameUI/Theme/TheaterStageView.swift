@@ -1555,133 +1555,6 @@ private nonisolated struct StageSwallowtailRibbonShape: Shape {
   }
 }
 
-/// Reusable cotton-paper bottom sheet styling with crisp hairline outer stroke,
-/// inner double-rule editorial border, subtle archival paper grain, and soft neutral drop shadow.
-public struct EditorialPaperSheetModifier: ViewModifier {
-  @Environment(\.surrealpolitikTheme) private var theme
-  let shadowOpacity: Double
-  let shadowRadius: CGFloat
-
-  public init(shadowOpacity: Double = 0.08, shadowRadius: CGFloat = 14) {
-    self.shadowOpacity = shadowOpacity
-    self.shadowRadius = shadowRadius
-  }
-
-  public func body(content: Content) -> some View {
-    let sheetShape = UnevenRoundedRectangle(
-      topLeadingRadius: theme.metrics.sheetCornerRadius,
-      bottomLeadingRadius: 0,
-      bottomTrailingRadius: 0,
-      topTrailingRadius: theme.metrics.sheetCornerRadius
-    )
-    let innerShape = UnevenRoundedRectangle(
-      topLeadingRadius: max(0, theme.metrics.sheetCornerRadius - 3),
-      bottomLeadingRadius: 0,
-      bottomTrailingRadius: 0,
-      topTrailingRadius: max(0, theme.metrics.sheetCornerRadius - 3)
-    )
-
-    content
-      .background {
-        ZStack {
-          sheetShape
-            .fill(theme.palette.vellumSheet)
-            .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius, y: -4)
-
-          if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
-            Image(uiImage: grain)
-              .resizable(resizingMode: .tile)
-              .opacity(theme.palette.paperGrainOpacity * 0.72)
-              .clipShape(sheetShape)
-              .allowsHitTesting(false)
-          }
-
-          sheetShape
-            .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-
-          innerShape
-            .stroke(theme.palette.doubleRule.opacity(0.72), lineWidth: 0.75)
-            .padding(.top, 3)
-            .padding(.horizontal, 3)
-        }
-        .ignoresSafeArea(edges: .bottom)
-      }
-  }
-}
-
-/// Integrated cotton-paper Playbill Marquee header bar with double-rule bottom border.
-/// Sits edge-to-edge under the top safe area so the proscenium arch, hanging crescent moon,
-/// and tall candidate hats breathe cleanly below it without floating pills over the artwork.
-public struct PlaybillMarqueeHeader<Leading: View, Center: View, Trailing: View>: View {
-  public let maxContentWidth: CGFloat
-  private let leading: Leading
-  private let center: Center
-  private let trailing: Trailing
-
-  @Environment(\.surrealpolitikTheme) private var theme
-
-  public init(
-    maxContentWidth: CGFloat,
-    @ViewBuilder leading: () -> Leading,
-    @ViewBuilder center: () -> Center,
-    @ViewBuilder trailing: () -> Trailing
-  ) {
-    self.maxContentWidth = maxContentWidth
-    self.leading = leading()
-    self.center = center()
-    self.trailing = trailing()
-  }
-
-  public var body: some View {
-    ZStack {
-      center
-
-      HStack(spacing: 8) {
-        leading
-        Spacer(minLength: 8)
-        trailing
-      }
-    }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 6)
-    .frame(maxWidth: maxContentWidth, minHeight: 54)
-    .frame(maxWidth: .infinity)
-    .background {
-      ZStack {
-        theme.palette.vellumSheet
-        if let grain = StageArtAsset.image(for: .cottonPaperGrain) {
-          Image(uiImage: grain)
-            .resizable(resizingMode: .tile)
-            .opacity(theme.palette.paperGrainOpacity * 0.72)
-            .allowsHitTesting(false)
-        }
-      }
-      .ignoresSafeArea(edges: .top)
-    }
-    .overlay(alignment: .bottom) {
-      VStack(spacing: 2) {
-        Rectangle()
-          .fill(theme.palette.doubleRule.opacity(0.75))
-          .frame(height: 0.75)
-        Rectangle()
-          .fill(theme.palette.hairline)
-          .frame(height: theme.metrics.hairlineWidth)
-      }
-    }
-    .dynamicTypeSize(...DynamicTypeSize.large)
-  }
-}
-
-extension View {
-  /// Applies the shared Fine Cotton Broadsheet double-rule paper sheet surface.
-  public func editorialPaperSheet(
-    shadowOpacity: Double = 0.08,
-    shadowRadius: CGFloat = 14
-  ) -> some View {
-    modifier(EditorialPaperSheetModifier(shadowOpacity: shadowOpacity, shadowRadius: shadowRadius))
-  }
-}
-
 /// Additive 1920s broadsheet cutout flourish styles for `RevealSurrealOverlay`.
 public nonisolated enum StageRevealHighlight: Equatable, Hashable, Sendable {
   case standard
@@ -2015,7 +1888,7 @@ public struct StageFloorBand: View {
   }
 }
 
-/// Compact inline notice banner for persistence or gameplay errors across any screen.
+/// Compact inline Front-Page Gazette notice banner for persistence or gameplay errors across any screen.
 public struct SurrealErrorBanner: View {
   public let message: String
   public let onDismiss: () -> Void
@@ -2028,10 +1901,12 @@ public struct SurrealErrorBanner: View {
   }
 
   public var body: some View {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
     HStack(spacing: 8) {
       Image(systemName: "exclamationmark.triangle.fill")
         .font(.caption.weight(.bold))
         .foregroundStyle(theme.palette.loseCrimson)
+        .accessibilityHidden(true)
 
       Text(message)
         .font(theme.typography.caption)
@@ -2043,24 +1918,21 @@ public struct SurrealErrorBanner: View {
       Button {
         onDismiss()
       } label: {
-        Text("OK")
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.vellumElevated, in: Capsule())
-          .overlay(Capsule().stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth))
+        BroadsheetButtonLabel("OK", role: .compact)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(BroadsheetPressButtonStyle())
       .accessibilityLabel("Dismiss notice")
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 12))
-    .overlay {
-      RoundedRectangle(cornerRadius: 12)
-        .stroke(theme.palette.loseCrimson.opacity(0.55), lineWidth: 1)
-    }
-    .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+    .background(theme.palette.vellumElevated, in: shape)
+    .overlay(shape.stroke(theme.palette.loseCrimson.opacity(0.75), lineWidth: 1.25))
+    .overlay(
+      RoundedRectangle(cornerRadius: 1)
+        .stroke(theme.palette.doubleRule.opacity(0.65), lineWidth: 0.6)
+        .padding(2.5)
+    )
+    .shadow(color: .black.opacity(theme.isDarkChrome ? 0.24 : 0.08), radius: 6, y: 2)
     .accessibilityIdentifier("surreal.errorBanner")
   }
 }

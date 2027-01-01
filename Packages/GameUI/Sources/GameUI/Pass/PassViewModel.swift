@@ -89,10 +89,6 @@ public struct HTTPPassDataFetcher: PassDataFetching {
       self.status = status
     }
 
-    public func setStatus(_ newStatus: ClientPassStatus) {
-      status = newStatus
-    }
-
     public func fetchPassStatus() async throws(ClientHTTPError) -> ClientPassStatus {
       status
     }
@@ -341,12 +337,6 @@ public final class PassViewModel {
     return PassProgressEngine.effectiveLevel(for: entitlement(for: seasonId), in: season)
   }
 
-  public func earnedLevel(for seasonId: String) -> Int {
-    guard let season = PassCatalog.season(id: seasonId) else { return 0 }
-    return PassProgressEngine.reachedLevel(
-      forPoints: entitlement(for: seasonId).earnedPoints, in: season)
-  }
-
   public func canOfferCompletion(for seasonId: String) -> Bool {
     PassProgressEngine.canOfferCompletion(for: seasonId, entitlements: status.entitlements)
   }
@@ -424,10 +414,6 @@ public final class PassViewModel {
     await purchaseService.startTransactionUpdates { [weak self] entitlement in
       await self?.handleStoreTransactionUpdate(entitlement)
     }
-  }
-
-  public func stopStoreUpdateListener() async {
-    await purchaseService.stopTransactionUpdates()
   }
 
   public func loadStoreProducts() async {

@@ -660,8 +660,8 @@ struct PassViewModelTests {
         contrastRatio(p.oppCobalt, on: p.vellumElevated) >= aaaNormal,
         "\(name) oppCobalt on vellumElevated")
       #expect(
-        contrastRatio(p.oppCobaltDeep, on: p.oppCobaltSurface) >= aaaNormal,
-        "\(name) oppCobaltDeep on oppCobaltSurface")
+        contrastRatio(p.oppCobalt, on: p.oppCobaltSurface) >= aaaNormal,
+        "\(name) oppCobalt on oppCobaltSurface")
       #expect(
         contrastRatio(p.winEmerald, on: p.vellumSheet) >= aaaNormal,
         "\(name) winEmerald on vellumSheet")
@@ -723,54 +723,38 @@ struct PassViewModelTests {
       ("gildedOpera", .gildedOpera),
     ]
     for (name, pw) in pinwheels {
-      #expect(
-        contrastRatio(pw.activeTitleInk, on: pw.activeWedgeFill) >= aaaNormal,
-        "\(name) activeTitleInk on activeWedgeFill")
-      #expect(
-        contrastRatio(pw.activeTitleInk, on: pw.baseWedgeFill) >= aaaNormal,
-        "\(name) activeTitleInk on baseWedgeFill")
-      #expect(
-        contrastRatio(pw.activeTitleInk, on: pw.focusedWedgeFill) >= aaaNormal,
-        "\(name) activeTitleInk on focusedWedgeFill")
+      for ideology in Ideology.allCases {
+        for isSelected in [false, true] {
+          let fill = pw.wedgeFill(for: ideology, isSelected: isSelected)
+          #expect(
+            contrastRatio(pw.activeTitleInk, on: fill) >= aaaNormal,
+            "\(name) activeTitleInk on \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.metaInk, on: fill) >= aaaNormal,
+            "\(name) metaInk on \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.baseMetaInk, on: fill) >= aaaNormal,
+            "\(name) baseMetaInk on \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.winInk, on: fill) >= aaaNormal,
+            "\(name) winInk on \(ideology) selected=\(isSelected)")
+          #expect(
+            contrastRatio(pw.loseInk, on: fill) >= aaaNormal,
+            "\(name) loseInk on \(ideology) selected=\(isSelected)")
+        }
+      }
       #expect(
         contrastRatio(pw.lockedTitleInk, on: pw.lockedWedgeFill) >= aaaNormal,
         "\(name) lockedTitleInk on lockedWedgeFill")
       #expect(
-        contrastRatio(pw.metaInk, on: pw.activeWedgeFill) >= aaaNormal,
-        "\(name) metaInk on activeWedgeFill")
-      #expect(
-        contrastRatio(pw.metaInk, on: pw.focusedWedgeFill) >= aaaNormal,
-        "\(name) metaInk on focusedWedgeFill")
-      #expect(
-        contrastRatio(pw.baseMetaInk, on: pw.baseWedgeFill) >= aaaNormal,
-        "\(name) baseMetaInk on baseWedgeFill")
-      #expect(
         contrastRatio(pw.castPillInk, on: pw.castPillBackground) >= aaaNormal,
         "\(name) castPillInk on castPillBackground")
-      #expect(
-        contrastRatio(pw.winInk, on: pw.activeWedgeFill) >= aaaNormal,
-        "\(name) winInk on activeWedgeFill")
-      #expect(
-        contrastRatio(pw.winInk, on: pw.focusedWedgeFill) >= aaaNormal,
-        "\(name) winInk on focusedWedgeFill")
-      #expect(
-        contrastRatio(pw.loseInk, on: pw.activeWedgeFill) >= aaaNormal,
-        "\(name) loseInk on activeWedgeFill")
-      #expect(
-        contrastRatio(pw.loseInk, on: pw.focusedWedgeFill) >= aaaNormal,
-        "\(name) loseInk on focusedWedgeFill")
       #expect(
         contrastRatio(pw.hubIconInk, on: pw.hubOuterFill) >= aaaNormal,
         "\(name) hubIconInk on hubOuterFill")
       #expect(
         contrastRatio(pw.hubHoldInk, on: pw.hubOuterFill) >= aaaNormal,
         "\(name) hubHoldInk on hubOuterFill")
-      #expect(
-        contrastRatio(pw.jewelInk, on: pw.jewelYouFill) >= aaaNormal,
-        "\(name) jewelInk on jewelYouFill")
-      #expect(
-        contrastRatio(pw.jewelInk, on: pw.jewelOppFill) >= aaaNormal,
-        "\(name) jewelInk on jewelOppFill")
     }
 
     // Verify every curated curtain swatch AND HSL mixer sweep meets strict WCAG AAA (>= 7.0:1)

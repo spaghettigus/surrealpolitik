@@ -57,7 +57,7 @@ public struct PassPurchaseSheet: View {
                 .accessibilityAddTraits(.isHeader)
             }
 
-            GazettePanelChrome.doubleRule(theme: theme)
+            BroadsheetDoubleRule()
 
             Text(
               "One-time non-consumable · Never expires once purchased · Cosmetic only: never affects competitive Rating."
@@ -68,6 +68,7 @@ public struct PassPurchaseSheet: View {
 
             if let notice = model.purchaseNotice {
               let isSuccess = model.purchaseNoticeStyle == .success
+              let noticeShape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
               HStack(spacing: 8) {
                 Image(systemName: isSuccess ? "checkmark.seal.fill" : "info.circle.fill")
                   .font(.caption.weight(.bold))
@@ -82,9 +83,9 @@ public struct PassPurchaseSheet: View {
               }
               .padding(10)
               .frame(maxWidth: .infinity, alignment: .leading)
-              .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
+              .background(theme.palette.vellumSheet, in: noticeShape)
               .overlay(
-                GazettePanelChrome.ledgerShape.stroke(
+                noticeShape.stroke(
                   isSuccess ? theme.palette.winEmerald.opacity(0.75) : theme.palette.hairline,
                   lineWidth: 1.2)
               )
@@ -128,29 +129,17 @@ public struct PassPurchaseSheet: View {
                     await model.purchasePass(seasonId: season.id, appAccountToken: appAccountToken)
                   }
                 } label: {
-                  HStack(spacing: 8) {
-                    if model.isPurchasing || (model.isLoadingProducts && passPrice == nil) {
-                      ProgressView()
-                        .controlSize(.small)
-                        .tint(canBuyPass ? theme.palette.inkOnDark : theme.palette.inkMuted)
-                    }
-                    Text(
-                      passButtonTitle(
-                        price: passPrice, allowsPurchase: entitlement.offerState.allowsPassPurchase
-                      ).uppercased()
-                    )
-                    .font(.system(.subheadline, design: .serif, weight: .bold))
-                    .tracking(0.7)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.74)
-                  }
-                  .foregroundStyle(canBuyPass ? theme.palette.inkOnDark : theme.palette.inkMuted)
-                  .frame(maxWidth: .infinity, minHeight: 48)
-                  .background {
-                    GazettePanelChrome.primaryButtonBackground(theme: theme, isEnabled: canBuyPass)
-                  }
+                  BroadsheetButtonLabel(
+                    passButtonTitle(
+                      price: passPrice,
+                      allowsPurchase: entitlement.offerState.allowsPassPurchase
+                    ),
+                    role: .primary,
+                    isEnabled: canBuyPass,
+                    isWorking: model.isPurchasing || (model.isLoadingProducts && passPrice == nil)
+                  )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BroadsheetPressButtonStyle())
                 .disabled(!canBuyPass)
                 .accessibilityIdentifier("passPurchase.buyPassButton")
                 .accessibilityHint(
@@ -166,15 +155,15 @@ public struct PassPurchaseSheet: View {
             }
             .padding(10)
             .background(
-              theme.palette.youGoldSurface.opacity(0.65), in: GazettePanelChrome.ledgerShape
+              theme.palette.youGoldSurface.opacity(0.65),
+              in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
             )
             .overlay(
-              GazettePanelChrome.ledgerShape.stroke(
+              RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius).stroke(
                 theme.palette.youGold.opacity(0.80), lineWidth: 1.4)
             )
-            .overlay { GazettePanelChrome.cornerDiamonds(theme: theme) }
 
-            // Secondary Quiet Section: Discouraged Pass Completion (ONLY for Pass owners < Lv 11)
+            // Secondary Quiet Section: Discouraged Pass Completion (ONLY for Pass owners < Lv 20)
             if showCompletion {
               VStack(alignment: .leading, spacing: 6) {
                 Text(
@@ -198,27 +187,15 @@ public struct PassPurchaseSheet: View {
                       seasonId: season.id, appAccountToken: appAccountToken)
                   }
                 } label: {
-                  HStack(spacing: 8) {
-                    if model.isPurchasing || (model.isLoadingProducts && completionPrice == nil) {
-                      ProgressView().controlSize(.small)
-                    }
-                    Text(completionButtonTitle(price: completionPrice).uppercased())
-                      .font(.system(.caption, design: .serif, weight: .bold))
-                      .tracking(0.7)
-                      .lineLimit(1)
-                      .minimumScaleFactor(0.74)
-                  }
-                  .foregroundStyle(
-                    canBuyCompletion ? theme.palette.inkPrimary : theme.palette.inkMuted
+                  BroadsheetButtonLabel(
+                    completionButtonTitle(price: completionPrice),
+                    role: .secondary,
+                    isEnabled: canBuyCompletion,
+                    isWorking: model.isPurchasing
+                      || (model.isLoadingProducts && completionPrice == nil)
                   )
-                  .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                  .background {
-                    GazettePanelChrome.secondaryButtonBackground(
-                      theme: theme, fill: theme.palette.vellumElevated
-                    )
-                  }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BroadsheetPressButtonStyle())
                 .disabled(!canBuyCompletion)
                 .accessibilityIdentifier("passPurchase.buyCompletionButton")
                 .accessibilityHint(
@@ -232,9 +209,12 @@ public struct PassPurchaseSheet: View {
                 )
               }
               .padding(10)
-              .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
+              .background(
+                theme.palette.vellumSheet,
+                in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+              )
               .overlay(
-                GazettePanelChrome.ledgerShape.stroke(
+                RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius).stroke(
                   theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.36 : 0.45),
                   lineWidth: 1.2
                 )
@@ -268,48 +248,31 @@ public struct PassPurchaseSheet: View {
         }
 
         // Strict two-slot Gazette dialog action row (leading Close, trailing Restore; Guideline 3.1.1)
-        VStack(spacing: 10) {
-          GazettePanelChrome.doubleRule(theme: theme)
-          HStack(spacing: 10) {
-            Button {
-              onDismiss()
-            } label: {
-              Text("CLOSE")
-                .font(.system(.subheadline, design: .serif, weight: .bold))
-                .tracking(0.7)
-                .foregroundStyle(isBusy ? theme.palette.inkMuted : theme.palette.inkPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background { GazettePanelChrome.secondaryButtonBackground(theme: theme) }
-            }
-            .buttonStyle(.plain)
-            .disabled(isBusy)
-            .accessibilityIdentifier("passPurchase.closeButton")
-            .accessibilityLabel("Close Election Pass purchase sheet")
-
-            Button {
-              Task { await model.restorePurchases(isSignedIn: appAccountToken != nil) }
-            } label: {
-              HStack(spacing: 6) {
-                if model.isRestoring {
-                  ProgressView().controlSize(.small)
-                }
-                Text(model.isRestoring ? "RESTORING…" : "RESTORE")
-                  .font(.system(.subheadline, design: .serif, weight: .bold))
-                  .tracking(0.7)
-                  .lineLimit(1)
-                  .minimumScaleFactor(0.78)
-              }
-              .foregroundStyle(isBusy ? theme.palette.inkMuted : theme.palette.inkPrimary)
-              .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-              .background { GazettePanelChrome.secondaryButtonBackground(theme: theme) }
-            }
-            .buttonStyle(.plain)
-            .disabled(isBusy)
-            .accessibilityIdentifier("passPurchase.restoreButton")
-            .accessibilityLabel("Restore App Store purchases")
+        EditorialActionRow(showTopRule: true) {
+          Button {
+            onDismiss()
+          } label: {
+            BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !isBusy)
           }
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .disabled(isBusy)
+          .accessibilityIdentifier("passPurchase.closeButton")
+          .accessibilityLabel("Close Election Pass purchase sheet")
+
+          Button {
+            Task { await model.restorePurchases(isSignedIn: appAccountToken != nil) }
+          } label: {
+            BroadsheetButtonLabel(
+              model.isRestoring ? "Restoring…" : "Restore",
+              role: .secondary,
+              isEnabled: !isBusy,
+              isWorking: model.isRestoring
+            )
+          }
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .disabled(isBusy)
+          .accessibilityIdentifier("passPurchase.restoreButton")
+          .accessibilityLabel("Restore App Store purchases")
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 16)

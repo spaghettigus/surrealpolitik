@@ -146,34 +146,21 @@ public struct PartyHomeView: View {
         } ?? party.shortName.uppercased()
 
       VStack(spacing: 0) {
-        PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
-          Button {
+        PlaybillMarqueeHeader(
+          maxContentWidth: contentMaxW,
+          title: "PARTY HQ",
+          isCompactSE: isCompactSE,
+          titleIdentifier: "partyHQ.title"
+        ) {
+          MarqueeBackButton(
+            "HOME",
+            identifier: "partyHQ.backButton",
+            accessibilityLabel: "Return to Home"
+          ) {
             model.closePartyHQ()
-          } label: {
-            HStack(spacing: 4) {
-              Image(systemName: "chevron.left")
-                .font(.caption.weight(.bold))
-              Text("HOME")
-                .font(.system(.caption, design: .serif, weight: .bold))
-                .tracking(0.8)
-            }
-            .foregroundStyle(theme.palette.inkPrimary)
-            .padding(.horizontal, 12)
-            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
           }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("partyHQ.backButton")
-          .accessibilityLabel("Return to Home")
-        } center: {
-          Text("PARTY HQ")
-            .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
-            .tracking(1.1)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("partyHQ.title")
         } trailing: {
+          let pillShape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
           HStack(spacing: 6) {
             PartyCrestBadgeView(party: party, size: isCompactSE ? 26 : 30)
             Text(rankBadgeText)
@@ -184,10 +171,10 @@ public struct PartyHomeView: View {
               .minimumScaleFactor(0.75)
           }
           .padding(.horizontal, 8)
-          .frame(minHeight: 34)
-          .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+          .frame(minHeight: 36)
+          .background(theme.palette.vellumElevated, in: pillShape)
           .overlay(
-            GazettePanelChrome.ledgerShape.stroke(
+            pillShape.stroke(
               theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.42 : 0.55),
               lineWidth: 1.1
             )
@@ -334,9 +321,12 @@ public struct PartyHomeView: View {
             .padding(.horizontal, isCompactSE ? 10 : 12)
             .padding(.vertical, isCompactSE ? 8 : 10)
             .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading)
-            .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+            .background(
+              theme.palette.vellumElevated,
+              in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+            )
             .overlay(
-              GazettePanelChrome.ledgerShape
+              RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                 .stroke(theme.palette.inkPrimary.opacity(0.68), lineWidth: 1.4)
             )
             .overlay(
@@ -388,8 +378,10 @@ public struct PartyHomeView: View {
     let confidantBoss = PartyBossCatalog.boss(forPartyId: boss.confidantPartyId)
     let rivalBoss = PartyBossCatalog.boss(forPartyId: boss.rivalPartyId)
 
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+
     return VStack(spacing: 0) {
-      GazettePanelChrome.doubleRule(theme: theme)
+      BroadsheetDoubleRule()
 
       // Pinned Boss Masthead + Approval Stamp (full-width epithet below prevents phone truncation)
       VStack(alignment: .leading, spacing: 3) {
@@ -460,26 +452,16 @@ public struct PartyHomeView: View {
               Button {
                 Task { await leagueModel.retryActiveTab() }
               } label: {
-                Text("RETRY")
-                  .font(theme.typography.jewelBadge)
-                  .tracking(0.6)
-                  .foregroundStyle(theme.palette.inkPrimary)
-                  .padding(.horizontal, 10)
-                  .frame(minWidth: theme.metrics.minTapTarget, minHeight: 36)
-                  .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
-                  .overlay(
-                    GazettePanelChrome.ledgerShape.stroke(
-                      theme.palette.inkPrimary.opacity(0.6), lineWidth: 1)
-                  )
+                BroadsheetButtonLabel("Retry", role: .compact)
               }
-              .buttonStyle(.plain)
+              .buttonStyle(BroadsheetPressButtonStyle())
               .accessibilityIdentifier("partyHQ.retryButton")
             }
             .padding(isCompactSE ? 8 : 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+            .background(theme.palette.vellumElevated, in: shape)
             .overlay(
-              GazettePanelChrome.ledgerShape.stroke(
+              shape.stroke(
                 theme.palette.youOxblood.opacity(0.65), lineWidth: 1.2)
             )
             .accessibilityElement(children: .contain)
@@ -495,8 +477,8 @@ public struct PartyHomeView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
-            .overlay(GazettePanelChrome.ledgerShape.stroke(theme.palette.hairline, lineWidth: 1))
+            .background(theme.palette.vellumElevated, in: shape)
+            .overlay(shape.stroke(theme.palette.hairline, lineWidth: 1))
           } else if leagueModel.electionStandings == nil && accountModel?.isSignedIn != true {
             Text(
               "Sign in via Election Race to sync live seasonal standings and your Party Dossier."
@@ -507,8 +489,8 @@ public struct PartyHomeView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
-            .overlay(GazettePanelChrome.ledgerShape.stroke(theme.palette.hairline, lineWidth: 1))
+            .background(theme.palette.vellumElevated, in: shape)
+            .overlay(shape.stroke(theme.palette.hairline, lineWidth: 1))
             .accessibilityIdentifier("partyHQ.signedOutNotice")
           }
 
@@ -604,9 +586,9 @@ public struct PartyHomeView: View {
           }
           .padding(isCompactSE ? 10 : 12)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+          .background(theme.palette.vellumElevated, in: shape)
           .overlay(
-            GazettePanelChrome.ledgerShape
+            shape
               .stroke(
                 theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.36 : 0.55), lineWidth: 1.2)
           )
@@ -660,9 +642,9 @@ public struct PartyHomeView: View {
           }
           .padding(isCompactSE ? 10 : 12)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+          .background(theme.palette.vellumElevated, in: shape)
           .overlay(
-            GazettePanelChrome.ledgerShape
+            shape
               .stroke(theme.palette.hairline, lineWidth: 1.0)
           )
           .accessibilityElement(children: .contain)
@@ -676,7 +658,7 @@ public struct PartyHomeView: View {
 
       // Pinned 2-Control Gazette Action Row (Leading: Retake Quiz | Trailing: Election Race)
       VStack(spacing: 0) {
-        GazettePanelChrome.doubleRule(theme: theme)
+        BroadsheetDoubleRule()
 
         HStack(spacing: 10) {
           Button {
@@ -717,7 +699,8 @@ public struct PartyHomeView: View {
   }
 
   private func dossierStatCell(label: String, value: String, isCompactSE: Bool) -> some View {
-    VStack(spacing: 2) {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    return VStack(spacing: 2) {
       Text(label)
         .font(theme.typography.jewelBadge)
         .tracking(0.4)
@@ -735,9 +718,9 @@ public struct PartyHomeView: View {
     .padding(.vertical, isCompactSE ? 6 : 7)
     .padding(.horizontal, 4)
     .frame(maxWidth: .infinity)
-    .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+    .background(theme.palette.vellumElevated, in: shape)
     .overlay(
-      GazettePanelChrome.ledgerShape
+      shape
         .stroke(theme.palette.hairline, lineWidth: 1.0)
     )
   }

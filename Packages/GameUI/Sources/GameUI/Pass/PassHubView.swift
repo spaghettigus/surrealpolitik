@@ -49,33 +49,20 @@ public struct PassHubView: View {
       let effectiveLevel = model.effectiveLevel(for: viewedSeasonId)
 
       VStack(spacing: 0) {
-        PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
-          Button {
+        PlaybillMarqueeHeader(
+          maxContentWidth: contentMaxW,
+          title: "ELECTION PASS",
+          isCompactSE: isCompactSE
+        ) {
+          MarqueeBackButton(
+            "HOME",
+            identifier: "pass.backButton",
+            accessibilityLabel: "Return to Home"
+          ) {
             onClose()
-          } label: {
-            HStack(spacing: 4) {
-              Image(systemName: "chevron.left")
-                .font(.caption.weight(.bold))
-              Text("HOME")
-                .font(.system(.caption, design: .serif, weight: .bold))
-                .tracking(0.8)
-            }
-            .foregroundStyle(theme.palette.inkPrimary)
-            .padding(.horizontal, 12)
-            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
           }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("pass.backButton")
-          .accessibilityLabel("Return to Home")
-        } center: {
-          Text("ELECTION PASS")
-            .font(.system(isCompactSE ? .caption : .subheadline, design: .serif, weight: .bold))
-            .tracking(1.1)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .accessibilityAddTraits(.isHeader)
         } trailing: {
+          let pillShape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
           if let season {
             Text("STG \(effectiveLevel)/\(season.maxLevel)")
               .font(theme.typography.hudPill)
@@ -85,13 +72,13 @@ public struct PassHubView: View {
                 entitlement.ownsPass ? theme.palette.youGoldDeep : theme.palette.inkSecondary
               )
               .padding(.horizontal, 10)
-              .frame(minHeight: 32)
+              .frame(minHeight: 36)
               .background(
                 entitlement.ownsPass ? theme.palette.youGoldSurface : theme.palette.vellumElevated,
-                in: GazettePanelChrome.ledgerShape
+                in: pillShape
               )
               .overlay(
-                GazettePanelChrome.ledgerShape.stroke(
+                pillShape.stroke(
                   entitlement.ownsPass
                     ? theme.palette.youGold.opacity(0.75)
                     : theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.42 : 0.50),
@@ -106,8 +93,8 @@ public struct PassHubView: View {
               .tracking(0.6)
               .foregroundStyle(theme.palette.inkSecondary)
               .padding(.horizontal, 10)
-              .frame(minHeight: 32)
-              .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
+              .frame(minHeight: 36)
+              .background { GazetteHeaderControlBackground() }
               .accessibilityIdentifier("pass.levelBadge")
           }
         }
@@ -194,9 +181,13 @@ public struct PassHubView: View {
                   .foregroundStyle(theme.palette.inkSecondary)
                   .padding(16)
                   .frame(maxWidth: .infinity, alignment: .leading)
-                  .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+                  .background(
+                    theme.palette.vellumElevated,
+                    in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+                  )
                   .overlay(
-                    GazettePanelChrome.ledgerShape.stroke(theme.palette.hairline, lineWidth: 1.2)
+                    RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius).stroke(
+                      theme.palette.hairline, lineWidth: 1.2)
                   )
                 }
               }
@@ -258,15 +249,9 @@ public struct PassHubView: View {
           model.dismissClaimToast()
           onTryOnInWardrobe()
         } label: {
-          Text("EQUIP")
-            .font(theme.typography.jewelBadge)
-            .tracking(0.7)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .padding(.horizontal, 10)
-            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+          BroadsheetButtonLabel("Equip", role: .compact)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("pass.claimToast.equipButton")
         .accessibilityLabel("Equip claimed reward in Wardrobe")
 
@@ -298,9 +283,13 @@ public struct PassHubView: View {
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
-    .background(theme.palette.hudEspresso, in: GazettePanelChrome.ledgerShape)
+    .background(
+      theme.palette.hudEspresso,
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    )
     .overlay(
-      GazettePanelChrome.ledgerShape.stroke(theme.palette.brassGoldBright, lineWidth: 1.4)
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius).stroke(
+        theme.palette.brassGoldBright, lineWidth: 1.4)
     )
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("pass.claimToast")
@@ -330,11 +319,7 @@ public struct PassHubView: View {
                 )
                 .lineLimit(1)
               if isActiveEarning {
-                GazettePanelChrome.statusStamp(
-                  text: "ACTIVE",
-                  foreground: theme.palette.winEmerald,
-                  theme: theme
-                )
+                GazetteStatusStamp("ACTIVE", foreground: theme.palette.winEmerald)
               } else if owns {
                 Text("OWNED")
                   .font(theme.typography.jewelBadge)
@@ -344,7 +329,7 @@ public struct PassHubView: View {
             .padding(.horizontal, isCompactSE ? 10 : 12)
             .frame(minHeight: theme.metrics.minTapTarget)
             .background {
-              GazettePanelChrome.liftedTileBackground(theme: theme, isSelected: isViewed)
+              GazetteLiftedTileBackground(isSelected: isViewed)
             }
           }
           .buttonStyle(.plain)
@@ -414,7 +399,7 @@ public struct PassHubView: View {
         }
       }
 
-      GazettePanelChrome.doubleRule(theme: theme)
+      BroadsheetDoubleRule()
 
       // Progress Bar
       VStack(alignment: .leading, spacing: 4) {
@@ -440,15 +425,16 @@ public struct PassHubView: View {
         }
 
         GeometryReader { barProxy in
+          let barShape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
           ZStack(alignment: .leading) {
-            GazettePanelChrome.ledgerShape
+            barShape
               .fill(theme.palette.chartTrack)
               .frame(height: 8)
               .overlay(
-                GazettePanelChrome.ledgerShape.stroke(theme.palette.hairline, lineWidth: 0.75)
+                barShape.stroke(theme.palette.hairline, lineWidth: 0.75)
               )
 
-            GazettePanelChrome.ledgerShape
+            barShape
               .fill(entitlement.ownsPass ? theme.palette.youGold : theme.palette.chartInkMid)
               .frame(
                 width: max(
@@ -470,6 +456,7 @@ public struct PassHubView: View {
       )
 
       // Morning Edition Daily First-Debate Perforated Coupon Strip
+      let couponShape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
       HStack(spacing: 6) {
         Image(systemName: entitlement.dailyBonusClaimedToday ? "checkmark.seal.fill" : "newspaper")
           .font(.caption.weight(.bold))
@@ -499,9 +486,9 @@ public struct PassHubView: View {
       }
       .padding(.horizontal, 9)
       .padding(.vertical, 5)
-      .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
+      .background(theme.palette.vellumSheet, in: couponShape)
       .overlay(
-        GazettePanelChrome.ledgerShape.stroke(
+        couponShape.stroke(
           style: StrokeStyle(lineWidth: 1, dash: [4, 3])
         )
         .foregroundStyle(theme.palette.hairline)
@@ -530,16 +517,14 @@ public struct PassHubView: View {
             Button {
               Task { await model.claimAllRewards(seasonId: season.id) }
             } label: {
-              Text(model.isClaiming ? "STAMPING…" : "CLAIM ALL (\(claimableCount))")
-                .font(.system(.subheadline, design: .serif, weight: .bold))
-                .tracking(0.7)
-                .foregroundStyle(theme.palette.inkOnDark)
-                .lineLimit(1)
-                .minimumScaleFactor(0.76)
-                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
+              BroadsheetButtonLabel(
+                model.isClaiming ? "Stamping…" : "Claim All (\(claimableCount))",
+                role: .primary,
+                isEnabled: !model.isClaiming,
+                isWorking: model.isClaiming
+              )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .disabled(model.isClaiming)
             .accessibilityIdentifier("pass.claimAllButton")
             .accessibilityLabel("Claim all \(claimableCount) ready pass rewards")
@@ -547,16 +532,14 @@ public struct PassHubView: View {
             Button {
               Task { await model.setActivePass(season.id) }
             } label: {
-              Text(model.isSwitchingPass ? "SWITCHING…" : "EARN EXP HERE")
-                .font(.system(.subheadline, design: .serif, weight: .bold))
-                .tracking(0.7)
-                .foregroundStyle(theme.palette.inkOnDark)
-                .lineLimit(1)
-                .minimumScaleFactor(0.76)
-                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
+              BroadsheetButtonLabel(
+                model.isSwitchingPass ? "Switching…" : "Earn EXP Here",
+                role: .primary,
+                isEnabled: !model.isSwitchingPass,
+                isWorking: model.isSwitchingPass
+              )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BroadsheetPressButtonStyle())
             .disabled(model.isSwitchingPass)
             .accessibilityIdentifier("pass.setActiveButton")
           }
@@ -569,53 +552,26 @@ public struct PassHubView: View {
               Button {
                 onOpenPurchaseSheet()
               } label: {
-                Text(
+                BroadsheetButtonLabel(
                   canBuy
-                    ? (passPrice.map { "GET PASS · \($0)" } ?? "GET ELECTION PASS")
-                    : "RESTORE PASS"
+                    ? (passPrice.map { "Get Pass · \($0)" } ?? "Get Election Pass")
+                    : "Restore Pass",
+                  role: (canBuy && claimableCount == 0 && !canSwitchHere) ? .primary : .secondary
                 )
-                .font(.system(.subheadline, design: .serif, weight: .bold))
-                .tracking(0.7)
-                .foregroundStyle(
-                  (claimableCount > 0 || !canBuy)
-                    ? theme.palette.inkPrimary : theme.palette.inkOnDark
-                )
-                .lineLimit(1)
-                .minimumScaleFactor(0.74)
-                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background {
-                  if !canBuy {
-                    GazettePanelChrome.secondaryButtonBackground(
-                      theme: theme, fill: theme.palette.vellumElevated)
-                  } else if claimableCount > 0 {
-                    GazettePanelChrome.secondaryButtonBackground(
-                      theme: theme, fill: theme.palette.youGoldSurface)
-                  } else {
-                    GazettePanelChrome.primaryButtonBackground(theme: theme)
-                  }
-                }
               }
-              .buttonStyle(.plain)
+              .buttonStyle(BroadsheetPressButtonStyle())
               .accessibilityIdentifier(
                 canBuy ? "pass.openPurchaseButton" : "pass.openRestoreButton")
             } else if model.canOfferCompletion(for: season.id) {
               Button {
                 onOpenPurchaseSheet()
               } label: {
-                Text(completionPrice.map { "COMPLETE (\($0))" } ?? "PASS COMPLETION")
-                  .font(.system(.caption, design: .serif, weight: .bold))
-                  .tracking(0.6)
-                  .foregroundStyle(theme.palette.inkSecondary)
-                  .lineLimit(1)
-                  .minimumScaleFactor(0.74)
-                  .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                  .background {
-                    GazettePanelChrome.secondaryButtonBackground(
-                      theme: theme, fill: theme.palette.vellumElevated
-                    )
-                  }
+                BroadsheetButtonLabel(
+                  completionPrice.map { "Complete (\($0))" } ?? "Pass Completion",
+                  role: .secondary
+                )
               }
-              .buttonStyle(.plain)
+              .buttonStyle(BroadsheetPressButtonStyle())
               .accessibilityIdentifier("pass.openCompletionButton")
             }
           }
@@ -623,15 +579,18 @@ public struct PassHubView: View {
       }
     }
     .padding(isCompactSE ? 11 : 13)
-    .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+    .background(
+      theme.palette.vellumElevated,
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    )
     .overlay {
-      GazettePanelChrome.ledgerShape
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
         .stroke(
           theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.48 : 0.80),
           lineWidth: 1.5
         )
     }
-    .overlay { GazettePanelChrome.cornerDiamonds(theme: theme) }
+    .overlay { GazetteCornerDiamonds() }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("pass.summaryCard")
   }
@@ -640,7 +599,8 @@ public struct PassHubView: View {
     seasonId: String,
     entitlement: PassEntitlement
   ) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    return VStack(alignment: .leading, spacing: 8) {
       HStack {
         Text(seasonId.uppercased())
           .font(theme.typography.sectionHeader)
@@ -661,27 +621,27 @@ public struct PassHubView: View {
         Button {
           Task { await model.setActivePass(seasonId) }
         } label: {
-          Text(model.isSwitchingPass ? "SWITCHING…" : "EARN EXP HERE")
-            .font(.system(.subheadline, design: .serif, weight: .bold))
-            .tracking(0.7)
-            .foregroundStyle(theme.palette.inkOnDark)
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-            .background { GazettePanelChrome.primaryButtonBackground(theme: theme) }
+          BroadsheetButtonLabel(
+            model.isSwitchingPass ? "Switching…" : "Earn EXP Here",
+            role: .primary,
+            isEnabled: !model.isSwitchingPass,
+            isWorking: model.isSwitchingPass
+          )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .disabled(model.isSwitchingPass)
         .accessibilityIdentifier("pass.setActiveButton")
       }
     }
     .padding(14)
-    .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+    .background(theme.palette.vellumElevated, in: shape)
     .overlay(
-      GazettePanelChrome.ledgerShape.stroke(
+      shape.stroke(
         theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.48 : 0.80),
         lineWidth: 1.5
       )
     )
-    .overlay { GazettePanelChrome.cornerDiamonds(theme: theme) }
+    .overlay { GazetteCornerDiamonds() }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("pass.summaryCard")
   }
@@ -692,6 +652,7 @@ public struct PassHubView: View {
     season: PassSeasonDefinition,
     entitlement: PassEntitlement
   ) -> some View {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
     let rewards = PassViewModel.instantPackageRewards(for: season.id)
     let passPrice = model.productsById[season.passProductId]?.displayPrice
     let statusText: String =
@@ -725,20 +686,14 @@ public struct PassHubView: View {
         Button {
           onTryOnInWardrobe()
         } label: {
-          Text("TRY ON")
-            .font(theme.typography.jewelBadge)
-            .tracking(0.7)
-            .foregroundStyle(theme.palette.inkPrimary)
-            .padding(.horizontal, 10)
-            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-            .background { GazettePanelChrome.headerButtonBackground(theme: theme) }
+          BroadsheetButtonLabel("Try On", role: .compact)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("pass.tryOnButton")
         .accessibilityLabel("Try on Pass items in Wardrobe")
       }
 
-      GazettePanelChrome.doubleRule(theme: theme)
+      BroadsheetDoubleRule()
 
       ForEach(rewards) { reward in
         HStack(spacing: 8) {
@@ -764,18 +719,17 @@ public struct PassHubView: View {
     }
     .padding(12)
     .background {
-      GazettePanelChrome.ledgerShape
+      shape
         .fill(theme.palette.vellumElevated)
         .overlay(
-          GazettePanelChrome.ledgerShape
+          shape
             .fill(theme.palette.youGoldSurface.opacity(0.65))
         )
     }
     .overlay {
-      GazettePanelChrome.ledgerShape
+      shape
         .stroke(theme.palette.youGold.opacity(0.80), lineWidth: 1.4)
     }
-    .overlay { GazettePanelChrome.cornerDiamonds(theme: theme) }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("pass.instantPackageCard")
   }
@@ -787,7 +741,8 @@ public struct PassHubView: View {
     entitlement: PassEntitlement,
     isCompactSE: Bool
   ) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    return VStack(alignment: .leading, spacing: 8) {
       // Sticky-look Ledger Column Header
       HStack(spacing: 8) {
         Text("FREE · IN-SEASON")
@@ -812,9 +767,9 @@ public struct PassHubView: View {
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 7)
-      .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
+      .background(theme.palette.vellumSheet, in: shape)
       .overlay(
-        GazettePanelChrome.ledgerShape.stroke(
+        shape.stroke(
           theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.36 : 0.45),
           lineWidth: 1.1
         )
@@ -880,20 +835,20 @@ public struct PassHubView: View {
         }
         .padding(isCompactSE ? 9 : 11)
         .background {
-          GazettePanelChrome.ledgerShape
+          shape
             .fill(theme.palette.vellumElevated)
             .overlay {
               if isCapstone {
-                GazettePanelChrome.ledgerShape
+                shape
                   .fill(theme.palette.youGoldSurface.opacity(0.82))
               } else if milestoneTitle != nil {
-                GazettePanelChrome.ledgerShape
+                shape
                   .fill(theme.palette.youGoldSurface.opacity(0.32))
               }
             }
         }
         .overlay {
-          GazettePanelChrome.ledgerShape
+          shape
             .stroke(
               isCapstone
                 ? theme.palette.youGold
@@ -905,7 +860,7 @@ public struct PassHubView: View {
         }
         .overlay {
           if isCapstone {
-            GazettePanelChrome.cornerDiamonds(theme: theme)
+            GazetteCornerDiamonds()
           }
         }
         .accessibilityElement(children: .contain)
@@ -922,6 +877,7 @@ public struct PassHubView: View {
     entitlement: PassEntitlement,
     isCompactSE: Bool
   ) -> some View {
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
     let isPaid = track == .paid
     let canClaim = PassProgressEngine.canClaim(
       track: track, level: level, entitlement: entitlement, in: season)
@@ -962,28 +918,14 @@ public struct PassHubView: View {
         Button {
           Task { await model.claimReward(seasonId: season.id, track: track, level: level) }
         } label: {
-          HStack(spacing: 4) {
-            Image(systemName: "seal.fill")
-              .font(.caption2)
-              .accessibilityHidden(true)
-            Text("CLAIM")
-              .font(theme.typography.jewelBadge)
-              .tracking(0.7)
-              .lineLimit(1)
-          }
-          .foregroundStyle(theme.palette.inkOnDark)
-          .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-          .background {
-            GazettePanelChrome.ledgerShape
-              .fill(isPaid ? theme.palette.youOxblood : theme.palette.hudEspresso)
-              .overlay(
-                GazettePanelChrome.ledgerShape
-                  .stroke(theme.palette.youGold, lineWidth: isPaid ? 1.2 : 0.8)
-                  .padding(2)
-              )
-          }
+          BroadsheetButtonLabel(
+            "Claim",
+            role: .primary,
+            isEnabled: !model.isClaiming,
+            leadingIcon: "seal.fill"
+          )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .disabled(model.isClaiming)
         .accessibilityIdentifier("pass.claim.\(track.rawValue).\(level)")
         .accessibilityLabel(
@@ -1029,10 +971,10 @@ public struct PassHubView: View {
       isPaid
         ? theme.palette.youGoldSurface.opacity(isClaimed ? 0.55 : 0.34)
         : theme.palette.vellumSheet,
-      in: GazettePanelChrome.ledgerShape
+      in: shape
     )
     .overlay(
-      GazettePanelChrome.ledgerShape.stroke(
+      shape.stroke(
         canClaim
           ? (isPaid ? theme.palette.youOxblood : theme.palette.youGold)
           : (isClaimed
@@ -1044,17 +986,13 @@ public struct PassHubView: View {
   }
 
   private func statusSeal(text: String, foreground: Color) -> some View {
-    GazettePanelChrome.statusStamp(text: text, foreground: foreground, theme: theme)
+    GazetteStatusStamp(text, foreground: foreground)
   }
 
   private var passHubPaperBackdrop: some View {
     ZStack {
       theme.palette.vellumSheet
-      if !theme.isDarkChrome, let grain = StageArtAsset.image(for: .cottonPaperGrain) {
-        Image(uiImage: grain)
-          .resizable(resizingMode: .tile)
-          .opacity(theme.palette.paperGrainOpacity * 0.72)
-      }
+      PaperGrainOverlay(opacityScale: 0.72)
     }
   }
 }

@@ -70,9 +70,9 @@ public struct PartyBossDispatchView: View {
         .clipped()
       }
       .frame(width: isCompact ? 46 : 54, height: isCompact ? 50 : 58)
-      .clipShape(GazettePanelChrome.ledgerShape)
+      .clipShape(RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius))
       .overlay(
-        GazettePanelChrome.ledgerShape
+        RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
           .stroke(
             theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.45 : 0.65), lineWidth: 1.2)
       )
@@ -124,9 +124,12 @@ public struct PartyBossDispatchView: View {
     .padding(.horizontal, isCompact ? 10 : 12)
     .padding(.vertical, isCompact ? 7 : 9)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+    .background(
+      theme.palette.vellumElevated,
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    )
     .overlay(
-      GazettePanelChrome.ledgerShape
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
         .stroke(theme.palette.inkPrimary.opacity(theme.isDarkChrome ? 0.42 : 0.60), lineWidth: 1.2)
     )
     .overlay(

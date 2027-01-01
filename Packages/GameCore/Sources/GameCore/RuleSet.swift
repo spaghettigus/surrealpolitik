@@ -470,34 +470,6 @@ public struct RuleSet: Codable, Hashable, Sendable {
     mirrorAuthenticWinHalfPoints: 2
   )
 
-  public static let v6PracticeTimed = RuleSet(
-    version: 6,
-    categoriesPerMatch: 5,
-    questionsPerCategory: 3,
-    standardTurns: 15,
-    maxSuddenDeathTurns: 3,
-    missedTurnOpponentHalfPoints: 10,
-    samePickHalfPoints: 0,
-    turnTimeLimitMilliseconds: 20_000,
-    forfeitAfterConsecutiveMisses: nil,
-    targetHalfPoints: 200,
-    autoPickOnTimeout: true,
-    fastForwardAutoPickThreshold: 2,
-    useDualPartyScoring: true,
-    unalignedWinHalfPoints: 10,
-    personalMatchBonusHalfPoints: 2,
-    partyMatchBonusHalfPoints: 2,
-    useHorseshoeRules: true,
-    usePollTugOfWar: true,
-    startingPollHalfPoints: 100,
-    personalBetrayalPenaltyHalfPoints: 2,
-    partyBetrayalPenaltyHalfPoints: 2,
-    allowFlipFlop: true,
-    flipFlopPenaltyHalfPoints: 2,
-    minWinHalfPoints: 2,
-    mirrorAuthenticWinHalfPoints: 2
-  )
-
   public static let v6PracticeAccessible = RuleSet(
     version: 6,
     categoriesPerMatch: 5,

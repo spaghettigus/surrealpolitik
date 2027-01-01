@@ -28,21 +28,6 @@ public enum PersistedElectionContext: Int, Codable, Hashable, Sendable {
       return origin == .friendMatch ? .friendMatch : .generalElection
     }
   }
-
-  public func coreKind(origin: MatchOrigin) -> MatchElectionKind {
-    switch origin {
-    case .computerFallback:
-      return .computerFallback
-    case .friendMatch:
-      return .friendMatch
-    case .publicQueue:
-      switch self {
-      case .generalElection: return .generalElection
-      case .partyPrimary: return .partyPrimary
-      case .computerFallback, .friendSalonExhibition: return .computerFallback
-      }
-    }
-  }
 }
 
 public struct NewMatchPlayer: Sendable {

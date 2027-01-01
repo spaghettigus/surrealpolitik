@@ -49,14 +49,6 @@ public struct CosmeticUnlock: Equatable, Hashable, Codable, Sendable {
     kind == Kind.passInstant
   }
 
-  public var passTrack: PassTrackKind? {
-    switch kind {
-    case Kind.passFreeLevel: .free
-    case Kind.passPaidLevel, Kind.passLevel, Kind.passInstant: .paid
-    default: nil
-    }
-  }
-
   public var isCapstone: Bool {
     guard
       kind == Kind.passFreeLevel || kind == Kind.passPaidLevel || kind == Kind.passLevel,

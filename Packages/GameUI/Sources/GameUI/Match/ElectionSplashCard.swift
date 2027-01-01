@@ -223,9 +223,12 @@ public struct ElectionContextSplashCard: View {
     .padding(.horizontal, 10)
     .padding(.vertical, 7)
     .frame(maxWidth: .infinity)
-    .background(theme.palette.youGoldSurface.opacity(0.62), in: GazettePanelChrome.ledgerShape)
+    .background(
+      theme.palette.youGoldSurface.opacity(0.62),
+      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+    )
     .overlay(
-      GazettePanelChrome.ledgerShape
+      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
         .stroke(tint.opacity(0.75), lineWidth: 1.2)
     )
     .accessibilityIdentifier("debate.rivalryMatchupBanner")

@@ -3,7 +3,7 @@ import SwiftUI
 /// Shared Front-Page Gazette modal card overlay used by all online sheets
 /// and confirmation dialogs.
 public struct EditorialModalCard<Content: View>: View {
-  let maxWidth: CGFloat
+  let maxWidth: CGFloat?
   let kicker: String?
   let sheetIdentifier: String?
   let isBarrierDismissDisabled: Bool
@@ -13,7 +13,7 @@ public struct EditorialModalCard<Content: View>: View {
   @Environment(\.surrealpolitikTheme) private var theme
 
   public init(
-    maxWidth: CGFloat = 420,
+    maxWidth: CGFloat? = nil,
     kicker: String? = nil,
     sheetIdentifier: String? = nil,
     isBarrierDismissDisabled: Bool = false,
@@ -29,6 +29,7 @@ public struct EditorialModalCard<Content: View>: View {
   }
 
   public var body: some View {
+    let resolvedMaxWidth = maxWidth ?? theme.metrics.modalStandardWidth
     ZStack {
       Color.black.opacity(0.36)
         .ignoresSafeArea()
@@ -54,7 +55,7 @@ public struct EditorialModalCard<Content: View>: View {
 
         content()
       }
-      .frame(maxWidth: maxWidth)
+      .frame(maxWidth: resolvedMaxWidth)
       .background {
         BroadsheetCardBackground()
       }

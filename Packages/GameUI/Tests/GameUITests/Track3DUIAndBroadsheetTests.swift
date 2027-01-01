@@ -246,17 +246,17 @@ struct Track3DUIAndBroadsheetTests {
       #expect(contrastRatio(p.inkOnDark, p.youOxblood) >= 7.0)
       #expect(contrastRatio(p.inkOnDark, p.partyBrass) >= 7.0)
       #expect(contrastRatio(p.inkOnDark, p.oppCobalt) >= 7.0)
-      // Pinwheel 4-role tokens across open wedges, shuttered wedges, focused wedge, and outer seals
-      #expect(contrastRatio(w.activeTitleInk, w.activeWedgeFill) >= 7.0)
-      #expect(contrastRatio(w.activeTitleInk, w.focusedWedgeFill) >= 7.0)
+      // Pinwheel 4-role tokens across all 5 Horseshoe wedge washes & shuttered wedges
+      for ideology in Ideology.allCases {
+        for isSelected in [false, true] {
+          let fill = w.wedgeFill(for: ideology, isSelected: isSelected)
+          #expect(contrastRatio(w.activeTitleInk, fill) >= 7.0)
+          #expect(contrastRatio(w.baseMetaInk, fill) >= 7.0)
+          #expect(contrastRatio(w.winInk, fill) >= 7.0)
+          #expect(contrastRatio(w.loseInk, fill) >= 7.0)
+        }
+      }
       #expect(contrastRatio(w.lockedTitleInk, w.shutterFill) >= 7.0)
-      #expect(contrastRatio(w.baseMetaInk, w.activeWedgeFill) >= 7.0)
-      #expect(contrastRatio(w.partyMetaInk, w.activeWedgeFill) >= 7.0)
-      #expect(contrastRatio(w.winInk, w.activeWedgeFill) >= 7.0)
-      #expect(contrastRatio(w.loseInk, w.activeWedgeFill) >= 7.0)
-      #expect(contrastRatio(w.jewelInk, w.jewelYouFill) >= 7.0)
-      #expect(contrastRatio(w.jewelInk, w.jewelPartyFill) >= 7.0)
-      #expect(contrastRatio(w.jewelInk, w.jewelOppFill) >= 7.0)
     }
   }
 
@@ -384,17 +384,12 @@ struct Track3DUIAndBroadsheetTests {
         let w = theme.pinwheel
         let look: Comment = "\(chrome) + \(wheel)"
 
-        // Rival anchor chip & non-partisan seat badges
-        #expect(contrastRatio(w.jewelInk, w.jewelOppFill) >= 7.0, look)
-        #expect(contrastRatio(w.jewelInk, w.jewelYouFill) >= 7.0, look)
-        #expect(contrastRatio(w.jewelInk, w.jewelPartyFill) >= 7.0, look)
-
         // All 5 lit & selected Horseshoe ideology wedge washes across every active ink (including inline Rival score ink)
         for ideology in Ideology.allCases {
           for isSelected in [false, true] {
             let fill = w.wedgeFill(for: ideology, isSelected: isSelected)
             for ink in [
-              w.activeTitleInk, w.metaInk, w.baseMetaInk, w.partyMetaInk, w.winInk, w.loseInk,
+              w.activeTitleInk, w.metaInk, w.baseMetaInk, w.winInk, w.loseInk,
               w.jewelOppFill,
             ] {
               #expect(contrastRatio(ink, fill) >= 7.0, look)

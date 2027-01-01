@@ -123,13 +123,6 @@ public enum ObjectMasteryEngine {
     max(0, debates) >= stageCurtainInkDebatesRequired
   }
 
-  /// Debates remaining until the next wearable Mastery tier (`0` when already Hand-Inked Original).
-  public static func debatesUntilNextTier(debates: Int) -> Int {
-    let clamped = max(0, debates)
-    guard let next = tier(forDebates: clamped).nextTier else { return 0 }
-    return max(0, next.requiredDebates - clamped)
-  }
-
   /// Native curtain dye baked into a Stage Full Set preset (e.g. Parlor Emerald Speakeasy's
   /// `#104A38` drape) so owning that preset lets you equip its native look without extra mastery.
   public static func presetDefaultCurtainRGB(forThemeId themeId: String) -> Int? {

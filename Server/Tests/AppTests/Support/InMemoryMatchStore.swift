@@ -2,6 +2,8 @@ import Foundation
 import GameCore
 import GameWire
 
+@testable import App
+
 /// The `MatchStore` fake for actor tests. It keeps the same refusals as Postgres for the store's
 /// write paths; it does not model foreign keys.
 public actor InMemoryMatchStore: MatchStore {

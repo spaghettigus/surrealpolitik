@@ -70,10 +70,6 @@ public nonisolated enum SoundCue: String, CaseIterable, Sendable {
     }
   }
 
-  public var primaryResourceName: String {
-    assetResourceNames[0]
-  }
-
   public var selectionMode: SoundCueSelectionMode {
     switch self {
     case .wheelClick: .roundRobin

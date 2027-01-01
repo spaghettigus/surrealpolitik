@@ -418,10 +418,6 @@ public enum StageCatalog {
     allSignStyles.first { $0.id == id }
   }
 
-  public static func isFreeBaseSignStyle(id: String) -> Bool {
-    signStyle(id: id)?.unlock.isFreeBase == true
-  }
-
   public static func isFreeBase(slot: StagePartSlot, id: String) -> Bool {
     switch slot {
     case .theme: theme(id: id)?.unlock.isFreeBase == true

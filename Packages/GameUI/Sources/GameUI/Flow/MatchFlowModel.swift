@@ -986,14 +986,6 @@ public final class MatchFlowModel {
     board?.opponentIsComputer ?? matchEnding?.opponentIsComputer ?? false
   }
 
-  public var opponentComputerLabel: String? {
-    guard isOpponentComputer else { return nil }
-    if let difficulty = board?.opponentComputerDifficulty {
-      return "AUTOMATON · \(difficulty.displayName.uppercased())"
-    }
-    return nil
-  }
-
   public var canOfferRematch: Bool {
     guard !isRematchUnavailable else { return false }
     let nextStage = rematchSeries?.nextAvailableStage ?? incomingRematchOffer?.nextStage.coreStage

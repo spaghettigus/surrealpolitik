@@ -227,13 +227,7 @@ public struct LeagueView: View {
             } else {
               ZStack {
                 theme.palette.vellumSheet
-                if theme.palette.paperGrainOpacity > 0,
-                  let grain = StageArtAsset.image(for: .cottonPaperGrain)
-                {
-                  Image(uiImage: grain)
-                    .resizable(resizingMode: .tile)
-                    .opacity(theme.palette.paperGrainOpacity * 0.55)
-                }
+                PaperGrainOverlay(opacityScale: 0.55)
               }
               .ignoresSafeArea(edges: .bottom)
               .accessibilityHidden(true)

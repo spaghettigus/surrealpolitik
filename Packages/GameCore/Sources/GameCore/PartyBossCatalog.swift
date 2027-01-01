@@ -134,9 +134,6 @@ public struct PartyBoss: Codable, Hashable, Sendable, Identifiable {
 /// Authoritative catalog of the 8 Political Party Bosses of The Gilded Republic of Ballyhoo and
 /// the 10 curated Rival Grudge / Awkward Friends match-found banners.
 public enum PartyBossCatalog {
-  public static let worldName = "The Gilded Republic of Ballyhoo"
-  public static let capitalName = "Port Flimflam"
-  public static let chamberName = "The Grand Spittoon"
   public static let season1ArcTitle = "The Great Molasses Election"
 
   // MARK: - The 8 Party Bosses

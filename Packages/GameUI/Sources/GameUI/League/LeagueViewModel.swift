@@ -525,15 +525,6 @@ public final class LeagueViewModel {
     }
   }
 
-  public func selectMetaSeasonAndLoad(_ seasonId: String) async {
-    guard
-      selectedMetaSeasonId != seasonId || metaReports?.seasonId != seasonId
-        || failedMetaSeasonId == seasonId
-    else { return }
-    errorMessage = nil
-    await loadMetaReports(seasonId: seasonId)
-  }
-
   public func selectMetaSeason(_ seasonId: String) {
     guard
       selectedMetaSeasonId != seasonId || metaReports?.seasonId != seasonId

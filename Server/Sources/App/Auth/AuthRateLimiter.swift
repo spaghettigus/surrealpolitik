@@ -324,10 +324,6 @@ public actor BearerInvalidTokenGuard<C: Clock> where C.Duration == Duration {
       return true
     }
   }
-
-  public func clearCached(tokenHash: Data) {
-    invalidTokenExpiry.removeValue(forKey: tokenHash)
-  }
 }
 
 /// Invalid-attempt-only per-IP guard for Apple Server-to-Server webhooks.

@@ -440,7 +440,10 @@ public struct MatchResultView: View {
               .foregroundStyle(theme.palette.inkOnDark)
               .padding(.horizontal, 8)
               .padding(.vertical, 3)
-              .background(theme.palette.winEmerald, in: GazettePanelChrome.ledgerShape)
+              .background(
+                theme.palette.winEmerald,
+                in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+              )
               .accessibilityIdentifier("result.upsetBadge")
             }
 
@@ -459,9 +462,12 @@ public struct MatchResultView: View {
               .foregroundStyle(theme.palette.youGoldDeep)
               .padding(.horizontal, 8)
               .padding(.vertical, 3)
-              .background(theme.palette.youGoldSurface, in: GazettePanelChrome.ledgerShape)
+              .background(
+                theme.palette.youGoldSurface,
+                in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+              )
               .overlay(
-                GazettePanelChrome.ledgerShape.stroke(
+                RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius).stroke(
                   theme.palette.youGold.opacity(0.75), lineWidth: 1)
               )
               .accessibilityIdentifier("result.flipFlopBadge")

@@ -20,6 +20,7 @@ Assets/RiveSrc/candidate/
 ├── compile_v10_wave2_collage.py       # Brass split-pin joinery, 12-15fps stepped snap, mirror-safe ransom FX & full masks
 ├── compile_v10_wave2b_hybrid.py       # Shipping muzzle-depth calibration + Wave 2B hybrid sub-rig artboard builders
 ├── compile_v12_wave2_promotion.py     # Preview-gated (--include-wave2-protos) Phase B real-slot promotion (white_gloves + 14 Wave 2B/2C slots + 4 new 15-bone emotes)
+├── compile_v12_body_builds.py         # Shipping parametric puppet body builds (`bodyBuild`: classic | stout | lanky; 0 extra sprites, floor-pinned)
 ├── subrigs/                           # Plug-and-play Modular Sub-Rig Component Architecture (by slot family)
 │   ├── __init__.py
 │   ├── contract.py                    # Standard Part-FX ViewModel Contract, Option A primitives & bidirectional SM builder

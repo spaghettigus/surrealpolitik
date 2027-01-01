@@ -119,6 +119,7 @@ struct RiveAvatarInputs: Equatable, Sendable {
   var reduceMotion: Bool
   var silkARGB: UInt32
   var gaze: AvatarGazeTarget
+  var bodyBuild: String
 }
 
 /// Retains one avatar's unified `Rive` player, root `CandidateVM` instance, and nested
@@ -155,7 +156,8 @@ public final class RiveAvatarController {
     mirrored: Bool,
     reduceMotion: Bool,
     theme: SurrealpolitikTheme = .lightSurreal,
-    gaze: AvatarGazeTarget = .center
+    gaze: AvatarGazeTarget = .center,
+    bodyBuild: String = RiveRigSchema.defaultBodyBuild
   ) async {
     let inputs = RiveAvatarInputs(
       look: initialLook,
@@ -163,7 +165,8 @@ public final class RiveAvatarController {
       mirrored: mirrored,
       reduceMotion: reduceMotion,
       silkARGB: theme.palette.accessoryARGB(for: initialLook.silkColor),
-      gaze: gaze
+      gaze: gaze,
+      bodyBuild: RiveRigSchema.resolveBodyBuild(bodyBuild)
     )
     if latestInputs == nil {
       latestInputs = inputs
@@ -190,7 +193,8 @@ public final class RiveAvatarController {
     mirrored: Bool,
     reduceMotion: Bool,
     theme: SurrealpolitikTheme = .lightSurreal,
-    gaze: AvatarGazeTarget = .center
+    gaze: AvatarGazeTarget = .center,
+    bodyBuild: String = RiveRigSchema.defaultBodyBuild
   ) {
     let inputs = RiveAvatarInputs(
       look: look,
@@ -198,7 +202,8 @@ public final class RiveAvatarController {
       mirrored: mirrored,
       reduceMotion: reduceMotion,
       silkARGB: theme.palette.accessoryARGB(for: look.silkColor),
-      gaze: gaze
+      gaze: gaze,
+      bodyBuild: RiveRigSchema.resolveBodyBuild(bodyBuild)
     )
     latestInputs = inputs
 
@@ -380,9 +385,11 @@ public final class RiveAvatarController {
       to: RiveRigSchema.noseProfile(forNose: resolvedNose)
     )
 
-    // 3. Sustained pose & runtime toggles on host CandidateVM
+    // 3. Sustained pose, parametric body build & runtime toggles on host CandidateVM
     instance.setValue(
       of: EnumProperty(path: RiveRigSchema.HostPropertyPath.pose), to: inputs.pose.rawValue)
+    instance.setValue(
+      of: EnumProperty(path: RiveRigSchema.HostPropertyPath.bodyBuild), to: inputs.bodyBuild)
     instance.setValue(
       of: BoolProperty(path: RiveRigSchema.HostPropertyPath.mirrored), to: inputs.mirrored)
     instance.setValue(

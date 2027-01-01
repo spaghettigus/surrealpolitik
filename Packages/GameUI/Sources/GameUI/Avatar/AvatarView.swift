@@ -51,6 +51,7 @@ public struct AvatarView: View {
   public let mirrored: Bool
   public let gaze: AvatarGazeTarget
   public let framing: AvatarFraming
+  public let bodyBuild: String
   public let shoutTriggerCount: Int
   public let winTriggerCount: Int
   public let loseTriggerCount: Int
@@ -74,6 +75,7 @@ public struct AvatarView: View {
     mirrored: Bool = false,
     gaze: AvatarGazeTarget = .center,
     framing: AvatarFraming = .fullBody,
+    bodyBuild: String = RiveRigSchema.defaultBodyBuild,
     shoutTriggerCount: Int = 0,
     winTriggerCount: Int = 0,
     loseTriggerCount: Int = 0,
@@ -90,6 +92,7 @@ public struct AvatarView: View {
     self.mirrored = mirrored
     self.gaze = gaze
     self.framing = framing
+    self.bodyBuild = bodyBuild
     self.shoutTriggerCount = shoutTriggerCount
     self.winTriggerCount = winTriggerCount
     self.loseTriggerCount = loseTriggerCount
@@ -168,7 +171,8 @@ public struct AvatarView: View {
         mirrored: mirrored,
         reduceMotion: reduceMotion,
         theme: theme,
-        gaze: gaze
+        gaze: gaze,
+        bodyBuild: bodyBuild
       )
       controller.setPaused(shouldPause)
     }
@@ -193,6 +197,9 @@ public struct AvatarView: View {
       syncInputs()
     }
     .onChange(of: gaze) { _, _ in
+      syncInputs()
+    }
+    .onChange(of: bodyBuild) { _, _ in
       syncInputs()
     }
     .onChange(of: reduceMotion) { _, _ in
@@ -244,7 +251,8 @@ public struct AvatarView: View {
       mirrored: mirrored,
       reduceMotion: reduceMotion,
       theme: theme,
-      gaze: gaze
+      gaze: gaze,
+      bodyBuild: bodyBuild
     )
     controller.setPaused(shouldPause)
   }

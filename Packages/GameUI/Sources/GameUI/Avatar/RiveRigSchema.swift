@@ -116,6 +116,15 @@ public nonisolated enum RiveRigSchema {
     public static let hatProfile = "hatProfile"
     public static let hairProfile = "hairProfile"
     public static let noseProfile = "noseProfile"
+    public static let bodyBuild = "bodyBuild"
+  }
+
+  /// Parametric 1920s puppet body builds supported live by `CandidateVM.bodyBuild`.
+  public static let defaultBodyBuild = "classic"
+  public static let validBodyBuilds: Set<String> = ["lanky", "classic", "stout"]
+
+  public static func resolveBodyBuild(_ raw: String) -> String {
+    validBodyBuilds.contains(raw) ? raw : defaultBodyBuild
   }
 
   public enum FacePropertyPath {

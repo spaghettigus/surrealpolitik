@@ -46,6 +46,7 @@ import compile_v10_living_marionette as v10living
 import compile_v10_wave2_collage as v10wave2
 import compile_v10_wave2b_hybrid as v10wave2b
 import compile_v12_wave2_promotion as v12promo
+import compile_v12_body_builds as v12builds
 
 RIG_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = RIG_DIR / "rig_manifest.json"
@@ -155,6 +156,7 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
     cand_vm_strip = find_by_name(root, "ViewModel", "CandidateVM")
     cand_inst_strip = cand_vm_strip.find("ViewModelInstance")
     assert cand_inst_strip is not None
+    v12builds.strip_v12_body_builds(root, candidate_ab, find_by_name, find_parent)
     v12promo.strip_v12_wave2_promotion_blocks(root, candidate_ab, find_by_name, find_parent)
     v10wave2b.strip_v10_wave2b_blocks(root, candidate_ab, cand_vm_strip, cand_inst_strip, find_parent)
     v8head.strip_v8_blocks(root, candidate_ab, find_by_name, find_parent)
@@ -4844,6 +4846,20 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
             clone_with_fresh_ids=clone_with_fresh_ids,
             rewrite_anim_tracks=rewrite_anim_tracks,
         )
+
+    # 17. Parametric 1920s Puppet Body Builds (`classic` | `stout` | `lanky`, 0 extra sprites,
+    #     always available in shipping & promoted builds, defaulting cleanly to `classic`).
+    v12builds.apply_v12_body_builds(
+        root=root,
+        candidate_ab=candidate_ab,
+        cand_vm=cand_vm,
+        cand_inst=cand_inst,
+        ids=ids,
+        find_by_name=find_by_name,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
 
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)

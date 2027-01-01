@@ -985,4 +985,55 @@ struct RiveAvatarAndStoreTests {
     // Personal debate podium list remains locked at 3
     #expect(StageArtAsset.podiumAssets.count == 3)
   }
+
+  @Test(
+    "Parametric bodyBuild binds classic, stout, and lanky live on CandidateVM with ZERO rebuilds and safe fallback"
+  )
+  func bodyBuildBindsClassicStoutLankyWithoutRebuildAndFallsBackSafely() async throws {
+    let defaultAvatar = AvatarView(look: .boarMagnate)
+    #expect(defaultAvatar.bodyBuild == RiveRigSchema.defaultBodyBuild)
+
+    let controller = RiveAvatarController()
+    await controller.loadIfNeeded(
+      initialLook: .boarMagnate,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false,
+      bodyBuild: "classic"
+    )
+    #expect(controller.isLoaded)
+    #expect(controller.playerCreationCount == 1)
+    #expect(
+      try await controller.currentBoundEnumValue(path: RiveRigSchema.HostPropertyPath.bodyBuild)
+        == "classic"
+    )
+
+    for build in ["stout", "lanky", "classic"] {
+      controller.apply(
+        look: .boarMagnate,
+        pose: .speaking,
+        mirrored: true,
+        reduceMotion: false,
+        bodyBuild: build
+      )
+      #expect(
+        try await controller.currentBoundEnumValue(path: RiveRigSchema.HostPropertyPath.bodyBuild)
+          == build
+      )
+    }
+
+    // Unknown future build falls back cleanly to "classic" without crashing or rebuilding
+    controller.apply(
+      look: .boarMagnate,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false,
+      bodyBuild: "colossal_future_build"
+    )
+    #expect(
+      try await controller.currentBoundEnumValue(path: RiveRigSchema.HostPropertyPath.bodyBuild)
+        == "classic"
+    )
+    #expect(controller.playerCreationCount == 1)
+  }
 }

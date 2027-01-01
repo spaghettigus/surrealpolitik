@@ -4,7 +4,7 @@ import Testing
 
 @testable import GameUI
 
-@Suite("rpglms Shuffle-Bag Soundtrack, Key-Matched Bell Tones & Broadsheet Launch Splash")
+@Suite("Shuffle-Bag Soundtrack, Key-Matched Bell Tones & Broadsheet Launch Splash")
 @MainActor
 struct AudioPlaylistAndBroadsheetSplashTests {
   @Test(

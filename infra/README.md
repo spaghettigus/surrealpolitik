@@ -431,7 +431,7 @@ gcloud run services logs read surrealpolitik-server \
    https://<service-url-host>/v1/apple/notifications
    ```
    Use the Terraform `service_url` (`*.run.app`) for Internal TestFlight, then switch to `https://api.surrealpolitik.surrealdente.com/v1/apple/notifications` after section 3.
-4. **Public website pages (required for App Store Connect — always include trailing slashes on `surrealdente.com`):**
+4. **Public website pages (required for App Store Connect; always include trailing slashes on `surrealdente.com`):**
    - Privacy Policy: `https://surrealdente.com/surrealpolitik/privacy/` (linked in-app from Account Sheet)
    - Support: `https://surrealdente.com/surrealpolitik/support/`
    - Terms of Service: `https://surrealdente.com/surrealpolitik/terms/` (linked in-app from Account Sheet & Pass Purchase Sheet)

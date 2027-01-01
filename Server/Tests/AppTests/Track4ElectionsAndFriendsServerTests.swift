@@ -1527,5 +1527,213 @@ extension PostgresSuite {
         #expect(rebuiltDone.p1HalfPoints + rebuiltDone.p2HalfPoints == 200)
       }
     }
+
+    @Test(
+      "Party HQ election standings lore fields: upsets, report-card arenas, party-switch reset, corrupt JSON & InMemory parity"
+    )
+    func partyHQStandingsLoreFieldsAndParity() async throws {
+      try await withPostgres { app, sql in
+        let store = PostgresMatchStore(database: { app.db(.psql) })
+        let (underdog, _) = try await Self.seedUser(
+          sql, name: "UnderdogLore", elo: 1_200, partyId: Self.partyA.id)
+        let (frontrunner, _) = try await Self.seedUser(
+          sql, name: "FrontrunnerLore", elo: 1_200, partyId: Self.partyB.id)
+        let (rival2, _) = try await Self.seedUser(
+          sql, name: "RivalTwoLore", elo: 1_200, partyId: Self.partyB.id)
+
+        // 1. Underdog (rank 8) beats Frontrunner (rank 1) -> 1 season upset for Underdog
+        _ = try await Self.playQuickMatch(
+          store: store, p1: underdog, p2: frontrunner, p1Rank: 8, p2Rank: 1, winner: .playerOne)
+        // 2. Frontrunner (rank 1) beats Rival (rank 8) -> 0 upsets for Frontrunner
+        _ = try await Self.playQuickMatch(
+          store: store, p1: frontrunner, p2: underdog,
+          p1Profile: Self.partyBProfile, p2Profile: Self.partyAProfile,
+          p1Party: Self.partyB, p2Party: Self.partyA,
+          p1Rank: 1, p2Rank: 8, winner: .playerOne)
+
+        // Seed a realistic report card for Underdog (>= 10 matches, best monetarySurrealism, worst publicSpectacle)
+        var acc = PlayerStatsAccumulator()
+        for idx in 0..<10 {
+          let isStrong = idx < 6
+          let cat: TopicCategory = isStrong ? .monetarySurrealism : .publicSpectacle
+          acc.record(
+            CompletedHumanMatchRecord(
+              outcome: isStrong ? .youWon : .opponentWon,
+              endReason: .completed,
+              yourTotalHalfPoints: isStrong ? 120 : 80,
+              opponentTotalHalfPoints: isStrong ? 80 : 120,
+              stakesMultiplier: 1,
+              turns: [
+                MatchTurnTelemetry(
+                  category: cat,
+                  yourBase: .radical,
+                  opponentBase: .moderate,
+                  yourPartyBase: .radical,
+                  opponentPartyBase: .moderate,
+                  useDualPartyScoring: true,
+                  useHorseshoeRules: true,
+                  yourMove: .radical,
+                  opponentMove: .moderate,
+                  yourAnchorBefore: .moderate,
+                  yourDeltaHalfPoints: isStrong ? 6 : 0,
+                  opponentDeltaHalfPoints: isStrong ? 0 : 6
+                )
+              ]
+            )
+          )
+        }
+        let accJSON = try StoredValues.json(acc)
+        try await sql.raw(
+          """
+          INSERT INTO player_report_cards (user_id, accumulator, updated_at)
+          VALUES (\(bind: underdog), \(bind: accJSON)::jsonb, now())
+          ON CONFLICT (user_id) DO UPDATE SET accumulator = EXCLUDED.accumulator, updated_at = now()
+          """
+        ).run()
+
+        let underdogStandings = try await store.loadElectionStandings(
+          seasonId: nil, viewerUserId: underdog)
+        #expect(underdogStandings.yourSeasonUpsets == 1)
+        #expect(underdogStandings.yourBestArena == .monetarySurrealism)
+        #expect(underdogStandings.yourWorstArena == .publicSpectacle)
+        #expect(underdogStandings.yourLoyaltyRateBps == 10_000)
+
+        let frontrunnerStandings = try await store.loadElectionStandings(
+          seasonId: nil, viewerUserId: frontrunner)
+        #expect(frontrunnerStandings.yourSeasonUpsets == nil)
+
+        // 3. Round-trip party switch A -> B -> A must exclude severed prior-stint upsets.
+        // Pin season dates so the switch test never hits the final-14-day filing freeze on any calendar date.
+        try await sql.raw(
+          """
+          UPDATE seasons
+          SET starts_at = now() - interval '2 days',
+              ends_at = now() + interval '60 days'
+          WHERE id = \(bind: underdogStandings.seasonId)
+          """
+        ).run()
+        try await sql.raw(
+          """
+          UPDATE party_vote_events
+          SET created_at = now() - interval '5 seconds'
+          WHERE user_id = \(bind: underdog)
+          """
+        ).run()
+        _ = try await store.switchParty(
+          userId: underdog, partyId: Self.partyB.id, bases: Self.partyBProfile)
+        try await sql.raw(
+          """
+          UPDATE users
+          SET bases_updated_at = now() - interval '25 hours'
+          WHERE id = \(bind: underdog)
+          """
+        ).run()
+        _ = try await store.switchParty(
+          userId: underdog, partyId: Self.partyA.id, bases: Self.partyAProfile)
+
+        let postSwitchStandings = try await store.loadElectionStandings(
+          seasonId: nil, viewerUserId: underdog)
+        #expect(postSwitchStandings.yourPartyId == Self.partyA.id)
+        #expect(postSwitchStandings.yourSeasonUpsets == nil)
+        #expect(postSwitchStandings.yourEffectiveVotes == 0)
+
+        // 4. Corrupt report-card JSON degrades cleanly without breaking standings
+        try await sql.raw(
+          """
+          UPDATE player_report_cards
+          SET accumulator = '{"corrupt":true}'::jsonb
+          WHERE user_id = \(bind: underdog)
+          """
+        ).run()
+        let corruptStandings = try await store.loadElectionStandings(
+          seasonId: nil, viewerUserId: underdog)
+        #expect(corruptStandings.yourPartyId == Self.partyA.id)
+        #expect(corruptStandings.yourBestArena == nil)
+        #expect(corruptStandings.yourWorstArena == nil)
+        #expect(corruptStandings.yourLoyaltyRateBps == nil)
+        _ = rival2
+      }
+
+      // 5. InMemoryMatchStore parity: underdog win increments upsets, frontrunner win does not,
+      // and both seats record publicGEMatches cleanly.
+      let memStore = InMemoryMatchStore()
+      let m1 = UUID()
+      let m2 = UUID()
+      let m3 = UUID()
+      let m4 = UUID()
+      await memStore.addUser(m1, rating: 1_200, username: "MemUnderdog")
+      await memStore.addUser(m2, rating: 1_200, username: "MemFront")
+      await memStore.addUser(m3, rating: 1_200, username: "MemFavWinner")
+      await memStore.addUser(m4, rating: 1_200, username: "MemDogLoser")
+      _ = try await memStore.switchParty(
+        userId: m1, partyId: Self.partyA.id, bases: Self.partyAProfile)
+      _ = try await memStore.switchParty(
+        userId: m2, partyId: Self.partyB.id, bases: Self.partyBProfile)
+      _ = try await memStore.switchParty(
+        userId: m3, partyId: Self.partyB.id, bases: Self.partyBProfile)
+      _ = try await memStore.switchParty(
+        userId: m4, partyId: Self.partyA.id, bases: Self.partyAProfile)
+
+      let matchId = UUID()
+      let schedule = MatchmakerSchedule.random(rules: .v6Online, excludedPromptIds: [])
+      _ = try await memStore.createMatch(
+        NewMatchInput(
+          matchId: matchId,
+          ownerInstance: UUID(),
+          rules: .v6Online,
+          schedule: schedule,
+          playerOne: NewMatchPlayer(
+            userId: m1, bases: Self.partyAProfile, look: .vultureSenator, eloBefore: 1_200,
+            partyId: Self.partyA.id,
+            partyBases: Self.partyA.platformProfile(for: Self.partyAProfile)),
+          playerTwo: NewMatchPlayer(
+            userId: m2, bases: Self.partyBProfile, look: .boarMagnate, eloBefore: 1_200,
+            partyId: Self.partyB.id,
+            partyBases: Self.partyB.platformProfile(for: Self.partyBProfile)),
+          matchOrigin: .publicQueue,
+          electionContext: .generalElection,
+          p1PartyMultRank: 8,
+          p2PartyMultRank: 1
+        ))
+      _ = try await memStore.recordQuitForfeit(
+        QuitForfeitWrite(matchId: matchId, roomEpoch: 1, quitter: .playerTwo))
+
+      // Frontrunner (rank 1) beats Underdog (rank 8) -> MUST NOT count as an upset
+      let favMatchId = UUID()
+      _ = try await memStore.createMatch(
+        NewMatchInput(
+          matchId: favMatchId,
+          ownerInstance: UUID(),
+          rules: .v6Online,
+          schedule: schedule,
+          playerOne: NewMatchPlayer(
+            userId: m3, bases: Self.partyBProfile, look: .boarMagnate, eloBefore: 1_200,
+            partyId: Self.partyB.id,
+            partyBases: Self.partyB.platformProfile(for: Self.partyBProfile)),
+          playerTwo: NewMatchPlayer(
+            userId: m4, bases: Self.partyAProfile, look: .vultureSenator, eloBefore: 1_200,
+            partyId: Self.partyA.id,
+            partyBases: Self.partyA.platformProfile(for: Self.partyAProfile)),
+          matchOrigin: .publicQueue,
+          electionContext: .generalElection,
+          p1PartyMultRank: 1,
+          p2PartyMultRank: 8
+        ))
+      _ = try await memStore.recordQuitForfeit(
+        QuitForfeitWrite(matchId: favMatchId, roomEpoch: 1, quitter: .playerTwo))
+
+      let memUnderdogStandings = try await memStore.loadElectionStandings(
+        seasonId: nil, viewerUserId: m1)
+      #expect(memUnderdogStandings.yourSeasonUpsets == 1)
+      #expect(memUnderdogStandings.yourPublicGEMatches == 1)
+      let memFrontStandings = try await memStore.loadElectionStandings(
+        seasonId: nil, viewerUserId: m2)
+      #expect(memFrontStandings.yourSeasonUpsets == nil)
+      #expect(memFrontStandings.yourPublicGEMatches == 1)
+      let memFavWinnerStandings = try await memStore.loadElectionStandings(
+        seasonId: nil, viewerUserId: m3)
+      #expect(memFavWinnerStandings.yourSeasonUpsets == nil)
+      #expect(memFavWinnerStandings.yourPublicGEMatches == 1)
+    }
   }
 }

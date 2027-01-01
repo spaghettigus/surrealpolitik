@@ -13,6 +13,7 @@ public nonisolated enum MatchFlowScreen: Equatable, Sendable {
   case result
   case league
   case passHub
+  case partyHQ
 }
 
 /// Modal Gazette sheet overlays presented over `MatchResultView`.
@@ -517,6 +518,12 @@ public final class MatchFlowModel {
   public private(set) var itemMastery: [String: Int] = [:]
   /// Non-silent Wardrobe notice surfaced whenever swapping an item/theme resets an unmastered ink.
   public private(set) var wardrobeStatusNotice: String?
+  #if DEBUG
+    /// Debug preview override for Party HQ trailing-standings chronicle capture.
+    public private(set) var debugPartyHQTrailingPreview: Bool = false
+    /// Debug preview override for deterministic Party Boss pose capture.
+    public private(set) var debugPartyHQBossPoseOverride: CandidatePose?
+  #endif
 
   /// Count of unmastered custom inks persisted on the player's saved look/stage (for example from
   /// an earlier build before Printing Press Mastery shipped). Never silently rewritten; surfaced
@@ -851,6 +858,7 @@ public final class MatchFlowModel {
     case .result: return .result
     case .league: return .league
     case .passHub: return .passHub
+    case .partyHQ: return .home
     }
   }
 
@@ -1118,7 +1126,7 @@ public final class MatchFlowModel {
   /// Dynamic live pose for the player's Rive avatar across Debate, Focus, Reveal, Quiz, and Result.
   public var playerPose: CandidatePose {
     switch screen {
-    case .home, .league, .passHub:
+    case .home, .league, .passHub, .partyHQ:
       return .idle
     case .customizer:
       return customizerPreviewPose
@@ -1785,10 +1793,78 @@ public final class MatchFlowModel {
       }
       return "ELECTED!"
     case .opponentWon:
+      if resultIsSweepOrKO {
+        return "ROUTED!"
+      }
       return "DEFEATED"
     default:
       return "DEADLOCK"
     }
+  }
+
+  /// Number of shuttered-slice Flip-Flop penalties the player incurred during this match.
+  public var resultFlipFlopCount: Int {
+    visibleState?.history.count(where: \.yourMoveWasFlipFlop) ?? 0
+  }
+
+  /// Whether this match was a counted cross-party General Election upset win over a higher-ranked
+  /// party (requires positive Party Votes awarded so unrated 24h repeats or ineligible matches do
+  /// not fire a phantom Kilofaint Upset).
+  public var resultIsUpsetWin: Bool {
+    guard matchOutcome == .youWon, let banner = board?.electionBanner,
+      banner.context == .generalElection,
+      let yourRank = banner.yourPartyRank,
+      let oppRank = banner.opponentPartyRank,
+      yourRank > oppRank,
+      let electionResult = matchEnding?.electionResult,
+      electionResult.context == .generalElection,
+      electionResult.yourPartyVotesDelta > 0
+    else {
+      return false
+    }
+    return true
+  }
+
+  /// Whether this finished match concluded by 100% Poll Sweep or early Mathematical Knockout.
+  public var resultIsSweepOrKO: Bool {
+    guard rules.usePollTugOfWar else { return false }
+    if let reason = matchEnding?.endReason, reason != .completed {
+      return false
+    }
+    let yourHalfPoints = matchEnding?.yourTotalHalfPoints ?? visibleState?.myHalfPoints ?? 0
+    let oppHalfPoints =
+      matchEnding?.opponentTotalHalfPoints ?? visibleState?.opponentHalfPoints ?? 0
+    let pollCap = max(2, rules.startingPollHalfPoints * 2)
+    let turnsPlayed = visibleState?.history.count ?? 0
+    return yourHalfPoints >= pollCap || oppHalfPoints >= pollCap
+      || (turnsPlayed > 0 && turnsPlayed < rules.standardTurns)
+  }
+
+  /// Deterministic 1-line "TOMORROW'S FRONT PAGE" satire headline for `MatchResultView`.
+  public var resultTomorrowsFrontPageHeadline: String {
+    PartyChronicleEngine.tomorrowsFrontPageHeadline(
+      yourPartyId: matchYourParty.id,
+      opponentPartyId: opponentParty?.id,
+      didWin: matchOutcome == .youWon,
+      isDraw: matchOutcome == .draw,
+      isSweepOrKO: resultIsSweepOrKO,
+      isUpset: resultIsUpsetWin,
+      hadFlipFlop: resultFlipFlopCount > 0,
+      stakesMultiplier: (rematchSeries ?? matchEnding?.series)?.stakesMultiplier ?? 1
+    )
+  }
+
+  /// Event key selecting your Party Boss's reactive post-match telegram on `MatchResultView`.
+  public var resultBossQuipEvent: PartyBossQuipEvent {
+    let nextStage = rematchSeries?.nextAvailableStage ?? incomingRematchOffer?.nextStage.coreStage
+    return PartyChronicleEngine.resultQuipEvent(
+      didWin: matchOutcome == .youWon,
+      isDraw: matchOutcome == .draw,
+      isSweepOrKO: resultIsSweepOrKO,
+      isUpset: resultIsUpsetWin,
+      hadFlipFlop: resultFlipFlopCount > 0,
+      canOfferDoubleDown: canOfferRematch && nextStage == .doubleDown
+    )
   }
 
   public var outcomeTitle: String {
@@ -2016,6 +2092,22 @@ public final class MatchFlowModel {
   }
 
   public func closePassHub() {
+    soundPlayer.play(.paperRustle)
+    screen = .home
+  }
+
+  public func openPartyHQ() {
+    isShowingPracticeSetup = false
+    #if DEBUG
+      debugPartyHQTrailingPreview = false
+      debugPartyHQBossPoseOverride = nil
+    #endif
+    teardownResultSessionIfLeaving()
+    soundPlayer.play(.paperRustle)
+    screen = .partyHQ
+  }
+
+  public func closePartyHQ() {
     soundPlayer.play(.paperRustle)
     screen = .home
   }
@@ -2667,7 +2759,7 @@ public final class MatchFlowModel {
       audio.setMusic(track, forceRestart: false)
     case .result:
       audio.setMusic(MusicTrack.gameOverTrack, forceRestart: true)
-    case .home, .quiz, .quizResult, .customizer, .league, .passHub:
+    case .home, .quiz, .quizResult, .customizer, .league, .passHub, .partyHQ:
       audio.setMusic(
         isSearchingOnline ? MusicTrack.queueTrack : MusicTrack.menuTrack, forceRestart: false)
     }
@@ -4085,6 +4177,30 @@ public final class MatchFlowModel {
           screen = .league
         case "pass-hub", "pass-purchase", "pass-dual-track", "pass-claim-stamp":
           screen = .passHub
+        case "party-hq":
+          playerBases = PoliticalPartyCatalog.taurineThicknecks.fixedPlatform ?? playerBases
+          playerPartyId = PoliticalPartyCatalog.taurineThicknecksID
+          hasCompletedQuiz = true
+          playerStageLook = .standardBroadsheet
+          debugPartyHQTrailingPreview = false
+          debugPartyHQBossPoseOverride = .smug
+          screen = .partyHQ
+        case "party-hq-trailing":
+          playerBases = PoliticalPartyCatalog.cryptoKeepers.fixedPlatform ?? playerBases
+          playerPartyId = PoliticalPartyCatalog.cryptoKeepersID
+          hasCompletedQuiz = true
+          playerStageLook = .parlorEmeraldSpeakeasy
+          debugPartyHQTrailingPreview = true
+          debugPartyHQBossPoseOverride = .deadlock
+          screen = .partyHQ
+        case "party-hq-opera":
+          playerBases = PoliticalPartyCatalog.witchesAndStitches.fixedPlatform ?? playerBases
+          playerPartyId = PoliticalPartyCatalog.witchesAndStitchesID
+          hasCompletedQuiz = true
+          playerStageLook = .midnightGrandOpera
+          debugPartyHQTrailingPreview = false
+          debugPartyHQBossPoseOverride = .speaking
+          screen = .partyHQ
         case "online-queue":
           screen = .home
           isOnlineSession = true
@@ -4132,7 +4248,8 @@ public final class MatchFlowModel {
           "home-first-launch", "debate-first-turn", "reveal-beat1",
           "reveal-beat2-sweep", "reveal-beat2-clash", "result-pass-unlock",
           "result-pass-info", "result-rematch-hint", "home-practice-setup",
-          "debate-realpolitik-flash", "quiz-party-stamped", "online-debate-locked":
+          "debate-realpolitik-flash", "quiz-party-stamped", "online-debate-locked",
+          "debate-grudge-banner":
           stageDebugTrack3D(stage)
       #endif
       default:
@@ -4583,11 +4700,17 @@ public final class MatchFlowModel {
         playerPartyId = PoliticalPartyCatalog.hornedUpID
         screen = .home
 
-      case "debate-general-election", "debate-party-primary":
+      case "debate-general-election", "debate-party-primary", "debate-grudge-banner":
         let isPrimary = stage == "debate-party-primary"
-        let yourPartyId = PoliticalPartyCatalog.hornedUpID
+        let isGrudge = stage == "debate-grudge-banner"
+        let yourPartyId =
+          isGrudge
+          ? PoliticalPartyCatalog.witchesAndStitchesID : PoliticalPartyCatalog.hornedUpID
         let oppPartyId =
-          isPrimary ? PoliticalPartyCatalog.hornedUpID : PoliticalPartyCatalog.taurineThicknecksID
+          isPrimary
+          ? PoliticalPartyCatalog.hornedUpID
+          : (isGrudge
+            ? PoliticalPartyCatalog.cryptoKeepersID : PoliticalPartyCatalog.taurineThicknecksID)
         let yourParty = PoliticalPartyCatalog.party(id: yourPartyId) ?? PoliticalPartyCatalog.all[0]
         let oppParty = PoliticalPartyCatalog.party(id: oppPartyId) ?? PoliticalPartyCatalog.all[1]
         let yourBases = splitTicketProfile
@@ -4683,7 +4806,14 @@ public final class MatchFlowModel {
             yourUsername: "BaronessVex",
             opponentUsername: "MadameVelvet",
             isOnline: true,
-            stage: activeMatchStage
+            stage: activeMatchStage,
+            electionBanner: ClientMatchElectionBanner(
+              context: .generalElection,
+              yourPartyRank: 4,
+              opponentPartyRank: 1,
+              winPartyVotes: 137,
+              lossPartyVotes: -14
+            )
           )
         )
         matchEnding = MatchEnding(

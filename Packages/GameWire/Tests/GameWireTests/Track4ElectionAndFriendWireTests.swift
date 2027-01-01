@@ -187,6 +187,19 @@ struct Track4ElectionAndFriendWireTests {
       #"{"computedAt":"\#(d)","k2SlateSize":10,"k3SlateSize":3,"partySwitchStatus":{"canSwitch":false,"daysUntilRollover":9,"denialReason":"filing_freeze","filingFreezeActive":true,"graceSwitchUsed":true,"midSeasonSwitchCount":1},"seasonEndsAt":"\#(d)","seasonId":"2026-Q1","standings":[{"activeMembers":12,"cabinetLeaders":[{"cabinetScore":1420,"publicGEMatches":26,"publicNetVotes":500,"role":"vice_president","seasonalElo":1400,"userId":"\#(u)","username":"Ada"}],"displayRank":1,"effectiveVotes":900,"meetsPrivacyThreshold":true,"multiplierRank":2,"partyId":"horned_up","tier1Bps":450,"tier2Bps":500,"tier3Bps":300,"totalBps":1250}],"totalActiveVoters":42,"yourEffectiveVotes":15,"yourFriendNetVotes":5,"yourPublicGEMatches":2,"yourPublicNetVotes":10}"#
     #expect(response.seasonEndsAt == Date(timeIntervalSince1970: 1_775_001_600))
     try Self.expectGolden(response, json)
+
+    // Additive Party HQ seasonal lore metrics pinned via golden JSON key names and omitted when nil
+    let enriched = ElectionStandingsResponse(
+      seasonId: "2026-Q1", seasonEndsAt: Self.date, k2SlateSize: 10, k3SlateSize: 3,
+      totalActiveVoters: 42, computedAt: Self.date, standings: response.standings,
+      yourPartyId: "horned_up", yourPublicNetVotes: 10, yourFriendNetVotes: 5,
+      yourEffectiveVotes: 15, yourPublicGEMatches: 2,
+      yourBestArena: .monetarySurrealism, yourWorstArena: .publicSpectacle,
+      yourSeasonUpsets: 4, yourLoyaltyRateBps: 7_250,
+      partySwitchStatus: response.partySwitchStatus)
+    let enrichedJSON =
+      #"{"computedAt":"\#(d)","k2SlateSize":10,"k3SlateSize":3,"partySwitchStatus":{"canSwitch":false,"daysUntilRollover":9,"denialReason":"filing_freeze","filingFreezeActive":true,"graceSwitchUsed":true,"midSeasonSwitchCount":1},"seasonEndsAt":"\#(d)","seasonId":"2026-Q1","standings":[{"activeMembers":12,"cabinetLeaders":[{"cabinetScore":1420,"publicGEMatches":26,"publicNetVotes":500,"role":"vice_president","seasonalElo":1400,"userId":"\#(u)","username":"Ada"}],"displayRank":1,"effectiveVotes":900,"meetsPrivacyThreshold":true,"multiplierRank":2,"partyId":"horned_up","tier1Bps":450,"tier2Bps":500,"tier3Bps":300,"totalBps":1250}],"totalActiveVoters":42,"yourBestArena":"monetarySurrealism","yourEffectiveVotes":15,"yourFriendNetVotes":5,"yourLoyaltyRateBps":7250,"yourPartyId":"horned_up","yourPublicGEMatches":2,"yourPublicNetVotes":10,"yourSeasonUpsets":4,"yourWorstArena":"publicSpectacle"}"#
+    try Self.expectGolden(enriched, enrichedJSON)
   }
 
   @Test("Party switch and friend challenge golden fixtures")

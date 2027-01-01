@@ -425,6 +425,67 @@ public struct MatchResultView: View {
         )
       }
 
+      // Moment #3 (Kilofaint Upset & Flip-Flop badges) + Moment #4 (Tomorrow's Front Page & Boss Dispatch)
+      if !showConcludedBeforeBallot {
+        if model.resultIsUpsetWin || model.resultFlipFlopCount > 0 {
+          HStack(spacing: 6) {
+            if model.resultIsUpsetWin {
+              HStack(spacing: 4) {
+                Image(systemName: "bolt.fill")
+                  .font(.caption2.weight(.bold))
+                Text("KILOFAINT UPSET")
+                  .font(theme.typography.jewelBadge)
+                  .tracking(0.5)
+              }
+              .foregroundStyle(theme.palette.inkOnDark)
+              .padding(.horizontal, 8)
+              .padding(.vertical, 3)
+              .background(theme.palette.winEmerald, in: GazettePanelChrome.ledgerShape)
+              .accessibilityIdentifier("result.upsetBadge")
+            }
+
+            if model.resultFlipFlopCount > 0 {
+              HStack(spacing: 4) {
+                Image(systemName: "fish.fill")
+                  .font(.caption2.weight(.bold))
+                Text(
+                  model.resultFlipFlopCount == 1
+                    ? "1 FLIP-FLOP (-1%)"
+                    : "\(model.resultFlipFlopCount) FLIP-FLOPS"
+                )
+                .font(theme.typography.jewelBadge)
+                .tracking(0.4)
+              }
+              .foregroundStyle(theme.palette.youGoldDeep)
+              .padding(.horizontal, 8)
+              .padding(.vertical, 3)
+              .background(theme.palette.youGoldSurface, in: GazettePanelChrome.ledgerShape)
+              .overlay(
+                GazettePanelChrome.ledgerShape.stroke(
+                  theme.palette.youGold.opacity(0.75), lineWidth: 1)
+              )
+              .accessibilityIdentifier("result.flipFlopBadge")
+            }
+
+            Spacer(minLength: 0)
+          }
+        }
+
+        if !(isCompactSE && hasRating && hasElectionResult && hasPassReward) {
+          PartyBossDispatchView(
+            party: model.matchYourParty,
+            event: model.resultBossQuipEvent,
+            kickerOverride: "TOMORROW'S FRONT PAGE",
+            headline: model.resultTomorrowsFrontPageHeadline,
+            pose: resultSpotlight == .leftWinner
+              ? .smug : (resultSpotlight == .rightWinner ? .deadlock : .speaking),
+            isActive: isActive && model.activeResultOverlay == nil,
+            isCompact: isCompactSE || hasExtraPlaques
+          )
+          .accessibilityIdentifier("result.bossDispatch")
+        }
+      }
+
       // Compact scrollable turn ledger (hidden when a forfeit ends the debate before turn 1 scores)
       if showConcludedBeforeBallot {
         Text("Concluded before the first ballot was scored.")

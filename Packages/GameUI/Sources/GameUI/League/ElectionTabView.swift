@@ -151,9 +151,7 @@ public struct ElectionTabView: View {
     return VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
         if let yourParty {
-          Image(systemName: yourParty.crestSymbol)
-            .font(.subheadline.weight(.bold))
-            .foregroundStyle(theme.palette.partyBrass)
+          PartyCrestBadgeView(party: yourParty, size: 32)
         }
         VStack(alignment: .leading, spacing: 1) {
           Text("YOUR TICKET")
@@ -329,9 +327,7 @@ public struct ElectionTabView: View {
         RankSealBadge(rank: standing.displayRank)
 
         if let party {
-          Image(systemName: party.crestSymbol)
-            .font(.subheadline.weight(.bold))
-            .foregroundStyle(partySwatch.fill)
+          PartyCrestBadgeView(party: party, size: 28)
             .accessibilityHidden(true)
         }
 

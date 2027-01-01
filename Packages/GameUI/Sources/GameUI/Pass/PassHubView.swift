@@ -11,6 +11,7 @@ import SwiftUI
 public struct PassHubView: View {
   public let model: PassViewModel
   public let stageLook: StageLook
+  public let activeParty: PoliticalParty
   public let onClose: () -> Void
   public let onTryOnInWardrobe: () -> Void
   public let onOpenPurchaseSheet: (() -> Void)?
@@ -22,12 +23,14 @@ public struct PassHubView: View {
   public init(
     model: PassViewModel,
     stageLook: StageLook = .standardBroadsheet,
+    activeParty: PoliticalParty = PoliticalPartyCatalog.bleachedBrass,
     onClose: @escaping () -> Void,
     onTryOnInWardrobe: @escaping () -> Void,
     onOpenPurchaseSheet: (() -> Void)? = nil
   ) {
     self.model = model
     self.stageLook = stageLook
+    self.activeParty = activeParty
     self.onClose = onClose
     self.onTryOnInWardrobe = onTryOnInWardrobe
     self.onOpenPurchaseSheet = onOpenPurchaseSheet
@@ -236,54 +239,68 @@ public struct PassHubView: View {
   // MARK: - Wax-Seal Claim Toast Overlay
 
   private func claimToastBanner(message: String) -> some View {
-    HStack(spacing: 10) {
-      Image(systemName: "checkmark.seal.fill")
-        .font(.subheadline.weight(.bold))
-        .foregroundStyle(theme.palette.youGold)
-        .accessibilityHidden(true)
+    let boss = PartyBossCatalog.boss(for: activeParty)
+    return VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 8) {
+        PartyCrestBadgeView(party: activeParty, size: 26)
+          .accessibilityHidden(true)
 
-      Text(message)
+        Text(message)
+          .font(theme.typography.caption.weight(.bold))
+          .foregroundStyle(theme.palette.inkOnDark)
+          .lineLimit(3)
+          .minimumScaleFactor(0.76)
+          .fixedSize(horizontal: false, vertical: true)
+
+        Spacer(minLength: 4)
+
+        Button {
+          model.dismissClaimToast()
+          onTryOnInWardrobe()
+        } label: {
+          Text("EQUIP")
+            .font(theme.typography.jewelBadge)
+            .tracking(0.7)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .padding(.horizontal, 10)
+            .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
+            .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("pass.claimToast.equipButton")
+        .accessibilityLabel("Equip claimed reward in Wardrobe")
+
+        Button {
+          model.dismissClaimToast()
+        } label: {
+          Image(systemName: "xmark")
+            .font(.caption.weight(.bold))
+            .foregroundStyle(theme.palette.inkOnDark.opacity(0.88))
+            .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("pass.claimToast.dismissButton")
+        .accessibilityLabel("Dismiss claim confirmation")
+      }
+
+      Rectangle()
+        .fill(theme.palette.brassGoldBright.opacity(0.35))
+        .frame(height: 0.75)
+
+      Text("\(boss.shortName): \"\(boss.quip(for: .passClaim))\"")
         .font(theme.typography.caption)
-        .foregroundStyle(theme.palette.inkOnDark)
+        .italic()
+        .foregroundStyle(theme.palette.brassGoldBright)
         .lineLimit(2)
         .minimumScaleFactor(0.8)
-
-      Spacer(minLength: 4)
-
-      Button {
-        model.dismissClaimToast()
-        onTryOnInWardrobe()
-      } label: {
-        Text("EQUIP")
-          .font(theme.typography.jewelBadge)
-          .tracking(0.7)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .padding(.horizontal, 10)
-          .frame(minWidth: theme.metrics.minTapTarget, minHeight: theme.metrics.minTapTarget)
-          .background(theme.palette.vellumElevated, in: GazettePanelChrome.ledgerShape)
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("pass.claimToast.equipButton")
-      .accessibilityLabel("Equip claimed reward in Wardrobe")
-
-      Button {
-        model.dismissClaimToast()
-      } label: {
-        Image(systemName: "xmark")
-          .font(.caption.weight(.bold))
-          .foregroundStyle(theme.palette.inkOnDark.opacity(0.85))
-          .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-          .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("pass.claimToast.dismissButton")
-      .accessibilityLabel("Dismiss claim confirmation")
+        .fixedSize(horizontal: false, vertical: true)
     }
     .padding(.horizontal, 12)
-    .padding(.vertical, 6)
+    .padding(.vertical, 8)
     .background(theme.palette.hudEspresso, in: GazettePanelChrome.ledgerShape)
     .overlay(
-      GazettePanelChrome.ledgerShape.stroke(theme.palette.youGold, lineWidth: 1.4)
+      GazettePanelChrome.ledgerShape.stroke(theme.palette.brassGoldBright, lineWidth: 1.4)
     )
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("pass.claimToast")

@@ -1446,7 +1446,7 @@ public final class AccountSessionModel {
         "online-debate", "online-reconnecting", "online-forfeit-confirm",
         "online-result-forfeit", "online-result-elo", "online-result-rematch",
         "debate-v4-stakes", "debate-rival-card", "debate-general-election",
-        "debate-party-primary", "result-election", "league-election",
+        "debate-party-primary", "debate-grudge-banner", "result-election", "league-election",
         "league-standings", "league-unranked",
         "league-hall", "league-hall-closing", "league-matrix", "league-loyalty",
         "league-parts", "league-privacy-gate", "league-stats", "league-player-profile":

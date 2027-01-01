@@ -49,9 +49,10 @@ struct SurrealpolitikApp: App {
   #if DEBUG
     fileprivate static func isStaticDebugVisualStage(_ stage: String) -> Bool {
       stage.hasPrefix("online-") || stage.hasPrefix("league-") || stage.hasPrefix("pass-")
-        || stage.hasPrefix("stage3d-") || stage == "debate-v4-stakes"
-        || stage == "debate-rival-card" || stage == "debate-general-election"
-        || stage == "debate-party-primary" || stage == "result-election"
+        || stage.hasPrefix("stage3d-") || stage.hasPrefix("party-hq")
+        || stage == "debate-v4-stakes" || stage == "debate-rival-card"
+        || stage == "debate-general-election" || stage == "debate-party-primary"
+        || stage == "debate-grudge-banner" || stage == "result-election"
     }
   #endif
 }
@@ -160,7 +161,9 @@ private final class AppComposition {
       }
     }
     league.onUnauthorized = { [weak flow, weak account] in
-      flow?.closeLeague()
+      if flow?.screen == .league {
+        flow?.closeLeague()
+      }
       Task {
         await account?.handleUnauthorized()
       }
@@ -231,7 +234,7 @@ private final class AppComposition {
         if !initialStage.hasPrefix("pass-") {
           account.applyDebugVisualStage(initialStage)
         }
-        if initialStage.hasPrefix("league-") {
+        if initialStage.hasPrefix("league-") || initialStage.hasPrefix("party-hq") {
           league.applyDebugVisualStage(initialStage)
         }
         if initialStage.hasPrefix("pass-") {

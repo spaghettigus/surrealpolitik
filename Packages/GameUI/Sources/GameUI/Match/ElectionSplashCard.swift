@@ -106,6 +106,15 @@ public struct ElectionContextSplashCard: View {
           .padding(.top, 2)
       }
 
+      if !isPrimary,
+        let rivalry = PartyBossCatalog.matchupBanner(
+          partyAId: yourParty.id,
+          partyBId: opponentParty?.id
+        )
+      {
+        rivalryBannerStrip(rivalry)
+      }
+
       if isPrimary {
         primaryMatchupBand
       } else {
@@ -161,9 +170,7 @@ public struct ElectionContextSplashCard: View {
     let seatColors = matchupSeatColors
     return VStack(spacing: 6) {
       HStack(spacing: 6) {
-        Image(systemName: yourParty.crestSymbol)
-          .font(.subheadline.weight(.bold))
-          .foregroundStyle(seatColors.you.fill)
+        PartyCrestBadgeView(party: yourParty, size: 24)
         Text(yourParty.name.uppercased())
           .font(.system(.caption, design: .serif, weight: .bold))
           .tracking(0.6)
@@ -190,16 +197,49 @@ public struct ElectionContextSplashCard: View {
     }
   }
 
+  private func rivalryBannerStrip(_ rivalry: PartyMatchupBanner) -> some View {
+    let isGrudge = rivalry.kind == .rivalGrudge
+    let tint = isGrudge ? theme.palette.youOxblood : theme.palette.youGoldDeep
+    return VStack(spacing: 2) {
+      Text(rivalry.kicker)
+        .font(theme.typography.jewelBadge)
+        .tracking(0.7)
+        .foregroundStyle(tint)
+        .lineLimit(1)
+        .minimumScaleFactor(0.74)
+      Text(rivalry.headline)
+        .font(.system(.subheadline, design: .serif, weight: .bold))
+        .foregroundStyle(theme.palette.inkPrimary)
+        .multilineTextAlignment(.center)
+        .lineLimit(2)
+        .minimumScaleFactor(0.78)
+      Text(rivalry.subhead)
+        .font(theme.typography.caption)
+        .italic()
+        .foregroundStyle(theme.palette.inkSecondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.76)
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 7)
+    .frame(maxWidth: .infinity)
+    .background(theme.palette.youGoldSurface.opacity(0.62), in: GazettePanelChrome.ledgerShape)
+    .overlay(
+      GazettePanelChrome.ledgerShape
+        .stroke(tint.opacity(0.75), lineWidth: 1.2)
+    )
+    .accessibilityIdentifier("debate.rivalryMatchupBanner")
+  }
+
   private func partyChip(party: PoliticalParty?, rankText: String, isLeft: Bool) -> some View {
     let seatColors = matchupSeatColors
+    let accent = isLeft ? seatColors.you.fill : seatColors.opponent.fill
     return VStack(spacing: 3) {
       if let party {
-        Image(systemName: party.crestSymbol)
-          .font(.subheadline.weight(.bold))
-          .foregroundStyle(isLeft ? seatColors.you.fill : seatColors.opponent.fill)
+        PartyCrestBadgeView(party: party, size: 28)
         Text(party.shortName)
           .font(theme.typography.caption.weight(.bold))
-          .foregroundStyle(theme.palette.inkPrimary)
+          .foregroundStyle(accent)
           .lineLimit(1)
           .minimumScaleFactor(0.76)
       } else {
@@ -361,10 +401,8 @@ public struct PartyVotesResultPlaque: View {
 
     return VStack(spacing: compact ? 3 : 4) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        HStack(spacing: 4) {
-          Image(systemName: party.crestSymbol)
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(theme.palette.partyBrass)
+        HStack(spacing: 5) {
+          PartyCrestBadgeView(party: party, size: 18)
           Text("PARTY VOTES")
             .font(theme.typography.jewelBadge)
             .foregroundStyle(theme.palette.inkSecondary)

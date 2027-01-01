@@ -15,6 +15,7 @@ struct InMemoryPartyTotals: Sendable {
   var publicGEMatches: Int = 0
   var publicGEWins: Int = 0
   var crossPartyWinsTotal: Int = 0
+  var seasonUpsets: Int = 0
   var personalEloSnapshot: Int = Elo.start
   var firstGE25MatchAt: Date? = nil
 
@@ -151,6 +152,9 @@ extension InMemoryMatchStore {
       season: seasonWindow
     )
 
+    let card = reportCards[viewerUserId]?.reportCard()
+    let upsets = yourTotals?.seasonUpsets ?? 0
+
     return ElectionStandingsResponse(
       seasonId: targetSeasonId,
       seasonEndsAt: info.endsAt,
@@ -167,6 +171,10 @@ extension InMemoryMatchStore {
       yourPublicGEMatches: yourTotals?.publicGEMatches ?? 0,
       yourCabinetScore: yourTotals?.cabinetScore,
       yourCaucusRank: nil,
+      yourBestArena: card?.strongestCategory,
+      yourWorstArena: card?.weakestCategory,
+      yourSeasonUpsets: upsets > 0 ? upsets : nil,
+      yourLoyaltyRateBps: card?.loyaltyRateBps,
       partySwitchStatus: switchStatus
     )
   }

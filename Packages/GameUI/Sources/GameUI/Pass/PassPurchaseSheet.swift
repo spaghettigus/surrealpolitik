@@ -45,7 +45,7 @@ public struct PassPurchaseSheet: View {
     ) {
       VStack(spacing: 0) {
         ScrollView {
-          VStack(alignment: .leading, spacing: 12) {
+          VStack(alignment: .leading, spacing: 9) {
             VStack(alignment: .leading, spacing: 2) {
               Text(season.subtitle.uppercased())
                 .font(theme.typography.jewelBadge)
@@ -96,7 +96,7 @@ public struct PassPurchaseSheet: View {
             }
 
             // Primary Section: Election Pass (or Owned Confirmation)
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
               HStack {
                 Text(passPrice.map { "ELECTION PASS · \($0)" } ?? "ELECTION PASS")
                   .font(theme.typography.hudPill)
@@ -164,7 +164,7 @@ public struct PassPurchaseSheet: View {
                 )
               }
             }
-            .padding(12)
+            .padding(10)
             .background(
               theme.palette.youGoldSurface.opacity(0.65), in: GazettePanelChrome.ledgerShape
             )
@@ -176,7 +176,7 @@ public struct PassPurchaseSheet: View {
 
             // Secondary Quiet Section: Discouraged Pass Completion (ONLY for Pass owners < Lv 11)
             if showCompletion {
-              VStack(alignment: .leading, spacing: 8) {
+              VStack(alignment: .leading, spacing: 6) {
                 Text(
                   completionPrice.map { "OPTIONAL PASS COMPLETION · \($0)" }
                     ?? "OPTIONAL PASS COMPLETION"
@@ -231,7 +231,7 @@ public struct PassPurchaseSheet: View {
                         : "Optional one-time purchase to unlock all \(season.maxLevel) stages immediately."))
                 )
               }
-              .padding(12)
+              .padding(10)
               .background(theme.palette.vellumSheet, in: GazettePanelChrome.ledgerShape)
               .overlay(
                 GazettePanelChrome.ledgerShape.stroke(

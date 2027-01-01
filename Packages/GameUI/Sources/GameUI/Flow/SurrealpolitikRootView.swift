@@ -50,7 +50,7 @@ public struct SurrealpolitikRootView: View {
     switch model.screen {
     case .home, .debate, .result:
       return model.currentStageLook.resolvedThemeForRendering.isDarkBackdrop
-    case .quiz, .quizResult, .customizer, .league, .passHub:
+    case .quiz, .quizResult, .customizer, .league, .passHub, .partyHQ:
       return activeTheme.isDarkChrome
     }
   }
@@ -129,9 +129,18 @@ public struct SurrealpolitikRootView: View {
           PassHubView(
             model: passModel,
             stageLook: model.playerStageLook,
+            activeParty: model.activeParty,
             onClose: { model.closePassHub() },
             onTryOnInWardrobe: { model.openCustomizer() },
             onOpenPurchaseSheet: { passModel.openPurchaseSheet() }
+          )
+          .transition(pageTurnTransition)
+        case .partyHQ:
+          PartyHomeView(
+            model: model,
+            leagueModel: leagueModel,
+            accountModel: accountModel,
+            isActive: !hasActiveOverlay
           )
           .transition(pageTurnTransition)
         }

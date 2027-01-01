@@ -149,6 +149,7 @@ extension PostgresMatchStore {
                u.season_human_matches,
                u.current_season_elo,
                spa.current_party_id AS aff_party_id,
+               spa.updated_at AS aff_updated_at,
                COALESCE(spsl.had_prior_affiliation, spa.current_party_id IS NOT NULL) AS had_prior_affiliation,
                COALESCE(spsl.grace_switch_used, spa.grace_switch_used, false) AS grace_switch_used,
                COALESCE(spsl.midseason_switch_count, spa.midseason_switch_count, 0) AS midseason_switch_count
@@ -162,6 +163,7 @@ extension PostgresMatchStore {
       ).first()
 
       let affPartyId = try viewerRow?.decode(column: "aff_party_id", as: String?.self)
+      let affUpdatedAt = try viewerRow?.decode(column: "aff_updated_at", as: Date?.self)
       let userPartyId = try viewerRow?.decode(column: "user_party_id", as: String?.self)
       let yourPartyId: String? = isFinalized ? affPartyId : (affPartyId ?? userPartyId)
       let seasonHumanMatches =
@@ -180,6 +182,10 @@ extension PostgresMatchStore {
       var yourPublicGEMatches = 0
       var yourCabinetScore: Int?
       var yourCaucusRank: Int?
+      var yourSeasonUpsets: Int?
+      var yourBestArena: TopicCategory?
+      var yourWorstArena: TopicCategory?
+      var yourLoyaltyRateBps: Int?
 
       if let yourPartyId {
         if let totRow = try await sql.raw(
@@ -200,6 +206,47 @@ extension PostgresMatchStore {
         }
         yourCaucusRank = try await loadCaucusRank(
           seasonId: season.id, partyId: yourPartyId, userId: viewerUserId, on: sql)
+
+        if let upsetRow = try await sql.raw(
+          """
+          SELECT COUNT(*)::int AS upsets
+          FROM party_vote_events
+          WHERE season_id = \(bind: season.id)
+            AND user_id = \(bind: viewerUserId)
+            AND party_id = \(bind: yourPartyId)
+            AND is_cross_party_win = true
+            AND winner_mult_rank > loser_mult_rank
+            AND (\(bind: affUpdatedAt)::timestamptz IS NULL OR created_at >= \(bind: affUpdatedAt))
+          """
+        ).first() {
+          let upsets = try upsetRow.decode(column: "upsets", as: Int.self)
+          if upsets > 0 {
+            yourSeasonUpsets = upsets
+          }
+        }
+      }
+
+      // Single-PK lookup on viewer's report card accumulator for Party HQ Society Page lore.
+      if let rcRow = try await sql.raw(
+        """
+        SELECT accumulator::text AS accumulator
+        FROM player_report_cards
+        WHERE user_id = \(bind: viewerUserId)
+        """
+      ).first(),
+        let accJSON = try rcRow.decode(column: "accumulator", as: String?.self)
+      {
+        do {
+          let acc = try StoredValues.decode(PlayerStatsAccumulator.self, from: accJSON)
+          let card = acc.reportCard()
+          yourBestArena = card.strongestCategory
+          yourWorstArena = card.weakestCategory
+          yourLoyaltyRateBps = card.loyaltyRateBps
+        } catch {
+          sql.logger.warning(
+            "Skipping corrupt player_report_cards JSON during election standings for \(viewerUserId): \(error)"
+          )
+        }
       }
 
       let switchStatus: WirePartySwitchStatus
@@ -241,6 +288,10 @@ extension PostgresMatchStore {
         yourPublicGEMatches: yourPublicGEMatches,
         yourCabinetScore: yourCabinetScore,
         yourCaucusRank: yourCaucusRank,
+        yourBestArena: yourBestArena,
+        yourWorstArena: yourWorstArena,
+        yourSeasonUpsets: yourSeasonUpsets,
+        yourLoyaltyRateBps: yourLoyaltyRateBps,
         partySwitchStatus: switchStatus
       )
     }

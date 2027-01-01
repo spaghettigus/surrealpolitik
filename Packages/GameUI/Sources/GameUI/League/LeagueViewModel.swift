@@ -454,6 +454,12 @@ public final class LeagueViewModel {
     }
   }
 
+  /// Sets the preferred League tab without starting a network load (safe while signed out before
+  /// the Sign in with Apple modal completes).
+  public func prepareInitialTab(_ tab: LeagueTab) {
+    activeTab = tab
+  }
+
   public func selectTab(_ tab: LeagueTab) {
     cancelPendingProfileLoad()
     activeTab = tab
@@ -855,6 +861,27 @@ public final class LeagueViewModel {
       case "league-election":
         activeTab = .election
         electionStandings = DebugLeagueFixtures.electionStandings
+        electionLoadedAt = now
+        inspectedShowcase = nil
+        inspectedPlayerProfile = nil
+      case "party-hq":
+        activeTab = .election
+        electionStandings = DebugLeagueFixtures.electionStandings(
+          forYourPartyId: PoliticalPartyCatalog.taurineThicknecksID)
+        electionLoadedAt = now
+        inspectedShowcase = nil
+        inspectedPlayerProfile = nil
+      case "party-hq-trailing":
+        activeTab = .election
+        electionStandings = DebugLeagueFixtures.electionStandings(
+          forYourPartyId: PoliticalPartyCatalog.cryptoKeepersID)
+        electionLoadedAt = now
+        inspectedShowcase = nil
+        inspectedPlayerProfile = nil
+      case "party-hq-opera":
+        activeTab = .election
+        electionStandings = DebugLeagueFixtures.electionStandings(
+          forYourPartyId: PoliticalPartyCatalog.witchesAndStitchesID)
         electionLoadedAt = now
         inspectedShowcase = nil
         inspectedPlayerProfile = nil

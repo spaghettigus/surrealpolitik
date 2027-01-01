@@ -199,6 +199,17 @@ public struct PartyRevealView: View {
             .foregroundStyle(theme.palette.inkSecondary)
             .fixedSize(horizontal: false, vertical: true)
 
+            if let selectedParty = PoliticalPartyCatalog.party(id: selectedPartyId) {
+              PartyBossDispatchView(
+                party: selectedParty,
+                event: .welcome,
+                pose: .smug,
+                isActive: isActive,
+                isCompact: isCompactSE
+              )
+              .accessibilityIdentifier("quizResult.bossWelcomeDispatch")
+            }
+
             ForEach(eligibleStatuses) { status in
               let isFrontrunner =
                 accountModel?.isSignedIn == true
@@ -510,19 +521,17 @@ public struct PartyRevealView: View {
     } label: {
       VStack(alignment: .leading, spacing: 7) {
         HStack(alignment: .top, spacing: 8) {
-          Image(systemName: party.crestSymbol)
-            .font(.headline.weight(.bold))
-            .foregroundStyle(isSelected ? theme.palette.inkOnDark : partySwatch.fill)
-            .frame(width: 28, height: 28)
+          PartyCrestBadgeView(party: party, size: 32)
+            .padding(2)
             .background(
-              isSelected ? partySwatch.fill : theme.palette.vellumSheet,
+              isSelected ? partySwatch.fill.opacity(0.20) : theme.palette.vellumSheet,
               in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
             )
             .overlay(
               RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
                 .stroke(
                   isSelected ? partySwatch.fill : partySwatch.fill.opacity(0.45),
-                  lineWidth: 1.2
+                  lineWidth: isSelected ? 1.5 : 1.0
                 )
             )
 

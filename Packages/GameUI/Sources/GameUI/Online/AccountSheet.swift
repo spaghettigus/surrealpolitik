@@ -131,28 +131,25 @@ public struct AccountSheet: View {
               .foregroundStyle(theme.palette.inkPrimary)
 
             HStack(spacing: 6) {
+              PartyCrestBadgeView(party: party, size: 24)
+
               Text(party.name)
                 .font(theme.typography.questionDetail)
                 .foregroundStyle(theme.palette.inkSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
 
-              HStack(spacing: 3) {
-                Image(systemName: party.crestSymbol)
-                  .font(.caption2.weight(.bold))
-                  .foregroundStyle(theme.palette.youGoldDeep)
-                Text(party.shortName.uppercased())
-                  .font(.caption2.weight(.bold))
-                  .foregroundStyle(theme.palette.youGoldDeep)
-              }
-              .padding(.horizontal, 6)
-              .padding(.vertical, 2)
-              .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 3))
-              .overlay(
-                RoundedRectangle(cornerRadius: 3)
-                  .stroke(theme.palette.youGold.opacity(0.45), lineWidth: 0.75)
-              )
-              .accessibilityIdentifier("account.politicalPartyBadge")
+              Text(party.shortName.uppercased())
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(theme.palette.youGoldDeep)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 3))
+                .overlay(
+                  RoundedRectangle(cornerRadius: 3)
+                    .stroke(theme.palette.youGold.opacity(0.45), lineWidth: 0.75)
+                )
+                .accessibilityIdentifier("account.politicalPartyBadge")
 
               Spacer(minLength: 0)
             }

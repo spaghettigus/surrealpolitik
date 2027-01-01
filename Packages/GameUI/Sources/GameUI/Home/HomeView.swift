@@ -246,7 +246,11 @@ public struct HomeView: View {
         )
         let needsFirstQuiz = !model.hasCompletedQuiz
         Button {
-          model.openAlignmentQuiz()
+          if needsFirstQuiz {
+            model.openAlignmentQuiz()
+          } else {
+            model.openPartyHQ()
+          }
         } label: {
           HStack(spacing: 6) {
             if needsFirstQuiz {
@@ -263,9 +267,7 @@ public struct HomeView: View {
               RoundedRectangle(cornerRadius: 1)
                 .fill(partySwatch.fill)
                 .frame(width: 4, height: isRegular ? 20 : 16)
-              Image(systemName: model.activeParty.crestSymbol)
-                .font((isRegular ? Font.subheadline : Font.caption2).weight(.bold))
-                .foregroundStyle(partySwatch.fill)
+              PartyCrestBadgeView(party: model.activeParty, size: isRegular ? 22 : 18)
               Text(model.activeParty.name.uppercased())
                 .font(.system(isRegular ? .subheadline : .caption2, design: .serif, weight: .bold))
                 .tracking(0.6)
@@ -311,7 +313,7 @@ public struct HomeView: View {
         .accessibilityLabel(
           needsFirstQuiz
             ? "Take the alignment quiz to pick your political party"
-            : "Political party \(model.activeParty.name), tap to retake quiz"
+            : "Political party \(model.activeParty.name), tap to open Party Headquarters"
         )
       }
 

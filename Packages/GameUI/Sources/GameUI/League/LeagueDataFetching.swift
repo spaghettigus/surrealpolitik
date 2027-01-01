@@ -602,6 +602,10 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
       yourPublicGEMatches: 19,
       yourCabinetScore: 1_380,
       yourCaucusRank: 1,
+      yourBestArena: .monetarySurrealism,
+      yourWorstArena: .publicSpectacle,
+      yourSeasonUpsets: 5,
+      yourLoyaltyRateBps: 7_200,
       partySwitchStatus: ClientPartySwitchStatus(
         canSwitch: true,
         denialReason: nil,
@@ -612,6 +616,36 @@ public actor InMemoryLeagueDataFetcher: LeagueDataFetching {
         frontrunnerPartyId: PoliticalPartyCatalog.taurineThicknecksID
       )
     )
+
+    public static func electionStandings(forYourPartyId partyId: String) -> ClientElectionStandings
+    {
+      let base = electionStandings
+      let isTrailing =
+        partyId == PoliticalPartyCatalog.cryptoKeepersID
+        || partyId == PoliticalPartyCatalog.eyesWideShutID
+      return ClientElectionStandings(
+        seasonId: base.seasonId,
+        seasonEndsAt: base.seasonEndsAt,
+        k2SlateSize: base.k2SlateSize,
+        k3SlateSize: base.k3SlateSize,
+        totalActiveVoters: base.totalActiveVoters,
+        computedAt: base.computedAt,
+        standings: base.standings,
+        winningPartyId: base.winningPartyId,
+        yourPartyId: partyId,
+        yourPublicNetVotes: isTrailing ? 420 : base.yourPublicNetVotes,
+        yourFriendNetVotes: isTrailing ? 80 : base.yourFriendNetVotes,
+        yourEffectiveVotes: isTrailing ? 500 : base.yourEffectiveVotes,
+        yourPublicGEMatches: isTrailing ? 8 : 26,
+        yourCabinetScore: isTrailing ? 1_240 : base.yourCabinetScore,
+        yourCaucusRank: isTrailing ? 4 : base.yourCaucusRank,
+        yourBestArena: isTrailing ? .publicSpectacle : base.yourBestArena,
+        yourWorstArena: isTrailing ? .impossibleTransit : base.yourWorstArena,
+        yourSeasonUpsets: isTrailing ? 4 : base.yourSeasonUpsets,
+        yourLoyaltyRateBps: isTrailing ? 3_900 : base.yourLoyaltyRateBps,
+        partySwitchStatus: base.partySwitchStatus
+      )
+    }
 
     public static let hallOfFameClosing = ClientHallOfFame(
       seasonId: "2026-Q4",

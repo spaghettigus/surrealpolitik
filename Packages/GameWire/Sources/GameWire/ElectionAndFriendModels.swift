@@ -385,6 +385,10 @@ public struct ElectionStandingsResponse: Codable, Hashable, Sendable {
   public let yourPublicGEMatches: Int
   public let yourCabinetScore: Int?
   public let yourCaucusRank: Int?
+  public let yourBestArena: TopicCategory?
+  public let yourWorstArena: TopicCategory?
+  public let yourSeasonUpsets: Int?
+  public let yourLoyaltyRateBps: Int?
   public let partySwitchStatus: WirePartySwitchStatus
 
   public init(
@@ -403,6 +407,10 @@ public struct ElectionStandingsResponse: Codable, Hashable, Sendable {
     yourPublicGEMatches: Int,
     yourCabinetScore: Int? = nil,
     yourCaucusRank: Int? = nil,
+    yourBestArena: TopicCategory? = nil,
+    yourWorstArena: TopicCategory? = nil,
+    yourSeasonUpsets: Int? = nil,
+    yourLoyaltyRateBps: Int? = nil,
     partySwitchStatus: WirePartySwitchStatus
   ) {
     self.seasonId = seasonId
@@ -420,6 +428,10 @@ public struct ElectionStandingsResponse: Codable, Hashable, Sendable {
     self.yourPublicGEMatches = yourPublicGEMatches
     self.yourCabinetScore = yourCabinetScore
     self.yourCaucusRank = yourCaucusRank
+    self.yourBestArena = yourBestArena
+    self.yourWorstArena = yourWorstArena
+    self.yourSeasonUpsets = yourSeasonUpsets
+    self.yourLoyaltyRateBps = yourLoyaltyRateBps
     self.partySwitchStatus = partySwitchStatus
   }
 }

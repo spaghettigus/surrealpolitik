@@ -24,10 +24,14 @@ final class SurrealpolitikUITests: XCTestCase {
     )
     signInCancel.tap()
 
-    // 1. Home -> Alignment Quiz via Party pill -> verify all 5 ideologies including Conservative/Reactionary exist -> Back
-    let quizBtn = app.buttons["home.partyBadge"]
-    XCTAssertTrue(quizBtn.waitForExistence(timeout: 5))
-    quizBtn.tap()
+    // 1. Home -> Party HQ via Party pill -> Retake Quiz -> verify all 5 ideologies including Conservative/Reactionary exist -> Back
+    let partyPillBtn = app.buttons["home.partyBadge"]
+    XCTAssertTrue(partyPillBtn.waitForExistence(timeout: 5))
+    partyPillBtn.tap()
+
+    let retakeQuizBtn = app.buttons["partyHQ.retakeQuizButton"]
+    XCTAssertTrue(retakeQuizBtn.waitForExistence(timeout: 4))
+    retakeQuizBtn.tap()
 
     let radicalChoice = app.buttons["quiz.choice.radical"]
     XCTAssertTrue(radicalChoice.waitForExistence(timeout: 4))
@@ -277,7 +281,7 @@ final class SurrealpolitikUITests: XCTestCase {
   }
 
   func testAlignmentQuizFullCompletionAndBack() throws {
-    let app = launchApp(stage: "home")
+    let app = launchApp(stage: "home-first-launch")
     let quiz = app.buttons["home.partyBadge"]
     XCTAssertTrue(quiz.waitForExistence(timeout: 5))
     quiz.tap()
@@ -423,6 +427,45 @@ final class SurrealpolitikUITests: XCTestCase {
       turn += 1
     }
     return turn
+  }
+
+  func testPartyHQBossSpeechBubbleAndNavigation() throws {
+    let app = launchApp(stage: "party-hq")
+    XCTAssertTrue(app.staticTexts["partyHQ.title"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["partyHQ.bossName"].waitForExistence(timeout: 3))
+    XCTAssertTrue(app.staticTexts["partyHQ.chronicleHeadline"].waitForExistence(timeout: 3))
+    assertNoFallbacksOrErrors(app)
+
+    // Tap Boss speech bubble to cycle satirical quips & live Rive reaction
+    let bubble = app.buttons["partyHQ.bossSpeechBubble"]
+    XCTAssertTrue(bubble.waitForExistence(timeout: 3))
+    let firstLabel = bubble.label
+    bubble.tap()
+    XCTAssertTrue(
+      waitForLabel(of: bubble, toDifferFrom: firstLabel),
+      "Boss quip did not cycle on tap"
+    )
+
+    // Verify bottom 2-control action row: Retake Quiz -> Back -> Home -> Party HQ -> Election Race
+    let retakeBtn = app.buttons["partyHQ.retakeQuizButton"]
+    XCTAssertTrue(retakeBtn.exists)
+    retakeBtn.tap()
+    XCTAssertTrue(app.buttons["quiz.backButton"].waitForExistence(timeout: 4))
+    app.buttons["quiz.backButton"].tap()
+
+    // Re-enter Party HQ via Home Party Pill (now that quiz is completed), verify Election Race
+    // prompts sign-in when signed out, dismiss back to Party HQ, and return Home cleanly.
+    let partyPill = app.buttons["home.partyBadge"]
+    XCTAssertTrue(partyPill.waitForExistence(timeout: 4))
+    partyPill.tap()
+    XCTAssertTrue(app.staticTexts["partyHQ.title"].waitForExistence(timeout: 4))
+    app.buttons["partyHQ.electionRaceButton"].tap()
+    let signInCancel = app.buttons["signin.cancelButton"]
+    XCTAssertTrue(signInCancel.waitForExistence(timeout: 4))
+    signInCancel.tap()
+    XCTAssertTrue(app.buttons["partyHQ.backButton"].waitForExistence(timeout: 4))
+    app.buttons["partyHQ.backButton"].tap()
+    XCTAssertTrue(app.buttons["home.playOnlineButton"].waitForExistence(timeout: 4))
   }
 
   private func tapSelecting(_ button: XCUIElement) {

@@ -122,7 +122,7 @@ public actor InMemoryMatchStore: MatchStore {
   private var passSeasonOffers: [String: PassSeasonOfferRow] = [:]
   private var userItemMastery: [UUID: [String: Int]] = [:]
   private var purchaseTransactions: [String: PurchaseRow] = [:]
-  private var reportCards: [UUID: PlayerStatsAccumulator] = [:]
+  var reportCards: [UUID: PlayerStatsAccumulator] = [:]
   private var ratingHistory: [UUID: [WireRatingHistoryPoint]] = [:]
   private var playerReports: [PlayerReportRow] = []
   var playerBlocks: [UUID: [UUID: Date]] = [:]
@@ -2058,6 +2058,43 @@ public actor InMemoryMatchStore: MatchStore {
           var acc = reportCards[uid] ?? PlayerStatsAccumulator()
           acc.record(record)
           reportCards[uid] = acc
+        }
+      }
+
+      if isRatedHumanMatch, match.matchOrigin == .publicQueue,
+        match.electionContext == .generalElection,
+        let p1Party = p1Seat?.partyId, let p2Party = p2Seat?.partyId, p1Party != p2Party
+      {
+        let seasonId = currentSeasonInfo().id
+        let snapshotRanks: [String: Int] =
+          electionSnapshots[seasonId].map { snap in
+            Dictionary(
+              uniqueKeysWithValues: snap.result.standings.map { ($0.partyId, $0.multiplierRank) })
+          } ?? [:]
+        let p1Rank = match.p1ElectionBanner?.yourPartyRank ?? snapshotRanks[p1Party] ?? 1
+        let p2Rank = match.p2ElectionBanner?.yourPartyRank ?? snapshotRanks[p2Party] ?? 1
+        let winnerSeat: PlayerSeat? =
+          switch finish.outcome {
+          case .winner(let seat): seat
+          case .draw: nil
+          }
+        for (seat, uid, pid, elo, myRank, oppRank) in [
+          (PlayerSeat.playerOne, p1Id, p1Party, p1.currentSeasonElo, p1Rank, p2Rank),
+          (PlayerSeat.playerTwo, p2Id, p2Party, p2.currentSeasonElo, p2Rank, p1Rank),
+        ] {
+          var tot =
+            partyTotals[seasonId]?[uid]?[pid]
+            ?? InMemoryPartyTotals(isActive: true, personalEloSnapshot: elo)
+          tot.personalEloSnapshot = elo
+          tot.publicGEMatches += 1
+          if winnerSeat == seat {
+            tot.crossPartyWinsTotal += 1
+            tot.publicGEWins += 1
+            if myRank > oppRank {
+              tot.seasonUpsets += 1
+            }
+          }
+          partyTotals[seasonId, default: [:]][uid, default: [:]][pid] = tot
         }
       }
 

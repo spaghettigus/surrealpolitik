@@ -140,18 +140,16 @@ final class SurrealpolitikUITests: XCTestCase {
 
       // Second tap on focused slice casts immediately (after 250ms guard naturally clears in XCUITest)
       targetSlice.tap()
-      // Beat 1 auto-advances into Beat 2 after 1.05s; Beat 2 auto-advances after 2.8s-3.4s or on early tap.
-      if nextBtn.waitForExistence(timeout: 3) {
-        Thread.sleep(forTimeInterval: 0.4)
-        if nextBtn.exists && nextBtn.isHittable {
-          nextBtn.tap()
-        }
-      } else {
-        XCTAssertTrue(
-          resultTitle.exists || leftSlice.exists,
-          "Expected Beat 2 action, next turn, or result after turn \(turn)"
-        )
-      }
+      // Wait for Beat 1 (1.05s) + Beat 2 (2.8s-3.4s) auto-advance without racing self-dismissing buttons.
+      XCTAssertTrue(
+        waitForNextTurnOrResult(
+          nextButton: nextBtn,
+          result: resultTitle,
+          pinwheelSlice: leftSlice,
+          timeout: 8
+        ),
+        "Expected next turn or Match Result after turn \(turn)"
+      )
       turn += 1
     }
 
@@ -409,24 +407,58 @@ final class SurrealpolitikUITests: XCTestCase {
       // The app ignores a cast within 250ms of focusing a slice.
       Thread.sleep(forTimeInterval: 0.3)
       slice.tap()
-      let skipBeat = app.buttons["debate.skipBeatButton"]
-      if skipBeat.exists && skipBeat.isHittable {
-        skipBeat.tap()
-      }
-      if reveal.waitForExistence(timeout: 3) {
-        Thread.sleep(forTimeInterval: 0.4)
-        if reveal.exists && reveal.isHittable {
-          reveal.tap()
-        }
-      } else {
-        XCTAssertTrue(
-          result.exists || slices[0].exists,
-          "Expected Beat 2 action, next turn, or result after turn \(turn)"
-        )
-      }
+      // Wait for Beat 1 (1.05s) + Beat 2 (2.8s-3.4s) auto-advance without racing self-dismissing buttons.
+      XCTAssertTrue(
+        waitForNextTurnOrResult(
+          nextButton: reveal,
+          result: result,
+          pinwheelSlice: slices[0],
+          timeout: 8
+        ),
+        "Expected next turn or Match Result after turn \(turn)"
+      )
       turn += 1
     }
     return turn
+  }
+
+  /// Waits for Beat 1 + Beat 2 reveal choreography to auto-advance into either the next turn's
+  /// pinwheel or the Match Result screen, falling back to tapping `nextButton` only if assistive
+  /// navigation paused auto-advance. Avoids TOCTOU races against self-dismissing reveal timers.
+  private func waitForNextTurnOrResult(
+    nextButton: XCUIElement,
+    result: XCUIElement,
+    pinwheelSlice: XCUIElement,
+    timeout: TimeInterval
+  ) -> Bool {
+    let start = Date()
+    let deadline = start.addingTimeInterval(timeout)
+    let tapFallbackAt = start.addingTimeInterval(min(5.5, timeout * 0.7))
+    var sawTransition = false
+    var tappedFallback = false
+
+    while Date() < deadline {
+      if result.exists {
+        return true
+      }
+      let sliceVisible = pinwheelSlice.exists
+      if !sliceVisible || nextButton.exists {
+        sawTransition = true
+      }
+      if sawTransition && sliceVisible {
+        return true
+      }
+      if !tappedFallback && Date() >= tapFallbackAt && nextButton.exists && nextButton.isHittable {
+        tappedFallback = true
+        nextButton.tap()
+      }
+      if !sawTransition && Date().timeIntervalSince(start) >= 1.5 && sliceVisible {
+        // Reveal may have completed before the first poll on a heavily loaded CI runner.
+        return true
+      }
+      Thread.sleep(forTimeInterval: 0.15)
+    }
+    return result.exists || pinwheelSlice.exists
   }
 
   func testPartyHQBossSpeechBubbleAndNavigation() throws {

@@ -1,0 +1,506 @@
+{
+  "arms": {
+    "claws": {
+      "R": {
+        "upper": {
+          "file": "assets/limbs/arm_claws_r_upper.webp",
+          "assetName": "v13_arm_claws_r_upper",
+          "w": 116,
+          "h": 190,
+          "sx": 0.6602,
+          "sy": 0.66,
+          "imgX": 1.65,
+          "imgY": 31.46,
+          "tintMaxY": null
+        },
+        "forearm": {
+          "file": "assets/limbs/arm_claws_r_forearm.webp",
+          "assetName": "v13_arm_claws_r_forearm",
+          "w": 110,
+          "h": 186,
+          "sx": 0.6602,
+          "sy": 0.66,
+          "imgX": 4.29,
+          "imgY": 40.0,
+          "tintMaxY": 150
+        },
+        "hand": {
+          "file": "assets/limbs/arm_claws_r_hand.webp",
+          "assetName": "v13_arm_claws_r_hand",
+          "w": 117,
+          "h": 167,
+          "sx": 0.6602,
+          "sy": 0.66,
+          "imgX": -3.3,
+          "imgY": 38.71,
+          "tintMaxY": null
+        }
+      },
+      "L": {
+        "upper": {
+          "file": "assets/limbs/arm_claws_l_upper.webp",
+          "assetName": "v13_arm_claws_l_upper",
+          "w": 108,
+          "h": 193,
+          "sx": 0.6603,
+          "sy": 0.66,
+          "imgX": 11.23,
+          "imgY": 30.47,
+          "tintMaxY": null
+        },
+        "forearm": {
+          "file": "assets/limbs/arm_claws_l_forearm.webp",
+          "assetName": "v13_arm_claws_l_forearm",
+          "w": 118,
+          "h": 186,
+          "sx": 0.6603,
+          "sy": 0.66,
+          "imgX": 7.92,
+          "imgY": 40.0,
+          "tintMaxY": 150
+        },
+        "hand": {
+          "file": "assets/limbs/arm_claws_l_hand.webp",
+          "assetName": "v13_arm_claws_l_hand",
+          "w": 122,
+          "h": 167,
+          "sx": 0.6603,
+          "sy": 0.66,
+          "imgX": -2.64,
+          "imgY": 38.71,
+          "tintMaxY": null
+        }
+      }
+    },
+    "feathered_claws": {
+      "R": {
+        "upper": {
+          "file": "assets/limbs/arm_feathered_claws_r_upper.webp",
+          "assetName": "v13_arm_feathered_claws_r_upper",
+          "w": 88,
+          "h": 172,
+          "sx": 0.6905,
+          "sy": 0.69,
+          "imgX": 3.11,
+          "imgY": 32.04,
+          "tintMaxY": null
+        },
+        "forearm": {
+          "file": "assets/limbs/arm_feathered_claws_r_forearm.webp",
+          "assetName": "v13_arm_feathered_claws_r_forearm",
+          "w": 79,
+          "h": 196,
+          "sx": 0.6905,
+          "sy": 0.69,
+          "imgX": 6.91,
+          "imgY": 48.98,
+          "tintMaxY": 162
+        },
+        "hand": {
+          "file": "assets/limbs/arm_feathered_claws_r_hand.webp",
+          "assetName": "v13_arm_feathered_claws_r_hand",
+          "w": 93,
+          "h": 165,
+          "sx": 0.6905,
+          "sy": 0.69,
+          "imgX": -0.69,
+          "imgY": 54.76,
+          "tintMaxY": null
+        }
+      },
+      "L": {
+        "upper": {
+          "file": "assets/limbs/arm_feathered_claws_l_upper.webp",
+          "assetName": "v13_arm_feathered_claws_l_upper",
+          "w": 74,
+          "h": 170,
+          "sx": 0.6892,
+          "sy": 0.69,
+          "imgX": 4.48,
+          "imgY": 32.04,
+          "tintMaxY": null
+        },
+        "forearm": {
+          "file": "assets/limbs/arm_feathered_claws_l_forearm.webp",
+          "assetName": "v13_arm_feathered_claws_l_forearm",
+          "w": 87,
+          "h": 195,
+          "sx": 0.6892,
+          "sy": 0.69,
+          "imgX": 0.0,
+          "imgY": 49.33,
+          "tintMaxY": 161
+        },
+        "hand": {
+          "file": "assets/limbs/arm_feathered_claws_l_hand.webp",
+          "assetName": "v13_arm_feathered_claws_l_hand",
+          "w": 77,
+          "h": 165,
+          "sx": 0.6892,
+          "sy": 0.69,
+          "imgX": -3.45,
+          "imgY": 54.76,
+          "tintMaxY": null
+        }
+      }
+    },
+    "tentacles": {
+      "R": {
+        "upper": {
+          "file": "assets/limbs/arm_tentacles_r_upper.webp",
+          "assetName": "v13_arm_tentacles_r_upper",
+          "w": 86,
+          "h": 167,
+          "sx": 0.6991,
+          "sy": 0.7,
+          "imgX": 11.54,
+          "imgY": 33.85,
+          "tintMaxY": null
+        },
+        "forearm": {
+          "file": "assets/limbs/arm_tentacles_r_forearm.webp",
+          "assetName": "v13_arm_tentacles_r_forearm",
+          "w": 85,
+          "h": 159,
+          "sx": 0.6991,
+          "sy": 0.7,
+          "imgX": 12.58,
+          "imgY": 35.95,
+          "tintMaxY": 133
+        },
+        "hand": {
+          "file": "assets/limbs/arm_tentacles_r_hand.webp",
+          "assetName": "v13_arm_tentacles_r_hand",
+          "w": 108,
+          "h": 209,
+          "sx": 0.6991,
+          "sy": 0.7,
+          "imgX": -1.75,
+          "imgY": 45.65,
+          "tintMaxY": null
+        }
+      },
+      "L": {
+        "upper": {
+          "file": "assets/limbs/arm_tentacles_l_upper.webp",
+          "assetName": "v13_arm_tentacles_l_upper",
+          "w": 85,
+          "h": 167,
+          "sx": 0.7,
+          "sy": 0.7,
+          "imgX": 1.05,
+          "imgY": 33.85,
+          "tintMaxY": null
+        },
+        "forearm": {
+          "file": "assets/limbs/arm_tentacles_l_forearm.webp",
+          "assetName": "v13_arm_tentacles_l_forearm",
+          "w": 84,
+          "h": 159,
+          "sx": 0.7,
+          "sy": 0.7,
+          "imgX": 2.8,
+          "imgY": 35.95,
+          "tintMaxY": 133
+        },
+        "hand": {
+          "file": "assets/limbs/arm_tentacles_l_hand.webp",
+          "assetName": "v13_arm_tentacles_l_hand",
+          "w": 77,
+          "h": 209,
+          "sx": 0.7,
+          "sy": 0.7,
+          "imgX": -1.05,
+          "imgY": 45.65,
+          "tintMaxY": null
+        }
+      }
+    },
+    "mechanical": {
+      "R": {
+        "upper": {
+          "file": "assets/limbs/arm_mechanical_r_upper.webp",
+          "assetName": "v13_arm_mechanical_r_upper",
+          "w": 118,
+          "h": 181,
+          "sx": 0.6897,
+          "sy": 0.69,
+          "imgX": 6.21,
+          "imgY": 32.73,
+          "tintMaxY": null
+        },
+        "forearm": {
+          "file": "assets/limbs/arm_mechanical_r_forearm.webp",
+          "assetName": "v13_arm_mechanical_r_forearm",
+          "w": 111,
+          "h": 205,
+          "sx": 0.6897,
+          "sy": 0.69,
+          "imgX": 10.0,
+          "imgY": 48.29,
+          "tintMaxY": 167
+        },
+        "hand": {
+          "file": "assets/limbs/arm_mechanical_r_hand.webp",
+          "assetName": "v13_arm_mechanical_r_hand",
+          "w": 122,
+          "h": 156,
+          "sx": 0.6897,
+          "sy": 0.69,
+          "imgX": -4.14,
+          "imgY": 54.07,
+          "tintMaxY": null
+        }
+      },
+      "L": {
+        "upper": {
+          "file": "assets/limbs/arm_mechanical_l_upper.webp",
+          "assetName": "v13_arm_mechanical_l_upper",
+          "w": 117,
+          "h": 181,
+          "sx": 0.6902,
+          "sy": 0.69,
+          "imgX": 4.83,
+          "imgY": 32.73,
+          "tintMaxY": null
+        },
+        "forearm": {
+          "file": "assets/limbs/arm_mechanical_l_forearm.webp",
+          "assetName": "v13_arm_mechanical_l_forearm",
+          "w": 110,
+          "h": 205,
+          "sx": 0.6902,
+          "sy": 0.69,
+          "imgX": 9.32,
+          "imgY": 48.29,
+          "tintMaxY": 167
+        },
+        "hand": {
+          "file": "assets/limbs/arm_mechanical_l_hand.webp",
+          "assetName": "v13_arm_mechanical_l_hand",
+          "w": 122,
+          "h": 157,
+          "sx": 0.6902,
+          "sy": 0.69,
+          "imgX": -3.11,
+          "imgY": 54.41,
+          "tintMaxY": null
+        }
+      }
+    },
+    "white_gloves": {
+      "R": {
+        "upper": {
+          "file": "assets/limbs/arm_white_gloves_r_upper.webp",
+          "assetName": "v13_arm_white_gloves_r_upper",
+          "w": 118,
+          "h": 190,
+          "sx": 0.6602,
+          "sy": 0.66,
+          "imgX": 2.31,
+          "imgY": 31.46,
+          "tintMaxY": null
+        },
+        "forearm": {
+          "file": "assets/limbs/arm_white_gloves_r_forearm.webp",
+          "assetName": "v13_arm_white_gloves_r_forearm",
+          "w": 114,
+          "h": 186,
+          "sx": 0.6602,
+          "sy": 0.66,
+          "imgX": 4.29,
+          "imgY": 40.0,
+          "tintMaxY": 148
+        },
+        "hand": {
+          "file": "assets/limbs/arm_white_gloves_r_hand.webp",
+          "assetName": "v13_arm_white_gloves_r_hand",
+          "w": 127,
+          "h": 162,
+          "sx": 0.6602,
+          "sy": 0.66,
+          "imgX": 0.0,
+          "imgY": 37.06,
+          "tintMaxY": null
+        }
+      },
+      "L": {
+        "upper": {
+          "file": "assets/limbs/arm_white_gloves_l_upper.webp",
+          "assetName": "v13_arm_white_gloves_l_upper",
+          "w": 108,
+          "h": 193,
+          "sx": 0.6603,
+          "sy": 0.66,
+          "imgX": 11.23,
+          "imgY": 30.47,
+          "tintMaxY": null
+        },
+        "forearm": {
+          "file": "assets/limbs/arm_white_gloves_l_forearm.webp",
+          "assetName": "v13_arm_white_gloves_l_forearm",
+          "w": 119,
+          "h": 186,
+          "sx": 0.6603,
+          "sy": 0.66,
+          "imgX": 7.59,
+          "imgY": 40.0,
+          "tintMaxY": 148
+        },
+        "hand": {
+          "file": "assets/limbs/arm_white_gloves_l_hand.webp",
+          "assetName": "v13_arm_white_gloves_l_hand",
+          "w": 116,
+          "h": 162,
+          "sx": 0.6603,
+          "sy": 0.66,
+          "imgX": 0.66,
+          "imgY": 37.06,
+          "tintMaxY": null
+        }
+      }
+    }
+  },
+  "legs": {
+    "spats": {
+      "thigh": {
+        "file": "assets/limbs/leg_spats_thigh.webp",
+        "assetName": "v13_leg_spats_thigh",
+        "w": 95,
+        "h": 140,
+        "sx": 0.8958,
+        "sy": 0.8957,
+        "imgX": 5.99,
+        "imgY": 31.53,
+        "tintMaxY": null
+      },
+      "shin": {
+        "file": "assets/limbs/leg_spats_shin.webp",
+        "assetName": "v13_leg_spats_shin",
+        "w": 92,
+        "h": 200,
+        "sx": 0.8958,
+        "sy": 0.8957,
+        "imgX": 7.33,
+        "imgY": 64.16,
+        "tintMaxY": 183
+      },
+      "foot": {
+        "file": "assets/limbs/leg_spats_foot.webp",
+        "assetName": "v13_leg_spats_foot",
+        "w": 127,
+        "h": 84,
+        "sx": 0.8958,
+        "sy": 0.8957,
+        "imgX": -11.03,
+        "imgY": 16.58,
+        "tintMaxY": null
+      }
+    },
+    "talons": {
+      "thigh": {
+        "file": "assets/limbs/leg_talons_thigh.webp",
+        "assetName": "v13_leg_talons_thigh",
+        "w": 75,
+        "h": 141,
+        "sx": 0.8592,
+        "sy": 0.859,
+        "imgX": -2.75,
+        "imgY": 29.46,
+        "tintMaxY": null
+      },
+      "shin": {
+        "file": "assets/limbs/leg_talons_shin.webp",
+        "assetName": "v13_leg_talons_shin",
+        "w": 71,
+        "h": 202,
+        "sx": 0.8592,
+        "sy": 0.859,
+        "imgX": -1.9,
+        "imgY": 65.4,
+        "tintMaxY": 183
+      },
+      "foot": {
+        "file": "assets/limbs/leg_talons_foot.webp",
+        "assetName": "v13_leg_talons_foot",
+        "w": 122,
+        "h": 88,
+        "sx": 0.8592,
+        "sy": 0.859,
+        "imgX": -12.64,
+        "imgY": 16.33,
+        "tintMaxY": null
+      }
+    },
+    "coils": {
+      "thigh": {
+        "file": "assets/limbs/leg_coils_thigh.webp",
+        "assetName": "v13_leg_coils_thigh",
+        "w": 98,
+        "h": 143,
+        "sx": 0.8301,
+        "sy": 0.83,
+        "imgX": -5.32,
+        "imgY": 32.37,
+        "tintMaxY": null
+      },
+      "shin": {
+        "file": "assets/limbs/leg_coils_shin.webp",
+        "assetName": "v13_leg_coils_shin",
+        "w": 103,
+        "h": 200,
+        "sx": 0.8301,
+        "sy": 0.83,
+        "imgX": -3.25,
+        "imgY": 59.08,
+        "tintMaxY": 183
+      },
+      "foot": {
+        "file": "assets/limbs/leg_coils_foot.webp",
+        "assetName": "v13_leg_coils_foot",
+        "w": 107,
+        "h": 102,
+        "sx": 0.8301,
+        "sy": 0.83,
+        "imgX": -4.91,
+        "imgY": 11.68,
+        "tintMaxY": null
+      }
+    },
+    "pistons": {
+      "thigh": {
+        "file": "assets/limbs/leg_pistons_thigh.webp",
+        "assetName": "v13_leg_pistons_thigh",
+        "w": 100,
+        "h": 140,
+        "sx": 0.885,
+        "sy": 0.8849,
+        "imgX": -0.44,
+        "imgY": 31.68,
+        "tintMaxY": null
+      },
+      "shin": {
+        "file": "assets/limbs/leg_pistons_shin.webp",
+        "assetName": "v13_leg_pistons_shin",
+        "w": 96,
+        "h": 191,
+        "sx": 0.885,
+        "sy": 0.8849,
+        "imgX": 2.22,
+        "imgY": 59.15,
+        "tintMaxY": 154
+      },
+      "foot": {
+        "file": "assets/limbs/leg_pistons_foot.webp",
+        "assetName": "v13_leg_pistons_foot",
+        "w": 129,
+        "h": 96,
+        "sx": 0.885,
+        "sy": 0.8849,
+        "imgX": -13.27,
+        "imgY": 11.7,
+        "tintMaxY": null
+      }
+    }
+  }
+}

@@ -1047,7 +1047,10 @@ def _roll_out_material_protected_tints(
     }
     for side in ("RightLegImg", "LeftLegImg"):
         for leg_id, max_y in leg_y_caps.items():
-            sh = find_by_name(candidate_ab, "Shape", f"{side}_{leg_id}_LegTint")
+            try:
+                sh = find_by_name(candidate_ab, "Shape", f"{side}_{leg_id}_LegTint")
+            except KeyError:
+                continue
             for sv in sh.iter("StraightVertex"):
                 if sv.get("y") and float(sv.get("y")) > max_y:  # type: ignore[arg-type]
                     sv.set("y", f"{max_y:.2f}")

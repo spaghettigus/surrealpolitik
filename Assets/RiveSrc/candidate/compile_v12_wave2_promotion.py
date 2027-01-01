@@ -520,72 +520,19 @@ def apply_v12_wave2_promotion(
     )
 
     # -------------------------------------------------------------------------
-    # 2. Tier 2 Free Base `arms: white_gloves` (15-bone-skinned, exact boar UVs,
-    #    full OutfitHarmonizeLayer support across all base + promoted outfits!)
+    # 2. Tier 2 Free Base `arms: white_gloves` + Wave 2C `arms: accordion_boxing_arm`
+    #    (v13 `compile_v13_splitpin_limbs.py` populates the 6 rigid arm Solos,
+    #     OutfitHarmonizeLayer keys, and LeftArm elbow/wrist pin visibility on both!)
     # -------------------------------------------------------------------------
-    wg_near_aid = _add_image_asset(root, "white_gloves_arm_near", "tier2/white_gloves_arm_near.webp", ids)
-    wg_far_aid = _add_image_asset(root, "white_gloves_arm_far", "tier2/white_gloves_arm_far.webp", ids)
-
-    r_arm_solo = find_by_name(candidate_ab, "Solo", "RightArmSolo")
-    l_arm_solo = find_by_name(candidate_ab, "Solo", "LeftArmSolo")
     arms_layer = find_by_name(sm, "StateMachineLayer", "ArmsLayer")
 
-    wg_harm_sc_ids: list[str] = []
-    wg_wrap_ids: dict[str, str] = {}
-    for side, solo_el, new_aid in (
-        ("RightArmImg", r_arm_solo, wg_near_aid),
-        ("LeftArmImg", l_arm_solo, wg_far_aid),
-    ):
-        src_wrap = find_by_name(solo_el, "Node", f"{side}_claws_Wrap")
-        cloned = copy.deepcopy(src_wrap)
-        # Assign fresh unique IDs while preserving Tendon `boneId` references!
-        for el in cloned.iter():
-            if el.get("id"):
-                el.set("id", ids.next())
-        cloned.set("name", f"{side}_white_gloves_Wrap")
-        for ch in cloned:
-            cname = ch.get("name", "")
-            if cname == f"{side}_claws":
-                ch.set("name", f"{side}_white_gloves")
-                ch.set("assetId", new_aid)
-            elif cname.endswith("_SleeveTint"):
-                ch.set("name", f"{side}_white_gloves_SleeveTint")
-            elif cname.endswith("_HandTint"):
-                ch.set("name", f"{side}_white_gloves_HandTint")
-            elif cname.endswith("_OutfitHarm"):
-                ch.set("name", f"{side}_white_gloves_OutfitHarm")
-                sc = ch.find(".//SolidColor")
-                assert sc is not None and sc.get("id")
-                wg_harm_sc_ids.append(sc.get("id"))  # type: ignore[arg-type]
-        solo_el.append(cloned)
-        wg_wrap_ids[side] = cloned.get("id")  # type: ignore[assignment]
-
-    # Wire white_gloves sleeve harmonization into ALL 4 base `outfit_harm_*` animations!
-    base_sleeve_colors = {
-        "morning_coat": "00FFFFFF",  # Native tailored forest green sleeve matches morning_coat 1:1
-        "opera_tux": "FF1B253A",
-        "velvet_cape": "FF3D2442",
-        "brass_vest": "FF644B36",
-    }
-    for oid, cval in base_sleeve_colors.items():
-        hanim = find_by_name(candidate_ab, "LinearAnimation", f"outfit_harm_{oid}")
-        for sc_id in wg_harm_sc_ids:
-            ko = ET.SubElement(hanim, "KeyedObject", {"objectId": sc_id, "id": ids.next()})
-            kp = ET.SubElement(ko, "KeyedProperty", {"propertyKey": "37", "id": ids.next()})
-            ET.SubElement(kp, "KeyFrameColor", {"value": cval, "frame": "0", "interpolationType": "hold", "id": ids.next()})
-
     wg_val_id = _add_enum_value(root, "ArmsKind", "white_gloves", "Formal White Opera Gloves", ids, find_by_name)
-    wg_anim = _make_solo_anim(
-        candidate_ab,
-        "arms_white_gloves",
-        [(r_arm_solo.get("id"), wg_wrap_ids["RightArmImg"]), (l_arm_solo.get("id"), wg_wrap_ids["LeftArmImg"])],  # type: ignore[list-item]
-        ids,
-    )
+    wg_anim = _make_solo_anim(candidate_ab, "arms_white_gloves", [], ids)
     _wire_slot_state(arms_layer, wg_anim.get("id"), prop_path("arms"), wg_val_id, ids, make_transition, make_vm_cond, x=720, y=140)  # type: ignore[arg-type]
 
-    # Wave 2C `arms: accordion_boxing_arm` (hides front/gesturing LeftArmSolo so AccordionBoxingArmProto
-    # bursts straight out of the front shoulder cuff, while keeping dapper white_gloves on the trailing RightArmSolo!)
-    l_arm_none = ET.SubElement(l_arm_solo, "Node", {"name": "LeftArmImg_accordion_none", "id": ids.next()})
+    # Wave 2C `arms: accordion_boxing_arm` (hides front/gesturing LeftArm rigid cutouts + pins
+    # so AccordionBoxingArmProto bursts cleanly out of the front shoulder cuff, while keeping
+    # crisp white_gloves on the trailing RightArm!)
     torso = find_by_name(candidate_ab, "Node", "TorsoPivot")
     outfit_solo = find_by_name(torso, "Solo", "OutfitFrontSolo")
     out_idx = list(torso).index(outfit_solo)
@@ -594,12 +541,7 @@ def apply_v12_wave2_promotion(
         x=-156.0, y=-76.0, w=380, h=220, scale=0.96, flip_x=-1.0, opacity="0.0", insert_idx=out_idx,
     )
     box_val_id = _add_enum_value(root, "ArmsKind", "accordion_boxing_arm", "Scissor Boxing Glove", ids, find_by_name)
-    box_anim = _make_solo_anim(
-        candidate_ab,
-        "arms_accordion_boxing_arm",
-        [(r_arm_solo.get("id"), wg_wrap_ids["RightArmImg"]), (l_arm_solo.get("id"), l_arm_none.get("id"))],  # type: ignore[list-item]
-        ids,
-    )
+    box_anim = _make_solo_anim(candidate_ab, "arms_accordion_boxing_arm", [], ids)
     _wire_slot_state(arms_layer, box_anim.get("id"), prop_path("arms"), box_val_id, ids, make_transition, make_vm_cond, x=900, y=140)  # type: ignore[arg-type]
 
     # Disjoint V12BoxingArmLayer toggling W2C_BoxingArmMount.opacity
@@ -760,12 +702,8 @@ def apply_v12_wave2_promotion(
     # -------------------------------------------------------------------------
     r_leg_rig = find_by_name(breath_root, "Node", "RightLegRig")
     l_leg_rig = find_by_name(breath_root, "Node", "LeftLegRig")
-    r_leg_solo = find_by_name(candidate_ab, "Solo", "RightLegSolo")
-    l_leg_solo = find_by_name(candidate_ab, "Solo", "LeftLegSolo")
     pelvis_solo = find_by_name(candidate_ab, "Solo", "OutfitPelvisSolo")
     legs_layer = find_by_name(sm, "StateMachineLayer", "LegsLayer")
-    spats_r = find_by_name(r_leg_solo, "Node", "RightLegImg_spats_Wrap")
-    spats_l = find_by_name(l_leg_solo, "Node", "LeftLegImg_spats_Wrap")
     pelvis_mc = find_by_name(pelvis_solo, "Node", "OutfitPelvis_morning_coat")
 
     loco_grp = ET.Element("Node", {"x": "0.0", "y": "0.0", "name": "W2CLocomotionGroup", "id": ids.next()})
@@ -787,8 +725,6 @@ def apply_v12_wave2_promotion(
             candidate_ab,
             f"legs_{lid}",
             [
-                (r_leg_solo.get("id"), spats_r.get("id")),  # type: ignore[list-item]
-                (l_leg_solo.get("id"), spats_l.get("id")),  # type: ignore[list-item]
                 (pelvis_solo.get("id"), pelvis_mc.get("id")),  # type: ignore[list-item]
             ],
             ids,

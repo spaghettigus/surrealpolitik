@@ -48,6 +48,7 @@ import compile_v10_wave2b_hybrid as v10wave2b
 import compile_v12_wave2_promotion as v12promo
 import compile_v12_body_builds as v12builds
 import compile_v12_living_boss_wearables as v12bossw
+import compile_v13_splitpin_limbs as v13limbs
 
 RIG_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = RIG_DIR / "rig_manifest.json"
@@ -158,6 +159,7 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
     cand_inst_strip = cand_vm_strip.find("ViewModelInstance")
     assert cand_inst_strip is not None
     v12builds.strip_v12_body_builds(root, candidate_ab, find_by_name, find_parent)
+    v13limbs.strip_v13_splitpin_limbs(root, candidate_ab, find_parent)
     v12bossw.strip_v12_living_boss_wearables(candidate_ab, find_parent)
     v12promo.strip_v12_wave2_promotion_blocks(root, candidate_ab, find_by_name, find_parent)
     v10wave2b.strip_v10_wave2b_blocks(root, candidate_ab, cand_vm_strip, cand_inst_strip, find_parent)
@@ -4716,11 +4718,17 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = True) -> None:
     harm_targets: list[tuple[str, str]] = []  # (solid_color_id, kind)
     for side in ("RightArmImg", "LeftArmImg"):
         for arm_id in ("claws", "feathered_claws", "tentacles", "mechanical"):
-            src = find_by_name(candidate_ab, "Shape", f"{side}_{arm_id}_SleeveTint")
+            try:
+                src = find_by_name(candidate_ab, "Shape", f"{side}_{arm_id}_SleeveTint")
+            except KeyError:
+                continue
             sc_id = clone_skinned_tint_for_harm(src, f"{side}_{arm_id}_OutfitHarm")
             harm_targets.append((sc_id, arm_id))
     for side in ("RightLegImg", "LeftLegImg"):
-        src = find_by_name(candidate_ab, "Shape", f"{side}_pistons_LegTint")
+        try:
+            src = find_by_name(candidate_ab, "Shape", f"{side}_pistons_LegTint")
+        except KeyError:
+            continue
         # Clamp strictly to trouser fabric above the brass piston collar (y <= 156)!
         sc_id = clone_skinned_tint_for_harm(src, f"{side}_pistons_OutfitHarm", max_y=156.0)
         harm_targets.append((sc_id, "pistons_trouser"))
@@ -4862,6 +4870,18 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = True) -> None:
         find_by_name=find_by_name,
         make_transition=make_transition,
         make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
+
+    # 17.5. v13 Rigid Split-Pin Paper-Cutout Limbs (42 rigid cardstock segments + antique brass
+    #       knee & wrist split-pins, zero mesh shear, ElbowB/KneeB consolidation, full OutfitHarm!)
+    v13limbs.apply_v13_splitpin_limbs(
+        root=root,
+        candidate_ab=candidate_ab,
+        cand_vm=cand_vm,
+        ids=ids,
+        find_by_name=find_by_name,
+        find_parent=find_parent,
         add_double_track=add_double_track,
     )
 

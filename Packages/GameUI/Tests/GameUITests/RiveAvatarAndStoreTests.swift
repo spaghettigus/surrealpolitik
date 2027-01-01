@@ -1036,4 +1036,32 @@ struct RiveAvatarAndStoreTests {
     )
     #expect(controller.playerCreationCount == 1)
   }
+
+  @Test(
+    "All 8 hand-inked Party Wax-Seal Crests map 1:1 to PoliticalPartyCatalog, load cleanly, and stay <= 20 KB"
+  )
+  func partyCrestAssetsCoverAllPartiesWithinBudget() throws {
+    #expect(PartyCrestAsset.allCases.count == PoliticalPartyCatalog.all.count)
+    for party in PoliticalPartyCatalog.all {
+      let asset = try #require(
+        PartyCrestAsset.asset(forPartyId: party.id),
+        "Missing PartyCrestAsset mapping for party \(party.id)"
+      )
+      let url = try #require(
+        PartyCrestAsset.url(for: asset),
+        "Missing bundled crest asset \(asset.rawValue)"
+      )
+      let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+      let bytes = try #require(attrs[.size] as? NSNumber).intValue
+      #expect(bytes > 0)
+      #expect(
+        bytes <= PartyCrestAsset.maxCrestBytes,
+        "Party crest \(asset.rawValue) exceeds 20 KB cap (\(bytes) bytes)"
+      )
+      let img = try #require(PartyCrestAsset.image(forPartyId: party.id))
+      #expect(img.size.width >= 200 && img.size.height >= 200)
+    }
+    #expect(PartyCrestAsset.asset(forPartyId: "unknown_future_party") == nil)
+    #expect(PartyCrestAsset.image(forPartyId: "unknown_future_party") == nil)
+  }
 }

@@ -47,6 +47,7 @@ import compile_v10_wave2_collage as v10wave2
 import compile_v10_wave2b_hybrid as v10wave2b
 import compile_v12_wave2_promotion as v12promo
 import compile_v12_body_builds as v12builds
+import compile_v12_living_boss_wearables as v12bossw
 
 RIG_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = RIG_DIR / "rig_manifest.json"
@@ -157,6 +158,7 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
     cand_inst_strip = cand_vm_strip.find("ViewModelInstance")
     assert cand_inst_strip is not None
     v12builds.strip_v12_body_builds(root, candidate_ab, find_by_name, find_parent)
+    v12bossw.strip_v12_living_boss_wearables(candidate_ab, find_parent)
     v12promo.strip_v12_wave2_promotion_blocks(root, candidate_ab, find_by_name, find_parent)
     v10wave2b.strip_v10_wave2b_blocks(root, candidate_ab, cand_vm_strip, cand_inst_strip, find_parent)
     v8head.strip_v8_blocks(root, candidate_ab, find_by_name, find_parent)
@@ -4847,7 +4849,23 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = False) -> None
             rewrite_anim_tracks=rewrite_anim_tracks,
         )
 
-    # 17. Parametric 1920s Puppet Body Builds (`classic` | `stout` | `lanky`, 0 extra sprites,
+    # 17. Living Shipping Boss & Season 1 Wearables (clockwork_antlers cogs, opera_crown jewel glints,
+    #     aviator_goggles lens sheen, brass_monocle_fob pendulum + ticking watch, gilded_gavel spark;
+    #     0 extra artboards, 0.0000% Reduce Motion!)
+    v12bossw.apply_v12_living_boss_wearables(
+        candidate_ab=candidate_ab,
+        cand_vm_id=cand_vm_id,
+        cand_pose_prop=cand_pose_prop,
+        cand_rm_prop=cand_rm_prop,
+        pose_value_ids=pose_value_ids,
+        ids=ids,
+        find_by_name=find_by_name,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
+
+    # 18. Parametric 1920s Puppet Body Builds (`classic` | `stout` | `lanky`, 0 extra sprites,
     #     always available in shipping & promoted builds, defaulting cleanly to `classic`).
     v12builds.apply_v12_body_builds(
         root=root,

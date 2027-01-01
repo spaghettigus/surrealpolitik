@@ -265,7 +265,7 @@ def apply_v12_body_builds(
             "larm_x": 0.0, "larm_y": 0.0,
             "rleg_x": rx0, "rleg_y": ry0, "lleg_x": lx0, "lleg_y": ly0,
             "leg_sx": 1.00, "leg_sy": 1.00,
-            "loco_y": 0.0, "loco_sx": 1.00,
+            "loco_sx": 1.00, "loco_sy": 1.00,
             "box_x": 0.0, "box_y": 0.0,
         },
         "stout": {
@@ -279,22 +279,22 @@ def apply_v12_body_builds(
             "larm_x": -18.0, "larm_y": 4.0,
             "rleg_x": rx0 + 7.0, "rleg_y": ry0 + 16.9, "lleg_x": lx0 - 7.0, "lleg_y": ly0 + 16.9,
             "leg_sx": 1.18, "leg_sy": 0.935,
-            "loco_y": 12.0, "loco_sx": 1.08,
+            "loco_sx": 1.08, "loco_sy": 0.935,
             "box_x": -18.0, "box_y": 4.0,
         },
         "lanky": {
-            "torso_y": -15.0,
-            "fab_sx": 0.76, "fab_sy": 1.06,
-            "pelvis_y": -15.0, "pelvis_sx": 0.78,
-            "head_y": -6.0, "head_sx": 0.95, "head_sy": 0.97,
-            "neck_y": -6.0, "neck_sx": 0.86, "neck_sy": 1.00,
+            "torso_y": -12.0,
+            "fab_sx": 0.76, "fab_sy": 1.05,
+            "pelvis_y": -12.0, "pelvis_sx": 0.78,
+            "head_y": -4.0, "head_sx": 0.95, "head_sy": 0.97,
+            "neck_y": -5.0, "neck_sx": 0.86, "neck_sy": 1.00,
             "lapel_x": -10.0, "lapel_y": -3.0, "lapel_s": 0.92,
-            "rarm_x": -15.0, "rarm_y": -6.0, "arm_s": 0.92,
-            "larm_x": 13.0, "larm_y": -6.0,
-            "rleg_x": rx0 - 7.0, "rleg_y": ry0 - 15.6, "lleg_x": lx0 + 7.0, "lleg_y": ly0 - 15.6,
-            "leg_sx": 0.84, "leg_sy": 1.06,
-            "loco_y": -8.0, "loco_sx": 0.92,
-            "box_x": 13.0, "box_y": -6.0,
+            "rarm_x": -15.0, "rarm_y": -5.0, "arm_s": 0.92,
+            "larm_x": 13.0, "larm_y": -5.0,
+            "rleg_x": rx0 - 7.0, "rleg_y": ry0 - 12.0, "lleg_x": lx0 + 7.0, "lleg_y": ly0 - 12.0,
+            "leg_sx": 0.84, "leg_sy": 1.046,
+            "loco_sx": 0.94, "loco_sy": 1.046,
+            "box_x": 13.0, "box_y": -5.0,
         },
     }
 
@@ -356,8 +356,8 @@ def apply_v12_body_builds(
         hold(an, w_lleg, 17, sp["leg_sy"])
 
         if w_loco is not None:
-            hold(an, w_loco, 14, sp["loco_y"])
             hold(an, w_loco, 16, sp["loco_sx"])
+            hold(an, w_loco, 17, sp["loco_sy"])
         if w_boxing is not None:
             hold(an, w_boxing, 13, sp["box_x"])
             hold(an, w_boxing, 14, sp["box_y"])

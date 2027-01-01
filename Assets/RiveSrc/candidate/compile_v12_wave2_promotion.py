@@ -255,14 +255,14 @@ NEW_UNHINGED_EMOTES: list[dict] = [
         "stateY": 780,
         "tracks": {
             ("BodyRoot", "x"): [(0, 0.0), (16, -6.0), (26, 8.0), (46, -8.0), (60, 4.0), (72, 0.0)],
-            ("BodyRoot", "y"): [(0, 796.0), (16, 812.0), (26, 786.0), (40, 798.0), (54, 788.0), (72, 796.0)],
-            ("BodyRoot", "scaleX"): [(0, 1.00), (16, 1.10), (26, 0.90), (40, 1.05), (54, 0.94), (72, 1.00)],
-            ("BodyRoot", "scaleY"): [(0, 1.00), (16, 0.90), (26, 1.10), (40, 0.95), (54, 1.06), (72, 1.00)],
+            ("BodyRoot", "y"): [(0, 796.0), (16, 814.0), (26, 796.0), (40, 804.0), (54, 796.0), (72, 796.0)],
+            ("BodyRoot", "scaleX"): [(0, 1.00), (16, 1.10), (26, 0.92), (40, 1.05), (54, 0.95), (72, 1.00)],
+            ("BodyRoot", "scaleY"): [(0, 1.00), (16, 0.90), (26, 1.06), (40, 0.95), (54, 1.04), (72, 1.00)],
             # Anticipation dip -> explosive cork-pop lean back -> exuberant victory bob!
             ("TorsoPivot", "rotation"): [(0, -0.04), (16, -0.18), (26, 0.16), (44, -0.08), (58, 0.12), (72, -0.04)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.04), (20, 0.28), (32, -0.34), (50, 0.22), (64, -0.24), (72, 0.04)],
             ("HeadPivot", "rotation"): [(0, -0.04), (16, -0.14), (26, 0.18), (44, -0.08), (58, 0.12), (72, -0.04)],
-            ("HatPivot", "y"): [(0, -90.0), (16, -88.0), (27, -110.0), (42, -94.0), (56, -104.0), (72, -90.0)],
+            ("HatPivot", "y"): [(0, -90.0), (16, -88.0), (27, -98.0), (42, -92.0), (56, -96.0), (72, -90.0)],
             ("HatPivot", "rotation"): [(0, 0.02), (16, -0.14), (28, 0.30), (46, -0.18), (60, 0.20), (72, 0.02)],
             # Cork-popping skyward right-arm thrust + jubilant toast left arm!
             ("L_Shoulder", "rotation"): [(0, 2.24), (16, 1.98), (26, 3.04), (44, 2.66), (58, 2.98), (72, 2.24)],
@@ -626,8 +626,8 @@ def apply_v12_wave2_promotion(
     hat_layer = find_by_name(sm, "StateMachineLayer", "HatLayer")
     breath_root = find_by_name(candidate_ab, "Node", "BreathRoot")
 
-    hat_rb = _mount_subrig_node(hat_solo, "Hat_ransom_bowler", *w2b["RansomBowlerProto"], face_bind_path, ids, x=-2.0, y=-8.0, w=300, h=300, scale=0.90, flip_x=-1.0)
-    hat_ck = _mount_subrig_node(hat_solo, "Hat_cuckoo_stovepipe", *w2c_hat["CuckooStovepipeProto"], face_bind_path, ids, x=-2.0, y=2.0, w=260, h=260, scale=0.90, flip_x=-1.0)
+    hat_rb = _mount_subrig_node(hat_solo, "Hat_ransom_bowler", *w2b["RansomBowlerProto"], face_bind_path, ids, x=-2.0, y=4.0, w=300, h=300, scale=0.88, flip_x=-1.0)
+    hat_ck = _mount_subrig_node(hat_solo, "Hat_cuckoo_stovepipe", *w2c_hat["CuckooStovepipeProto"], face_bind_path, ids, x=-2.0, y=12.0, w=260, h=260, scale=0.88, flip_x=-1.0)
     hat_mc = ET.SubElement(hat_solo, "Node", {"name": "Hat_marionette_crossbar", "id": ids.next()})
     cross_nd = _mount_subrig_node(
         breath_root, "W2C_CrossbarMount", *w2c_hat["MarionetteCrossbarProto"], face_bind_path, ids,

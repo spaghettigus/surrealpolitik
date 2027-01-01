@@ -80,181 +80,184 @@ public struct HTTPPassDataFetcher: PassDataFetching {
   }
 }
 
-/// Deterministic in-memory pass store for SwiftUI previews, offline mode, and unit tests.
-public actor InMemoryPassDataFetcher: PassDataFetching {
-  private var status: ClientPassStatus
+#if DEBUG
+  /// Deterministic in-memory pass store for SwiftUI previews, offline mode, and unit tests.
+  public actor InMemoryPassDataFetcher: PassDataFetching {
+    private var status: ClientPassStatus
 
-  public init(status: ClientPassStatus = ClientPassStatus()) {
-    self.status = status
-  }
+    public init(status: ClientPassStatus = ClientPassStatus()) {
+      self.status = status
+    }
 
-  public func setStatus(_ newStatus: ClientPassStatus) {
-    status = newStatus
-  }
+    public func setStatus(_ newStatus: ClientPassStatus) {
+      status = newStatus
+    }
 
-  public func fetchPassStatus() async throws(ClientHTTPError) -> ClientPassStatus {
-    status
-  }
+    public func fetchPassStatus() async throws(ClientHTTPError) -> ClientPassStatus {
+      status
+    }
 
-  public func setActivePass(seasonId: String) async throws(ClientHTTPError) -> ClientPassStatus {
-    let ownsTarget = status.entitlements[seasonId]?.ownsPass == true
-    guard seasonId == status.activeSeasonId || ownsTarget else {
-      throw .server(
-        statusCode: 403,
-        code: .passNotOwned,
-        retryAfter: nil,
-        message: "You can only switch to a past Content Pass you own."
+    public func setActivePass(seasonId: String) async throws(ClientHTTPError) -> ClientPassStatus {
+      let ownsTarget = status.entitlements[seasonId]?.ownsPass == true
+      guard seasonId == status.activeSeasonId || ownsTarget else {
+        throw .server(
+          statusCode: 403,
+          code: .passNotOwned,
+          retryAfter: nil,
+          message: "You can only switch to a past Content Pass you own."
+        )
+      }
+      status = ClientPassStatus(
+        activeSeasonId: status.activeSeasonId,
+        selectedActivePassId: seasonId,
+        purchasesEnabled: status.purchasesEnabled,
+        entitlements: status.entitlements,
+        itemMastery: status.itemMastery
       )
+      return status
     }
-    status = ClientPassStatus(
-      activeSeasonId: status.activeSeasonId,
-      selectedActivePassId: seasonId,
-      purchasesEnabled: status.purchasesEnabled,
-      entitlements: status.entitlements,
-      itemMastery: status.itemMastery
-    )
-    return status
-  }
 
-  public func claimPassRewards(
-    seasonId: String,
-    track: PassTrackKind?,
-    level: Int?,
-    claimAll: Bool
-  ) async throws(ClientHTTPError) -> ClientPassStatus {
-    guard let season = PassCatalog.season(id: seasonId) else {
-      throw .server(
-        statusCode: 400, code: .invalidPassSeason, retryAfter: nil,
-        message: "Unknown Content Pass season.")
-    }
-    var entitlements = status.entitlements
-    var ent = entitlements[seasonId] ?? PassEntitlement(seasonId: seasonId)
-    if claimAll {
-      for pair in PassProgressEngine.claimableRewards(for: ent, in: season) {
-        switch pair.track {
-        case .free: ent.claimedFreeLevels.insert(pair.level)
-        case .paid: ent.claimedPaidLevels.insert(pair.level)
+    public func claimPassRewards(
+      seasonId: String,
+      track: PassTrackKind?,
+      level: Int?,
+      claimAll: Bool
+    ) async throws(ClientHTTPError) -> ClientPassStatus {
+      guard let season = PassCatalog.season(id: seasonId) else {
+        throw .server(
+          statusCode: 400, code: .invalidPassSeason, retryAfter: nil,
+          message: "Unknown Content Pass season.")
+      }
+      var entitlements = status.entitlements
+      var ent = entitlements[seasonId] ?? PassEntitlement(seasonId: seasonId)
+      if claimAll {
+        for pair in PassProgressEngine.claimableRewards(for: ent, in: season) {
+          switch pair.track {
+          case .free: ent.claimedFreeLevels.insert(pair.level)
+          case .paid: ent.claimedPaidLevels.insert(pair.level)
+          }
         }
-      }
-    } else {
-      guard let track, let level, level >= 1, level <= season.maxLevel else {
-        throw .server(
-          statusCode: 409, code: .passClaimNotEligible, retryAfter: nil,
-          message: "This stage reward is not currently eligible to claim.")
-      }
-      if track == .paid && !ent.ownsPass {
-        throw .server(
-          statusCode: 403, code: .passNotOwned, retryAfter: nil,
-          message: "Own the Election Pass to claim Paid Track rewards.")
-      }
-      let alreadyOwned =
-        (track == .free && ent.claimedFreeLevels.contains(level))
-        || (track == .paid && ent.ownsPass && ent.claimedPaidLevels.contains(level))
-        || (ent.ownsPass && ent.ownsCompletion)
-      if !alreadyOwned {
-        guard PassProgressEngine.canClaim(track: track, level: level, entitlement: ent, in: season)
-        else {
+      } else {
+        guard let track, let level, level >= 1, level <= season.maxLevel else {
           throw .server(
             statusCode: 409, code: .passClaimNotEligible, retryAfter: nil,
             message: "This stage reward is not currently eligible to claim.")
         }
-        switch track {
-        case .free: ent.claimedFreeLevels.insert(level)
-        case .paid: ent.claimedPaidLevels.insert(level)
+        if track == .paid && !ent.ownsPass {
+          throw .server(
+            statusCode: 403, code: .passNotOwned, retryAfter: nil,
+            message: "Own the Election Pass to claim Paid Track rewards.")
+        }
+        let alreadyOwned =
+          (track == .free && ent.claimedFreeLevels.contains(level))
+          || (track == .paid && ent.ownsPass && ent.claimedPaidLevels.contains(level))
+          || (ent.ownsPass && ent.ownsCompletion)
+        if !alreadyOwned {
+          guard
+            PassProgressEngine.canClaim(track: track, level: level, entitlement: ent, in: season)
+          else {
+            throw .server(
+              statusCode: 409, code: .passClaimNotEligible, retryAfter: nil,
+              message: "This stage reward is not currently eligible to claim.")
+          }
+          switch track {
+          case .free: ent.claimedFreeLevels.insert(level)
+          case .paid: ent.claimedPaidLevels.insert(level)
+          }
         }
       }
+      entitlements[seasonId] = ent
+      status = ClientPassStatus(
+        activeSeasonId: status.activeSeasonId,
+        selectedActivePassId: status.selectedActivePassId,
+        purchasesEnabled: status.purchasesEnabled,
+        entitlements: entitlements,
+        itemMastery: status.itemMastery
+      )
+      return status
     }
-    entitlements[seasonId] = ent
-    status = ClientPassStatus(
-      activeSeasonId: status.activeSeasonId,
-      selectedActivePassId: status.selectedActivePassId,
-      purchasesEnabled: status.purchasesEnabled,
-      entitlements: entitlements,
-      itemMastery: status.itemMastery
-    )
-    return status
-  }
 
-  public func verifyPurchase(
-    signedTransactionInfo: String
-  ) async throws(ClientHTTPError) -> ClientPassStatus {
-    guard status.purchasesEnabled else {
-      throw .server(
-        statusCode: 403,
-        code: .purchasesDisabled,
-        retryAfter: nil,
-        message: "Content Pass purchases are not enabled yet."
-      )
-    }
-    if signedTransactionInfo.contains("revoked") {
-      throw .server(
-        statusCode: 409,
-        code: .purchaseRevoked,
-        retryAfter: nil,
-        message: "This App Store purchase has been refunded or revoked."
-      )
-    }
-    if signedTransactionInfo.contains("other-account") {
-      throw .server(
-        statusCode: 409,
-        code: .purchaseBoundToAnotherAccount,
-        retryAfter: nil,
-        message: "This App Store purchase is already linked to another account."
-      )
-    }
-    let seasonId = PassCatalog.season1Id
-    var entitlements = status.entitlements
-    let existing = entitlements[seasonId] ?? PassEntitlement(seasonId: seasonId)
-    if signedTransactionInfo.contains("complete") {
-      guard existing.ownsPass else {
+    public func verifyPurchase(
+      signedTransactionInfo: String
+    ) async throws(ClientHTTPError) -> ClientPassStatus {
+      guard status.purchasesEnabled else {
         throw .server(
-          statusCode: 409,
-          code: .passNotOwned,
+          statusCode: 403,
+          code: .purchasesDisabled,
           retryAfter: nil,
-          message: "Purchase the Election Pass before buying Pass Completion."
+          message: "Content Pass purchases are not enabled yet."
         )
       }
-      entitlements[seasonId] = PassEntitlement(
-        seasonId: seasonId,
-        ownsPass: true,
-        ownsCompletion: true,
-        earnedPoints: existing.earnedPoints,
-        claimedFreeLevels: existing.claimedFreeLevels,
-        claimedPaidLevels: existing.claimedPaidLevels,
-        offerState: existing.offerState,
-        specialOfferEndsAt: existing.specialOfferEndsAt,
-        dailyBonusClaimedToday: existing.dailyBonusClaimedToday
+      if signedTransactionInfo.contains("revoked") {
+        throw .server(
+          statusCode: 409,
+          code: .purchaseRevoked,
+          retryAfter: nil,
+          message: "This App Store purchase has been refunded or revoked."
+        )
+      }
+      if signedTransactionInfo.contains("other-account") {
+        throw .server(
+          statusCode: 409,
+          code: .purchaseBoundToAnotherAccount,
+          retryAfter: nil,
+          message: "This App Store purchase is already linked to another account."
+        )
+      }
+      let seasonId = PassCatalog.season1Id
+      var entitlements = status.entitlements
+      let existing = entitlements[seasonId] ?? PassEntitlement(seasonId: seasonId)
+      if signedTransactionInfo.contains("complete") {
+        guard existing.ownsPass else {
+          throw .server(
+            statusCode: 409,
+            code: .passNotOwned,
+            retryAfter: nil,
+            message: "Purchase the Election Pass before buying Pass Completion."
+          )
+        }
+        entitlements[seasonId] = PassEntitlement(
+          seasonId: seasonId,
+          ownsPass: true,
+          ownsCompletion: true,
+          earnedPoints: existing.earnedPoints,
+          claimedFreeLevels: existing.claimedFreeLevels,
+          claimedPaidLevels: existing.claimedPaidLevels,
+          offerState: existing.offerState,
+          specialOfferEndsAt: existing.specialOfferEndsAt,
+          dailyBonusClaimedToday: existing.dailyBonusClaimedToday
+        )
+      } else if signedTransactionInfo.contains("pass") {
+        entitlements[seasonId] = PassEntitlement(
+          seasonId: seasonId,
+          ownsPass: true,
+          ownsCompletion: existing.ownsCompletion,
+          earnedPoints: existing.earnedPoints,
+          claimedFreeLevels: existing.claimedFreeLevels,
+          claimedPaidLevels: existing.claimedPaidLevels,
+          offerState: existing.offerState,
+          specialOfferEndsAt: existing.specialOfferEndsAt,
+          dailyBonusClaimedToday: existing.dailyBonusClaimedToday
+        )
+      } else {
+        throw .server(
+          statusCode: 400,
+          code: .invalidPurchaseReceipt,
+          retryAfter: nil,
+          message: "Could not verify purchase receipt."
+        )
+      }
+      status = ClientPassStatus(
+        activeSeasonId: status.activeSeasonId,
+        selectedActivePassId: status.selectedActivePassId,
+        purchasesEnabled: status.purchasesEnabled,
+        entitlements: entitlements,
+        itemMastery: status.itemMastery
       )
-    } else if signedTransactionInfo.contains("pass") {
-      entitlements[seasonId] = PassEntitlement(
-        seasonId: seasonId,
-        ownsPass: true,
-        ownsCompletion: existing.ownsCompletion,
-        earnedPoints: existing.earnedPoints,
-        claimedFreeLevels: existing.claimedFreeLevels,
-        claimedPaidLevels: existing.claimedPaidLevels,
-        offerState: existing.offerState,
-        specialOfferEndsAt: existing.specialOfferEndsAt,
-        dailyBonusClaimedToday: existing.dailyBonusClaimedToday
-      )
-    } else {
-      throw .server(
-        statusCode: 400,
-        code: .invalidPurchaseReceipt,
-        retryAfter: nil,
-        message: "Could not verify purchase receipt."
-      )
+      return status
     }
-    status = ClientPassStatus(
-      activeSeasonId: status.activeSeasonId,
-      selectedActivePassId: status.selectedActivePassId,
-      purchasesEnabled: status.purchasesEnabled,
-      entitlements: entitlements,
-      itemMastery: status.itemMastery
-    )
-    return status
   }
-}
+#endif
 
 /// `@MainActor @Observable` view model for the Election Pass Hub & non-expiring Pass Library.
 @MainActor
@@ -292,6 +295,8 @@ public final class PassViewModel {
   /// or StoreKit transaction settlement can never strand `isClaiming = true`.
   private var claimGeneration: UInt64 = 0
   private var isDrainingUnfinished: Bool = false
+  private var hasCompletedInitialRefresh: Bool = false
+  private var pendingStoreUpdatesBeforeRefresh: [VerifiedStoreEntitlement] = []
 
   private static func defaultPurchaseService() -> any PurchaseServing {
     #if DEBUG
@@ -302,7 +307,7 @@ public final class PassViewModel {
   }
 
   public init(
-    fetcher: any PassDataFetching = InMemoryPassDataFetcher(),
+    fetcher: any PassDataFetching,
     purchaseService: (any PurchaseServing)? = nil,
     initialStatus: ClientPassStatus = ClientPassStatus()
   ) {
@@ -406,6 +411,8 @@ public final class PassViewModel {
     isPurchasing = false
     isRestoring = false
     isShowingPurchaseSheet = false
+    hasCompletedInitialRefresh = false
+    pendingStoreUpdatesBeforeRefresh.removeAll()
     purchaseNotice = nil
     purchaseNoticeStyle = .info
     lastClaimedToast = nil
@@ -483,8 +490,13 @@ public final class PassViewModel {
     )
   }
 
-  public func restorePurchases() async {
+  public func restorePurchases(isSignedIn: Bool = true) async {
     guard !isPurchasing, !isRestoring else { return }
+    guard isSignedIn else {
+      errorMessage = "Sign in with Apple first to restore purchases."
+      purchaseNotice = nil
+      return
+    }
     let sessionGen = sessionGeneration
     isRestoring = true
     errorMessage = nil
@@ -518,6 +530,9 @@ public final class PassViewModel {
         verifiedCount += 1
       case .revoked(let message), .boundToAnotherAccount(let message), .transientError(let message):
         itemErrors.append(message)
+      case .missingSession(let message):
+        errorMessage = message
+        return
       case .unauthorized, .staleSession:
         return
       }
@@ -578,7 +593,8 @@ public final class PassViewModel {
       case .verified:
         purchaseNoticeStyle = .success
         purchaseNotice = successNotice
-      case .revoked(let message), .boundToAnotherAccount(let message), .transientError(let message):
+      case .revoked(let message), .boundToAnotherAccount(let message), .transientError(let message),
+        .missingSession(let message):
         errorMessage = message
       case .unauthorized, .staleSession:
         break
@@ -597,6 +613,7 @@ public final class PassViewModel {
     case revoked(String)
     case boundToAnotherAccount(String)
     case transientError(String)
+    case missingSession(String)
     case unauthorized
     case staleSession
   }
@@ -620,6 +637,9 @@ public final class PassViewModel {
       applyStatus(updated)
       await entitlement.finish()
       return .verified
+    } catch .missingSessionToken {
+      guard sessionGeneration == sessionGen else { return .staleSession }
+      return .missingSession("Sign in with Apple first to restore purchases.")
     } catch let error where Self.isUnauthorized(error) {
       guard sessionGeneration == sessionGen else { return .staleSession }
       resetOnSignOut()
@@ -648,13 +668,23 @@ public final class PassViewModel {
 
   private func handleStoreTransactionUpdate(_ entitlement: VerifiedStoreEntitlement) async {
     let sessionGen = sessionGeneration
-    guard !isPurchasing, !isRestoring, status.purchasesEnabled else { return }
+    guard !isPurchasing, !isRestoring else { return }
+    if !status.purchasesEnabled {
+      if !hasCompletedInitialRefresh {
+        if !pendingStoreUpdatesBeforeRefresh.contains(where: {
+          $0.signedJWS == entitlement.signedJWS
+        }) {
+          pendingStoreUpdatesBeforeRefresh.append(entitlement)
+        }
+      }
+      return
+    }
     let settlement = await verifyAndSettle(entitlement, sessionGen: sessionGen)
     guard sessionGeneration == sessionGen else { return }
     switch settlement {
     case .boundToAnotherAccount(let message), .revoked(let message):
       errorMessage = message
-    case .verified, .transientError, .unauthorized, .staleSession:
+    case .verified, .transientError, .missingSession, .unauthorized, .staleSession:
       break
     }
   }
@@ -683,7 +713,7 @@ public final class PassViewModel {
       switch result {
       case .boundToAnotherAccount(let message), .revoked(let message):
         errorMessage = message
-      case .unauthorized, .staleSession:
+      case .unauthorized, .missingSession, .staleSession:
         return
       case .verified, .transientError:
         break
@@ -711,8 +741,25 @@ public final class PassViewModel {
         return
       }
       applyStatus(fresh)
+      hasCompletedInitialRefresh = true
       if fresh.purchasesEnabled {
+        let queued = pendingStoreUpdatesBeforeRefresh
+        pendingStoreUpdatesBeforeRefresh.removeAll()
+        for item in queued {
+          guard !isPurchasing, !isRestoring, sessionGeneration == sessionGen else { break }
+          let result = await verifyAndSettle(item, sessionGen: sessionGen)
+          switch result {
+          case .boundToAnotherAccount(let message), .revoked(let message):
+            errorMessage = message
+          case .unauthorized, .missingSession, .staleSession:
+            return
+          case .verified, .transientError:
+            break
+          }
+        }
         await drainUnfinishedTransactions(sessionGen: sessionGen)
+      } else {
+        pendingStoreUpdatesBeforeRefresh.removeAll()
       }
     } catch .missingSessionToken {
       guard sessionGeneration == sessionGen, refreshGeneration == refreshGen else { return }

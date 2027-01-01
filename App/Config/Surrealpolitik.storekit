@@ -20,12 +20,12 @@
       "internalID" : "20270101",
       "localizations" : [
         {
-          "description" : "Opening Night gear, 2x speed, all 11 levels.",
-          "displayName" : "Election Pass: Grand Opera",
+          "description" : "Opening Night gear, 2x EXP, and all 20 Paid stages.",
+          "displayName" : "Election Pass: Midnight Grand Opera",
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.surrealdente.surrealpolitik.pass.2027_s1",
+      "productID" : "com.surrealdente.surrealpolitik.pass.2027s1",
       "referenceName" : "Election Pass 2027 S1",
       "type" : "NonConsumable"
     },
@@ -35,12 +35,12 @@
       "internalID" : "20270102",
       "localizations" : [
         {
-          "description" : "Instantly unlocks all 11 Season 1 levels.",
+          "description" : "Instantly unlocks all 20 Season 1 stages.",
           "displayName" : "Season 1 Pass Completion",
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.surrealdente.surrealpolitik.pass.2027_s1.complete",
+      "productID" : "com.surrealdente.surrealpolitik.pass.2027s1.complete",
       "referenceName" : "Election Pass 2027 S1 Completion",
       "type" : "NonConsumable"
     }

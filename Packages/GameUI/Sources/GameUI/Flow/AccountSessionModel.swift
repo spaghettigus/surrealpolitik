@@ -346,7 +346,6 @@ public final class AccountSessionModel {
   private nonisolated static let allowedUniversalLinkHosts: Set<String> = [
     "api.surrealpolitik.surrealdente.com",
     "surrealpolitik.surrealdente.com",
-    "surrealdente.com",
   ]
 
   /// Opens League when signed in, or prompts Sign in with Apple with an inline notice when signed out.
@@ -1283,6 +1282,41 @@ public final class AccountSessionModel {
           notice: "Your session expired. Sign in again to manage your account."
         )
         return
+      }
+      switch error {
+      case .server(let statusCode, _, _, let serverMessage):
+        activeModal = .deleteConfirm
+        let cleanedMessage =
+          serverMessage?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+          ? serverMessage : nil
+        if statusCode == 409 {
+          modalErrorMessage =
+            cleanedMessage
+            ?? "Finish or forfeit your active online debate before deleting your account."
+        } else if statusCode == 503 {
+          modalErrorMessage =
+            cleanedMessage
+            ?? "Server is restarting for an update. Please try again in a moment."
+        } else {
+          modalErrorMessage =
+            cleanedMessage
+            ?? "Couldn't delete your account right now. Please try again."
+        }
+        return
+      case .unexpectedStatus(let statusCode, _):
+        activeModal = .deleteConfirm
+        if statusCode == 409 {
+          modalErrorMessage =
+            "Finish or forfeit your active online debate before deleting your account."
+        } else if statusCode == 503 {
+          modalErrorMessage =
+            "Server is restarting for an update. Please try again in a moment."
+        } else {
+          modalErrorMessage = "Couldn't delete your account right now. Please try again."
+        }
+        return
+      default:
+        break
       }
       // Failure keeps Keychain intact and returns to confirmation with explicit error.
       activeModal = .deleteConfirm

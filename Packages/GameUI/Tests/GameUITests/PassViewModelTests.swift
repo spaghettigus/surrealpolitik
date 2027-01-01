@@ -1035,4 +1035,134 @@ struct PassViewModelTests {
     #expect(slowVM.isClaiming == false)
     #expect(slowVM.entitlement(for: PassCatalog.season1Id).claimedFreeLevels == [1])
   }
+
+  @Test(
+    "Signed-out restore prompts Sign in with Apple, pre-refresh Transaction.updates buffer until refresh, and Surrealpolitik.storekit matches PassCatalog"
+  )
+  func signedOutRestorePreRefreshBufferAndStoreKitConfigParity() async throws {
+    // 1. Signed-out Restore via explicit flag surfaces clear Sign in with Apple prompt without syncing StoreKit
+    let initial = ClientPassStatus(purchasesEnabled: true)
+    let signedOutStore = InMemoryPurchaseService()
+    let signedOutVM = PassViewModel(
+      fetcher: InMemoryPassDataFetcher(status: initial),
+      purchaseService: signedOutStore,
+      initialStatus: initial
+    )
+    await signedOutVM.restorePurchases(isSignedIn: false)
+    #expect(signedOutVM.errorMessage == "Sign in with Apple first to restore purchases.")
+    #expect(await signedOutStore.syncCallCount == 0)
+
+    // 2. Signed-out Restore when fetcher throws .missingSessionToken also surfaces clear prompt and never calls finish()
+    actor MissingSessionPassFetcher: PassDataFetching {
+      func fetchPassStatus() async throws(ClientHTTPError) -> ClientPassStatus {
+        throw .missingSessionToken
+      }
+      func setActivePass(seasonId: String) async throws(ClientHTTPError) -> ClientPassStatus {
+        throw .missingSessionToken
+      }
+      func claimPassRewards(
+        seasonId: String, track: PassTrackKind?, level: Int?, claimAll: Bool
+      ) async throws(ClientHTTPError) -> ClientPassStatus {
+        throw .missingSessionToken
+      }
+      func verifyPurchase(
+        signedTransactionInfo: String
+      ) async throws(ClientHTTPError) -> ClientPassStatus {
+        throw .missingSessionToken
+      }
+    }
+    let missingSessionStore = InMemoryPurchaseService()
+    await missingSessionStore.setRestoredProducts([
+      (PassCatalog.season1.passProductId, "stub-pass-jws")
+    ])
+    let missingSessionVM = PassViewModel(
+      fetcher: MissingSessionPassFetcher(),
+      purchaseService: missingSessionStore,
+      initialStatus: initial
+    )
+    await missingSessionVM.restorePurchases()
+    #expect(missingSessionVM.errorMessage == "Sign in with Apple first to restore purchases.")
+    #expect(await missingSessionStore.finishedProductIds.isEmpty)
+
+    // 3. Pre-refresh Transaction.updates event that is NOT in unfinishedEntitlements (e.g. StoreKit 2
+    //    revocation / finished update) is buffered until initial refresh() confirms purchasesEnabled == true!
+    actor UpdatesOnlyPurchaseService: PurchaseServing {
+      private var handler: (@Sendable (VerifiedStoreEntitlement) async -> Void)?
+      private(set) var finishedCount = 0
+
+      func loadProducts(productIds: [String]) async -> [StoreProductInfo] { [] }
+      func purchase(productId: String, appAccountToken: UUID?) async throws
+        -> StorePurchaseOutcome
+      {
+        .userCancelled
+      }
+      func restoreEntitlements() async throws -> [VerifiedStoreEntitlement] { [] }
+      func unfinishedEntitlements() async -> [VerifiedStoreEntitlement] { [] }
+      func startTransactionUpdates(
+        handler: @escaping @Sendable (VerifiedStoreEntitlement) async -> Void
+      ) async {
+        self.handler = handler
+      }
+      func stopTransactionUpdates() async { self.handler = nil }
+      func emitUpdate(productId: String, signedJWS: String) async {
+        guard let handler else { return }
+        await handler(
+          VerifiedStoreEntitlement(
+            productId: productId,
+            signedJWS: signedJWS,
+            finish: { [weak self] in await self?.incrementFinished() }
+          )
+        )
+      }
+      private func incrementFinished() { finishedCount += 1 }
+    }
+
+    let updatesOnlyStore = UpdatesOnlyPurchaseService()
+    let bufferedFetcher = InMemoryPassDataFetcher(status: initial)
+    let bufferedVM = PassViewModel(
+      fetcher: bufferedFetcher,
+      purchaseService: updatesOnlyStore,
+      initialStatus: ClientPassStatus(purchasesEnabled: false)
+    )
+    await bufferedVM.startStoreUpdateListener()
+    await updatesOnlyStore.emitUpdate(
+      productId: PassCatalog.season1.passProductId, signedJWS: "stub-pass-jws")
+    #expect(bufferedVM.entitlement(for: PassCatalog.season1Id).ownsPass == false)
+    #expect(await updatesOnlyStore.finishedCount == 0)
+
+    await bufferedVM.refresh()
+    #expect(bufferedVM.entitlement(for: PassCatalog.season1Id).ownsPass == true)
+    #expect(await updatesOnlyStore.finishedCount == 1)
+
+    // 4. Local StoreKit configuration product IDs match PassCatalog.season1 verbatim (no drift)
+    struct StoreKitDocument: Decodable {
+      struct Product: Decodable {
+        struct Localization: Decodable {
+          let description: String
+        }
+        let productID: String
+        let localizations: [Localization]
+      }
+      let products: [Product]
+    }
+    let testFileURL = URL(fileURLWithPath: #filePath)
+    let repoRoot =
+      testFileURL
+      .deletingLastPathComponent()  // GameUITests
+      .deletingLastPathComponent()  // Tests
+      .deletingLastPathComponent()  // GameUI
+      .deletingLastPathComponent()  // Packages
+      .deletingLastPathComponent()  // game root
+    let storeKitURL = repoRoot.appendingPathComponent("App/Config/Surrealpolitik.storekit")
+    let rawData = try Data(contentsOf: storeKitURL)
+    let doc = try JSONDecoder().decode(StoreKitDocument.self, from: rawData)
+    let ids = Set(doc.products.map(\.productID))
+    #expect(ids.contains(PassCatalog.season1.passProductId))
+    #expect(ids.contains(PassCatalog.season1.completionProductId))
+    for product in doc.products {
+      for loc in product.localizations {
+        #expect(!loc.description.contains("11 levels"))
+      }
+    }
+  }
 }

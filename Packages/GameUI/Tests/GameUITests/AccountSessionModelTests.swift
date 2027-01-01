@@ -227,13 +227,13 @@ struct AccountSessionModelTests {
     await model.refreshSessionOnForeground()
     #expect(model.isSignedIn == true)
 
-    // Failure keeps Keychain intact and shows exact retry notice
+    // HTTP 500 failure keeps Keychain intact and shows exact server-retry notice (not offline copy)
     await model.deleteAccount()
     #expect(model.isSignedIn == true)
     #expect(model.activeModal == .deleteConfirm)
     #expect(
       model.modalErrorMessage
-        == "Couldn't delete your account. Check your connection and try again."
+        == "Couldn't delete your account right now. Please try again."
     )
     #expect(await tokenStore.loadToken() == "tok-live")
 
@@ -541,9 +541,13 @@ struct AccountSessionModelTests {
     #expect(model.consumePrefilledFriendChallengeCode() == "K7M9PX")
     #expect(model.consumePrefilledFriendChallengeCode() == nil)
 
-    // Accepts surrealdente.com/surrealpolitik/c/<code> as well.
+    // Accepts surrealpolitik.surrealdente.com/c/<code> (matches Surrealpolitik.entitlements),
+    // and rejects surrealdente.com which is not in Associated Domains.
     #expect(
       model.handleIncomingURL(URL(string: "https://surrealdente.com/surrealpolitik/c/B4C6D8")!)
+        == false)
+    #expect(
+      model.handleIncomingURL(URL(string: "https://surrealpolitik.surrealdente.com/c/B4C6D8")!)
         == true)
     #expect(model.prefilledFriendChallengeCode == "B4C6D8")
 
@@ -621,6 +625,82 @@ struct AccountSessionModelTests {
     )
     #expect(model.isAccountSuspended == false)
     #expect(model.activeModal == .deleteReceipt)
+  }
+
+  @Test("deleteAccount maps HTTP 409 active debate and HTTP 503 restarting to specific copy")
+  func deleteAccountSurfacesConflictAndUnavailableMessages() async throws {
+    let baseURL = URL(string: "https://api.example.com")!
+    let tokenStore = InMemoryTokenStore(initialToken: "tok-del")
+    let appleStore = InMemoryTokenStore(initialToken: "apple-del")
+    let statusBox = StatusCodeBox(statusCode: 409)
+    let transport = ClosureHTTPTransport { req in
+      if req.url?.path == "/v1/account" && req.httpMethod == "GET" {
+        let body = """
+          {"userId":"00000000-0000-0000-0000-000000000091","username":"Ada","currentSeasonElo":1250,"lifetimeBestElo":1250,"consentVersion":3,"requiredConsentVersion":3,"badges":[]}
+          """
+        return HTTPResponse(statusCode: 200, body: Data(body.utf8))
+      }
+      if req.url?.path == "/v1/account" && req.httpMethod == "DELETE" {
+        let code = statusBox.value
+        let body =
+          code == 409
+          ? Data(#"{"code":"activeMatch"}"#.utf8)
+          : Data()
+        return HTTPResponse(statusCode: code, body: body)
+      }
+      return HTTPResponse(statusCode: 404, body: Data())
+    }
+
+    let client = AccountHTTPClient(baseURL: baseURL, transport: transport, tokenStore: tokenStore)
+    let model = AccountSessionModel(
+      accountClient: client,
+      tokenStore: tokenStore,
+      appleUserIDStore: appleStore,
+      credentialChecker: StubCredentialChecker(state: .authorized)
+    )
+    await model.refreshSessionOnForeground()
+    #expect(model.isSignedIn == true)
+
+    await model.deleteAccount()
+    #expect(model.modalErrorMessage?.contains("active online debate") == true)
+
+    statusBox.value = 503
+    await model.deleteAccount()
+    #expect(model.modalErrorMessage?.contains("restarting") == true)
+  }
+}
+
+private actor ClosureHTTPTransport: HTTPTransport {
+  private let handler: @Sendable (URLRequest) async throws -> HTTPResponse
+
+  init(_ handler: @escaping @Sendable (URLRequest) async throws -> HTTPResponse) {
+    self.handler = handler
+  }
+
+  func send(_ request: URLRequest) async throws -> HTTPResponse {
+    try await handler(request)
+  }
+}
+
+private nonisolated final class StatusCodeBox: @unchecked Sendable {
+  private let lock = NSLock()
+  private var _value: Int
+
+  init(statusCode: Int) {
+    self._value = statusCode
+  }
+
+  var value: Int {
+    get {
+      lock.lock()
+      defer { lock.unlock() }
+      return _value
+    }
+    set {
+      lock.lock()
+      defer { lock.unlock() }
+      _value = newValue
+    }
   }
 }
 

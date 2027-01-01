@@ -19,6 +19,15 @@ public struct PassFeatureConfig: Sendable {
     return PassFeatureConfig(purchasesEnabled: enabled)
   }
 
+  public static func allowSandboxFromEnvironment() -> Bool {
+    if let rawSandbox = Environment.get("SURREALPOLITIK_ALLOW_SANDBOX_IAP")?.trimmingCharacters(
+      in: .whitespacesAndNewlines
+    ).lowercased() {
+      return rawSandbox == "1" || rawSandbox == "true" || rawSandbox == "yes"
+    }
+    return true
+  }
+
   /// Builds the production Apple JWS verifier from environment variables.
   /// - Fails closed in `--env production` when `purchasesEnabled == true` and root CAs are missing.
   /// - `SURREALPOLITIK_ALLOW_SANDBOX_IAP` defaults to `true` (required for Apple App Review, which
@@ -30,14 +39,7 @@ public struct PassFeatureConfig: Sendable {
   ) throws -> any AppStoreJWSVerifying {
     let bundleId =
       Environment.get("SURREALPOLITIK_APPLE_BUNDLE_ID") ?? "com.surrealdente.surrealpolitik"
-    let allowSandbox: Bool
-    if let rawSandbox = Environment.get("SURREALPOLITIK_ALLOW_SANDBOX_IAP")?.trimmingCharacters(
-      in: .whitespacesAndNewlines
-    ).lowercased() {
-      allowSandbox = rawSandbox == "1" || rawSandbox == "true" || rawSandbox == "yes"
-    } else {
-      allowSandbox = true
-    }
+    let allowSandbox = allowSandboxFromEnvironment()
 
     if let rawPEMs = Environment.get("SURREALPOLITIK_APPLE_ROOT_CA_PEMS") {
       let pems = X5CAppStoreJWSVerifier.splitPEMCertificates(rawPEMs)

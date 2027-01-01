@@ -337,13 +337,12 @@ public nonisolated struct MatchLaunchConfiguration: Equatable, Sendable {
     var index = 0
     while index < arguments.count {
       let arg = arguments[index]
-      if arg == "--surrealpolitik-seed", index + 1 < arguments.count {
-        seed = UInt64(arguments[index + 1])
-        index += 2
-        continue
-      }
       #if DEBUG
-        if arg == "--surrealpolitik-stage", index + 1 < arguments.count {
+        if arg == "--surrealpolitik-seed", index + 1 < arguments.count {
+          seed = UInt64(arguments[index + 1])
+          index += 2
+          continue
+        } else if arg == "--surrealpolitik-stage", index + 1 < arguments.count {
           stage = arguments[index + 1]
           index += 2
           continue

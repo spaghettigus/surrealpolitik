@@ -70,6 +70,11 @@ public struct SignInSheet: View {
               .foregroundStyle(theme.palette.inkSecondary)
               .fixedSize(horizontal: false, vertical: true)
 
+              Link("Contact Support", destination: AccountSessionModel.supportURL)
+                .font(theme.typography.caption.weight(.semibold))
+                .foregroundStyle(theme.palette.youGoldDeep)
+                .accessibilityIdentifier("signin.supportLink")
+
               if isConfirmingSuspendedDelete {
                 SignInWithAppleButton(.continue) { request in
                   request.requestedScopes = []

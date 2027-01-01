@@ -14,6 +14,7 @@ public struct PostgresMatchStore: MatchStore {
   private let reportsDatabase: @Sendable () -> any Database
   let shareBaseURL: String
   private let subjectHMAC: (@Sendable (String) -> Data)?
+  private let allowSandboxReceipts: Bool
 
   /// `database` is asked for on every operation: pass `{ app.db(.psql) }`. One `Database` value is
   /// bound to one event loop and its pool, so holding on to it would queue every match behind one
@@ -22,12 +23,14 @@ public struct PostgresMatchStore: MatchStore {
     database: @escaping @Sendable () -> any Database,
     reportsDatabase: (@Sendable () -> any Database)? = nil,
     shareBaseURL: String = ServerPublicConfig.fromEnvironment().shareBaseURL,
-    subjectHMAC: (@Sendable (String) -> Data)? = nil
+    subjectHMAC: (@Sendable (String) -> Data)? = nil,
+    allowSandboxReceipts: Bool = PassFeatureConfig.allowSandboxFromEnvironment()
   ) {
     self.database = database
     self.reportsDatabase = reportsDatabase ?? database
     self.shareBaseURL = ServerPublicConfig(shareBaseURL: shareBaseURL).shareBaseURL
     self.subjectHMAC = subjectHMAC
+    self.allowSandboxReceipts = allowSandboxReceipts
   }
 
   // MARK: - W0
@@ -2944,36 +2947,15 @@ public struct PostgresMatchStore: MatchStore {
 
       let targetSeasonId: String
       let ownsPass: Bool
-      if let selectedSeason {
-        let selectedPassRow = try await sql.raw(
-          """
-          SELECT owns_pass FROM user_passes
-          WHERE user_id = \(bind: userId) AND season_id = \(bind: selectedSeason)
-          """
-        ).first()
-        let ownsSelected = try selectedPassRow?.decode(column: "owns_pass", as: Bool.self) ?? false
-        if ownsSelected {
-          targetSeasonId = selectedSeason
-          ownsPass = true
-        } else {
-          targetSeasonId = PassCatalog.activeSeasonId
-          let activePassRow = try await sql.raw(
-            """
-            SELECT owns_pass FROM user_passes
-            WHERE user_id = \(bind: userId) AND season_id = \(bind: targetSeasonId)
-            """
-          ).first()
-          ownsPass = try activePassRow?.decode(column: "owns_pass", as: Bool.self) ?? false
-        }
+      if let selectedSeason,
+        try await hasEffectivePassOwnership(userId: userId, seasonId: selectedSeason, on: sql)
+      {
+        targetSeasonId = selectedSeason
+        ownsPass = true
       } else {
         targetSeasonId = PassCatalog.activeSeasonId
-        let activePassRow = try await sql.raw(
-          """
-          SELECT owns_pass FROM user_passes
-          WHERE user_id = \(bind: userId) AND season_id = \(bind: targetSeasonId)
-          """
-        ).first()
-        ownsPass = try activePassRow?.decode(column: "owns_pass", as: Bool.self) ?? false
+        ownsPass = try await hasEffectivePassOwnership(
+          userId: userId, seasonId: targetSeasonId, on: sql)
       }
 
       let seasonDef = PassCatalog.season(id: targetSeasonId) ?? PassCatalog.season1
@@ -3083,10 +3065,70 @@ public struct PostgresMatchStore: MatchStore {
 
     let passRows = try await sql.raw(
       """
-      SELECT season_id, owns_pass, owns_completion, earned_points, purchased_at, completed_at
-      FROM user_passes
-      WHERE user_id = \(bind: userId)
-      ORDER BY season_id ASC
+      SELECT
+        up.season_id,
+        CASE
+          WHEN \(bind: allowSandboxReceipts) = true THEN up.owns_pass
+          ELSE up.owns_pass AND (
+            NOT EXISTS (
+              SELECT 1 FROM purchase_transactions pt
+              WHERE pt.user_id = up.user_id
+                AND pt.season_id = up.season_id
+                AND pt.purchase_kind = 'pass'
+                AND pt.status = 'active'
+            )
+            OR EXISTS (
+              SELECT 1 FROM purchase_transactions pt
+              WHERE pt.user_id = up.user_id
+                AND pt.season_id = up.season_id
+                AND pt.purchase_kind = 'pass'
+                AND pt.status = 'active'
+                AND pt.environment = 'Production'
+            )
+          )
+        END AS owns_pass,
+        CASE
+          WHEN \(bind: allowSandboxReceipts) = true THEN up.owns_completion
+          ELSE up.owns_pass AND up.owns_completion AND (
+            NOT EXISTS (
+              SELECT 1 FROM purchase_transactions pt
+              WHERE pt.user_id = up.user_id
+                AND pt.season_id = up.season_id
+                AND pt.purchase_kind = 'pass'
+                AND pt.status = 'active'
+            )
+            OR EXISTS (
+              SELECT 1 FROM purchase_transactions pt
+              WHERE pt.user_id = up.user_id
+                AND pt.season_id = up.season_id
+                AND pt.purchase_kind = 'pass'
+                AND pt.status = 'active'
+                AND pt.environment = 'Production'
+            )
+          ) AND (
+            NOT EXISTS (
+              SELECT 1 FROM purchase_transactions pt
+              WHERE pt.user_id = up.user_id
+                AND pt.season_id = up.season_id
+                AND pt.purchase_kind = 'completion'
+                AND pt.status = 'active'
+            )
+            OR EXISTS (
+              SELECT 1 FROM purchase_transactions pt
+              WHERE pt.user_id = up.user_id
+                AND pt.season_id = up.season_id
+                AND pt.purchase_kind = 'completion'
+                AND pt.status = 'active'
+                AND pt.environment = 'Production'
+            )
+          )
+        END AS owns_completion,
+        up.earned_points,
+        up.purchased_at,
+        up.completed_at
+      FROM user_passes up
+      WHERE up.user_id = \(bind: userId)
+      ORDER BY up.season_id ASC
       """
     ).all()
 
@@ -3325,13 +3367,8 @@ public struct PostgresMatchStore: MatchStore {
       guard exists else { throw MatchStoreError.accountNotFound }
 
       if seasonId != PassCatalog.activeSeasonId {
-        let passRow = try await sql.raw(
-          """
-          SELECT owns_pass FROM user_passes
-          WHERE user_id = \(bind: userId) AND season_id = \(bind: seasonId)
-          """
-        ).first()
-        let ownsPass = try passRow?.decode(column: "owns_pass", as: Bool.self) ?? false
+        let ownsPass = try await hasEffectivePassOwnership(
+          userId: userId, seasonId: seasonId, on: sql)
         if !ownsPass {
           if PassCatalog.season(id: seasonId) != nil {
             throw MatchStoreError.passNotOwned
@@ -3514,14 +3551,8 @@ public struct PostgresMatchStore: MatchStore {
       }
 
       if kind == .completion {
-        let passRow = try await sql.raw(
-          """
-          SELECT owns_pass FROM user_passes
-          WHERE user_id = \(bind: userId) AND season_id = \(bind: seasonId)
-          FOR UPDATE
-          """
-        ).first()
-        let ownsPass = try passRow?.decode(column: "owns_pass", as: Bool.self) ?? false
+        let ownsPass = try await hasEffectivePassOwnership(
+          userId: userId, seasonId: seasonId, forUpdate: true, on: sql)
         guard ownsPass else {
           throw MatchStoreError.passNotOwned
         }
@@ -3725,6 +3756,63 @@ public struct PostgresMatchStore: MatchStore {
     try await transaction(body)
   }
 
+  /// Checks whether a user effectively owns the given season's Pass, enforcing `allowSandboxReceipts`
+  /// so disabling Sandbox IAP post-review prevents Sandbox-only `purchase_transactions` rows from
+  /// granting 2x Pass EXP, switching to vault seasons, or unlocking Pass Completion.
+  private func hasEffectivePassOwnership(
+    userId: UUID,
+    seasonId: String,
+    forUpdate: Bool = false,
+    on sql: any SQLDatabase
+  ) async throws -> Bool {
+    let row: (any SQLRow)?
+    if forUpdate {
+      row = try await sql.raw(
+        """
+        SELECT owns_pass FROM user_passes
+        WHERE user_id = \(bind: userId) AND season_id = \(bind: seasonId)
+        FOR UPDATE
+        """
+      ).first()
+    } else {
+      row = try await sql.raw(
+        """
+        SELECT owns_pass FROM user_passes
+        WHERE user_id = \(bind: userId) AND season_id = \(bind: seasonId)
+        """
+      ).first()
+    }
+    guard try row?.decode(column: "owns_pass", as: Bool.self) == true else {
+      return false
+    }
+    if allowSandboxReceipts {
+      return true
+    }
+    let txRow = try await sql.raw(
+      """
+      SELECT
+        EXISTS (
+          SELECT 1 FROM purchase_transactions
+          WHERE user_id = \(bind: userId)
+            AND season_id = \(bind: seasonId)
+            AND purchase_kind = 'pass'
+            AND status = 'active'
+        ) AS has_any_active,
+        EXISTS (
+          SELECT 1 FROM purchase_transactions
+          WHERE user_id = \(bind: userId)
+            AND season_id = \(bind: seasonId)
+            AND purchase_kind = 'pass'
+            AND status = 'active'
+            AND environment = 'Production'
+        ) AS has_prod_active
+      """
+    ).first()
+    let hasAnyActive = try txRow?.decode(column: "has_any_active", as: Bool.self) ?? false
+    let hasProdActive = try txRow?.decode(column: "has_prod_active", as: Bool.self) ?? false
+    return !hasAnyActive || hasProdActive
+  }
+
   /// Recomputes `user_passes` flags purely from active `purchase_transactions` while preserving
   /// `earned_points` intact (revoking a $9.99 Completion drops the player cleanly back to their
   /// earned level without losing earned points!).
@@ -3740,7 +3828,9 @@ public struct PostgresMatchStore: MatchStore {
           MIN(purchased_at) FILTER (WHERE purchase_kind = 'pass' AND status = 'active') AS pass_purchased_at,
           MIN(purchased_at) FILTER (WHERE purchase_kind = 'completion' AND status = 'active') AS completion_purchased_at
         FROM purchase_transactions
-        WHERE user_id = \(bind: userId) AND season_id = \(bind: seasonId)
+        WHERE user_id = \(bind: userId)
+          AND season_id = \(bind: seasonId)
+          AND (\(bind: allowSandboxReceipts) = true OR environment = 'Production')
         """))
 
     let hasPass = try summary.decode(column: "has_pass", as: Bool.self)

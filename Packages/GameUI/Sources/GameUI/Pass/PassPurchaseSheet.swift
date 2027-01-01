@@ -289,7 +289,7 @@ public struct PassPurchaseSheet: View {
             .accessibilityLabel("Close Election Pass purchase sheet")
 
             Button {
-              Task { await model.restorePurchases() }
+              Task { await model.restorePurchases(isSignedIn: appAccountToken != nil) }
             } label: {
               HStack(spacing: 6) {
                 if model.isRestoring {

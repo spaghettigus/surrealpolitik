@@ -1268,5 +1268,131 @@ extension PostgresSuite {
           })
       }
     }
+
+    @Test(
+      "Disabling allowSandboxReceipts hides Sandbox-only purchase rows in loadUserPassLibrary and recomputeUserPassFromTransactions while preserving Production entitlements"
+    )
+    func sandboxEntitlementIsolationWhenSandboxDisabled() async throws {
+      try await withPostgres { app, sql in
+        let sandboxAllowedStore = PostgresMatchStore(
+          database: { app.db(.psql) }, allowSandboxReceipts: true)
+        let prodOnlyStore = PostgresMatchStore(
+          database: { app.db(.psql) }, allowSandboxReceipts: false)
+
+        let sandboxUser = try await insertUser(elo: 1_200, on: sql)
+        let prodUser = try await insertUser(elo: 1_200, on: sql)
+        let now = Date()
+
+        let sandboxTxn = VerifiedAppStoreTransaction(
+          originalTransactionId: "orig-sbx-iso-1",
+          transactionId: "txn-sbx-iso-1",
+          bundleId: "com.surrealdente.surrealpolitik",
+          productId: PassCatalog.season1.passProductId,
+          environment: .sandbox,
+          appAccountToken: sandboxUser,
+          purchaseDate: now,
+          signedDate: now
+        )
+        _ = try await sandboxAllowedStore.recordVerifiedPurchase(
+          userId: sandboxUser,
+          transaction: sandboxTxn,
+          seasonId: PassCatalog.season1Id,
+          kind: .pass
+        )
+
+        let prodTxn = VerifiedAppStoreTransaction(
+          originalTransactionId: "orig-prod-iso-1",
+          transactionId: "txn-prod-iso-1",
+          bundleId: "com.surrealdente.surrealpolitik",
+          productId: PassCatalog.season1.passProductId,
+          environment: .production,
+          appAccountToken: prodUser,
+          purchaseDate: now,
+          signedDate: now
+        )
+        _ = try await sandboxAllowedStore.recordVerifiedPurchase(
+          userId: prodUser,
+          transaction: prodTxn,
+          seasonId: PassCatalog.season1Id,
+          kind: .pass
+        )
+
+        let sbxCompletionTxn = VerifiedAppStoreTransaction(
+          originalTransactionId: "orig-sbx-iso-comp",
+          transactionId: "txn-sbx-iso-comp-1",
+          bundleId: "com.surrealdente.surrealpolitik",
+          productId: PassCatalog.season1.completionProductId,
+          environment: .sandbox,
+          appAccountToken: sandboxUser,
+          purchaseDate: now,
+          signedDate: now
+        )
+        _ = try await sandboxAllowedStore.recordVerifiedPurchase(
+          userId: sandboxUser,
+          transaction: sbxCompletionTxn,
+          seasonId: PassCatalog.season1Id,
+          kind: .completion
+        )
+
+        // While sandbox receipts are enabled (App Review), both users see ownsPass == true.
+        let sbxWhileEnabled = try await sandboxAllowedStore.loadUserPassLibrary(userId: sandboxUser)
+        #expect(sbxWhileEnabled.entitlementsBySeason[PassCatalog.season1Id]?.ownsPass == true)
+        #expect(sbxWhileEnabled.entitlementsBySeason[PassCatalog.season1Id]?.ownsCompletion == true)
+
+        // Once sandbox receipts are disabled post-review, Sandbox-only entitlement is hidden on read...
+        let sbxAfterDisable = try await prodOnlyStore.loadUserPassLibrary(userId: sandboxUser)
+        #expect(sbxAfterDisable.entitlementsBySeason[PassCatalog.season1Id]?.ownsPass == false)
+        #expect(
+          sbxAfterDisable.entitlementsBySeason[PassCatalog.season1Id]?.ownsCompletion == false)
+
+        // ...Production entitlements remain active...
+        let prodAfterDisable = try await prodOnlyStore.loadUserPassLibrary(userId: prodUser)
+        #expect(prodAfterDisable.entitlementsBySeason[PassCatalog.season1Id]?.ownsPass == true)
+
+        // ...and attempting to buy Production Completion atop a disabled Sandbox Pass fails with passNotOwned.
+        let prodCompOnSbxPass = VerifiedAppStoreTransaction(
+          originalTransactionId: "orig-prod-comp-on-sbx",
+          transactionId: "txn-prod-comp-on-sbx",
+          bundleId: "com.surrealdente.surrealpolitik",
+          productId: PassCatalog.season1.completionProductId,
+          environment: .production,
+          appAccountToken: sandboxUser,
+          purchaseDate: now.addingTimeInterval(5),
+          signedDate: now.addingTimeInterval(5)
+        )
+        await #expect(throws: MatchStoreError.passNotOwned) {
+          _ = try await prodOnlyStore.recordVerifiedPurchase(
+            userId: sandboxUser,
+            transaction: prodCompOnSbxPass,
+            seasonId: PassCatalog.season1Id,
+            kind: .completion
+          )
+        }
+
+        // Revoking the Sandbox Completion triggers recomputeUserPassFromTransactions under prodOnlyStore,
+        // which ignores the remaining active Sandbox Pass row and drops user_passes.owns_pass to false!
+        let sbxCompletionRefund = VerifiedAppStoreTransaction(
+          originalTransactionId: "orig-sbx-iso-comp",
+          transactionId: "txn-sbx-iso-comp-2",
+          bundleId: "com.surrealdente.surrealpolitik",
+          productId: PassCatalog.season1.completionProductId,
+          environment: .sandbox,
+          appAccountToken: sandboxUser,
+          purchaseDate: now,
+          revocationDate: now.addingTimeInterval(10),
+          signedDate: now.addingTimeInterval(10)
+        )
+        _ = try await prodOnlyStore.applyPurchaseRevocation(
+          transaction: sbxCompletionRefund,
+          seasonId: PassCatalog.season1Id,
+          kind: .completion,
+          revokedAt: now.addingTimeInterval(10)
+        )
+        let dbOwnsPass = try await sql.raw(
+          "SELECT owns_pass FROM user_passes WHERE user_id = \(bind: sandboxUser) AND season_id = \(bind: PassCatalog.season1Id)"
+        ).first(decodingColumn: "owns_pass", as: Bool.self)
+        #expect(dbOwnsPass == false)
+      }
+    }
   }
 }

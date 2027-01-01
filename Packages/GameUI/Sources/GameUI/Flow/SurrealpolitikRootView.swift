@@ -11,28 +11,47 @@ public struct SurrealpolitikRootView: View {
   private let themeOverride: SurrealpolitikTheme?
 
   public init(
-    model: MatchFlowModel? = nil,
+    model: MatchFlowModel,
     accountModel: AccountSessionModel? = nil,
-    leagueModel: LeagueViewModel? = nil,
-    passModel: PassViewModel? = nil,
+    leagueModel: LeagueViewModel,
+    passModel: PassViewModel,
     theme: SurrealpolitikTheme? = nil
   ) {
-    let resolvedModel = model ?? MatchFlowModel(launchConfiguration: .fromProcessArguments())
-    let resolvedPassModel = passModel ?? PassViewModel()
-    resolvedPassModel.onEntitlementsChanged = { [weak resolvedModel] entitlements in
-      resolvedModel?.updatePassEntitlements(entitlements)
+    passModel.onEntitlementsChanged = { [weak model] entitlements in
+      model?.updatePassEntitlements(entitlements)
     }
-    resolvedPassModel.onItemMasteryChanged = { [weak resolvedModel] mastery in
-      resolvedModel?.updateItemMastery(mastery)
+    passModel.onItemMasteryChanged = { [weak model] mastery in
+      model?.updateItemMastery(mastery)
     }
-    _model = State(initialValue: resolvedModel)
+    _model = State(initialValue: model)
     _accountModel = State(initialValue: accountModel)
-    _leagueModel = State(
-      initialValue: leagueModel ?? LeagueViewModel(fetcher: InMemoryLeagueDataFetcher())
-    )
-    _passModel = State(initialValue: resolvedPassModel)
+    _leagueModel = State(initialValue: leagueModel)
+    _passModel = State(initialValue: passModel)
     self.themeOverride = theme
   }
+
+  #if DEBUG
+    public init(
+      model: MatchFlowModel? = nil,
+      accountModel: AccountSessionModel? = nil,
+      leagueModel: LeagueViewModel? = nil,
+      passModel: PassViewModel? = nil,
+      theme: SurrealpolitikTheme? = nil
+    ) {
+      let resolvedModel = model ?? MatchFlowModel(launchConfiguration: .fromProcessArguments())
+      let resolvedLeagueModel =
+        leagueModel ?? LeagueViewModel(fetcher: InMemoryLeagueDataFetcher())
+      let resolvedPassModel =
+        passModel ?? PassViewModel(fetcher: InMemoryPassDataFetcher())
+      self.init(
+        model: resolvedModel,
+        accountModel: accountModel,
+        leagueModel: resolvedLeagueModel,
+        passModel: resolvedPassModel,
+        theme: theme
+      )
+    }
+  #endif
 
   private var activeTheme: SurrealpolitikTheme {
     themeOverride ?? SurrealpolitikTheme.resolve(for: model.currentStageLook)

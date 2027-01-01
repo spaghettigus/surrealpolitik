@@ -421,13 +421,17 @@ resource "google_cloud_run_v2_job" "season_rollover" {
           }
         }
 
-        env {
-          name = "SURREALPOLITIK_MODERATION_PEPPER"
+        dynamic "env" {
+          for_each = var.moderation_pepper_enabled ? [1] : []
 
-          value_source {
-            secret_key_ref {
-              secret  = google_secret_manager_secret.moderation_pepper.secret_id
-              version = var.moderation_pepper_secret_version
+          content {
+            name = "SURREALPOLITIK_MODERATION_PEPPER"
+
+            value_source {
+              secret_key_ref {
+                secret  = google_secret_manager_secret.moderation_pepper.secret_id
+                version = var.moderation_pepper_secret_version
+              }
             }
           }
         }

@@ -276,13 +276,26 @@ public struct AccountSheet: View {
       BroadsheetLedgerRow(
         title: "Terms of Service",
         subtitle: "Rules, conduct, and Election Pass terms",
-        showBottomRule: model.isSignedIn
+        showBottomRule: true
       ) {
         Link(destination: AccountSessionModel.termsOfServiceURL) {
           BroadsheetLedgerActionLabel("Read")
         }
         .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("account.termsOfServiceLink")
+      }
+
+      // Support row (Account, billing, and moderation appeals)
+      BroadsheetLedgerRow(
+        title: "Support",
+        subtitle: "Account help, billing, and appeals",
+        showBottomRule: model.isSignedIn
+      ) {
+        Link(destination: AccountSessionModel.supportURL) {
+          BroadsheetLedgerActionLabel("Help")
+        }
+        .buttonStyle(BroadsheetPressButtonStyle())
+        .accessibilityIdentifier("account.supportLink")
       }
 
       // Destructive Delete Account row

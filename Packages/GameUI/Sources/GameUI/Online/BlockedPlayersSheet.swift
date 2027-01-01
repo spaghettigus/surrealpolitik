@@ -77,14 +77,16 @@ public struct BlockedPlayersSheet: View {
         }
 
         // Sole full-width Close button
-        Button {
-          model.dismissModal()
-        } label: {
-          BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !model.isWorking)
+        EditorialActionRow(showTopRule: true) {
+          Button {
+            model.dismissModal()
+          } label: {
+            BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !model.isWorking)
+          }
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .disabled(model.isWorking)
+          .accessibilityIdentifier("blockedPlayers.closeButton")
         }
-        .buttonStyle(BroadsheetPressButtonStyle())
-        .disabled(model.isWorking)
-        .accessibilityIdentifier("blockedPlayers.closeButton")
       }
       .padding(20)
     }

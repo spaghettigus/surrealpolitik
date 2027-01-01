@@ -120,9 +120,9 @@ public struct CustomizerView: View {
           isCompactSE: isCompactSE
         ) {
           MarqueeBackButton(
-            "DONE",
+            "HOME",
             identifier: "customizer.doneButton",
-            accessibilityLabel: "Done customizing"
+            accessibilityLabel: "Return to Home"
           ) {
             previewLockedSignStyleId = nil
             model.closeCustomizer()
@@ -581,9 +581,9 @@ public struct CustomizerView: View {
         let tier = ObjectMasteryEngine.tier(forDebates: debates)
         if let next = tier.nextTier {
           return
-            "\(selectedSlot.displayName.uppercased()) · \(tier.shortLabel.uppercased()) (\(debates)/\(next.requiredDebates))"
+            "\(selectedSlot.displayName.uppercased()) · \(debates)/\(next.requiredDebates) DEBATES TO NEXT INK"
         }
-        return "\(selectedSlot.displayName.uppercased()) · \(tier.displayName.uppercased())"
+        return "\(selectedSlot.displayName.uppercased()) · MASTERED"
       }
       let headLabel =
         CosmeticCatalog.item(slot: .head, id: look.head)?.shortLabel ?? look.head
@@ -604,7 +604,7 @@ public struct CustomizerView: View {
         let req = ObjectMasteryEngine.stageCurtainInkDebatesRequired
         return stageDebates >= req
           ? "\(stage.resolvedThemeForRendering.shortLabel.uppercased()) · CURTAIN INK MASTERED"
-          : "\(stage.resolvedThemeForRendering.shortLabel.uppercased()) · CURTAIN INK (\(stageDebates)/\(req))"
+          : "\(stage.resolvedThemeForRendering.shortLabel.uppercased()) · \(stageDebates)/\(req) DEBATES TO CUSTOM DRAPE"
       }
       return
         "\(stage.resolvedThemeForRendering.shortLabel.uppercased()) · \(stage.resolvedSignStyleForRendering.shortLabel.uppercased())"

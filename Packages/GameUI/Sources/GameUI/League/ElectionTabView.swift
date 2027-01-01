@@ -79,8 +79,9 @@ public struct ElectionTabView: View {
     let t1EV = cfg.tier1TurnoutBps / 10
     let t2EV = cfg.tier2DepthBps / 10
     let t3EV = cfg.tier3VanguardBps / 10
+    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
 
-    return VStack(alignment: .leading, spacing: 6) {
+    return VStack(spacing: 0) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text("\(totalEV) ELECTORAL VOTES")
           .font(theme.typography.jewelBadge)
@@ -98,28 +99,37 @@ public struct ElectionTabView: View {
           .lineLimit(1)
           .minimumScaleFactor(0.78)
       }
+      .padding(.horizontal, 10)
+      .padding(.vertical, 6)
 
-      HStack(spacing: 6) {
+      Rectangle()
+        .fill(theme.palette.hairline)
+        .frame(height: theme.metrics.hairlineWidth)
+
+      HStack(spacing: 0) {
         slateStamp(label: "TURNOUT", value: "\(t1EV) EV")
+        Rectangle()
+          .fill(theme.palette.hairline)
+          .frame(width: theme.metrics.hairlineWidth)
         slateStamp(label: "HOUSE TOP \(election.k2SlateSize)", value: "\(t2EV) EV")
+        Rectangle()
+          .fill(theme.palette.hairline)
+          .frame(width: theme.metrics.hairlineWidth)
         slateStamp(label: "SENATE TOP \(election.k3SlateSize)", value: "\(t3EV) EV")
       }
+      .fixedSize(horizontal: false, vertical: true)
       .accessibilityIdentifier("league.electionSlates")
     }
-    .padding(isCompactSE ? 10 : 12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.palette.vellumElevated, in: RoundedRectangle(cornerRadius: 2))
-    .overlay(
-      RoundedRectangle(cornerRadius: 2)
-        .stroke(theme.palette.doubleRule, lineWidth: 1.2)
-    )
+    .background(theme.palette.vellumElevated, in: shape)
+    .overlay(shape.stroke(theme.palette.doubleRule, lineWidth: 1.1))
   }
 
   private func slateStamp(label: String, value: String) -> some View {
-    VStack(spacing: 2) {
+    VStack(spacing: 1) {
       Text(label)
         .font(.caption2.weight(.bold))
-        .tracking(0.4)
+        .tracking(0.35)
         .foregroundStyle(theme.palette.inkSecondary)
         .lineLimit(1)
         .minimumScaleFactor(0.72)
@@ -133,11 +143,6 @@ public struct ElectionTabView: View {
     .padding(.horizontal, 6)
     .padding(.vertical, 5)
     .frame(maxWidth: .infinity)
-    .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
-    .overlay(
-      RoundedRectangle(cornerRadius: 2)
-        .stroke(theme.palette.hairline, lineWidth: theme.metrics.hairlineWidth)
-    )
   }
 
   // MARK: - Viewer's Campaign Mandate

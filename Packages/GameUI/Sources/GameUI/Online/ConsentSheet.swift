@@ -71,10 +71,8 @@ public struct ConsentSheet: View {
             .accessibilityIdentifier("consent.errorMessage")
         }
 
-        Divider().overlay(theme.palette.hairline)
-
         // Pinned bottom two-slot action row: leading Not now, trailing Agree
-        HStack(spacing: 10) {
+        EditorialActionRow(showTopRule: true) {
           Button {
             model.dismissModal()
           } label: {
@@ -101,7 +99,8 @@ public struct ConsentSheet: View {
           .accessibilityIdentifier("consent.agreeButton")
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.top, 2)
+        .padding(.bottom, 14)
       }
     }
   }

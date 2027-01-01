@@ -281,7 +281,7 @@ public struct DebateView: View {
         }
 
         if isElectionSplashVisible, let banner = model.board?.electionBanner {
-          Color.black.opacity(0.32)
+          Color.black.opacity(0.62)
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture { model.dismissElectionSplash() }
@@ -313,7 +313,7 @@ public struct DebateView: View {
 
         // Full-height Rival Report Card modal overlay so SE/Phone never squeeze Report & Block
         if model.isShowingRivalReportCard, let card = model.board?.opponentReportCard {
-          Color.black.opacity(0.24)
+          Color.black.opacity(0.62)
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture { model.dismissRivalReportCard() }

@@ -299,10 +299,10 @@ public struct PartyHomeView: View {
 
                 Spacer(minLength: 2)
 
-                Text("TAP")
-                  .font(theme.typography.jewelBadge)
+                Image(systemName: "arrow.triangle.2.circlepath")
+                  .font(.caption2.weight(.semibold))
                   .foregroundStyle(theme.palette.inkMuted)
-                  .lineLimit(1)
+                  .accessibilityHidden(true)
               }
 
               Text("\"\(boss.quip(for: currentQuipEvent))\"")
@@ -494,30 +494,42 @@ public struct PartyHomeView: View {
             .accessibilityIdentifier("partyHQ.signedOutNotice")
           }
 
-          // 1. Compact Personal Season Party Dossier Strip
+          // 1. Unified Hairline Newspaper Ledger Dossier Strip (4 columns separated by hairlines)
           let showPersonalStats = matchesViewerParty
-          HStack(spacing: 6) {
+          HStack(spacing: 0) {
             dossierStatCell(
               label: "VOTES",
               value: showPersonalStats ? input.yourEffectiveVotes.formatted(.number) : "--",
               isCompactSE: isCompactSE
             )
+            Rectangle()
+              .fill(theme.palette.hairline)
+              .frame(width: theme.metrics.hairlineWidth)
             dossierStatCell(
               label: "CAUCUS",
               value: showPersonalStats ? (input.yourCaucusRank.map { "#\($0)" } ?? "--") : "--",
               isCompactSE: isCompactSE
             )
+            Rectangle()
+              .fill(theme.palette.hairline)
+              .frame(width: theme.metrics.hairlineWidth)
             dossierStatCell(
               label: "CABINET",
               value: showPersonalStats ? "\(clampedMatches)/\(cabinetGate)" : "--",
               isCompactSE: isCompactSE
             )
+            Rectangle()
+              .fill(theme.palette.hairline)
+              .frame(width: theme.metrics.hairlineWidth)
             dossierStatCell(
               label: "UPSETS",
               value: showPersonalStats ? "\(input.yourSeasonUpsets)" : "--",
               isCompactSE: isCompactSE
             )
           }
+          .fixedSize(horizontal: false, vertical: true)
+          .background(theme.palette.vellumElevated, in: shape)
+          .overlay(shape.stroke(theme.palette.hairline, lineWidth: 1.0))
           .accessibilityElement(children: .contain)
           .accessibilityIdentifier("partyHQ.dossierStrip")
 
@@ -651,9 +663,23 @@ public struct PartyHomeView: View {
           .accessibilityIdentifier("partyHQ.backroomDossier")
         }
         .padding(.horizontal, isCompactSE ? 12 : 16)
-        .padding(.vertical, isCompactSE ? 8 : 10)
+        .padding(.top, isCompactSE ? 8 : 10)
+        .padding(.bottom, 24)
         .frame(maxWidth: contentMaxW)
         .frame(maxWidth: .infinity)
+      }
+      .overlay(alignment: .bottom) {
+        LinearGradient(
+          stops: [
+            .init(color: theme.palette.vellumSheet.opacity(0), location: 0.0),
+            .init(color: theme.palette.vellumSheet.opacity(0.86), location: 0.72),
+            .init(color: theme.palette.vellumSheet, location: 1.0),
+          ],
+          startPoint: .top,
+          endPoint: .bottom
+        )
+        .frame(height: 22)
+        .allowsHitTesting(false)
       }
 
       // Pinned 2-Control Gazette Action Row (Leading: Retake Quiz | Trailing: Election Race)
@@ -699,8 +725,7 @@ public struct PartyHomeView: View {
   }
 
   private func dossierStatCell(label: String, value: String, isCompactSE: Bool) -> some View {
-    let shape = RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
-    return VStack(spacing: 2) {
+    VStack(spacing: 2) {
       Text(label)
         .font(theme.typography.jewelBadge)
         .tracking(0.4)
@@ -718,11 +743,6 @@ public struct PartyHomeView: View {
     .padding(.vertical, isCompactSE ? 6 : 7)
     .padding(.horizontal, 4)
     .frame(maxWidth: .infinity)
-    .background(theme.palette.vellumElevated, in: shape)
-    .overlay(
-      shape
-        .stroke(theme.palette.hairline, lineWidth: 1.0)
-    )
   }
 
   private func dossierRelationRow(

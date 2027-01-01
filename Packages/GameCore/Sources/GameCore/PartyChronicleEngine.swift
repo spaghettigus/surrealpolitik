@@ -195,21 +195,13 @@ public enum PartyChronicleEngine {
         "\(partyUpper) SLIP TO \(ordinalUpper(input.displayRank)); \(bossTrailingHeadline(for: boss.partyId))"
     }
 
-    var statParts = [
+    let datelineStats = [
       "Standing #\(input.displayRank)",
       "\(evText) EV",
       "Cabinet Gate \(cabinetOpen ? "OPEN" : "\(min(cabinetGate, input.yourPublicGEMatches))/\(cabinetGate)")",
-    ]
-    if let best = input.yourBestArena {
-      statParts.append("Your Best \(best.shortName)")
-    }
-    if input.yourSeasonUpsets > 0 {
-      statParts.append(
-        "\(input.yourSeasonUpsets) \(input.yourSeasonUpsets == 1 ? "Upset" : "Upsets")")
-    }
-    let datelineStats = statParts.joined(separator: " · ")
+    ].joined(separator: " · ")
 
-    // Paragraph 1: Strictly party-level live seasonal momentum + Cabinet ticket
+    // Paragraph 1: Party-level live seasonal momentum + Cabinet ticket (zero raw stat repetition from dateline)
     let p1: String
     if isHourZero {
       p1 =
@@ -223,16 +215,16 @@ public enum PartyChronicleEngine {
         ticketNote = ""
       }
       p1 =
-        "\(boss.shortName)'s \(party.shortName) hold #\(input.displayRank) with \(evText) EV, sending \(rivalBoss.shortName) scrambling for an alibi.\(ticketNote)"
+        "\(boss.shortName)'s \(party.shortName) control the Electoral College pace, sending \(rivalBoss.shortName) scrambling for an alibi.\(ticketNote)"
     } else if isTrailing {
       p1 =
-        "\(boss.shortName)'s \(party.shortName) sit at #\(input.displayRank) with \(evText) EV. Underdog multipliers are live, turning every cross-party win into front-page mischief against \(rivalBoss.shortName)."
+        "\(boss.shortName)'s \(party.shortName) are working the underdog bracket. Bonus multipliers are live, turning every cross-party win into front-page mischief against \(rivalBoss.shortName)."
     } else {
       p1 =
-        "\(boss.shortName)'s caucus holds #\(input.displayRank) with \(evText) EV across Port Flimflam. One clean upset streak puts the Grand Spittoon dais within arm's reach."
+        "\(boss.shortName)'s caucus holds midfield ground across Port Flimflam. One clean upset streak puts the Grand Spittoon dais within arm's reach."
     }
 
-    // Paragraph 2: Strictly YOUR personal dossier (votes, caucus rank, personal career arenas & season upsets)
+    // Paragraph 2: Personal dossier narrative (arenas, boss stamp, kilofaint upset flavor & confidant note)
     let personalArenaPhrase: String
     if let best = input.yourBestArena, let worst = input.yourWorstArena, best != worst {
       personalArenaPhrase =
@@ -244,14 +236,13 @@ public enum PartyChronicleEngine {
     }
     let upsetPhrase =
       input.yourSeasonUpsets > 0
-      ? " Your \(input.yourSeasonUpsets) cross-party \(input.yourSeasonUpsets == 1 ? "upset" : "upsets") registered \(kilofaintReading(upsets: input.yourSeasonUpsets)) kilofaints this quarter."
+      ? " Cross-party upsets registered \(kilofaintReading(upsets: input.yourSeasonUpsets)) kilofaints on the parlor seismograph."
       : ""
 
     let p2: String
     if input.yourEffectiveVotes > 0 {
-      let caucusBit = input.yourCaucusRank.map { " (Caucus #\($0))" } ?? ""
       p2 =
-        "Your tally stands at \(formatNumber(input.yourEffectiveVotes)) Party Votes\(caucusBit), earning \(boss.shortName)'s stamp: \(stamp.stampText).\(personalArenaPhrase)\(upsetPhrase) \(confidantBoss.shortName) sends discreet regards."
+        "\(boss.shortName) stamps your dossier \(stamp.stampText).\(personalArenaPhrase)\(upsetPhrase) \(confidantBoss.shortName) sends discreet regards."
     } else {
       p2 =
         "Complete public General Election debates to post Party Votes and climb toward the \(cabinetGate)-match Cabinet Gate.\(personalArenaPhrase) \(confidantBoss.shortName) is already pretending not to watch your turnout."
@@ -341,20 +332,6 @@ public enum PartyChronicleEngine {
   }
 
   // MARK: - Helpers
-
-  private static func formatNumber(_ value: Int) -> String {
-    let digits = String(abs(value))
-    guard digits.count > 3 else { return value < 0 ? "-\(digits)" : digits }
-    var result = ""
-    for (offset, char) in digits.reversed().enumerated() {
-      if offset > 0, offset % 3 == 0 {
-        result.append(",")
-      }
-      result.append(char)
-    }
-    let formatted = String(result.reversed())
-    return value < 0 ? "-\(formatted)" : formatted
-  }
 
   private static func kilofaintReading(upsets: Int) -> String {
     let tenths = max(12, min(98, 14 + upsets * 7))

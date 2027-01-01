@@ -761,35 +761,33 @@ public struct MatchResultView: View {
     let progressText: String = {
       if let next = reward.nextLevelThresholdPoints {
         return
-          "\(LeagueViewModel.formatElo(reward.newPoints)) / \(LeagueViewModel.formatElo(next)) PTS"
+          "\(LeagueViewModel.formatElo(reward.newPoints)) / \(LeagueViewModel.formatElo(next)) EXP"
       }
-      return "\(LeagueViewModel.formatElo(reward.newPoints)) PTS · MAX"
+      return "\(LeagueViewModel.formatElo(reward.newPoints)) EXP · MAX"
     }()
     let subtitleText: String = {
       if reward.didLevelUp {
-        return "Reached Pass Level \(reward.newLevel) (+\(reward.pointsGained) pts this match)."
+        return "+\(reward.pointsGained) EXP earned this match."
       }
       if let next = reward.nextLevelThresholdPoints {
         let remaining = max(0, next - reward.newPoints)
         return
-          "+\(reward.pointsGained) pts earned this match. \(LeagueViewModel.formatElo(remaining)) pts to Level \(reward.newLevel + 1)."
+          "+\(reward.pointsGained) EXP this match · \(LeagueViewModel.formatElo(remaining)) EXP to Stage \(reward.newLevel + 1)."
       }
-      return "All \(reward.maxLevel) levels complete for \(reward.seasonTitle)."
+      return "All \(reward.maxLevel) stages complete for \(reward.seasonTitle)."
     }()
     let goToWardrobe = reward.didLevelUp && reward.ownsPass
 
     return EditorialModalCard(
       maxWidth: 420,
-      kicker: "ELECTION PASS · \(reward.seasonSubtitle)",
+      kicker: reward.didLevelUp ? "ELECTION PASS · STAGE UP" : "ELECTION PASS",
       sheetIdentifier: "result.passInfoSheet"
     ) {
       model.dismissResultOverlay()
     } content: {
       VStack(alignment: .leading, spacing: isCompactSE ? 8 : 10) {
         BroadsheetKickerHeader(
-          kicker: reward.didLevelUp
-            ? "LEVEL UP · PASS LEVEL \(reward.newLevel)"
-            : "SEASON PROGRESS · PASS LEVEL \(reward.newLevel)",
+          kicker: nil,
           title: reward.seasonTitle,
           subtitle: subtitleText,
           titleIdentifier: "passInfo.title"
@@ -805,7 +803,7 @@ public struct MatchResultView: View {
             )
 
             VStack(spacing: 0) {
-              BroadsheetLedgerRow(title: "Season Points", showBottomRule: true) {
+              BroadsheetLedgerRow(title: "Season EXP", showBottomRule: true) {
                 Text(progressText)
                   .font(theme.typography.jewelBadge)
                   .monospacedDigit()
@@ -873,7 +871,7 @@ public struct MatchResultView: View {
               }
             } else if !reward.nextLevelUnlockTitles.isEmpty {
               VStack(alignment: .leading, spacing: 4) {
-                Text("UP NEXT · LEVEL \(reward.newLevel + 1)")
+                Text("UP NEXT · STAGE \(reward.newLevel + 1)")
                   .font(theme.typography.jewelBadge)
                   .tracking(0.8)
                   .foregroundStyle(theme.palette.youGoldDeep)
@@ -887,7 +885,7 @@ public struct MatchResultView: View {
             }
 
             Text(
-              "Every completed online human debate earns Pass points, win or lose. Cosmetics only, zero gameplay advantage."
+              "Every completed online human debate earns Pass EXP, win or lose. Cosmetics only, zero gameplay advantage."
             )
             .font(theme.typography.caption)
             .foregroundStyle(theme.palette.inkMuted)
@@ -898,9 +896,7 @@ public struct MatchResultView: View {
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxHeight: isCompactSE ? 360 : 400)
 
-        BroadsheetDoubleRule()
-
-        HStack(spacing: 10) {
+        EditorialActionRow(showTopRule: true) {
           Button {
             model.dismissResultOverlay()
           } label: {
@@ -950,7 +946,7 @@ public struct MatchResultView: View {
     } content: {
       VStack(alignment: .leading, spacing: isCompactSE ? 10 : 12) {
         BroadsheetKickerHeader(
-          kicker: "STAKES & VENUE ESCALATION",
+          kicker: nil,
           title: "Double Down & REALPOLITIK",
           subtitle: activeSubtitle,
           titleIdentifier: "rematchHint.title"
@@ -978,13 +974,11 @@ public struct MatchResultView: View {
           )
         }
 
-        BroadsheetDoubleRule()
-
-        HStack {
+        EditorialActionRow(showTopRule: true) {
           Button {
             model.dismissResultOverlay()
           } label: {
-            BroadsheetButtonLabel("Dismiss", role: .secondary)
+            BroadsheetButtonLabel("Close", role: .secondary)
           }
           .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("rematchHint.dismissButton")

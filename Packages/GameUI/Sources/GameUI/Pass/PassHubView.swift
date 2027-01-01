@@ -260,11 +260,18 @@ public struct PassHubView: View {
         } label: {
           Image(systemName: "xmark")
             .font(.caption.weight(.bold))
-            .foregroundStyle(theme.palette.inkOnDark.opacity(0.88))
+            .foregroundStyle(theme.palette.inkOnDark)
             .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-            .contentShape(Rectangle())
+            .background(
+              theme.palette.inkOnDark.opacity(0.10),
+              in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
+                .stroke(theme.palette.brassGoldBright.opacity(0.45), lineWidth: 0.9)
+            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("pass.claimToast.dismissButton")
         .accessibilityLabel("Dismiss claim confirmation")
       }
@@ -666,22 +673,41 @@ public struct PassHubView: View {
 
     return VStack(alignment: .leading, spacing: 7) {
       HStack(spacing: 6) {
-        Text("OPENING NIGHT INSTANT")
-          .font(theme.typography.jewelBadge)
-          .tracking(0.8)
-          .foregroundStyle(theme.palette.youGoldDeep)
-          .lineLimit(1)
-          .minimumScaleFactor(0.74)
+        if entitlement.ownsPass {
+          Image(systemName: "checkmark.seal.fill")
+            .font(.caption.weight(.bold))
+            .foregroundStyle(theme.palette.winEmerald)
+            .accessibilityHidden(true)
+        }
+
+        VStack(alignment: .leading, spacing: 1) {
+          Text(entitlement.ownsPass ? "OPENING NIGHT UNLOCKED" : "OPENING NIGHT INSTANT")
+            .font(theme.typography.jewelBadge)
+            .tracking(0.8)
+            .foregroundStyle(
+              entitlement.ownsPass ? theme.palette.winEmerald : theme.palette.youGoldDeep
+            )
+            .lineLimit(1)
+            .minimumScaleFactor(0.74)
+
+          if entitlement.ownsPass {
+            Text("\(rewards.count) bonus items ready in Wardrobe")
+              .font(theme.typography.caption)
+              .foregroundStyle(theme.palette.inkSecondary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.76)
+          }
+        }
 
         Spacer(minLength: 4)
 
-        Text(statusText)
-          .font(theme.typography.jewelBadge)
-          .foregroundStyle(
-            entitlement.ownsPass ? theme.palette.winEmerald : theme.palette.inkSecondary
-          )
-          .lineLimit(1)
-          .minimumScaleFactor(0.74)
+        if !entitlement.ownsPass {
+          Text(statusText)
+            .font(theme.typography.jewelBadge)
+            .foregroundStyle(theme.palette.inkSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.74)
+        }
 
         Button {
           onTryOnInWardrobe()
@@ -693,31 +719,29 @@ public struct PassHubView: View {
         .accessibilityLabel("Try on Pass items in Wardrobe")
       }
 
-      BroadsheetDoubleRule()
+      if !entitlement.ownsPass {
+        BroadsheetDoubleRule()
 
-      ForEach(rewards) { reward in
-        HStack(spacing: 8) {
-          Image(systemName: entitlement.ownsPass ? "checkmark.seal.fill" : "seal")
-            .font(.caption.weight(.bold))
-            .foregroundStyle(
-              entitlement.ownsPass ? theme.palette.winEmerald : theme.palette.youGold
-            )
-            .accessibilityHidden(true)
-          Text(reward.title)
-            .font(theme.typography.sliceMeta)
-            .foregroundStyle(theme.palette.inkPrimary)
-          Spacer(minLength: 4)
-          Text(reward.category)
-            .font(theme.typography.caption)
-            .foregroundStyle(theme.palette.inkMuted)
+        ForEach(rewards) { reward in
+          HStack(spacing: 8) {
+            Image(systemName: "seal")
+              .font(.caption.weight(.bold))
+              .foregroundStyle(theme.palette.youGold)
+              .accessibilityHidden(true)
+            Text(reward.title)
+              .font(theme.typography.sliceMeta)
+              .foregroundStyle(theme.palette.inkPrimary)
+            Spacer(minLength: 4)
+            Text(reward.category)
+              .font(theme.typography.caption)
+              .foregroundStyle(theme.palette.inkMuted)
+          }
+          .accessibilityElement(children: .combine)
+          .accessibilityLabel("\(reward.title), \(reward.category), Instant Pass reward")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-          "\(reward.title), \(reward.category), \(entitlement.ownsPass ? "Unlocked" : "Instant Pass reward")"
-        )
       }
     }
-    .padding(12)
+    .padding(entitlement.ownsPass ? 10 : 12)
     .background {
       shape
         .fill(theme.palette.vellumElevated)

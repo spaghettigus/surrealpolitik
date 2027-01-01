@@ -501,7 +501,7 @@ public struct HomeView: View {
     } content: {
       VStack(alignment: .leading, spacing: isCompactSE ? 10 : 12) {
         BroadsheetKickerHeader(
-          kicker: "OFFLINE REHEARSAL",
+          kicker: nil,
           title: "Choose Rival Style",
           subtitle:
             "Pick how the clockwork opponent debates. Practice matches do not affect rating or votes.",
@@ -529,9 +529,7 @@ public struct HomeView: View {
           }
         }
 
-        BroadsheetDoubleRule()
-
-        HStack(spacing: 10) {
+        EditorialActionRow(showTopRule: true) {
           Button {
             model.dismissPracticeSetup()
           } label: {

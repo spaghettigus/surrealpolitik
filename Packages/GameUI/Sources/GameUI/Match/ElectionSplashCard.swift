@@ -12,6 +12,7 @@ public struct ElectionContextSplashCard: View {
   public let onDismiss: () -> Void
 
   @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   public init(
     banner: ClientMatchElectionBanner,
@@ -83,36 +84,66 @@ public struct ElectionContextSplashCard: View {
   }
 
   public var body: some View {
+    let activeRivalry: PartyMatchupBanner? =
+      isPrimary
+      ? nil
+      : PartyBossCatalog.matchupBanner(
+        partyAId: yourParty.id,
+        partyBId: opponentParty?.id
+      )
+
     VStack(spacing: 10) {
       VStack(spacing: 4) {
-        Text(mastheadKicker)
-          .font(theme.typography.jewelBadge)
-          .tracking(1.0)
-          .foregroundStyle(isPrimary ? theme.palette.youGoldDeep : accentStripColor)
-          .lineLimit(1)
-          .minimumScaleFactor(0.76)
+        if let rivalry = activeRivalry {
+          let isGrudge = rivalry.kind == .rivalGrudge
+          let rivalryTint = isGrudge ? theme.palette.youOxblood : theme.palette.youGoldDeep
 
-        Text(headlineTitle)
-          .font(.system(.title3, design: .serif, weight: .bold))
-          .tracking(0.8)
-          .foregroundStyle(theme.palette.inkPrimary)
-          .multilineTextAlignment(.center)
-          .lineLimit(2)
-          .minimumScaleFactor(0.8)
-          .accessibilityAddTraits(.isHeader)
-          .accessibilityIdentifier("debate.electionSplashTitle")
+          Text(rivalry.kicker)
+            .font(theme.typography.jewelBadge)
+            .tracking(0.8)
+            .foregroundStyle(rivalryTint)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .accessibilityIdentifier("debate.electionSplashTitle")
+
+          Text(rivalry.headline)
+            .font(.system(.title3, design: .serif, weight: .bold))
+            .tracking(0.5)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.78)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("debate.rivalryMatchupBanner")
+
+          Text(rivalry.subhead)
+            .font(theme.typography.caption)
+            .italic()
+            .foregroundStyle(theme.palette.inkSecondary)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.76)
+        } else {
+          Text(mastheadKicker)
+            .font(theme.typography.jewelBadge)
+            .tracking(1.0)
+            .foregroundStyle(isPrimary ? theme.palette.youGoldDeep : accentStripColor)
+            .lineLimit(1)
+            .minimumScaleFactor(0.76)
+
+          Text(headlineTitle)
+            .font(.system(.title3, design: .serif, weight: .bold))
+            .tracking(0.8)
+            .foregroundStyle(theme.palette.inkPrimary)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("debate.electionSplashTitle")
+        }
 
         BroadsheetDoubleRule()
           .padding(.top, 2)
-      }
-
-      if !isPrimary,
-        let rivalry = PartyBossCatalog.matchupBanner(
-          partyAId: yourParty.id,
-          partyBId: opponentParty?.id
-        )
-      {
-        rivalryBannerStrip(rivalry)
       }
 
       if isPrimary {
@@ -132,7 +163,7 @@ public struct ElectionContextSplashCard: View {
       .accessibilityIdentifier("debate.electionSplashDismiss")
     }
     .padding(16)
-    .frame(maxWidth: 356)
+    .frame(maxWidth: horizontalSizeClass == .regular ? 420 : 356)
     .background { BroadsheetCardBackground() }
     .accessibilityIdentifier("debate.electionSplashCard")
   }
@@ -195,43 +226,6 @@ public struct ElectionContextSplashCard: View {
         )
       }
     }
-  }
-
-  private func rivalryBannerStrip(_ rivalry: PartyMatchupBanner) -> some View {
-    let isGrudge = rivalry.kind == .rivalGrudge
-    let tint = isGrudge ? theme.palette.youOxblood : theme.palette.youGoldDeep
-    return VStack(spacing: 2) {
-      Text(rivalry.kicker)
-        .font(theme.typography.jewelBadge)
-        .tracking(0.7)
-        .foregroundStyle(tint)
-        .lineLimit(1)
-        .minimumScaleFactor(0.74)
-      Text(rivalry.headline)
-        .font(.system(.subheadline, design: .serif, weight: .bold))
-        .foregroundStyle(theme.palette.inkPrimary)
-        .multilineTextAlignment(.center)
-        .lineLimit(2)
-        .minimumScaleFactor(0.78)
-      Text(rivalry.subhead)
-        .font(theme.typography.caption)
-        .italic()
-        .foregroundStyle(theme.palette.inkSecondary)
-        .lineLimit(1)
-        .minimumScaleFactor(0.76)
-    }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 7)
-    .frame(maxWidth: .infinity)
-    .background(
-      theme.palette.youGoldSurface.opacity(0.62),
-      in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
-        .stroke(tint.opacity(0.75), lineWidth: 1.2)
-    )
-    .accessibilityIdentifier("debate.rivalryMatchupBanner")
   }
 
   private func partyChip(party: PoliticalParty?, rankText: String, isLeft: Bool) -> some View {
@@ -355,6 +349,7 @@ public struct PartyVotesResultPlaque: View {
   public let isAnimatedIn: Bool
 
   @Environment(\.surrealpolitikTheme) private var theme
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init(

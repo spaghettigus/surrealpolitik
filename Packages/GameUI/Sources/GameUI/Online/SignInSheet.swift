@@ -136,23 +136,20 @@ public struct SignInSheet: View {
           .accessibilityIdentifier("signin.retryButton")
         }
 
-        // Sole leading Cancel control (no corner X per dialog-row); stays enabled while challenge loads
-        HStack {
+        // Sole full-width Cancel control (no corner X per dialog-row); stays enabled while challenge loads
+        EditorialActionRow(showTopRule: true) {
           Button {
             model.dismissModal()
           } label: {
             BroadsheetButtonLabel(
               "Cancel",
               role: .secondary,
-              isEnabled: !model.isWorking,
-              expandsHorizontally: false
+              isEnabled: !model.isWorking
             )
           }
           .buttonStyle(BroadsheetPressButtonStyle())
           .disabled(model.isWorking)
           .accessibilityIdentifier("signin.cancelButton")
-
-          Spacer(minLength: 0)
         }
       }
       .padding(22)

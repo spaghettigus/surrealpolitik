@@ -93,13 +93,15 @@ public struct MatchmakingQueueSheet: View {
         }
 
         // Sole 44pt+ Cancel / Leave Queue control
-        Button {
-          onCancel()
-        } label: {
-          BroadsheetButtonLabel(isSeasonClosing ? "Leave Queue" : "Cancel", role: .secondary)
+        EditorialActionRow(showTopRule: true) {
+          Button {
+            onCancel()
+          } label: {
+            BroadsheetButtonLabel(isSeasonClosing ? "Leave Queue" : "Cancel", role: .secondary)
+          }
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .accessibilityIdentifier("online.queueCancelButton")
         }
-        .buttonStyle(BroadsheetPressButtonStyle())
-        .accessibilityIdentifier("online.queueCancelButton")
       }
       .padding(22)
     }

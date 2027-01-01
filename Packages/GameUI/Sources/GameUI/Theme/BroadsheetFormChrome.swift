@@ -1557,7 +1557,7 @@ public struct BroadsheetStagedPassXPBar: View {
 
     VStack(alignment: .leading, spacing: compact ? 5 : 7) {
       HStack(alignment: .center, spacing: 6) {
-        Text("PASS LV \(reward.newLevel)")
+        Text("PASS STAGE \(reward.newLevel)")
           .font(theme.typography.jewelBadge)
           .tracking(0.7)
           .monospacedDigit()
@@ -1565,7 +1565,7 @@ public struct BroadsheetStagedPassXPBar: View {
           .lineLimit(1)
 
         if reward.didLevelUp {
-          Text("LEVEL UP!")
+          Text("STAGE UP!")
             .font(.system(.caption2, design: .serif, weight: .black))
             .tracking(0.6)
             .foregroundStyle(theme.palette.inkOnDark)
@@ -1579,7 +1579,7 @@ public struct BroadsheetStagedPassXPBar: View {
         Spacer(minLength: 4)
 
         HStack(spacing: 4) {
-          Text("+\(reward.pointsGained) PTS")
+          Text("+\(reward.pointsGained) EXP")
             .font(.system(.caption2, design: .serif, weight: .bold))
             .monospacedDigit()
             .foregroundStyle(
@@ -1737,7 +1737,7 @@ public struct BroadsheetStagedPassXPBar: View {
   }
 
   private func stageCaption(level: Int, isHighlighted: Bool) -> some View {
-    Text(level == 0 ? "START" : "LV \(level)")
+    Text(level == 0 ? "START" : "STG \(level)")
       .font(.system(.caption2, design: .serif, weight: isHighlighted ? .black : .semibold))
       .monospacedDigit()
       .foregroundStyle(

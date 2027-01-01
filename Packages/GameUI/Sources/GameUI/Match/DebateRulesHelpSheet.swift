@@ -23,38 +23,29 @@ public struct DebateRulesHelpSheet: View {
     let isRegular = horizontalSizeClass == .regular
 
     VStack(spacing: 0) {
-      // Single clean dialog header: leading Dismiss control + non-overlapping title stack (dialog-row compliant)
-      HStack(alignment: .center, spacing: 12) {
-        Button {
-          onDismiss()
-        } label: {
-          BroadsheetButtonLabel("Dismiss", role: .compact)
-        }
-        .buttonStyle(BroadsheetPressButtonStyle())
-        .accessibilityIdentifier("debateHelp.doneButton")
+      // Clean Gazette sheet header; sole Close action sits pinned at the bottom (`dialog-row`).
+      VStack(spacing: 2) {
+        Text("HORSESHOE · 50/50 POLL")
+          .font(
+            isRegular
+              ? .system(.caption, design: .serif, weight: .bold) : theme.typography.jewelBadge
+          )
+          .tracking(0.8)
+          .foregroundStyle(theme.palette.youGoldDeep)
+          .lineLimit(1)
+          .minimumScaleFactor(0.74)
 
-        VStack(alignment: .leading, spacing: 2) {
-          Text("Debate Floor Rules")
-            .font(
-              isRegular
-                ? .system(.title, design: .serif, weight: .bold) : theme.typography.stageTitle
-            )
-            .foregroundStyle(theme.palette.inkPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.76)
-
-          Text("HORSESHOE · 50/50 POLL")
-            .font(
-              isRegular
-                ? .system(.caption, design: .serif, weight: .bold) : theme.typography.jewelBadge
-            )
-            .tracking(0.4)
-            .foregroundStyle(theme.palette.youGoldDeep)
-            .lineLimit(1)
-            .minimumScaleFactor(0.74)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        Text("Debate Floor Rules")
+          .font(
+            isRegular
+              ? .system(.title, design: .serif, weight: .bold) : theme.typography.stageTitle
+          )
+          .foregroundStyle(theme.palette.inkPrimary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.76)
+          .accessibilityAddTraits(.isHeader)
       }
+      .frame(maxWidth: .infinity)
       .dynamicTypeSize(...DynamicTypeSize.xLarge)
       .padding(.horizontal, 18)
       .padding(.top, 16)
@@ -112,8 +103,33 @@ public struct DebateRulesHelpSheet: View {
         }
         .padding(.horizontal, 18)
         .padding(.top, 4)
-        .padding(.bottom, 24)
+        .padding(.bottom, 22)
       }
+      .overlay(alignment: .bottom) {
+        LinearGradient(
+          stops: [
+            .init(color: theme.palette.vellumSheet.opacity(0), location: 0.0),
+            .init(color: theme.palette.vellumSheet.opacity(0.86), location: 0.72),
+            .init(color: theme.palette.vellumSheet, location: 1.0),
+          ],
+          startPoint: .top,
+          endPoint: .bottom
+        )
+        .frame(height: 18)
+        .allowsHitTesting(false)
+      }
+
+      EditorialActionRow(showTopRule: true) {
+        Button {
+          onDismiss()
+        } label: {
+          BroadsheetButtonLabel("Close", role: .secondary)
+        }
+        .buttonStyle(BroadsheetPressButtonStyle())
+        .accessibilityIdentifier("debateHelp.doneButton")
+      }
+      .padding(.horizontal, 18)
+      .padding(.bottom, 14)
     }
     .frame(maxWidth: .infinity)
     .frame(maxHeight: isRegular ? 640 : 540)

@@ -107,7 +107,7 @@ public struct StageNameSheet: View {
         }
 
         // Two-slot action row: leading Cancel, trailing Claim
-        HStack(spacing: 10) {
+        EditorialActionRow(showTopRule: true) {
           Button {
             requestCancel()
           } label: {

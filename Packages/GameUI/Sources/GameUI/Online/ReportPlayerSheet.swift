@@ -129,7 +129,7 @@ public struct ReportPlayerSheet: View {
         }
 
         // Strict two-control action row: Cancel | Submit
-        HStack(spacing: 10) {
+        EditorialActionRow(showTopRule: true) {
           Button(action: requestDismiss) {
             BroadsheetButtonLabel("Cancel", role: .secondary, isEnabled: !isWorking)
           }

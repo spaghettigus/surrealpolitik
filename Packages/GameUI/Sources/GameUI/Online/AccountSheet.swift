@@ -89,15 +89,17 @@ public struct AccountSheet: View {
           }
         }
 
-        // Sole full-width Close control (no corner X)
-        Button {
-          model.dismissModal()
-        } label: {
-          BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !model.isWorking)
+        // Sole full-width Close control (no corner X per dialog-row)
+        EditorialActionRow(showTopRule: true) {
+          Button {
+            model.dismissModal()
+          } label: {
+            BroadsheetButtonLabel("Close", role: .secondary, isEnabled: !model.isWorking)
+          }
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .disabled(model.isWorking)
+          .accessibilityIdentifier("account.closeButton")
         }
-        .buttonStyle(BroadsheetPressButtonStyle())
-        .disabled(model.isWorking)
-        .accessibilityIdentifier("account.closeButton")
       }
       .padding(.horizontal, 20)
       .padding(.vertical, 10)
@@ -138,17 +140,6 @@ public struct AccountSheet: View {
                 .foregroundStyle(theme.palette.inkSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-
-              Text(party.shortName.uppercased())
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(theme.palette.youGoldDeep)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(theme.palette.youGoldSurface, in: RoundedRectangle(cornerRadius: 3))
-                .overlay(
-                  RoundedRectangle(cornerRadius: 3)
-                    .stroke(theme.palette.youGold.opacity(0.45), lineWidth: 0.75)
-                )
                 .accessibilityIdentifier("account.politicalPartyBadge")
 
               Spacer(minLength: 0)
@@ -298,35 +289,41 @@ public struct AccountSheet: View {
         .accessibilityIdentifier("account.supportLink")
       }
 
-      // Destructive Delete Account row
+      // Destructive Delete Account ledger row (clean inline text action; zero competing box above Close)
       if model.isSignedIn {
-        Button {
-          model.openDeleteConfirmation()
-        } label: {
-          HStack {
-            Text("Delete Account")
-              .font(theme.typography.sectionHeader)
-              .foregroundStyle(theme.palette.loseCrimson)
-            Spacer()
-            Image(systemName: "trash")
-              .font(.footnote.weight(.bold))
-              .foregroundStyle(theme.palette.loseCrimson)
+        BroadsheetLedgerRow(
+          title: "Delete Account",
+          subtitle: "Permanently remove online profile & rating",
+          showBottomRule: false
+        ) {
+          Button {
+            model.openDeleteConfirmation()
+          } label: {
+            HStack(spacing: 4) {
+              Text("DELETE")
+                .font(.system(.caption, design: .serif, weight: .bold))
+                .tracking(0.65)
+                .lineLimit(1)
+              Image(systemName: "trash")
+                .font(.caption2.weight(.bold))
+                .accessibilityHidden(true)
+            }
+            .foregroundStyle(
+              model.isWorking ? theme.palette.inkMuted : theme.palette.loseCrimson
+            )
+            .padding(.leading, 10)
+            .padding(.trailing, 2)
+            .frame(
+              minWidth: theme.metrics.minTapTarget,
+              minHeight: theme.metrics.minTapTarget,
+              alignment: .trailing
+            )
+            .contentShape(Rectangle())
           }
-          .padding(.horizontal, 12)
-          .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-          .background(
-            theme.palette.vellumSheet,
-            in: RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
-          )
-          .overlay(
-            RoundedRectangle(cornerRadius: theme.metrics.gazetteCornerRadius)
-              .stroke(theme.palette.loseCrimson.opacity(0.65), lineWidth: 1.2)
-          )
+          .buttonStyle(BroadsheetPressButtonStyle())
+          .disabled(model.isWorking)
+          .accessibilityIdentifier("account.deleteAccountButton")
         }
-        .buttonStyle(BroadsheetPressButtonStyle())
-        .disabled(model.isWorking)
-        .padding(.top, 10)
-        .accessibilityIdentifier("account.deleteAccountButton")
       }
     }
   }

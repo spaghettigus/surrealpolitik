@@ -192,16 +192,14 @@ public struct SessionMovedDialog: View {
           .foregroundStyle(theme.palette.inkSecondary)
           .fixedSize(horizontal: false, vertical: true)
 
-        HStack {
+        EditorialActionRow(showTopRule: true) {
           Button {
             onDismiss()
           } label: {
-            BroadsheetButtonLabel("OK", role: .secondary, expandsHorizontally: false)
+            BroadsheetButtonLabel("Close", role: .secondary)
           }
           .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("sessionMoved.okButton")
-
-          Spacer(minLength: 0)
         }
       }
       .padding(22)
@@ -301,11 +299,11 @@ public struct ConnectionStoppedDialog: View {
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("connectionStopped.message")
 
-        HStack(spacing: 10) {
+        EditorialActionRow(showTopRule: true) {
           Button {
             onHome()
           } label: {
-            BroadsheetButtonLabel("Home", role: .secondary, expandsHorizontally: canRetry)
+            BroadsheetButtonLabel("Home", role: .secondary)
           }
           .buttonStyle(BroadsheetPressButtonStyle())
           .accessibilityIdentifier("connectionStopped.homeButton")
@@ -318,8 +316,6 @@ public struct ConnectionStoppedDialog: View {
             }
             .buttonStyle(BroadsheetPressButtonStyle())
             .accessibilityIdentifier("connectionStopped.retryButton")
-          } else {
-            Spacer(minLength: 0)
           }
         }
       }

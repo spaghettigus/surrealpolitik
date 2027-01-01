@@ -25,15 +25,27 @@ public struct AlignmentQuizView: View {
       let contentMaxW = isRegular ? theme.metrics.regularMaxWidth : w
       let activeStageLook = model.playerStageLook
 
+      let totalQuestions = max(1, model.quizQuestions.count)
+      let currentQuestionNumber = min(model.quizIndex + 1, totalQuestions)
+
       VStack(spacing: 0) {
-        PlaybillMarqueeHeader(maxContentWidth: contentMaxW) {
-          quizBackButton
-        } center: {
-          EmptyView()
+        PlaybillMarqueeHeader(
+          maxContentWidth: contentMaxW,
+          title: "QUIZ · \(currentQuestionNumber)/\(totalQuestions)",
+          isCompactSE: isCompactSE
+        ) {
+          MarqueeBackButton(
+            model.quizIndex > 0 ? "BACK" : "HOME",
+            identifier: "quiz.backButton",
+            accessibilityLabel: model.quizIndex > 0
+              ? "Previous question, currently \(currentQuestionNumber) of \(totalQuestions)"
+              : "Return home, question \(currentQuestionNumber) of \(totalQuestions)"
+          ) {
+            model.previousQuizQuestion()
+          }
         } trailing: {
           quizProgressBar(isCompactSE: isCompactSE)
         }
-        .dynamicTypeSize(...DynamicTypeSize.large)
         .zIndex(2)
 
         ZStack(alignment: .top) {
@@ -108,42 +120,13 @@ public struct AlignmentQuizView: View {
     }
   }
 
-  private var quizBackButton: some View {
-    let total = max(1, model.quizQuestions.count)
-    let current = min(model.quizIndex + 1, total)
-    let backTitle =
-      model.quizIndex > 0 ? "BACK · \(current)/\(total)" : "HOME · \(current)/\(total)"
-
-    return Button {
-      model.previousQuizQuestion()
-    } label: {
-      HStack(spacing: 5) {
-        Image(systemName: "chevron.left")
-          .font(.caption.weight(.bold))
-        Text(backTitle)
-          .font(theme.typography.hudPill)
-          .monospacedDigit()
-      }
-      .foregroundStyle(theme.palette.inkPrimary)
-      .padding(.horizontal, 12)
-      .gazetteFloatingBadge()
-    }
-    .buttonStyle(BroadsheetPressButtonStyle())
-    .accessibilityIdentifier("quiz.backButton")
-    .accessibilityLabel(
-      model.quizIndex > 0
-        ? "Previous question, currently \(current) of \(total)"
-        : "Return home, question \(current) of \(total)"
-    )
-  }
-
   private func quizProgressBar(isCompactSE: Bool) -> some View {
     let categories = TopicCategory.allCases
     let activeCategoryIdx =
       model.currentQuizQuestion.flatMap { categories.firstIndex(of: $0.category) } ?? 0
 
     // 7-category squared Gazette progress bar (one clean segment per political arena; fits cleanly on 375pt SE)
-    return HStack(spacing: 4) {
+    return HStack(spacing: 3) {
       ForEach(0..<categories.count, id: \.self) { idx in
         RoundedRectangle(cornerRadius: 1)
           .fill(
@@ -153,11 +136,12 @@ public struct AlignmentQuizView: View {
                 ? theme.palette.inkPrimary
                 : theme.palette.inkMuted.opacity(0.45))
           )
-          .frame(width: isCompactSE ? 11 : 15, height: 5)
+          .frame(width: isCompactSE ? 8 : 11, height: 5)
       }
     }
-    .padding(.horizontal, isCompactSE ? 10 : 12)
-    .gazetteFloatingBadge()
+    .padding(.horizontal, isCompactSE ? 8 : 10)
+    .frame(minHeight: 36)
+    .background { GazetteHeaderControlBackground() }
     .accessibilityHidden(true)
   }
 

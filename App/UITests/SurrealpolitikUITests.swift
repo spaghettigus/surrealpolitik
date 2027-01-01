@@ -166,22 +166,27 @@ final class SurrealpolitikUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["debate.seriesBadge"].waitForExistence(timeout: 3))
 
     #if DEBUG
-      // 6. Deterministically verify Beat 1 REBUT skip -> Beat 2 verdict without 1.05s poll races
+      // 6. Deterministically verify Beat 1 REBUT skip exits frozen Beat 1 -> Beat 2 -> Turn 2
       let beat1App = launchApp(stage: "reveal-beat1")
       let skipBeatBtn = beat1App.buttons["debate.skipBeatButton"]
       XCTAssertTrue(
         skipBeatBtn.waitForExistence(timeout: 4),
         "Expected Beat 1 REBUT button on reveal-beat1 stage"
       )
-      skipBeatBtn.tap()
-      let verdictNextBtn = beat1App.buttons["debate.primaryAction"]
-      XCTAssertTrue(
-        verdictNextBtn.waitForExistence(timeout: 3),
-        "Expected Beat 2 Next button right after tapping REBUT"
+      let turn2Slice = beat1App.buttons["pinwheel.slot.center"]
+      XCTAssertFalse(
+        turn2Slice.exists,
+        "Pinwheel slice should stay hidden while frozen on Beat 1 reveal"
       )
-      Thread.sleep(forTimeInterval: 0.4)
-      verdictNextBtn.tap()
-      XCTAssertTrue(beat1App.buttons["pinwheel.slot.center"].waitForExistence(timeout: 4))
+      skipBeatBtn.tap()
+      // `reveal-beat1` freezes Beat 1 with no opening timer, so reaching Turn 2's pinwheel
+      // proves REBUT exited Beat 1 and entered Beat 2's 2.8s hands-free auto-advance cleanly,
+      // without racing a self-dismissing `debate.primaryAction` button on loaded CI simulators.
+      XCTAssertTrue(
+        turn2Slice.waitForExistence(timeout: 8),
+        "Expected Beat 1 REBUT tap to advance through Beat 2 into Turn 2 pinwheel"
+      )
+      XCTAssertFalse(skipBeatBtn.exists, "Beat 1 REBUT button should be gone on Turn 2")
     #endif
   }
 

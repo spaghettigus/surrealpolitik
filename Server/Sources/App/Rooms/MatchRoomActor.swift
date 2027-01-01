@@ -581,9 +581,87 @@ public actor MatchRoomActor<C: Clock> where C.Duration == Duration {
         do {
           ratingChanges = try await commit(write)
         } catch {
-          logger.error("Match \(matchId) stopped on a failed write: \(String(reflecting: error))")
-          await stop()
-          break
+          // If a final match write actually committed in Postgres under THIS exact roomEpoch and
+          // only the reply/ack was lost (so retry saw `fencedOut` because status is already
+          // `finished`), verify epoch, endReason, turn count, and final scores match before
+          // recovering the persisted result. If another server took over (different epoch or
+          // outcome details), stop cleanly so clients reconnect to the authoritative outcome.
+          if effect.endsMatch,
+            case .finished(let localOutcome) = state.phase,
+            let stored = try? await store.loadMatch(matchId: matchId),
+            stored.status == .finished,
+            stored.roomEpoch == roomEpoch,
+            stored.outcome == localOutcome,
+            stored.endReason == state.endReason,
+            stored.turns.count == state.history.count,
+            let p1 = stored.players.first(where: { $0.seat == .playerOne }),
+            let p2 = stored.players.first(where: { $0.seat == .playerTwo }),
+            p1.halfPoints == state.p1HalfPoints,
+            p2.halfPoints == state.p2HalfPoints
+          {
+            let p1Change: WireRatingChange? =
+              if let b1 = p1.eloBefore, let a1 = p1.eloAfter {
+                WireRatingChange(before: b1, after: a1)
+              } else { nil }
+            let p2Change: WireRatingChange? =
+              if let b2 = p2.eloBefore, let a2 = p2.eloAfter {
+                WireRatingChange(before: b2, after: a2)
+              } else { nil }
+            let wireContext = stored.electionContext.wireContext(origin: stored.matchOrigin)
+            let friendBps: Int? =
+              stored.matchOrigin == .friendMatch ? stored.friendEfficiencyBps : nil
+            let p1Election: WireMatchElectionResult? =
+              if let delta = p1.partyVotesDelta,
+                let total = p1.seasonPartyVotesTotal,
+                let effective = p1.seasonEffectiveVotes
+              {
+                WireMatchElectionResult(
+                  context: wireContext,
+                  yourPartyVotesDelta: delta,
+                  yourPartyVotesTotal: total,
+                  yourEffectiveVotes: effective,
+                  friendEfficiencyBps: friendBps
+                )
+              } else { nil }
+            let p2Election: WireMatchElectionResult? =
+              if let delta = p2.partyVotesDelta,
+                let total = p2.seasonPartyVotesTotal,
+                let effective = p2.seasonEffectiveVotes
+              {
+                WireMatchElectionResult(
+                  context: wireContext,
+                  yourPartyVotesDelta: delta,
+                  yourPartyVotesTotal: total,
+                  yourEffectiveVotes: effective,
+                  friendEfficiencyBps: friendBps
+                )
+              } else { nil }
+            if let p1Change, let p2Change {
+              ratingChanges = MatchRatingChanges(
+                playerOne: p1Change,
+                playerTwo: p2Change,
+                p1ElectionResult: p1Election,
+                p2ElectionResult: p2Election
+              )
+            } else if stored.isComputerMatch, let p1Change {
+              ratingChanges = MatchRatingChanges(
+                playerOne: p1Change,
+                playerTwo: WireRatingChange(before: 0, after: 0)
+              )
+            } else if stored.isComputerMatch, let p2Change {
+              ratingChanges = MatchRatingChanges(
+                playerOne: WireRatingChange(before: 0, after: 0),
+                playerTwo: p2Change
+              )
+            }
+            logger.warning(
+              "Recovered committed final match result for \(matchId) at epoch \(roomEpoch) after write error: \(String(reflecting: error))"
+            )
+          } else {
+            logger.error("Match \(matchId) stopped on a failed write: \(String(reflecting: error))")
+            await stop()
+            break
+          }
         }
         // Another server may have taken over while the write was in flight.
         guard !isStopped else { break }

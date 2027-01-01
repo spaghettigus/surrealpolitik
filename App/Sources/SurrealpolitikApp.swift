@@ -19,6 +19,9 @@ struct SurrealpolitikApp: App {
       .task {
         await composition.bootstrapOnLaunch()
       }
+      .onOpenURL { url in
+        _ = composition.accountModel.handleIncomingURL(url)
+      }
       .onChange(of: scenePhase) { _, newPhase in
         switch newPhase {
         case .background:
@@ -178,6 +181,9 @@ private final class AppComposition {
     }
     account.onReadyToOpenLeague = { [weak flow] in
       flow?.openLeague()
+    }
+    account.canPresentURLInteractively = { [weak flow] in
+      flow?.screen != .debate
     }
     flow.currentLifetimeBestElo = { [weak account] in
       account?.account?.lifetimeBestElo

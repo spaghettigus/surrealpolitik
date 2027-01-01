@@ -6,6 +6,7 @@ public struct SignInSheet: View {
   public let model: AccountSessionModel
 
   @Environment(\.surrealpolitikTheme) private var theme
+  @State private var isConfirmingSuspendedDelete: Bool = false
 
   public init(model: AccountSessionModel) {
     self.model = model
@@ -51,7 +52,7 @@ public struct SignInSheet: View {
             request.requestedScopes = []
             request.nonce = hashedNonce
           } onCompletion: { result in
-            handleAuthorization(result)
+            handleAuthorization(result, deleteSuspended: false)
           }
           .id(hashedNonce)
           .signInWithAppleButtonStyle(theme.isDarkChrome ? .white : .black)
@@ -59,6 +60,52 @@ public struct SignInSheet: View {
           .clipShape(RoundedRectangle(cornerRadius: 2))
           .disabled(model.isWorking)
           .accessibilityIdentifier("signin.appleButton")
+
+          if model.isAccountSuspended {
+            VStack(alignment: .leading, spacing: 8) {
+              Text(
+                "Suspended accounts cannot play online, but you may still verify with Apple to permanently delete your account data."
+              )
+              .font(theme.typography.caption)
+              .foregroundStyle(theme.palette.inkSecondary)
+              .fixedSize(horizontal: false, vertical: true)
+
+              if isConfirmingSuspendedDelete {
+                SignInWithAppleButton(.continue) { request in
+                  request.requestedScopes = []
+                  request.nonce = hashedNonce
+                } onCompletion: { result in
+                  isConfirmingSuspendedDelete = false
+                  handleAuthorization(result, deleteSuspended: true)
+                }
+                .id("delete-\(hashedNonce)")
+                .signInWithAppleButtonStyle(theme.isDarkChrome ? .white : .black)
+                .frame(height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 2))
+                .disabled(model.isWorking)
+                .accessibilityIdentifier("signin.deleteSuspendedConfirmAppleButton")
+              } else {
+                Button {
+                  isConfirmingSuspendedDelete = true
+                } label: {
+                  BroadsheetButtonLabel(
+                    "Delete My Account",
+                    role: .destructive,
+                    isEnabled: !model.isWorking
+                  )
+                }
+                .buttonStyle(BroadsheetPressButtonStyle())
+                .disabled(model.isWorking)
+                .accessibilityIdentifier("signin.deleteSuspendedButton")
+              }
+            }
+            .padding(10)
+            .background(theme.palette.vellumSheet, in: RoundedRectangle(cornerRadius: 2))
+            .overlay(
+              RoundedRectangle(cornerRadius: 2)
+                .stroke(theme.palette.loseCrimson.opacity(0.45), lineWidth: 1)
+            )
+          }
         } else if model.isPreparingSignInChallenge || model.isWorking {
           HStack(spacing: 8) {
             ProgressView()
@@ -112,7 +159,9 @@ public struct SignInSheet: View {
     }
   }
 
-  private func handleAuthorization(_ result: Result<ASAuthorization, any Error>) {
+  private func handleAuthorization(
+    _ result: Result<ASAuthorization, any Error>, deleteSuspended: Bool
+  ) {
     switch result {
     case .success(let authorization):
       guard
@@ -127,11 +176,18 @@ public struct SignInSheet: View {
       }
       let appleUserID = credential.user
       Task {
-        await model.completeAppleSignIn(
-          identityToken: identityToken,
-          authorizationCode: authorizationCode,
-          appleUserID: appleUserID
-        )
+        if deleteSuspended {
+          await model.completeSuspendedAccountDeletion(
+            identityToken: identityToken,
+            authorizationCode: authorizationCode
+          )
+        } else {
+          await model.completeAppleSignIn(
+            identityToken: identityToken,
+            authorizationCode: authorizationCode,
+            appleUserID: appleUserID
+          )
+        }
       }
     case .failure(let error):
       model.handleAppleSignInFailure(error)

@@ -32,3 +32,13 @@ output "scheduler_service_account_email" {
   description = "Email address of the Cloud Scheduler service account."
   value       = google_service_account.scheduler.email
 }
+
+output "jobs_service_account_email" {
+  description = "Email address of the least-privilege Cloud Run Jobs service account."
+  value       = google_service_account.jobs.email
+}
+
+output "load_balancer_ip" {
+  description = "Static IPv4 address of the optional Global External ALB (null when enable_load_balancer is false)."
+  value       = try(google_compute_global_address.lb_ip[0].address, null)
+}

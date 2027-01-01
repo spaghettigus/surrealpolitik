@@ -183,10 +183,14 @@ private final class URLSessionWebSocketConnection: WebSocketConnection, Sendable
           guard !state.didFinish else { return (nil, pendingWaiter) }
           state.didFinish = true
           if httpStatus == 401 || state.httpStatusCode == 401
+            || httpStatus == 403 || state.httpStatusCode == 403
             || Self.isUnauthorizedError(error)
           {
+            let reason =
+              (httpStatus == 403 || state.httpStatusCode == 403)
+              ? "httpForbidden" : "httpUnauthorized"
             return (
-              .closed(code: WireCloseCode.unauthorized.rawValue, reason: "httpUnauthorized"),
+              .closed(code: WireCloseCode.unauthorized.rawValue, reason: reason),
               pendingWaiter
             )
           }
@@ -245,10 +249,11 @@ private final class URLSessionWebSocketConnection: WebSocketConnection, Sendable
           let event: WebSocketInboundEvent? = closeState.withLock { state in
             guard !state.didFinish else { return nil }
             state.didFinish = true
-            if finalUnauthorized || state.httpStatusCode == 401 {
+            if finalUnauthorized || state.httpStatusCode == 401 || state.httpStatusCode == 403 {
+              let reason = state.httpStatusCode == 403 ? "httpForbidden" : "httpUnauthorized"
               return .closed(
                 code: WireCloseCode.unauthorized.rawValue,
-                reason: "httpUnauthorized"
+                reason: reason
               )
             }
             let resolvedCode = state.closeCode ?? finalCode
@@ -322,7 +327,9 @@ private final class URLSessionWebSocketConnection: WebSocketConnection, Sendable
   }
 
   private static func isHTTPUnauthorized(task: URLSessionTask, error: (any Error)?) -> Bool {
-    if (task.response as? HTTPURLResponse)?.statusCode == 401 {
+    if let status = (task.response as? HTTPURLResponse)?.statusCode,
+      status == 401 || status == 403
+    {
       return true
     }
     return isUnauthorizedError(error)

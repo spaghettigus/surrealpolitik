@@ -27,9 +27,12 @@ func migrateTestSchema(_ app: Application) async throws {
   else {
     return
   }
-  // Earlier runs may have left Hall of Fame or purchase ledger rows, which M7/M14 refuse to revert.
+  // Earlier runs may have left Hall of Fame, purchase ledger, suspension, or anonymized report rows,
+  // which M7/M14/M20 refuse to revert.
   let sql = try #require(app.db(.psql) as? any SQLDatabase)
-  try await sql.raw("TRUNCATE seasonal_hall_of_fame, purchase_transactions").run()
+  try await sql.raw(
+    "TRUNCATE seasonal_hall_of_fame, purchase_transactions, user_suspensions, player_reports"
+  ).run()
   try await app.autoRevert()
   try await app.autoMigrate()
 }
@@ -51,7 +54,7 @@ func withPostgres(
       try await migrateTestSchema(app)
       let sql = try #require(app.db(.psql) as? any SQLDatabase)
       try await sql.raw(
-        "TRUNCATE users, seasons, matches, auth_nonces, apple_revocations, purchase_transactions CASCADE"
+        "TRUNCATE users, seasons, matches, auth_nonces, apple_revocations, purchase_transactions, user_suspensions CASCADE"
       ).run()
       try await sql.raw("ALTER SEQUENCE server_deploy_generation RESTART").run()
       try await body(app, sql)

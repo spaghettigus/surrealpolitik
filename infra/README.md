@@ -86,12 +86,15 @@ for role in \
   roles/cloudscheduler.admin \
   "projects/${PROJECT_ID}/roles/surrealpolitikSecretContainerAdmin" \
   roles/artifactregistry.admin \
+  roles/monitoring.admin \
   roles/iam.serviceAccountCreator \
   roles/serviceusage.serviceUsageAdmin; do
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
     --member="serviceAccount:${TF_RUNNER_SA}" \
     --role="$role"
 done
+# Optional (only when setting ENABLE_LOAD_BALANCER=true later):
+#   roles/compute.loadBalancerAdmin, roles/compute.securityAdmin, roles/storage.admin
 
 # Grant projectIamAdmin conditionally so the runner can only bind roles/cloudsql.client.
 # Note ^:^ changes gcloud's key-value delimiter so the comma inside hasOnly(...) is preserved.
@@ -138,11 +141,15 @@ In GitHub, open **Settings > Environments**, create an environment named `produc
 - `GCP_PROJECT_ID`: `<PROJECT_ID>`
 - `APPLE_TEAM_ID`: 10-character Apple Developer Team ID
 - `APPLE_KEY_ID`: 10-character Sign in with Apple Key ID
+- `ALERT_EMAIL`: operator email address for `$0/mo` built-in Cloud Monitoring alerts (5xx spike, uptime check, season rollover failure, Cloud SQL disk and connection alerts)
 
 **Variables:**
 - `GCP_REGION`: `us-central1`
 - `SERVER_IMAGE`: `<REGION>-docker.pkg.dev/<PROJECT_ID>/surrealpolitik/server@sha256:<digest>` (leave unset during section 2.4 bootstrap; set after section 2.5)
 - `MIN_INSTANCES`: `0` (set to `1` if you want a warm instance)
+- `SHARE_BASE_URL`: `https://api.surrealpolitik.surrealdente.com` (base HTTPS URL for Friend Challenge Universal Links `/c/<code>`)
+- `ENABLE_LOAD_BALANCER`: `false` (`~$10/mo` direct Cloud Run launch mode; set `true` later when traffic justifies Global External ALB + Cloud Armor + GCS CDN at `+$24/mo`)
+- `SERVICE_DELETION_PROTECTION`: defaults `true` on `production`, `false` on `staging`
 - `APPLE_TOKEN_KEY_VERSION`: `1` (bump during key rotation after adding historical keys to `surrealpolitik-apple-token-previous-keys`)
 - `APPLE_TOKEN_PREVIOUS_KEYS_ENABLED`: `false` (set to `true` when rotating keys so older stored refresh tokens remain decryptable)
 - `PURCHASES_ENABLED`: `false` (keep `false` for v1.0 launch; set to `true` on Election Day 1 after populating `surrealpolitik-apple-root-ca-pems` and enabling `APPLE_ROOT_CA_PEMS_ENABLED = true`)
@@ -155,6 +162,7 @@ In GitHub, open **Settings > Environments**, create an environment named `produc
   - `APPLE_TOKEN_KEY_SECRET_VERSION`
   - `APPLE_TOKEN_PREVIOUS_KEYS_SECRET_VERSION`
   - `APPLE_ROOT_CA_PEMS_SECRET_VERSION`
+  - `MODERATION_PEPPER_SECRET_VERSION`
 
 ### 2.4 Run bootstrap apply and bind runtime service-account impersonation
 
@@ -167,12 +175,12 @@ The saved plan is kept privately in `gs://${TFSTATE_BUCKET}/surrealpolitik/<envi
 
 Bootstrap first: use `environment = production` and `deploy_stage = bootstrap` for both steps.
 
-Bootstrap creates Artifact Registry, Cloud SQL (PostgreSQL 18 + database), Secret Manager containers, and both runtime service accounts (`surrealpolitik-server` and `surrealpolitik-scheduler`) without creating Cloud Run or Cloud Scheduler yet. The workflow refuses `deploy_stage = bootstrap` or `migrate_job` if the plan would delete any existing resource.
+Bootstrap creates Artifact Registry, Cloud SQL (PostgreSQL 18 + database), Secret Manager containers, and the three runtime service accounts (`surrealpolitik-server`, least-privilege `surrealpolitik-jobs` for migrate/rollover with DB-password-only secret access, and `surrealpolitik-scheduler`) without creating Cloud Run or Cloud Scheduler yet. The workflow refuses `deploy_stage = bootstrap` or `migrate_job` if the plan would delete any existing resource.
 
-After bootstrap completes, grant `roles/iam.serviceAccountUser` and `roles/iam.serviceAccountDeleter` on BOTH runtime service accounts (scoped to those two accounts, never project-wide). The first lets Terraform deploy Cloud Run revisions and attach the scheduler OAuth identity; the second lets it delete or replace those two accounts, which `roles/iam.serviceAccountCreator` cannot do:
+After bootstrap completes, grant `roles/iam.serviceAccountUser` and `roles/iam.serviceAccountDeleter` on ALL THREE runtime service accounts (scoped to those three accounts, never project-wide). The first lets Terraform deploy Cloud Run revisions/jobs and attach the scheduler OAuth identity; the second lets it delete or replace those accounts, which `roles/iam.serviceAccountCreator` cannot do:
 
 ```bash
-for sa in surrealpolitik-server surrealpolitik-scheduler; do
+for sa in surrealpolitik-server surrealpolitik-jobs surrealpolitik-scheduler; do
   for role in roles/iam.serviceAccountUser roles/iam.serviceAccountDeleter; do
     gcloud iam service-accounts add-iam-policy-binding \
       "${sa}@${PROJECT_ID}.iam.gserviceaccount.com" \
@@ -224,17 +232,21 @@ rm -f "$TMP_DB_PASS"
 openssl rand -base64 32 | tr -d '\n' | \
   gcloud secrets versions add surrealpolitik-apple-token-key --data-file=-
 
-# 3. Sign in with Apple .p8 private key (uploaded byte-for-byte; do not strip newlines)
+# 3. Dedicated 32-byte base64 HMAC pepper for abuse-prevention suspensions (required in production)
+openssl rand -base64 32 | tr -d '\n' | \
+  gcloud secrets versions add surrealpolitik-moderation-pepper --data-file=-
+
+# 4. Sign in with Apple .p8 private key (uploaded byte-for-byte; do not strip newlines)
 gcloud secrets versions add surrealpolitik-apple-private-key \
   --data-file="/path/to/AuthKey_YOURKEYID0.p8"
 
-# 4. Apple Root CA - G3 PEM for StoreKit 2 x5c JWS verification (before enabling PURCHASES_ENABLED)
+# 5. Apple Root CA - G3 PEM for StoreKit 2 x5c JWS verification (before enabling PURCHASES_ENABLED)
 curl -fsSL "https://www.apple.com/certificateauthority/AppleRootCA-G3.cer" | \
   openssl x509 -inform der -outform pem | \
   gcloud secrets versions add surrealpolitik-apple-root-ca-pems --data-file=-
 
-# 5. Verify metadata only (never values)
-for s in surrealpolitik-db-password surrealpolitik-apple-token-key surrealpolitik-apple-private-key surrealpolitik-apple-root-ca-pems; do
+# 6. Verify metadata only (never values)
+for s in surrealpolitik-db-password surrealpolitik-apple-token-key surrealpolitik-moderation-pepper surrealpolitik-apple-private-key surrealpolitik-apple-root-ca-pems; do
   gcloud secrets versions list "$s" --limit=1
 done
 ```
@@ -282,15 +294,9 @@ Start Internal TestFlight on the default Cloud Run `*.run.app` URL (`terraform o
      --substitutions="_IMAGE=${IMAGE_REPO}/server,_CACHE=${IMAGE_REPO}/server-cache,COMMIT_SHA=$(git rev-parse HEAD)"
    ```
    Copy the resulting `<IMAGE_REPO>/server@sha256:<digest>` into `NEW_IMAGE`.
-2. **Run expand-only migrations with `$NEW_IMAGE` BEFORE planning or serving traffic:**
-   ```bash
-   gcloud run jobs update surrealpolitik-migrate \
-     --region="$REGION" \
-     --image="$NEW_IMAGE"
-   gcloud run jobs execute surrealpolitik-migrate --region="$REGION" --wait
-   ```
-3. **Preview Terraform changes:** Run **Deploy Infrastructure** with `environment = production`, `plan_only = true`, `deploy_stage = full`, and `image = $NEW_IMAGE`. Because `surrealpolitik-migrate` was already updated in step 2, nothing changes out-of-band between the plan and the apply. Confirm the expected diff and zero secret values, and note the `plan_run_id`.
-4. **Roll out the new Cloud Run revision and update remaining jobs:** Run **Deploy Infrastructure** with `plan_only = false`, `deploy_stage = full`, the `plan_run_id` from step 3, and `image` empty (the saved plan already holds `$NEW_IMAGE`). The plan is read from `gs://${TFSTATE_BUCKET}` and removed after apply. Save `$NEW_IMAGE` as the `SERVER_IMAGE` GitHub Environment variable once `/healthz/ready` is healthy.
+2. **Run expand-only migrations via `deploy_stage = prepare_release` BEFORE planning `full`:** Run **Deploy Infrastructure** with `environment = production`, `deploy_stage = prepare_release`, `plan_only = true`, and `image = $NEW_IMAGE`, then apply that `plan_run_id`. `prepare_release` keeps `surrealpolitik-server` on the current `SERVER_IMAGE` while updating `surrealpolitik-migrate` and `surrealpolitik-season-rollover` to `$NEW_IMAGE` via `jobs_image` (zero deletions, zero plan/apply drift) and immediately runs `gcloud run jobs execute surrealpolitik-migrate --wait`. (On an existing live project adding `surrealpolitik-moderation-pepper` for the first time, temporarily set `MODERATION_PEPPER_ENABLED=false` during a rollout to create the secret container, populate version `1`, then flip back to `true`.)
+3. **Preview full rollout:** Run **Deploy Infrastructure** with `environment = production`, `plan_only = true`, `deploy_stage = full`, and `image = $NEW_IMAGE`. Confirm the expected diff and zero secret values, and note the `plan_run_id`.
+4. **Roll out the new Cloud Run revision and update remaining jobs:** Run **Deploy Infrastructure** with `plan_only = false`, `deploy_stage = full`, the `plan_run_id` from step 3, and `image` empty (the saved plan already holds `$NEW_IMAGE`; the workflow fails closed if the deployed `surrealpolitik-migrate` job image does not match `$NEW_IMAGE`). Save `$NEW_IMAGE` as the `SERVER_IMAGE` GitHub Environment variable once `/healthz/ready` is healthy.
 5. **Deploy handoff check:** Active matches automatically bump `server_deploy_generation`, notify the previous revision to drain gracefully, and reconnect clients on the new revision.
 
 ### 4.2 Rolling back a bad server release
@@ -425,10 +431,11 @@ gcloud run services logs read surrealpolitik-server \
    https://<service-url-host>/v1/apple/notifications
    ```
    Use the Terraform `service_url` (`*.run.app`) for Internal TestFlight, then switch to `https://api.surrealpolitik.surrealdente.com/v1/apple/notifications` after section 3.
-4. **Public website pages (required for App Store Connect):**
-   - Privacy Policy: `https://surrealdente.com/surrealpolitik/privacy` (linked in-app from Account Sheet)
-   - Support: `https://surrealdente.com/surrealpolitik/support`
-   - Marketing (optional): `https://surrealdente.com/surrealpolitik`
+4. **Public website pages (required for App Store Connect — always include trailing slashes on `surrealdente.com`):**
+   - Privacy Policy: `https://surrealdente.com/surrealpolitik/privacy/` (linked in-app from Account Sheet)
+   - Support: `https://surrealdente.com/surrealpolitik/support/`
+   - Terms of Service: `https://surrealdente.com/surrealpolitik/terms/` (linked in-app from Account Sheet & Pass Purchase Sheet)
+   - Marketing (optional): `https://surrealdente.com/surrealpolitik/`
 5. **Local Xcode config:** Create gitignored `App/Config/Local.xcconfig` with your Team ID and optional server URL override (note `/$()/` escapes `//` so Xcode does not treat it as a comment):
    ```xcconfig
    DEVELOPMENT_TEAM = YOURTEAMID

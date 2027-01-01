@@ -22,6 +22,10 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
   let connections = ConnectionTracker()
   /// Told after a rating reset or an account deletion commits, so cached league data is dropped.
   let onLeagueDataChanged: (@Sendable () async -> Void)?
+  /// Called to evict positive bearer-token caches when a user is suspended or revoked globally.
+  let onInvalidateUserTokens: (@Sendable (UUID) async -> Void)?
+  /// Optional subject-HMAC helper for backfilling pre-M20 `users.apple_sub_hmac` rows before serving.
+  let subjectHMAC: (@Sendable (String) -> Data)?
   private let rollover: SeasonRolloverService
   /// The catch-up attempt made at boot, in case the scheduled job was missed.
   private let bootRollover = NIOLockedValueBox<Task<Void, Never>?>(nil)
@@ -36,7 +40,9 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
     store: any MatchStore, clock: C, config: ConnectionConfig,
     notifications: PostgresConnection.Configuration?, startsBackgroundWork: Bool, logger: Logger,
     revocationOutbox: AppleRevocationOutbox<C>? = nil,
-    onLeagueDataChanged: (@Sendable () async -> Void)? = nil
+    onLeagueDataChanged: (@Sendable () async -> Void)? = nil,
+    onInvalidateUserTokens: (@Sendable (UUID) async -> Void)? = nil,
+    subjectHMAC: (@Sendable (String) -> Data)? = nil
   ) {
     self.store = store
     self.clock = clock
@@ -45,6 +51,8 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
     self.logger = logger
     self.revocationOutbox = revocationOutbox
     self.onLeagueDataChanged = onLeagueDataChanged
+    self.onInvalidateUserTokens = onInvalidateUserTokens
+    self.subjectHMAC = subjectHMAC
     rollover = SeasonRolloverService(
       store: store, logger: logger, onLeagueDataChanged: onLeagueDataChanged)
     registry = RoomRegistry(
@@ -101,14 +109,31 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
   public func didBootAsync(_ application: Application) async throws {
     // Never for `migrate`: claiming a generation drains the server that is serving players.
     guard startsBackgroundWork else { return }
-    // Claimed before listening, so this server never drains on its own announcement.
+    // 1. Verify required schema migrations exist BEFORE touching deploy_generation so a deploy
+    //    that forgot `migrate` fails fast without draining the healthy running revision.
+    try await store.verifySchemaReady()
+    if let subjectHMAC {
+      let backfilled = try await store.backfillMissingAppleSubHMACs(computeHMAC: subjectHMAC)
+      if backfilled > 0 {
+        logger.notice("Backfilled apple_sub_hmac for \(backfilled) pre-M20 user(s)")
+      }
+    }
+    // 2. Establish Postgres `LISTEN` subscription BEFORE claiming a deploy generation so a new
+    //    revision that cannot obtain DB/LISTEN connections aborts boot without draining old traffic.
+    //    Because `deployGeneration` starts at 0, `handleDeployGeneration` ignores notices until step 3.
+    try await listener?.startAndWaitForInitialSubscribe(
+      onDeployGeneration: { [weak self] in self?.handleDeployGeneration($0) },
+      onReconnect: { [weak self] in await self?.catchUpOnDeploys() },
+      onUserSuspended: { [weak self] userId in await self?.handleUserSuspended(userId) },
+      onUserSessionsRevoked: { [weak self] userId in
+        await self?.onInvalidateUserTokens?(userId)
+      })
+    // 3. Only after DB schema + LISTEN are proven healthy, claim the next deploy generation.
     let generation = try await store.claimDeployGeneration()
     deployGeneration.store(generation, ordering: .releasing)
     logger.notice("Serving as deploy generation \(generation)")
-    // Listen before taking anything over, so no notice about our own rooms is missed.
-    await listener?.start(
-      onDeployGeneration: { [weak self] in self?.handleDeployGeneration($0) },
-      onReconnect: { [weak self] in await self?.catchUpOnDeploys() })
+    // Catch up immediately in case a newer deploy claimed `generation + 1` in the 1ms window.
+    await catchUpOnDeploys()
     await registry.setRematchCoordinator(rematchCoordinator)
     await matchmaker.setOnSeasonRollingOver { [weak self] in await self?.rollOverSeasons() }
     await matchmaker.start()
@@ -185,6 +210,14 @@ public final class ServerRuntime<C: Clock>: LifecycleHandler where C.Duration ==
     } catch {
       logger.error("Could not read the deploy generation: \(String(reflecting: error))")
     }
+  }
+
+  /// Drops cached tokens, cancels matchmaking/rematch, and closes any live sockets for a suspended user.
+  func handleUserSuspended(_ userId: UUID) async {
+    await onInvalidateUserTokens?(userId)
+    await rematchCoordinator.cancelUser(userId, reason: .opponentLeft)
+    await matchmaker.evictUser(userId)
+    await connections.closeUser(userId, code: .unauthorized)
   }
 
   /// Refuses new work at once, and returns the one task that hands over the rest.

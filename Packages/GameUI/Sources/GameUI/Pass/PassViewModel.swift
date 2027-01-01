@@ -191,13 +191,21 @@ public final class PassViewModel {
   private var refreshGeneration: UInt64 = 0
   private var isDrainingUnfinished: Bool = false
 
+  private static func defaultPurchaseService() -> any PurchaseServing {
+    #if DEBUG
+      return InMemoryPurchaseService()
+    #else
+      return StoreKitPurchaseService()
+    #endif
+  }
+
   public init(
     fetcher: any PassDataFetching = InMemoryPassDataFetcher(),
-    purchaseService: any PurchaseServing = InMemoryPurchaseService(),
+    purchaseService: (any PurchaseServing)? = nil,
     initialStatus: ClientPassStatus = ClientPassStatus()
   ) {
     self.fetcher = fetcher
-    self.purchaseService = purchaseService
+    self.purchaseService = purchaseService ?? Self.defaultPurchaseService()
     self.status = initialStatus
     self.viewedSeasonId = initialStatus.selectedActivePassId
   }

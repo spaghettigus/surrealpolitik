@@ -26,7 +26,16 @@ public actor InMemoryMatchStore: MatchStore {
     var userId: UUID
     var createdAt: Date
     var expiresAt: Date
+    var absoluteExpiresAt: Date
     var revoked: Bool
+    var revokedAt: Date?
+  }
+
+  private struct SuspensionRow {
+    var reason: String
+    var suspendedAt: Date
+    var expiresAt: Date?
+    var liftedAt: Date?
   }
 
   struct UserRecord {
@@ -34,6 +43,7 @@ public actor InMemoryMatchStore: MatchStore {
     var username: String?
     var usernameChangedAt: Date?
     var appleSub: String?
+    var appleSubHMAC: Data? = nil
     var encryptedRefreshToken: Data?
     var tokenKeyVersion: Int16?
     var currentSeasonElo: Int
@@ -47,18 +57,24 @@ public actor InMemoryMatchStore: MatchStore {
     var abandonStreak: Int = 0
     var queueCooldownUntil: Date? = nil
     var partyId: String? = nil
+    var bases: CategoryBaseProfile? = nil
+    var basesUpdatedAt: Date? = nil
   }
 
   private struct PlayerReportRow {
     var id: UUID
     var reporterId: UUID?
-    var reportedId: UUID
+    var reportedId: UUID?
+    var reportedSubjectHMAC: Data?
+    var reportedUsernameSnapshot: String?
     var reason: String
     var details: String?
     var createdAt: Date
+    var anonymizedAt: Date?
   }
 
   let now: @Sendable () -> Date
+  let shareBaseURL: String
   private var beforeWrite: (@Sendable () async -> Void)?
   var matches: [UUID: PersistedMatchBundle] = [:]
   private var matchFinishedAt: [UUID: Date] = [:]
@@ -66,6 +82,9 @@ public actor InMemoryMatchStore: MatchStore {
   private var sessions: [Data: Session] = [:]
   private var nonces: [Data: Date] = [:]
   private var appleRevocations: [UUID: AppleRevocationRecord] = [:]
+  private var deadLetteredRevocations:
+    [UUID: (record: AppleRevocationRecord, deadLetter: DeadLetterRevocationRecord)] = [:]
+  private var suspensions: [Data: SuspensionRow] = [:]
   private var deployGeneration: Int64 = 0
   var seasons: [String: Season] = [:]
   private var hallOfFame: [HallOfFamePlace] = []
@@ -104,8 +123,12 @@ public actor InMemoryMatchStore: MatchStore {
   var friendChallenges: [String: InMemoryFriendChallenge] = [:]
   var weeklyFriendUsage: [String: Int] = [:]
 
-  public init(now: @escaping @Sendable () -> Date = { Date() }) {
+  public init(
+    now: @escaping @Sendable () -> Date = { Date() },
+    shareBaseURL: String = ServerPublicConfig.fromEnvironment().shareBaseURL
+  ) {
     self.now = now
+    self.shareBaseURL = ServerPublicConfig(shareBaseURL: shareBaseURL).shareBaseURL
   }
 
   /// Runs before every write, so a test can suspend a caller mid-write.
@@ -183,8 +206,15 @@ public actor InMemoryMatchStore: MatchStore {
   public func addSession(
     token: String, userId: UUID, expiresAt: Date, revoked: Bool = false, createdAt: Date? = nil
   ) {
+    let created = createdAt ?? now()
     sessions[SessionTokenHasher.hash(token)] = Session(
-      userId: userId, createdAt: createdAt ?? now(), expiresAt: expiresAt, revoked: revoked)
+      userId: userId,
+      createdAt: created,
+      expiresAt: expiresAt,
+      absoluteExpiresAt: created.addingTimeInterval(
+        Double(PostgresMatchStore.absoluteSessionLifetimeDays) * 86_400),
+      revoked: revoked,
+      revokedAt: revoked ? created : nil)
   }
 
   public func storedSessionExpiry(for token: String) -> Date? {
@@ -222,6 +252,9 @@ public actor InMemoryMatchStore: MatchStore {
         }
         guard let user = users[userId] else {
           throw MatchStoreError.accountNotFound
+        }
+        if isUserSuspended(userId, at: txnNow) {
+          throw MatchStoreError.accountSuspended
         }
         guard let username = user.username, !username.isEmpty else {
           throw MatchStoreError.usernameRequired(userId: userId)
@@ -654,23 +687,43 @@ public actor InMemoryMatchStore: MatchStore {
       .map(\.0)
   }
 
+  private func isUserSuspended(_ userId: UUID, at current: Date) -> Bool {
+    guard let hmac = users[userId]?.appleSubHMAC, let row = suspensions[hmac] else { return false }
+    guard row.liftedAt == nil else { return false }
+    if let expiresAt = row.expiresAt, expiresAt <= current { return false }
+    return true
+  }
+
+  public func verifySchemaReady() async throws {}
+
   public func authenticateSession(bearerToken: String) async throws -> AuthenticatedUser? {
     let hash = SessionTokenHasher.hash(bearerToken)
     let current = now()
-    guard var session = sessions[hash], !session.revoked, session.expiresAt > current else {
+    guard var session = sessions[hash], !session.revoked,
+      session.expiresAt > current, session.absoluteExpiresAt > current
+    else {
       return nil
     }
-    let slideThreshold = current.addingTimeInterval(89 * 86_400)
+    if isUserSuspended(session.userId, at: current) {
+      throw MatchStoreError.accountSuspended
+    }
+    let maxAllowed = min(
+      current.addingTimeInterval(90 * 86_400), session.absoluteExpiresAt)
+    let slideThreshold = min(
+      current.addingTimeInterval(89 * 86_400), session.absoluteExpiresAt)
     if session.expiresAt < slideThreshold {
-      session.expiresAt = current.addingTimeInterval(90 * 86_400)
+      session.expiresAt = maxAllowed
       sessions[hash] = session
     }
     return AuthenticatedUser(userId: session.userId, sessionTokenHash: hash)
   }
 
   public func isSessionActive(tokenHash: Data) async throws -> Bool {
-    guard let session = sessions[tokenHash] else { return false }
-    return !session.revoked && session.expiresAt > now()
+    let current = now()
+    guard let session = sessions[tokenHash], !session.revoked,
+      session.expiresAt > current, session.absoluteExpiresAt > current
+    else { return false }
+    return !isUserSuspended(session.userId, at: current)
   }
 
   public func loadUserRating(userId: UUID) async throws -> Int? {
@@ -730,14 +783,27 @@ public actor InMemoryMatchStore: MatchStore {
 
   public func signInWithApple(
     appleSub: String,
+    appleSubHMAC: Data?,
     encryptedRefreshToken: Data,
     tokenKeyVersion: Int16,
     sessionTokenHash: Data,
     sessionLifetimeDays: Int
   ) async throws -> AppleSignInResult {
+    let current = now()
+    if let appleSubHMAC, let susp = suspensions[appleSubHMAC], susp.liftedAt == nil,
+      susp.expiresAt.map({ $0 > current }) ?? true
+    {
+      throw MatchStoreError.accountSuspended
+    }
     let userId: UUID
     if let existing = users.values.first(where: { $0.appleSub == appleSub }) {
       var updated = existing
+      if let appleSubHMAC { updated.appleSubHMAC = appleSubHMAC }
+      if let checkHMAC = updated.appleSubHMAC, let susp = suspensions[checkHMAC],
+        susp.liftedAt == nil, susp.expiresAt.map({ $0 > current }) ?? true
+      {
+        throw MatchStoreError.accountSuspended
+      }
       updated.encryptedRefreshToken = encryptedRefreshToken
       updated.tokenKeyVersion = tokenKeyVersion
       users[existing.id] = updated
@@ -749,6 +815,7 @@ public actor InMemoryMatchStore: MatchStore {
         username: nil,
         usernameChangedAt: nil,
         appleSub: appleSub,
+        appleSubHMAC: appleSubHMAC,
         encryptedRefreshToken: encryptedRefreshToken,
         tokenKeyVersion: tokenKeyVersion,
         currentSeasonElo: 1_200,
@@ -756,17 +823,185 @@ public actor InMemoryMatchStore: MatchStore {
         consentVersion: nil,
         consentAt: nil)
     }
-    let current = now()
     let expiresAt = current.addingTimeInterval(Double(sessionLifetimeDays) * 86_400)
+    let absoluteExpiresAt = current.addingTimeInterval(
+      Double(PostgresMatchStore.absoluteSessionLifetimeDays) * 86_400)
     sessions[sessionTokenHash] = Session(
-      userId: userId, createdAt: current, expiresAt: expiresAt, revoked: false)
+      userId: userId, createdAt: current, expiresAt: expiresAt,
+      absoluteExpiresAt: absoluteExpiresAt, revoked: false, revokedAt: nil)
+
+    // Cap active sessions per user to the 5 newest.
+    let activeForUser =
+      sessions
+      .filter { $0.value.userId == userId && !$0.value.revoked && $0.value.expiresAt > current }
+      .sorted { lhs, rhs in
+        if lhs.value.createdAt != rhs.value.createdAt {
+          return lhs.value.createdAt > rhs.value.createdAt
+        }
+        return lhs.key.lexicographicallyPrecedes(rhs.key)
+      }
+    if activeForUser.count > PostgresMatchStore.maxActiveSessionsPerUser {
+      for (staleHash, var staleSession) in activeForUser.dropFirst(
+        PostgresMatchStore.maxActiveSessionsPerUser)
+      {
+        staleSession.revoked = true
+        staleSession.revokedAt = current
+        sessions[staleHash] = staleSession
+      }
+    }
     return AppleSignInResult(userId: userId, expiresAt: expiresAt)
+  }
+
+  public func isSubjectSuspended(subjectHMAC: Data) async throws -> Bool {
+    guard let row = suspensions[subjectHMAC], row.liftedAt == nil else { return false }
+    if let expiresAt = row.expiresAt, expiresAt <= now() { return false }
+    return true
+  }
+
+  public func isUserSuspended(userId: UUID) async throws -> Bool {
+    guard let hmac = users[userId]?.appleSubHMAC else { return false }
+    return try await isSubjectSuspended(subjectHMAC: hmac)
+  }
+
+  @discardableResult
+  public func backfillMissingAppleSubHMACs(
+    computeHMAC: @escaping @Sendable (String) -> Data
+  ) async throws -> Int {
+    var updated = 0
+    for (id, var user) in users where user.appleSub != nil && user.appleSubHMAC == nil {
+      user.appleSubHMAC = computeHMAC(user.appleSub!)
+      users[id] = user
+      updated += 1
+    }
+    return updated
+  }
+
+  public func findSubjectHMAC(forUserId userId: UUID) async throws -> Data? {
+    users[userId]?.appleSubHMAC
+  }
+
+  public func suspendSubject(subjectHMAC: Data, reason: String, expiresAt: Date?) async throws {
+    let current = now()
+    suspensions[subjectHMAC] = SuspensionRow(
+      reason: reason, suspendedAt: current, expiresAt: expiresAt, liftedAt: nil)
+    let affectedIds = Set(users.values.filter { $0.appleSubHMAC == subjectHMAC }.map(\.id))
+    for (hash, var session) in sessions
+    where affectedIds.contains(session.userId) && !session.revoked {
+      session.revoked = true
+      session.revokedAt = current
+      sessions[hash] = session
+    }
+  }
+
+  @discardableResult
+  public func unsuspendSubject(subjectHMAC: Data) async throws -> Bool {
+    guard var row = suspensions[subjectHMAC], row.liftedAt == nil else { return false }
+    row.liftedAt = now()
+    suspensions[subjectHMAC] = row
+    return true
+  }
+
+  public func listPlayerReports(limit: Int) async throws -> [ModerationReportRecord] {
+    let safeLimit = min(max(1, limit), 500)
+    return
+      playerReports
+      .sorted { $0.createdAt > $1.createdAt }
+      .prefix(safeLimit)
+      .map { row in
+        let user = row.reportedId.flatMap { users[$0] }
+        let hmac = row.reportedSubjectHMAC ?? user?.appleSubHMAC
+        return ModerationReportRecord(
+          id: row.id,
+          reporterUserId: row.reporterId,
+          reportedUserId: row.reportedId,
+          reportedUsernameSnapshot: row.reportedUsernameSnapshot ?? user?.username,
+          reportedSubjectHMACHex: hmac?.map { String(format: "%02x", $0) }.joined(),
+          reason: row.reason,
+          details: row.details,
+          createdAt: row.createdAt,
+          anonymizedAt: row.anonymizedAt
+        )
+      }
+  }
+
+  @discardableResult
+  public func purgeExpiredSessions() async throws -> Int {
+    let current = now()
+    let staleRevokeCutoff = current.addingTimeInterval(-7 * 86_400)
+    let keys = sessions.compactMap { key, session -> Data? in
+      let expired = session.expiresAt <= current || session.absoluteExpiresAt <= current
+      let oldRevoked =
+        session.revoked && (session.revokedAt ?? session.createdAt) < staleRevokeCutoff
+      return (expired || oldRevoked) ? key : nil
+    }
+    for key in keys { sessions.removeValue(forKey: key) }
+    let reportCutoff = current.addingTimeInterval(-90 * 86_400)
+    playerReports.removeAll { row in
+      if let anonAt = row.anonymizedAt, anonAt < reportCutoff { return true }
+      return false
+    }
+    return keys.count
+  }
+
+  public func updateAccountBases(
+    userId: UUID, bases: CategoryBaseProfile
+  ) async throws -> AccountProfile {
+    guard var user = users[userId] else { throw MatchStoreError.accountNotFound }
+    guard user.consentVersion == GameWire.currentConsentVersion else {
+      throw MatchStoreError.consentRequired(userId: userId)
+    }
+    if user.bases == bases {
+      guard let profile = try await loadAccountProfile(userId: userId) else {
+        throw MatchStoreError.accountNotFound
+      }
+      return profile
+    }
+    let current = now()
+    if let updatedAt = user.basesUpdatedAt {
+      let deadline = updatedAt.addingTimeInterval(
+        Double(PostgresMatchStore.basesRetakeCooldownHours) * 3_600)
+      if deadline > current {
+        throw MatchStoreError.basesCooldown(retryAfter: deadline)
+      }
+    }
+    user.bases = bases
+    user.basesUpdatedAt = current
+    users[userId] = user
+    guard let profile = try await loadAccountProfile(userId: userId) else {
+      throw MatchStoreError.accountNotFound
+    }
+    return profile
+  }
+
+  public func loadOrBindUserBases(
+    userId: UUID, candidateBases: CategoryBaseProfile
+  ) async throws -> CategoryBaseProfile {
+    guard var user = users[userId] else { throw MatchStoreError.accountNotFound }
+    guard user.consentVersion == GameWire.currentConsentVersion else {
+      throw MatchStoreError.consentRequired(userId: userId)
+    }
+    if let existing = user.bases, TopicCategory.allCases.allSatisfy({ existing.bases[$0] != nil }) {
+      return existing
+    }
+    let current = now()
+    if let updatedAt = user.basesUpdatedAt {
+      let deadline = updatedAt.addingTimeInterval(
+        Double(PostgresMatchStore.basesRetakeCooldownHours) * 3_600)
+      if deadline > current {
+        throw MatchStoreError.basesCooldown(retryAfter: deadline)
+      }
+    }
+    user.bases = candidateBases
+    user.basesUpdatedAt = current
+    users[userId] = user
+    return candidateBases
   }
 
   public func revokeSession(bearerToken: String) async throws {
     let hash = SessionTokenHasher.hash(bearerToken)
     if var session = sessions[hash] {
       session.revoked = true
+      session.revokedAt = now()
       sessions[hash] = session
     }
   }
@@ -774,9 +1009,11 @@ public actor InMemoryMatchStore: MatchStore {
   @discardableResult
   public func revokeAllSessions(for userId: UUID, createdBefore: Date? = nil) async throws -> Int {
     var count = 0
+    let current = now()
     for (hash, var session) in sessions where session.userId == userId && !session.revoked {
       if let createdBefore, session.createdAt > createdBefore { continue }
       session.revoked = true
+      session.revokedAt = current
       sessions[hash] = session
       count += 1
     }
@@ -884,6 +1121,8 @@ public actor InMemoryMatchStore: MatchStore {
     user.consentVersion = nil
     user.consentAt = nil
     user.partyId = nil
+    user.bases = nil
+    // Preserve `basesUpdatedAt` so withdrawing & re-consenting cannot bypass the 24h cooldown.
     users[userId] = user
     for (matchId, var match) in matches where match.status == .finished || match.status == .voided {
       var changed = false
@@ -985,7 +1224,14 @@ public actor InMemoryMatchStore: MatchStore {
     for blockerId in Array(playerBlocks.keys) {
       playerBlocks[blockerId]?.removeValue(forKey: userId)
     }
-    playerReports.removeAll { $0.reportedId == userId }
+    for idx in playerReports.indices where playerReports[idx].reportedId == userId {
+      playerReports[idx].reportedId = nil
+      playerReports[idx].reportedSubjectHMAC =
+        playerReports[idx].reportedSubjectHMAC ?? user.appleSubHMAC
+      playerReports[idx].reportedUsernameSnapshot = nil
+      playerReports[idx].details = nil
+      playerReports[idx].anonymizedAt = playerReports[idx].anonymizedAt ?? now()
+    }
     for idx in playerReports.indices where playerReports[idx].reporterId == userId {
       playerReports[idx].reporterId = nil
     }
@@ -1277,6 +1523,49 @@ public actor InMemoryMatchStore: MatchStore {
 
   public func deleteAppleRevocation(id: UUID) async throws {
     appleRevocations.removeValue(forKey: id)
+    deadLetteredRevocations.removeValue(forKey: id)
+  }
+
+  public func deadLetterAppleRevocation(id: UUID, reason: String) async throws {
+    guard let existing = appleRevocations.removeValue(forKey: id) else { return }
+    let dl = DeadLetterRevocationRecord(
+      id: id,
+      attempts: max(existing.attempts, AppleRevocationOutbox<ContinuousClock>.maxAttempts),
+      deadLetteredAt: now(),
+      reason: String(reason.prefix(500)),
+      createdAt: existing.nextAttemptAt
+    )
+    deadLetteredRevocations[id] = (record: existing, deadLetter: dl)
+  }
+
+  public func listDeadLetterAppleRevocations(limit: Int) async throws
+    -> [DeadLetterRevocationRecord]
+  {
+    Array(
+      deadLetteredRevocations.values
+        .map(\.deadLetter)
+        .sorted { $0.deadLetteredAt > $1.deadLetteredAt }
+        .prefix(min(max(1, limit), 500))
+    )
+  }
+
+  @discardableResult
+  public func replayDeadLetterAppleRevocations(id: UUID?) async throws -> Int {
+    let current = now()
+    let targetIds: [UUID] = id.map { [$0] } ?? Array(deadLetteredRevocations.keys)
+    var count = 0
+    for target in targetIds {
+      guard let entry = deadLetteredRevocations.removeValue(forKey: target) else { continue }
+      appleRevocations[target] = AppleRevocationRecord(
+        id: entry.record.id,
+        encryptedRefreshToken: entry.record.encryptedRefreshToken,
+        tokenKeyVersion: entry.record.tokenKeyVersion,
+        attempts: 0,
+        nextAttemptAt: current
+      )
+      count += 1
+    }
+    return count
   }
 
   public func recordAppleRevocationFailure(
@@ -1328,8 +1617,11 @@ public actor InMemoryMatchStore: MatchStore {
           consentAt: withConsent ? current : nil)
       }
       let expiresAt = current.addingTimeInterval(Double(sessionLifetimeDays) * 86_400)
+      let absoluteExpiresAt = current.addingTimeInterval(
+        Double(PostgresMatchStore.absoluteSessionLifetimeDays) * 86_400)
       sessions[sessionTokenHash] = Session(
-        userId: userId, createdAt: current, expiresAt: expiresAt, revoked: false)
+        userId: userId, createdAt: current, expiresAt: expiresAt,
+        absoluteExpiresAt: absoluteExpiresAt, revoked: false, revokedAt: nil)
       return AppleSignInResult(userId: userId, expiresAt: expiresAt)
     }
   #endif
@@ -1644,7 +1936,7 @@ public actor InMemoryMatchStore: MatchStore {
         }
       }
     }
-    if let p1Id, let p2Id {
+    if let p1Id, let p2Id, !(match.matchOrigin == .friendMatch && match.friendEfficiencyBps <= 0) {
       creditPassProgress(match: match, p1Id: p1Id, p2Id: p2Id, finish: finish)
     }
     return ratingChanges
@@ -1713,7 +2005,7 @@ public actor InMemoryMatchStore: MatchStore {
     guard let reasonSQL = MatchStatsHelper.reportReasonSQL(reason) else {
       throw MatchStoreError.invalidStoredData("unsupported report reason")
     }
-    guard users[reportedId] != nil else { throw MatchStoreError.playerNotFound }
+    guard let target = users[reportedId] else { throw MatchStoreError.playerNotFound }
     if playerReports.contains(where: {
       $0.reporterId == reporterId && $0.reportedId == reportedId && $0.reason == reasonSQL
     }) {
@@ -1722,8 +2014,15 @@ public actor InMemoryMatchStore: MatchStore {
     let id = UUID()
     playerReports.append(
       PlayerReportRow(
-        id: id, reporterId: reporterId, reportedId: reportedId, reason: reasonSQL,
-        details: details, createdAt: now()))
+        id: id,
+        reporterId: reporterId,
+        reportedId: reportedId,
+        reportedSubjectHMAC: target.appleSubHMAC,
+        reportedUsernameSnapshot: target.username,
+        reason: reasonSQL,
+        details: details,
+        createdAt: now(),
+        anonymizedAt: nil))
     return id
   }
 

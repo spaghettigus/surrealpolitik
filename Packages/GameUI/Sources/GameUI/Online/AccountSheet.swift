@@ -266,13 +266,26 @@ public struct AccountSheet: View {
       BroadsheetLedgerRow(
         title: "Privacy Policy",
         subtitle: "How online debate data is handled",
-        showBottomRule: model.isSignedIn
+        showBottomRule: true
       ) {
         Link(destination: AccountSessionModel.privacyPolicyURL) {
           BroadsheetLedgerActionLabel("Read")
         }
         .buttonStyle(BroadsheetPressButtonStyle())
         .accessibilityIdentifier("account.privacyPolicyLink")
+      }
+
+      // Terms of Service row (Apple Guideline 3.1.2 / paid Election Pass)
+      BroadsheetLedgerRow(
+        title: "Terms of Service",
+        subtitle: "Rules, conduct, and Election Pass terms",
+        showBottomRule: model.isSignedIn
+      ) {
+        Link(destination: AccountSessionModel.termsOfServiceURL) {
+          BroadsheetLedgerActionLabel("Read")
+        }
+        .buttonStyle(BroadsheetPressButtonStyle())
+        .accessibilityIdentifier("account.termsOfServiceLink")
       }
 
       // Destructive Delete Account row

@@ -286,12 +286,13 @@ struct SessionLookupTests {
         ) { status = $0.status }
         return status
       }
-      let held = [Task { try await status() }, Task { try await status() }]
+      let held = [Task { try await status("junk-1") }, Task { try await status("junk-2") }]
       try await gate.waitForArrivals(2)
-      #expect(try await status() == .serviceUnavailable)
+      #expect(try await status("junk-over-cap") == .serviceUnavailable)
       await gate.open()
       for task in held { #expect(try await task.value == .unauthorized) }
-      #expect(try await status() == .unauthorized)
+      // Use a fresh invalid token so BearerInvalidTokenGuard's negative cache does not short-circuit the slot-release check.
+      #expect(try await status("junk-after-release") == .unauthorized)
       #expect(await gate.arrivals == 3)
 
       // Too long to be one of ours, so it never reaches the store.

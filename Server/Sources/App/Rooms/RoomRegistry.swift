@@ -2,6 +2,7 @@ import Foundation
 import GameCore
 import GameWire
 import Logging
+import Synchronization
 
 public enum RoomRegistryError: Error, Equatable, Sendable {
   case draining
@@ -25,6 +26,10 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
   private var inFlight: [UUID: Task<Room, any Error>] = [:]
   private var isDraining = false
   private var rematchCoordinator: RematchCoordinatorActor<C>?
+  private let liveRoomCount = Atomic<Int>(0)
+
+  /// Synchronous count of live rooms held by this instance (used by `/healthz/live` drain checks).
+  public nonisolated var activeRoomCount: Int { liveRoomCount.load(ordering: .acquiring) }
 
   public init(
     store: any MatchStore, clock: C, config: ConnectionConfig, instanceId: UUID, logger: Logger
@@ -245,6 +250,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
 
   private func publish(_ room: Room) {
     rooms[room.matchId] = room
+    liveRoomCount.store(rooms.count, ordering: .releasing)
     for userId in [room.seats.p1UserId, room.seats.p2UserId].compactMap(\.self) {
       matchIdByUser[userId] = room.matchId
     }
@@ -308,6 +314,7 @@ public actor RoomRegistry<C: Clock> where C.Duration == Duration {
 
   private func remove(_ matchId: UUID) {
     rooms[matchId] = nil
+    liveRoomCount.store(rooms.count, ordering: .releasing)
     matchIdByUser = matchIdByUser.filter { $0.value != matchId }
   }
 

@@ -56,6 +56,44 @@ public struct AccountHTTPClient: Sendable {
     return session
   }
 
+  /// Deletion-only endpoint for suspended accounts (App Store Guideline 5.1.1(v)).
+  public func deleteSuspendedAccount(
+    nonce: String,
+    identityToken: String,
+    authorizationCode: String
+  ) async throws(ClientHTTPError) {
+    let payload = AppleSignInRequest(
+      nonce: nonce,
+      identityToken: identityToken,
+      authorizationCode: authorizationCode
+    )
+    let body = try encode(payload)
+    _ = try await perform(
+      method: "POST",
+      path: "/v1/auth/apple/delete-suspended",
+      body: body,
+      requiresAuth: false
+    )
+    try await clearStoredToken()
+  }
+
+  public func updateAccountBases(
+    _ bases: CategoryBaseProfile
+  ) async throws(ClientHTTPError) -> ClientAccount {
+    struct UpdateBasesPayload: Encodable {
+      let bases: [TopicCategory: Ideology]
+    }
+    let body = try encode(UpdateBasesPayload(bases: bases.bases))
+    let response = try await perform(
+      method: "PUT",
+      path: "/v1/account/bases",
+      body: body,
+      requiresAuth: true
+    )
+    let wire: AccountProfile = try decode(response.body)
+    return ClientAccount(wire: wire)
+  }
+
   public func signOut() async throws(ClientHTTPError) {
     var requestError: ClientHTTPError?
     do {

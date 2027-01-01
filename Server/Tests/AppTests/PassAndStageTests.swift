@@ -532,7 +532,9 @@ extension PostgresSuite {
         #expect(top.entry.stageLook == customStage)
 
         // End the active season and roll over into Hall of Fame
-        try await sql.raw("UPDATE seasons SET ends_at = now() - interval '1 hour'").run()
+        try await sql.raw(
+          "UPDATE seasons SET starts_at = LEAST(starts_at, now() - interval '2 hours'), ends_at = now() - interval '1 hour'"
+        ).run()
         let rollover = try await store.runSeasonRollover(minimumMatches: 5)
         guard case .completed(let closedSeasonId, _) = rollover else {
           Issue.record("Expected completed rollover, got \(rollover)")

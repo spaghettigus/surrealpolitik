@@ -69,9 +69,11 @@ enum PassRoutes {
     store: any MatchStore,
     config: PassFeatureConfig,
     appStoreVerifier: any AppStoreJWSVerifying,
-    notificationRateLimiter: AuthRateLimiter<C>
+    webhookInvalidGuard: WebhookInvalidGuard<C>,
+    ipConfig: ClientIPConfig = .fromEnvironment()
   ) where C.Duration == Duration {
-    let protected = app.grouped("v1").grouped(sessions, AuthenticatedUserGuardMiddleware())
+    let protected = app.grouped("v1").grouped(
+      AccountSuspendedErrorMiddleware(), sessions, AuthenticatedUserGuardMiddleware())
 
     protected.get("passes") { request async throws -> Response in
       let user = try request.auth.require(AuthenticatedUser.self)
@@ -192,20 +194,27 @@ enum PassRoutes {
     }
 
     // Public App Store Server Notifications V2 webhook (REFUND / REVOKE / REFUND_REVERSED).
-    // Uses its own rate limiter with proxy-aware clientKey, explicit body cap, and 503 on store/config failures.
-    // Runs regardless of `config.purchasesEnabled` so refunds/reversals always apply cleanly.
+    // Check invalid-attempt-only per-IP ceiling BEFORE verification to stop forged x5c CPU floods
+    // while genuine Apple webhook IPs (0 signature failures) are never starved.
     app.on(.POST, "v1", "apple", "appstore-notifications", body: .collect(maxSize: "64kb")) {
       request async throws -> Response in
-      let clientKey = AuthRateLimiter<C>.clientKey(for: request)
-      guard await notificationRateLimiter.allow(key: clientKey) else {
+      let clientKey = AuthRateLimiter<C>.clientKey(for: request, ipConfig: ipConfig)
+      if await webhookInvalidGuard.isRateLimited(key: clientKey) {
         return try AuthRoutes.errorResponse(
-          .tooManyRequests, code: .internalError, message: "Too many notification requests.")
+          .tooManyRequests, code: .internalError, message: "Too many invalid notification requests."
+        )
       }
 
       let envelope: AppStoreNotificationEnvelope
       do {
         envelope = try AuthRoutes.decodeWireBody(AppStoreNotificationEnvelope.self, from: request)
       } catch {
+        let allowed = await webhookInvalidGuard.recordFailure(key: clientKey)
+        if !allowed {
+          return try AuthRoutes.errorResponse(
+            .tooManyRequests, code: .internalError,
+            message: "Too many invalid notification requests.")
+        }
         return try AuthRoutes.errorResponse(
           .badRequest, code: .invalidToken, message: "Invalid notification payload.")
       }
@@ -222,6 +231,12 @@ enum PassRoutes {
       } catch {
         request.logger.warning(
           "Rejected App Store Server Notification V2: \(String(reflecting: error))")
+        let allowed = await webhookInvalidGuard.recordFailure(key: clientKey)
+        if !allowed {
+          return try AuthRoutes.errorResponse(
+            .tooManyRequests, code: .internalError,
+            message: "Too many invalid notification requests.")
+        }
         return try AuthRoutes.errorResponse(
           .unauthorized, code: .invalidToken, message: "Invalid App Store notification signature.")
       }

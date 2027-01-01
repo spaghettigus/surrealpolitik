@@ -249,6 +249,31 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
     userId: UUID, connectionId: UUID, channel: any OutboundChannel
   ) async {
     guard !isDraining,
+      let preMatchId = sessionByUser[userId],
+      let preSession = sessions[preMatchId],
+      preSession.seat(for: userId, connectionId: connectionId) != nil
+    else {
+      await channel.send(.rematchUnavailable(RematchUnavailable(reason: .notEligible)))
+      return
+    }
+    let suspended: Bool
+    do {
+      suspended = try await store.isUserSuspended(userId: userId)
+    } catch {
+      logger.error(
+        "Failed suspension check during rematch for \(userId): \(String(reflecting: error))")
+      await channel.send(.rematchUnavailable(RematchUnavailable(reason: .notEligible)))
+      return
+    }
+    if suspended {
+      await cancelUser(userId, reason: .opponentLeft)
+      await channel.close(code: .unauthorized)
+      return
+    }
+
+    // Re-read authoritative actor state AFTER the suspension await so concurrent rematch clicks,
+    // declines, expiries, or drains cannot be overwritten or resurrected (Swift concurrency §2).
+    guard !isDraining,
       let matchId = sessionByUser[userId],
       var session = sessions[matchId],
       let seat = session.seat(for: userId, connectionId: connectionId)
@@ -292,6 +317,12 @@ public actor RematchCoordinatorActor<C: Clock> where C.Duration == Duration {
     defer { launching[session.matchId] = nil }
 
     do {
+      let p1Suspended = try await store.isUserSuspended(userId: session.p1.userId)
+      let p2Suspended = try await store.isUserSuspended(userId: session.p2.userId)
+      if p1Suspended || p2Suspended {
+        await notifyRemainingLaunchSeats(session, defaultReason: .notEligible)
+        return
+      }
       if try await store.areUsersBlocked(session.p1.userId, session.p2.userId) {
         await notifyRemainingLaunchSeats(session, defaultReason: .notEligible)
         return

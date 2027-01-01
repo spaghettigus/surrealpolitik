@@ -13,6 +13,7 @@ private let tables = [
   "season_party_affiliations", "season_party_switch_ledger", "party_vote_events",
   "player_season_party_totals", "party_season_anon_rollups", "party_election_snapshots",
   "seasonal_cabinet", "friend_challenges", "friend_pair_weekly_usage", "friend_user_weekly_usage",
+  "user_suspensions",
 ]
 
 private let user1 = "'00000000-0000-0000-0000-000000000001'"
@@ -60,6 +61,7 @@ private let seed = [
   "INSERT INTO friend_challenges (challenge_id, code, challenger_id, challenger_bases, challenger_party_id, challenger_look, status, expires_at) VALUES ('00000000-0000-0000-0000-0000000000c1', 'BCDFGH', \(user1), '{}'::jsonb, 'horned_up', '{}'::jsonb, 'open', now() + interval '15 minutes')",
   "INSERT INTO friend_pair_weekly_usage (iso_week_start, user_low_id, user_high_id, completed_matches) VALUES ('2026-12-28', \(user1), \(user2), 1)",
   "INSERT INTO friend_user_weekly_usage (iso_week_start, user_id, completed_matches) VALUES ('2026-12-28', \(user1), 1)",
+  "INSERT INTO user_suspensions (subject_hmac, reason) VALUES (\(hash), 'Initial ban')",
 ]
 
 private func place(
@@ -810,6 +812,39 @@ private let violations: [Violation] = [
     "fuwu_completed_ck",
     "INSERT INTO friend_user_weekly_usage (iso_week_start, user_id, completed_matches) VALUES ('2026-12-28', \(user2), -1)"
   ),
+  // M20 pre-store security & reliability hardening constraints
+  unique(
+    "user_suspensions_pkey",
+    "INSERT INTO user_suspensions (subject_hmac, reason) VALUES (\(hash), 'Duplicate ban')"
+  ),
+  check(
+    "user_suspensions_hmac_len_ck",
+    "INSERT INTO user_suspensions (subject_hmac, reason) VALUES (decode('abcd', 'hex'), 'Short hmac')"
+  ),
+  check(
+    "user_suspensions_reason_len_ck",
+    "INSERT INTO user_suspensions (subject_hmac, reason) VALUES (decode(repeat('cd', 32), 'hex'), '')"
+  ),
+  check(
+    "user_suspensions_expires_after_ck",
+    "INSERT INTO user_suspensions (subject_hmac, reason, suspended_at, expires_at) VALUES (decode(repeat('ef', 32), 'hex'), 'Past expiry', now(), now() - interval '1 hour')"
+  ),
+  check(
+    "users_apple_sub_hmac_len_ck",
+    "UPDATE users SET apple_sub_hmac = decode('abcd', 'hex') WHERE id = \(user1)"
+  ),
+  check(
+    "users_bases_json_obj_ck",
+    "UPDATE users SET bases_json = '[]'::jsonb WHERE id = \(user1)"
+  ),
+  check(
+    "player_reports_subject_hmac_len_ck",
+    "UPDATE player_reports SET reported_subject_hmac = decode('abcd', 'hex') WHERE id = \(report1)"
+  ),
+  check(
+    "apple_revocations_dead_letter_reason_len_ck",
+    "UPDATE apple_revocations SET dead_letter_reason = repeat('x', 501) WHERE id = \(revocation1)"
+  ),
 ]
 
 /// Rebuilds the schema from the current migrations, so an edited statement is really exercised.
@@ -1534,6 +1569,52 @@ extension PostgresSuite {
           ).first()
           #expect(try #require(row).decode(column: "found", as: Bool.self) == true)
         }
+      }
+    }
+
+    @Test("M20 pre-store security constraints and safe revert")
+    func m20ConstraintsAndSafeRevert() async throws {
+      try await withPostgres { app, sql in
+        for statement in seed {
+          try await sql.raw("\(unsafeRaw: statement)").run()
+        }
+
+        let m20 = M20PreStoreSecurityAndHardening()
+        // 1. Refuse revert when ONLY user_suspensions rows exist (zero anonymized player_reports).
+        await #expect(throws: PSQLError.self) {
+          try await m20.revert(on: app.db(.psql))
+        }
+        try await sql.raw("TRUNCATE user_suspensions").run()
+
+        // 2. Verify player_reports supports nullable reported_user_id and refuse revert when ONLY
+        //    anonymized player_reports exist (zero user_suspensions).
+        try await sql.raw(
+          """
+          UPDATE player_reports
+          SET reported_user_id = NULL, reported_subject_hmac = \(unsafeRaw: hash), anonymized_at = now()
+          WHERE id = \(unsafeRaw: report1)
+          """
+        ).run()
+        await #expect(throws: PSQLError.self) {
+          try await m20.revert(on: app.db(.psql))
+        }
+        try await sql.raw("DELETE FROM player_reports WHERE reported_user_id IS NULL").run()
+
+        // Once explicitly cleared, safe revert removes ONLY M20 additions without dropping users or player_reports.
+        try await m20.revert(on: app.db(.psql))
+        let suspExists = try await sql.raw(
+          "SELECT to_regclass('public.user_suspensions') IS NOT NULL AS found"
+        ).first()
+        #expect(try #require(suspExists).decode(column: "found", as: Bool.self) == false)
+        let usersCount = try await sql.raw("SELECT count(*) AS n FROM users").first()
+        #expect(try #require(usersCount).decode(column: "n", as: Int.self) == 2)
+
+        // Re-apply cleanly.
+        try await m20.prepare(on: app.db(.psql))
+        let suspRestored = try await sql.raw(
+          "SELECT to_regclass('public.user_suspensions') IS NOT NULL AS found"
+        ).first()
+        #expect(try #require(suspRestored).decode(column: "found", as: Bool.self) == true)
       }
     }
   }

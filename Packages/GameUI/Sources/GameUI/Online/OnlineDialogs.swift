@@ -77,6 +77,9 @@ public struct DeleteAccountConfirmDialog: View {
       bullet("Signs you out and forfeits any active online debate.")
       bullet(
         "Past matches and any Hall of Fame place stay listed as \u{201C}Former Candidate\u{201D}.")
+      bullet(
+        "A non-reversible safety hash (and anonymized report metadata for up to 90 days, with stage name removed) may be kept to enforce bans, per our Privacy Policy."
+      )
       bullet("This cannot be undone.")
     }
     .frame(maxWidth: .infinity, alignment: .leading)

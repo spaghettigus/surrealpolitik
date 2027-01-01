@@ -181,6 +181,14 @@ extension InMemoryMatchStore {
     guard user.consentVersion == GameWire.currentConsentVersion else {
       throw MatchStoreError.consentRequired(userId: userId)
     }
+    let basesChanged = user.bases != bases
+    if basesChanged, let updatedAt = user.basesUpdatedAt {
+      let deadline = updatedAt.addingTimeInterval(
+        Double(PostgresMatchStore.basesRetakeCooldownHours) * 3_600)
+      if deadline > now() {
+        throw MatchStoreError.basesCooldown(retryAfter: deadline)
+      }
+    }
     let info = currentSeasonInfo()
     let seasonWindow = PostgresMatchStore.SeasonTimeWindow(
       id: info.id, startsAt: info.startsAt, endsAt: info.endsAt, txnNow: info.nowDate)
@@ -241,6 +249,10 @@ extension InMemoryMatchStore {
     partyTotals[info.id, default: [:]][userId, default: [:]][partyId] = InMemoryPartyTotals(
       isActive: true, personalEloSnapshot: user.currentSeasonElo)
     user.partyId = partyId
+    if user.bases == nil || basesChanged {
+      user.bases = bases
+      user.basesUpdatedAt = basesChanged ? now() : (user.basesUpdatedAt ?? now())
+    }
     users[userId] = user
 
     let status = PostgresMatchStore.buildPartySwitchStatus(
@@ -265,12 +277,24 @@ extension InMemoryMatchStore {
     guard PoliticalPartyCatalog.party(id: partyId) != nil else {
       throw MatchStoreError.invalidParty
     }
-    guard let user = users[challengerId] else { throw MatchStoreError.accountNotFound }
+    guard var user = users[challengerId] else { throw MatchStoreError.accountNotFound }
+    if try await isUserSuspended(userId: challengerId) {
+      throw MatchStoreError.accountSuspended
+    }
     guard let name = user.username, !name.isEmpty else {
       throw MatchStoreError.usernameRequired(userId: challengerId)
     }
     guard user.consentVersion == GameWire.currentConsentVersion else {
       throw MatchStoreError.consentRequired(userId: challengerId)
+    }
+    let authoritativeBases: CategoryBaseProfile
+    if let existing = user.bases, TopicCategory.allCases.allSatisfy({ existing.bases[$0] != nil }) {
+      authoritativeBases = existing
+    } else {
+      authoritativeBases = bases
+      user.bases = bases
+      user.basesUpdatedAt = user.basesUpdatedAt ?? now()
+      users[challengerId] = user
     }
 
     for (code, var row) in friendChallenges
@@ -286,7 +310,7 @@ extension InMemoryMatchStore {
       challengeId: UUID(),
       code: code,
       challengerId: challengerId,
-      challengerBases: bases,
+      challengerBases: authoritativeBases,
       challengerPartyId: partyId,
       challengerLook: look,
       challengerStageLook: stageLook,
@@ -301,7 +325,7 @@ extension InMemoryMatchStore {
       priorGlobalMatchesPlayerA: 0, priorGlobalMatchesPlayerB: 0, priorPairMatchesThisWeek: 0)
     return CreateFriendChallengeResponse(
       code: code,
-      shareUrl: "https://surrealpolitik.app/c/\(code)",
+      shareUrl: "\(shareBaseURL)/c/\(code)",
       expiresAt: expiresAt,
       starterEfficiencyBps: eval.efficiencyBps,
       starterEfficiencyTier: PostgresMatchStore.wireEfficiencyTier(eval.tier),
@@ -397,6 +421,30 @@ extension InMemoryMatchStore {
       throw MatchStoreError.invalidParty
     }
 
+    if try await isUserSuspended(userId: redeemerId) {
+      throw MatchStoreError.accountSuspended
+    }
+    if try await isUserSuspended(userId: row.challengerId) {
+      row.status = "cancelled"
+      friendChallenges[normalized] = row
+      throw MatchStoreError.challengeNotFound
+    }
+    let authoritativeRedeemerBases: CategoryBaseProfile
+    if var redeemer = users[redeemerId] {
+      if let existing = redeemer.bases,
+        TopicCategory.allCases.allSatisfy({ existing.bases[$0] != nil })
+      {
+        authoritativeRedeemerBases = existing
+      } else {
+        authoritativeRedeemerBases = bases
+        redeemer.bases = bases
+        redeemer.basesUpdatedAt = redeemer.basesUpdatedAt ?? now()
+        users[redeemerId] = redeemer
+      }
+    } else {
+      authoritativeRedeemerBases = bases
+    }
+
     let matchId = UUID()
     let eval = FriendMatchPolicy.evaluate(
       priorGlobalMatchesPlayerA: 0, priorGlobalMatchesPlayerB: 0, priorPairMatchesThisWeek: 0)
@@ -422,13 +470,13 @@ extension InMemoryMatchStore {
         ),
         playerTwo: NewMatchPlayer(
           userId: redeemerId,
-          bases: bases,
+          bases: authoritativeRedeemerBases,
           look: look,
           eloBefore: users[redeemerId]?.currentSeasonElo,
           username: users[redeemerId]?.username,
           stageLook: stageLook ?? .standardBroadsheet,
           partyId: redeemerParty.id,
-          partyBases: redeemerParty.platformProfile(for: bases)
+          partyBases: redeemerParty.platformProfile(for: authoritativeRedeemerBases)
         ),
         stageHostSeat: stageHostSeat,
         matchOrigin: .friendMatch,

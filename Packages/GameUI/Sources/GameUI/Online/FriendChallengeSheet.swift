@@ -106,6 +106,10 @@ public struct FriendChallengeSheet: View {
       .padding(20)
     }
     .onAppear {
+      if let prefilled = accountModel.consumePrefilledFriendChallengeCode() {
+        codeInput = prefilled
+        mode = .redeem
+      }
       if accountModel.activeFriendChallenge != nil {
         if let activePartyId = accountModel.friendChallengeStatus?.challengerPartyId,
           PoliticalPartyCatalog.party(id: activePartyId) != nil
@@ -114,6 +118,14 @@ public struct FriendChallengeSheet: View {
         }
         accountModel.startForegroundChallengePolling()
       }
+    }
+    .onChange(of: accountModel.prefilledFriendChallengeCode) { _, nextCode in
+      guard nextCode != nil, let prefilled = accountModel.consumePrefilledFriendChallengeCode()
+      else {
+        return
+      }
+      codeInput = prefilled
+      mode = .redeem
     }
     .onChange(of: accountModel.friendChallengeStatus?.challengerPartyId) { _, updatedPartyId in
       if accountModel.activeFriendChallenge != nil,

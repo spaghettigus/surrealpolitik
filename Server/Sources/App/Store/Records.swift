@@ -218,6 +218,9 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
   public var username: String?
   public var partyId: String?
   public var partyBases: CategoryBaseProfile?
+  public var partyVotesDelta: Int?
+  public var seasonPartyVotesTotal: Int?
+  public var seasonEffectiveVotes: Int?
 
   public init(
     seat: PlayerSeat, userId: UUID?, isActive: Bool, bases: CategoryBaseProfile?,
@@ -225,7 +228,10 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
     username: String? = nil, stageLook: StageLook? = nil,
     computerDifficulty: ComputerMatchDifficulty? = nil,
     partyId: String? = nil,
-    partyBases: CategoryBaseProfile? = nil
+    partyBases: CategoryBaseProfile? = nil,
+    partyVotesDelta: Int? = nil,
+    seasonPartyVotesTotal: Int? = nil,
+    seasonEffectiveVotes: Int? = nil
   ) {
     self.seat = seat
     self.userId = userId
@@ -240,6 +246,9 @@ public struct PersistedMatchPlayer: Sendable, Equatable {
     self.username = username
     self.partyId = partyId
     self.partyBases = partyBases
+    self.partyVotesDelta = partyVotesDelta
+    self.seasonPartyVotesTotal = seasonPartyVotesTotal
+    self.seasonEffectiveVotes = seasonEffectiveVotes
   }
 }
 
@@ -575,6 +584,62 @@ public struct AppleRevocationRecord: Sendable, Equatable {
     self.tokenKeyVersion = tokenKeyVersion
     self.attempts = attempts
     self.nextAttemptAt = nextAttemptAt
+  }
+}
+
+public struct DeadLetterRevocationRecord: Sendable, Equatable {
+  public let id: UUID
+  public let attempts: Int
+  public let deadLetteredAt: Date
+  public let reason: String?
+  public let createdAt: Date
+
+  public init(
+    id: UUID,
+    attempts: Int,
+    deadLetteredAt: Date,
+    reason: String?,
+    createdAt: Date
+  ) {
+    self.id = id
+    self.attempts = attempts
+    self.deadLetteredAt = deadLetteredAt
+    self.reason = reason
+    self.createdAt = createdAt
+  }
+}
+
+public struct ModerationReportRecord: Sendable, Equatable {
+  public let id: UUID
+  public let reporterUserId: UUID?
+  public let reportedUserId: UUID?
+  public let reportedUsernameSnapshot: String?
+  public let reportedSubjectHMACHex: String?
+  public let reason: String
+  public let details: String?
+  public let createdAt: Date
+  public let anonymizedAt: Date?
+
+  public init(
+    id: UUID,
+    reporterUserId: UUID?,
+    reportedUserId: UUID?,
+    reportedUsernameSnapshot: String?,
+    reportedSubjectHMACHex: String?,
+    reason: String,
+    details: String?,
+    createdAt: Date,
+    anonymizedAt: Date?
+  ) {
+    self.id = id
+    self.reporterUserId = reporterUserId
+    self.reportedUserId = reportedUserId
+    self.reportedUsernameSnapshot = reportedUsernameSnapshot
+    self.reportedSubjectHMACHex = reportedSubjectHMACHex
+    self.reason = reason
+    self.details = details
+    self.createdAt = createdAt
+    self.anonymizedAt = anonymizedAt
   }
 }
 

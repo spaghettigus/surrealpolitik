@@ -589,7 +589,7 @@ struct Track4ElectionAndFriendUITests {
     #expect(flow.playerBases == initialBases)
     #expect(flow.partySelectionError?.contains("final 14 days") == true)
 
-    // 2. Keeping current party (`account.partyId == chosenId`) succeeds on server 409 partySwitchDenied and updates bases!
+    // 2. Keeping current party (`account.partyId == chosenId`) falls through to `PUT /v1/account/bases` and updates bases!
     await transport.stub(method: "PUT", path: "/v1/account/party") { _ in
       let json = """
         {"code": "partySwitchDenied", "message": "Party switch is not permitted right now."}
@@ -602,6 +602,12 @@ struct Track4ElectionAndFriendUITests {
       partyId: flow.selectedPartyIdInReveal,
       for: flow.latestQuizEvaluation!.profile
     ).id
+    await transport.stub(method: "PUT", path: "/v1/account/bases") { _ in
+      let json = """
+        {"userId":"00000000-0000-0000-0000-000000000010","username":"Ada","currentSeasonElo":1250,"lifetimeBestElo":1250,"consentVersion":3,"requiredConsentVersion":3,"badges":[],"partyId":"\(chosenSameParty)"}
+        """
+      return HTTPResponse(statusCode: 200, body: Data(json.utf8))
+    }
     let samePartyAccount = Self.makeSignedInAccountModel(
       transport: transport,
       partyId: chosenSameParty

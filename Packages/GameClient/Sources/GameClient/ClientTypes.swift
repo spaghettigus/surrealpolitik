@@ -709,6 +709,8 @@ extension ClientHTTPErrorCode {
     case .partySwitchDenied: self = .partySwitchDenied
     case .filingFreezeActive: self = .filingFreezeActive
     case .frontrunnerEmbargo: self = .frontrunnerEmbargo
+    case .accountSuspended: self = .accountSuspended
+    case .basesCooldown: self = .basesCooldown
     case .unknown(let raw): self = .unknown(raw)
     }
   }

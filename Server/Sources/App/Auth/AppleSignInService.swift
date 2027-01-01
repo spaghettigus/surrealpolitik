@@ -14,6 +14,7 @@ public enum AppleSignInError: Error, Equatable, Sendable {
   case missingRefreshToken
   case jwksUnavailable
   case configurationMissing(String)
+  case accountSuspended
 }
 
 public struct AppleTokenExchangeResponse: Codable, Equatable, Sendable {
@@ -391,8 +392,9 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
       lastNoncePurgeAt = currentInstant
       do {
         _ = try await store.purgeExpiredAuthNonces()
+        _ = try await store.purgeExpiredSessions()
       } catch {
-        logger.warning("Opportunistic auth_nonces purge failed: \(String(reflecting: error))")
+        logger.warning("Opportunistic auth purge failed: \(String(reflecting: error))")
       }
     }
     let nonce = Self.generateOpaqueToken()
@@ -427,6 +429,12 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
       throw AppleSignInError.invalidToken
     }
 
+    // Step 4b: Reject suspended Apple subjects BEFORE minting a client secret or session.
+    let subjectHMAC = cipher.subjectHMAC(for: identityToken.subject.value)
+    if try await store.isSubjectSuspended(subjectHMAC: subjectHMAC) {
+      throw AppleSignInError.accountSuspended
+    }
+
     // Step 5: Mint a short-lived ES256 client_secret and exchange the authorization code.
     let clientSecret = try await mintClientSecret()
     let exchange: AppleTokenExchangeResponse
@@ -455,17 +463,46 @@ public actor AppleSignInService<C: Clock> where C.Duration == Duration {
     let encrypted = try cipher.encrypt(refreshToken)
     let rawSessionToken = Self.generateOpaqueToken()
     let sessionHash = SessionTokenHasher.hash(rawSessionToken)
-    let result = try await store.signInWithApple(
-      appleSub: identityToken.subject.value,
-      encryptedRefreshToken: encrypted.ciphertext,
-      tokenKeyVersion: encrypted.keyVersion,
-      sessionTokenHash: sessionHash,
-      sessionLifetimeDays: Self.sessionLifetimeDays)
+    let result: AppleSignInResult
+    do {
+      result = try await store.signInWithApple(
+        appleSub: identityToken.subject.value,
+        appleSubHMAC: subjectHMAC,
+        encryptedRefreshToken: encrypted.ciphertext,
+        tokenKeyVersion: encrypted.keyVersion,
+        sessionTokenHash: sessionHash,
+        sessionLifetimeDays: Self.sessionLifetimeDays)
+    } catch MatchStoreError.accountSuspended {
+      throw AppleSignInError.accountSuspended
+    }
     guard let profile = try await store.loadAccountProfile(userId: result.userId) else {
       throw MatchStoreError.accountNotFound
     }
     return AuthSessionResponse(
       sessionToken: rawSessionToken, expiresAt: result.expiresAt, account: profile)
+  }
+
+  /// Verifies fresh Sign in with Apple identity proof specifically for the deletion-only path
+  /// (`POST /v1/auth/apple/delete-suspended`) so a suspended user can still delete their account
+  /// and personal data per App Store Guideline 5.1.1(v) while their `user_suspensions` ban persists.
+  public func verifyIdentityForSuspendedDeletion(request: AppleSignInRequest) async throws -> UUID?
+  {
+    let nonceHash = Data(SHA256.hash(data: Data(request.nonce.utf8)))
+    let consumed = try await store.consumeAuthNonce(hash: nonceHash)
+    guard consumed else {
+      throw AppleSignInError.expiredNonce
+    }
+    let kid = try Self.extractKeyIdentifier(from: request.identityToken)
+    let jwk = try await resolveJWK(kid: kid)
+    let identityToken = try await verifyIdentityToken(request.identityToken, kid: kid, jwk: jwk)
+    guard let tokenNonce = identityToken.nonce, !tokenNonce.isEmpty else {
+      throw AppleSignInError.invalidToken
+    }
+    let expectedNonce = Self.sha256Hex(request.nonce)
+    guard Self.constantTimeEquals(tokenNonce, expectedNonce) else {
+      throw AppleSignInError.invalidToken
+    }
+    return try await store.findUserId(byAppleSub: identityToken.subject.value)
   }
 
   /// Mints a 5-minute ES256 `client_secret` JWT for Apple's REST endpoints.

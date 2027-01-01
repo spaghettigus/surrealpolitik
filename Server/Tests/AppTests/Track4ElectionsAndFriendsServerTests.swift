@@ -491,7 +491,9 @@ extension PostgresSuite {
               let created = try WireJSON.makeDecoder().decode(
                 CreateFriendChallengeResponse.self, from: Data(buffer: res.body))
               #expect(created.code.count == 6)
-              #expect(created.shareUrl == "https://surrealpolitik.app/c/\(created.code)")
+              #expect(
+                created.shareUrl
+                  == "\(ServerPublicConfig.defaultShareBaseURL)/c/\(created.code)")
               lastCode = created.code
             } else {
               #expect(res.status == .tooManyRequests)
@@ -727,7 +729,7 @@ extension PostgresSuite {
 
         // End the season in the past so rollover can run.
         try await sql.raw(
-          "UPDATE seasons SET ends_at = now() - interval '15 minutes'"
+          "UPDATE seasons SET starts_at = LEAST(starts_at, now() - interval '2 hours'), ends_at = now() - interval '15 minutes'"
         ).run()
 
         let outcome = try await store.runSeasonRollover(minimumMatches: 5)
@@ -878,6 +880,10 @@ extension PostgresSuite {
         //    with `switchKind == "reinstated"` and `electoral_ineligible == true` (0 Party Votes,
         //    zero lockout, zero carpetbagging bypass!).
         _ = try await store.updateConsent(userId: locked, version: GameWire.currentConsentVersion)
+        // Simulate re-consenting past the 24-hour quiz retake cooldown while inside the 14-day filing freeze.
+        try await sql.raw(
+          "UPDATE users SET bases_updated_at = now() - interval '25 hours' WHERE id = \(bind: locked)"
+        ).run()
         try await sql.raw("UPDATE seasons SET ends_at = now() + interval '5 days'").run()
         try await app.testing().test(
           .PUT, "v1/account/party",
@@ -1102,7 +1108,9 @@ extension PostgresSuite {
           }
         }
 
-        try await sql.raw("UPDATE seasons SET ends_at = now() - interval '15 minutes'").run()
+        try await sql.raw(
+          "UPDATE seasons SET starts_at = LEAST(starts_at, now() - interval '2 hours'), ends_at = now() - interval '15 minutes'"
+        ).run()
         let outcome = try await store.runSeasonRollover(minimumMatches: 5)
         guard case .completed(let closedSeason, let rankedCount) = outcome else {
           Issue.record("Expected rollover to complete, got \(outcome)")

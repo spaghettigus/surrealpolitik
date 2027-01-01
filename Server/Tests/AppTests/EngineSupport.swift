@@ -122,6 +122,10 @@ final class FlakyStore: MatchStore {
   private let failures = Mutex<[any Error]>([])
   /// Runs before every session lookup, so a test can hold it.
   let beforeLookup = Mutex<(@Sendable () async -> Void)?>(nil)
+  /// Runs before `verifySchemaReady()`, so a test can simulate a missing migration.
+  let beforeSchemaCheck = Mutex<(@Sendable () async throws -> Void)?>(nil)
+  /// Runs before `isUserSuspended(userId:)`, so a test can force concurrent actor interleaving.
+  let beforeSuspensionCheck = Mutex<(@Sendable () async throws -> Void)?>(nil)
 
   init(_ base: InMemoryMatchStore) {
     self.base = base
@@ -230,13 +234,54 @@ final class FlakyStore: MatchStore {
     try await base.purgeExpiredAuthNonces()
   }
   func signInWithApple(
-    appleSub: String, encryptedRefreshToken: Data, tokenKeyVersion: Int16,
+    appleSub: String, appleSubHMAC: Data?, encryptedRefreshToken: Data, tokenKeyVersion: Int16,
     sessionTokenHash: Data, sessionLifetimeDays: Int
   ) async throws -> AppleSignInResult {
     try await base.signInWithApple(
-      appleSub: appleSub, encryptedRefreshToken: encryptedRefreshToken,
+      appleSub: appleSub, appleSubHMAC: appleSubHMAC, encryptedRefreshToken: encryptedRefreshToken,
       tokenKeyVersion: tokenKeyVersion, sessionTokenHash: sessionTokenHash,
       sessionLifetimeDays: sessionLifetimeDays)
+  }
+  func verifySchemaReady() async throws {
+    try await beforeSchemaCheck.withLock { $0 }?()
+    try await base.verifySchemaReady()
+  }
+  func isSubjectSuspended(subjectHMAC: Data) async throws -> Bool {
+    try await base.isSubjectSuspended(subjectHMAC: subjectHMAC)
+  }
+  func isUserSuspended(userId: UUID) async throws -> Bool {
+    try await beforeSuspensionCheck.withLock { $0 }?()
+    return try await base.isUserSuspended(userId: userId)
+  }
+  func findSubjectHMAC(forUserId userId: UUID) async throws -> Data? {
+    try await base.findSubjectHMAC(forUserId: userId)
+  }
+  func suspendSubject(subjectHMAC: Data, reason: String, expiresAt: Date?) async throws {
+    try await base.suspendSubject(subjectHMAC: subjectHMAC, reason: reason, expiresAt: expiresAt)
+  }
+  func unsuspendSubject(subjectHMAC: Data) async throws -> Bool {
+    try await base.unsuspendSubject(subjectHMAC: subjectHMAC)
+  }
+  func listPlayerReports(limit: Int) async throws -> [ModerationReportRecord] {
+    try await base.listPlayerReports(limit: limit)
+  }
+  func purgeExpiredSessions() async throws -> Int { try await base.purgeExpiredSessions() }
+  func deadLetterAppleRevocation(id: UUID, reason: String) async throws {
+    try await base.deadLetterAppleRevocation(id: id, reason: reason)
+  }
+  func listDeadLetterAppleRevocations(limit: Int) async throws -> [DeadLetterRevocationRecord] {
+    try await base.listDeadLetterAppleRevocations(limit: limit)
+  }
+  func replayDeadLetterAppleRevocations(id: UUID?) async throws -> Int {
+    try await base.replayDeadLetterAppleRevocations(id: id)
+  }
+  func updateAccountBases(userId: UUID, bases: CategoryBaseProfile) async throws -> AccountProfile {
+    try await base.updateAccountBases(userId: userId, bases: bases)
+  }
+  func loadOrBindUserBases(userId: UUID, candidateBases: CategoryBaseProfile) async throws
+    -> CategoryBaseProfile
+  {
+    try await base.loadOrBindUserBases(userId: userId, candidateBases: candidateBases)
   }
   func revokeSession(bearerToken: String) async throws {
     try await base.revokeSession(bearerToken: bearerToken)

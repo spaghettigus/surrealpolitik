@@ -495,6 +495,197 @@ struct AccountSessionModelTests {
     model.clearModalError()
     #expect(model.modalErrorMessage == nil)
   }
+
+  @Test("Universal Link deep-link parser accepts allowed HTTPS challenge URLs and rejects others")
+  func universalLinkChallengeParsing() async {
+    let transport = MockHTTPTransport()
+    let tokenStore = InMemoryTokenStore(initialToken: "tok-live")
+    let appleStore = InMemoryTokenStore(initialToken: "apple-1")
+
+    await transport.stub(method: "GET", path: "/v1/account") { _ in
+      jsonResponse(
+        StubAccountPayload(
+          username: "GildedBoar", consentVersion: AccountHTTPClient.currentConsentVersion))
+    }
+
+    let client = AccountHTTPClient(baseURL: baseURL, transport: transport, tokenStore: tokenStore)
+    let model = AccountSessionModel(
+      accountClient: client,
+      tokenStore: tokenStore,
+      appleUserIDStore: appleStore,
+      credentialChecker: StubCredentialChecker(state: .authorized)
+    )
+    await model.refreshSessionOnForeground()
+    #expect(model.isSignedIn == true)
+
+    // Rejects non-HTTPS, unallowed host, invalid path, and invalid invite characters (vowels).
+    #expect(
+      model.handleIncomingURL(URL(string: "http://api.surrealpolitik.surrealdente.com/c/K7M9PX")!)
+        == false)
+    #expect(model.handleIncomingURL(URL(string: "https://evil.example/c/K7M9PX")!) == false)
+    #expect(
+      model.handleIncomingURL(
+        URL(string: "https://api.surrealpolitik.surrealdente.com/other/K7M9PX")!) == false)
+    #expect(
+      model.handleIncomingURL(URL(string: "https://api.surrealpolitik.surrealdente.com/c/AEIOUY")!)
+        == false)
+    #expect(model.prefilledFriendChallengeCode == nil)
+    #expect(model.activeModal == nil)
+
+    // Accepts api.surrealpolitik.surrealdente.com/c/<code> with lowercase + hyphen normalization.
+    #expect(
+      model.handleIncomingURL(URL(string: "https://api.surrealpolitik.surrealdente.com/c/k7m-9px")!)
+        == true)
+    #expect(model.activeModal == .friendChallenge)
+    #expect(model.prefilledFriendChallengeCode == "K7M9PX")
+    #expect(model.consumePrefilledFriendChallengeCode() == "K7M9PX")
+    #expect(model.consumePrefilledFriendChallengeCode() == nil)
+
+    // Accepts surrealdente.com/surrealpolitik/c/<code> as well.
+    #expect(
+      model.handleIncomingURL(URL(string: "https://surrealdente.com/surrealpolitik/c/B4C6D8")!)
+        == true)
+    #expect(model.prefilledFriendChallengeCode == "B4C6D8")
+
+    // Active match guard: queues invite without interrupting an active debate.
+    model.dismissModal()
+    model.canPresentURLInteractively = { false }
+    #expect(
+      model.handleIncomingURL(URL(string: "https://api.surrealpolitik.surrealdente.com/c/M3N4P5")!)
+        == true)
+    #expect(model.activeModal == nil)
+    #expect(model.prefilledFriendChallengeCode == "M3N4P5")
+    #expect(model.bannerNotice?.contains("M3N4P5") == true)
+  }
+
+  @Test(
+    "Cold-launch Universal Link waits for async in-flight session restore, suspended 403 surfaces banner, and suspended deletion succeeds"
+  )
+  func coldLaunchUniversalLinkAndSuspensionNotice() async throws {
+    let tokenStore = InMemoryTokenStore(initialToken: "suspended-tok")
+    let appleStore = InMemoryTokenStore(initialToken: "apple-user-susp")
+    let restoreStarted = AsyncGate()
+    let releaseRestore = AsyncGate()
+    let transport = GatedAccountHTTPTransport(
+      restoreStarted: restoreStarted, releaseRestore: releaseRestore)
+    let client = AccountHTTPClient(
+      baseURL: URL(string: "https://api.example.com")!,
+      transport: transport,
+      tokenStore: tokenStore
+    )
+    let model = AccountSessionModel(
+      accountClient: client,
+      tokenStore: tokenStore,
+      appleUserIDStore: appleStore,
+      credentialChecker: StubCredentialChecker(state: .authorized)
+    )
+
+    // Cold-launch race: wait until refreshSessionOnForeground is GUARANTEED mid-flight!
+    let restoreTask = Task { await model.refreshSessionOnForeground() }
+    await restoreStarted.wait()
+    #expect(model.isRestoringSession == true)
+    #expect(
+      model.handleIncomingURL(URL(string: "https://api.surrealpolitik.surrealdente.com/c/K7M9PX")!)
+        == true)
+    // Must NOT flash Sign In while restore is in flight.
+    #expect(model.activeModal == nil)
+    await releaseRestore.open()
+    await restoreTask.value
+    #expect(model.isSignedIn == true)
+    #expect(model.activeModal == .friendChallenge)
+    #expect(model.prefilledFriendChallengeCode == "K7M9PX")
+
+    // Mid-debate arrival during foreground restore MUST surface saved-invite banner (never silent).
+    model.dismissModal()
+    model.canPresentURLInteractively = { false }
+    let restore2 = Task { await model.refreshSessionOnForeground() }
+    #expect(
+      model.handleIncomingURL(URL(string: "https://api.surrealpolitik.surrealdente.com/c/B4C6D8")!)
+        == true)
+    await restore2.value
+    #expect(model.bannerNotice?.contains("B4C6D8") == true)
+    model.canPresentURLInteractively = { true }
+
+    // Suspended 403 on foreground refresh sets isAccountSuspended instead of "Offline".
+    await transport.setSuspendedMode(true)
+    await model.refreshSessionOnForeground()
+    #expect(model.isAccountSuspended == true)
+    #expect(model.hasOfflineStoredSession == false)
+    #expect(model.bannerNotice?.lowercased().contains("suspended") == true)
+
+    // Suspended user can still complete Apple-reverified deletion (Guideline 5.1.1(v)).
+    await model.prepareSignInChallenge()
+    await model.completeSuspendedAccountDeletion(
+      identityToken: "apple-id-tok",
+      authorizationCode: "auth-code-susp"
+    )
+    #expect(model.isAccountSuspended == false)
+    #expect(model.activeModal == .deleteReceipt)
+  }
+}
+
+private actor GatedAccountHTTPTransport: HTTPTransport {
+  private let restoreStarted: AsyncGate
+  private let releaseRestore: AsyncGate
+  private var gatedFirstFetch = false
+  private var suspendedMode = false
+
+  init(restoreStarted: AsyncGate, releaseRestore: AsyncGate) {
+    self.restoreStarted = restoreStarted
+    self.releaseRestore = releaseRestore
+  }
+
+  func setSuspendedMode(_ enabled: Bool) {
+    suspendedMode = enabled
+  }
+
+  func send(_ request: URLRequest) async throws -> HTTPResponse {
+    let path = request.url?.path ?? ""
+    if path == "/v1/account" {
+      if !gatedFirstFetch {
+        gatedFirstFetch = true
+        await restoreStarted.open()
+        await releaseRestore.wait()
+      }
+      if suspendedMode {
+        let body = try JSONEncoder().encode(["code": "accountSuspended", "message": "Banned"])
+        return HTTPResponse(statusCode: 403, body: body)
+      }
+      let body = """
+        {"userId":"00000000-0000-0000-0000-000000000077","username":"Ada","currentSeasonElo":1250,"lifetimeBestElo":1250,"consentVersion":3,"requiredConsentVersion":3,"badges":[]}
+        """
+      return HTTPResponse(statusCode: 200, body: Data(body.utf8))
+    }
+    if path == "/v1/auth/apple/challenge" {
+      let body = """
+        {"nonce":"nonce-123","expiresAt":"2030-01-01T00:00:00Z"}
+        """
+      return HTTPResponse(statusCode: 200, body: Data(body.utf8))
+    }
+    if path == "/v1/auth/apple/delete-suspended" {
+      return HTTPResponse(statusCode: 204, body: Data())
+    }
+    return HTTPResponse(statusCode: 404, body: Data())
+  }
+}
+
+private actor AsyncGate {
+  private var isOpen = false
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+
+  func open() {
+    isOpen = true
+    let list = waiters
+    waiters.removeAll()
+    for w in list { w.resume() }
+  }
+
+  func wait() async {
+    if isOpen { return }
+    await withCheckedContinuation { cont in
+      waiters.append(cont)
+    }
+  }
 }
 
 private nonisolated final class ChallengeCounter: @unchecked Sendable {

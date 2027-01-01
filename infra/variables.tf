@@ -33,7 +33,13 @@ variable "enable_cloud_run_service" {
 }
 
 variable "image" {
-  description = "Container image URI for the Surrealpolitik server. Always pin to an immutable @sha256:... digest when enable_cloud_run is true."
+  description = "Container image URI for the Surrealpolitik Cloud Run service. Always pin to an immutable @sha256:... digest when enable_cloud_run is true."
+  type        = string
+  default     = ""
+}
+
+variable "jobs_image" {
+  description = "Optional container image URI override for Cloud Run jobs (migrate and season-rollover). Defaults to var.image when empty so prepare_release can advance jobs before updating the live service."
   type        = string
   default     = ""
 }
@@ -198,5 +204,75 @@ variable "apple_root_ca_pems_secret_version" {
   validation {
     condition     = can(regex("^[1-9][0-9]*$", var.apple_root_ca_pems_secret_version))
     error_message = "apple_root_ca_pems_secret_version must be a positive version number, not an alias such as latest."
+  }
+}
+
+variable "moderation_pepper_enabled" {
+  description = "Mount surrealpolitik-moderation-pepper into Cloud Run (defaults true; set false only for a 1-step rollout to create the secret container on a live project before populating version 1)."
+  type        = bool
+  default     = true
+}
+
+variable "moderation_pepper_secret_version" {
+  description = "Pinned Secret Manager version number of surrealpolitik-moderation-pepper (dedicated HMAC pepper independent of Apple refresh-token key rotation)."
+  type        = string
+  default     = "1"
+
+  validation {
+    condition     = can(regex("^[1-9][0-9]*$", var.moderation_pepper_secret_version))
+    error_message = "moderation_pepper_secret_version must be a positive version number, not an alias such as latest."
+  }
+}
+
+variable "service_deletion_protection" {
+  description = "Enable Terraform and GCP deletion protection on the Cloud Run serving service (true in production, false in staging)."
+  type        = bool
+  default     = true
+}
+
+variable "share_base_url" {
+  description = "Base HTTPS URL used for Friend Challenge Universal Links (e.g. https://api.surrealpolitik.surrealdente.com)."
+  type        = string
+  default     = "https://api.surrealpolitik.surrealdente.com"
+
+  validation {
+    condition     = startswith(var.share_base_url, "https://")
+    error_message = "share_base_url must begin with https://."
+  }
+}
+
+variable "alert_email" {
+  description = "Optional operator email address for $0/mo built-in Cloud Monitoring alerts and uptime checks. Leave empty to skip alert resources."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "enable_load_balancer" {
+  description = "Provision an optional Global External Application Load Balancer + Cloud Armor + GCS CDN (+~$24/mo). Leave false for the ~$10/mo direct Cloud Run launch stack."
+  type        = bool
+  default     = false
+}
+
+variable "api_domain" {
+  description = "API custom domain fronted by the optional Global External ALB."
+  type        = string
+  default     = "api.surrealpolitik.surrealdente.com"
+}
+
+variable "web_domain" {
+  description = "Optional static web domain served via GCS CDN when enable_load_balancer is true."
+  type        = string
+  default     = "surrealpolitik.surrealdente.com"
+}
+
+variable "trusted_proxy_hops" {
+  description = "Trusted reverse proxy hops for X-Forwarded-For client IP extraction (1 on direct Cloud Run; automatically >= 2 when enable_load_balancer is true)."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.trusted_proxy_hops >= 1 && var.trusted_proxy_hops <= 4 && floor(var.trusted_proxy_hops) == var.trusted_proxy_hops
+    error_message = "trusted_proxy_hops must be an integer between 1 and 4."
   }
 }

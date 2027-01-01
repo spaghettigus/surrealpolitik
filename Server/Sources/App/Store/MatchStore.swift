@@ -40,6 +40,9 @@ public enum MatchStoreError: Error, Equatable, Sendable {
   case partySwitchDenied(PartySwitchDecision)
   case queueCooldown(remainingSeconds: Int)
   case unownedItem([String: String])
+  case accountSuspended
+  case basesCooldown(retryAfter: Date)
+  case schemaNotReady(String)
 }
 
 /// Durable match storage. No database types cross this boundary.
@@ -109,11 +112,32 @@ public protocol MatchStore: Sendable {
   func purgeExpiredAuthNonces() async throws -> Int
   func signInWithApple(
     appleSub: String,
+    appleSubHMAC: Data?,
     encryptedRefreshToken: Data,
     tokenKeyVersion: Int16,
     sessionTokenHash: Data,
     sessionLifetimeDays: Int
   ) async throws -> AppleSignInResult
+  func verifySchemaReady() async throws
+  func isSubjectSuspended(subjectHMAC: Data) async throws -> Bool
+  func isUserSuspended(userId: UUID) async throws -> Bool
+  @discardableResult
+  func backfillMissingAppleSubHMACs(computeHMAC: @escaping @Sendable (String) -> Data) async throws
+    -> Int
+  func findSubjectHMAC(forUserId userId: UUID) async throws -> Data?
+  func suspendSubject(subjectHMAC: Data, reason: String, expiresAt: Date?) async throws
+  @discardableResult
+  func unsuspendSubject(subjectHMAC: Data) async throws -> Bool
+  func listPlayerReports(limit: Int) async throws -> [ModerationReportRecord]
+  @discardableResult
+  func purgeExpiredSessions() async throws -> Int
+  func deadLetterAppleRevocation(id: UUID, reason: String) async throws
+  func listDeadLetterAppleRevocations(limit: Int) async throws -> [DeadLetterRevocationRecord]
+  @discardableResult
+  func replayDeadLetterAppleRevocations(id: UUID?) async throws -> Int
+  func updateAccountBases(userId: UUID, bases: CategoryBaseProfile) async throws -> AccountProfile
+  func loadOrBindUserBases(userId: UUID, candidateBases: CategoryBaseProfile) async throws
+    -> CategoryBaseProfile
   func revokeSession(bearerToken: String) async throws
   @discardableResult
   func revokeAllSessions(for userId: UUID, createdBefore: Date?) async throws -> Int
@@ -196,5 +220,35 @@ extension MatchStore {
   @discardableResult
   public func revokeAllSessions(for userId: UUID) async throws -> Int {
     try await revokeAllSessions(for: userId, createdBefore: nil)
+  }
+
+  public func isUserSuspended(userId: UUID) async throws -> Bool {
+    guard let hmac = try await findSubjectHMAC(forUserId: userId) else { return false }
+    return try await isSubjectSuspended(subjectHMAC: hmac)
+  }
+
+  @discardableResult
+  public func backfillMissingAppleSubHMACs(
+    computeHMAC: @escaping @Sendable (String) -> Data
+  ) async throws -> Int {
+    _ = computeHMAC
+    return 0
+  }
+
+  public func signInWithApple(
+    appleSub: String,
+    encryptedRefreshToken: Data,
+    tokenKeyVersion: Int16,
+    sessionTokenHash: Data,
+    sessionLifetimeDays: Int
+  ) async throws -> AppleSignInResult {
+    try await signInWithApple(
+      appleSub: appleSub,
+      appleSubHMAC: nil,
+      encryptedRefreshToken: encryptedRefreshToken,
+      tokenKeyVersion: tokenKeyVersion,
+      sessionTokenHash: sessionTokenHash,
+      sessionLifetimeDays: sessionLifetimeDays
+    )
   }
 }

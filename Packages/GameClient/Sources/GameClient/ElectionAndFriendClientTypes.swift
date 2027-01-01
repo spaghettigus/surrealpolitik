@@ -609,4 +609,6 @@ extension ClientHTTPErrorCode {
   public static let partySwitchDenied = ClientHTTPErrorCode.unknown("partySwitchDenied")
   public static let filingFreezeActive = ClientHTTPErrorCode.unknown("filingFreezeActive")
   public static let frontrunnerEmbargo = ClientHTTPErrorCode.unknown("frontrunnerEmbargo")
+  public static let accountSuspended = ClientHTTPErrorCode.unknown("accountSuspended")
+  public static let basesCooldown = ClientHTTPErrorCode.unknown("basesCooldown")
 }

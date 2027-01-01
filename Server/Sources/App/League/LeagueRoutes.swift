@@ -8,7 +8,8 @@ enum LeagueRoutes {
     sessions: BearerSessionAuthenticator,
     cache: LeagueCache<C>
   ) where C.Duration == Duration {
-    let protected = app.grouped("v1").grouped(sessions, AuthenticatedUserGuardMiddleware())
+    let protected = app.grouped("v1").grouped(
+      AccountSuspendedErrorMiddleware(), sessions, AuthenticatedUserGuardMiddleware())
 
     protected.get("leaderboard") { request async throws -> Response in
       let user = try request.auth.require(AuthenticatedUser.self)

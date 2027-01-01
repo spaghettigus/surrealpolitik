@@ -32,6 +32,9 @@ public struct ConnectionConfig: Sendable {
   /// Vapor's own `serverShutdownSeconds` come after this.
   public var drainDeadlineSeconds = 7
   public var serverShutdownSeconds = 2
+  /// Seconds a drained instance with zero live connections stays liveness-healthy before
+  /// `/healthz/live` returns `503` so Cloud Run replaces a wedged drained revision.
+  public var drainedLivenessGraceSeconds = 60
 
   public init() {}
 }

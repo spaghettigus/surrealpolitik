@@ -2,7 +2,7 @@ import GameCore
 import SwiftUI
 
 /// Compact, non-blocking 1920s newspaper-clipping Boss Dispatch telegram strip displaying a
-/// miniature `.bossBust` live-reacting Party Boss portrait, Party Wax-Seal Crest, kicker,
+/// miniature `.bossPortrait` live-reacting Party Boss portrait, Party Wax-Seal Crest, kicker,
 /// optional Tomorrow's Front Page headline, and 1-2 line satirical Boss quip.
 public struct PartyBossDispatchView: View {
   public let party: PoliticalParty
@@ -62,7 +62,7 @@ public struct PartyBossDispatchView: View {
           look: boss.look,
           pose: pose,
           mirrored: true,
-          framing: .bossBust,
+          framing: .bossPortrait,
           shoutTriggerCount: reactionTriggerCount,
           isActive: isActive
         )

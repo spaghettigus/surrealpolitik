@@ -12,8 +12,9 @@ and nothing else. Screens, state and rules belong in the packages.
 - Release builds reject cleartext `http://` overrides and derive `wss://<host>/v1/ws`
   automatically from `SURREALPOLITIK_SERVER_URL`. Debug builds also accept
   `--surrealpolitik-server-url <url>` as a launch argument to point at a local or staging server.
-- `UITests/` plays one full match end to end. It launches with `--surrealpolitik-seed` and
-  `--surrealpolitik-stage` so every run plays the same match; both are described in the
+- `UITests/` runs six end-to-end UI tests covering full debates, the Alignment Quiz, Wardrobe
+  species/accessories/poses, Party HQ, and League tabs. Tests launch with `--surrealpolitik-seed`
+  and `--surrealpolitik-stage` for repeatability; both are described in the
   [GameUI README](../Packages/GameUI/README.md).
 - The `Surrealpolitik` scheme also runs `GameUI`'s unit tests, because that package builds for
   iOS only.

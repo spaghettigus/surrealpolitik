@@ -13,6 +13,7 @@ Vapor 4 + Postgres 18 backend for online matches. `ServerRuntime` owns and order
 |---|---|
 | `POST /v1/auth/apple/challenge` | Issues a single-use Sign in with Apple nonce (5-minute TTL). Rate-limited per client IP (`429`). |
 | `POST /v1/auth/apple` | Verifies the nonce and RS256 Apple identity token, exchanges the authorization code, encrypts the refresh token, and issues a 90-day sliding bearer session. Rate-limited per client IP (`429`). |
+| `POST /v1/auth/apple/delete-suspended` | Public, rate-limited per IP. Verifies a fresh Sign in with Apple identity token for a suspended user and atomically scrubs/deletes their account while preserving the hashed subject ban (App Store Guideline 5.1.1(v)). |
 | `POST /v1/auth/signout` | Authenticated. Revokes the bearer session and closes any live WebSocket for that user with `4004`. |
 | `POST /v1/auth/sessions/revoke-all` | Authenticated. Revokes every active session for the user across all devices and closes live sockets (`4004`). |
 | `GET /v1/account` | Authenticated. Returns `AccountProfile` (stage name, cooldown, Elo, consent version, `activeMatchId`, `lastMatch`, `badges`). |

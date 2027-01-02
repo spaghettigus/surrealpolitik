@@ -14,7 +14,8 @@ ends encode and decode with the same code.
 | `WireEnums` | Reasons, error codes, outcomes and the match phase. |
 | `WireProjector` | Turns a `MatchState` into what one seat may see. `JoinQueueValidator` enforces strict quiz qualification for public queue, while `FriendChallengeRequestValidator` allows any known party for custom friend rounds. |
 | `ElectionAndFriendModels` | Party election standings, party switching and six-character friend challenge HTTP DTOs, plus the optional `electionBanner` (`WireMatchSetup`) and `electionResult` (`MatchFinished`). |
-| `HTTPModels` | Typed HTTP request and response DTOs for auth, account, consent, Content Passes (`PassStatusResponse` with `itemMastery`, `WirePassEntitlement` with claimed ledgers & Vault Special offer window, `SetActivePassRequest`, `ClaimPassRewardsRequest`, `VerifyPurchaseRequest`), `LastMatchSummary`, `HTTPErrorResponse`, and `WireJSON`. |
+| `HTTPModels` | Typed HTTP request and response DTOs for auth, account, consent, `LastMatchSummary`, `HTTPErrorResponse`, and `WireJSON`. |
+| `PassModels` | Typed HTTP DTOs for Content Passes (`PassStatusResponse` with `itemMastery`, `WirePassEntitlement` with claimed ledgers and Vault Special offer window, `SetActivePassRequest`, `ClaimPassRewardsRequest`, `VerifyPurchaseRequest`). |
 | `LeagueModels` | Typed HTTP response DTOs for seasonal badges, leaderboard, Hall of Fame, and the 4 meta reports. |
 | `StatsAndModerationModels` | Typed HTTP and scouting DTOs for `WirePlayerReportCard` (10-match privacy guard), `WireRatingHistoryPoint`, `WireYourStatsResponse`, `WirePlayerProfileResponse`, and Apple Guideline 1.2 UGC report/block payloads. |
 
@@ -42,7 +43,7 @@ ends encode and decode with the same code.
 ## HTTP models and JSON dates
 
 - Auth, account, consent and last-match HTTP payloads live in `HTTPModels.swift`.
-- `GameWire.currentConsentVersion` (`3`) pins the consent version shared by the server and the app (v5 7 topics & Political Party affiliation).
+- `GameWire.currentConsentVersion` (`3`) pins the consent version shared by the server and the app (5-of-7 drawn topics, Political Party affiliation, and Rival Report Cards).
 - Always encode and decode HTTP payloads with `WireJSON.makeEncoder()` and
   `WireJSON.makeDecoder()`, which configure `.iso8601` dates and `.withoutEscapingSlashes` so Vapor
   and iOS `URLSession` never disagree on date encoding.

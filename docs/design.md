@@ -1,89 +1,80 @@
 # Design Notes
 
-## 1. The rule that makes the circle fair
+This document explains the rule math, multiplayer safety invariants, and Rive rig architecture behind **Surrealpolitik: The Debate**. All game math runs in [`Packages/GameCore`](../Packages/GameCore/README.md) with pure integer arithmetic (zero `Double` or `Float` types anywhere in `GameCore/Sources/`), shared verbatim between the iOS app and the Linux Vapor 4 server.
 
-The five ideologies sit in a circle indexed `0` through `4`:
+## 1. RuleSet v6: Three-Tier Horseshoe and 50/50 Poll Tug-of-War
 
-| Index | Ideology |
-|---|---|
-| `0` | `radical` |
-| `1` | `liberal` |
-| `2` | `moderate` |
-| `3` | `conservative` |
-| `4` | `reactionary` |
+Five ideologies sit on a fixed compass dial indexed `0` through `4`:
 
-Matchups follow one modular rule: ideology `i` defeats `(i + 1) mod 5` and `(i + 3) mod 5`.
+| Index | Ideology | Horseshoe Tier | Mirror-Nemesis |
+|---|---|---|---|
+| `0` | `radical` | `.extreme` | `reactionary` |
+| `1` | `liberal` | `.mainstream` | `conservative` |
+| `2` | `moderate` | `.moderate` | `nil` (none) |
+| `3` | `conservative` | `.mainstream` | `liberal` |
+| `4` | `reactionary` | `.extreme` | `radical` |
 
-- `radical (0)` defeats `liberal (1)` and `conservative (3)`.
-- `liberal (1)` defeats `moderate (2)` and `reactionary (4)`.
-- `moderate (2)` defeats `conservative (3)` and `radical (0)`.
-- `conservative (3)` defeats `reactionary (4)` and `liberal (1)`.
-- `reactionary (4)` defeats `radical (0)` and `moderate (2)`.
+### Matchup Resolution (`horseshoeMatchup(against:)`)
 
-The full 5x5 matchup table (`W` = row defeats column, `L` = row loses to column, `-` = same pick, no score):
+- **Extremes (`radical`, `reactionary`) defeat Mainstream (`liberal`, `conservative`).**
+- **Mainstream (`liberal`, `conservative`) defeat `moderate`.**
+- **`moderate` defeats Extremes (`radical`, `reactionary`).**
+- **Conviction Clash (`liberal` vs `conservative`, `radical` vs `reactionary`):** Same-tier opposites resolve in favor of the candidate with the strictly higher net conviction modifier (`personal + party + flipFlop`); equal net modifiers deadlock (`0 / 0`).
+- **Authentic Mirror (`pick1 == pick2`):** Identical picks award `+1%` (`2` half-points) to the candidate with the strictly higher net conviction modifier; equal net modifiers deadlock (`0 / 0`).
 
-| Pick | Radical | Liberal | Moderate | Conservative | Reactionary |
-|---|---|---|---|---|---|
-| **Radical** | - | W | L | W | L |
-| **Liberal** | L | - | W | L | W |
-| **Moderate** | W | L | - | W | L |
-| **Conservative** | L | W | L | - | W |
-| **Reactionary** | W | L | W | L | - |
+### Exact Integer Half-Point Poll Math
 
-Every distinct pair has exactly one winner, and every ideology wins 2 matchups and loses 2 matchups. There are no mutual wins and no deadlocks.
+All scores are stored as exact `Int` half-points so RuleSet v6 poll shares (`0...200` = `0%...100%`) and legacy v3-v5 replays use one representation with zero floating-point drift.
 
-## 2. Spinning 3-option pinwheel and multi-category strategy
+- **Starting poll:** `100 / 100` half-points (`50% / 50%`). Strict zero-sum invariant: `p1HalfPoints + p2HalfPoints == 200`.
+- **Base win swing:** `10` half-points (`5%`).
+- **Personal stance modifier:** `+2` hp (`+1%`) on exact match with your arena stance; `-2` hp (`-1%`) on Mirror-Nemesis betrayal (`radical <-> reactionary`, `liberal <-> conservative`; `moderate` never betrays).
+- **Political Party modifier:** `+2` hp (`+1%`) on exact match with your party's arena stance; `-2` hp (`-1%`) on Mirror-Nemesis betrayal.
+- **Shuttered Flip-Flop tax:** Your 3 adjacent slices `[anchor - 1, anchor, anchor + 1]` (mod 5) play at zero tax. Picking either far shuttered slice is legal (`allowFlipFlop = true`), teleports `currentAnchor` to that slice, and applies `-2` hp (`-1%`) to your net modifier and win swing (floored at `2` hp = `1%`; standard/clash swings span `2%` to `7%`).
+- **Immediate finishes:** A match ends before Turn 15 on a **100% Landslide Sweep** (`200 / 0`) or **Mathematical Knockout** (`abs(p1HalfPoints - 100) > remainingStandardTurns * 14`). If tied after 15 turns, up to 3 sudden-death turns decide the winner before ending in a draw.
 
-A standard v4 match spans all 5 topic categories with 3 visible questions each (15 standard turns, first to `12.0` points / 24 half-points wins immediately), followed by up to 3 sudden-death turns if tied.
+### Multi-Arena Schedule, Blind Quiz, and 8 Political Parties
 
-- **Per-category bases:** Each candidate holds a separate 2x base for every topic category (`CategoryBaseProfile`), calibrated through the 15-question Alignment Quiz (3 dilemmas per category across all 5 ideologies) and saved per account.
-- **3-active-option dial window:** Each seat maintains its own `currentAnchor: Ideology`, starting on Turn 1 at that seat's base for Topic 1. On any turn, only the 3 adjacent slices `[anchor - 1, anchor, anchor + 1]` (mod 5) are playable; the opposite 2 slices are locked. Submitting an out-of-window pick throws `MatchError.ideologyOutOfRange`.
-- **Wheel rotation:** Choosing a slice spins your wheel so that pick becomes your next turn's `currentAnchor`. An auto-pick or missed turn leaves your anchor unchanged.
-- **Lookahead planning:** Because all 5 topic categories, all 15 prompts, and both candidates' 2x bases are visible in the Debate Roadmap from Turn 1, players must balance winning the current turn against steering their anchor toward their 2x base before the next topic begins.
-- **Rematch Ladder:** Completed human matches (and free offline Practice) unlock **Double Down (2× stakes)** with fresh non-repeating prompts, and a 1–1 tie unlocks **REALPOLITIK (3× winner-take-all)**.
+Seven political arenas (`Taxes & Currency`, `Labor & Infrastructure`, `Speech & Culture`, `Power & Courts`, `Borders & Empire`, `Land & Industry`, `Health & Welfare`) back 119 authored debate prompts (17 per arena). Each match draws 5 of 7 arenas with 3 visible questions per arena (15 standard turns). Best-of-3 rematch games (`Double Down 2x` and `REALPOLITIK 3x`) prioritize the 2 arenas that sat out while excluding every prompt already played.
 
-## 3. Integer half-points and the exact Nash balance table
+A blind 21-question satire quiz (3 questions per arena, deterministically shuffled answer order, no ideology labels shown while answering) computes all 7 personal stances and unlocks qualifying parties from 8 mixed-ideology Political Parties (`Witches & Stitches`, `Taurine Thicknecks`, `Honest Hairplugs`, `Bleached Brass`, `Eyes Wide Shut`, `Prairie Pansies`, `Crypto Keepers`, `Horned Up`). Online matchmaking validates `PoliticalPartyCatalog.strictResolve(partyId:for:)` server-side so players cannot queue under an unqualified party. Custom Friend Challenges let players try any known party for that round only without altering their seasonal campaign affiliation and award strictly `0` Campaign Votes.
 
-All scores are stored and summed as exact integer half-points (`Int`) rather than `Double`. Dividing by 2 happens only at display time.
+## 2. Equilibrium Math and Legacy Replay Preservation
 
-| Circular distance from own base | Win value (points) | Stored half-points |
-|---|---|---|
-| `0` (own base) | `2.0` (`2x`) | `4` |
-| `1` or `4` mod 5 (adjacent) | `1.0` (`1x`) | `2` |
-| `2` or `3` mod 5 (opposite) | `0.5` (`0.5x`) | `1` |
-| Tie or loss | `0.0` | `0` |
+- **RuleSet v5/v6 Dual Scoring Equilibrium (`ComputerOpponent.optimalDualWeights`):** Runs pure-integer 64-round alternating CFR+ for any `(yourBase, yourPartyBase, theirBase, theirPartyBase)` quadruple. `GameCoreTests` verifies worst-case exploitability stays `<= 250` milli-half-points across all 125 symmetry classes.
+- **Historical RuleSet Replay (`v3`, `v4`, `v5`):** `RuleSet` carries an explicit `version` (currently `6`). Legacy `Ideology.defeats(_:)` (`i` defeats `(i + 1) % 5` and `(i + 3) % 5`), v3/v4 distance half-points (`4 / 2 / 1`), and v5 First-to-15 dual scoring (`2 / 4 / 6` hp) remain intact so persisted historical matches always replay deterministically through `MatchReducer`.
 
-Integer half-points eliminate floating-point rounding drift in totals, tie checks, sudden-death transitions, and minimax proofs.
-
-Because each candidate scores more when winning near their own base, the circular gap between bases creates a small per-turn advantage in unconstrained play. Define:
-
-```text
-gap = (theirBase - yourBase) mod 5
-```
-
-With your base fixed at `radical` (and all other bases obtained by rotating the circle), the exact zero-sum Nash equilibrium value (your expected points minus theirs per turn, in standard points) and exact rational mixed strategies are:
+For legacy v3/v4 distance scoring (`gap = (theirBase - yourBase) mod 5`), `NashBalanceTests` also proves exact rational minimax optimality across all 25 `(yourBase, theirBase)` pairs with integer cross-multiplication:
 
 | Gap | Value (points/turn) | Your optimal mix (`radical` to `reactionary`) | Their optimal mix (`radical` to `reactionary`) |
 |---|---|---|---|
 | `0` | `0` | `1, 1, 0, 0, 2` (over `4`) | `1, 1, 0, 0, 2` (over `4`) |
 | `1` | `1/13` | `10, 7, 0, 0, 9` (over `26`) | `5, 2, 0, 0, 6` (over `13`) |
 | `2` | `2/31` | `7, 12, 8, 0, 4` (over `31`) | `6, 9, 27, 20, 0` (over `62`) |
-| `3` | `-2/31` | `27, 20, 0, 6, 9` (over `62`; mirror of gap `2`) | `8, 0, 4, 7, 12` (over `31`) |
-| `4` | `-1/13` | `2, 0, 0, 6, 5` (over `13`; mirror of gap `1`) | `7, 0, 0, 9, 10` (over `26`) |
+| `3` | `-2/31` | `27, 20, 0, 6, 9` (over `62`) | `8, 0, 4, 7, 12` (over `31`) |
+| `4` | `-1/13` | `2, 0, 0, 6, 5` (over `13`) | `7, 0, 0, 9, 10` (over `26`) |
 
-Two consequences follow directly from this table:
+Because base matchups carry real asymmetry, stances and party selection lock before pairing and are revealed together only after both players are matched (pruned on the wire to the 5 drawn arenas).
 
-1. **Bases must lock before pairing in multiplayer.** Gaps `1` and `2` carry a real expected edge (`1/13` and `2/31` points per turn). Locking category bases before matchmaking and revealing them together prevents counter-picking.
-2. **Every 3-slice dial window carries strictly positive Nash weight.** `NashBalanceTests` verifies minimax optimality for all 25 `(yourBase, theirBase)` pairs with exact integer cross-multiplication and confirms that restricting optimal weights to any 3-slice anchor window always retains positive total weight across all 125 `(yourBase, theirBase, anchor)` triples.
+## 3. Rating Ladder, Party Elections, and Anti-Abuse Guardrails
 
-## 4. Architecture and Rive character rigs
+- **Active-Winner Rating Ladder (`RatingSystem`):** Starts at `1200`, floor `0`, quarterly compression halfway to `1200`, luck-bounded expected score `[22%, 78%]` (`[2_200, 7_800]` bps), early `< 5`-match calibration dampener (`>= +7`), and an active-winner seasonal bonus (`>= 10` human matches at `>= 55%` win rate).
+- **30-Second Automaton Fallback:** After 30s in public queue, players may choose Easy (`+1/-4`), Medium (`+3/-5`), or Hard (`+6/-6`) computer matches. Five invariants hold strictly: smallest rated human win (`>= +7`) outranks Hard (`+6`), net computer gain caps at `+30`/season, offline Practice is unrated, computer matches are excluded from Standings / Hall of Fame / Badges / Meta Reports / Report Cards / Pass EXP, and the computer reads only `PlayerVisibleMatchState`.
+- **8-Party General Election (`PartyElection`):** 1,000.0 Electoral Votes (`10,000` bps) allocated across 3 tiers with Hamilton apportionment, `25`-bps hysteresis on tie-breaking ranks, progressive voter units, anti-carpetbagger switch rules (grace switch, Day-7 frontrunner embargo, 14-day filing freeze), and anonymous rollup folding on party switches or account deletion so historical totals do not drift.
+- **Turn Timeouts and Fast-Forward:** Online turns run on a 20-second server clock with middle-slice (`currentAnchor`) auto-picks flagged `isAutoPick = true` (excluded from stats, Meta Reports, and Pass credit). Two consecutive auto-picks trigger fast-forward resolution when the opponent picks so an absent player cannot stall a debate, and finishing a match while consecutively absent counts as a forfeit loss (`forfeitMissedTurns`).
 
-- **`Packages/GameCore`:** Pure Swift 6 value types (`Ideology`, `RuleSet` with explicit `version` and millisecond timer storage, `TopicSchedule`, `CategoryBaseProfile`, `AlignmentQuiz`, `CandidateLook` with 9 mix-and-match slots + `CosmeticCatalog` + `unknownParts` validation, `MatchState`, `MatchReducer`, `ComputerOpponent`). Zero external dependencies; builds and tests on macOS and Linux so the app and multiplayer server share one authoritative engine.
-- **`Packages/GameUI`:** `@MainActor` SwiftUI screens using an injectable `SurrealpolitikTheme`, isolated behind `AvatarView` and `RiveAvatarEngine` (`RiveRuntime 6.32.1`). All four base species (split across 9 live slots) plus Pass #1 specialty items live inside one unified composite `candidate.riv` rig cached once on a shared `Worker` (`CandidateVM` Data Binding contract: `pose`, `head`, `arms`, `legs`, `body`, `outfit`, `hair`, `hat`, `glasses`, `lapel`, `accessoryTint`, `mirrored`, `reduceMotion`, `shout`, `winFlourish`, `loseWince`). Swapping any slot, silk color, pose, or reaction mutates the active `ViewModelInstance` in place with zero player rebuilds. `CandidateLook` surfaces a visible `"UNKNOWN PART"` fallback for any unrecognized part name.
+## 4. Wire Secrecy, Reconnect, and Server Fencing
 
-## 5. Multiplayer, Elo seasons, meta reports, and deployment
+- **Strict Package Boundary:** `Packages/GameWire` defines versioned HTTP and WebSocket payloads (`protocolVersion = 3`, `currentConsentVersion = 3`). Every file in `Packages/GameClient` imports it with `internal import GameWire` and exposes public domain types so `Packages/GameUI` never couples to wire DTOs.
+- **Unrepresentable Pending Picks:** `WireProjector` projects `MatchState` per seat ("you" and "opponent") and emits only `opponentHasLocked: Bool` until both players submit and `TurnResolution` commits.
+- **Single-Socket Reconnect (`GameClient`):** `ReconnectStateMachine` is a pure synchronous reducer enforcing `openSocketCount == 0` in idle states, full-jitter exponential backoff (`0.5s` to `8s`) within a 60-second match budget, arrival-anchored `ContinuousClock` deadlines, and client-initiated `10s` ping / `5s` pong liveness.
+- **Epoch Fencing and Replay Checksums (`Server`):** PostgreSQL 18 is the source of truth; room actors are caches. Every match write runs `SELECT 1 FROM matches WHERE id=$1 AND room_epoch=$2 AND status='in_progress' FOR UPDATE` inside the same transaction. Zero rows fences out the stale room (`4001` close), and takeover increments `room_epoch` and replays persisted turns through `MatchRebuilder` from Turn 0 (treating stored totals and deltas as checksums).
+- **Zero-Downtime Deploys:** Serving boots claim a monotonic `server_deploy_generation` and publish `deploy|<gen>` over a dedicated `PostgresConnection.listen` channel. Older revisions stop accepting new sockets (`503` on `/healthz/ready` and `/v1/ws`), flush outboxes, close active sockets (`4001`), and let clients reconnect seamlessly to the new revision.
+- **Isolated Analytics and StoreKit Verification:** Standings, Electoral College snapshots, Hall of Fame, and Meta Reports run on a dedicated 1-connection `.reports` pool (`REPEATABLE READ, READ ONLY`, `statement_timeout = '5s'`, single-flight `LeagueCache`). Non-expiring Election Pass purchases verify StoreKit 2 `x5c` ES256 JWS chains against pinned Apple Root CA G3 certificates and handle App Store Server Notifications V2 refunds/revocations idempotently.
 
-- **`Packages/GameWire` & `Packages/GameClient`:** Versioned HTTP and WebSocket DTOs (`GameWire`, `currentConsentVersion = 2` disclosing 5-of-5 topics and 10-match Rival Report Cards) are imported internally by `GameClient`, which exposes public client types so `GameUI` never imports `GameWire`. `GameClient` owns Sign in with Apple auth, account management, reconnect state machine, arrival-anchored turn deadlines, 30s Clockwork Automaton queue fallback, rematch windows, personal stats, rival profiles, and Apple Guideline 1.2 report/block endpoints.
-- **`Packages/GameUI` Debate Stagecraft:** `DebateView` integrates the top HUD into `PlaybillMarqueeHeader`, uncovers the modular proscenium arch and tucked wing curtains below it, suspends the player's equipped 1920s Debate Sign (`hanging_sign`, `expanding_curtain`, or `marquee_banner`) during active turns, and seats the Brass Pinwheel on a flat-beveled Orchestra-Pit Apron Deck beneath stationary candidates and podiums.
-- **`Server/`:** Vapor 4 + Postgres 17 server running authoritative turn timers, rating-bracket matchmaking, Elo ratings (K=32, floor 0, 0 change on double forfeit), quarterly UTC season rollover with queue hold, Top 100 seasonal Standings (minimum 5 rated matches), archived Hall of Fame podiums with `Former Candidate` preservation on account deletion, highest-tier seasonal badges, and signed-in Meta Reports (5x5 matchup matrix, base loyalty, 17-bucket pick speed, and popular wardrobe parts gated at 10 distinct players) isolated on a dedicated 1-connection `.reports` pool.
-- **`infra/`:** Terraform (`~> 1.11` / `google ~> 7.22`) provisioning Cloud Run Gen2 and Cloud SQL Postgres 17 with zero secret values in Terraform state.
+## 5. Unified Rive Rig, Stagecraft, and Audio
+
+- **Unified Composite `candidate.riv` (`1.44 MiB`, `RiveRuntime 6.32.1`):** All 6 head domes (`boar`, `vulture`, `octopus`, `elephant`, `human`, `equine`), 13 wearable slots (100 items, including free `"none"` options for `body`, `ears`, `nose`, `hair`, `hat`, `glasses`, `lapel`), 19 15-bone emotes, 8 Ballyhoo Party Boss signature gags, and parametric body builds (`lanky`, `classic`, `stout`) live inside one cached `candidate.riv` binary (`41` mounted artboards, `42` rigid split-pin limb segments, `0` skinned meshes, `13.63 MB` decoded RGBA VRAM). Every wardrobe or emote change mutates the retained `ViewModelInstance` in place with zero player rebuilds.
+- **Automated Rig Gates:** `Assets/RiveSrc/candidate/build_modular_rig.py` compiles deterministic RML verified byte-identically on double-compile. Live Metal CLI gates verify 1:1 `GameCore <-> candidate.riv` enum parity, `0px` state-machine round-trips, `0.0000%` Reduce Motion pixel drift, eye-bridge alignment across all 6 head domes, dual-seat `V10RansomUnmirrorLayer` typography unmirroring, and artboard headroom across extreme builds.
+- **Stagecraft and Audio (`GameUI`):** Screens share a 5-plane modular WebP theater (`Standard Broadsheet`, `Parlor Emerald Speakeasy`, `Midnight Grand Opera`) with WCAG AAA (`>= 7.0:1`) palette tokens and Reduce-Motion-gated SwiftUI Canvas stage gags. `AudioController` disk-streams a 9-track shuffle-bag soundtrack via `AVAudioPlayer` (~1-2 MB RAM), mixes 24 SFX and 11 key-matched varispeed bell tones via `AVAudioEngine`, and recovers cleanly from `AVAudioSession` interruptions, route changes, and `mediaServicesWereReset`.
+- **Infrastructure (`infra/`):** Terraform (`~> 1.11` / `google ~> 7.22`) provisions Cloud Run Gen2 (`max_instance_count = 1`), Cloud SQL PostgreSQL 18 over Unix domain sockets, quarterly Cloud Scheduler rollover jobs, Artifact Registry, and Secret Manager containers with zero secret values in Terraform configuration or state.

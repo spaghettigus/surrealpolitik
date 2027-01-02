@@ -27,7 +27,7 @@ Assets/RiveSrc/candidate/
 ├── compile_v14_living_wearables.py    # 11 bidirectional vector sub-rigs + V14LivingWearablesLayer (bowler pop, cloche fringe, fascinator/opera plumes, giant bow, laurel win shimmer, wig chalk puff, round_shades/cat_eye lens glint & shocked peek, sash tassel, rosette ribbons, crescent moon pendulum)
 ├── compile_v14_torso_pins.py          # v13.1 articulated brass-pinned torso plates, waist-pelvis seam bridge, hinged coat-tail/cape flare wings & lapel flap articulation
 ├── compile_v14_boss_gags.py           # 8 disjoint Ballyhoo Party Boss signature combustion gag sub-rigs (zero wire changes, 0 extra sprites, 0.0000% RM)
-├── compile_v14_season2_preview.py     # Preview-only Season 2 heads & 3 bidirectional emotes (strictly gated behind `--include-season2-concepts`, default False — NEVER ships in candidate.riv)
+├── compile_v14_season2_preview.py     # Preview-only Season 2 heads & 3 bidirectional emotes (strictly gated behind `--include-season2-concepts`, default False; NEVER ships in candidate.riv)
 ├── slice_splitpin_limbs.py            # Offline slicer generating `assets/limbs/*.webp` + `limbs_manifest.json` from monolithic arm/leg plates
 ├── render_part_thumbs.py              # Live-Metal Wardrobe PartThumbs generator for hybrid/composite wearables (<= 25 KB PNG)
 ├── subrigs/                           # Plug-and-play Modular Sub-Rig Component Architecture (by slot family)
@@ -40,7 +40,7 @@ Assets/RiveSrc/candidate/
 ├── scene.rml                          # Compiled deterministic shipping RML (41 active mounted artboards, 0 skinned meshes)
 └── rive.yaml                          # Artboard & Studio workspace metadata
 
-Assets/RiveSrc/season2_previews/       # Preview-gated Season 2 unhinged head cutouts (OUTSIDE candidate/assets — never bundled in candidate.riv)
+Assets/RiveSrc/season2_previews/       # Preview-gated Season 2 unhinged head cutouts (OUTSIDE candidate/assets; never bundled in candidate.riv)
 Assets/RiveSrc/stage_previews/         # Preview-staged Season 2 modular paper-theater flats (Stages 4–7 <= 850 KB/stage), podiums (<= 60 KB) & WCAG AAA manifest
 ```
 

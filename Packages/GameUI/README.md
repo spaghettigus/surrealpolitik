@@ -45,7 +45,7 @@ about how things look, or `Services/` if it stores or plays something.
   types. GameUI keeps no copies of them.
 - Scores stay whole half-points all the way to the screen. `HalfPointFormatter` is the only place
   they become text.
-- Device persistence is split by sensitivity: the player's 9-slot look (`surrealpolitik.v3.profile.<account>.look`), modular stage look (`surrealpolitik.v1.profile.<account>.stageLook`), quiz bases (`surrealpolitik.v2.profile.<account>.baseProfile`), political party (`surrealpolitik.v1.profile.<account>.partyId` via `CandidateProfileStore`), and the independent music/SFX mute flags (`AudioController` / `ProceduralSoundPlayer`) live in `UserDefaults`, while online bearer session tokens and Apple user identifiers live in the Keychain via `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synced to iCloud).
+- Device persistence is split by sensitivity: the player's 13-slot look (`surrealpolitik.v3.profile.<account>.look`), modular stage look (`surrealpolitik.v1.profile.<account>.stageLook`), quiz bases (`surrealpolitik.v2.profile.<account>.baseProfile`), political party (`surrealpolitik.v1.profile.<account>.partyId` via `CandidateProfileStore`), and the independent music/SFX mute flags (`AudioController` / `ProceduralSoundPlayer`) live in `UserDefaults`, while online bearer session tokens and Apple user identifiers live in the Keychain via `KeychainTokenStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synced to iCloud).
 - Audio memory discipline: `AudioController` preloads short SFX and bell `.m4a` samples as `AVAudioPCMBuffer`s on demand, while music tracks and stingers are disk-streamed via `AVAudioPlayer` with at most one music player resident at a time (~1–2 MB RAM).
 - A saved value that cannot be read throws a typed error. The model shows the player a notice and
   carries on with defaults. A look with an unknown part or emote is kept without silent mutation,
@@ -83,11 +83,12 @@ Every screen shares the Fine Cotton Broadsheet theater:
 ## Avatars
 
 Each `AvatarView` owns one `RiveAvatarController`, created once and never inside `body`. Because
-all four base species (split across 9 live slots), per-element custom color tinting (`TintGamut`),
-Season 1 items, and customizable Celebrations/Reactions/Dances live inside one unified `< 5 MB`
-`candidate.riv`, swapping any slot, color, emote, or pose mutates the retained `ViewModelInstance`
-in place with zero player rebuilds. The view pauses its rig when it is off screen or the app is in
-the background. How the rig is bound is in [docs/design.md](../../docs/design.md).
+all 6 head domes, 13 wearable slots (100 items), parametric body builds (`lanky`/`classic`/`stout`),
+per-element custom color tinting (`TintGamut`), Season 1 items, and customizable
+Celebrations/Reactions/Dances live inside one unified `1.44 MiB` (`< 5 MB` cap) `candidate.riv`,
+swapping any slot, build, color, emote, or pose mutates the retained `ViewModelInstance` in place
+with zero player rebuilds. The view pauses its rig when it is off screen or the app is in the
+background. How the rig is bound is in [docs/design.md](../../docs/design.md).
 
 ## Running and testing
 

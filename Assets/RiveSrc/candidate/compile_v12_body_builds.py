@@ -248,8 +248,8 @@ def apply_v12_body_builds(
             break
     w_boxing = None
     for ch in list(torso):
-        if ch.get("name") == "W2C_BoxingArmMount":
-            w_boxing = _wrap_children(torso, ["W2C_BoxingArmMount"], "V12Build_BoxingArm", ids)
+        if ch.get("name") == "W2C_BoxingArmSolo":
+            w_boxing = _wrap_children(torso, ["W2C_BoxingArmSolo"], "V12Build_BoxingArm", ids)
             break
 
     # 3. Parametric proportions per build (floor-pinned at y=796.2, top-hat safe y >= 62px on shocked)

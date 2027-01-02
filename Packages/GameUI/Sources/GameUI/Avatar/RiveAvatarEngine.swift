@@ -242,13 +242,6 @@ public final class RiveAvatarController {
     isPaused = paused
   }
 
-  /// Suspends until any in-flight rig load finishes.
-  public func waitForPendingLoad() async {
-    if let loadTask {
-      await loadTask.value
-    }
-  }
-
   public func currentBoundEnumValue(path: String) async throws -> String? {
     try await viewModelInstance?.value(of: EnumProperty(path: path))
   }

@@ -101,7 +101,9 @@ PROMOTED_NODE_NAMES = {
     "Glasses_chain_monocle",
     "Glasses_hypno_specs",
     "Lapel_flip_flop_pinwheel",
+    "W2C_CrossbarSolo",
     "W2C_CrossbarMount",
+    "W2C_BoxingArmSolo",
     "W2C_BoxingArmMount",
     "W2CLocomotionGroup",
 }
@@ -305,9 +307,12 @@ def strip_v12_wave2_promotion_blocks(
                             stripped_enum_val_ids.add(v.get("id"))  # type: ignore[arg-type]
                         de.remove(v)
 
-    # 3. Strip promoted Nodes inside Candidate
-    for nd in [el for el in candidate_ab.iter("Node") if el.get("name", "") in PROMOTED_NODE_NAMES]:
-        find_parent(candidate_ab, nd).remove(nd)
+    # 3. Strip promoted Nodes & Solos inside Candidate (skip children already removed with their wrapper)
+    for nd in [el for el in candidate_ab.iter() if el.tag in ("Node", "Solo") and el.get("name", "") in PROMOTED_NODE_NAMES]:
+        try:
+            find_parent(candidate_ab, nd).remove(nd)
+        except KeyError:
+            pass
 
     # 4. Strip promoted StateMachineLayers + states/transitions referencing promoted animations
     sm = candidate_ab.find("StateMachine")
@@ -541,25 +546,27 @@ def apply_v12_wave2_promotion(
     wg_anim = _make_solo_anim(candidate_ab, "arms_white_gloves", [], ids)
     _wire_slot_state(arms_layer, wg_anim.get("id"), prop_path("arms"), wg_val_id, ids, make_transition, make_vm_cond, x=720, y=140)  # type: ignore[arg-type]
 
-    # Wave 2C `arms: accordion_boxing_arm` (hides front/gesturing LeftArm rigid cutouts + pins
-    # so AccordionBoxingArmProto bursts cleanly out of the front shoulder cuff, while keeping
-    # crisp white_gloves on the trailing RightArm!)
+    # Wave 2C `arms: accordion_boxing_arm` wrapped inside a Solo so AccordionBoxingArmProto NEVER
+    # ticks when unequipped (hides front/gesturing LeftArm rigid cutouts + pins when active!).
     torso = find_by_name(candidate_ab, "Node", "TorsoPivot")
     outfit_solo = find_by_name(torso, "Solo", "OutfitFrontSolo")
     out_idx = list(torso).index(outfit_solo)
+    box_none_id = ids.next()
+    box_solo_id = ids.next()
+    box_solo = ET.Element("Solo", {"activeComponentId": box_none_id, "name": "W2C_BoxingArmSolo", "id": box_solo_id})
+    ET.SubElement(box_solo, "Node", {"name": "W2C_BoxingArmNone", "id": box_none_id})
     box_nd = _mount_subrig_node(
-        torso, "W2C_BoxingArmMount", *w2c_out["AccordionBoxingArmProto"], face_bind_path, ids,
-        x=-156.0, y=-76.0, w=380, h=220, scale=0.96, flip_x=-1.0, opacity="0.0", insert_idx=out_idx,
+        box_solo, "W2C_BoxingArmMount", *w2c_out["AccordionBoxingArmProto"], face_bind_path, ids,
+        x=-156.0, y=-76.0, w=380, h=220, scale=0.96, flip_x=-1.0, opacity="1.0",
     )
+    torso.insert(out_idx, box_solo)
     box_val_id = _add_enum_value(root, "ArmsKind", "accordion_boxing_arm", "Scissor Boxing Glove", ids, find_by_name)
     box_anim = _make_solo_anim(candidate_ab, "arms_accordion_boxing_arm", [], ids)
     _wire_slot_state(arms_layer, box_anim.get("id"), prop_path("arms"), box_val_id, ids, make_transition, make_vm_cond, x=900, y=140)  # type: ignore[arg-type]
 
-    # Disjoint V12BoxingArmLayer toggling W2C_BoxingArmMount.opacity
-    b_off = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "v12_boxing_off", "id": ids.next()})
-    add_double_track(b_off, box_nd.get("id"), 18, [(0, 0.0, "hold", None)], ids)
-    b_on = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "v12_boxing_on", "id": ids.next()})
-    add_double_track(b_on, box_nd.get("id"), 18, [(0, 1.0, "hold", None)], ids)
+    # Disjoint V12BoxingArmLayer toggling W2C_BoxingArmSolo (active only when equipped!)
+    b_off = _make_solo_anim(candidate_ab, "v12_boxing_off", [(box_solo_id, box_none_id)], ids)
+    b_on = _make_solo_anim(candidate_ab, "v12_boxing_on", [(box_solo_id, box_nd.get("id"))], ids)  # type: ignore[list-item]
     bl = ET.SubElement(sm, "StateMachineLayer", {"name": "V12BoxingArmLayer", "id": ids.next()})
     b_en = ET.SubElement(bl, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
     b_any = ET.SubElement(bl, "AnyState", {"x": "0", "y": "-140", "id": ids.next()})
@@ -582,10 +589,15 @@ def apply_v12_wave2_promotion(
     hat_rb = _mount_subrig_node(hat_solo, "Hat_ransom_bowler", *w2b["RansomBowlerProto"], face_bind_path, ids, x=-2.0, y=4.0, w=300, h=300, scale=0.88, flip_x=-1.0)
     hat_ck = _mount_subrig_node(hat_solo, "Hat_cuckoo_stovepipe", *w2c_hat["CuckooStovepipeProto"], face_bind_path, ids, x=-2.0, y=12.0, w=260, h=260, scale=0.88, flip_x=-1.0)
     hat_mc = ET.SubElement(hat_solo, "Node", {"name": "Hat_marionette_crossbar", "id": ids.next()})
+    cross_none_id = ids.next()
+    cross_solo_id = ids.next()
+    cross_solo = ET.Element("Solo", {"activeComponentId": cross_none_id, "name": "W2C_CrossbarSolo", "id": cross_solo_id})
+    ET.SubElement(cross_solo, "Node", {"name": "W2C_CrossbarNone", "id": cross_none_id})
     cross_nd = _mount_subrig_node(
-        breath_root, "W2C_CrossbarMount", *w2c_hat["MarionetteCrossbarProto"], face_bind_path, ids,
-        x=0.0, y=-628.0, w=340, h=420, scale=0.88, flip_x=-1.0, opacity="0.0", insert_idx=0,
+        cross_solo, "W2C_CrossbarMount", *w2c_hat["MarionetteCrossbarProto"], face_bind_path, ids,
+        x=0.0, y=-628.0, w=340, h=420, scale=0.88, flip_x=-1.0, opacity="1.0",
     )
+    breath_root.insert(0, cross_solo)
 
     for idx_h, (hid, hlbl, hnd) in enumerate((
         ("ransom_bowler", "Ransom-Note Bowler", hat_rb),
@@ -596,11 +608,9 @@ def apply_v12_wave2_promotion(
         han = _make_solo_anim(candidate_ab, f"hat_{hid}", [(hat_solo.get("id"), hnd.get("id"))], ids)  # type: ignore[list-item]
         _wire_slot_state(hat_layer, han.get("id"), prop_path("hat"), hvid, ids, make_transition, make_vm_cond, x=1120 + idx_h * 150, y=280)  # type: ignore[arg-type]
 
-    # Disjoint V12CrossbarLayer toggling W2C_CrossbarMount.opacity
-    c_off = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "v12_crossbar_off", "id": ids.next()})
-    add_double_track(c_off, cross_nd.get("id"), 18, [(0, 0.0, "hold", None)], ids)
-    c_on = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": "v12_crossbar_on", "id": ids.next()})
-    add_double_track(c_on, cross_nd.get("id"), 18, [(0, 1.0, "hold", None)], ids)
+    # Disjoint V12CrossbarLayer toggling W2C_CrossbarSolo (active only when equipped!)
+    c_off = _make_solo_anim(candidate_ab, "v12_crossbar_off", [(cross_solo_id, cross_none_id)], ids)
+    c_on = _make_solo_anim(candidate_ab, "v12_crossbar_on", [(cross_solo_id, cross_nd.get("id"))], ids)  # type: ignore[list-item]
     cl = ET.SubElement(sm, "StateMachineLayer", {"name": "V12CrossbarLayer", "id": ids.next()})
     c_en = ET.SubElement(cl, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
     c_any = ET.SubElement(cl, "AnyState", {"x": "0", "y": "-140", "id": ids.next()})
@@ -737,12 +747,16 @@ def apply_v12_wave2_promotion(
     legs_layer = find_by_name(sm, "StateMachineLayer", "LegsLayer")
     pelvis_mc = find_by_name(pelvis_solo, "Node", "OutfitPelvis_morning_coat")
 
-    loco_grp = ET.Element("Node", {"x": "0.0", "y": "0.0", "name": "W2CLocomotionGroup", "id": ids.next()})
+    # Mount all 3 Wave 2C locomotion sub-rigs inside a Solo so inactive sub-rigs NEVER tick!
+    loco_none_id = ids.next()
+    loco_solo_id = ids.next()
+    loco_grp = ET.Element("Solo", {"activeComponentId": loco_none_id, "name": "W2CLocomotionGroup", "id": loco_solo_id})
+    ET.SubElement(loco_grp, "Node", {"name": "W2C_LocoNone", "id": loco_none_id})
     breath_root.insert(1, loco_grp)
     loco_nodes = {
-        "penny_farthing_legs": _mount_subrig_node(loco_grp, "W2C_PennyFarthing", *w2c_loco["PennyFarthingProto"], face_bind_path, ids, x=2.0, y=-140.0, w=280, h=360, scale=1.18, flip_x=-1.0, opacity="0.0"),
-        "pogo_spring_legs": _mount_subrig_node(loco_grp, "W2C_PogoSpring", *w2c_loco["PogoSpringProto"], face_bind_path, ids, x=0.0, y=-144.0, w=220, h=360, scale=0.96, flip_x=-1.0, opacity="0.0"),
-        "circus_stilts": _mount_subrig_node(loco_grp, "W2C_CircusStilts", *w2c_loco["CircusStiltsProto"], face_bind_path, ids, x=0.0, y=-148.0, w=240, h=360, scale=0.94, flip_x=-1.0, opacity="0.0"),
+        "penny_farthing_legs": _mount_subrig_node(loco_grp, "W2C_PennyFarthing", *w2c_loco["PennyFarthingProto"], face_bind_path, ids, x=2.0, y=-140.0, w=280, h=360, scale=1.18, flip_x=-1.0, opacity="1.0"),
+        "pogo_spring_legs": _mount_subrig_node(loco_grp, "W2C_PogoSpring", *w2c_loco["PogoSpringProto"], face_bind_path, ids, x=0.0, y=-144.0, w=220, h=360, scale=0.96, flip_x=-1.0, opacity="1.0"),
+        "circus_stilts": _mount_subrig_node(loco_grp, "W2C_CircusStilts", *w2c_loco["CircusStiltsProto"], face_bind_path, ids, x=0.0, y=-148.0, w=240, h=360, scale=0.94, flip_x=-1.0, opacity="1.0"),
     }
     loco_val_ids: dict[str, str] = {}
     for idx_l, (lid, llbl) in enumerate((
@@ -762,7 +776,7 @@ def apply_v12_wave2_promotion(
         )
         _wire_slot_state(legs_layer, lan_i.get("id"), prop_path("legs"), lvid_i, ids, make_transition, make_vm_cond, x=760 + idx_l * 170, y=140)  # type: ignore[arg-type]
 
-    # Disjoint V12LocomotionLayer hiding default RightLegRig/LeftLegRig cleanly on promoted locomotion legs!
+    # Disjoint V12LocomotionLayer switching W2CLocomotionGroup Solo & hiding RightLegRig/LeftLegRig!
     ll = ET.SubElement(sm, "StateMachineLayer", {"name": "V12LocomotionLayer", "id": ids.next()})
     l_en = ET.SubElement(ll, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
     l_any = ET.SubElement(ll, "AnyState", {"x": "0", "y": "-140", "id": ids.next()})
@@ -773,8 +787,10 @@ def apply_v12_wave2_promotion(
         leg_op = 0.0 if active_key is not None else 1.0
         add_double_track(a, r_leg_rig.get("id"), 18, [(0, leg_op, "hold", None)], ids)
         add_double_track(a, l_leg_rig.get("id"), 18, [(0, leg_op, "hold", None)], ids)
-        for k, nd in loco_nodes.items():
-            add_double_track(a, nd.get("id"), 18, [(0, 1.0 if k == active_key else 0.0, "hold", None)], ids)
+        active_id = loco_nodes[active_key].get("id") if active_key is not None else loco_none_id
+        ko_s = ET.SubElement(a, "KeyedObject", {"objectId": loco_solo_id, "id": ids.next()})
+        kp_s = ET.SubElement(ko_s, "KeyedProperty", {"propertyKey": "296", "id": ids.next()})
+        ET.SubElement(kp_s, "KeyFrameId", {"frame": "0", "value": active_id, "interpolationType": "hold", "id": ids.next()})  # type: ignore[arg-type]
         return a
 
     a_loco_std = make_loco_anim("v12_loco_standard", None)
@@ -816,42 +832,21 @@ def apply_v12_wave2_promotion(
         rewrite_anim_tracks(new_anim, candidate_ab, int(em["duration"]), em["tracks"], ids, mouth_chatter=em["mouth"])
         candidate_ab.append(new_anim)
 
-        existing_states = list(pose_layer.findall("AnimationState"))
         emote_path = prop_path(vm_prop_nm)
         target_pose_val = pose_value_ids[em["pose"]]
 
-        state_entry_conds: dict[str, list[tuple[str, str]]] = {}
-        for sib in existing_states:
-            for tr in sib.findall("StateTransition"):
-                tid = tr.get("stateToId")
-                if tid and tid not in state_entry_conds:
-                    conds = []
-                    for c in tr.findall("TransitionViewModelCondition"):
-                        bp = c.find("TransitionPropertyViewModelComparator")[0]  # type: ignore[index]
-                        src = bp.find("DataBindContext").get("sourcePathIds")  # type: ignore[union-attr]
-                        val = c[1].get("value")
-                        if src and val:
-                            conds.append((src, val))
-                    state_entry_conds[tid] = conds
-
         new_st_id = ids.next()
-        new_st = ET.SubElement(
+        ET.SubElement(
             pose_layer,
             "AnimationState",
             {"x": str(em["stateX"]), "y": str(em["stateY"]), "animationId": new_anim_id, "id": new_st_id},
         )
-        for sib in existing_states:
-            sib_id = sib.get("id")
-            assert sib_id
-            t_to = make_transition(sib, new_st_id, ids, duration=150)
-            make_vm_cond(t_to, pose_path, ids, enum_val_id=target_pose_val)
-            make_vm_cond(t_to, emote_path, ids, enum_val_id=ev_id)
-
-            sib_conds = state_entry_conds.get(sib_id, [])
-            if sib_conds:
-                t_back = make_transition(new_st, sib_id, ids, duration=150)
-                for c_path, c_val in sib_conds:
-                    make_vm_cond(t_back, c_path, ids, enum_val_id=c_val)
+        pose_any = pose_layer.find("AnyState")
+        assert pose_any is not None
+        dur = 95 if em["slot"] == "reaction" else 165
+        t_to = make_transition(pose_any, new_st_id, ids, duration=dur)
+        make_vm_cond(t_to, pose_path, ids, enum_val_id=target_pose_val)
+        make_vm_cond(t_to, emote_path, ids, enum_val_id=ev_id)
 
         # Hide celebration props (cane & gavel) cleanly when switching to `champagne_pop`!
         if em["id"] == "champagne_pop":

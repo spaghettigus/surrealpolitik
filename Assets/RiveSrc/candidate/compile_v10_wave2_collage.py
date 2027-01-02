@@ -790,9 +790,9 @@ LAPEL_MATERIAL_MASKS: dict[str, list[list[tuple[float, float]]]] = {
         [(10, -36), (-18, -32), (-36, -10), (-36, 14), (-18, 34), (12, 36), (14, 24), (-10, 20), (-20, 4), (-10, -18), (12, -24)],
     ],
     # Splits scalloped rosette cleanly around the diagonal gilded brass gavel!
+    # Tints ONLY the turned walnut gavel handle while protecting the gleaming gilded gold mallet head!
     "Lapel_gilded_gavel": [
-        [(-34, -8), (-26, -30), (2, -32), (10, -22), (-22, 14), (-34, 8)],
-        [(22, -10), (34, 2), (26, 28), (-2, 34), (-14, 24), (16, -8)],
+        [(-28, 28), (-20, 35), (8, 4), (0, -3)],
     ],
     # Carves cleanly around embossed gold center medallion (r=13 @ 0,-12) + tight pleated ribbon tails!
     "Lapel_campaign_rosette": [

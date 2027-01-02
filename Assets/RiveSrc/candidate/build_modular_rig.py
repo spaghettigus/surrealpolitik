@@ -2443,6 +2443,7 @@ def main(
     include_wave2_protos: bool = True,
     include_season2_concepts: bool = False,
     include_neck_none: bool = False,
+    include_build5_none: bool = False,
 ) -> None:
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     tree = ET.parse(SCENE_PATH)
@@ -4818,10 +4819,10 @@ def main(
         if collar_shadow_aid:
             ET.SubElement(nb_node, "Image", {"assetId": collar_shadow_aid, "name": f"NeckBridgeImg_{rid}", "id": ids.next()})
 
-    # Build 5 coordinated 1-flag neckwear "none" toggle (`--include-neck-none`, default=False for zero-wire Build 4!).
+    # Build 5 coordinated neckwear "none" toggle (`--include-build5-none` or `--include-neck-none`, default=False for Build 4 wire parity).
     # Renders an unobstructed hand-inked 1920s starched ivory wing-collar & pintucked dress-shirt placket with brass studs,
     # cleanly covering the stripped torso V-neck cutout across all tailored & novelty outfits with 0 extra raster sprites.
-    if include_neck_none:
+    if include_build5_none or include_neck_none:
         body_enum = find_by_name(root, "DataEnumCustom", "BodyKind")
         body_none_vid = ids.next()
         ET.SubElement(body_enum, "DataEnumValue", {"key": "none", "value": "Open Collar", "id": body_none_vid})
@@ -5126,6 +5127,110 @@ def main(
             rewrite_anim_tracks=rewrite_anim_tracks,
         )
 
+    # 16.5. Build 5 Coordinated `ears="none"` & `nose="none"` Toggle (`--include-build5-none`, default=False)
+    #       Cleanly hides V8EarLeftSolo/V8EarRightSolo & V8NoseSolo and routes EarLifeLayer/NoseLifeLayer/
+    #       V10MuzzleDepthLayer to neutral/still with 0.0000% Reduce Motion drift and 100% SM completeness!
+    if include_build5_none:
+        def _find_state_for_anim(layer: ET.Element, anim_name: str) -> ET.Element:
+            aid = find_by_name(candidate_ab, "LinearAnimation", anim_name).get("id")
+            st = next((s for s in layer.findall("AnimationState") if s.get("animationId") == aid), None)
+            assert st is not None, f"Missing AnimationState for '{anim_name}' in {layer.get('name')}"
+            return st
+
+        # A. `ears = "none"` (No Ears)
+        ears_enum = find_by_name(root, "DataEnumCustom", "EarsKind")
+        ears_none_vid = ids.next()
+        ET.SubElement(ears_enum, "DataEnumValue", {"key": "none", "value": "No Ears", "id": ears_none_vid})
+        ear_l_solo = find_by_name(candidate_ab, "Solo", "V8EarLeftSolo")
+        ear_r_solo = find_by_name(candidate_ab, "Solo", "V8EarRightSolo")
+        ear_l_none_id = ids.next()
+        ear_r_none_id = ids.next()
+        ET.SubElement(ear_l_solo, "Node", {"name": "V8EarL_none", "id": ear_l_none_id})
+        ET.SubElement(ear_r_solo, "Node", {"name": "V8EarR_none", "id": ear_r_none_id})
+
+        ears_none_anim_id = ids.next()
+        ears_none_anim = ET.SubElement(
+            candidate_ab, "LinearAnimation", {"duration": "1", "name": "v8_ears_none", "id": ears_none_anim_id}
+        )
+        for s_el, t_nid in ((ear_l_solo, ear_l_none_id), (ear_r_solo, ear_r_none_id)):
+            ko = ET.SubElement(ears_none_anim, "KeyedObject", {"objectId": s_el.get("id"), "id": ids.next()})  # type: ignore[arg-type]
+            kp = ET.SubElement(ko, "KeyedProperty", {"propertyKey": "296", "id": ids.next()})
+            ET.SubElement(kp, "KeyFrameId", {"frame": "0", "value": t_nid, "interpolationType": "hold", "id": ids.next()})
+
+        ears_layer = find_by_name(sm, "StateMachineLayer", "EarsLayer")
+        ears_prop_id = find_by_name(cand_vm, "ViewModelPropertyEnumCustom", "ears").get("id")
+        assert ears_prop_id
+        ears_path = f"{cand_vm_id}-{ears_prop_id}"
+        e_idx = len(list(ears_layer.findall("AnimationState")))
+        e_st_id = ids.next()
+        ET.SubElement(
+            ears_layer,
+            "AnimationState",
+            {"x": str(200 + (e_idx % 6) * 220), "y": str((e_idx // 6) * 180), "animationId": ears_none_anim_id, "id": e_st_id},
+        )
+        e_any = ears_layer.find("AnyState")
+        assert e_any is not None
+        e_tr = make_transition(e_any, e_st_id, ids, duration=0)
+        make_vm_cond(e_tr, ears_path, ids, enum_val_id=ears_none_vid)
+
+        # Guard EarLifeLayer so `ears == none` locks cleanly onto `v8_earlife_still` with zero pose competition
+        el_layer = find_by_name(sm, "StateMachineLayer", "EarLifeLayer")
+        el_any = el_layer.find("AnyState")
+        assert el_any is not None
+        for existing_tr in list(el_any.findall("StateTransition")):
+            make_vm_cond(existing_tr, ears_path, ids, op="notEqual", enum_val_id=ears_none_vid)
+        st_el_still_id = _find_state_for_anim(el_layer, "v8_earlife_still").get("id")
+        assert st_el_still_id
+        tr_el_none = make_transition(el_any, st_el_still_id, ids, duration=0)
+        make_vm_cond(tr_el_none, ears_path, ids, enum_val_id=ears_none_vid)
+        el_any.remove(tr_el_none)
+        el_any.insert(0, tr_el_none)
+
+        # B. `nose = "none"` (No Nose)
+        nose_enum = find_by_name(root, "DataEnumCustom", "NoseKind")
+        nose_none_vid = ids.next()
+        ET.SubElement(nose_enum, "DataEnumValue", {"key": "none", "value": "No Nose", "id": nose_none_vid})
+        nose_solo = find_by_name(candidate_ab, "Solo", "V8NoseSolo")
+        nose_none_id = ids.next()
+        ET.SubElement(nose_solo, "Node", {"name": "V8Nose_none", "id": nose_none_id})
+
+        nose_none_anim_id = ids.next()
+        nose_none_anim = ET.SubElement(
+            candidate_ab, "LinearAnimation", {"duration": "1", "name": "v8_nose_none", "id": nose_none_anim_id}
+        )
+        ko = ET.SubElement(nose_none_anim, "KeyedObject", {"objectId": nose_solo.get("id"), "id": ids.next()})  # type: ignore[arg-type]
+        kp = ET.SubElement(ko, "KeyedProperty", {"propertyKey": "296", "id": ids.next()})
+        ET.SubElement(kp, "KeyFrameId", {"frame": "0", "value": nose_none_id, "interpolationType": "hold", "id": ids.next()})
+
+        nose_layer = find_by_name(sm, "StateMachineLayer", "NoseLayer")
+        nose_prop_id = find_by_name(cand_vm, "ViewModelPropertyEnumCustom", "nose").get("id")
+        assert nose_prop_id
+        nose_path = f"{cand_vm_id}-{nose_prop_id}"
+        n_idx = len(list(nose_layer.findall("AnimationState")))
+        n_st_id = ids.next()
+        ET.SubElement(
+            nose_layer,
+            "AnimationState",
+            {"x": str(200 + (n_idx % 6) * 220), "y": str((n_idx // 6) * 180), "animationId": nose_none_anim_id, "id": n_st_id},
+        )
+        n_any = nose_layer.find("AnyState")
+        assert n_any is not None
+        n_tr = make_transition(n_any, n_st_id, ids, duration=0)
+        make_vm_cond(n_tr, nose_path, ids, enum_val_id=nose_none_vid)
+
+        # Route NoseLifeLayer & V10MuzzleDepthLayer cleanly to still/neutral when `nose == none`
+        nl_layer = find_by_name(sm, "StateMachineLayer", "NoseLifeLayer")
+        nl_any = nl_layer.find("AnyState")
+        assert nl_any is not None
+        tr_nl_none = make_transition(nl_any, _find_state_for_anim(nl_layer, "v8_noselife_still").get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_nl_none, nose_path, ids, enum_val_id=nose_none_vid)
+
+        mz_layer = find_by_name(sm, "StateMachineLayer", "V10MuzzleDepthLayer")
+        mz_any = mz_layer.find("AnyState")
+        assert mz_any is not None
+        tr_mz_none = make_transition(mz_any, _find_state_for_anim(mz_layer, "v10_muzzle_neutral").get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_mz_none, nose_path, ids, enum_val_id=nose_none_vid)
+
     # 17. Living Shipping Boss & Season 1 Wearables (clockwork_antlers cogs, opera_crown jewel glints,
     #     aviator_goggles lens sheen, brass_monocle_fob pendulum + ticking watch, gilded_gavel spark;
     #     0 extra artboards, 0.0000% Reduce Motion!)
@@ -5238,7 +5343,7 @@ def main(
 
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)
-    print(f"Compiled Broadsheet Paper-Marionette rig v14 ({paper_mode}, protos={include_wave2_protos}, s2_preview={include_season2_concepts}, neck_none={include_neck_none}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
+    print(f"Compiled Broadsheet Paper-Marionette rig v14 ({paper_mode}, protos={include_wave2_protos}, s2_preview={include_season2_concepts}, neck_none={include_neck_none}, build5_none={include_build5_none}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":
@@ -5247,11 +5352,13 @@ if __name__ == "__main__":
     ap.add_argument("--no-wave2-protos", dest="include_wave2_protos", action="store_false", default=True, help="Exclude promoted Wave 2B/2C items")
     ap.add_argument("--include-wave2-protos", dest="include_wave2_protos", action="store_true", help="Include promoted Wave 2B/2C items (default)")
     ap.add_argument("--include-season2-concepts", action="store_true", default=False, help="Preview-only Season 2 heads & emotes (NEVER ship in candidate.riv!)")
-    ap.add_argument("--include-neck-none", action="store_true", default=False, help="Build 5 coordinated BodyKind=none (Open Collar) toggle; default=False keeps Build 4 zero-wire parity")
+    ap.add_argument("--include-neck-none", action="store_true", default=False, help="Legacy alias enabling BodyKind=none only; prefer --include-build5-none")
+    ap.add_argument("--include-build5-none", action="store_true", default=False, help="Build 5 coordinated none toggle for body (Open Collar), ears (No Ears), and nose (No Nose); default=False keeps Build 4 wire parity")
     cli_args = ap.parse_args()
     main(
         paper_mode=cli_args.paper_mode,
         include_wave2_protos=cli_args.include_wave2_protos,
         include_season2_concepts=cli_args.include_season2_concepts,
         include_neck_none=cli_args.include_neck_none,
+        include_build5_none=cli_args.include_build5_none,
     )

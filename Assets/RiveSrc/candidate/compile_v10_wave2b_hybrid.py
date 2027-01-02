@@ -657,12 +657,13 @@ def _build_hybrid_hypno_specs(root, fvm_id, finst_id, vm_props, pose_vals, img_i
     #   Far-left lens center: (-54, +6), width=56, height=62 (3/4 foreshortened oval!)
     #   Near-right lens center: (+32, +24), width=64, height=66 (fuller 3/4 oval!)
     spiral_ids: list[str] = []
-    spts = _spiral_points(turns=3.2, max_r=29.0, steps=34)
-    for side_tag, sx, sy, lw, lh, rot_tilt in (("L", -53.0, 5.0, 52.0, 58.0, -0.14), ("R", 32.0, 24.0, 62.0, 64.0, -0.06)):
+    spts = _spiral_points(turns=2.8, max_r=29.0, steps=56)
+    for side_tag, sx, sy, lw, lh, rot_tilt in (("L", -61.0, -4.0, 56.0, 60.0, -0.14), ("R", 34.0, 14.0, 64.0, 66.0, -0.06)):
         eye_nd = ET.SubElement(ctr, "Node", {"x": f"{sx:.1f}", "y": f"{sy:.1f}", "rotation": f"{rot_tilt:.2f}", "name": f"HHypnoEye_{side_tag}", "id": ids.next()})
         mask_id = ids.next()
         sp_nd = ET.SubElement(eye_nd, "Node", {"rotation": "0.0", "scaleX": f"{lw / 62.0:.3f}", "scaleY": f"{lh / 62.0:.3f}", "name": f"HHypnoSpiral_{side_tag}", "id": ids.next()})
-        make_poly_shape(sp_nd, f"HSpInk_{side_tag}", spts, ids, closed=False, stroke=INK, stroke_w=3.2, clip_source_id=mask_id)
+        # Crisp high-contrast bold deep-black hypnotic spiral centered cleanly in each lens!
+        make_poly_shape(sp_nd, f"HSpInk_{side_tag}", spts, ids, closed=False, stroke="FF14100C", stroke_w=4.4, clip_source_id=mask_id)
         spiral_ids.append(sp_nd.get("id"))  # type: ignore[arg-type]
         msh = ET.SubElement(eye_nd, "Shape", {"name": f"HSpClip_{side_tag}", "id": mask_id})
         ET.SubElement(msh, "Ellipse", {"width": f"{lw:.1f}", "height": f"{lh:.1f}", "originX": "0.5", "originY": "0.5", "name": "P", "id": ids.next()})

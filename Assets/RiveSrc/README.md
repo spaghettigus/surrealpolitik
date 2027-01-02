@@ -13,7 +13,7 @@ unwatermarked `< 2.50 MiB` soft-target (`< 5.0 MB` hard-cap) binary (`candidate.
 ```
 Assets/RiveSrc/candidate/
 ├── rig_manifest.json                  # Canonical schema v9 data contract (parts, sockets, emotes, clearance profiles)
-├── build_modular_rig.py               # Deterministic top-level compiler (--paper-mode subtle|ransom, --include-wave2-protos, --include-neck-none)
+├── build_modular_rig.py               # Deterministic top-level compiler (--paper-mode subtle|ransom, --include-wave2-protos, --include-build5-none)
 ├── apply_broadsheet_finish.py         # Option A tactile archival broadsheet 2px paper rim & grain processor
 ├── compile_modular_head_v8.py         # 6 head domes, 8 L/R ears, 8 noses/beak, Moore-neighbor SlotTint masks
 ├── compile_vector_face_v9.py          # Native Rive vector LooneyEyesComponent (5 eye styles) & Terry-Gilliam split-jaw mouths
@@ -134,8 +134,8 @@ Before publishing `candidate.riv`, every emote and sub-rig must pass ALL checks:
 ```bash
 # Shipping compile (41 mounted artboards, 42 rigid split-pin limb segments + v13.1 torso plates, ~1.44 MiB)
 python3 Assets/RiveSrc/candidate/build_modular_rig.py --paper-mode subtle
-# Build 5 coordinated 1-flag toggle adding BodyKind="none" (starched 1920s wing-collar & pleated shirtfront; default off for Build 4 wire parity):
-# python3 Assets/RiveSrc/candidate/build_modular_rig.py --paper-mode subtle --include-neck-none
+# Build 5 coordinated 1-flag toggle adding BodyKind="none" (Open Collar), EarsKind="none", NoseKind="none" (default off for Build 4 wire parity):
+# python3 Assets/RiveSrc/candidate/build_modular_rig.py --paper-mode subtle --include-build5-none && rive Assets/RiveSrc/candidate --publish=local --format=json && cp Assets/RiveSrc/candidate/build/candidate.riv Packages/GameUI/Sources/GameUI/Resources/candidate.riv
 rive Assets/RiveSrc/candidate --verify --format=json
 rive inspect Assets/RiveSrc/candidate --summary
 rive Assets/RiveSrc/candidate --publish=local --format=json

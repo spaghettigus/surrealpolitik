@@ -586,8 +586,8 @@ def apply_v12_wave2_promotion(
     hat_layer = find_by_name(sm, "StateMachineLayer", "HatLayer")
     breath_root = find_by_name(candidate_ab, "Node", "BreathRoot")
 
-    hat_rb = _mount_subrig_node(hat_solo, "Hat_ransom_bowler", *w2b["RansomBowlerProto"], face_bind_path, ids, x=-2.0, y=4.0, w=300, h=300, scale=0.88, flip_x=-1.0)
-    hat_ck = _mount_subrig_node(hat_solo, "Hat_cuckoo_stovepipe", *w2c_hat["CuckooStovepipeProto"], face_bind_path, ids, x=-2.0, y=12.0, w=260, h=260, scale=0.88, flip_x=-1.0)
+    hat_rb = _mount_subrig_node(hat_solo, "Hat_ransom_bowler", *w2b["RansomBowlerProto"], face_bind_path, ids, x=-2.0, y=-30.0, w=300, h=300, scale=0.84, flip_x=-1.0)
+    hat_ck = _mount_subrig_node(hat_solo, "Hat_cuckoo_stovepipe", *w2c_hat["CuckooStovepipeProto"], face_bind_path, ids, x=-2.0, y=-36.0, w=260, h=260, scale=0.78, flip_x=-1.0)
     hat_mc = ET.SubElement(hat_solo, "Node", {"name": "Hat_marionette_crossbar", "id": ids.next()})
     cross_none_id = ids.next()
     cross_solo_id = ids.next()
@@ -595,7 +595,7 @@ def apply_v12_wave2_promotion(
     ET.SubElement(cross_solo, "Node", {"name": "W2C_CrossbarNone", "id": cross_none_id})
     cross_nd = _mount_subrig_node(
         cross_solo, "W2C_CrossbarMount", *w2c_hat["MarionetteCrossbarProto"], face_bind_path, ids,
-        x=0.0, y=-628.0, w=340, h=420, scale=0.88, flip_x=-1.0, opacity="1.0",
+        x=0.0, y=-602.0, w=340, h=420, scale=0.88, flip_x=-1.0, opacity="1.0",
     )
     breath_root.insert(0, cross_solo)
 
@@ -670,13 +670,14 @@ def apply_v12_wave2_promotion(
             ],
             ids,
         )
-        # Keep arms & lapel offset at clean tailored baseline
+        # Keep arms & lapel offset at clean tailored baseline (tuck pork_barrel lapel onto front barrel stave)
         add_double_track(oanim, r_arm_off.get("id"), 13, [(0, 66.0, "hold", None)], ids)
         add_double_track(oanim, r_arm_off.get("id"), 14, [(0, -92.0, "hold", None)], ids)
         add_double_track(oanim, l_arm_off.get("id"), 13, [(0, -60.0, "hold", None)], ids)
         add_double_track(oanim, l_arm_off.get("id"), 14, [(0, -96.0, "hold", None)], ids)
-        add_double_track(oanim, lap_off.get("id"), 13, [(0, 38.0, "hold", None)], ids)
-        add_double_track(oanim, lap_off.get("id"), 14, [(0, -32.0, "hold", None)], ids)
+        lap_x, lap_y = (26.0, -24.0) if oid == "pork_barrel" else (38.0, -32.0)
+        add_double_track(oanim, lap_off.get("id"), 13, [(0, lap_x, "hold", None)], ids)
+        add_double_track(oanim, lap_off.get("id"), 14, [(0, lap_y, "hold", None)], ids)
         _wire_slot_state(outfit_layer, oanim.get("id"), prop_path("outfit"), ovid, ids, make_transition, make_vm_cond, x=760 + idx_o * 170, y=140)  # type: ignore[arg-type]
 
         # Add matching OutfitHarmonizeLayer state for the promoted outfit!
@@ -722,11 +723,13 @@ def apply_v12_wave2_promotion(
 
     gl_solo = find_by_name(candidate_ab, "Solo", "GlassesSolo")
     gl_layer = find_by_name(sm, "StateMachineLayer", "GlassesLayer")
-    for idx_g, (gid, glbl, (ab_id, sm_id), (gx, gy, gw, gh, gsc)) in enumerate((
-        ("chain_monocle", "Pop-Off Chain Monocle", w2b["ChainMonocleProto"], (6.0, 14.0, 240, 240, 0.68)),
-        ("hypno_specs", "Hypno-Swirl Campaign Specs", w2b["HypnoSpecsProto"], (-4.0, -12.0, 260, 180, 0.72)),
+    for idx_g, (gid, glbl, (ab_id, sm_id), (gx, gy, grot, gw, gh, gsc)) in enumerate((
+        ("chain_monocle", "Pop-Off Chain Monocle", w2b["ChainMonocleProto"], (23.0, 8.0, 0.0, 240, 240, 0.62)),
+        ("hypno_specs", "Hypno-Swirl Campaign Specs", w2b["HypnoSpecsProto"], (4.5, -8.0, -0.15, 260, 180, 0.68)),
     )):
         gnd = _mount_subrig_node(gl_solo, f"Glasses_{gid}", ab_id, sm_id, face_bind_path, ids, x=gx, y=gy, w=gw, h=gh, scale=gsc, flip_x=1.0)
+        if abs(grot) > 1e-4:
+            gnd.set("rotation", f"{grot:.3f}")
         gvid = _add_enum_value(root, "GlassesKind", gid, glbl, ids, find_by_name)
         ganim = _make_solo_anim(candidate_ab, f"glasses_{gid}", [(gl_solo.get("id"), gnd.get("id"))], ids)  # type: ignore[list-item]
         _wire_slot_state(gl_layer, ganim.get("id"), prop_path("glasses"), gvid, ids, make_transition, make_vm_cond, x=900 + idx_g * 170, y=140)  # type: ignore[arg-type]

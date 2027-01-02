@@ -794,8 +794,8 @@ def apply_v14_living_wearables(
     )
     cat_ab, cat_sm = _build_shades_glint_fx(
         root, "CatEyeGlintFX", 5480, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track,
-        lenses=[(-38.0, 2.0, 46.0, 32.0), (34.0, 6.0, 46.0, 32.0)],
-        spark_pos=(-66.0, -18.0),
+        lenses=[(-55.0, 4.0, 38.0, 28.0), (1.0, 11.0, 42.0, 30.0)],
+        spark_pos=(-68.0, -14.0),
     )
     sash_ab, sash_sm = _build_sash_tassel_fx(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
     ros_ab, ros_sm = _build_rosette_ribbons_fx(root, fvm_id, finst_id, vm_props, pose_value_ids, ids, make_transition, make_vm_cond, add_double_track)
@@ -887,9 +887,8 @@ def apply_v14_living_wearables(
     add_double_track(a_smug, cr_id, 15, [(0, 0.0, "cubic", (0.25, 0, 0.45, 1)), (12, 0.22, "cubic", (0.25, 0, 0.45, 1)), (36, -0.22, "cubic", (0.25, 0, 0.45, 1)), (48, 0.0, "linear", None)], ids)
     add_double_track(a_smug, cresc_star_id, 18, [(0, 0.0, "linear", None), (16, 1.0, "linear", None), (34, 0.0, "linear", None), (48, 0.0, "linear", None)], ids)
 
-    # 3. Shocked (48f loop — round_shades & cat_eye DROP-DOWN NOSE-BRIDGE PEEK over the rims!)
-    # GlassesPopOffset lifts -64px in looney_acc_shocked; local scale on Glasses_round_shades is 0.84,
-    # so +96px local = +80.6px parent -> net +16.6px BELOW eyes (cheeky low nose-bridge drop peek!).
+    # 3. Shocked (48f loop — keep shades cleanly synchronized with GlassesPopOffset's brow-pop
+    #    so round_shades & cat_eye NEVER sink onto snouts, beaks, or elephant trunks!)
     a_shk = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": "48", "loopValue": "loop", "name": "v14_wear_shocked", "id": ids.next()})
     add_double_track(a_shk, bw_id, 14, [(0, 22.0, "cubic", (0.2, 0, 0.4, 1)), (24, 14.0, "cubic", (0.2, 0, 0.4, 1)), (48, 22.0, "linear", None)], ids)
     add_double_track(a_shk, bw_id, 15, [(0, 0.08, "cubic", (0.2, 0, 0.4, 1)), (24, -0.06, "cubic", (0.2, 0, 0.4, 1)), (48, 0.08, "linear", None)], ids)
@@ -897,16 +896,16 @@ def apply_v14_living_wearables(
     add_double_track(a_shk, gb_id, 14, [(0, 8.0, "cubic", (0.2, 0, 0.4, 1)), (12, 0.0, "cubic", (0.2, 0, 0.4, 1)), (24, 10.0, "cubic", (0.2, 0, 0.4, 1)), (36, 2.0, "cubic", (0.2, 0, 0.4, 1)), (48, 8.0, "linear", None)], ids)
     add_double_track(a_shk, gb_id, 16, [(0, 0.94, "cubic", (0.2, 0, 0.4, 1)), (24, 1.09, "cubic", (0.2, 0, 0.4, 1)), (48, 0.94, "linear", None)], ids)
     add_double_track(a_shk, gb_id, 17, [(0, 1.08, "cubic", (0.2, 0, 0.4, 1)), (24, 0.92, "cubic", (0.2, 0, 0.4, 1)), (48, 1.08, "linear", None)], ids)
-    add_double_track(a_shk, rs_id, 14, [(0, 96.0, "cubic", (0.2, 0, 0.4, 1)), (24, 102.0, "cubic", (0.2, 0, 0.4, 1)), (48, 96.0, "linear", None)], ids)
-    add_double_track(a_shk, rs_id, 15, [(0, 0.07, "cubic", (0.2, 0, 0.4, 1)), (24, 0.11, "cubic", (0.2, 0, 0.4, 1)), (48, 0.07, "linear", None)], ids)
-    add_double_track(a_shk, ct_id, 14, [(0, 94.0, "cubic", (0.2, 0, 0.4, 1)), (24, 100.0, "cubic", (0.2, 0, 0.4, 1)), (48, 94.0, "linear", None)], ids)
-    add_double_track(a_shk, ct_id, 15, [(0, 0.06, "cubic", (0.2, 0, 0.4, 1)), (24, 0.10, "cubic", (0.2, 0, 0.4, 1)), (48, 0.06, "linear", None)], ids)
+    add_double_track(a_shk, rs_id, 14, [(0, 0.0, "hold", None)], ids)
+    add_double_track(a_shk, rs_id, 15, [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (24, 0.06, "cubic", (0.2, 0, 0.4, 1)), (48, 0.0, "linear", None)], ids)
+    add_double_track(a_shk, ct_id, 14, [(0, 0.0, "hold", None)], ids)
+    add_double_track(a_shk, ct_id, 15, [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (24, 0.06, "cubic", (0.2, 0, 0.4, 1)), (48, 0.0, "linear", None)], ids)
     add_double_track(a_shk, cr_id, 15, [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (12, 0.28, "cubic", (0.2, 0, 0.4, 1)), (36, -0.28, "cubic", (0.2, 0, 0.4, 1)), (48, 0.0, "linear", None)], ids)
     add_double_track(a_shk, cresc_star_id, 18, [(0, 0.0, "linear", None), (16, 0.95, "linear", None), (34, 0.0, "linear", None), (48, 0.0, "linear", None)], ids)
 
     # 4. Active (48f loop — speaking, victorious, deadlock, dancing)
     a_act = ET.SubElement(candidate_ab, "LinearAnimation", {"fps": "60", "duration": "48", "loopValue": "loop", "name": "v14_wear_active", "id": ids.next()})
-    add_double_track(a_act, bw_id, 14, [(0, 30.0, "cubic", (0.2, 0, 0.4, 1)), (16, 20.0, "cubic", (0.2, 0, 0.4, 1)), (48, 30.0, "linear", None)], ids)
+    add_double_track(a_act, bw_id, 14, [(0, 30.0, "cubic", (0.2, 0, 0.4, 1)), (16, 25.0, "cubic", (0.2, 0, 0.4, 1)), (48, 30.0, "linear", None)], ids)
     add_double_track(a_act, bw_id, 15, [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (16, -0.10, "cubic", (0.2, 0, 0.4, 1)), (48, 0.0, "linear", None)], ids)
     add_double_track(a_act, bo_id, 15, [(0, 0.0, "cubic", (0.25, 0, 0.45, 1)), (12, 0.07, "cubic", (0.25, 0, 0.45, 1)), (36, -0.07, "cubic", (0.25, 0, 0.45, 1)), (48, 0.0, "linear", None)], ids)
     add_double_track(a_act, gb_id, 14, [(0, 12.0, "cubic", (0.2, 0, 0.4, 1)), (12, 3.0, "cubic", (0.2, 0, 0.4, 1)), (24, 13.0, "cubic", (0.2, 0, 0.4, 1)), (36, 3.0, "cubic", (0.2, 0, 0.4, 1)), (48, 12.0, "linear", None)], ids)

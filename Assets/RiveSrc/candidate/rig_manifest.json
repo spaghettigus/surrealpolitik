@@ -335,7 +335,7 @@
   "upgradedSpritePlacements": {
     "Hat_opera_crown": {
       "x": 0.0,
-      "y": -22.0,
+      "y": -23.0,
       "rotation": 0.24,
       "scaleX": 0.84,
       "scaleY": 0.84,
@@ -378,11 +378,11 @@
       ]
     },
     "Glasses_brass_pince_nez": {
-      "x": 24.0,
-      "y": 29.0,
-      "rotation": 0.0,
-      "scaleX": 0.8,
-      "scaleY": 0.8,
+      "x": 17.0,
+      "y": 21.5,
+      "rotation": -0.16,
+      "scaleX": 0.74,
+      "scaleY": 0.74,
       "tintOpacity": 0.76,
       "tintPolygons": [
         [
@@ -481,61 +481,82 @@
     }
   },
   "baseNodePlacements": {
+    "Glasses_cat_eye": {
+      "x": 19.0,
+      "y": -5.5,
+      "rotation": -0.06,
+      "scaleX": 0.93,
+      "scaleY": 0.93
+    },
+    "Glasses_round_shades": {
+      "x": -1.0,
+      "y": -0.5,
+      "rotation": 0.0,
+      "scaleX": 0.74,
+      "scaleY": 0.74
+    },
+    "Glasses_aviator_goggles": {
+      "x": -1.0,
+      "y": -0.5,
+      "rotation": 0.0,
+      "scaleX": 0.74,
+      "scaleY": 0.74
+    },
     "Hat_top_hat": {
       "x": 2.0,
-      "y": -22.0,
+      "y": -20.0,
       "rotation": 0.0,
       "scaleX": 0.9,
       "scaleY": 0.9
     },
     "Hat_bowler": {
       "x": 0.0,
-      "y": -4.0,
+      "y": -6.0,
       "rotation": 0.0,
       "scaleX": 0.88,
       "scaleY": 0.88
     },
     "Hat_homburg": {
       "x": 0.0,
-      "y": -4.0,
+      "y": -6.0,
       "rotation": 0.0,
-      "scaleX": 0.9,
-      "scaleY": 0.9
-    },
-    "Hat_opera_plume": {
-      "x": -2.0,
-      "y": -16.0,
-      "rotation": 0.0,
-      "scaleX": 0.9,
-      "scaleY": 0.9
-    },
-    "Hat_gilded_fez": {
-      "x": 2.0,
-      "y": -10.0,
-      "rotation": 0.05,
       "scaleX": 0.88,
       "scaleY": 0.88
     },
+    "Hat_opera_plume": {
+      "x": -2.0,
+      "y": -30.0,
+      "rotation": 0.0,
+      "scaleX": 0.86,
+      "scaleY": 0.86
+    },
+    "Hat_gilded_fez": {
+      "x": 2.0,
+      "y": -13.0,
+      "rotation": 0.05,
+      "scaleX": 0.86,
+      "scaleY": 0.86
+    },
     "Hat_straw_boater": {
       "x": 0.0,
-      "y": -2.0,
-      "rotation": 0.02,
-      "scaleX": 0.92,
-      "scaleY": 0.92
-    },
-    "Hat_giant_head_bow": {
-      "x": 0.0,
-      "y": -2.0,
-      "rotation": 0.0,
-      "scaleX": 0.92,
-      "scaleY": 0.92
-    },
-    "Hat_feather_fascinator": {
-      "x": 8.0,
-      "y": -20.0,
+      "y": -4.0,
       "rotation": 0.02,
       "scaleX": 0.9,
       "scaleY": 0.9
+    },
+    "Hat_giant_head_bow": {
+      "x": 0.0,
+      "y": -10.0,
+      "rotation": 0.0,
+      "scaleX": 0.9,
+      "scaleY": 0.9
+    },
+    "Hat_feather_fascinator": {
+      "x": 8.0,
+      "y": -22.0,
+      "rotation": 0.02,
+      "scaleX": 0.88,
+      "scaleY": 0.88
     },
     "HairFront_slicked_part": {
       "x": 0.0,
@@ -545,18 +566,18 @@
       "scaleY": 0.9
     },
     "HairFront_powdered_wig": {
-      "x": -2.0,
-      "y": -74.0,
+      "x": 4.0,
+      "y": -76.0,
       "rotation": 0.0,
       "scaleX": 0.96,
       "scaleY": 0.96
     },
     "HairBack_powdered_wig": {
-      "x": -2.0,
-      "y": 14.0,
+      "x": 44.0,
+      "y": 16.0,
       "rotation": 0.0,
-      "scaleX": 1.06,
-      "scaleY": 1.06
+      "scaleX": 0.82,
+      "scaleY": 0.82
     },
     "NeckFront_velvet_bow": {
       "x": -8.0,
@@ -620,10 +641,10 @@
       "assetName": "pass1_surreal_birdcage",
       "assetFile": "assets/pass1_surreal_birdcage.webp",
       "x": 4.0,
-      "y": -44.0,
+      "y": -36.0,
       "rotation": 0.15,
-      "scaleX": 0.9,
-      "scaleY": 0.9,
+      "scaleX": 0.82,
+      "scaleY": 0.82,
       "tintOpacity": 0.78,
       "tintPolygons": [
         [
@@ -691,10 +712,10 @@
       "assetName": "pass1_jazz_cloche",
       "assetFile": "assets/pass1_jazz_cloche.webp",
       "x": -2.0,
-      "y": -26.0,
+      "y": -29.0,
       "rotation": -0.18,
-      "scaleX": 0.88,
-      "scaleY": 0.88,
+      "scaleX": 0.86,
+      "scaleY": 0.86,
       "tintOpacity": 0.8,
       "tintPolygons": [
         [
@@ -797,10 +818,10 @@
       "assetName": "pass1_press_fedora",
       "assetFile": "assets/pass1_press_fedora.webp",
       "x": 2.0,
-      "y": -13.0,
+      "y": -17.0,
       "rotation": 0.28,
-      "scaleX": 0.88,
-      "scaleY": 0.88,
+      "scaleX": 0.86,
+      "scaleY": 0.86,
       "tintOpacity": 0.78,
       "tintPolygons": [
         [
@@ -854,10 +875,10 @@
       "assetName": "pass1_filibuster_laurel",
       "assetFile": "assets/pass1_filibuster_laurel.webp",
       "x": 0.0,
-      "y": 36.0,
+      "y": 6.0,
       "rotation": 0.02,
-      "scaleX": 0.9,
-      "scaleY": 0.9,
+      "scaleX": 0.88,
+      "scaleY": 0.88,
       "tintOpacity": 0.8,
       "tintPolygons": [
         [

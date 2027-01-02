@@ -206,6 +206,17 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
             if v.get("key") == entry["id"]:
                 en.remove(v)
 
+    # Cleanly strip optional `--include-neck-none` (`body == none`) artifacts for 100% idempotence
+    body_en = find_by_name(root, "DataEnumCustom", "BodyKind")
+    for v in list(body_en.findall("DataEnumValue")):
+        if v.get("key") == "none":
+            body_en.remove(v)
+    for solo_nm, node_nm in (("NeckwearFrontSolo", "NeckFront_none"), ("NeckRuffBackSolo", "NeckBack_none")):
+        s_el = find_by_name(candidate_ab, "Solo", solo_nm)
+        for ch in list(s_el):
+            if ch.get("name") == node_nm:
+                s_el.remove(ch)
+
     cand_vm = find_by_name(root, "ViewModel", "CandidateVM")
     stripped_prop_ids: set[str] = set()
     for ch in list(cand_vm):
@@ -227,6 +238,7 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
         "HatPopOffset",
         "HatHairFitOffset",
         "HatBrimOffset",
+        "HairFrontHatTuckOffset",
         "GlassesPopOffset",
         "GlassesClearanceOffset",
         "FXHatClearance",
@@ -269,7 +281,7 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
     sm = find_by_name(candidate_ab, "StateMachine", "CandidateSM")
     extra_wearable_anim_names = {f"{w['slot']}_{w['id']}" for w in extra_wearables}
     extra_emote_anim_names = {e["animName"] for e in extra_emotes}
-    strip_anim_names = extra_wearable_anim_names | extra_emote_anim_names
+    strip_anim_names = extra_wearable_anim_names | extra_emote_anim_names | {"body_none"}
     strip_anim_ids = {
         a.get("id")
         for a in candidate_ab.findall("LinearAnimation")
@@ -1957,6 +1969,8 @@ def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) ->
             ("TorsoPivot", "rotation"): [(0, -0.10), (27, 0.09), (54, -0.12), (81, 0.10), (108, -0.10)],
             ("TorsoTailsBackPivot", "rotation"): [(0, 0.14), (33, -0.14), (60, 0.18), (87, -0.15), (108, 0.14)],
             ("HeadPivot", "rotation"): [(0, -0.09), (24, 0.12), (48, -0.13), (76, 0.11), (108, -0.09)],
+            ("HatPivot", "x"): [(0, 0.0), (108, 0.0)],
+            ("HatPivot", "y"): [(0, -94.0), (108, -94.0)],
             ("HatPivot", "rotation"): [(0, 0.10), (30, -0.13), (54, 0.14), (82, -0.12), (108, 0.10)],
             # Emphatic waist-up orator arms chopping & gesturing UPWARD clearly above the debate podium!
             ("L_Shoulder", "rotation"): [(0, 3.12), (24, 2.52), (48, 3.28), (78, 2.58), (108, 3.12)],
@@ -2428,6 +2442,7 @@ def main(
     paper_mode: str = "subtle",
     include_wave2_protos: bool = True,
     include_season2_concepts: bool = False,
+    include_neck_none: bool = False,
 ) -> None:
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     tree = ET.parse(SCENE_PATH)
@@ -3017,36 +3032,37 @@ def main(
         [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
         [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
     )
-    # Sustained shocked pose: hat hovers cleanly inside artboard (even tall birdcage+wig!) & glasses leap cleanly ABOVE brows/eyes!
+    # Sustained shocked pose: pose_shocked ALREADY lifts HatPivot by -16..-28px; keep HatPopOffset at -14/-10
+    # so combined pop stays a crisp -26..-42px with >=6px top artboard margin even on lanky+vulture+wig+birdcage!
     acc_shocked_hold = make_acc_anim(
         "looney_acc_shocked", 42, "oneShot",
-        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -44.0, "cubic", (0.4, 0, 0.6, 1)), (16, -38.0, "cubic", (0.7, 0, 0.9, 1)), (26, -32.0, "elastic", (1, 1.05, 0.34)), (42, -32.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.20, "cubic", (0.4, 0, 0.6, 1)), (16, 0.16, "cubic", (0.6, 0, 0.8, 1)), (26, 0.14, "elastic", (1, 0.95, 0.34)), (42, 0.14, "linear", None)],
-        [(0, 0.88, "cubic", (0.1, 0, 0.2, 1)), (10, 1.12, "cubic", (0.4, 0, 0.6, 1)), (26, 1.02, "elastic", (1, 1.0, 0.34)), (42, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -64.0, "cubic", (0.1, 0, 0.2, 1)), (16, -58.0, "cubic", (0.4, 0, 0.6, 1)), (28, -54.0, "elastic", (1, 1.05, 0.34)), (42, -54.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.26, "cubic", (0.4, 0, 0.6, 1)), (16, -0.22, "cubic", (0.6, 0, 0.8, 1)), (28, -0.20, "elastic", (1, 0.95, 0.34)), (42, -0.20, "linear", None)],
+        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -14.0, "cubic", (0.4, 0, 0.6, 1)), (16, -11.0, "cubic", (0.7, 0, 0.9, 1)), (26, -10.0, "elastic", (1, 1.05, 0.34)), (42, -10.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.14, "cubic", (0.4, 0, 0.6, 1)), (16, 0.11, "cubic", (0.6, 0, 0.8, 1)), (26, 0.09, "elastic", (1, 0.95, 0.34)), (42, 0.09, "linear", None)],
+        [(0, 0.88, "cubic", (0.1, 0, 0.2, 1)), (10, 1.08, "cubic", (0.4, 0, 0.6, 1)), (26, 1.02, "elastic", (1, 1.0, 0.34)), (42, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -42.0, "cubic", (0.1, 0, 0.2, 1)), (16, -38.0, "cubic", (0.4, 0, 0.6, 1)), (28, -36.0, "elastic", (1, 1.05, 0.34)), (42, -36.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.18, "cubic", (0.4, 0, 0.6, 1)), (16, -0.15, "cubic", (0.6, 0, 0.8, 1)), (28, -0.14, "elastic", (1, 0.95, 0.34)), (42, -0.14, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -9.0, "elastic", (1, 1.1, 0.30)), (32, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.16, "elastic", (1, 1.0, 0.30)), (32, 0.0, "linear", None)],
     )
-    # One-shot loseWince trigger: pops hat & glasses cleanly ABOVE brows and snaps back to neutral!
+    # One-shot loseWince trigger: pops hat & glasses cleanly onto brow and snaps back to neutral!
     acc_pop = make_acc_anim(
         "looney_acc_pop", 42, "oneShot",
-        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -44.0, "cubic", (0.4, 0, 0.6, 1)), (16, -38.0, "cubic", (0.7, 0, 0.9, 1)), (24, 5.0, "elastic", (1, 1.15, 0.30)), (42, 0.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.20, "cubic", (0.4, 0, 0.6, 1)), (16, 0.16, "cubic", (0.6, 0, 0.8, 1)), (24, -0.08, "elastic", (1, 1.0, 0.32)), (42, 0.0, "linear", None)],
-        [(0, 0.88, "cubic", (0.1, 0, 0.2, 1)), (10, 1.12, "cubic", (0.4, 0, 0.6, 1)), (24, 0.84, "elastic", (1, 1.1, 0.32)), (42, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -64.0, "cubic", (0.1, 0, 0.2, 1)), (16, -58.0, "cubic", (0.4, 0, 0.6, 1)), (26, 3.0, "elastic", (1, 1.05, 0.34)), (42, 0.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.26, "cubic", (0.4, 0, 0.6, 1)), (16, -0.22, "cubic", (0.6, 0, 0.8, 1)), (26, 0.06, "elastic", (1, 0.95, 0.34)), (42, 0.0, "linear", None)],
+        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (3, 4.0, "cubic", (0.05, 0.85, 0.2, 1.0)), (10, -22.0, "cubic", (0.4, 0, 0.6, 1)), (16, -16.0, "cubic", (0.7, 0, 0.9, 1)), (24, 4.0, "elastic", (1, 1.15, 0.30)), (42, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, 0.15, "cubic", (0.4, 0, 0.6, 1)), (16, 0.11, "cubic", (0.6, 0, 0.8, 1)), (24, -0.07, "elastic", (1, 1.0, 0.32)), (42, 0.0, "linear", None)],
+        [(0, 0.88, "cubic", (0.1, 0, 0.2, 1)), (10, 1.08, "cubic", (0.4, 0, 0.6, 1)), (24, 0.86, "elastic", (1, 1.1, 0.32)), (42, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (5, -42.0, "cubic", (0.1, 0, 0.2, 1)), (16, -38.0, "cubic", (0.4, 0, 0.6, 1)), (26, 3.0, "elastic", (1, 1.05, 0.34)), (42, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.18, "cubic", (0.4, 0, 0.6, 1)), (16, -0.15, "cubic", (0.6, 0, 0.8, 1)), (26, 0.06, "elastic", (1, 0.95, 0.34)), (42, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -9.0, "elastic", (1, 1.1, 0.30)), (32, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.16, "elastic", (1, 1.0, 0.30)), (32, 0.0, "linear", None)],
     )
-    # RuleSet v6 Flip-Flop Scandal Double-Take: two-beat hat wobble & glasses pop!
+    # RuleSet v6 Flip-Flop Scandal Double-Take: two-beat hat wobble & glasses brow-pop!
     acc_flipflop = make_acc_anim(
         "looney_acc_flip_flop", 54, "oneShot",
-        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (8, -50.0, "cubic", (0.3, 0, 0.5, 1)), (22, -26.0, "cubic", (0.1, 0, 0.2, 1)), (30, -46.0, "cubic", (0.4, 0, 0.6, 1)), (44, 4.0, "elastic", (1, 1.05, 0.32)), (54, 0.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.26, "cubic", (0.1, 0, 0.2, 1)), (24, 0.28, "cubic", (0.1, 0, 0.2, 1)), (38, -0.10, "elastic", (1, 1.0, 0.32)), (54, 0.0, "linear", None)],
-        [(0, 0.86, "cubic", (0.1, 0, 0.2, 1)), (8, 1.16, "cubic", (0.3, 0, 0.5, 1)), (30, 1.12, "cubic", (0.3, 0, 0.5, 1)), (54, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (6, -152.0, "cubic", (0.2, 0, 0.4, 1)), (28, -142.0, "cubic", (0.4, 0, 0.6, 1)), (44, 4.0, "elastic", (1, 1.0, 0.32)), (54, 0.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.28, "cubic", (0.2, 0, 0.4, 1)), (24, -0.14, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
+        [(0, 4.0, "cubic", (0.1, 0, 0.2, 1)), (8, -26.0, "cubic", (0.3, 0, 0.5, 1)), (22, -12.0, "cubic", (0.1, 0, 0.2, 1)), (30, -22.0, "cubic", (0.4, 0, 0.6, 1)), (44, 4.0, "elastic", (1, 1.05, 0.32)), (54, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.20, "cubic", (0.1, 0, 0.2, 1)), (24, 0.20, "cubic", (0.1, 0, 0.2, 1)), (38, -0.09, "elastic", (1, 1.0, 0.32)), (54, 0.0, "linear", None)],
+        [(0, 0.88, "cubic", (0.1, 0, 0.2, 1)), (8, 1.10, "cubic", (0.3, 0, 0.5, 1)), (30, 1.08, "cubic", (0.3, 0, 0.5, 1)), (54, 1.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (6, -42.0, "cubic", (0.2, 0, 0.4, 1)), (28, -38.0, "cubic", (0.4, 0, 0.6, 1)), (44, 4.0, "elastic", (1, 1.0, 0.32)), (54, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -0.20, "cubic", (0.2, 0, 0.4, 1)), (24, -0.12, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -11.0, "elastic", (1, 1.1, 0.28)), (28, -7.0, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, 0.22, "cubic", (0.1, 0, 0.2, 1)), (24, -0.20, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
     )
@@ -3056,18 +3072,18 @@ def main(
         [(0, 2.0, "cubic", (0.1, 0, 0.2, 1)), (8, -18.0, "cubic", (0.2, 0, 0.4, 1)), (20, 4.0, "cubic", (0.1, 0, 0.2, 1)), (28, -16.0, "elastic", (1, 1.0, 0.30)), (54, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (10, -0.10, "cubic", (0.1, 0, 0.2, 1)), (24, 0.12, "cubic", (0.2, 0, 0.4, 1)), (54, 0.0, "linear", None)],
         [(0, 0.94, "cubic", (0.1, 0, 0.2, 1)), (10, 1.08, "cubic", (0.2, 0, 0.4, 1)), (54, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -16.0, "cubic", (0.2, 0, 0.4, 1)), (42, -12.0, "cubic", (0.4, 0, 0.6, 1)), (54, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -14.0, "cubic", (0.2, 0, 0.4, 1)), (42, -10.0, "cubic", (0.4, 0, 0.6, 1)), (54, 0.0, "linear", None)],
         [(0, 0.0, "hold", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (12, -5.0, "elastic", (1, 0.9, 0.30)), (54, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (12, 0.14, "elastic", (1, 0.9, 0.30)), (54, 0.0, "linear", None)],
     )
-    # RuleSet v6 Authentic Mirror (+1%) jaunty hat-tip & high eyewear push (clears even smug cat-eye shades!)
+    # RuleSet v6 Authentic Mirror (+1%) jaunty hat-tip & clean brow eyewear push!
     acc_mirror = make_acc_anim(
         "looney_acc_mirror", 60, "oneShot",
         [(0, 0.0, "cubic", (0.15, 0, 0.3, 1)), (12, -12.0, "cubic", (0.3, 0, 0.5, 1)), (40, -10.0, "cubic", (0.4, 0, 0.6, 1)), (52, 2.0, "elastic", (1, 0.9, 0.34)), (60, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.15, 0, 0.3, 1)), (12, -0.18, "cubic", (0.3, 0, 0.5, 1)), (40, -0.14, "cubic", (0.4, 0, 0.6, 1)), (60, 0.0, "linear", None)],
         [(0, 0.98, "cubic", (0.2, 0, 0.4, 1)), (14, 1.05, "cubic", (0.3, 0, 0.5, 1)), (60, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.15, 0, 0.3, 1)), (10, -84.0, "cubic", (0.3, 0, 0.5, 1)), (46, -80.0, "cubic", (0.4, 0, 0.6, 1)), (60, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.15, 0, 0.3, 1)), (10, -36.0, "cubic", (0.3, 0, 0.5, 1)), (46, -34.0, "cubic", (0.4, 0, 0.6, 1)), (60, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (14, -0.06, "cubic", (0.3, 0, 0.5, 1)), (60, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (14, -4.5, "elastic", (1, 0.9, 0.32)), (60, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.2, 0, 0.4, 1)), (14, -0.10, "elastic", (1, 0.9, 0.32)), (60, 0.0, "linear", None)],
@@ -3078,16 +3094,16 @@ def main(
         [(0, 3.0, "cubic", (0.1, 0, 0.2, 1)), (10, -10.0, "cubic", (0.25, 0, 0.45, 1)), (30, -6.0, "cubic", (0.2, 0, 0.4, 1)), (42, -10.0, "cubic", (0.35, 0, 0.55, 1)), (56, 3.0, "elastic", (1, 1.0, 0.32)), (66, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (12, -0.16, "cubic", (0.25, 0, 0.45, 1)), (36, 0.14, "cubic", (0.25, 0, 0.45, 1)), (66, 0.0, "linear", None)],
         [(0, 0.94, "cubic", (0.1, 0, 0.2, 1)), (12, 1.06, "cubic", (0.3, 0, 0.5, 1)), (42, 1.04, "cubic", (0.3, 0, 0.5, 1)), (66, 1.0, "linear", None)],
-        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -82.0, "cubic", (0.2, 0, 0.4, 1)), (50, -78.0, "cubic", (0.4, 0, 0.6, 1)), (66, 0.0, "linear", None)],
+        [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (8, -36.0, "cubic", (0.2, 0, 0.4, 1)), (50, -34.0, "cubic", (0.4, 0, 0.6, 1)), (66, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.15, 0, 0.3, 1)), (12, -0.10, "cubic", (0.3, 0, 0.5, 1)), (66, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (12, -8.0, "elastic", (1, 1.05, 0.30)), (38, -6.0, "cubic", (0.2, 0, 0.4, 1)), (66, 0.0, "linear", None)],
         [(0, 0.0, "cubic", (0.1, 0, 0.2, 1)), (12, 0.16, "cubic", (0.2, 0, 0.4, 1)), (38, -0.14, "cubic", (0.2, 0, 0.4, 1)), (66, 0.0, "linear", None)],
     )
-    # Static 1-frame Reduce-Motion accessory key-poses (keeps shocked glasses/hat popped cleanly above eyes with zero bounce!)
+    # Static 1-frame Reduce-Motion accessory key-poses (rm_pose_shocked holds HatPivot at -106 = -12px!)
     acc_rm_shocked = make_acc_anim(
         "looney_acc_rm_shocked", 6, "oneShot",
-        [(0, -32.0, "hold", None)], [(0, 0.14, "hold", None)], [(0, 1.0, "hold", None)],
-        [(0, -138.0, "hold", None)], [(0, -0.20, "hold", None)],
+        [(0, -8.0, "hold", None)], [(0, 0.09, "hold", None)], [(0, 1.0, "hold", None)],
+        [(0, -36.0, "hold", None)], [(0, -0.14, "hold", None)],
         [(0, 0.0, "hold", None)], [(0, 0.0, "hold", None)],
     )
     acc_rm_droop = make_acc_anim(
@@ -4267,7 +4283,7 @@ def main(
         "shocked": make_rm_pose("rm_pose_shocked", rm_with({
             ("BodyRoot", "x"): -14.0, ("BodyRoot", "y"): 802.0, ("BodyRoot", "scaleX"): 0.95, ("BodyRoot", "scaleY"): 1.05,
             ("TorsoPivot", "rotation"): 0.12, ("HeadPivot", "rotation"): 0.10,
-            ("HatPivot", "y"): -112.0, ("HatPivot", "rotation"): 0.18,
+            ("HatPivot", "y"): -106.0, ("HatPivot", "rotation"): 0.16,
             ("L_Shoulder", "rotation"): 2.94, ("L_ElbowA", "rotation"): -0.58, ("L_ElbowB", "rotation"): -0.36,
             ("R_Shoulder", "rotation"): -0.08, ("R_ElbowA", "rotation"): 0.58, ("R_ElbowB", "rotation"): 0.36,
         })),
@@ -4456,6 +4472,13 @@ def main(
 
     # Wrap composable clearance nodes inside the existing disjoint socket stacks:
     # GlassesPopOffset -> GlassesClearanceOffset -> GlassesSpeciesOffset
+    # Ensure GlassesPopOffset sits cleanly IN FRONT OF HairFrontSpeciesOffset (under HatPivot)
+    # so temple frames sit naturally over hair fringes and forehead-pushed / shocked glasses
+    # never vanish behind `powdered_wig` or `slicked_part`!
+    if glasses_pop in list(head_breath) and hair_front_species in list(head_breath):
+        if list(head_breath).index(glasses_pop) > list(head_breath).index(hair_front_species):
+            head_breath.remove(glasses_pop)
+            head_breath.insert(list(head_breath).index(hair_front_species), glasses_pop)
     gc_idx = list(glasses_pop).index(glasses_species)
     glasses_pop.remove(glasses_species)
     glasses_clr = ET.Element(
@@ -4484,6 +4507,19 @@ def main(
     hat_hair_fit_id = hat_hair_fit.get("id")
     hat_brim_id = hat_brim.get("id")
     assert hat_hair_fit_id and hat_brim_id
+
+    # HairFrontSpeciesOffset -> HairFrontHatTuckOffset -> HairFrontSolo
+    hair_front_solo = find_by_name(hair_front_species, "Solo", "HairFrontSolo")
+    hft_idx = list(hair_front_species).index(hair_front_solo)
+    hair_front_species.remove(hair_front_solo)
+    hair_hat_tuck = ET.Element(
+        "Node",
+        {"x": "0", "y": "0", "scaleX": "1", "scaleY": "1", "rotation": "0", "name": "HairFrontHatTuckOffset", "id": ids.next()},
+    )
+    hair_hat_tuck.append(hair_front_solo)
+    hair_front_species.insert(hft_idx, hair_hat_tuck)
+    hair_hat_tuck_id = hair_hat_tuck.get("id")
+    assert hair_hat_tuck_id
 
     # FXSpeciesOffset -> FXHatClearance -> CartoonFX
     fx_na_idx = list(fx_offset_node).index(na_fx)
@@ -4516,26 +4552,26 @@ def main(
     )
     ew_shades_peek = make_node_yr_anim(
         "eyewear_clr_shades_peek", glasses_clr_id, 60, "loop",
-        [(0, 15.0, "cubic", (0.4, 0, 0.6, 1)), (30, 17.5, "cubic", (0.4, 0, 0.6, 1)), (60, 15.0, "linear", None)],
-        [(0, 0.05, "cubic", (0.4, 0, 0.6, 1)), (30, 0.08, "cubic", (0.4, 0, 0.6, 1)), (60, 0.05, "linear", None)],
+        [(0, 10.5, "cubic", (0.4, 0, 0.6, 1)), (30, 12.5, "cubic", (0.4, 0, 0.6, 1)), (60, 10.5, "linear", None)],
+        [(0, 0.04, "cubic", (0.4, 0, 0.6, 1)), (30, 0.06, "cubic", (0.4, 0, 0.6, 1)), (60, 0.04, "linear", None)],
     )
     ew_shades_forehead = make_node_yr_anim(
         "eyewear_clr_shades_forehead", glasses_clr_id, 48, "loop",
-        [(0, -48.0, "cubic", (0.4, 0, 0.6, 1)), (24, -52.0, "cubic", (0.4, 0, 0.6, 1)), (48, -48.0, "linear", None)],
-        [(0, -0.14, "cubic", (0.4, 0, 0.6, 1)), (24, -0.10, "cubic", (0.4, 0, 0.6, 1)), (48, -0.14, "linear", None)],
+        [(0, -34.0, "cubic", (0.4, 0, 0.6, 1)), (24, -37.0, "cubic", (0.4, 0, 0.6, 1)), (48, -34.0, "linear", None)],
+        [(0, -0.10, "cubic", (0.4, 0, 0.6, 1)), (24, -0.07, "cubic", (0.4, 0, 0.6, 1)), (48, -0.10, "linear", None)],
     )
     ew_rm_forehead = make_node_yr_anim(
         "eyewear_clr_rm_forehead", glasses_clr_id, 6, "oneShot",
-        [(0, -50.0, "hold", None)], [(0, -0.12, "hold", None)],
+        [(0, -35.0, "hold", None)], [(0, -0.09, "hold", None)],
     )
     ew_rm_peek = make_node_yr_anim(
         "eyewear_clr_rm_peek", glasses_clr_id, 6, "oneShot",
-        [(0, 16.0, "hold", None)], [(0, 0.06, "hold", None)],
+        [(0, 11.5, "hold", None)], [(0, 0.05, "hold", None)],
     )
     ew_shades_crooked = make_node_yr_anim(
         "eyewear_clr_shades_crooked", glasses_clr_id, 60, "loop",
-        [(0, 13.0, "cubic", (0.4, 0, 0.6, 1)), (30, 15.5, "cubic", (0.4, 0, 0.6, 1)), (60, 13.0, "linear", None)],
-        [(0, 0.25, "cubic", (0.4, 0, 0.6, 1)), (30, 0.29, "cubic", (0.4, 0, 0.6, 1)), (60, 0.25, "linear", None)],
+        [(0, 9.0, "cubic", (0.4, 0, 0.6, 1)), (30, 11.0, "cubic", (0.4, 0, 0.6, 1)), (60, 9.0, "linear", None)],
+        [(0, 0.22, "cubic", (0.4, 0, 0.6, 1)), (30, 0.26, "cubic", (0.4, 0, 0.6, 1)), (60, 0.22, "linear", None)],
     )
     ew_open_crooked = make_node_yr_anim(
         "eyewear_clr_open_crooked", glasses_clr_id, 60, "loop",
@@ -4616,8 +4652,8 @@ def main(
     )
     hb_lift = make_node_yr_anim(
         "hat_brim_lift", hat_brim_id, 48, "loop",
-        [(0, -8.5, "cubic", (0.4, 0, 0.6, 1)), (24, -10.5, "cubic", (0.4, 0, 0.6, 1)), (48, -8.5, "linear", None)],
-        [(0, -0.040, "cubic", (0.4, 0, 0.6, 1)), (24, -0.055, "cubic", (0.4, 0, 0.6, 1)), (48, -0.040, "linear", None)],
+        [(0, -3.5, "cubic", (0.4, 0, 0.6, 1)), (24, -5.0, "cubic", (0.4, 0, 0.6, 1)), (48, -3.5, "linear", None)],
+        [(0, -0.035, "cubic", (0.4, 0, 0.6, 1)), (24, -0.050, "cubic", (0.4, 0, 0.6, 1)), (48, -0.035, "linear", None)],
     )
 
     hb_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "HatBrimClearanceLayer", "id": ids.next()})
@@ -4645,26 +4681,56 @@ def main(
         tr_hb_op = make_transition(hb_any, st_hb_neut.get("id"), ids, duration=100)  # type: ignore[arg-type]
         make_vm_cond(tr_hb_op, f"{cand_vm_id}-{cand_pose_prop}", ids, enum_val_id=pose_value_ids[other_p])
 
-    # 12c. HairHatFitLayer: lifts any equipped hat -7px snugly atop voluminous hair (powdered_wig)
-    hh_neutral = make_node_yr_anim("hat_hair_neutral", hat_hair_fit_id, 6, "oneShot", [(0, 0.0, "hold", None)])
-    hh_lift = make_node_yr_anim("hat_hair_lift", hat_hair_fit_id, 6, "oneShot", [(0, -7.0, "hold", None)])
+    # 12c. HairHatFitLayer: coordinates hat crown lift (`HatHairFitOffset`) + subtle crown tuck
+    #      (`HairFrontHatTuckOffset`) across bare-headed, `slicked_part` + hat, and `powdered_wig` + hat
+    #      so EVERY hat seats cleanly atop the skull/hair crown with generous brow & glasses clearance!
+    def make_hair_hat_fit_anim(name: str, hat_y: float, hair_y: float, hair_sx: float, hair_sy: float) -> ET.Element:
+        a = ET.SubElement(
+            candidate_ab,
+            "LinearAnimation",
+            {"fps": "60", "duration": "6", "loopValue": "oneShot", "name": name, "id": ids.next()},
+        )
+        add_double_track(a, hat_hair_fit_id, 14, [(0, hat_y, "hold", None)], ids)
+        add_double_track(a, hair_hat_tuck_id, 14, [(0, hair_y, "hold", None)], ids)
+        add_double_track(a, hair_hat_tuck_id, 16, [(0, hair_sx, "hold", None)], ids)
+        add_double_track(a, hair_hat_tuck_id, 17, [(0, hair_sy, "hold", None)], ids)
+        return a
+
+    hh_neutral = make_hair_hat_fit_anim("hat_hair_neutral", 0.0, 0.0, 1.0, 1.0)
+    hh_pomade = make_hair_hat_fit_anim("hat_hair_pomade", -4.0, 4.0, 0.98, 0.89)
+    hh_wig_std = make_hair_hat_fit_anim("hat_hair_wig_std", -8.0, 2.0, 1.02, 0.88)
+    hh_wig_tall = make_hair_hat_fit_anim("hat_hair_wig_tall", -6.0, 3.0, 1.02, 0.86)
 
     hh_layer = ET.SubElement(sm, "StateMachineLayer", {"name": "HairHatFitLayer", "id": ids.next()})
     hh_entry = ET.SubElement(hh_layer, "EntryState", {"x": "0", "y": "0", "id": ids.next()})
     hh_any = ET.SubElement(hh_layer, "AnyState", {"x": "0", "y": "-180", "id": ids.next()})
-    ET.SubElement(hh_layer, "ExitState", {"x": "680", "y": "-180", "id": ids.next()})
-    st_hh_neut = ET.SubElement(hh_layer, "AnimationState", {"x": "220", "y": "0", "animationId": hh_neutral.get("id"), "id": ids.next()})
-    st_hh_lift = ET.SubElement(hh_layer, "AnimationState", {"x": "480", "y": "0", "animationId": hh_lift.get("id"), "id": ids.next()})
+    ET.SubElement(hh_layer, "ExitState", {"x": "980", "y": "-180", "id": ids.next()})
+    st_hh_neut = ET.SubElement(hh_layer, "AnimationState", {"x": "180", "y": "0", "animationId": hh_neutral.get("id"), "id": ids.next()})
+    st_hh_pom = ET.SubElement(hh_layer, "AnimationState", {"x": "380", "y": "0", "animationId": hh_pomade.get("id"), "id": ids.next()})
+    st_hh_wstd = ET.SubElement(hh_layer, "AnimationState", {"x": "580", "y": "0", "animationId": hh_wig_std.get("id"), "id": ids.next()})
+    st_hh_wtall = ET.SubElement(hh_layer, "AnimationState", {"x": "780", "y": "0", "animationId": hh_wig_tall.get("id"), "id": ids.next()})
     make_transition(hh_entry, st_hh_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
 
-    hair_prop_path = f"{cand_vm_id}-{profile_prop_ids['hairProfile']}"
-    hair_vals = profile_val_ids["hairProfile"]
+    cand_hair_prop = find_by_name(cand_vm, "ViewModelPropertyEnumCustom", "hair").get("id")
+    hair_enum_el = find_by_name(root, "DataEnumCustom", "HairKind")
+    hair_kind_vals = {v.get("key"): v.get("id") for v in hair_enum_el.findall("DataEnumValue") if v.get("key") and v.get("id")}
+    assert cand_hair_prop
+    hair_kind_path = f"{cand_vm_id}-{cand_hair_prop}"
+
     for equipped_hp in ("low_brim", "standard", "tall_crown"):
-        tr_hh = make_transition(hh_any, st_hh_lift.get("id"), ids, duration=0)  # type: ignore[arg-type]
-        make_vm_cond(tr_hh, hair_prop_path, ids, enum_val_id=hair_vals["voluminous"])
-        make_vm_cond(tr_hh, hat_prop_path, ids, enum_val_id=hat_vals[equipped_hp])
-    tr_hh_flat = make_transition(hh_any, st_hh_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
-    make_vm_cond(tr_hh_flat, hair_prop_path, ids, enum_val_id=hair_vals["flat"])
+        tr_hp = make_transition(hh_any, st_hh_pom.get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_hp, hair_kind_path, ids, enum_val_id=hair_kind_vals["slicked_part"])
+        make_vm_cond(tr_hp, hat_prop_path, ids, enum_val_id=hat_vals[equipped_hp])
+    for std_hp in ("low_brim", "standard"):
+        tr_hw = make_transition(hh_any, st_hh_wstd.get("id"), ids, duration=0)  # type: ignore[arg-type]
+        make_vm_cond(tr_hw, hair_kind_path, ids, enum_val_id=hair_kind_vals["powdered_wig"])
+        make_vm_cond(tr_hw, hat_prop_path, ids, enum_val_id=hat_vals[std_hp])
+    tr_hwt = make_transition(hh_any, st_hh_wtall.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_hwt, hair_kind_path, ids, enum_val_id=hair_kind_vals["powdered_wig"])
+    make_vm_cond(tr_hwt, hat_prop_path, ids, enum_val_id=hat_vals["tall_crown"])
+
+    tr_hh_nohair = make_transition(hh_any, st_hh_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_hh_nohair, hair_kind_path, ids, enum_val_id=hair_kind_vals["none"])
     tr_hh_nohat = make_transition(hh_any, st_hh_neut.get("id"), ids, duration=0)  # type: ignore[arg-type]
     make_vm_cond(tr_hh_nohat, hat_prop_path, ids, enum_val_id=hat_vals["none"])
 
@@ -4751,6 +4817,116 @@ def main(
         nb_node.set("scaleY", "0.920")
         if collar_shadow_aid:
             ET.SubElement(nb_node, "Image", {"assetId": collar_shadow_aid, "name": f"NeckBridgeImg_{rid}", "id": ids.next()})
+
+    # Build 5 coordinated 1-flag neckwear "none" toggle (`--include-neck-none`, default=False for zero-wire Build 4!).
+    # Renders an unobstructed hand-inked 1920s starched ivory wing-collar & pintucked dress-shirt placket with brass studs,
+    # cleanly covering the stripped torso V-neck cutout across all tailored & novelty outfits with 0 extra raster sprites.
+    if include_neck_none:
+        body_enum = find_by_name(root, "DataEnumCustom", "BodyKind")
+        body_none_vid = ids.next()
+        ET.SubElement(body_enum, "DataEnumValue", {"key": "none", "value": "Open Collar", "id": body_none_vid})
+
+        nf_none_id = ids.next()
+        nf_none = ET.SubElement(
+            neck_front_solo,
+            "Node",
+            {"x": "-10.0", "y": "-96.0", "scaleX": "1.0", "scaleY": "1.0", "rotation": "0.0", "name": "NeckFront_none", "id": nf_none_id},
+        )
+        # Rive XML draw order: index 0 is frontmost!
+        # 1. Three tiny antique brass dress-shirt studs along center placket
+        for s_idx, (sx, sy) in enumerate(((1.0, -14.0), (0.5, 4.0), (0.0, 22.0))):
+            add_ellipse_shape(
+                nf_none, f"NeckNoneStud_{s_idx}", 5.8, 5.8, ids,
+                x=sx, y=sy, fill_color="FFD8A84E", stroke_color="FF241B14", stroke_width=1.6,
+            )
+        # 2. Left & right crisp folded starched wing-collar points
+        add_polygon_shape(
+            nf_none, "NeckNoneWingL",
+            [(-27.0, -34.0), (-36.0, -20.0), (-11.0, -9.0), (-5.0, -24.0)],
+            ids, fill_color="FFF7EEDB", stroke_color="FF241B14", stroke_width=2.3,
+        )
+        add_polygon_shape(
+            nf_none, "NeckNoneWingR",
+            [(27.0, -33.0), (35.0, -19.0), (11.0, -9.0), (7.0, -24.0)],
+            ids, fill_color="FFF7EEDB", stroke_color="FF241B14", stroke_width=2.3,
+        )
+        # 3. Wing-collar subtle drop shadows onto the shirt bib
+        add_polygon_shape(
+            nf_none, "NeckNoneWingShadowL",
+            [(-33.0, -19.0), (-11.0, -8.0), (-13.0, -4.0), (-31.0, -14.0)],
+            ids, fill_color="FFD6C19A",
+        )
+        add_polygon_shape(
+            nf_none, "NeckNoneWingShadowR",
+            [(32.0, -18.0), (11.0, -8.0), (13.0, -4.0), (30.0, -13.0)],
+            ids, fill_color="FFD6C19A",
+        )
+        # 4. Crisp collar stand curve hugging the throat
+        add_polygon_shape(
+            nf_none, "NeckNoneBand",
+            [(-31.0, -37.0), (-10.0, -41.0), (12.0, -41.0), (31.0, -36.0), (27.0, -23.0), (8.0, -20.0), (-8.0, -20.0), (-27.0, -24.0)],
+            ids, fill_color="FFF3E7CE", stroke_color="FF241B14", stroke_width=2.3,
+        )
+        # 5. Center placket seam & fine 1920s pintuck pleats
+        add_polygon_shape(
+            nf_none, "NeckNonePlacketCenter",
+            [(1.0, -21.0), (0.0, 42.0)],
+            ids, stroke_color="FF241B14", stroke_width=1.6, closed=False,
+        )
+        for p_idx, pts in enumerate((
+            [(-8.0, -16.0), (-7.5, 31.0)],
+            [(-16.5, -12.0), (-15.0, 19.0)],
+            [(10.0, -16.0), (9.0, 31.0)],
+            [(18.5, -12.0), (17.0, 18.0)],
+        )):
+            add_polygon_shape(
+                nf_none, f"NeckNonePleat_{p_idx}", pts,
+                ids, stroke_color="FF7A664E", stroke_width=1.3, closed=False,
+            )
+        # 6. Warm under-collar bib shadow + tapered starched ivory dress-shirt bib (backmost, cleanly covering V-neck cutout)
+        add_polygon_shape(
+            nf_none, "NeckNoneBibShade",
+            [(-28.0, -24.0), (28.0, -23.0), (23.0, -10.0), (0.0, -5.0), (-23.0, -11.0)],
+            ids, fill_color="FFE0CCA6",
+        )
+        add_polygon_shape(
+            nf_none, "NeckNoneBib",
+            [(-32.0, -34.0), (32.0, -33.0), (28.0, -2.0), (14.0, 28.0), (0.0, 46.0), (-15.0, 28.0), (-28.0, -2.0)],
+            ids, fill_color="FFF1E5CC", stroke_color="FF241B14", stroke_width=2.2,
+        )
+
+        nb_none_id = ids.next()
+        nb_none = ET.SubElement(
+            neck_back_solo,
+            "Node",
+            {"x": "-6.0", "y": "-136.0", "scaleX": "0.920", "scaleY": "0.920", "name": "NeckBack_none", "id": nb_none_id},
+        )
+        if collar_shadow_aid:
+            ET.SubElement(nb_none, "Image", {"assetId": collar_shadow_aid, "name": "NeckBridgeImg_none", "id": ids.next()})
+
+        body_none_anim_id = ids.next()
+        body_none_anim = ET.SubElement(
+            candidate_ab, "LinearAnimation", {"duration": "1", "name": "body_none", "id": body_none_anim_id}
+        )
+        for solo_el, target_nid in ((neck_front_solo, nf_none_id), (neck_back_solo, nb_none_id)):
+            ko = ET.SubElement(body_none_anim, "KeyedObject", {"objectId": solo_el.get("id"), "id": ids.next()})  # type: ignore[arg-type]
+            kp = ET.SubElement(ko, "KeyedProperty", {"propertyKey": "296", "id": ids.next()})
+            ET.SubElement(kp, "KeyFrameId", {"frame": "0", "value": target_nid, "interpolationType": "hold", "id": ids.next()})
+
+        body_layer = find_by_name(sm, "StateMachineLayer", "BodyLayer")
+        body_prop_id = find_by_name(cand_vm, "ViewModelPropertyEnumCustom", "body").get("id")
+        assert body_prop_id
+        b_idx = len(list(body_layer.findall("AnimationState")))
+        b_st_id = ids.next()
+        ET.SubElement(
+            body_layer,
+            "AnimationState",
+            {"x": str(200 + (b_idx % 6) * 220), "y": str((b_idx // 6) * 180), "animationId": body_none_anim_id, "id": b_st_id},
+        )
+        b_any = body_layer.find("AnyState")
+        assert b_any is not None
+        b_tr = make_transition(b_any, b_st_id, ids, duration=0)
+        make_vm_cond(b_tr, f"{cand_vm_id}-{body_prop_id}", ids, enum_val_id=body_none_vid)
 
     outfit_enum = find_by_name(root, "DataEnumCustom", "OutfitKind")
     outfit_val_ids = {
@@ -5062,7 +5238,7 @@ def main(
 
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)
-    print(f"Compiled Broadsheet Paper-Marionette rig v14 ({paper_mode}, protos={include_wave2_protos}, s2_preview={include_season2_concepts}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
+    print(f"Compiled Broadsheet Paper-Marionette rig v14 ({paper_mode}, protos={include_wave2_protos}, s2_preview={include_season2_concepts}, neck_none={include_neck_none}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":
@@ -5071,9 +5247,11 @@ if __name__ == "__main__":
     ap.add_argument("--no-wave2-protos", dest="include_wave2_protos", action="store_false", default=True, help="Exclude promoted Wave 2B/2C items")
     ap.add_argument("--include-wave2-protos", dest="include_wave2_protos", action="store_true", help="Include promoted Wave 2B/2C items (default)")
     ap.add_argument("--include-season2-concepts", action="store_true", default=False, help="Preview-only Season 2 heads & emotes (NEVER ship in candidate.riv!)")
+    ap.add_argument("--include-neck-none", action="store_true", default=False, help="Build 5 coordinated BodyKind=none (Open Collar) toggle; default=False keeps Build 4 zero-wire parity")
     cli_args = ap.parse_args()
     main(
         paper_mode=cli_args.paper_mode,
         include_wave2_protos=cli_args.include_wave2_protos,
         include_season2_concepts=cli_args.include_season2_concepts,
+        include_neck_none=cli_args.include_neck_none,
     )

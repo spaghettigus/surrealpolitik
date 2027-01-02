@@ -585,10 +585,11 @@ def _build_hybrid_chain_monocle(root, fvm_id, finst_id, vm_props, pose_vals, img
     """5. Hybrid 3/4 Gouache Antique Brass Monocle + Taut Articulated Vector Brass Chain & Pop Sparks."""
     ab, ab_id, sm_id, ctr = _make_component_artboard(root, "ChainMonocleProto", 240, 240, 3170, 320, fvm_id, finst_id, ids)
 
-    # Vector Animated Brass Link Chain anchored cleanly from lapel pin (-48, +52) up to monocle lug!
-    chain_piv = ET.SubElement(ctr, "Node", {"x": "-48.0", "y": "52.0", "rotation": "-0.10", "scaleX": "1.0", "scaleY": "1.0", "name": "HMonoChain", "id": ids.next()})
+    # Vector Animated Brass Link Chain draping cleanly down the OUTER near cheek/temple (+X,
+    # away from nose & mouth in both seats!) from the bottom-right brass lug (+26, +20) to lapel pin (+62, +82)!
+    chain_piv = ET.SubElement(ctr, "Node", {"x": "62.0", "y": "82.0", "rotation": "0.06", "scaleX": "1.0", "scaleY": "1.0", "name": "HMonoChain", "id": ids.next()})
     ch_id = chain_piv.get("id")
-    chain_pts = [(0, 0), (14, 14), (34, 16), (54, 6), (68, -14), (76, -34)]
+    chain_pts = [(0, 0), (-6, 12), (-20, 12), (-32, -4), (-36, -34), (-36, -64)]
     make_poly_shape(chain_piv, "HChRim", chain_pts, ids, closed=False, stroke=PAPER_RIM, stroke_w=6.2)
     make_poly_shape(chain_piv, "HChInk", chain_pts, ids, closed=False, stroke=INK, stroke_w=4.4)
     make_poly_shape(chain_piv, "HChBrass", chain_pts, ids, closed=False, stroke=BRASS, stroke_w=2.4)

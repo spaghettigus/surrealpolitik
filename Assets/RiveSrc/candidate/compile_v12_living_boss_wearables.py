@@ -345,7 +345,7 @@ def apply_v12_living_boss_wearables(
     # 7. `powdered_wig` — Pompous curl bob + drifting cut-paper ivory talcum-powder puffs!
     # -------------------------------------------------------------------------
     wig_back_nd = find_by_name(candidate_ab, "Node", "HairBack_powdered_wig")
-    wig_back_wrap = _wrap_node_for_sway(wig_back_nd, "V12Living_WigBackWrap", 0.0, -44.0, ids)
+    wig_back_wrap = _wrap_node_for_sway(wig_back_nd, "V12Living_WigBackWrap", 0.0, -32.0, ids)
 
     wig_front_nd = find_by_name(candidate_ab, "Node", "HairFront_powdered_wig")
     wig_ov = ET.Element("Node", {"x": "0.0", "y": "0.0", "name": "V12Living_WigPowder", "id": ids.next()})

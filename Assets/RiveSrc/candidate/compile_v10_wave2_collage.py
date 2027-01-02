@@ -853,14 +853,14 @@ HAIR_MATERIAL_MASKS: dict[str, list[list[tuple[float, float]]]] = {
     "HairFront_slicked_part": [
         [(-82, 26), (-86, -12), (-62, -48), (-12, -58), (44, -52), (76, -32), (34, -24), (32, 18), (64, 24), (62, 54), (44, 40), (30, -8), (-20, -14), (-62, 6), (-68, 36)],
     ],
-    # Snug arched powdered brow & temple curl rolls (zero air bleed!)
+    # Snug hollowed powdered brow & side-curl rolls (zero bleed into the open forehead arch!)
     "HairFront_powdered_wig": [
-        [(-72, 38), (-72, 0), (-54, -30), (-16, -44), (16, -44), (50, -30), (68, 2), (66, 38), (30, 44), (6, 22), (-14, 22), (-38, 44)],
+        [(-76, 44), (-76, 6), (-56, -32), (-16, -46), (18, -46), (52, -30), (68, 4), (66, 42), (24, 42), (10, 14), (0, 2), (-24, 2), (-52, 4), (-62, 16), (-62, 44)],
     ],
-    # Snug upper crown & lower ponytail curl — carves 100% clear of the dark navy satin ribbon bow!
+    # Compact nape curl & lower curled queue — carves 100% clear of the crimson satin ribbon bow!
     "HairBack_powdered_wig": [
-        [(-72, 10), (-68, -46), (-42, -78), (2, -84), (44, -72), (68, -32), (66, 38), (4, 38), (-2, 14), (-52, 18)],
-        [(14, 68), (52, 68), (48, 88), (20, 88)],
+        [(-28, -40), (24, -40), (22, -14), (-22, -14)],
+        [(-10, 12), (20, 12), (18, 42), (-8, 42)],
     ],
 }
 

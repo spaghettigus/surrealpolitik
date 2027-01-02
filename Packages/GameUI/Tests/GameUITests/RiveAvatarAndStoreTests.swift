@@ -1147,4 +1147,94 @@ struct RiveAvatarAndStoreTests {
     #expect(try await controller.currentBoundEnumValue(path: "nose") == "pinocchio_nose")
     #expect(controller.playerCreationCount == 1)
   }
+
+  @Test(
+    "Debate podium WebPs stay <= 60 KB each and cross-slot 6x6 glasses, Barrister wig + hat stacks, and poses bind live with zero rebuilds"
+  )
+  func podiumTightBudgetAndCrossSlotRigFitBindCleanly() async throws {
+    let maxDebatePodiumBytes = 61_440  // 60 KB debate podium WebP budget
+    #expect(StageArtAsset.podiumAssets.count == 3)
+    for podium in StageArtAsset.podiumAssets {
+      let url = try #require(
+        StageArtAsset.url(for: podium),
+        "Missing debate podium asset \(podium.rawValue)"
+      )
+      let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+      let bytes = try #require(attrs[.size] as? NSNumber).intValue
+      #expect(bytes > 0)
+      #expect(
+        bytes <= maxDebatePodiumBytes,
+        "Debate podium \(podium.rawValue) exceeds 60 KB budget (\(bytes) bytes)"
+      )
+      let img = try #require(StageArtAsset.image(for: podium))
+      #expect(img.size.width >= 200 && img.size.height >= 400)
+    }
+
+    let controller = RiveAvatarController()
+    var look = CandidateLook.boarMagnate
+    look.ears = "bear_ears"
+    look.eyes = "fleischer_pie"
+    look.nose = "bear_snout"
+    look.mouth = "cigar_smirk"
+    look.arms = "white_gloves"
+    look.legs = "spats"
+    look.body = "boar_ruff"
+    look.outfit = "morning_coat"
+    look.hair = "powdered_wig"
+    look.hat = "bowler"
+    look.glasses = "none"
+    look.lapel = "carnation"
+    await controller.loadIfNeeded(
+      initialLook: look,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false,
+      bodyBuild: "stout"
+    )
+    #expect(controller.isLoaded)
+    #expect(controller.playerCreationCount == 1)
+
+    let allHeads = ["boar", "vulture", "octopus", "elephant", "human", "equine"]
+    let allGlasses = [
+      "cat_eye", "round_shades", "brass_pince_nez",
+      "chain_monocle", "aviator_goggles", "hypno_specs",
+    ]
+    for (idx, head) in allHeads.enumerated() {
+      look.head = head
+      look.glasses = allGlasses[idx]
+      controller.apply(
+        look: look,
+        pose: .speaking,
+        mirrored: idx.isMultiple(of: 2),
+        reduceMotion: false,
+        bodyBuild: "classic"
+      )
+      #expect(try await controller.currentBoundEnumValue(path: "head") == head)
+      #expect(try await controller.currentBoundEnumValue(path: "glasses") == allGlasses[idx])
+    }
+
+    let stackedHats = [
+      "bowler", "top_hat", "opera_plume", "jazz_cloche",
+      "press_fedora", "filibuster_laurel", "surreal_birdcage", "marionette_crossbar",
+    ]
+    let poses: [CandidatePose] = [.idle, .speaking, .smug, .shocked, .deadlock]
+    for (idx, hat) in stackedHats.enumerated() {
+      look.head = allHeads[idx % allHeads.count]
+      look.hair = idx.isMultiple(of: 2) ? "powdered_wig" : "slicked_part"
+      look.hat = hat
+      look.glasses = "cat_eye"
+      let pose = poses[idx % poses.count]
+      controller.apply(
+        look: look,
+        pose: pose,
+        mirrored: true,
+        reduceMotion: false,
+        bodyBuild: idx.isMultiple(of: 2) ? "stout" : "lanky"
+      )
+      #expect(try await controller.currentBoundEnumValue(path: "hat") == hat)
+      #expect(try await controller.currentBoundEnumValue(path: "hair") == look.hair)
+      #expect(try await controller.currentBoundEnumValue(path: "pose") == pose.rawValue)
+    }
+    #expect(controller.playerCreationCount == 1)
+  }
 }

@@ -56,6 +56,8 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
   case podiumOpera = "podium_grand_opera"
   // Party HQ Caucus Desk prop for Party Bosses (<= 80 KB)
   case podiumCaucusDesk = "podium_caucus_desk"
+  // 1920s woodcut theater stage brand plate for BroadsheetLaunchSplashView (<= 85 KB)
+  case appLogoPlate = "app_logo_stage_plate"
 
   /// Production byte ceiling per complete modular stage theme (1.2 MB).
   public static let maxThemeBytes = 1_200_000
@@ -844,13 +846,16 @@ public struct StageEffectsView: View {
 public struct StagePodiumView: View {
   public let podiumId: String
   public let height: CGFloat
+  public let mirrored: Bool
 
   public init(
     podiumId: String,
-    height: CGFloat = 92
+    height: CGFloat = 92,
+    mirrored: Bool = false
   ) {
     self.podiumId = podiumId
     self.height = height
+    self.mirrored = mirrored
   }
 
   public var body: some View {
@@ -870,6 +875,7 @@ public struct StagePodiumView: View {
             .resizable()
             .aspectRatio(contentMode: .fit)
             .frame(height: height)
+            .scaleEffect(x: mirrored ? -1 : 1, y: 1)
         }
       }
     }
@@ -934,23 +940,26 @@ public struct TheaterStageBackdrop: View {
       let isRegular = horizontalSizeClass == .regular
       let archAspect: CGFloat = 570.0 / 1436.0
       let archHeight: CGFloat = isRegular ? min(w * archAspect, h * 0.28) : w * archAspect
-      // Slimmer wing drapes tucked cleanly into the outer proscenium wings BEHIND the stage apron & avatars
-      // so wide emotes (Charleston, Inaugural Salute gavel) clear the drapes cleanly on SE 375pt & Phone 390pt.
-      let curtainW: CGFloat =
-        isRegular ? min(w * 0.15, 144) : (w < 380 ? w * 0.145 : w * 0.155)
+      // Match wing drape width to archTop's actual upper-drape inner fold (20.4% of w -> 0.228w
+      // because the curtain WebP's top fold occupies 89.5% of its canvas) so the arch transitions
+      // seamlessly into the flanking curtains with zero step, while the tied-back waist tapers to
+      // ~10.2% of stage width for wide emote clearance across SE 375pt, Phone 390pt, and iPad.
+      let curtainW: CGFloat = w * 0.228
       let resolvedFloorH = floorHeight ?? max(180, h * 0.24)
-      let curtainTopOffset = archHeight * 0.56
-      // Plane 3 horizon clip: flanking curtains terminate cleanly at the StageFloorBand top horizon seam
-      // (with a tiny 4pt overlap tucked behind the opaque top rail) and never soft-fade or bleed below boards.
+      let curtainTopOffset = archHeight * 0.68
+      // Floorboard WebPs have outer side-wing perspective notches down to 35% of their height;
+      // extending the curtain hem to 42% into the floor band plants the drapes dead-flush onto
+      // the solid outer wooden planks (tucked strictly behind StageFloorBand) with zero white gap
+      // and zero bleed below the apron.
       let curtainHeight: CGFloat =
         if let explicitFloorH = floorHeight {
-          max(0, h - explicitFloorH - curtainTopOffset + 4)
+          max(0, h - explicitFloorH * 0.58 - curtainTopOffset)
         } else if showBoardFloor {
-          max(0, h - resolvedFloorH - curtainTopOffset + 4)
+          max(0, h - resolvedFloorH * 0.58 - curtainTopOffset)
         } else if route == .debate || route == .reveal {
           max(
             0,
-            h - (isRegular ? max(180, h * 0.36) : max(172, h * 0.30)) - curtainTopOffset + 10
+            h - (isRegular ? max(180, h * 0.36) : max(172, h * 0.30)) * 0.58 - curtainTopOffset
           )
         } else {
           max(0, h - curtainTopOffset)
@@ -1170,14 +1179,12 @@ public struct TheaterStageBackdrop: View {
     curtainDyeRGB: Int?
   ) -> some View {
     if let img = StageArtAsset.image(for: asset) {
+      // Exact full-silhouette fit (no `.fill` horizontal slicing and no inner fade mask) so every
+      // hand-inked pleat, inner edge, and braided gold tieback tassel stays razor-sharp at every
+      // stage height across SE, Phone, and iPad.
       let baseCurtain = Image(uiImage: img)
         .resizable()
-        .aspectRatio(contentMode: .fill)
-        .frame(
-          width: width, height: height,
-          alignment: isLeft ? .topLeading : .topTrailing
-        )
-        .clipped()
+        .frame(width: width, height: height)
 
       Group {
         if let curtainDyeRGB {
@@ -1246,25 +1253,6 @@ public struct TheaterStageBackdrop: View {
           }
           .compositingGroup()
         }
-      }
-      .mask {
-        // Horizontal wing tuck only — vertical bottom clips cleanly at the StageFloorBand horizon seam
-        // (zero ghostly vertical fade floating above or bleeding past the floorboards).
-        LinearGradient(
-          stops: isLeft
-            ? [
-              .init(color: .black, location: 0.0),
-              .init(color: .black, location: 0.72),
-              .init(color: .clear, location: 1.0),
-            ]
-            : [
-              .init(color: .clear, location: 0.0),
-              .init(color: .black, location: 0.28),
-              .init(color: .black, location: 1.0),
-            ],
-          startPoint: .leading,
-          endPoint: .trailing
-        )
       }
     } else {
       Rectangle()

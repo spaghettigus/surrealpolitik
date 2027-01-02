@@ -609,7 +609,8 @@ public struct DebateView: View {
 
           StagePodiumView(
             podiumId: matchStage.yourPodiumId,
-            height: podiumH
+            height: podiumH,
+            mirrored: false
           )
           .offset(x: podiumInward, y: podiumForwardY)
         }
@@ -637,7 +638,8 @@ public struct DebateView: View {
 
           StagePodiumView(
             podiumId: matchStage.opponentPodiumId,
-            height: podiumH
+            height: podiumH,
+            mirrored: true
           )
           .offset(x: -podiumInward, y: podiumForwardY)
         }

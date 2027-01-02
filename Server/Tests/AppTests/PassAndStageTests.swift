@@ -162,6 +162,53 @@ struct PassAndStageUnitTests {
     #expect(errMastery.unknownParts?["stage.curtainColor"] == StageCatalog.standardBroadsheetId)
   }
 
+  @Test("Matchmaker accepts Build 5 body/ears/nose none without Pass ownership or mastery")
+  func acceptsBuild5NoneSlotsWithoutPassOwnership() async throws {
+    let store = InMemoryMatchStore()
+    let clock = TestClock()
+    let logger = Logger(label: "build5-none-test")
+    let config = ConnectionConfig()
+    let registry = RoomRegistry(
+      store: store, clock: clock, config: config, instanceId: UUID(), logger: logger)
+    let matchmaker = MatchmakerActor(
+      store: store, registry: registry, clock: clock, logger: logger,
+      drawSchedule: { Fixtures.schedule },
+      pickStageHost: { .playerOne }
+    )
+
+    let player = UUID()
+    await store.addUser(player, rating: 1_200, username: "Minimalist")
+    let channel = FakeOutboundChannel()
+
+    var look = CandidateLook.octopusDiva
+    look.body = "none"
+    look.ears = "none"
+    look.nose = "none"
+    look.hair = "none"
+    look.hat = "none"
+    look.glasses = "none"
+    look.lapel = "none"
+
+    await matchmaker.joinQueue(
+      userId: player,
+      channel: channel,
+      join: JoinQueue(
+        bases: Fixtures.profile(.moderate).bases,
+        look: look,
+        stageLook: .standardBroadsheet
+      ),
+      clientSeq: 1
+    )
+
+    guard case .queueStatus = await channel.sent.last?.message else {
+      Issue.record(
+        "Expected .queueStatus for Build 5 body/ears/nose none, got \(String(describing: await channel.sent.last?.message))"
+      )
+      return
+    }
+    await matchmaker.leaveQueue(userId: player, connectionId: channel.id)
+  }
+
   @Test("Each viewer sees 100% their own 5-slot stage & UI plus opponent's podium across takeover")
   func stageHostProjectsSymmetricallyAndSurvivesTakeover() async throws {
     let store = InMemoryMatchStore()

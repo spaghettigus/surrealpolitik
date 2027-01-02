@@ -60,6 +60,28 @@ public struct BroadsheetLaunchSplashView: View {
 
         // Masthead Nameplate
         VStack(spacing: isRegular ? 14 : 10) {
+          if let logoPlate = StageArtAsset.image(for: .appLogoPlate) {
+            let plateSide: CGFloat = isRegular ? 192 : 138
+            Image(uiImage: logoPlate)
+              .resizable()
+              .aspectRatio(contentMode: .fill)
+              .frame(width: plateSide, height: plateSide)
+              .clipShape(RoundedRectangle(cornerRadius: 4))
+              .overlay(
+                RoundedRectangle(cornerRadius: 4)
+                  .stroke(theme.palette.inkPrimary, lineWidth: 1.5)
+              )
+              .overlay(
+                RoundedRectangle(cornerRadius: 3)
+                  .stroke(theme.palette.doubleRule, lineWidth: 0.9)
+                  .padding(3)
+              )
+              .shadow(color: Color.black.opacity(0.18), radius: 6, y: 3)
+              .padding(.bottom, isRegular ? 6 : 2)
+              .accessibilityHidden(true)
+              .accessibilityIdentifier("splash.logoPlate")
+          }
+
           Text("THE SPECTACLE")
             .font(.system(isRegular ? .title3 : .subheadline, design: .serif, weight: .bold))
             .tracking(isRegular ? 3.2 : 2.2)
@@ -90,7 +112,7 @@ public struct BroadsheetLaunchSplashView: View {
           }
           .padding(.horizontal, isRegular ? 32 : 8)
 
-          Text("\u{201C}All the unhinged platforms fit to print.\u{201D}")
+          Text("\u{201C}Fighting for truth, honor, and nonsense.\u{201D}")
             .font(.system(isRegular ? .title3 : .subheadline, design: .serif, weight: .medium))
             .italic()
             .foregroundStyle(theme.palette.inkSecondary)

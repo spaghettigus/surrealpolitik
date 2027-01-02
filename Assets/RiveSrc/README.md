@@ -13,7 +13,7 @@ unwatermarked `< 2.50 MiB` soft-target (`< 5.0 MB` hard-cap) binary (`candidate.
 ```
 Assets/RiveSrc/candidate/
 ├── rig_manifest.json                  # Canonical schema v9 data contract (parts, sockets, emotes, clearance profiles)
-├── build_modular_rig.py               # Deterministic top-level compiler (--paper-mode subtle|ransom, --include-wave2-protos)
+├── build_modular_rig.py               # Deterministic top-level compiler (--paper-mode subtle|ransom, --include-wave2-protos, --include-build5-none)
 ├── apply_broadsheet_finish.py         # Option A tactile archival broadsheet 2px paper rim & grain processor
 ├── compile_modular_head_v8.py         # 6 head domes, 8 L/R ears, 8 noses/beak, Moore-neighbor SlotTint masks
 ├── compile_vector_face_v9.py          # Native Rive vector LooneyEyesComponent (5 eye styles) & Terry-Gilliam split-jaw mouths
@@ -29,6 +29,7 @@ Assets/RiveSrc/candidate/
 ├── compile_v14_boss_gags.py           # 8 disjoint Ballyhoo Party Boss signature combustion gag sub-rigs (zero wire changes, 0 extra sprites, 0.0000% RM)
 ├── compile_v14_season2_preview.py     # Preview-only Season 2 heads & 3 bidirectional emotes (strictly gated behind `--include-season2-concepts`, default False — NEVER ships in candidate.riv)
 ├── slice_splitpin_limbs.py            # Offline slicer generating `assets/limbs/*.webp` + `limbs_manifest.json` from monolithic arm/leg plates
+├── render_part_thumbs.py              # Live-Metal Wardrobe PartThumbs generator for hybrid/composite wearables (<= 25 KB PNG)
 ├── subrigs/                           # Plug-and-play Modular Sub-Rig Component Architecture (by slot family)
 │   ├── __init__.py
 │   ├── contract.py                    # Standard Part-FX ViewModel Contract, Option A primitives & bidirectional SM builder
@@ -76,8 +77,8 @@ Wardrobe & Left-seat debate player):
 
 | Slot Family | Host Parent Node | Local Anchor `(x, y)` | Z-Order / Clearance Rules |
 |---|---|---|---|
-| **Hat / Overhead** | `HatSolo` parent (`HatPivot` + `HatPopOffset`) | `(-2, -18..-24)` | Drawn in front of `HeadPivot`; lifts via `HatBrimClearanceLayer` & `HairHatFitLayer`; overhead rigs (e.g. `MarionetteCrossbar`) mount on `BreathRoot` `(0, -548)` |
-| **Eyewear** | `GlassesSolo` parent (`GlassesPopOffset`) | `(-4..+8, -6..-12)` | Drawn over `LooneyEyesComponent`; shifted by `EyewearClearanceLayer` (`smug` peek-over, `shocked` forehead pop) |
+| **Hat / Overhead** | `HatSolo` parent (`HatPivot` + `HatPopOffset` + `HatHairFitOffset` + `HatBrimOffset`) | `(-2, -18..-24)` | Drawn in front of `HeadPivot`; lifts via `HatBrimClearanceLayer` & 4-state `HairHatFitLayer` (`HatHairFitOffset` + `HairFrontHatTuckOffset`); overhead rigs (e.g. `MarionetteCrossbar`) mount on `BreathRoot` `(0, -602)` |
+| **Eyewear** | `GlassesSolo` parent (`GlassesPopOffset` + `GlassesSpeciesOffset`, in front of `HairFrontSpeciesOffset`) | `glasses == face` per dome | Drawn in front of `LooneyEyesComponent` & bangs; canonical pupil/eye-bridge origin across all 6 domes; shifted by `EyewearClearanceLayer` (`smug` peek-over, `shocked`/`deadlock` forehead perch) |
 | **Nose / Beak** | `NoseSpeciesOffset` (under `HeadPivot`) | `(-34, +6)` | Depth-calibrated against `MouthPivot` via `V10MuzzleDepthLayer`; `full_beak` hides standalone `MouthSolo` |
 | **Lapel** | `LapelSolo` parent (under `TorsoPivot`) | `(+2, +2)` | Drawn in front of `OutfitFrontSolo`; stays clear of `NeckFrontSolo` |
 | **Outfit / Torso** | `TorsoPivot` (before `OutfitFrontSolo`) | `(-2..-4, -10..-14)` | Sits behind `RightArmOutfitOffset` and in front of `TorsoTailsBackPivot` |
@@ -91,8 +92,8 @@ Wardrobe & Left-seat debate player):
 - Use **native Rive vectors** exclusively for animated gag layers (springs, spinning spokes/dials,
   scissor lattices, flapping birds, flying bills/clippings, water droplets, smoke rings).
 - Any prop carrying readable text (`PRESS`, `VOTE FOR ME!`, `PORK`, `YES`/`NO`, `EXTRA!`, `?`) MUST
-  either counter-flip under `V10RansomUnmirrorLayer` (bound to `CandidateVM.mirrored`) or mount with
-  `mirrored`-aware dual patches so text reads left-to-right on BOTH debate seats.
+  counter-flip cleanly under `V10RansomUnmirrorLayer` (bound to `CandidateVM.mirrored`) so text reads
+  left-to-right on BOTH debate seats (enforced automatically by `verify_rive_assets.py`'s geometry gate).
 
 ---
 
@@ -132,13 +133,20 @@ Before publishing `candidate.riv`, every emote and sub-rig must pass ALL checks:
 ## 6. Build, Verify & Publish Commands
 
 ```bash
-# Shipping compile (41 mounted artboards, 42 rigid split-pin limb segments + v13.1 torso plates, ~1.48 MiB)
+# Shipping compile (41 mounted artboards, 42 rigid split-pin limb segments + v13.1 torso plates + Build 5 body/ears/nose="none", ~1.44 MiB)
 python3 Assets/RiveSrc/candidate/build_modular_rig.py --paper-mode subtle
+# (Pass --no-build5-none only when bisecting against legacy Build 4 GameCore parity.)
 rive Assets/RiveSrc/candidate --verify --format=json
 rive inspect Assets/RiveSrc/candidate --summary
 rive Assets/RiveSrc/candidate --publish=local --format=json
 cp Assets/RiveSrc/candidate/build/candidate.riv Packages/GameUI/Sources/GameUI/Resources/candidate.riv
 
-# Full automated production gate (RIV size, 1:1 GameCore parity, emote playback contract, VRAM & WebP budgets)
+# Full automated production gate (RIV size, 1:1 GameCore parity, emote playback, SM, 5 Metal round-trips, geometry/headroom & VRAM/WebP budgets)
 python3 .claude/scripts/verify_rive_assets.py
+
+# Live-Metal Wardrobe PartThumbs regeneration (for hybrid sub-rigs & composite powdered_wig)
+python3 Assets/RiveSrc/candidate/render_part_thumbs.py --items flip_flop_pinwheel,hypno_specs,powdered_wig
+
+# Quick cross-slot & dual-seat visual contact-sheet audit (~31 frames, ~12s)
+python3 .claude/scripts/render_rig_audit.py --mode quick --out-dir /tmp/rig_audit_quick
 ```

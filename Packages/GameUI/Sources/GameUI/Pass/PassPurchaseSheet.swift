@@ -252,6 +252,24 @@ public struct PassPurchaseSheet: View {
                   ? "Waiting for App Store pricing."
                   : "One-time non-consumable purchase that never expires."))
           )
+
+          if model.status.purchasesEnabled, entitlement.offerState.allowsPassPurchase,
+            passPrice == nil, !model.isLoadingProducts
+          {
+            Button {
+              Task { await model.loadStoreProducts() }
+            } label: {
+              Text("Retry App Store Price")
+                .font(theme.typography.caption.weight(.semibold))
+                .foregroundStyle(theme.palette.inkPrimary)
+                .underline()
+                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
+            }
+            .buttonStyle(.plain)
+            .disabled(isBusy)
+            .accessibilityIdentifier("passPurchase.retryProductsButton")
+            .accessibilityHint("Reload localized Election Pass pricing from the App Store.")
+          }
         }
       }
       .padding(10)
@@ -322,25 +340,21 @@ public struct PassPurchaseSheet: View {
         )
       }
 
-      if let termsURL = URL(string: "https://surrealdente.com/surrealpolitik/terms/"),
-        let privacyURL = URL(string: "https://surrealdente.com/surrealpolitik/privacy/")
-      {
-        HStack(spacing: 16) {
-          Link("Terms of Service", destination: termsURL)
-            .font(theme.typography.caption)
-            .foregroundStyle(theme.palette.inkSecondary)
-            .underline()
-            .frame(minHeight: theme.metrics.minTapTarget)
-            .accessibilityIdentifier("passPurchase.termsLink")
-          Link("Privacy Policy", destination: privacyURL)
-            .font(theme.typography.caption)
-            .foregroundStyle(theme.palette.inkSecondary)
-            .underline()
-            .frame(minHeight: theme.metrics.minTapTarget)
-            .accessibilityIdentifier("passPurchase.privacyLink")
-        }
-        .frame(maxWidth: .infinity, alignment: .center)
+      HStack(spacing: 16) {
+        Link("Terms of Service", destination: AccountSessionModel.termsOfServiceURL)
+          .font(theme.typography.caption)
+          .foregroundStyle(theme.palette.inkSecondary)
+          .underline()
+          .frame(minHeight: theme.metrics.minTapTarget)
+          .accessibilityIdentifier("passPurchase.termsLink")
+        Link("Privacy Policy", destination: AccountSessionModel.privacyPolicyURL)
+          .font(theme.typography.caption)
+          .foregroundStyle(theme.palette.inkSecondary)
+          .underline()
+          .frame(minHeight: theme.metrics.minTapTarget)
+          .accessibilityIdentifier("passPurchase.privacyLink")
       }
+      .frame(maxWidth: .infinity, alignment: .center)
     }
     .padding(.horizontal, 18)
     .padding(.top, 2)

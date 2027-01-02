@@ -161,4 +161,41 @@ struct AudioControllerTests {
     #expect(player.playedScaleDegrees.count == 1)
     #expect(player.playedStingers.count == 1)
   }
+
+  @Test(
+    "AudioController tracks interruptions and media-services resets safely without touching hardware when muted"
+  )
+  func audioControllerInterruptionAndResetLifecycle() throws {
+    let suiteName = "surrealpolitik.tests.audio.lifecycle.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let controller = AudioController(defaults: defaults)
+    controller.isMuted = true
+    controller.setMusic(.debateFloorBattle)
+    #expect(controller.activeMusicTrack == .debateFloorBattle)
+    #expect(controller.activeKey == .bDorian)
+    #expect(!controller.isInterrupted)
+
+    // Interruption begins: marks interrupted and keeps active track metadata intact
+    controller.handleAudioInterruption(began: true, shouldResume: false)
+    #expect(controller.isInterrupted)
+    #expect(controller.activeMusicTrack == .debateFloorBattle)
+
+    // Foreground while interrupted must not clear interruption flag prematurely
+    controller.handleAppForeground()
+    #expect(controller.isInterrupted)
+
+    // Interruption ends with shouldResume: clears interruption cleanly
+    controller.handleAudioInterruption(began: false, shouldResume: true)
+    #expect(!controller.isInterrupted)
+    #expect(controller.activeMusicTrack == .debateFloorBattle)
+
+    // Media services reset preserves track & key state without crashing
+    controller.handleAudioInterruption(began: true, shouldResume: false)
+    controller.handleMediaServicesReset()
+    #expect(!controller.isInterrupted)
+    #expect(controller.activeMusicTrack == .debateFloorBattle)
+    #expect(controller.activeKey == .bDorian)
+  }
 }

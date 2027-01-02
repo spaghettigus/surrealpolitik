@@ -375,5 +375,20 @@ struct HTTPModelsTests {
     } else {
       Issue.record("Expected invalidLook for unknown bodyBuild")
     }
+
+    // Build 5 none options on body (Open Collar), ears, and nose pass JoinQueueValidator cleanly.
+    var noneAccessoriesLook = CandidateLook.octopusDiva
+    noneAccessoriesLook.body = "none"
+    noneAccessoriesLook.ears = "none"
+    noneAccessoriesLook.nose = "none"
+    if case .valid(_, let validNoneLook, _, _) = JoinQueueValidator.validate(
+      JoinQueue(bases: fullBases, look: noneAccessoriesLook))
+    {
+      #expect(validNoneLook.body == "none")
+      #expect(validNoneLook.ears == "none")
+      #expect(validNoneLook.nose == "none")
+    } else {
+      Issue.record("Expected valid look with body/ears/nose == none")
+    }
   }
 }

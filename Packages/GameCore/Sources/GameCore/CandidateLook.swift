@@ -409,6 +409,9 @@ public struct CandidateLook: Equatable, Hashable, Codable, Sendable {
     let swatches = CandidateColorSwatch.curatedSwatches
     for slot: CandidatePartSlot in [.head, .nose] {
       let itemId = look.value(for: slot)
+      guard itemId != "none",
+        CosmeticCatalog.item(slot: slot, id: itemId)?.supportsCustomColor == true
+      else { continue }
       let key = ObjectMasteryEngine.wearableKey(slot: slot, itemId: itemId)
       let debates = mastery[key] ?? 0
       if ObjectMasteryEngine.isCustomInkUnlocked(debates: debates), !swatches.isEmpty {

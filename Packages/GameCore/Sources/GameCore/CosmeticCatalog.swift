@@ -178,7 +178,11 @@ public enum CosmeticCatalog {
       unlock: .baseFree
     ),
 
-    // MARK: 1b. Modular Animated Ears (7 Base Free Forever + Season 1 Level 6 Clockwork Antlers)
+    // MARK: 1b. Modular Animated Ears (None + 7 Base Free Forever + Season 1 Level 8 Clockwork Antlers)
+    CosmeticItem(
+      id: "none", slot: .ears, displayName: "No Ears", shortLabel: "None",
+      unlock: .baseFree, supportsCustomColor: false
+    ),
     CosmeticItem(
       id: "boar_ears", slot: .ears, displayName: "Boar Pointed Ears", shortLabel: "Boar",
       unlock: .baseFree
@@ -240,7 +244,11 @@ public enum CosmeticCatalog {
       unlock: .baseFree, supportsCustomColor: false
     ),
 
-    // MARK: 1d. Independent Noses, Trunks & Full Beak (7 Base Free + Season 1 Level 8 Gramophone)
+    // MARK: 1d. Independent Noses, Trunks & Full Beak (None + 7 Base Free + Season 1 Gramophone & Pinocchio)
+    CosmeticItem(
+      id: "none", slot: .nose, displayName: "No Nose", shortLabel: "None",
+      unlock: .baseFree, supportsCustomColor: false
+    ),
     CosmeticItem(
       id: "boar_snout", slot: .nose, displayName: "Boar Snout", shortLabel: "Boar",
       unlock: .baseFree
@@ -372,7 +380,11 @@ public enum CosmeticCatalog {
       unlock: .passPaidLevel(seasonId: pass1Id, level: 19)
     ),
 
-    // MARK: 4. Neck / Body (4 Base Free + 3 Season 1 Free-Track Neckwear)
+    // MARK: 4. Neck / Body (None Open Collar + 4 Base Free + 3 Season 1 Free-Track Neckwear)
+    CosmeticItem(
+      id: "none", slot: .body, displayName: "Open Collar", shortLabel: "None",
+      unlock: .baseFree, supportsCustomColor: false
+    ),
     CosmeticItem(
       id: "boar_ruff", slot: .body, displayName: "Boar Ruff & Bowtie", shortLabel: "Boar Ruff",
       unlock: .baseFree

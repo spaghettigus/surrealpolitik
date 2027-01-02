@@ -585,10 +585,11 @@ def _build_hybrid_chain_monocle(root, fvm_id, finst_id, vm_props, pose_vals, img
     """5. Hybrid 3/4 Gouache Antique Brass Monocle + Taut Articulated Vector Brass Chain & Pop Sparks."""
     ab, ab_id, sm_id, ctr = _make_component_artboard(root, "ChainMonocleProto", 240, 240, 3170, 320, fvm_id, finst_id, ids)
 
-    # Vector Animated Brass Link Chain anchored cleanly from lapel pin (-48, +52) up to monocle lug!
-    chain_piv = ET.SubElement(ctr, "Node", {"x": "-48.0", "y": "52.0", "rotation": "-0.10", "scaleX": "1.0", "scaleY": "1.0", "name": "HMonoChain", "id": ids.next()})
+    # Vector Animated Brass Link Chain draping cleanly down the OUTER near cheek/temple (+X,
+    # away from nose & mouth in both seats!) from the bottom-right brass lug (+26, +20) to lapel pin (+62, +82)!
+    chain_piv = ET.SubElement(ctr, "Node", {"x": "62.0", "y": "82.0", "rotation": "0.06", "scaleX": "1.0", "scaleY": "1.0", "name": "HMonoChain", "id": ids.next()})
     ch_id = chain_piv.get("id")
-    chain_pts = [(0, 0), (14, 14), (34, 16), (54, 6), (68, -14), (76, -34)]
+    chain_pts = [(0, 0), (-6, 12), (-20, 12), (-32, -4), (-36, -34), (-36, -64)]
     make_poly_shape(chain_piv, "HChRim", chain_pts, ids, closed=False, stroke=PAPER_RIM, stroke_w=6.2)
     make_poly_shape(chain_piv, "HChInk", chain_pts, ids, closed=False, stroke=INK, stroke_w=4.4)
     make_poly_shape(chain_piv, "HChBrass", chain_pts, ids, closed=False, stroke=BRASS, stroke_w=2.4)
@@ -656,12 +657,13 @@ def _build_hybrid_hypno_specs(root, fvm_id, finst_id, vm_props, pose_vals, img_i
     #   Far-left lens center: (-54, +6), width=56, height=62 (3/4 foreshortened oval!)
     #   Near-right lens center: (+32, +24), width=64, height=66 (fuller 3/4 oval!)
     spiral_ids: list[str] = []
-    spts = _spiral_points(turns=3.2, max_r=29.0, steps=34)
-    for side_tag, sx, sy, lw, lh, rot_tilt in (("L", -53.0, 5.0, 52.0, 58.0, -0.14), ("R", 32.0, 24.0, 62.0, 64.0, -0.06)):
+    spts = _spiral_points(turns=2.8, max_r=29.0, steps=56)
+    for side_tag, sx, sy, lw, lh, rot_tilt in (("L", -61.0, -4.0, 56.0, 60.0, -0.14), ("R", 34.0, 14.0, 64.0, 66.0, -0.06)):
         eye_nd = ET.SubElement(ctr, "Node", {"x": f"{sx:.1f}", "y": f"{sy:.1f}", "rotation": f"{rot_tilt:.2f}", "name": f"HHypnoEye_{side_tag}", "id": ids.next()})
         mask_id = ids.next()
         sp_nd = ET.SubElement(eye_nd, "Node", {"rotation": "0.0", "scaleX": f"{lw / 62.0:.3f}", "scaleY": f"{lh / 62.0:.3f}", "name": f"HHypnoSpiral_{side_tag}", "id": ids.next()})
-        make_poly_shape(sp_nd, f"HSpInk_{side_tag}", spts, ids, closed=False, stroke=INK, stroke_w=3.2, clip_source_id=mask_id)
+        # Crisp high-contrast bold deep-black hypnotic spiral centered cleanly in each lens!
+        make_poly_shape(sp_nd, f"HSpInk_{side_tag}", spts, ids, closed=False, stroke="FF14100C", stroke_w=4.4, clip_source_id=mask_id)
         spiral_ids.append(sp_nd.get("id"))  # type: ignore[arg-type]
         msh = ET.SubElement(eye_nd, "Shape", {"name": f"HSpClip_{side_tag}", "id": mask_id})
         ET.SubElement(msh, "Ellipse", {"width": f"{lw:.1f}", "height": f"{lh:.1f}", "originX": "0.5", "originY": "0.5", "name": "P", "id": ids.next()})

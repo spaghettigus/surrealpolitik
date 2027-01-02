@@ -112,7 +112,7 @@ public struct BroadsheetLaunchSplashView: View {
           }
           .padding(.horizontal, isRegular ? 32 : 8)
 
-          Text("\u{201C}All the unhinged platforms fit to print.\u{201D}")
+          Text("\u{201C}We fight for truth, honor, and nonsense.\u{201D}")
             .font(.system(isRegular ? .title3 : .subheadline, design: .serif, weight: .medium))
             .italic()
             .foregroundStyle(theme.palette.inkSecondary)

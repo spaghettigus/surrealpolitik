@@ -832,6 +832,7 @@ public struct CustomizerView: View {
         }
         .padding(.vertical, 2)
       }
+      .id(selectedSlot)
     }
     .frame(height: trayHeight)
     .scrollIndicators(.visible)
@@ -841,16 +842,7 @@ public struct CustomizerView: View {
   private func itemTile(item: CosmeticItem, isSelected: Bool, isCompactSE: Bool) -> some View {
     let isOwned = PassProgressEngine.isOwned(
       unlock: item.unlock, entitlements: model.passEntitlements)
-    let badgeText: String? =
-      if item.unlock.isFreeBase || isOwned {
-        nil
-      } else if item.unlock.isInstantPackage {
-        "INSTANT"
-      } else if let level = item.unlock.level {
-        item.unlock.kind == CosmeticUnlock.Kind.passFreeLevel ? "FREE \(level)" : "STG \(level)"
-      } else {
-        "PASS"
-      }
+    let badgeText = Self.unlockBadgeText(for: item.unlock, isOwned: isOwned)
 
     let thumbSize: CGFloat = isCompactSE ? 34 : 40
     let tileHeight: CGFloat = isCompactSE ? 62 : 70
@@ -957,6 +949,7 @@ public struct CustomizerView: View {
         }
 
         Button {
+          model.flushPendingWardrobeEdits()
           isShowingColorMixer = false
         } label: {
           Text("DONE")
@@ -998,7 +991,8 @@ public struct CustomizerView: View {
             liveRGB: liveBaseRGB,
             diameter: wheelSize,
             slotName: selectedSlot.displayName,
-            onChanged: { applyMixerColor() }
+            onChanged: { applyMixerColor(commit: false) },
+            onEditingEnded: { applyMixerColor(commit: true) }
           )
           Text("BASE HUE")
             .font(theme.typography.jewelBadge)
@@ -1023,11 +1017,16 @@ public struct CustomizerView: View {
                 get: { mixerLightness },
                 set: { newValue in
                   mixerLightness = newValue
-                  applyMixerColor()
+                  applyMixerColor(commit: false)
                 }
               ),
               in: 28...76,
-              step: 1
+              step: 1,
+              onEditingChanged: { editing in
+                if !editing {
+                  applyMixerColor(commit: true)
+                }
+              }
             )
             .tint(theme.palette.color(forRGB: liveBaseRGB))
             .accessibilityIdentifier("customizer.mixer.toneSlider")
@@ -1046,9 +1045,9 @@ public struct CustomizerView: View {
               Button {
                 mixerShadingAuto.toggle()
                 if mixerShadingAuto {
-                  model.selectSlotShadingColor(nil, for: selectedSlot)
+                  model.selectSlotShadingColor(nil, for: selectedSlot, commit: true)
                 } else {
-                  applyShadingColor()
+                  applyShadingColor(commit: true)
                 }
               } label: {
                 Text(mixerShadingAuto ? "AUTO: ON" : "CUSTOM")
@@ -1083,11 +1082,16 @@ public struct CustomizerView: View {
                 set: { newValue in
                   mixerShadingHue = newValue
                   mixerShadingAuto = false
-                  applyShadingColor()
+                  applyShadingColor(commit: false)
                 }
               ),
               in: 0...359,
-              step: 1
+              step: 1,
+              onEditingChanged: { editing in
+                if !editing {
+                  applyShadingColor(commit: true)
+                }
+              }
             )
             .tint(theme.palette.color(forRGB: liveShadeRGB))
             .accessibilityIdentifier("customizer.mixer.shadingSlider")
@@ -1234,7 +1238,7 @@ public struct CustomizerView: View {
             if isShowingColorMixer {
               syncMixerFromSelectedSlot()
               if activePrimary == nil {
-                applyMixerColor()
+                applyMixerColor(commit: true)
               }
             }
           } label: {
@@ -1374,18 +1378,9 @@ public struct CustomizerView: View {
   }
 
   private func emoteTile(emote: EmoteItem, isSelected: Bool) -> some View {
-    let badgeText: String? =
-      if emote.unlock.isFreeBase {
-        nil
-      } else if emote.unlock.isInstantPackage {
-        "INSTANT"
-      } else if emote.unlock.isCapstone {
-        "LV 11 ★"
-      } else if let level = emote.unlock.level {
-        "LV \(level)"
-      } else {
-        "PASS"
-      }
+    let isOwned = PassProgressEngine.isOwned(
+      unlock: emote.unlock, entitlements: model.passEntitlements)
+    let badgeText = Self.unlockBadgeText(for: emote.unlock, isOwned: isOwned)
 
     return Button {
       model.selectEmote(emote.id, for: emote.slot)
@@ -1418,7 +1413,9 @@ public struct CustomizerView: View {
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("customizer.emote.\(emote.slot.rawValue).\(emote.id)")
-    .accessibilityLabel("\(emote.displayName), \(emoteAccessibilitySuffix(for: emote.unlock))")
+    .accessibilityLabel(
+      "\(emote.displayName), \(Self.unlockAccessibilitySuffix(for: emote.unlock, isOwned: isOwned))"
+    )
     .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 
@@ -1636,16 +1633,7 @@ public struct CustomizerView: View {
           let isExactMatch = activeStage == preset.look
           let isOwned = PassProgressEngine.isOwned(
             unlock: preset.unlock, entitlements: model.passEntitlements)
-          let badgeText: String? =
-            if preset.unlock.isFreeBase || isOwned {
-              nil
-            } else if preset.unlock.isCapstone {
-              "STG 20 ★"
-            } else if let level = preset.unlock.level {
-              "STG \(level)"
-            } else {
-              "PASS"
-            }
+          let badgeText = Self.unlockBadgeText(for: preset.unlock, isOwned: isOwned)
 
           Button {
             previewLockedSignStyleId = nil
@@ -1919,6 +1907,7 @@ public struct CustomizerView: View {
         Spacer(minLength: 4)
 
         Button {
+          model.flushPendingWardrobeEdits()
           isShowingCurtainMixer = false
         } label: {
           BroadsheetButtonLabel("Done", role: .primary, expandsHorizontally: false)
@@ -1944,11 +1933,16 @@ public struct CustomizerView: View {
             get: { curtainHue },
             set: { newValue in
               curtainHue = newValue
-              applyCurtainMixerColor()
+              applyCurtainMixerColor(commit: false)
             }
           ),
           in: 0...359,
-          step: 1
+          step: 1,
+          onEditingChanged: { editing in
+            if !editing {
+              applyCurtainMixerColor(commit: true)
+            }
+          }
         )
         .tint(theme.palette.color(forRGB: liveRGB))
         .accessibilityIdentifier("customizer.stage.curtainMixer.hueSlider")
@@ -1968,11 +1962,16 @@ public struct CustomizerView: View {
               get: { clampedTone },
               set: { newValue in
                 curtainLightness = newValue
-                applyCurtainMixerColor()
+                applyCurtainMixerColor(commit: false)
               }
             ),
             in: toneRange,
-            step: 1
+            step: 1,
+            onEditingChanged: { editing in
+              if !editing {
+                applyCurtainMixerColor(commit: true)
+              }
+            }
           )
           .tint(theme.palette.hudEspresso)
           .accessibilityIdentifier("customizer.stage.curtainMixer.toneSlider")
@@ -1991,11 +1990,16 @@ public struct CustomizerView: View {
               get: { curtainSaturation },
               set: { newValue in
                 curtainSaturation = newValue
-                applyCurtainMixerColor()
+                applyCurtainMixerColor(commit: false)
               }
             ),
             in: 10...88,
-            step: 1
+            step: 1,
+            onEditingChanged: { editing in
+              if !editing {
+                applyCurtainMixerColor(commit: true)
+              }
+            }
           )
           .tint(theme.palette.color(forRGB: liveRGB))
           .accessibilityIdentifier("customizer.stage.curtainMixer.vividSlider")
@@ -2026,7 +2030,7 @@ public struct CustomizerView: View {
     return Button {
       curtainBandIsLight = isLightBand
       curtainLightness = isLightBand ? 74 : 20
-      applyCurtainMixerColor()
+      applyCurtainMixerColor(commit: true)
     } label: {
       Text(title.uppercased())
         .font(theme.typography.jewelBadge)
@@ -2069,22 +2073,8 @@ public struct CustomizerView: View {
           let isSelected = activeId == style.id
           let isOwned = PassProgressEngine.isOwned(
             unlock: style.unlock, entitlements: model.passEntitlements)
-          let badgeText: String? =
-            if style.unlock.isFreeBase || isOwned {
-              nil
-            } else if let level = style.unlock.level {
-              "LV \(level)"
-            } else {
-              "PASS"
-            }
-          let unlockSpoken: String =
-            if style.unlock.isFreeBase || isOwned {
-              "Unlocked"
-            } else if let level = style.unlock.level {
-              "Pass 1, Level \(level), preview only"
-            } else {
-              "Pass 1 unlock, preview only"
-            }
+          let badgeText = Self.unlockBadgeText(for: style.unlock, isOwned: isOwned)
+          let unlockSpoken = Self.unlockAccessibilitySuffix(for: style.unlock, isOwned: isOwned)
 
           Button {
             selectSignStyle(style)
@@ -2144,26 +2134,8 @@ public struct CustomizerView: View {
           let isSelected = activeId == opt.id
           let isOwned = PassProgressEngine.isOwned(
             unlock: opt.unlock, entitlements: model.passEntitlements)
-          let badgeText: String? =
-            if opt.unlock.isFreeBase || isOwned {
-              nil
-            } else if opt.unlock.isCapstone {
-              "LV 11 ★"
-            } else if let level = opt.unlock.level {
-              "LV \(level)"
-            } else {
-              "PASS"
-            }
-          let unlockSpoken: String =
-            if opt.unlock.isFreeBase || isOwned {
-              "Unlocked"
-            } else if opt.unlock.isCapstone {
-              "Pass 1 Capstone, Level 11, preview only"
-            } else if let level = opt.unlock.level {
-              "Pass 1, Level \(level), preview only"
-            } else {
-              "Pass 1 Instant Package, preview only"
-            }
+          let badgeText = Self.unlockBadgeText(for: opt.unlock, isOwned: isOwned)
+          let unlockSpoken = Self.unlockAccessibilitySuffix(for: opt.unlock, isOwned: isOwned)
 
           Button {
             model.selectStagePart(opt.id, for: slot)
@@ -2242,27 +2214,36 @@ public struct CustomizerView: View {
     }
   }
 
-  private func applyMixerColor() {
+  private func applyMixerColor(commit: Bool) {
     let rgb = TintGamut.clampedWheelRGB(
       angleDegrees: Int(mixerHue.rounded()),
       radiusPercent: Int(mixerWheelRadius.rounded()),
       tonePercent: Int(mixerLightness.rounded())
     )
-    model.selectSlotColor(rgb, for: selectedSlot)
+    let shadeRGB: Int? =
+      if mixerShadingAuto {
+        nil
+      } else {
+        TintGamut.clampedRGB(
+          hueDegrees: Int(mixerShadingHue.rounded()),
+          saturationPercent: 72,
+          lightnessPercent: 40
+        )
+      }
+    model.updateSlotInk(primaryRGB: rgb, shadingRGB: shadeRGB, for: selectedSlot, commit: commit)
     if mixerShadingAuto {
-      model.selectSlotShadingColor(nil, for: selectedSlot)
       mixerShadingHue = Double(
         TintGamut.hsl(of: TintGamut.harmonizedShadingRGB(forBaseRGB: rgb)).hue)
     }
   }
 
-  private func applyShadingColor() {
+  private func applyShadingColor(commit: Bool) {
     let shadeRGB = TintGamut.clampedRGB(
       hueDegrees: Int(mixerShadingHue.rounded()),
       saturationPercent: 72,
       lightnessPercent: 40
     )
-    model.selectSlotShadingColor(shadeRGB, for: selectedSlot)
+    model.selectSlotShadingColor(shadeRGB, for: selectedSlot, commit: commit)
   }
 
   private func syncCurtainMixerFromStage() {
@@ -2278,7 +2259,7 @@ public struct CustomizerView: View {
       : Double(max(12, min(28, hsl.lightness)))
   }
 
-  private func applyCurtainMixerColor() {
+  private func applyCurtainMixerColor(commit: Bool) {
     let toneRange: ClosedRange<Double> = curtainBandIsLight ? 64...84 : 12...28
     let clampedTone = min(toneRange.upperBound, max(toneRange.lowerBound, curtainLightness))
     let rgb = TintGamut.clampedCurtainRGB(
@@ -2286,10 +2267,10 @@ public struct CustomizerView: View {
       saturationPercent: Int(curtainSaturation.rounded()),
       lightnessPercent: Int(clampedTone.rounded())
     )
-    selectCurtainColor(rgb)
+    selectCurtainColor(rgb, commit: commit)
   }
 
-  private func selectCurtainColor(_ rgb: Int?) {
+  private func selectCurtainColor(_ rgb: Int?, commit: Bool = true) {
     let resolution = StageWardrobePersistenceGuard.stageLookForCurtainChange(
       activeStage: model.activeWardrobeStageLook,
       savedStage: model.playerStageLook,
@@ -2306,7 +2287,8 @@ public struct CustomizerView: View {
         shortLabel: "Curtain",
         look: resolution.stageLookForPreset,
         unlock: .baseFree
-      )
+      ),
+      commit: commit
     )
   }
 
@@ -2363,21 +2345,49 @@ public struct CustomizerView: View {
     return parts.joined(separator: ", ")
   }
 
-  private func accessibilityLabel(for item: CosmeticItem) -> String {
-    "\(item.displayName), \(emoteAccessibilitySuffix(for: item.unlock))"
+  /// Canonical short Gazette stamp text for locked Wardrobe items, emotes, and stage parts.
+  /// Returns `nil` for Free Base or already-owned unlocks so unlocked Pass rewards show no lock badge.
+  static func unlockBadgeText(for unlock: CosmeticUnlock, isOwned: Bool) -> String? {
+    if unlock.isFreeBase || isOwned {
+      return nil
+    }
+    if unlock.isInstantPackage {
+      return "INSTANT"
+    }
+    if unlock.isCapstone {
+      return "STG \(PassCatalog.season1.maxLevel) ★"
+    }
+    if let stage = unlock.level {
+      return unlock.kind == CosmeticUnlock.Kind.passFreeLevel ? "FREE \(stage)" : "STG \(stage)"
+    }
+    return "PASS"
   }
 
-  private func emoteAccessibilitySuffix(for unlock: CosmeticUnlock) -> String {
+  static func unlockAccessibilitySuffix(for unlock: CosmeticUnlock, isOwned: Bool) -> String {
     if unlock.isFreeBase {
       return "free base item"
+    }
+    if isOwned {
+      return "unlocked"
     }
     if unlock.isInstantPackage {
       return "Season 1 Instant Opening Night unlock preview"
     }
-    if let level = unlock.level {
-      return "Season 1 Level \(level) unlock preview"
+    if unlock.isCapstone {
+      return "Season 1 Capstone, Stage \(PassCatalog.season1.maxLevel), preview only"
+    }
+    if let stage = unlock.level {
+      let track = unlock.kind == CosmeticUnlock.Kind.passFreeLevel ? "Free track" : "Election Pass"
+      return "Season 1 \(track), Stage \(stage), preview only"
     }
     return "Season Pass unlock preview"
+  }
+
+  private func accessibilityLabel(for item: CosmeticItem) -> String {
+    let isOwned = PassProgressEngine.isOwned(
+      unlock: item.unlock, entitlements: model.passEntitlements)
+    return
+      "\(item.displayName), \(Self.unlockAccessibilitySuffix(for: item.unlock, isOwned: isOwned))"
   }
 
   #if DEBUG

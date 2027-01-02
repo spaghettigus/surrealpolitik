@@ -177,16 +177,18 @@ public enum StageArtAsset: String, CaseIterable, Sendable {
   }
 }
 
-/// Native SwiftUI stage lighting & ambient ornament effects rendered on a 30 Hz Canvas.
+/// Native SwiftUI stage lighting & ambient ornament effects rendered on a 15 Hz periodic Canvas.
 /// Enhances Standard Broadsheet (bobbing cutout moon/stars & brass starlight), Parlor Emerald
 /// Speakeasy (flickering brass-caged gaslight sconces & filament twinkle), and Midnight Grand
-/// Opera (chasing 1920s marquee bulbs & chandelier crystal glints). Halts automatically under
+/// Opera (chasing 1920s marquee bulbs & chandelier crystal glints), with optional reactive
+/// podium apron accents on `convictionClash` and `pollSweep`. Halts automatically under
 /// `accessibilityReduceMotion`, backgrounded `scenePhase`, or covered overlays (`isActive == false`).
 public struct StageEffectsView: View {
   public let lightingId: String
   public let spotlightSide: TheaterStageBackdrop.SpotlightSide
   public let isDarkBackdrop: Bool
   public let isActive: Bool
+  public let reactionAccent: StageGagKind?
 
   @Environment(\.surrealpolitikTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -196,12 +198,14 @@ public struct StageEffectsView: View {
     lightingId: String,
     spotlightSide: TheaterStageBackdrop.SpotlightSide,
     isDarkBackdrop: Bool,
-    isActive: Bool = true
+    isActive: Bool = true,
+    reactionAccent: StageGagKind? = nil
   ) {
     self.lightingId = lightingId
     self.spotlightSide = spotlightSide
     self.isDarkBackdrop = isDarkBackdrop
     self.isActive = isActive
+    self.reactionAccent = reactionAccent
   }
 
   private var isFootlights: Bool {
@@ -423,7 +427,14 @@ public struct StageEffectsView: View {
       }
     }
 
-    // 3. Semantic reveal / solo spotlight cone
+    // 3. Optional reactive podium apron flash & paper-mote swell for Conviction Clash / Poll Sweep
+    if let reactionAccent,
+      reactionAccent == .convictionClash || reactionAccent == .pollSweep
+    {
+      drawReactiveApronAccent(reactionAccent, in: &ctx, size: size, phase: phase)
+    }
+
+    // 4. Semantic reveal / solo spotlight cone
     switch spotlightSide {
     case .balanced:
       if !isFootlights && !isGaslight {
@@ -740,6 +751,64 @@ public struct StageEffectsView: View {
         radius: CGFloat(4.2 + 1.8 * shimmer),
         color: theme.palette.vellumElevated.opacity(shimmer * 0.92),
         strokeColor: theme.palette.footlightMoteGold.opacity(shimmer * 0.65)
+      )
+    }
+  }
+
+  private func drawReactiveApronAccent(
+    _ kind: StageGagKind,
+    in ctx: inout GraphicsContext,
+    size: CGSize,
+    phase: Double
+  ) {
+    let pulse = phase == 0 ? 0.85 : (0.72 + 0.28 * (0.5 + 0.5 * sin(phase * 5.2)))
+    let isSweep = kind == .pollSweep
+    let glowColor =
+      isSweep
+      ? theme.palette.footlightMoteGold
+      : (isDarkBackdrop ? theme.palette.brassGoldBright : theme.palette.youGold)
+
+    // Twin warm reactive podium apron halos behind left & right debate lecterns
+    for xFrac in [CGFloat(0.22), CGFloat(0.78)] {
+      let center = CGPoint(x: size.width * xFrac, y: size.height * 0.82)
+      let radius = max(56, size.width * (isSweep ? 0.26 : 0.20)) * CGFloat(pulse)
+      ctx.fill(
+        Path(
+          ellipseIn: CGRect(
+            x: center.x - radius, y: center.y - radius * 0.72,
+            width: radius * 2, height: radius * 1.44)
+        ),
+        with: .radialGradient(
+          Gradient(colors: [
+            glowColor.opacity((isDarkBackdrop ? 0.34 : 0.24) * pulse),
+            theme.palette.footlightBeamGold.opacity((isDarkBackdrop ? 0.14 : 0.09) * pulse),
+            Color.clear,
+          ]),
+          center: center,
+          startRadius: 4,
+          endRadius: radius
+        )
+      )
+    }
+
+    // Subtle rising archival paper-spark flecks along the lower apron
+    let speckCount = isSweep ? 10 : 6
+    for idx in 0..<speckCount {
+      let seed = Double(idx) * 1.913
+      let baseX =
+        (idx.isMultiple(of: 2) ? 0.18 : 0.74) + (seed.truncatingRemainder(dividingBy: 0.12))
+      let driftX = phase == 0 ? 0.0 : sin(phase * 2.4 + seed * 5.0) * 8.0
+      let rise =
+        phase == 0
+        ? 0.05 * Double(idx % 3) : (phase * 0.12 + seed).truncatingRemainder(dividingBy: 0.18)
+      let pt = CGPoint(x: size.width * baseX + driftX, y: size.height * (0.86 - rise))
+      let speck = CGRect(x: pt.x - 2.6, y: pt.y - 1.8, width: 5.2, height: 3.6)
+      ctx.fill(
+        Path(speck),
+        with: .color(
+          (idx.isMultiple(of: 3) ? glowColor : theme.palette.vellumElevated)
+            .opacity(0.68 * pulse)
+        )
       )
     }
   }
@@ -1965,6 +2034,19 @@ nonisolated struct ComicStarburstShape: Shape {
   }
 }
 
+/// Deterministic podium paper-flutter and ink-puff burst profile for a `StageGagKind`.
+public nonisolated struct StagePodiumAccentSpec: Equatable, Hashable, Sendable {
+  public let paperFlutterCount: Int
+  public let inkPuffCount: Int
+  public let hasPodiumReactiveBurst: Bool
+
+  public init(paperFlutterCount: Int, inkPuffCount: Int) {
+    self.paperFlutterCount = paperFlutterCount
+    self.inkPuffCount = inkPuffCount
+    self.hasPodiumReactiveBurst = paperFlutterCount > 0 || inkPuffCount > 0
+  }
+}
+
 /// High-drama 1920s broadsheet theatrical stage gags triggered during debate moments
 /// (Conviction Clash, 100% Poll Sweep, Flip-Flop, Authentic Mirror) or auditioned on the Wardrobe Stage tab.
 public nonisolated enum StageGagKind: String, CaseIterable, Equatable, Hashable, Sendable {
@@ -1979,6 +2061,18 @@ public nonisolated enum StageGagKind: String, CaseIterable, Equatable, Hashable,
     case .pollSweep: "Extra! Sweep"
     case .flipFlop: "Tomato Splat"
     case .authenticMirror: "Mirror Glint"
+    }
+  }
+
+  /// Reactive podium paper-flutter & printing-press ink-puff accent counts for this gag.
+  public var podiumAccentSpec: StagePodiumAccentSpec {
+    switch self {
+    case .convictionClash:
+      StagePodiumAccentSpec(paperFlutterCount: 6, inkPuffCount: 5)
+    case .pollSweep:
+      StagePodiumAccentSpec(paperFlutterCount: 8, inkPuffCount: 6)
+    case .flipFlop, .authenticMirror:
+      StagePodiumAccentSpec(paperFlutterCount: 0, inkPuffCount: 0)
     }
   }
 
@@ -2177,6 +2271,16 @@ public struct StageGagOverlayView: View {
           to: CGPoint(x: impactX + cos(a) * (r * 1.18), y: impactY + sin(a) * (r * 1.18)))
         ctx.stroke(tick, with: .color(hatchColor), lineWidth: isDarkBackdrop ? 2.0 : 1.5)
       }
+
+      // Reactive podium paper-flutter sheets & dip-pen woodcut ink-puff bursts off both lecterns
+      let podiumT = min(1.0, max(0.0, (p - 0.18) / 0.72))
+      drawPodiumPaperFlutterAndInkPuffs(
+        spec: StageGagKind.convictionClash.podiumAccentSpec,
+        progress: podiumT,
+        isSweep: false,
+        in: &ctx,
+        size: size
+      )
     }
 
     ctx.drawLayer { layer in
@@ -2229,6 +2333,15 @@ public struct StageGagOverlayView: View {
     in ctx: inout GraphicsContext,
     size: CGSize
   ) {
+    // Reactive twin-podium speech-script flutter fountains & printing-press halftone ink puffs
+    drawPodiumPaperFlutterAndInkPuffs(
+      spec: StageGagKind.pollSweep.podiumAccentSpec,
+      progress: p,
+      isSweep: true,
+      in: &ctx,
+      size: size
+    )
+
     for idx in 0..<14 {
       let seed = Double(idx) * 1.73205
       let startX = size.width * (0.14 + (seed.truncatingRemainder(dividingBy: 1.0)) * 0.72)
@@ -2420,6 +2533,138 @@ public struct StageGagOverlayView: View {
           Path(CGRect(x: -10.5, y: 4.2, width: 12, height: 1.4)),
           with: .color(theme.palette.inkMuted)
         )
+      }
+    }
+  }
+
+  /// Draws tactile 1920s broadsheet podium paper-flutter speech sheets and woodcut ink-puff clouds
+  /// erupting off the left & right debate lecterns on Conviction Clash and Poll Sweep Win.
+  private func drawPodiumPaperFlutterAndInkPuffs(
+    spec: StagePodiumAccentSpec,
+    progress p: Double,
+    isSweep: Bool,
+    in ctx: inout GraphicsContext,
+    size: CGSize
+  ) {
+    guard spec.hasPodiumReactiveBurst, p > 0 else { return }
+
+    // 1. Crosshatched Option A printing-press ink-puff clouds & dip-pen splatter drops
+    for idx in 0..<spec.inkPuffCount {
+      let isLeft = idx.isMultiple(of: 2)
+      let baseX = size.width * (isLeft ? 0.20 : 0.78)
+      let baseY = size.height * (isSweep ? 0.82 : 0.76)
+      let spread = CGFloat(idx - spec.inkPuffCount / 2) * 14.0
+      let rise = CGFloat(p) * (isSweep ? 62.0 : 48.0) + CGFloat(idx % 3) * 10.0
+      let driftX = spread * CGFloat(0.45 + 0.85 * p)
+      let cx = baseX + driftX
+      let cy = baseY - rise
+      let puffScale = CGFloat(0.45 + 0.72 * sin(min(1.0, p) * .pi * 0.78))
+      let puffAlpha = max(0.0, 1.0 - max(0.0, (p - 0.58) / 0.42)) * 0.90
+
+      ctx.drawLayer { layer in
+        layer.opacity = puffAlpha
+        layer.translateBy(x: cx, y: cy)
+        layer.scaleBy(x: puffScale, y: puffScale)
+
+        let mainRim = CGRect(x: -16, y: -11, width: 32, height: 22)
+        let sideRim = CGRect(x: 4, y: -15, width: 20, height: 18)
+        layer.fill(Path(ellipseIn: mainRim), with: .color(theme.palette.vellumElevated))
+        layer.fill(Path(ellipseIn: sideRim), with: .color(theme.palette.vellumElevated))
+
+        let cloudFill =
+          isDarkBackdrop
+          ? theme.palette.hudEspresso.opacity(0.92)
+          : theme.palette.inkPrimary.opacity(0.84)
+        let mainBody = CGRect(x: -13, y: -8.5, width: 26, height: 17)
+        let sideBody = CGRect(x: 6.5, y: -12, width: 15, height: 13.5)
+        layer.fill(Path(ellipseIn: mainBody), with: .color(cloudFill))
+        layer.fill(Path(ellipseIn: sideBody), with: .color(cloudFill))
+
+        // Copperplate woodcut highlight hatch lines + brass press spark inside the ink cloud
+        var hatch = Path()
+        hatch.move(to: CGPoint(x: -7, y: 2))
+        hatch.addLine(to: CGPoint(x: 5, y: -4))
+        hatch.move(to: CGPoint(x: -4, y: 5))
+        hatch.addLine(to: CGPoint(x: 8, y: -1))
+        layer.stroke(
+          hatch,
+          with: .color(
+            isSweep
+              ? theme.palette.brassGoldBright.opacity(0.90)
+              : theme.palette.vellumElevated.opacity(0.75)
+          ),
+          lineWidth: 1.3
+        )
+
+        // Two tiny dip-pen ink splatter droplets flicking off the puff edge
+        for drop in [CGPoint(x: -18, y: -11), CGPoint(x: 20, y: -6)] {
+          layer.fill(
+            Path(ellipseIn: CGRect(x: drop.x - 2.6, y: drop.y - 2.6, width: 5.2, height: 5.2)),
+            with: .color(theme.palette.vellumElevated)
+          )
+          layer.fill(
+            Path(ellipseIn: CGRect(x: drop.x - 1.7, y: drop.y - 1.7, width: 3.4, height: 3.4)),
+            with: .color(isSweep ? theme.palette.brassGoldBright : theme.palette.inkPrimary)
+          )
+        }
+      }
+    }
+
+    // 2. Reactive podium paper-flutter speech sheets launching off both lecterns!
+    for idx in 0..<spec.paperFlutterCount {
+      let isLeft = idx.isMultiple(of: 2)
+      let lane = idx / 2
+      let anchorX = size.width * (isLeft ? 0.21 : 0.79)
+      let anchorY = size.height * 0.80
+      let dir: CGFloat = isLeft ? -1.0 : 1.0
+      let arcH: CGFloat = (isSweep ? 104.0 : 76.0) + CGFloat(lane) * 14.0
+      let launchX =
+        dir * CGFloat(18 + lane * 14) * CGFloat(p)
+        + CGFloat(sin(p * 9.0 + Double(idx) * 1.35)) * 13.0
+      let launchY = -CGFloat(sin(min(1.0, p) * .pi * 0.82)) * arcH + CGFloat(p * p) * 26.0
+      let flutterRot =
+        Double(dir) * (0.28 + Double(lane) * 0.14)
+        + sin(p * 11.5 + Double(idx) * 1.7) * 0.36
+      let curlScaleY = CGFloat(0.76 + 0.24 * abs(cos(p * 8.5 + Double(idx))))
+
+      ctx.drawLayer { layer in
+        layer.translateBy(x: anchorX + launchX, y: anchorY + launchY)
+        layer.rotate(by: .radians(flutterRot))
+        layer.scaleBy(x: 1.0, y: curlScaleY)
+
+        // Dog-eared 1920s podium speech note with Option A 2px paper rim
+        var rim = Path()
+        rim.move(to: CGPoint(x: -11, y: -13))
+        rim.addLine(to: CGPoint(x: 6, y: -13))
+        rim.addLine(to: CGPoint(x: 11, y: -8))
+        rim.addLine(to: CGPoint(x: 11, y: 13))
+        rim.addLine(to: CGPoint(x: -11, y: 13))
+        rim.closeSubpath()
+        layer.fill(rim, with: .color(theme.palette.vellumElevated))
+        layer.stroke(rim, with: .color(theme.palette.inkPrimary), lineWidth: 1.4)
+
+        var page = Path()
+        page.move(to: CGPoint(x: -8.8, y: -10.8))
+        page.addLine(to: CGPoint(x: 4.8, y: -10.8))
+        page.addLine(to: CGPoint(x: 8.8, y: -6.8))
+        page.addLine(to: CGPoint(x: 8.8, y: 10.8))
+        page.addLine(to: CGPoint(x: -8.8, y: 10.8))
+        page.closeSubpath()
+        layer.fill(page, with: .color(theme.palette.vellumSheet))
+        layer.stroke(page, with: .color(theme.palette.inkPrimary), lineWidth: 1.2)
+
+        // Crisp ruled ink speech lines + crimson emphasis bar
+        layer.fill(
+          Path(CGRect(x: -6.2, y: -7.2, width: 9.5, height: 2.2)),
+          with: .color(isSweep ? theme.palette.youGoldDeep : theme.palette.loseCrimson)
+        )
+        for lineIdx in 0..<3 {
+          let ly = -2.2 + CGFloat(lineIdx) * 3.8
+          layer.fill(
+            Path(CGRect(x: -6.2, y: ly, width: lineIdx == 2 ? 8.2 : 12.2, height: 1.3)),
+            with: .color(theme.palette.inkSecondary)
+          )
+        }
       }
     }
   }

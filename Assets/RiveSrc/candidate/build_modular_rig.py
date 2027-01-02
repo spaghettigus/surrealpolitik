@@ -49,6 +49,10 @@ import compile_v12_wave2_promotion as v12promo
 import compile_v12_body_builds as v12builds
 import compile_v12_living_boss_wearables as v12bossw
 import compile_v13_splitpin_limbs as v13limbs
+import compile_v14_living_wearables as v14wear
+import compile_v14_torso_pins as v14torso
+import compile_v14_boss_gags as v14bossgags
+import compile_v14_season2_preview as v14s2prev
 
 RIG_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = RIG_DIR / "rig_manifest.json"
@@ -158,6 +162,10 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
     cand_vm_strip = find_by_name(root, "ViewModel", "CandidateVM")
     cand_inst_strip = cand_vm_strip.find("ViewModelInstance")
     assert cand_inst_strip is not None
+    v14s2prev.strip_v14_season2_preview(root, candidate_ab, find_by_name, find_parent)
+    v14bossgags.strip_v14_boss_gags(root, candidate_ab, find_parent)
+    v14torso.strip_v14_torso_pins(candidate_ab, find_parent)
+    v14wear.strip_v14_living_wearables(root, candidate_ab, find_parent)
     v12builds.strip_v12_body_builds(root, candidate_ab, find_by_name, find_parent)
     v13limbs.strip_v13_splitpin_limbs(root, candidate_ab, find_parent)
     v12bossw.strip_v12_living_boss_wearables(candidate_ab, find_parent)
@@ -294,6 +302,24 @@ def strip_previous_modular_blocks(root: ET.Element, candidate_ab: ET.Element, ma
                 for tr in list(st.findall("StateTransition")):
                     if tr.get("stateToId") in removed_state_ids:
                         st.remove(tr)
+        if layer.get("name") in (
+            "PoseLayer",
+            "ArmsLayer",
+            "LegsLayer",
+            "BodyLayer",
+            "OutfitLayer",
+            "HairLayer",
+            "HatLayer",
+            "GlassesLayer",
+            "LapelLayer",
+        ):
+            for st in list(layer.findall("AnimationState")):
+                for tr in list(st.findall("StateTransition")):
+                    st.remove(tr)
+            any_st = layer.find("AnyState")
+            if any_st is not None:
+                for tr in list(any_st.findall("StateTransition")):
+                    any_st.remove(tr)
 
     for anim in list(candidate_ab):
         if anim.tag == "LinearAnimation":
@@ -1613,30 +1639,109 @@ def wire_extra_wearables(
         assert vm_prop_id
         enum_path = f"{cand_vm_id}-{vm_prop_id}"
 
-        anim_id_to_name = {a.get("id"): a.get("name", "") for a in candidate_ab.findall("LinearAnimation")}
-        enum_key_to_id = {v.get("key"): v.get("id") for v in enum_el.findall("DataEnumValue")}
-
         idx = len(existing_states)
         sx = 200 + (idx % 6) * 220
         sy = (idx // 6) * 180
         new_st_id = ids.next()
-        new_st = ET.SubElement(
+        ET.SubElement(
             layer, "AnimationState", {"x": str(sx), "y": str(sy), "animationId": anim_id, "id": new_st_id}
         )
 
-        prefix_strip = f"{w['slot']}_"
-        for sib in existing_states:
-            sib_id = sib.get("id")
-            assert sib_id
-            sib_anim = anim_id_to_name.get(sib.get("animationId"), "")
-            sib_key = sib_anim[len(prefix_strip):] if sib_anim.startswith(prefix_strip) else ""
-            sib_enum_val = enum_key_to_id.get(sib_key)
-            if not sib_enum_val:
-                continue
-            t_to = make_transition(sib, new_st_id, ids, duration=0)
-            make_vm_cond(t_to, enum_path, ids, enum_val_id=enum_val_id)
-            t_back = make_transition(new_st, sib_id, ids, duration=0)
-            make_vm_cond(t_back, enum_path, ids, enum_val_id=sib_enum_val)
+        any_st = layer.find("AnyState")
+        assert any_st is not None, f"Missing AnyState in {m['layer']}"
+        t_to = make_transition(any_st, new_st_id, ids, duration=0)
+        make_vm_cond(t_to, enum_path, ids, enum_val_id=enum_val_id)
+
+
+def migrate_selector_layers_to_anystate(
+    root: ET.Element,
+    candidate_ab: ET.Element,
+    cand_vm_id: str,
+    pose_value_ids: dict[str, str],
+    ids: IdGen,
+) -> None:
+    """Replaces quadratic O(N^2) pairwise edges on PoseLayer + all 8 wearable slot layers with
+    clean O(N) AnyState routing (matching HeadLayer, EarsLayer, NoseLayer, MouthLayer, BodyBuild)."""
+    cand_vm = find_by_name(root, "ViewModel", "CandidateVM")
+    sm = find_by_name(candidate_ab, "StateMachine", "CandidateSM")
+    anim_id_to_name = {a.get("id"): a.get("name", "") for a in candidate_ab.findall("LinearAnimation")}
+
+    def prop_path(prop_name: str) -> str:
+        pid = find_by_name(cand_vm, "ViewModelPropertyEnumCustom", prop_name).get("id")
+        assert pid
+        return f"{cand_vm_id}-{pid}"
+
+    def enum_map(enum_name: str) -> dict[str, str]:
+        en = find_by_name(root, "DataEnumCustom", enum_name)
+        return {v.get("key", ""): v.get("id", "") for v in en.findall("DataEnumValue") if v.get("key") and v.get("id")}
+
+    # 1. All 8 wearable slot selector layers -> clean O(N) AnyState (duration=0)
+    for layer_name, prop_name, enum_name, prefix in (
+        ("ArmsLayer", "arms", "ArmsKind", "arms_"),
+        ("LegsLayer", "legs", "LegsKind", "legs_"),
+        ("BodyLayer", "body", "BodyKind", "body_"),
+        ("OutfitLayer", "outfit", "OutfitKind", "outfit_"),
+        ("HairLayer", "hair", "HairKind", "hair_"),
+        ("HatLayer", "hat", "HatKind", "hat_"),
+        ("GlassesLayer", "glasses", "GlassesKind", "glasses_"),
+        ("LapelLayer", "lapel", "LapelKind", "lapel_"),
+    ):
+        layer = find_by_name(sm, "StateMachineLayer", layer_name)
+        any_st = layer.find("AnyState")
+        assert any_st is not None, f"Missing AnyState in {layer_name}"
+        for tr in list(any_st.findall("StateTransition")):
+            any_st.remove(tr)
+        epath = prop_path(prop_name)
+        vals = enum_map(enum_name)
+        for st in layer.findall("AnimationState"):
+            for tr in list(st.findall("StateTransition")):
+                st.remove(tr)
+            aname = anim_id_to_name.get(st.get("animationId"), "")
+            assert aname.startswith(prefix), f"Unexpected anim '{aname}' in {layer_name}"
+            key = aname[len(prefix):]
+            vid = vals.get(key)
+            assert vid, f"Missing enum value '{key}' in {enum_name} for {layer_name}"
+            tr = make_transition(any_st, st.get("id"), ids, duration=0)  # type: ignore[arg-type]
+            make_vm_cond(tr, epath, ids, enum_val_id=vid)
+
+    # 2. PoseLayer -> clean O(N) AnyState (165ms sustained glide; 95ms crisp reaction snap)
+    pose_layer = find_by_name(sm, "StateMachineLayer", "PoseLayer")
+    pose_any = pose_layer.find("AnyState")
+    assert pose_any is not None, "Missing AnyState in PoseLayer"
+    for tr in list(pose_any.findall("StateTransition")):
+        pose_any.remove(tr)
+    p_path = prop_path("pose")
+    celeb_path, celeb_vals = prop_path("celebration"), enum_map("CelebrationKind")
+    react_path, react_vals = prop_path("reaction"), enum_map("ReactionKind")
+    dance_path, dance_vals = prop_path("dance"), enum_map("DanceKind")
+
+    base_pose_rules: dict[str, tuple[str, str | None, str | None, int]] = {
+        "pose_idle": ("idle", None, None, 165),
+        "pose_speaking": ("speaking", None, None, 165),
+        "pose_smug": ("smug", None, None, 165),
+        "pose_defeated": ("defeated", None, None, 165),
+        "pose_deadlock": ("deadlock", None, None, 165),
+        "pose_victorious": ("victorious", celeb_path, celeb_vals["classic_bow"], 165),
+        "celeb_hat_flourish": ("victorious", celeb_path, celeb_vals["hat_flourish"], 165),
+        "celeb_grand_encore": ("victorious", celeb_path, celeb_vals["grand_encore"], 165),
+        "pose_shocked": ("shocked", react_path, react_vals["classic_gasp"], 95),
+        "react_dramatic_faint": ("shocked", react_path, react_vals["dramatic_faint"], 95),
+        "react_monocle_pop": ("shocked", react_path, react_vals["monocle_pop"], 95),
+        "dance_gentle_sway": ("dancing", dance_path, dance_vals["gentle_sway"], 165),
+        "dance_ragtime_strut": ("dancing", dance_path, dance_vals["ragtime_strut"], 165),
+        "dance_charleston": ("dancing", dance_path, dance_vals["charleston"], 165),
+        "dance_speakeasy_shimmy": ("dancing", dance_path, dance_vals["speakeasy_shimmy"], 165),
+    }
+    for st in pose_layer.findall("AnimationState"):
+        for tr in list(st.findall("StateTransition")):
+            st.remove(tr)
+        aname = anim_id_to_name.get(st.get("animationId"), "")
+        assert aname in base_pose_rules, f"Unmapped base PoseLayer anim '{aname}'"
+        pkey, extra_path, extra_val, dur = base_pose_rules[aname]
+        tr = make_transition(pose_any, st.get("id"), ids, duration=dur)  # type: ignore[arg-type]
+        make_vm_cond(tr, p_path, ids, enum_val_id=pose_value_ids[pkey])
+        if extra_path and extra_val:
+            make_vm_cond(tr, extra_path, ids, enum_val_id=extra_val)
 
 
 def clone_with_fresh_ids(el: ET.Element, ids: IdGen) -> ET.Element:
@@ -1702,7 +1807,7 @@ def wire_extra_emotes(
                 ("BodyRoot", "y"): [(0, 796.0), (14, 784.0), (44, 814.0), (64, 782.0), (84, 796.0)],
                 ("BodyRoot", "scaleX"): [(0, 1.00), (14, 0.94), (44, 1.08), (64, 0.93), (84, 1.00)],
                 ("BodyRoot", "scaleY"): [(0, 1.00), (14, 1.07), (44, 0.92), (64, 1.08), (84, 1.00)],
-                ("TorsoPivot", "y"): [(0, -328.0), (44, -304.0), (66, -334.0), (84, -328.0)],
+                ("TorsoPivot", "y"): [(0, -328.0), (44, -310.0), (66, -334.0), (84, -328.0)],
                 ("TorsoPivot", "rotation"): [(0, -0.06), (20, 0.12), (44, -0.34), (66, 0.14), (84, -0.06)],
                 # Dramatic upward cape/coattail flare during the deep theatrical bow!
                 ("TorsoTailsBackPivot", "y"): [(0, -328.0), (48, -308.0), (70, -334.0), (84, -328.0)],
@@ -1740,9 +1845,9 @@ def wire_extra_emotes(
                 # Left arm snaps up into a crisp presidential campaign salute / wave (zero upper-shoulder pinch)!
                 ("L_Shoulder", "rotation"): [(0, 2.65), (14, 2.98), (28, 2.48), (44, 3.02), (60, 2.38), (84, 2.65)],
                 ("L_ElbowA", "rotation"): [(0, -0.42), (14, -0.68), (28, -0.32), (44, -0.72), (60, -0.36), (84, -0.42)],
-                # Right arm raises the campaign gavel high and pounds down TWICE cleanly inside the stage frame!
-                ("R_Shoulder", "rotation"): [(0, -0.36), (14, -0.78), (28, 0.52), (44, -0.82), (56, 0.56), (72, -0.30), (84, -0.36)],
-                ("R_ElbowA", "rotation"): [(0, 0.22), (14, 0.52), (28, -0.36), (44, 0.54), (56, -0.38), (72, 0.18), (84, 0.22)],
+                # Right arm raises the campaign gavel high and pounds down TWICE cleanly inside the stage frame (even on stout!)
+                ("R_Shoulder", "rotation"): [(0, -0.42), (14, -0.88), (28, 0.56), (44, -0.88), (56, 0.58), (72, -0.36), (84, -0.42)],
+                ("R_ElbowA", "rotation"): [(0, -0.28), (14, -0.68), (28, 0.68), (44, -0.72), (56, 0.70), (72, -0.24), (84, -0.28)],
                 ("L_Hip", "rotation"): [(0, 1.62), (28, 1.84), (56, 1.90), (84, 1.62)],
                 ("R_Hip", "rotation"): [(0, 1.52), (28, 1.34), (56, 1.28), (84, 1.52)],
             },
@@ -1814,45 +1919,23 @@ def wire_extra_emotes(
         rewrite_anim_tracks(new_anim, candidate_ab, int(e["duration"]), tracks, ids, mouth_chatter=mouth)
         candidate_ab.append(new_anim)
 
-        existing_states = list(pose_layer.findall("AnimationState"))
         emote_prop_id = find_by_name(cand_vm, "ViewModelPropertyEnumCustom", vm_prop_name).get("id")
         assert emote_prop_id
         emote_path = f"{cand_vm_id}-{emote_prop_id}"
         target_pose_val_id = pose_value_ids[e["pose"]]
 
-        state_entry_conds: dict[str, list[tuple[str, str]]] = {}
-        for sib in existing_states:
-            for tr in sib.findall("StateTransition"):
-                tid = tr.get("stateToId")
-                if tid and tid not in state_entry_conds:
-                    conds = []
-                    for c in tr.findall("TransitionViewModelCondition"):
-                        bp = c.find("TransitionPropertyViewModelComparator")[0]  # type: ignore[index]
-                        src = bp.find("DataBindContext").get("sourcePathIds")  # type: ignore[union-attr]
-                        val = c[1].get("value")
-                        if src and val:
-                            conds.append((src, val))
-                    state_entry_conds[tid] = conds
-
         new_st_id = ids.next()
-        new_st = ET.SubElement(
+        ET.SubElement(
             pose_layer,
             "AnimationState",
             {"x": str(e["stateX"]), "y": str(e["stateY"]), "animationId": new_anim_id, "id": new_st_id},
         )
-
-        for sib in existing_states:
-            sib_id = sib.get("id")
-            assert sib_id
-            t_to = make_transition(sib, new_st_id, ids, duration=150)
-            make_vm_cond(t_to, pose_path, ids, enum_val_id=target_pose_val_id)
-            make_vm_cond(t_to, emote_path, ids, enum_val_id=enum_val_id)
-
-            sib_conds = state_entry_conds.get(sib_id, [])
-            if sib_conds:
-                t_back = make_transition(new_st, sib_id, ids, duration=150)
-                for c_path, c_val in sib_conds:
-                    make_vm_cond(t_back, c_path, ids, enum_val_id=c_val)
+        pose_any = pose_layer.find("AnyState")
+        assert pose_any is not None
+        dur = 95 if e["slot"] == "reaction" else 165
+        t_to = make_transition(pose_any, new_st_id, ids, duration=dur)
+        make_vm_cond(t_to, pose_path, ids, enum_val_id=target_pose_val_id)
+        make_vm_cond(t_to, emote_path, ids, enum_val_id=enum_val_id)
 
 
 def polish_poses_dances_and_transitions(candidate_ab: ET.Element, ids: IdGen) -> None:
@@ -2332,8 +2415,8 @@ def tune_pose_layer_transitions(candidate_ab: ET.Element) -> None:
     pose_layer = find_by_name(sm, "StateMachineLayer", "PoseLayer")
     anim_id_to_name = {a.get("id"): a.get("name", "") for a in candidate_ab.findall("LinearAnimation")}
     st_id_to_anim = {st.get("id"): anim_id_to_name.get(st.get("animationId"), "") for st in pose_layer.findall("AnimationState")}
-    for st in pose_layer.findall("AnimationState"):
-        for tr in st.findall("StateTransition"):
+    for src in list(pose_layer.findall("AnimationState")) + list(pose_layer.findall("AnyState")):
+        for tr in src.findall("StateTransition"):
             tgt_anim = st_id_to_anim.get(tr.get("stateToId", ""), "")
             if tgt_anim == "pose_shocked" or tgt_anim.startswith("react_"):
                 tr.set("duration", "95")
@@ -2341,7 +2424,11 @@ def tune_pose_layer_transitions(candidate_ab: ET.Element) -> None:
                 tr.set("duration", "165")
 
 
-def main(paper_mode: str = "subtle", include_wave2_protos: bool = True) -> None:
+def main(
+    paper_mode: str = "subtle",
+    include_wave2_protos: bool = True,
+    include_season2_concepts: bool = False,
+) -> None:
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     tree = ET.parse(SCENE_PATH)
     root = tree.getroot()
@@ -2737,7 +2824,13 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = True) -> None:
 
     # (Foreground ear overlays removed per owner critique: crisp unbroken hat brims above natural head ears)
 
-    # 6. Apply upgraded sprite placements & wire extra wearables + polish poses/dances + extra emotes
+    # 6. Apply tight-cropped torso flap/tail image offsets, migrate 9 quadratic layers to O(N) AnyState,
+    #    apply upgraded sprite placements, wire extra wearables/emotes & polish poses/dances
+    for img_name, (dx, dy) in manifest.get("torsoCropImageOffsets", {}).items():
+        img_el = find_by_name(candidate_ab, "Image", img_name)
+        img_el.set("x", f"{float(dx):.2f}")
+        img_el.set("y", f"{float(dy):.2f}")
+    migrate_selector_layers_to_anystate(root, candidate_ab, cand_vm_id, pose_value_ids, ids)
     apply_upgraded_sprite_placements(root, candidate_ab, manifest, cand_vm_id, ids)
     wire_extra_wearables(root, candidate_ab, manifest, cand_vm_id, ids)
     polish_poses_dances_and_transitions(candidate_ab, ids)
@@ -4899,9 +4992,77 @@ def main(paper_mode: str = "subtle", include_wave2_protos: bool = True) -> None:
         add_double_track=add_double_track,
     )
 
+    # 19. v14 Living Shipping Wearables (11 bidirectional vector sub-rigs + V14LivingWearablesLayer:
+    #     bowler smug pop, cloche beaded fringe, fascinator/opera pendulum plumes, giant bow bounce,
+    #     laurel victory gold shimmer, wig chalk puff, round_shades/cat_eye lens glint & shocked peek,
+    #     sash tassel, campaign rosette ribbons, crescent moon pendulum; 0 extra sprites, 0.0000% RM!)
+    v14wear.apply_v14_living_wearables(
+        root=root,
+        candidate_ab=candidate_ab,
+        face_vm=face_vm,
+        face_inst=face_inst,
+        cand_vm=cand_vm,
+        pose_value_ids=pose_value_ids,
+        cand_pose_prop=cand_pose_prop,
+        cand_rm_prop=cand_rm_prop,
+        ids=ids,
+        find_by_name=find_by_name,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
+
+    # 20. v13.1 Torso Split-Pin Articulation & Extreme-Emote Seam Cohesion (brass collar/waist pins,
+    #     waist-pelvis seam bridge, hinged coat-tail/cape flare wings & lapel flap articulation)
+    v14torso.apply_v14_torso_pins(
+        candidate_ab=candidate_ab,
+        cand_vm=cand_vm,
+        pose_value_ids=pose_value_ids,
+        cand_pose_prop=cand_pose_prop,
+        cand_rm_prop=cand_rm_prop,
+        ids=ids,
+        find_by_name=find_by_name,
+        find_parent=find_parent,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
+
+    # 21. v14 8 Ballyhoo Party Boss Signature Combustion Gags (zero wire changes, 100% disjoint slots,
+    #     0 extra sprites, 0.0000% RM drift, visible in .fullBody, .bossBust, and .bossPortrait!)
+    v14bossgags.apply_v14_boss_gags(
+        root=root,
+        candidate_ab=candidate_ab,
+        face_vm=face_vm,
+        face_inst=face_inst,
+        cand_vm=cand_vm,
+        pose_value_ids=pose_value_ids,
+        ids=ids,
+        find_by_name=find_by_name,
+        make_transition=make_transition,
+        make_vm_cond=make_vm_cond,
+        add_double_track=add_double_track,
+    )
+
+    # 22. OPTIONAL PREVIEW-GATED Season 2 Concepts (STRICTLY default=False — NEVER ships in candidate.riv!)
+    if include_season2_concepts:
+        v14s2prev.apply_v14_season2_preview(
+            root=root,
+            candidate_ab=candidate_ab,
+            cand_vm=cand_vm,
+            cand_inst=cand_inst,
+            cand_rm_prop=cand_rm_prop,
+            ids=ids,
+            find_by_name=find_by_name,
+            make_transition=make_transition,
+            make_vm_cond=make_vm_cond,
+            add_double_track=add_double_track,
+            rewrite_anim_tracks=rewrite_anim_tracks,
+        )
+
     ET.indent(tree, space="    ")
     tree.write(SCENE_PATH, encoding="utf-8", xml_declaration=False)
-    print(f"Compiled Broadsheet Paper-Marionette rig v10 Wave 2 ({paper_mode}, protos={include_wave2_protos}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
+    print(f"Compiled Broadsheet Paper-Marionette rig v14 ({paper_mode}, protos={include_wave2_protos}, s2_preview={include_season2_concepts}) into {SCENE_PATH} ({SCENE_PATH.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":
@@ -4909,5 +5070,10 @@ if __name__ == "__main__":
     ap.add_argument("--paper-mode", choices=("subtle", "ransom"), default="subtle")
     ap.add_argument("--no-wave2-protos", dest="include_wave2_protos", action="store_false", default=True, help="Exclude promoted Wave 2B/2C items")
     ap.add_argument("--include-wave2-protos", dest="include_wave2_protos", action="store_true", help="Include promoted Wave 2B/2C items (default)")
+    ap.add_argument("--include-season2-concepts", action="store_true", default=False, help="Preview-only Season 2 heads & emotes (NEVER ship in candidate.riv!)")
     cli_args = ap.parse_args()
-    main(paper_mode=cli_args.paper_mode, include_wave2_protos=cli_args.include_wave2_protos)
+    main(
+        paper_mode=cli_args.paper_mode,
+        include_wave2_protos=cli_args.include_wave2_protos,
+        include_season2_concepts=cli_args.include_season2_concepts,
+    )

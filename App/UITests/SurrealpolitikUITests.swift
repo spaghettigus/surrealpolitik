@@ -242,6 +242,9 @@ final class SurrealpolitikUITests: XCTestCase {
 
     for (face, expectedHeadLabel) in [
       ("boar", "Boar / Bear"),
+      ("human", "Human"),
+      ("boar", "Boar / Bear"),
+      ("equine", "Donkey / Horse"),
       ("vulture", "Vulture"),
       ("octopus", "Octopus"),
       ("elephant", "Elephant"),

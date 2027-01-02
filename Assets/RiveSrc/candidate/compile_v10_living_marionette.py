@@ -740,20 +740,23 @@ def apply_v10_living_marionette(
         "opera_tux": "FF1B253A",
         "velvet_cape": "FF3D2442",
         "brass_vest": "FF5E4734",
+        "sandwich_board": "FF24262A",
+        "pork_barrel": "FF4A3324",
+        "bank_vault_chest": "FF2B323B",
     }
     cap_color_ids: list[str] = []
     for side_nm, offset_nm in (("Right", "RightArmOutfitOffset"), ("Left", "LeftArmOutfitOffset")):
         arm_off = find_by_name(candidate_ab, "Node", offset_nm)
-        # Seamlessly rounded sleeve-head cap tucked behind the shoulder brad (no white ring slicing the lapel!)
+        # Seamlessly rounded sleeve-head cap tucked behind the shoulder brad (seals shoulder seams across lanky/classic/stout!)
         cap_nd = ET.Element("Node", {"x": "0.0", "y": "0.0", "name": f"V10ShoulderSocketCap_{side_nm}", "id": ids.next()})
         tint_sh = ET.SubElement(cap_nd, "Shape", {"blendModeValue": "color", "opacity": "0.68", "name": f"V10CapTint_{side_nm}", "id": ids.next()})
-        ET.SubElement(tint_sh, "Ellipse", {"width": "38.0", "height": "38.0", "originX": "0.5", "originY": "0.5", "name": "P", "id": ids.next()})
+        ET.SubElement(tint_sh, "Ellipse", {"width": "44.0", "height": "42.0", "originX": "0.5", "originY": "0.5", "name": "P", "id": ids.next()})
         t_fill = ET.SubElement(tint_sh, "Fill", {"name": "Fill", "id": ids.next()})
         t_sc = ET.SubElement(t_fill, "SolidColor", {"colorValue": "00FFFFFF", "name": "C", "id": ids.next()})
         ET.SubElement(t_sc, "DataBindContext", {"sourcePathIds": outfit_tint_path, "propertyKey": "37", "id": ids.next()})
 
         base_sh = ET.SubElement(cap_nd, "Shape", {"name": f"V10CapFabric_{side_nm}", "id": ids.next()})
-        ET.SubElement(base_sh, "Ellipse", {"width": "38.0", "height": "38.0", "originX": "0.5", "originY": "0.5", "name": "P", "id": ids.next()})
+        ET.SubElement(base_sh, "Ellipse", {"width": "44.0", "height": "42.0", "originX": "0.5", "originY": "0.5", "name": "P", "id": ids.next()})
         b_fill = ET.SubElement(base_sh, "Fill", {"name": "Fill", "id": ids.next()})
         b_sc = ET.SubElement(b_fill, "SolidColor", {"colorValue": outfit_cap_colors["morning_coat"], "name": "C", "id": ids.next()})
         cap_color_ids.append(b_sc.get("id"))  # type: ignore[arg-type]
@@ -764,9 +767,12 @@ def apply_v10_living_marionette(
         # and the cap bridges cleanly over the upper sleeve pivot with zero inner white halo cutting the lapel!
         arm_off.insert(1, cap_nd)
 
-    # Wire the circular shoulder caps into the existing `outfit_harm_*` animations!
+    # Wire the circular shoulder caps into all available `outfit_harm_*` animations!
     for outfit_id, col_val in outfit_cap_colors.items():
-        hanim = find_by_name(candidate_ab, "LinearAnimation", f"outfit_harm_{outfit_id}")
+        try:
+            hanim = find_by_name(candidate_ab, "LinearAnimation", f"outfit_harm_{outfit_id}")
+        except KeyError:
+            continue
         for sc_id in cap_color_ids:
             ko = ET.SubElement(hanim, "KeyedObject", {"objectId": sc_id, "id": ids.next()})
             kp = ET.SubElement(ko, "KeyedProperty", {"propertyKey": "37", "id": ids.next()})

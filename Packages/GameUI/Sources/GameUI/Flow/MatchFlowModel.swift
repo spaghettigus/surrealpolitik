@@ -730,6 +730,8 @@ public final class MatchFlowModel {
   private var isForfeitingOnlineMatch: Bool = false
   private var didEditLookInCustomizer: Bool = false
   private var didEditStageInCustomizer: Bool = false
+  @ObservationIgnored private var hasPendingLookCommit: Bool = false
+  @ObservationIgnored private var hasPendingStageCommit: Bool = false
   private var hasPresentedElectionSplashForMatch: Bool = false
   private var hasSeededPassEntitlements: Bool = false
   private var isReduceMotionEnabled: Bool = false
@@ -2043,6 +2045,8 @@ public final class MatchFlowModel {
     customizerPreviewStageLook = nil
     didEditLookInCustomizer = false
     didEditStageInCustomizer = false
+    hasPendingLookCommit = false
+    hasPendingStageCommit = false
     soundPlayer.play(.paperRustle)
     screen = .customizer
   }
@@ -2060,8 +2064,23 @@ public final class MatchFlowModel {
     }
     didEditLookInCustomizer = false
     didEditStageInCustomizer = false
+    hasPendingLookCommit = false
+    hasPendingStageCommit = false
     soundPlayer.play(.paperRustle)
     screen = .home
+  }
+
+  /// Flushes any deferred disk persistence from an interactive color/curtain drag when a mixer
+  /// closes before its drag-end callback fires.
+  public func flushPendingWardrobeEdits() {
+    if hasPendingLookCommit {
+      hasPendingLookCommit = false
+      persistLook()
+    }
+    if hasPendingStageCommit {
+      hasPendingStageCommit = false
+      persistStageLook()
+    }
   }
 
   public func openLeague() {
@@ -2213,43 +2232,60 @@ public final class MatchFlowModel {
   /// Sets (or resets with `nil`) a per-element custom color tint clamped through `TintGamut`.
   /// Enforces the 4-tier Printing Press Object Mastery ladder (`0 / 3 / 8 / 15` completed debates):
   /// mastered inks persist to `playerLook`; unmastered inks audition live in `customizerPreviewLook`.
-  public func selectSlotColor(_ rgb: Int?, for slot: CandidatePartSlot) {
+  /// Pass `commit: false` during continuous wheel/slider drags to avoid per-frame audio & disk churn.
+  public func selectSlotColor(_ rgb: Int?, for slot: CandidatePartSlot, commit: Bool = true) {
     guard slot != .silkColor else { return }
-    let clamped = rgb.map { TintGamut.clamp($0) }
     let activeLook = customizerPreviewLook ?? playerLook
-    let nextShading = clamped == nil ? nil : activeLook.shadingTintRGB(for: slot)
+    let nextShading = rgb == nil ? nil : activeLook.shadingTintRGB(for: slot)
+    updateSlotInk(primaryRGB: rgb, shadingRGB: nextShading, for: slot, commit: commit)
+  }
+
+  /// Atomically sets primary + optional shading tint for a wearable slot clamped through `TintGamut`.
+  /// During interactive drags (`commit: false`), updates live preview/look state in memory only;
+  /// on drag release (`commit: true`), plays one tactile tick and persists once.
+  public func updateSlotInk(
+    primaryRGB: Int?,
+    shadingRGB: Int?,
+    for slot: CandidatePartSlot,
+    commit: Bool = true
+  ) {
+    guard slot != .silkColor else { return }
+    let clampedPrimary = primaryRGB.map { TintGamut.clamp($0) }
+    let clampedShading = clampedPrimary == nil ? nil : shadingRGB.map { TintGamut.clamp($0) }
+    let activeLook = customizerPreviewLook ?? playerLook
     let isMastered = ObjectMasteryEngine.isSlotInkMastered(
       slot: slot,
       itemId: activeLook.value(for: slot),
-      primaryRGB: clamped,
-      shadingRGB: nextShading,
+      primaryRGB: clampedPrimary,
+      shadingRGB: clampedShading,
       headId: activeLook.head,
-      headCustomRGB: slot == .head ? clamped : activeLook.tintRGB(for: .head),
+      headCustomRGB: slot == .head ? clampedPrimary : activeLook.tintRGB(for: .head),
       mastery: itemMastery
     )
     if isMastered {
-      playerLook.setTintRGB(clamped, for: slot)
-      if clamped == nil {
-        playerLook.setShadingTintRGB(nil, for: slot)
-      }
+      playerLook.setTintRGB(clampedPrimary, for: slot)
+      playerLook.setShadingTintRGB(clampedShading, for: slot)
       didEditLookInCustomizer = true
       if var preview = customizerPreviewLook {
-        preview.setTintRGB(clamped, for: slot)
-        if clamped == nil {
-          preview.setShadingTintRGB(nil, for: slot)
-        }
+        preview.setTintRGB(clampedPrimary, for: slot)
+        preview.setShadingTintRGB(clampedShading, for: slot)
         customizerPreviewLook = shouldClearLookPreview(preview) ? nil : preview
       }
-      soundPlayer.play(.buttonTick)
-      persistLook()
+      if commit {
+        hasPendingLookCommit = false
+        soundPlayer.play(.buttonTick)
+        persistLook()
+      } else {
+        hasPendingLookCommit = true
+      }
     } else {
       var preview = customizerPreviewLook ?? playerLook
-      preview.setTintRGB(clamped, for: slot)
-      if clamped == nil {
-        preview.setShadingTintRGB(nil, for: slot)
-      }
+      preview.setTintRGB(clampedPrimary, for: slot)
+      preview.setShadingTintRGB(clampedShading, for: slot)
       customizerPreviewLook = preview
-      soundPlayer.play(.buttonTick)
+      if commit {
+        soundPlayer.play(.buttonTick)
+      }
     }
   }
 
@@ -2273,6 +2309,7 @@ public final class MatchFlowModel {
       playerLook.setTintRGB(clampedPrimary, for: slot)
       playerLook.setShadingTintRGB(clampedShading, for: slot)
       didEditLookInCustomizer = true
+      hasPendingLookCommit = false
       if var preview = customizerPreviewLook {
         preview.setTintRGB(clampedPrimary, for: slot)
         preview.setShadingTintRGB(clampedShading, for: slot)
@@ -2291,7 +2328,12 @@ public final class MatchFlowModel {
 
   /// Sets (or clears to Auto-Match with `nil`) the custom shading/trim tint for a wearable slot.
   /// Enforces Printing Press Object Mastery (`15` debates for custom shading); unmastered shading previews live.
-  public func selectSlotShadingColor(_ rgb: Int?, for slot: CandidatePartSlot) {
+  /// Pass `commit: false` during continuous slider drags to avoid per-frame audio & disk churn.
+  public func selectSlotShadingColor(
+    _ rgb: Int?,
+    for slot: CandidatePartSlot,
+    commit: Bool = true
+  ) {
     guard slot != .silkColor else { return }
     let clamped = rgb.map { TintGamut.clamp($0) }
     let activeLook = customizerPreviewLook ?? playerLook
@@ -2311,13 +2353,20 @@ public final class MatchFlowModel {
         preview.setShadingTintRGB(clamped, for: slot)
         customizerPreviewLook = shouldClearLookPreview(preview) ? nil : preview
       }
-      soundPlayer.play(.buttonTick)
-      persistLook()
+      if commit {
+        hasPendingLookCommit = false
+        soundPlayer.play(.buttonTick)
+        persistLook()
+      } else {
+        hasPendingLookCommit = true
+      }
     } else {
       var preview = customizerPreviewLook ?? playerLook
       preview.setShadingTintRGB(clamped, for: slot)
       customizerPreviewLook = preview
-      soundPlayer.play(.buttonTick)
+      if commit {
+        soundPlayer.play(.buttonTick)
+      }
     }
   }
 
@@ -2420,8 +2469,7 @@ public final class MatchFlowModel {
       didEditLookInCustomizer = true
       if var preview = customizerPreviewLook {
         preview.setEmoteValue(emoteId, for: slot)
-        customizerPreviewLook =
-          preview.lockedPassCount(entitlements: passEntitlements) == 0 ? nil : preview
+        customizerPreviewLook = shouldClearLookPreview(preview) ? nil : preview
       }
       persistLook()
     } else {
@@ -2483,7 +2531,8 @@ public final class MatchFlowModel {
   /// Applies a full 5-slot Stage & UI/UX set preset in one tap. If every slot in the set is
   /// owned, persists all 5 slots cleanly; if any slot is locked, previews the full set without
   /// overwriting saved slots so tapping Revert restores the player's prior stage intact.
-  public func applyStagePreset(_ preset: StagePreset) {
+  /// Pass `commit: false` during continuous curtain-ink slider drags to defer audio & disk writes.
+  public func applyStagePreset(_ preset: StagePreset, commit: Bool = true) {
     var anyLocked = false
 
     for slot in StagePartSlot.allCases {
@@ -2514,14 +2563,24 @@ public final class MatchFlowModel {
     if anyLocked {
       customizerPreviewStageLook = preset.look
     } else {
-      if preset.look != playerStageLook {
+      let didChange = preset.look != playerStageLook
+      if didChange {
         playerStageLook = preset.look
         didEditStageInCustomizer = true
-        persistStageLook()
+      }
+      if commit {
+        if didChange || hasPendingStageCommit {
+          hasPendingStageCommit = false
+          persistStageLook()
+        }
+      } else if didChange {
+        hasPendingStageCommit = true
       }
       customizerPreviewStageLook = nil
     }
-    soundPlayer.play(.confirmChime)
+    if commit {
+      soundPlayer.play(.confirmChime)
+    }
   }
 
   public func openResultPassInfo() {

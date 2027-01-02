@@ -474,17 +474,17 @@ def strip_v8_blocks(root: ET.Element, candidate_ab: ET.Element, find_by_name, fi
             sm.remove(layer)
             continue
         if layer.get("name") == "HeadLayer":
-            rem_st_ids: set[str] = set()
             for st in list(layer.findall("AnimationState")):
                 if st.get("animationId") in extra_head_anim_ids:
-                    if st.get("id"):
-                        rem_st_ids.add(st.get("id"))  # type: ignore[arg-type]
                     layer.remove(st)
-            if rem_st_ids:
-                for st in list(layer):
+                else:
+                    # Clear any stale pairwise transitions on base head states; HeadLayer routes all 6 via AnyState
                     for tr in list(st.findall("StateTransition")):
-                        if tr.get("stateToId") in rem_st_ids:
-                            st.remove(tr)
+                        st.remove(tr)
+            any_st = layer.find("AnyState")
+            if any_st is not None:
+                for tr in list(any_st.findall("StateTransition")):
+                    any_st.remove(tr)
 
     for anim in list(candidate_ab):
         if anim.tag != "LinearAnimation":
@@ -818,6 +818,22 @@ def apply_v8_modular_head(
     head_prop_id = find_by_name(cand_vm, "ViewModelPropertyEnumCustom", "head").get("id")
     assert head_prop_id
 
+    # Clear all stale pairwise edges and prior AnyState edges so ALL 6 heads route symmetrically
+    # through HeadLayer/AnyState (preventing human/equine black-hole traps, matching Ears/Nose/Mouth/BodyBuild).
+    for tr in list(head_any.findall("StateTransition")):
+        head_any.remove(tr)
+    head_anim_to_species = {
+        find_by_name(candidate_ab, "LinearAnimation", f"head_{did}").get("id"): did
+        for did in ("boar", "vulture", "octopus", "elephant")
+    }
+    head_state_ids: dict[str, str] = {}
+    for st in head_layer.findall("AnimationState"):
+        for tr in list(st.findall("StateTransition")):
+            st.remove(tr)
+        sp = head_anim_to_species.get(st.get("animationId"))
+        if sp and st.get("id"):
+            head_state_ids[sp] = st.get("id")  # type: ignore[assignment]
+
     for idx, did in enumerate(V8_EXTRA_HEADS):
         ha = ET.SubElement(
             candidate_ab,
@@ -826,7 +842,11 @@ def apply_v8_modular_head(
         )
         write_head_anim_offsets(ha, did)
         st = ET.SubElement(head_layer, "AnimationState", {"x": str(1080 + idx * 220), "y": "0", "animationId": ha.get("id"), "id": ids.next()})
-        tr = make_transition(head_any, st.get("id"), ids, duration=0)
+        head_state_ids[did] = st.get("id")  # type: ignore[assignment]
+
+    for did in ("boar", "vulture", "octopus", "elephant", *V8_EXTRA_HEADS):
+        assert did in head_state_ids, f"HeadLayer missing AnimationState for head '{did}'"
+        tr = make_transition(head_any, head_state_ids[did], ids, duration=0)
         make_vm_cond(tr, f"{cand_vm_id}-{head_prop_id}", ids, enum_val_id=head_enum_val_ids[did])
 
     # Wire bespoke idle micro-life animations for Human (pompous Tammany chin-lift & lapel pat)

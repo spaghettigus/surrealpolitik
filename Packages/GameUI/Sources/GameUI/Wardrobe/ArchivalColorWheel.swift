@@ -11,6 +11,7 @@ struct ArchivalColorWheel: View {
   let diameter: CGFloat
   let slotName: String
   let onChanged: () -> Void
+  var onEditingEnded: (() -> Void)? = nil
 
   @Environment(\.surrealpolitikTheme) private var theme
 
@@ -94,6 +95,9 @@ struct ArchivalColorWheel: View {
           radiusPercent = pct.rounded()
           onChanged()
         }
+        .onEnded { _ in
+          onEditingEnded?()
+        }
     )
     .accessibilityElement(children: .ignore)
     .accessibilityIdentifier("customizer.mixer.hueWheel")
@@ -106,9 +110,11 @@ struct ArchivalColorWheel: View {
       case .increment:
         hueDegrees = Double((Int(hueDegrees.rounded()) + 20) % 360)
         onChanged()
+        onEditingEnded?()
       case .decrement:
         hueDegrees = Double((Int(hueDegrees.rounded()) + 340) % 360)
         onChanged()
+        onEditingEnded?()
       @unknown default:
         break
       }

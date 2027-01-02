@@ -1078,4 +1078,73 @@ struct RiveAvatarAndStoreTests {
     #expect(PartyCrestAsset.asset(forPartyId: "unknown_future_party") == nil)
     #expect(PartyCrestAsset.image(forPartyId: "unknown_future_party") == nil)
   }
+
+  @Test(
+    "Reactive Broadsheet stagecraft activates podium paper-flutter & ink-puff bursts on convictionClash and pollSweep while keeping StageEffectsView backward-compatible"
+  )
+  func reactiveStagecraftPodiumPaperFlutterAndInkPuffs() {
+    let clashSpec = StageGagKind.convictionClash.podiumAccentSpec
+    #expect(clashSpec.hasPodiumReactiveBurst)
+    #expect(clashSpec.paperFlutterCount >= 4)
+    #expect(clashSpec.inkPuffCount >= 4)
+
+    let sweepSpec = StageGagKind.pollSweep.podiumAccentSpec
+    #expect(sweepSpec.hasPodiumReactiveBurst)
+    #expect(sweepSpec.paperFlutterCount > clashSpec.paperFlutterCount)
+    #expect(sweepSpec.inkPuffCount > clashSpec.inkPuffCount)
+
+    #expect(!StageGagKind.flipFlop.podiumAccentSpec.hasPodiumReactiveBurst)
+    #expect(!StageGagKind.authenticMirror.podiumAccentSpec.hasPodiumReactiveBurst)
+
+    // StageEffectsView remains backward-compatible (defaults reactionAccent to nil) and accepts reactive accents
+    let baselineEffects = StageEffectsView(
+      lightingId: StageCatalog.gildedFootlightsId,
+      spotlightSide: .balanced,
+      isDarkBackdrop: true
+    )
+    #expect(baselineEffects.reactionAccent == nil)
+
+    let clashEffects = StageEffectsView(
+      lightingId: StageCatalog.emeraldGaslightId,
+      spotlightSide: .leftWinner,
+      isDarkBackdrop: true,
+      reactionAccent: .convictionClash
+    )
+    #expect(clashEffects.reactionAccent == .convictionClash)
+  }
+
+  @Test(
+    "Live HeadLayer round-trip (human -> boar -> equine -> octopus -> human) plus champagne_pop and pinocchio_nose bind cleanly with zero rebuilds"
+  )
+  func headRoundTripAndWave2TransitionsBindCleanlyWithoutRebuild() async throws {
+    let controller = RiveAvatarController()
+    var look = CandidateLook.humanMayor
+    await controller.loadIfNeeded(
+      initialLook: look,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false
+    )
+    #expect(controller.isLoaded)
+    #expect(controller.playerCreationCount == 1)
+
+    for nextHead in ["human", "boar", "equine", "octopus", "human"] {
+      look.head = nextHead
+      controller.apply(look: look, pose: .idle, mirrored: true, reduceMotion: false)
+      #expect(try await controller.currentBoundEnumValue(path: "head") == nextHead)
+    }
+
+    // Switching from vaudeville_cane_bow / inaugural_salute to champagne_pop and equipping pinocchio_nose
+    look.celebration = "vaudeville_cane_bow"
+    controller.apply(look: look, pose: .victorious, mirrored: true, reduceMotion: false)
+    #expect(
+      try await controller.currentBoundEnumValue(path: "celebration") == "vaudeville_cane_bow")
+
+    look.celebration = "champagne_pop"
+    look.nose = "pinocchio_nose"
+    controller.apply(look: look, pose: .victorious, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "celebration") == "champagne_pop")
+    #expect(try await controller.currentBoundEnumValue(path: "nose") == "pinocchio_nose")
+    #expect(controller.playerCreationCount == 1)
+  }
 }

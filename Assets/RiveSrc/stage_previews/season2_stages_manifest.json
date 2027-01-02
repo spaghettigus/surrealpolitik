@@ -175,6 +175,174 @@
         "bytes": 38506
       },
       "lookFirstPlate": "coney_look_first_plate.webp"
+    },
+    "tilting_courthouse": {
+      "displayName": "The Tilting Courthouse",
+      "isDarkBackdrop": true,
+      "backdropGradient": {
+        "top": "#121A2A",
+        "mid": "#1D283D",
+        "bottom": "#2B374F"
+      },
+      "curtainPalette": {
+        "fabricBase": "#26121C",
+        "fabricHighlight": "#381B29",
+        "inkPrimary": "#FCF7ED",
+        "inkSecondary": "#F2EBDE",
+        "inkMuted": "#EBE3D5",
+        "inkOrnament": "#FBE29D",
+        "inkWin": "#ADF9CB",
+        "inkError": "#FFD6D2",
+        "ctaStart": "#F1D07C",
+        "ctaEnd": "#D4AC52",
+        "ctaInk": "#0E0F12"
+      },
+      "ambientEffects": "Swaying askew brass Scales of Justice + warm golden shell footlight flicker & falling subpoena dust (15 Hz Canvas, Reduce Motion halted)",
+      "wcagAAAChecks": {
+        "inkPrimary_on_fabricBase": 16.59,
+        "inkSecondary_on_fabricBase": 14.94,
+        "inkMuted_on_fabricBase": 13.9,
+        "inkOrnament_on_fabricBase": 13.89,
+        "inkWin_on_fabricBase": 14.5,
+        "inkError_on_fabricBase": 13.33,
+        "inkPrimary_on_fabricHighlight": 14.49,
+        "inkSecondary_on_fabricHighlight": 13.05,
+        "inkMuted_on_fabricHighlight": 12.15,
+        "inkOrnament_on_fabricHighlight": 12.14,
+        "inkWin_on_fabricHighlight": 12.67,
+        "inkError_on_fabricHighlight": 11.64,
+        "ctaInk_on_ctaStart": 12.83,
+        "ctaInk_on_ctaEnd": 8.96
+      },
+      "minContrastRatio": 8.96,
+      "flats": {
+        "arch_top": {
+          "file": "tilting_arch_top.webp",
+          "size": [
+            960,
+            381
+          ],
+          "bytes": 65924
+        },
+        "curtain_left": {
+          "file": "tilting_curtain_left.webp",
+          "size": [
+            323,
+            1164
+          ],
+          "bytes": 48578
+        },
+        "curtain_right": {
+          "file": "tilting_curtain_right.webp",
+          "size": [
+            323,
+            1164
+          ],
+          "bytes": 45368
+        },
+        "floor_boards": {
+          "file": "tilting_floor_boards.webp",
+          "size": [
+            960,
+            283
+          ],
+          "bytes": 56986
+        }
+      },
+      "combinedFlatBytes": 216856,
+      "lookFirstPlate": "tilting_look_first_plate.webp",
+      "podium": {
+        "file": "podium_tilting_courthouse.webp",
+        "size": [
+          353,
+          476
+        ],
+        "bytes": 36086
+      }
+    },
+    "molasses_docks": {
+      "displayName": "Pier Nine Molasses Docks",
+      "isDarkBackdrop": true,
+      "backdropGradient": {
+        "top": "#0C1821",
+        "mid": "#162A36",
+        "bottom": "#223D4A"
+      },
+      "curtainPalette": {
+        "fabricBase": "#102128",
+        "fabricHighlight": "#1A323C",
+        "inkPrimary": "#FCF7ED",
+        "inkSecondary": "#F2EBDE",
+        "inkMuted": "#EBE3D5",
+        "inkOrnament": "#FBE29D",
+        "inkWin": "#ADF9CB",
+        "inkError": "#FFD6D2",
+        "ctaStart": "#F1D07C",
+        "ctaEnd": "#D4AC52",
+        "ctaInk": "#0E0F12"
+      },
+      "ambientEffects": "Swaying brass ship storm-lantern halos + slow glistening amber molasses drips & drifting harbor fog wisps (15 Hz Canvas, Reduce Motion halted)",
+      "wcagAAAChecks": {
+        "inkPrimary_on_fabricBase": 15.48,
+        "inkSecondary_on_fabricBase": 13.95,
+        "inkMuted_on_fabricBase": 12.97,
+        "inkOrnament_on_fabricBase": 12.96,
+        "inkWin_on_fabricBase": 13.53,
+        "inkError_on_fabricBase": 12.44,
+        "inkPrimary_on_fabricHighlight": 12.56,
+        "inkSecondary_on_fabricHighlight": 11.32,
+        "inkMuted_on_fabricHighlight": 10.53,
+        "inkOrnament_on_fabricHighlight": 10.52,
+        "inkWin_on_fabricHighlight": 10.98,
+        "inkError_on_fabricHighlight": 10.09,
+        "ctaInk_on_ctaStart": 12.83,
+        "ctaInk_on_ctaEnd": 8.96
+      },
+      "minContrastRatio": 8.96,
+      "flats": {
+        "arch_top": {
+          "file": "molasses_arch_top.webp",
+          "size": [
+            960,
+            381
+          ],
+          "bytes": 63388
+        },
+        "curtain_left": {
+          "file": "molasses_curtain_left.webp",
+          "size": [
+            323,
+            1164
+          ],
+          "bytes": 48238
+        },
+        "curtain_right": {
+          "file": "molasses_curtain_right.webp",
+          "size": [
+            323,
+            1164
+          ],
+          "bytes": 44086
+        },
+        "floor_boards": {
+          "file": "molasses_floor_boards.webp",
+          "size": [
+            960,
+            283
+          ],
+          "bytes": 37838
+        }
+      },
+      "combinedFlatBytes": 193550,
+      "lookFirstPlate": "molasses_look_first_plate.webp",
+      "podium": {
+        "file": "podium_molasses_docks.webp",
+        "size": [
+          426,
+          476
+        ],
+        "bytes": 47932
+      }
     }
   }
 }

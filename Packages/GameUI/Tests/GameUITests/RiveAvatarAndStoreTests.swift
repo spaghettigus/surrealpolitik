@@ -1112,4 +1112,39 @@ struct RiveAvatarAndStoreTests {
     )
     #expect(clashEffects.reactionAccent == .convictionClash)
   }
+
+  @Test(
+    "Live HeadLayer round-trip (human -> boar -> equine -> octopus -> human) plus champagne_pop and pinocchio_nose bind cleanly with zero rebuilds"
+  )
+  func headRoundTripAndWave2TransitionsBindCleanlyWithoutRebuild() async throws {
+    let controller = RiveAvatarController()
+    var look = CandidateLook.humanMayor
+    await controller.loadIfNeeded(
+      initialLook: look,
+      pose: .idle,
+      mirrored: true,
+      reduceMotion: false
+    )
+    #expect(controller.isLoaded)
+    #expect(controller.playerCreationCount == 1)
+
+    for nextHead in ["human", "boar", "equine", "octopus", "human"] {
+      look.head = nextHead
+      controller.apply(look: look, pose: .idle, mirrored: true, reduceMotion: false)
+      #expect(try await controller.currentBoundEnumValue(path: "head") == nextHead)
+    }
+
+    // Switching from vaudeville_cane_bow / inaugural_salute to champagne_pop and equipping pinocchio_nose
+    look.celebration = "vaudeville_cane_bow"
+    controller.apply(look: look, pose: .victorious, mirrored: true, reduceMotion: false)
+    #expect(
+      try await controller.currentBoundEnumValue(path: "celebration") == "vaudeville_cane_bow")
+
+    look.celebration = "champagne_pop"
+    look.nose = "pinocchio_nose"
+    controller.apply(look: look, pose: .victorious, mirrored: true, reduceMotion: false)
+    #expect(try await controller.currentBoundEnumValue(path: "celebration") == "champagne_pop")
+    #expect(try await controller.currentBoundEnumValue(path: "nose") == "pinocchio_nose")
+    #expect(controller.playerCreationCount == 1)
+  }
 }

@@ -293,13 +293,16 @@ def strip_v12_wave2_promotion_blocks(
         if ch.tag == "ImageAsset" and ch.get("name", "") in tier2_names:
             root.remove(ch)
 
-    # 2. Strip promoted DataEnumValue entries
+    # 2. Strip promoted DataEnumValue entries (recording IDs so transitions referencing them strip cleanly)
+    stripped_enum_val_ids: set[str] = set()
     for enum_name, entries in PROMOTED_ENUM_ADDITIONS.items():
         keys = {k for k, _ in entries}
         for de in root.findall("DataEnumCustom"):
             if de.get("name") == enum_name:
                 for v in list(de.findall("DataEnumValue")):
                     if v.get("key") in keys:
+                        if v.get("id"):
+                            stripped_enum_val_ids.add(v.get("id"))  # type: ignore[arg-type]
                         de.remove(v)
 
     # 3. Strip promoted Nodes inside Candidate
@@ -330,6 +333,14 @@ def strip_v12_wave2_promotion_blocks(
                 for src in list(layer):
                     for tr in list(src.findall("StateTransition")):
                         if tr.get("stateToId") in dead_state_ids:
+                            src.remove(tr)
+            if stripped_enum_val_ids:
+                for src in list(layer):
+                    for tr in list(src.findall("StateTransition")):
+                        if any(
+                            vc.get("value") in stripped_enum_val_ids
+                            for vc in tr.iter("TransitionValueEnumComparator")
+                        ):
                             src.remove(tr)
 
     # 5. Strip promoted LinearAnimations
@@ -679,6 +690,26 @@ def apply_v12_wave2_promotion(
     nanim = _make_solo_anim(candidate_ab, "v8_nose_pinocchio_nose", [(nose_solo.get("id"), n_pin.get("id"))], ids)  # type: ignore[list-item]
     _wire_slot_state(nose_layer, nanim.get("id"), prop_path("nose"), nvid, ids, make_transition, make_vm_cond, x=1120, y=140)  # type: ignore[arg-type]
 
+    # Route `pinocchio_nose` cleanly to neutral/still in NoseLifeLayer & V10MuzzleDepthLayer
+    # (PinocchioNoseProto drives its own telescoping sub-rig without base offset interference).
+    def _find_state_for_anim(layer: ET.Element, anim_name: str) -> ET.Element:
+        anim_id = find_by_name(candidate_ab, "LinearAnimation", anim_name).get("id")
+        st = next((s for s in layer.findall("AnimationState") if s.get("animationId") == anim_id), None)
+        assert st is not None, f"Missing AnimationState for '{anim_name}' in {layer.get('name')}"
+        return st
+
+    nl_layer = find_by_name(sm, "StateMachineLayer", "NoseLifeLayer")
+    nl_any = nl_layer.find("AnyState")
+    assert nl_any is not None
+    tr_nl_pin = make_transition(nl_any, _find_state_for_anim(nl_layer, "v8_noselife_still").get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_nl_pin, prop_path("nose"), ids, enum_val_id=nvid)
+
+    mz_layer = find_by_name(sm, "StateMachineLayer", "V10MuzzleDepthLayer")
+    mz_any = mz_layer.find("AnyState")
+    assert mz_any is not None
+    tr_mz_pin = make_transition(mz_any, _find_state_for_anim(mz_layer, "v10_muzzle_neutral").get("id"), ids, duration=0)  # type: ignore[arg-type]
+    make_vm_cond(tr_mz_pin, prop_path("nose"), ids, enum_val_id=nvid)
+
     gl_solo = find_by_name(candidate_ab, "Solo", "GlassesSolo")
     gl_layer = find_by_name(sm, "StateMachineLayer", "GlassesLayer")
     for idx_g, (gid, glbl, (ab_id, sm_id), (gx, gy, gw, gh, gsc)) in enumerate((
@@ -821,3 +852,16 @@ def apply_v12_wave2_promotion(
                 t_back = make_transition(new_st, sib_id, ids, duration=150)
                 for c_path, c_val in sib_conds:
                     make_vm_cond(t_back, c_path, ids, enum_val_id=c_val)
+
+        # Hide celebration props (cane & gavel) cleanly when switching to `champagne_pop`!
+        if em["id"] == "champagne_pop":
+            for layer_nm, hide_anim, show_anims in (
+                ("VaudevilleCaneLayer", "cane_hidden", ("cane_shown", "cane_rm_static")),
+                ("CampaignGavelLayer", "gavel_hidden", ("gavel_shown", "gavel_rm_static")),
+            ):
+                prop_layer = find_by_name(sm, "StateMachineLayer", layer_nm)
+                hide_st_id = _find_state_for_anim(prop_layer, hide_anim).get("id")
+                assert hide_st_id
+                for show_anim in show_anims:
+                    tr_hide = make_transition(_find_state_for_anim(prop_layer, show_anim), hide_st_id, ids, duration=0)
+                    make_vm_cond(tr_hide, emote_path, ids, enum_val_id=ev_id)

@@ -741,6 +741,23 @@ def apply_v12_wave2_promotion(
     lanim = _make_solo_anim(candidate_ab, "lapel_flip_flop_pinwheel", [(lap_solo.get("id"), lnd.get("id"))], ids)  # type: ignore[list-item]
     _wire_slot_state(lap_layer, lanim.get("id"), prop_path("lapel"), lvid, ids, make_transition, make_vm_cond, x=1060, y=140)  # type: ignore[arg-type]
 
+    # 5b. Counter-flip readable Wave 2B typography (`PORK`, `VOTE FOR ME!`, `YES/NO`, `?`) across BOTH debate seats
+    #     by wiring into `V10RansomUnmirrorLayer` (`v10_rfx_unmirror_off` when mirrored=false -> +scale;
+    #     `v10_rfx_unmirror_on` when mirrored=true -> -scale, canceling MirrorRoot's scaleX=-1)!
+    unmir_off = find_by_name(candidate_ab, "LinearAnimation", "v10_rfx_unmirror_off")
+    unmir_on = find_by_name(candidate_ab, "LinearAnimation", "v10_rfx_unmirror_on")
+    for text_node_name, base_scale in (
+        ("OutfitFront_pork_barrel", 0.92),
+        ("OutfitFront_sandwich_board", 0.92),
+        ("Lapel_flip_flop_pinwheel", 0.52),
+        ("Hat_ransom_bowler", 0.84),
+    ):
+        t_nd = find_by_name(candidate_ab, "Node", text_node_name)
+        t_nid = t_nd.get("id")
+        assert t_nid
+        add_double_track(unmir_off, t_nid, 16, [(0, base_scale, "hold", None)], ids)
+        add_double_track(unmir_on, t_nid, 16, [(0, -base_scale, "hold", None)], ids)
+
     # -------------------------------------------------------------------------
     # 6. Promote 3 Locomotion Legs (`penny_farthing_legs`, `pogo_spring_legs`, `circus_stilts`)
     # -------------------------------------------------------------------------

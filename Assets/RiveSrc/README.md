@@ -29,6 +29,7 @@ Assets/RiveSrc/candidate/
 ├── compile_v14_boss_gags.py           # 8 disjoint Ballyhoo Party Boss signature combustion gag sub-rigs (zero wire changes, 0 extra sprites, 0.0000% RM)
 ├── compile_v14_season2_preview.py     # Preview-only Season 2 heads & 3 bidirectional emotes (strictly gated behind `--include-season2-concepts`, default False — NEVER ships in candidate.riv)
 ├── slice_splitpin_limbs.py            # Offline slicer generating `assets/limbs/*.webp` + `limbs_manifest.json` from monolithic arm/leg plates
+├── render_part_thumbs.py              # Live-Metal Wardrobe PartThumbs generator for hybrid/composite wearables (<= 25 KB PNG)
 ├── subrigs/                           # Plug-and-play Modular Sub-Rig Component Architecture (by slot family)
 │   ├── __init__.py
 │   ├── contract.py                    # Standard Part-FX ViewModel Contract, Option A primitives & bidirectional SM builder
@@ -91,8 +92,8 @@ Wardrobe & Left-seat debate player):
 - Use **native Rive vectors** exclusively for animated gag layers (springs, spinning spokes/dials,
   scissor lattices, flapping birds, flying bills/clippings, water droplets, smoke rings).
 - Any prop carrying readable text (`PRESS`, `VOTE FOR ME!`, `PORK`, `YES`/`NO`, `EXTRA!`, `?`) MUST
-  either counter-flip under `V10RansomUnmirrorLayer` (bound to `CandidateVM.mirrored`) or mount with
-  `mirrored`-aware dual patches so text reads left-to-right on BOTH debate seats.
+  counter-flip cleanly under `V10RansomUnmirrorLayer` (bound to `CandidateVM.mirrored`) so text reads
+  left-to-right on BOTH debate seats (enforced automatically by `verify_rive_assets.py`'s geometry gate).
 
 ---
 
@@ -140,6 +141,12 @@ rive inspect Assets/RiveSrc/candidate --summary
 rive Assets/RiveSrc/candidate --publish=local --format=json
 cp Assets/RiveSrc/candidate/build/candidate.riv Packages/GameUI/Sources/GameUI/Resources/candidate.riv
 
-# Full automated production gate (RIV size, 1:1 GameCore parity, emote playback contract, VRAM & WebP budgets)
+# Full automated production gate (RIV size, 1:1 GameCore parity, emote playback, SM, 5 Metal round-trips, geometry/headroom & VRAM/WebP budgets)
 python3 .claude/scripts/verify_rive_assets.py
+
+# Live-Metal Wardrobe PartThumbs regeneration (for hybrid sub-rigs & composite powdered_wig)
+python3 Assets/RiveSrc/candidate/render_part_thumbs.py --items flip_flop_pinwheel,hypno_specs,powdered_wig
+
+# Quick cross-slot & dual-seat visual contact-sheet audit (~31 frames, ~12s)
+python3 .claude/scripts/render_rig_audit.py --mode quick --out-dir /tmp/rig_audit_quick
 ```

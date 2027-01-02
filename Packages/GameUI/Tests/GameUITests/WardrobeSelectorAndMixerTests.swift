@@ -248,4 +248,25 @@ struct WardrobeSelectorAndMixerTests {
     #expect(
       CustomizerView.unlockAccessibilitySuffix(for: paidStageUnlock, isOwned: true) == "unlocked")
   }
+
+  @Test("Launch Splash woodcut brand plate loads cleanly within budget and StagePodiumView mirrors")
+  func launchSplashPlateAndStagePodiumMirrorContract() throws {
+    let url = try #require(
+      StageArtAsset.url(for: .appLogoPlate),
+      "Missing bundled app_logo_stage_plate.webp in GameUI Resources"
+    )
+    let bytes = try #require(
+      try url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+    )
+    #expect(
+      bytes > 5_000 && bytes <= 85_000, "app_logo_stage_plate.webp size \(bytes)B out of bounds")
+    #expect(StageArtAsset.image(for: .appLogoPlate) != nil)
+    #expect(StageArtAsset.podiumAssets.count == 3)
+
+    let leftPodium = StagePodiumView(podiumId: StageCatalog.broadsheetLecternId, height: 92)
+    let rightPodium = StagePodiumView(
+      podiumId: StageCatalog.broadsheetLecternId, height: 92, mirrored: true)
+    #expect(leftPodium.mirrored == false)
+    #expect(rightPodium.mirrored == true)
+  }
 }

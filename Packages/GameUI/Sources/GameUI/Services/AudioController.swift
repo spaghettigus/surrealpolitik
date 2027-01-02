@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Synchronization
 
 /// Single-owner native iOS audio controller.
 ///
@@ -48,6 +49,7 @@ public final class AudioController: AudioControlling {
 
   public private(set) var activeMusicTrack: MusicTrack?
   public private(set) var activeKey: MusicalKey = .cMajor
+  public private(set) var isInterrupted: Bool = false
 
   private let defaults: UserDefaults
   private var engine: AVAudioEngine?
@@ -67,6 +69,7 @@ public final class AudioController: AudioControlling {
   private var fadeCleanupTask: Task<Void, Never>?
   private var bellPhraseTask: Task<Void, Never>?
   private var isAudioSessionConfigured = false
+  private let sessionObserverBag = AudioSessionObserverBag()
 
   public init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
@@ -247,7 +250,11 @@ public final class AudioController: AudioControlling {
   }
 
   public func handleAppForeground() {
+    guard !isInterrupted else { return }
     guard !isMusicMuted || !isSfxMuted else { return }
+    if isAudioSessionConfigured {
+      try? AVAudioSession.sharedInstance().setActive(true)
+    }
     if let engine, !engine.isRunning {
       try? engine.start()
     }
@@ -260,6 +267,61 @@ public final class AudioController: AudioControlling {
       if let stingerPlayer, !stingerPlayer.isPlaying {
         stingerPlayer.play()
       }
+    }
+  }
+
+  /// Handles `AVAudioSession.interruptionNotification` (phone calls, Siri, alarms) so playback
+  /// pauses cleanly and automatically resumes when iOS releases the audio route.
+  public func handleAudioInterruption(began: Bool, shouldResume: Bool) {
+    if began {
+      isInterrupted = true
+      bellPhraseTask?.cancel()
+      bellPhraseTask = nil
+      musicPlayer?.pause()
+      stingerPlayer?.pause()
+      engine?.pause()
+      return
+    }
+    isInterrupted = false
+    guard shouldResume else { return }
+    handleAppForeground()
+  }
+
+  /// Handles `AVAudioSession.mediaServicesWereResetNotification` by discarding invalidated audio
+  /// hardware handles and rebuilding cleanly when unmuted.
+  public func handleMediaServicesReset() {
+    isInterrupted = false
+    bellPhraseTask?.cancel()
+    bellPhraseTask = nil
+    fadeCleanupTask?.cancel()
+    fadeCleanupTask = nil
+    musicPlayer?.stop()
+    musicPlayer = nil
+    musicLoopDelegate = nil
+    stingerPlayer?.stop()
+    stingerPlayer = nil
+    stingerDelegate = nil
+    engine?.stop()
+    engine = nil
+    sfxNodes = []
+    bellNode = nil
+    bellVarispeed = nil
+    isAudioSessionConfigured = false
+
+    if !isMusicMuted, let track = activeMusicTrack {
+      setMusic(track, forceRestart: true)
+    }
+  }
+
+  /// Handles output-route changes (e.g. headphones unplugged) where `AVAudioEngine` may halt.
+  public func handleAudioRouteChange() {
+    guard !isInterrupted, isAudioSessionConfigured else { return }
+    guard !isMusicMuted || !isSfxMuted else { return }
+    if let engine, !engine.isRunning {
+      try? engine.start()
+    }
+    if !isMusicMuted, let musicPlayer, !musicPlayer.isPlaying {
+      musicPlayer.play()
     }
   }
 
@@ -296,10 +358,70 @@ public final class AudioController: AudioControlling {
       try session.setCategory(.ambient, options: [.mixWithOthers])
       try session.setActive(true)
       isAudioSessionConfigured = true
+      installSessionObserversIfNeeded()
       return true
     } catch {
       return false
     }
+  }
+
+  private func installSessionObserversIfNeeded() {
+    guard !sessionObserverBag.hasObservers else { return }
+    let center = NotificationCenter.default
+    let session = AVAudioSession.sharedInstance()
+
+    let interruptionTask = Task { [weak self] in
+      for await notification in center.notifications(
+        named: AVAudioSession.interruptionNotification,
+        object: session
+      ) {
+        guard let self else { break }
+        guard
+          let typeRaw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+          let type = AVAudioSession.InterruptionType(rawValue: typeRaw)
+        else { continue }
+        switch type {
+        case .began:
+          self.handleAudioInterruption(began: true, shouldResume: false)
+        case .ended:
+          let optionsRaw = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+          let options = AVAudioSession.InterruptionOptions(rawValue: optionsRaw)
+          self.handleAudioInterruption(began: false, shouldResume: options.contains(.shouldResume))
+        @unknown default:
+          break
+        }
+      }
+    }
+
+    let resetTask = Task { [weak self] in
+      for await _ in center.notifications(
+        named: AVAudioSession.mediaServicesWereResetNotification,
+        object: session
+      ) {
+        guard let self else { break }
+        self.handleMediaServicesReset()
+      }
+    }
+
+    let routeTask = Task { [weak self] in
+      for await notification in center.notifications(
+        named: AVAudioSession.routeChangeNotification,
+        object: session
+      ) {
+        guard let self else { break }
+        guard
+          let reasonRaw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+          let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw)
+        else { continue }
+        if reason == .oldDeviceUnavailable || reason == .categoryChange
+          || reason == .newDeviceAvailable
+        {
+          self.handleAudioRouteChange()
+        }
+      }
+    }
+
+    sessionObserverBag.store([interruptionTask, resetTask, routeTask])
   }
 
   private func ensureEngineReady() -> Bool {
@@ -472,6 +594,33 @@ private final class AudioPlayerCompletionDelegate: NSObject, AVAudioPlayerDelega
   nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
     Task { @MainActor in
       onFinish()
+    }
+  }
+}
+
+/// Cancels structured `AVAudioSession` notification observer tasks cleanly on `AudioController` deinit.
+private final class AudioSessionObserverBag: Sendable {
+  private let tasks = Mutex<[Task<Void, Never>]>([])
+
+  var hasObservers: Bool {
+    tasks.withLock { !$0.isEmpty }
+  }
+
+  func store(_ newTasks: [Task<Void, Never>]) {
+    tasks.withLock { existing in
+      for task in existing {
+        task.cancel()
+      }
+      existing = newTasks
+    }
+  }
+
+  deinit {
+    tasks.withLock { existing in
+      for task in existing {
+        task.cancel()
+      }
+      existing.removeAll()
     }
   }
 }

@@ -478,10 +478,51 @@ struct CandidateLookTests {
 
     // Seeded Unhinged Randomize always produces valid, 100%-owned free looks
     var rng = SeededRandomNumberGenerator(seed: 1924)
-    for _ in 0..<12 {
+    for _ in 0..<24 {
       let chaotic = CandidateLook.unhingedRandom(using: &rng)
       #expect(chaotic.isValid)
       #expect(chaotic.lockedPassCount() == 0)
+      if chaotic.nose == "none" {
+        #expect(chaotic.tintRGB(for: .nose) == nil)
+      }
     }
+  }
+
+  @Test(
+    "Build 5 None options for neckwear (body), ears, and nose validate, stay free, and skip mastery"
+  )
+  func build5NoneOptionsForNeckwearEarsAndNose() throws {
+    for slot: CandidatePartSlot in [.body, .ears, .nose, .hair, .hat, .glasses, .lapel] {
+      let items = CosmeticCatalog.items(for: slot)
+      let noneItem = try #require(
+        items.first, "Expected items for \(slot.rawValue)"
+      )
+      #expect(noneItem.id == "none", "Expected None first in \(slot.rawValue)")
+      #expect(noneItem.unlock.isFreeBase)
+      #expect(!noneItem.supportsCustomColor)
+    }
+
+    var minimalist = CandidateLook.octopusDiva
+    minimalist.body = "none"
+    minimalist.ears = "none"
+    minimalist.nose = "none"
+    minimalist.hair = "none"
+    minimalist.hat = "none"
+    minimalist.glasses = "none"
+    minimalist.lapel = "none"
+    #expect(minimalist.isValid)
+    #expect(minimalist.validationIssues.isEmpty)
+    #expect(minimalist.lockedPassCount() == 0)
+    #expect(!CosmeticCatalog.isFullBeak(noseId: minimalist.nose))
+
+    let masteryKeys = ObjectMasteryEngine.equippedKeys(
+      look: minimalist, stageLook: .standardBroadsheet)
+    #expect(!masteryKeys.contains(ObjectMasteryEngine.wearableKey(slot: .body, itemId: "none")))
+    #expect(!masteryKeys.contains(ObjectMasteryEngine.wearableKey(slot: .ears, itemId: "none")))
+    #expect(!masteryKeys.contains(ObjectMasteryEngine.wearableKey(slot: .nose, itemId: "none")))
+
+    let encoded = try JSONEncoder().encode(minimalist)
+    let decoded = try JSONDecoder().decode(CandidateLook.self, from: encoded)
+    #expect(decoded == minimalist)
   }
 }

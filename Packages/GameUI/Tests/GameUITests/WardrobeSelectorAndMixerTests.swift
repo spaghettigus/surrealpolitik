@@ -269,4 +269,26 @@ struct WardrobeSelectorAndMixerTests {
     #expect(leftPodium.mirrored == false)
     #expect(rightPodium.mirrored == true)
   }
+
+  @Test("Build 5 body/ears/nose None options bind cleanly on candidate.riv with zero rebuilds")
+  func build5BodyEarsNoseNoneBindCleanly() async throws {
+    let controller = RiveAvatarController()
+    await controller.loadIfNeeded(
+      initialLook: .boarMagnate, pose: .idle, mirrored: true, reduceMotion: false)
+    #expect(controller.isLoaded)
+
+    var look = CandidateLook.boarMagnate
+    look.body = "none"
+    look.ears = "none"
+    look.nose = "none"
+    controller.apply(look: look, pose: .idle, mirrored: true, reduceMotion: false)
+
+    #expect(try await controller.currentBoundEnumValue(path: "body") == "none")
+    #expect(try await controller.currentBoundEnumValue(path: "ears") == "none")
+    #expect(try await controller.currentBoundEnumValue(path: "nose") == "none")
+    #expect(controller.playerCreationCount == 1)
+    #expect(WardrobeThumbnailAsset.image(slot: .body, itemId: "none") == nil)
+    #expect(WardrobeThumbnailAsset.image(slot: .ears, itemId: "none") == nil)
+    #expect(WardrobeThumbnailAsset.image(slot: .nose, itemId: "none") == nil)
+  }
 }

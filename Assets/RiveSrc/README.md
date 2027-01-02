@@ -132,10 +132,9 @@ Before publishing `candidate.riv`, every emote and sub-rig must pass ALL checks:
 ## 6. Build, Verify & Publish Commands
 
 ```bash
-# Shipping compile (41 mounted artboards, 42 rigid split-pin limb segments + v13.1 torso plates, ~1.44 MiB)
+# Shipping compile (41 mounted artboards, 42 rigid split-pin limb segments + v13.1 torso plates + Build 5 body/ears/nose="none", ~1.44 MiB)
 python3 Assets/RiveSrc/candidate/build_modular_rig.py --paper-mode subtle
-# Build 5 coordinated 1-flag toggle adding BodyKind="none" (Open Collar), EarsKind="none", NoseKind="none" (default off for Build 4 wire parity):
-# python3 Assets/RiveSrc/candidate/build_modular_rig.py --paper-mode subtle --include-build5-none && rive Assets/RiveSrc/candidate --publish=local --format=json && cp Assets/RiveSrc/candidate/build/candidate.riv Packages/GameUI/Sources/GameUI/Resources/candidate.riv
+# (Pass --no-build5-none only when bisecting against legacy Build 4 GameCore parity.)
 rive Assets/RiveSrc/candidate --verify --format=json
 rive inspect Assets/RiveSrc/candidate --summary
 rive Assets/RiveSrc/candidate --publish=local --format=json

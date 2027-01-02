@@ -2443,7 +2443,7 @@ def main(
     include_wave2_protos: bool = True,
     include_season2_concepts: bool = False,
     include_neck_none: bool = False,
-    include_build5_none: bool = False,
+    include_build5_none: bool = True,
 ) -> None:
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     tree = ET.parse(SCENE_PATH)
@@ -5353,7 +5353,8 @@ if __name__ == "__main__":
     ap.add_argument("--include-wave2-protos", dest="include_wave2_protos", action="store_true", help="Include promoted Wave 2B/2C items (default)")
     ap.add_argument("--include-season2-concepts", action="store_true", default=False, help="Preview-only Season 2 heads & emotes (NEVER ship in candidate.riv!)")
     ap.add_argument("--include-neck-none", action="store_true", default=False, help="Legacy alias enabling BodyKind=none only; prefer --include-build5-none")
-    ap.add_argument("--include-build5-none", action="store_true", default=False, help="Build 5 coordinated none toggle for body (Open Collar), ears (No Ears), and nose (No Nose); default=False keeps Build 4 wire parity")
+    ap.add_argument("--no-build5-none", dest="include_build5_none", action="store_false", default=True, help="Exclude Build 5 none branches (body, ears, nose)")
+    ap.add_argument("--include-build5-none", dest="include_build5_none", action="store_true", help="Include Build 5 none branches for body (Open Collar), ears (No Ears), and nose (No Nose) (default)")
     cli_args = ap.parse_args()
     main(
         paper_mode=cli_args.paper_mode,

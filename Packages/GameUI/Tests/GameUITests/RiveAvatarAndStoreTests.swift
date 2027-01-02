@@ -436,7 +436,7 @@ struct RiveAvatarAndStoreTests {
     }
 
     // Opening and closing Wardrobe without editing stage must NOT overwrite corrupt saved stage
-    let model = MatchFlowModel(profileStore: store)
+    let model = MatchFlowModel(profileStore: store, soundPlayer: SilentSoundPlayer())
     #expect(model.stagePersistenceError != nil)
     #expect(model.lookPersistenceError == nil)
     model.openCustomizer()

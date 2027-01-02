@@ -1,9 +1,9 @@
 # GameCore
 
-The rules of the game as plain Swift values: the ideology circle, scoring, the match reducer, the
-topic schedule, the Alignment Quiz and the computer opponents. The library imports nothing, not
-even Foundation, and has no clock or randomness of its own. It builds on macOS and Linux so the
-app and the server run the same rules.
+The rules of the game as plain Swift values: the five-ideology Horseshoe compass, poll scoring, the
+match reducer, the topic schedule, the Alignment Quiz, and the computer opponents. The library
+imports nothing, not even Foundation, uses zero `Double` or `Float` types, and has no clock or
+randomness of its own. It builds on macOS and Linux so the app and the server run the same rules.
 
 ## Where things are
 
@@ -11,13 +11,13 @@ The package is small and stays flat. Files group like this:
 
 | Files | What they hold |
 |---|---|
-| `Ideology`, `Scoring`, `RuleSet` | The circle, who defeats whom, the three-slice dial window, win values and every tunable number. |
+| `Ideology`, `Scoring`, `RuleSet` | The five ideologies, RuleSet v6 3-tier Horseshoe and 50/50 poll math (plus legacy v3-v5 replay rules), Flip-Flop window rules, and every tunable number. |
 | `MatchState`, `MatchEvent`, `MatchReducer` | A match, what can happen to it (moves, timeouts, forfeits), and the one function that applies it. |
-| `TopicCategory`, `PoliticalParty`, `PartyBossCatalog`, `PartyChronicleEngine`, `Prompts`, `DebatePromptsExpansion`, `DebateResponses`, `AlignmentQuiz` | Seven political categories, per-category bases, the 8 satirical 1920s political parties & qualification engine, the 8 Ballyhoo Party Bosses (`Chappelle Groans` through `Sabrinta Carpetbags`) with Rive-ready `CandidateLook` casts and 10 Rival Grudge / Awkward Friends matchup banners, the deterministic Society Page seasonal chronicle & Boss Approval Stamp engine, the turn schedule (5-of-7 with sitting-out priority), 119 written prompts (17 per category) with multi-variant loyalty & dual-alignment rebuttals and reveal punchlines, and the 21-question blind quiz. |
-| `PartyElection`, `FriendMatchPolicy` | Seasonal Party General Election (10,000-bps 3-tier Electoral College with Hamilton apportionment, 25-bps `multiplierRank` hysteresis, progressive voter units, underdog/frontrunner awards, Bo3 `+450` cap, Cabinet Score & tie-breakers, anti-carpetbagger switch rules, and 4-phase cross-party matchmaker) plus 5-layer friend match guardrails and 27-character vowel-free invite codes. Tunable numbers live in `PartyElectionConfig` and `FriendMatchConfig`. |
-| `ComputerOpponent` | The four computer strategies and the seeded random generator. |
-| `RatingSystem`, `RematchSeries`, `PlayerStats` | Pure integer/basis-point handicap rating & 30s computer fallback stakes, Double Down (2×) / REALPOLITIK (3×) Best-of-3 rematch ladder, and O(1) incremental player stats & 10-match privacy-gated report cards. |
-| `CandidateLook`, `CosmeticCatalog`, `TintGamut`, `StageCatalog`, `PassCatalog`, `ObjectMastery` | Extensible 13-slot mix-and-match look (6 shared head domes, 8 ears, 5 1920s editorial eyes, 9 noses/Full Beak, 6 standalone mouths + 8 body/wearable slots including `white_gloves` and 14 Wave 2B/2C animated cutouts, parametric `bodyBuild` `lanky`/`classic`/`stout`, 19 15-bone emotes, 8 1-tap `CandidateArchetypePreset`s, `unhingedRandom`, backward-compatible species-default head sub-slot inheritance, per-item 3 curated `CosmeticColorPreset`s + dual Base/Shading custom ink), integer `TintGamut` editorial + harmonized shading + WCAG AAA (`>= 7.0:1`) curtain guardrails, modular `StageLook`, 20-stage Dual-Track Election Pass (`20,000 EXP`, explicit Free/Paid claiming, Morning Edition daily & Bo3 series bonuses, Vault Special offer states), 4-tier Printing Press `ObjectMastery` (`0/3/8/15` wearables, `10` Stage Curtain Ink), and honest validation. |
+| `TopicCategory`, `PoliticalParty`, `PartyBossCatalog`, `PartyChronicleEngine`, `Prompts`, `DebatePromptsExpansion`, `DebateResponses`, `DebateResponsesExpansionPart1..3`, `AlignmentQuiz` | Seven political arenas, per-arena stances, 8 satirical Political Parties and qualification engine, 8 Party Bosses with Rive-ready casts and 10 rivalry banners, deterministic Society Page seasonal chronicle and Boss Approval Stamp engine, 5-of-7 arena schedule, 119 debate prompts (17 per arena) with multi-variant rebuttals, and the blind 21-question quiz. |
+| `PartyElection`, `FriendMatchPolicy` | Seasonal Party General Election (10,000-bps 3-tier Electoral College with Hamilton apportionment, 25-bps `multiplierRank` hysteresis, progressive voter units, Bo3 `+450` cap, Cabinet Score, anti-carpetbagger switch rules, and 4-phase cross-party matchmaker) plus 5-layer friend match guardrails and 27-character vowel-free invite codes. Tunable numbers live in `PartyElectionConfig` and `FriendMatchConfig`. |
+| `ComputerOpponent` | Four computer strategies, pure-integer CFR+ equilibrium solver, and the seeded random generator. |
+| `RatingSystem`, `RematchSeries`, `PlayerStats` | Pure integer/basis-point handicap rating and 30s Automaton fallback stakes, Double Down (`2x`) / REALPOLITIK (`3x`) Best-of-3 rematch ladder, and O(1) incremental player stats with 10-match privacy-gated report cards. |
+| `CandidateLook`, `CosmeticCatalog`, `TintGamut`, `StageCatalog`, `PassCatalog`, `ObjectMastery` | 13-slot modular look (100 items across 6 head domes, 9 ears, 5 eye styles, 10 noses/beak, 6 mouths, and 8 body/wearable slots including free `"none"` options, parametric `bodyBuild` `lanky`/`classic`/`stout`, 19 15-bone emotes, 8 presets, `unhingedRandom`, curated color presets, and dual Base/Shading custom ink), integer BT.709 `TintGamut` WCAG AAA guardrails, modular `StageLook`, 20-stage non-expiring Election Pass, and 4-tier Printing Press `ObjectMastery`. |
 
 Why the rules are fair, with the exact balance table, is in
 [docs/design.md](../../docs/design.md).
@@ -29,7 +29,8 @@ Why the rules are fair, with the exact balance table, is in
   `TurnResolution`. The fields that change are `internal(set)`, so code outside this package
   cannot edit a match.
 - The reducer is synchronous. It throws `MatchError` for a move it refuses (finished match,
-  repeated move, wrong turn, locked slice) and never repairs one.
+  repeated move, wrong turn, or out-of-window pick on legacy v3-v5 replays where `allowFlipFlop` is
+  `false`) and never repairs one.
 - Hand a player `state.visibleState(for: seat)`, not the state. It reads as "you" and "opponent"
   and says only whether the opponent has picked, never what.
 - Time and randomness arrive as arguments (`clock:`, `using: &rng`). The same seed replays the
